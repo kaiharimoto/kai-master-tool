@@ -5850,8 +5850,9 @@ follows a playbook line on the written effects.
   nothing. The playbook and the deck are read again before the check is kept: an entry or deck changed while it ran keeps
   nothing, and a line the Mapper taught keeps its own proof. Never while the Mapper runs. Nothing new is stored.
 
-Next (the audit's remaining items): lines checked by the goldfish too; per-entry review; proofs that carry
-across sessions; and what duels teach written back.
+Next (the audit's remaining items, after wave 1): a check let go when the effects it ran on change (`Check.library` is kept,
+not yet read); lines marked "either" checked going second too, and by the goldfish for how often; the search reading the
+playbook as a move order (a new player, through the ladder's gate); per-entry review; proofs that carry across sessions.
 
 ### 4x. The Lounge: friends at kai's tables, from a browser (1.1.44; `docs/LOUNGE.md`)
 
