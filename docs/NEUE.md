@@ -5751,7 +5751,8 @@ finish"; four stages — the start and the browser, reading, notes to guide, the
   The hand names only what the record is sure of (`Game.fromHand`: played from the hand before any draw; or brought in by a
   move it shows) and counts the rest, "and 3 cards the record never shows"; then both fields, the graveyards, the life points
   and the other hand's size. The other player's Set cards are "a set card", whatever the record names with hindsight
-  (`Game.names` is the whole game's). A record read from its logs, or without card numbers, says it shows no hand.
+  (`Game.names` is the whole game's). A record read from its logs, or without card numbers, says it shows no hand, and every
+  sitting says for how many positions the record showed it (`ExamRun.handShown`) — never silent if real records lack them.
 - **Graded on the first play** (the score: every position has one, and two sittings pair on it), the order of the cards both
   played (Kendall's concordance, `ExamAnswer.order`) and **held back correctly** — of the known hand's cards the author kept
   this turn, the share Ai kept (`heldBack`, against the whole turn, not the answer key's six). Recall and precision stay for

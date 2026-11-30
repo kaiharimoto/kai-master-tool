@@ -83,6 +83,30 @@ class ExamHandShownTest {
     }
 
     @Test
+    fun aLaterGameIsReadOnItsOwnDeal() {
+        // Game 2 is dealt from the numbers "Begin next duel" carries: its position's hand is that game's, never game 1's.
+        val more = """
+            {"play":"Begin next duel","username":"Ann","player1":{"username":"Joe","start":3000,"main_total":40,"extra_total":15},
+             "player2":{"username":"Ann","start":4000,"main_total":40,"extra_total":15}},
+            {"play":"Start turn","username":"Joe"},
+            {"play":"Enter M1","username":"Joe"},
+            {"play":"Normal Summon","username":"Joe","id":3007,"zone":"M-1","card":{"name":"Tri-Brigade Kerass"},"log":{"public_log":"Normal Summoned \"Tri-Brigade Kerass\""}},
+            {"play":"End turn","username":"Joe"}
+        """.trimIndent()
+        val two = replay.trimEnd().removeSuffix("]}").trimEnd() + ",\n" + more + "\n]}"
+        assertNotNull(DbReplays.parse(two))
+        val ps = AuthorExam.points(3, assertNotNull(DbReplays.parse(two)), "Joe", two)
+        assertEquals(listOf("r3-g1-t2", "r3-g1-t4", "r3-g2-t1"), ps.map { it.id })
+        val p = ps.last()
+        val hand = assertNotNull(p.hand)
+        assertEquals(listOf("Tri-Brigade Kerass"), hand.named)
+        assertEquals(4, hand.unshown)
+        assertFalse("Aluber the Jester of Despia" in p.context.substringAfter("Now:"), p.context)
+        assertTrue("Ann holds 5 cards" in p.context, p.context)
+        assertTrue("Your field: nothing." in p.context, p.context)
+    }
+
+    @Test
     fun aRecordThatCannotSayShowsNoHandAndSaysSo() {
         // Without the document, or without DuelingBook's card numbers, there is no hand to read: said, never guessed.
         val r = assertNotNull(DbReplays.parse(replay))
@@ -110,9 +134,11 @@ class ExamHandShownTest {
         assertEquals(1.0, dump.recall)
         assertEquals(0.0, dump.order)
         assertEquals(0.0, dump.heldBack)
-        // One card in common has no order to agree on; a hand not shown has nothing to keep.
+        // One card in common has no order to agree on; a hand not shown has nothing to keep; an answer naming no card keeps
+        // everything by playing nothing, and is not counted as keeping well.
         assertNull(AuthorExam.grade(p.cards, listOf("Aluber the Jester of Despia"), hand, p.played).order)
         assertNull(AuthorExam.grade(p.cards, listOf("Aluber the Jester of Despia"), null, p.played).heldBack)
+        assertNull(AuthorExam.grade(p.cards, emptyList(), hand, p.played).heldBack)
         // A card played after the answer key's six was not kept: playing it is never charged.
         val six = listOf("A", "B", "C", "D", "E", "F")
         assertEquals(1.0, AuthorExam.grade(six, listOf("A", "X"), listOf("A", "X", "Y"), six + "X").heldBack)
@@ -198,6 +224,11 @@ class ExamHandShownTest {
         val words = ExamLog.compare(learned, null, control)
         assertTrue("Against the control on the 2 positions both asked: 50% with what it learned, 0% with nothing — within noise" in words, words)
         assertTrue(control.words().startsWith("With nothing learned (the control)"), control.words())
+        // Every sitting of this exam says how many of its positions the record showed the hand for: never silent.
+        assertTrue("the record showed the hand in 0 of 2" in control.words(), control.words())
+        val shown = learned.copy(answers = learned.answers.mapIndexed { i, a -> if (i == 0) a.copy(hand = listOf("A", "D"), heldBack = 1.0) else a })
+        assertEquals(1, shown.handShown)
+        assertTrue("the record showed the hand in 1 of 3" in shown.words() && "kept 100% of the cards the author kept in hand (1 turn)" in shown.words(), shown.words())
         // From the control's side, the same reading.
         assertTrue("Against the control on the 2 positions both asked" in ExamLog.compare(control, null, learned))
         // A control of the other version is said not to compare.

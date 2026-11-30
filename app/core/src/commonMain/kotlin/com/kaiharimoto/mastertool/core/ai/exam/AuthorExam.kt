@@ -202,13 +202,14 @@ object AuthorExam {
     /**
      * Of the cards of the known [hand] the author did not play this turn ([played]), the share [ai] did not play either:
      * "held back correctly". Null when the hand is not known or the author played every card of it the record names — a
-     * position with nothing kept cannot ask it. Every card Ai names counts, not only its first few: a plan that empties the
-     * hand is charged for all of it.
+     * position with nothing kept cannot ask it — and when Ai named no card, which would keep everything by playing nothing.
+     * Every card Ai names counts, not only its first few: a plan that empties the hand is charged for all of it.
      */
     fun heldBack(hand: List<String>?, played: List<String>, ai: List<String>): Double? {
         if (hand == null) return null
         val turn = clean(played).toSet()
         val mine = clean(ai).toSet()
+        if (mine.isEmpty()) return null
         val kept = clean(hand).filter { it !in turn }
         if (kept.isEmpty()) return null
         return kept.count { it !in mine }.toDouble() / kept.size
@@ -286,6 +287,12 @@ data class ExamRun(
     /** The mean of [ExamAnswer.order] where a position asked it, with how many did. */
     val order: Pair<Double, Int>? get() = mean(answers.filter { !it.missed }.mapNotNull { it.order })
 
+    /**
+     * The positions whose hand the record showed: said with every sitting of the exam that shows it, so a run of records
+     * without DuelingBook's card numbers — where it measures what the first exam did — is seen, never silent.
+     */
+    val handShown: Int get() = answers.count { it.hand != null }
+
     /** The first-play agreement with its 80% range. */
     fun range(): Pair<Double, Double> = WorldStats.wilson(firsts, asked, 1.2816)
 
@@ -296,6 +303,7 @@ data class ExamRun(
         val head = if (control) "With nothing learned (the control), played the author's $firstPlay" else "Played the author's $firstPlay"
         if (version < SHOWS_HAND) return "$head; its plans held ${pct(answers.sumOf { it.recall } / asked)} of the author's cards."
         val more = listOfNotNull(
+            "the record showed the hand in $handShown of $asked",
             heldBack?.let { (m, k) -> "kept ${pct(m)} of the cards the author kept in hand ($k turn${if (k == 1) "" else "s"})" },
             order?.let { (m, k) -> "put ${pct(m)} of the author's plays in their order ($k turn${if (k == 1) "" else "s"})" },
         )

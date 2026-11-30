@@ -160,7 +160,8 @@ class CourseExams(private val ai: AiState) {
         // is said so on the monitor, never dropped in silence.
         val found = if (control) ExamLog.readSitting(files.read(sitting)) else ExamLog.readSitting(files.read(sitting), files.read(oldSitting))
         ExamLog.afresh(found, course.deckId, connection.model, effort, course.id, playbook, guideSize, version, control)
-            ?.takeIf { found?.answers?.isNotEmpty() == true }
+            // Only this course's own answers set aside are said: the deck's old file may be another course's.
+            ?.takeIf { found != null && found.answers.isNotEmpty() && found.course == course.id }
             ?.let { why -> monitor.note("exam", what.lowercase(), "Begins again", why) }
         val answers = ArrayList(
             ExamLog.resume(found, course.deckId, connection.model, effort, points.map { it.id }, course.id, playbook, guideSize, version, control),
