@@ -5778,6 +5778,30 @@ written to be sent. A new long-running piece of work notes itself there (`Diagno
   estimate*, and beside them the newest exam sitting and Ai's duels with the deck against the person — each side playing
   only its own seat — and those in the run's matchup; or that nothing has measured it yet.
 
+**Wave 1, release 2: the exam fixed** (2026-11; a red team found the exam mostly measured guessing the deck's usual openers):
+- **The position shows the hand.** A DuelingBook record never names the opening hand, and the app does not reconstruct it
+  twice: `ExamTable` converts the replay with `DbConvert` and folds its log to the turn's first play, found by the play's place
+  in the document (`DbReplay.Action.at`, `DbConvert.Game.before` — the two readers cut games and turns by rules of their own).
+  The hand names only what the record is sure of (`Game.fromHand`: played from the hand before any draw; or brought in by a
+  move it shows) and counts the rest, "and 3 cards the record never shows"; then both fields, the graveyards, the life points
+  and the other hand's size. The other player's Set cards are "a set card", whatever the record names with hindsight
+  (`Game.names` is the whole game's). A record read from its logs, or without card numbers, says it shows no hand, and every
+  sitting says for how many positions the record showed it (`ExamRun.handShown`) — never silent if real records lack them.
+- **Graded on the first play** (the score: every position has one, and two sittings pair on it), the order of the cards both
+  played (Kendall's concordance, `ExamAnswer.order`) and **held back correctly** — of the known hand's cards the author kept
+  this turn, the share Ai kept (`heldBack`, against the whole turn, not the answer key's six). Recall and precision stay for
+  the first exam's sittings; with the hand in view, listing it holds every card played.
+- **Sittings are of a version** (`ExamRun.version`: absent is 1, the first exam; new sittings 2): `ExamLog.resume` never goes on
+  from another version's answers and `ExamLog.afresh` says why it begins again; `compare` says two versions do not compare.
+- **The control** (**Sit the control** in the course strip; `ExamRun.control`, its own sitting file): the same positions with
+  nothing learned — no playbook tools, no guide (`ExamBrief.controlTools`, `system(control = true)`), its soul kept so only
+  what was learned differs.
+- **Changes are tested** (`ExamPairs`): two sittings on the positions both asked, the first play paired, exact McNemar on the
+  answers that changed (`PairedMath.mcnemar`); "within noise" above p 0.05. `compare` reads the last sitting of the kind and,
+  beside it, learned against the control.
+- Stored: `ExamRun.version`/`control`, `ExamAnswer.order`/`heldBack`/`hand`, all with defaults; the first exam's sittings are
+  written as they were (`OldDataTest`).
+
 Next (the audit's remaining items): lines checked by the engine and the goldfish; per-entry review; proofs that carry
 across sessions; and what duels teach written back.
 

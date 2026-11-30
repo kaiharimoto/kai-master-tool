@@ -45,8 +45,10 @@ class AuthorExamTest {
         assertFalse("Infinite Impermanence" in p.context, p.context)
         assertTrue("Drew \"Branded Fusion\"" in p.context, p.context)
         assertTrue("You said: “Imperm is likely, so I bait it first”" in p.context, p.context)
-        // Nothing of the turn's own plays, nor of what came after, is in the position.
+        // Nothing of the turn's own plays, nor of what came after, is in the position. (Read without its document, the record
+        // shows no hand — said so; with it the hand is shown and Aluber in it: ExamHandShownTest, wave 1, 2026-11.)
         assertFalse("Aluber" in p.context, p.context)
+        assertTrue("Your hand: the record does not show it" in p.context, p.context)
         assertFalse("Snake-Eye" in p.context, p.context)
         // Graded card by card: the first play, and how much of the turn the plan holds.
         val right = AuthorExam.grade(p.cards, listOf("aluber the jester of despia", "Branded Fusion", "Albion"))
