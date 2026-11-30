@@ -25,7 +25,7 @@ But there is no way to run several at once on purpose. Today there is:
 - a list of background jobs that is only a cancel list;
 - no budget but the match's token cap;
 - helpers that refuse a plan's command-line app;
-- a study that does not hold Android's foreground service.
+- no way to watch or steer the desk's long work from a phone.
 
 Phase O makes one general mechanism of them, and ports what exists onto it.
 
@@ -51,6 +51,8 @@ Phase O makes one general mechanism of them, and ports what exists onto it.
 | "full control … anything (as long as it isn't destructive)" | Every tool the app has, on any page, through a run's **profile**. The profile allows anything below DESTRUCTIVE by default, and the person widens or narrows it per run. That includes creating code and adding to the engine (§9). |
 | "self study sessions where the user can choose what the ai is allowed and not allowed to do freely" | A **self-study** is a crew started from a profile the person edits before it begins: decks, tiers, the engine, money, time, Ai vs Ai, and how it may ask. Ai may set one to recur when the person tells it to (§8.4). |
 | "subscriptions also work for cli" | Every role runs on a plan's Claude Code or Codex. Each task is its own process with its own tool server (`ownMcp`) serving only what that task holds. |
+| "budget is up to the user … a time, or a certain amount of usage … a weekly usage tracker … or if the user uses api … calculate pricing" | A run's budget is the person's: a time, a share of a plan's limit, a dollar amount, or none. A **usage tracker** reads each plan's 5-hour and weekly use, and a **price calculator** reads each API connection's spend. Both are checked periodically and shown, and the supervisor stops a run at the person's line (§7.5). |
+| "runs only work on desktop, never mobile … a way to control a session remotely" | Crews, schedules and self-study run on the desk alone. A phone (or a browser) **controls them remotely**: it watches the log, answers questions and confirms, starts a run from a profile, stops one, and reviews (§10.1). |
 | "a fully fledged harness" | One mechanism under the panel, studies, exams, the fact-check, `delegate`, Sleep, self-study, Shootout's judging and Ai vs Ai. Each is ported onto it (§12). |
 
 ---
@@ -65,12 +67,13 @@ Surveyed 2026-11-30.
 | One panel run (`AiState.running`); background jobs sit in a cancel list (`backgroundJobs`). | No scheduler, no queue, no join. | O.1: `CrewSupervisor`. |
 | `delegate` and the fact-check refuse a plan's command-line app (`AiHelpers.kt:139`, `:49`), because they borrow the panel's backend, whose MCP server serves every tool. | Helpers on subscriptions. | O.1: every task gets `newBackend` + `ownMcp(grant)`, the pattern `studyStep` and Shootout already use. |
 | Study steps, exams and Shootout requests keep their turns in memory only. | A killed app loses the conversation; nothing can resume it. | O.2: a task is a stored `AiSession` (`MODE_AGENT`), resumed from its part's start. |
-| `AiWorkService` holds the foreground only for the panel and the fact-check. | A study on Android dies with the screen off. | O.2: held while any task runs. |
+| Studies already need the desk (the browser, the MCP server). | — | kai: runs are the desk's; the phone is a remote (§10.1). |
 | Spending is counted (`Course.spent`, `AiState.spent`, `Prices`) but bounds nothing except the match's 500k tokens. | Runaway cost. | O.1: a hard pool per crew, carved for each child. |
 | Tiers per person, and a ceiling per connection. | No per-run limits ("this study may write this deck only"). | O.2: `RunProfile`, narrowing only. |
 | `ask` / `ask(Question)` suspend the one run and open the panel. | Several agents with questions. | O.2: the Questions tray. |
 | One MCP server per app instance with one token; `ownMcp` per piece of work. | — | Kept: per task, its own port and token. |
-| Android has no command-line apps and no MCP server (`startMcp` returns null). | — | Said: on a phone, tasks run on API connections only. |
+| Android has no command-line apps and no MCP server (`startMcp` returns null). | — | kai: runs are the desk's alone. A phone keeps its ordinary chat and controls the desk's runs remotely (§10.1). |
+| Only Claude Code's `total_cost_usd` is read, and it is a list-price estimate, not the plan's quota. | Nothing knows how much of a plan's week is left. | O.2: the usage tracker (§7.5). |
 | The advisor tool is not used. | — | O.3: `consult`'s API wire. |
 
 ---
@@ -169,9 +172,9 @@ These are new tools in a new handler group, `AiCrewTools` (one line of `AiHost.h
 |---|---|---|
 | Depth | 3: root → agent → helper. Only roles with `spawns` start children. | The profile, up to 4. |
 | Tasks in a crew | 24 | The profile. |
-| At once, per connection | API 4, a plan's command-line app 1, a phone 2 | The person, per connection (`AiConnection.parallel`, device-only): a plan's limits are unknown and low. |
-| Budget | A pool per crew in dollars (`Prices`) and tokens, debited from each `AgentEvent.Round`. A child's budget is carved from its parent's remainder, so spawning never makes money. At 80 % of the pool the crew raises one Ask. | The profile; the Ask. |
-| Wall clock | Per profile (self-study default 3 h) | The profile. |
+| At once, per connection | API 4, a plan's command-line app 1 | The person, per connection (`AiConnection.parallel`, device-only): a plan's limits are unknown and low. |
+| Budget | **The person's choice, per profile** (kai): a time, a share of a plan's limit ("stop at 70 % of my week"), a dollar amount on an API connection, any of them together, or none. Debited from each `AgentEvent.Round` and from the usage tracker's readings (§7.5). A child's share is carved from its parent's remainder, so spawning never makes money. A warning line the person may set (none by default) raises one Ask. | The person, in the profile. |
+| Wall clock | Part of the budget, the person's | The profile. |
 | Steps | The role's `maxSteps` | Lowered by the spawn only. |
 | Stalls | No log entry in 10 minutes, or the same tool call with the same input three times running → `FAILED("stalled")` | — |
 | Consults | 5 per task | The profile. |
@@ -179,9 +182,10 @@ These are new tools in a new handler group, `AiCrewTools` (one line of `AiHost.h
 A refusal is a tool result the asking agent reads ("budget: $0.40 left of the crew's $5; this role needs about $0.60"),
 never a silent drop.
 
-**Plan subscriptions** report cost as dollars-equivalent where the command-line app gives `total_cost_usd`, otherwise as
-rounds. The pool for a plan connection is in rounds and wall clock. A plan's rate limit puts the whole connection's queue
-in WAITING_RETRY (`StudyRetry`), so every task waits together instead of each failing in turn.
+**Plan subscriptions** are budgeted by the usage tracker's share of the plan's limits (§7.5), with time as the fallback;
+`total_cost_usd` is shown only as an estimate. A plan's rate limit puts the whole connection's queue in WAITING_RETRY
+(`StudyRetry`), so every task waits together instead of each failing in turn, and a run whose budget is the plan's limit
+stops instead of waiting for it to reset.
 
 ---
 
@@ -247,8 +251,8 @@ a claim or a budget**: only the supervisor's own code can, from a spawn it accep
 ### 5.5 Where it shows
 
 - **The Crew panel**: a tree of tasks with role, state, one progress line, and spend against budget; Stop for each task
-  and for the crew; the Questions tray; the crew's writes. It docks beside every page like Ai's panel, and on a phone it
-  is a sheet.
+  and for the crew; the Questions tray; the crew's writes. It docks beside every page like Ai's panel; on a phone it is the remote's main
+  screen (§10.1).
 - **The bar's face**: "3 working · 1 asks you".
 - **Ai World's taskbar**: running tasks appear as windows of their own.
 - Drawn in ink. States are words; there is no colour.
@@ -287,8 +291,9 @@ Every task gets `AiState.newBackend(route.connection)`, closed when it ends.
 | Claude Code (plan) | One `claude -p` process | `ownMcp(grant.tools)`: its own port and token, serving only the grant. The process launches with `--tools=` (none of its own: no shell, no files), `--strict-mcp-config`, `--allowedTools mcp__neue__…`, its own empty folder under `<data>/ai/crews/<id>/<task>/`. **Its own subagents stay off**, so spawning is always ours and always bounded. |
 | Codex (plan) | One `codex exec -s read-only` process | The same. Codex's sandbox can read files on disk, so a role that must not see held-out material (exam, held-out Shootout) refuses Codex, as today. |
 
-**On Android** there are no command-line apps or MCP server: tasks run on API connections, at most 2 at once, holding
-`AiWorkService`.
+**Runs are the desk's** (kai): crews, schedules and self-study start and run only on Windows, macOS and Linux. On a
+phone or tablet the panel's ordinary conversation stays as it is (one run, its own tools), and the desk's runs are
+controlled remotely (§10.1). Nothing in a crew is lost to Android killing an app, because nothing in a crew runs there.
 
 ### 7.2 Parallel tool calls in one round
 
@@ -299,15 +304,24 @@ Today `AgentLoop` runs a round's tool calls one by one. From O.1:
 
 ### 7.3 Routes
 
-`AiPrefs.routes` (synced, described in `AiSettings`) maps a role to a connection, model and effort. Settings shows it as a
-table, with presets:
+`AiPrefs.routes` (synced, described in `AiSettings`) maps a role to a connection, model and effort, **every one the
+person's choice** (kai: "in case newer models come out"):
+- **The model list is read live, never typed into the app.** It comes from Anthropic's Models API (`models.list()`:
+  each model's context window, output cap and capabilities), an OpenAI-compatible server's `/models`, or the model names
+  a plan's command-line app accepts.
+- **A preset names a family and a rank**, not an id ("the newest Opus"). It is resolved against the live list when a
+  run starts, so a new model is used the day it appears, and the person can pin an exact one.
+- **Prices** come from `Prices`, updated with each release. A model `Prices` does not know yet shows "price unknown"
+  until the person enters it, so a budget in dollars is never computed from a guess.
+
+Settings shows the routes as a table, with presets:
 
 | Preset | Root | Workers | Scouts | Advisor |
 |---|---|---|---|---|
-| Balanced (default) | the panel's connection | Sonnet 5.5, medium | Haiku 5.5, low | Opus 5.5 |
-| Best | Opus 5.5, high | Opus 5.5, medium | Sonnet 5.5, low | Fable 5.2 |
+| Balanced (default) | the panel's connection | the newest Sonnet, medium | the newest Haiku, low | the newest Opus |
+| Best | the newest Opus, high | the newest Opus, medium | the newest Sonnet, low | the newest Fable (kai: yes) |
 | Plan only | the plan's Claude Code | the same, 1 at once | the same | the same, app's consult |
-| Cheapest | Sonnet 5.5 | Haiku 5.5 | Haiku 5.5 | Sonnet 5.5 |
+| Cheapest | the newest Sonnet | the newest Haiku | the newest Haiku | the newest Sonnet |
 
 - An agent may ask for a route in `agent_spawn`, but only one whose tier ceiling is at most its own
   (`ToolTiers.switchRefusal`'s rule): it cannot route itself onto a connection that may do more.
@@ -324,6 +338,39 @@ table, with presets:
   so the model paces itself. The supervisor's pool is still the hard limit.
 - **Effort per role**, from the route.
 
+### 7.5 The usage tracker and the price calculator
+
+kai: "a weekly usage tracker parser for the claude cli/desktop app (claude plans have a weekly limit … check that
+periodically), or if the user uses api … calculate pricing."
+
+**`PlanUsage`** (`core/ai/usage`, pure, tested on captured outputs) reads a plan's use from the best source available,
+in this order. Each source is said beside its numbers.
+
+| Source | What it gives | Status (2026-11-30) |
+|---|---|---|
+| Claude Code's **status-line JSON** | `rate_limits.five_hour.used_percentage`/`resets_at` and `rate_limits.seven_day.*`, for Pro, Max and Ultra, after the first response; a window may be absent. | Documented (`code.claude.com/docs/en/statusline`). Not documented to run under `-p`: the app would launch a status-line command of its own through the process's settings. **To confirm by capture.** |
+| Claude Code's **`/usage` report** | `usage_report.rate_limits.limits[]`: kind, percent 0–100, `resets_at`, severity; null when the sign-in lacks the `user:profile` scope. | Documented for the Agent SDK (experimental). **To confirm under `-p`.** |
+| Claude Code's **rate-limit event** | status (allowed / warning / rejected), utilisation, `resetsAt`. | Documented in the Agent SDK's types. Not listed for `-p`'s stream. **To confirm by capture.** |
+| Codex | its own limits in its JSON events or status | **Not checked yet: a capture first.** |
+| **The app's own tally** | Rounds, tokens and `total_cost_usd` per plan per rolling week, from the traces. A refusal for a limit is a hard reading ("at the limit until 14:00"). | Always available: an estimate, said as one. |
+
+- **When it reads.** On opening, before a run starts, every 15 minutes while a run is going, and on the person's
+  Refresh. A reading never starts a model turn just to look, except `/usage`, which costs nothing against the limit if
+  it is confirmed to.
+- **Codex and Claude Code each need a capture before anything is built on them.** O.2 begins with a short spike that
+  records real outputs on kai's plans into test captures (no conversation in them), and the reader is written against
+  those. A format change in a later CLI version falls back a row, and the change is said, never guessed.
+
+**`ApiSpend`** prices each API connection's use: `Usage` × `Prices` (cache reads and writes apart; batches at half), per
+run, per day, per week and per month. A budget in dollars reads it. An organisation's own figures (Anthropic's Usage and
+Cost API) need an admin key, and are offered only if the person adds one.
+
+**Where it shows:**
+- Settings › Ai › Usage: each connection's week ("Max plan: 41 % of the week, resets Thursday 09:00"; "API: $12.30 this
+  week").
+- The Crew panel's budget line, and the start dialog ("this run may use up to 20 % of your week").
+- `usage_status`, a READ tool, so Ai can plan its work around the line.
+
 ---
 
 ## 8. Autonomy, permission and safety
@@ -335,7 +382,7 @@ RunProfile(
   name,
   tiers: { read, write, outward, destructive } → Allow | Ask | Off,   // never above the person's tiers or the ceiling
   scope: decks, webs, worlds, pages,      // what it may touch ("deck:labrynth", "web:regional", "world:*")
-  engine: { writeEffects: Off | Ask | Allow, effectsBudget },          // §9
+  engine: { writeEffects: Off | Ask | Allow, effectsBudget },          // §9: the person's choice in every profile
   code: { admit: Allow | Ask, writtenRolesWrite: Boolean },
   matches: Off | Ask | Allow,             // Ai vs Ai, and series (W §9)
   outwardHosts,                           // when outward is Allow unattended: an allow-list (UrlGuard)
@@ -349,9 +396,10 @@ RunProfile(
   - *Look only*;
   - *Study this deck*: writes to the deck's guide, playbook, brain and code; outward to YGOPRODeck, Yugipedia and
     YGOrganization; checks on;
-  - *Free hand*: kai's "anything not destructive" — every page, write and outward Allow, effects Allow within budget,
-    destructive Ask;
+  - *Free hand*: kai's "anything not destructive" — every page, write and outward Allow, destructive Ask;
   - *Overnight*: as Free hand, asks `assume`, resume on, destructive Off.
+- **No preset decides the engine** (kai: "it's for them to decide"): writing card effects, and its budget, is a line
+  every profile shows. It starts at Ask, and the person's last choice is kept.
 - **Who sets it.** A profile is the person's.
   - Ai can *propose* one: `profile_propose` shows it as a card to accept or edit.
   - Ai can never accept or widen one: profiles are `AiSettings.INTERNAL`.
@@ -392,8 +440,9 @@ ability to start it on a regular basis". So:
   started on that rhythm with that profile.
 - It is a WRITE-tier tool, but its **confirm card always shows**, whatever the write tier: the profile, the budget per
   run and the rhythm. The person's yes is the "user tells the ai".
-- Schedules live in `<data>/ai/schedules.json` (synced, so they show on every device). They run on one device only:
-  the desk by default, chosen in Settings, so two devices never both run one.
+- Schedules live in `<data>/ai/schedules.json` (synced, so they show on every device). They run on one desk, the one
+  they were made on unless the person moves them, so two desks never both run one. A phone never runs them; it can
+  start, pause or move one remotely (§10.1).
 - Each run is an ordinary crew.
 - Settings › Ai › Schedules lists them, with Pause and Delete. Deleting is the person's.
 - The app runs a schedule only while it is open. It is not an operating-system job; a missed run happens at the next
@@ -470,8 +519,7 @@ What Ai never adds is Kotlin, nor anything that loosens a gate.
   - If the profile's `resume` is on, the task is set back to its part's start and goes on from its stored session.
   - Otherwise it waits for Go on in the Crew panel.
   - A command-line task resumes in a new process, carrying its conversation (`CliCarry`) as studies do.
-- **Android.** `AiWorkService` holds the foreground while any task runs, with the crew's line as its notification.
-  Android may still kill it, and that is a STOPPED, resumed by the same rule.
+- **Android** runs no crews (§7.1). A desk that sleeps or closes leaves its tasks STOPPED, resumed by the same rule.
 - **Sync.** Finished crews' logs, schedules and roles sync; running tasks and their scratch folders never do.
   - `ai/crews/` is merged as a union of entries.
   - `ai/crews/*/<task>/` scratch is device-only (`InboundPath.aiPrivate` grows it).
@@ -480,6 +528,40 @@ What Ai never adds is Kotlin, nor anything that loosens a gate.
   - The log, profiles, schedules and roles are versioned objects, read forgivingly, with `OldDataTest` cases in the
     release that writes each.
   - `MODE_AGENT` sessions open read-only in older builds as unknown modes, which `AiModes` already allows.
+
+### 10.1 Remote control
+
+kai: "runs only work on desktop, never mobile. although we can set up a way to control a session remotely which would
+make it easier for the user." The phone (or any browser) is a remote for the desk's runs; it runs nothing itself.
+
+- **What it does.** The remote shows:
+  - the Crew panel live (the tree, progress, spend, the usage line);
+  - the Questions tray, to answer questions and confirms;
+  - a task's transcript, read-only;
+  - the review, kept or undone per change.
+
+  It can stop a task or a run, start a run from a saved profile, and pause or move a schedule. It cannot edit
+  profiles, tiers or safeguards, which stay Settings on the desk.
+- **The protocol is the crew log.**
+  - The desk sends the remote the log's entries as they are written, folded by the same `CrewFold`.
+  - The remote sends back only `Answer`, `Stop`, `Start(profile id)`, `Review(op, keep|undo)` and `Schedule(…)`
+    entries, which the desk's supervisor applies under its own rules.
+  - Nothing the remote sends is a permission: a Start runs only a profile the person saved at the desk.
+- **The ways to reach the desk:**
+
+  | Way | Where | Reuses |
+  |---|---|---|
+  | **Paired on the same network** | Home Wi-Fi | The two-player duel's pairing: `PairCode` (address, port, secret) shown as a QR on the desk, and its `Wire`. |
+  | **Through kai's door** | Anywhere | The Lounge's server and Cloudflare tunnel (`LoungeServer`, `LoungeGate`'s throttling), under a path of its own with a device key, never the Lounge's guest passcode. |
+  | **Through sync** | Anywhere, slowly | Answers and stops written as files to the synced folder and read at the desk's next sync (minutes, not seconds). It needs no open port. |
+
+- **Pairing is per device**, with a key kept in `SecretStore` on both sides, listed and revocable in Settings › Ai ›
+  Remote. An unpaired device sees nothing. A key is never in a log, a sync item or a backup.
+- **The remote acts as the person.** Its answers count as the person's (`by: person, via: remote`). Because a stolen
+  phone is a real risk, a destructive confirm asked through the remote needs the device's own unlock (Android's
+  `BiometricPrompt` or device credential) before it is sent.
+- **Notifications.** On the paired phone, a question or a finished run is a notification. That is the one thing Android
+  holds a service for here, and only while paired and a run is going.
 
 ---
 
@@ -503,9 +585,9 @@ Each existing piece of unattended work becomes a role, so there is one mechanism
 
 | Today | Becomes | Gains |
 |---|---|---|
-| `delegate` | spawns one `scout` and waits | runs on a plan's command-line app; parallel |
-| The fact-check | a `fact-check` task after an answer | the same, and its budget counts |
-| `studyStep` (course study, exam) | `study-step` / `exam-position` tasks in a crew per course | stored sessions, resume after a kill, Android's foreground, claims instead of "never together" |
+| `delegate` | spawns one `scout` and waits, on the desk | runs on a plan's command-line app; parallel; on a phone, today's helper |
+| The fact-check | a `fact-check` task after an answer, on the desk | the same, and its budget counts; on a phone the panel keeps today's helper, since runs are the desk's |
+| `studyStep` (course study, exam) | `study-step` / `exam-position` tasks in a crew per course | stored sessions, resume after a restart, the remote, claims instead of "never together" |
 | Shootout's judging (`judgeHand`), priors, ablation | `shootout-judge` tasks | batches for many hands |
 | Ai vs Ai seats | `match-seat` tasks under `MatchReferee` | the same isolation; its token cap becomes the crew budget |
 | W's Sleep | a `sleeper` crew: code parts in the supervisor, model parts as tasks | parts, resume, review, schedules |
@@ -520,7 +602,7 @@ Folded in above. Kept here so a later change sees why.
 | # | Finding | Folded in |
 |---|---|---|
 | O1 | Policy written in the orchestrator's prompt is a request, not a limit (the advisor's first warning). | Rule 1; law test on `Grant.narrow`; tool servers serve only the grant (§3, §7.1). |
-| O2 | A second store of task statuses drifts from the log, and a crew held only in memory dies with Android. | States are a fold; parts are durable; resume is replay (§4.1, §10). |
+| O2 | A second store of task statuses drifts from the log, and a crew held only in memory dies with the desk. | States are a fold; parts are durable; resume is replay (§4.1, §10). |
 | O3 | A command-line app's own shell or subagents would escape every bound. | `--tools=` none, `--strict-mcp-config`, its subagents off, Codex read-only and refused where held-out data exists (§7.1). |
 | O4 | Agents fighting over the screen and the builder's open deck. | The `ui` claim; workers edit by id, headless (§8.5). |
 | O5 | A message carrying permission ("the person said you may delete"). | No message kind changes a grant; reports `Untrusted` (§5.3, §8.7). |
@@ -533,7 +615,10 @@ Folded in above. Kept here so a later change sees why.
 | O12 | Two devices running one schedule. | A schedule runs on one chosen device (§8.4). |
 | O13 | Ai routing itself onto a connection with a higher ceiling. | `switchRefusal`'s rule on routes (§7.3). |
 | O14 | Parallel reading tools in one round racing on shared state. | Only READ-tier calls run at once (§7.2). |
-| O15 | An unattended crew stuck forever on an Ask. | `asks: assume` for Overnight; the tray; the wall clock (§5.4, §8.3). |
+| O15 | An unattended crew stuck forever on an Ask. | `asks: assume` for Overnight; the tray; the wall clock; the remote's notification (§5.4, §8.3, §10.1). |
+| O16 | The remote as a way in: a stolen phone, a replayed message, the door open to the internet. | Per-device keys, revocable; the remote sends only five kinds of entry, never permissions; profiles only from the desk; a destructive confirm needs the phone's own unlock; the door throttled as the Lounge's (§10.1). |
+| O17 | A usage reading trusted as exact, or a CLI's format change read as "0 % used". | Every reading names its source; an unreadable one falls back a row and says so; a run budgeted on a plan also stops on the plan's own refusal (§7.5). |
+| O18 | A budget in dollars computed from a price the app does not know (a new model). | "Price unknown" until the person enters it (§7.3). |
 
 ---
 
@@ -544,8 +629,8 @@ O and W interleave: O.1 comes first because W's checks, Sleep and critic run on 
 | Release | Builds | Measured by |
 |---|---|---|
 | **O.1 Crews** | `core/ai/crew`: `AgentRole`, `Task`, `Crew`, `CrewEntry`, `CrewFold`. `CrewSupervisor` with the queue, at-once limits, depth, count, the hard pool, the watchdog. `agent_spawn`/`wait`/`send`/`inbox`/`status`/`cancel`/`roles` for **look-only scouts** on every backend (`ownMcp` per task on a plan). READ calls in parallel in one round. The Crew panel. `delegate` and the fact-check ported (now on plans too). | The optimization set: a crew against one loop, at the same budget. |
-| **O.2 Profiles and the person** | `RunProfile` and its start dialog with presets, the Questions tray, `asks`, resume after a kill, `AiWorkService` for tasks, `studyStep` and exams ported, `schedule_run`. Self-study as a crew. | A study killed mid-part resumes and ends the same as one not killed (a test on a scripted model). |
-| **O.3 Advisors and routes** | `consult` on both wires, `AiPrefs.routes` and presets, per-connection concurrency and retry, batches, task budgets. | Sonnet + Opus advisor against Opus alone on Test scores; cost per completed task. |
+| **O.2 Profiles, budgets and the person** | A capture spike of Claude Code's and Codex's usage outputs, then `PlanUsage` and `ApiSpend` with Settings › Usage and `usage_status`. `RunProfile` and its start dialog with presets and the person's budget, the Questions tray, `asks`, resume after a desk restart, `studyStep` and exams ported, `schedule_run`. Self-study as a crew. | A study stopped mid-part resumes and ends the same as one not stopped (a test on a scripted model); readings against captures. |
+| **O.3 Advisors, routes and the remote** | `consult` on both wires; `AiPrefs.routes` from the live model list; per-connection concurrency and retry; batches and task budgets. The remote control: paired on the network first, then the door and sync. | Sonnet + Opus advisor against Opus alone on Test scores; cost per completed task; the remote's walk on the emulator. |
 | **O.4 Workers** | Write grants and claims (`ui` among them), the crew-wide review, W's `agent` packages as roles, the engine's effects under the profile (§9). | Conflicts and stalls in traces; review keep-rate. |
 | **O.5 Everything on it** | Shootout's judging, Ai vs Ai seats and W's Sleep as roles; finished crews synced. | Each port keeps its existing tests green. |
 
@@ -567,11 +652,10 @@ How they interleave with W:
 
 ---
 
-## 15. Open questions for kai
+## 15. kai's decisions (2026-11-30)
 
-1. **Free hand's money.** What should a self-study's default budget be per run, and is the 80 % Ask the right check, or
-   would you rather it stop at the budget without asking?
-2. **Effects without your click** (§9): on in *Free hand* and *Overnight*, off in *Study this deck*, always within
-   `effectsBudget`. Right?
-3. **Fable 5.2 as an advisor** costs twice Opus 5.5. Should it be in the default *Best* preset, or offered only?
-4. **Which device runs schedules** (§8.4): the desk by default. Or the device you start it from?
+1. **The budget is the person's**: a time, a share of a plan's limit, an amount of money, or none. Hence the usage
+   tracker for plans and the price calculator for API connections (§4.4, §7.5).
+2. **Writing card effects is the person's choice** in every profile, not a preset's (§8.1, §9).
+3. **The model is the person's choice**, read live so newer models appear without an update; Fable is in *Best* (§7.3).
+4. **Runs are the desk's alone**, and a phone controls them remotely (§7.1, §10.1).
