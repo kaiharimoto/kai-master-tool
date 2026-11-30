@@ -149,6 +149,16 @@ Item(
 - The playbook keeps its own JSON and fields. The item's extra fields live in `brain/<deck>/items.json`, keyed by the
   playbook's id. **No field or enum value is added to `Play`**: `Kind` has no default, so an older build would fail on a
   new kind and read the whole playbook as nothing.
+- **An item's content hash** is computed from what a check would test:
+  - for a LINE: its spec (§4.3), its needs and its end board;
+  - for a DECISION: its situation and its choice;
+  - otherwise: its text and its numbers.
+
+  It is computed on every read from the stores themselves, never stored, so an edit by an older build that never touches
+  `brain/` still changes it. **A check binds to the content hash it tested, never to `rev`** (`rev` orders edits for sync
+  and Sleep only).
+- **A LINE's spec** lives beside it in `items.json` (§4.3): the line as command steps, and its end board as cards in
+  places. The prose stays the playbook's.
 - A guide entry's id is `g:` plus a hash of its text when it was first seen. When a tool or Sleep rewords an entry, the
   edit carries the id over (`replaces: g:…`), so its proofs, links and use counts survive the new wording. The ledger
   reads by id first, then by text, which is how older builds still read it.
@@ -183,7 +193,7 @@ an item; Ai's own words can only lower one.
 | State | Meaning | Raised by |
 |---|---|---|
 | `SAID` | Someone said it: the author, the person or Ai. | Writing it, with a source. |
-| `SHOWN` | A replay or duel record shows it happening. | A pointer to the episode and turn, checked by code to exist and to touch the item's cards. |
+| `SHOWN` | A replay or duel record shows it happening. | A pointer to the episode and turn, checked by code to exist and to touch the item's cards. **Never an episode where Ai made the move** (`DuelEntry.by`: Ai playing a line at the table does not show the line works), never a held-out replay or an exam sitting. |
 | `CHECKED` | An app-owned check passed on this deck print and effects library. | §4.2 only. |
 | `MEASURED` | It is about a rate, and the rate was computed with its interval. | Goldfish, the Mapper, `VersionCompare`, the ledger, series. |
 | `CONTRADICTED` | A check failed, or a measured number lies outside what it claims. | §4.2. Kept and shown, never retrieved for play. |
@@ -193,31 +203,84 @@ an item; Ai's own words can only lower one.
 - The playbook's `confidence` is written as the nearest old word for older builds to read: `CHECKED`/`MEASURED` →
   `verified`, `SHOWN` → `shown`, otherwise `stated`. It is never *read* as evidence again; wave 1's effective confidence
   becomes this computed state.
-- A check stores: kind, item id and rev, the input, the seed, the deck print (`Ledger.fingerprint`), the library print
-  (`FxTrust.library`), the result, a short excerpt, `at`, and a pointer into `runs/`. A check whose item rev, deck print
-  or library print no longer matches makes the item STALE, and it is re-run by code (§8, part 1).
+- **A check's key**:
+  - the item's content hash;
+  - the deck print (`Ledger.fingerprint`);
+  - the library print (`FxTrust.library`);
+  - for a check that searches, the search version in use, the strength and the prior.
+
+  It also stores the input, the seed, the result, a short excerpt, `at`, and a pointer into `runs/`. When any part of the
+  key differs from now, the check counts as history and the item is STALE until a check is run under the new key (§8,
+  part 1). A new search version therefore makes decisions STALE, never silently different.
+- **The seed is the app's**: a hash of the item id, its content hash and the check kind. `brain_check` takes no seed.
+  This matters because Ai World lets Ai try seeds first (`ygo.duelNew({seed})`).
+- **Several checks under one key**: any failure means CONTRADICTED, and a pass needs every check of that key to pass.
+  Ai cannot shop for a passing run.
+- **A check counts only where it ran.**
+  - A check that arrives by sync is *claimed*. Its inputs and seed travel, and this device runs it again before it
+    raises anything (it is deterministic, and checks are bounded).
+  - This is `fxcache`'s rule: anyone who can write to the sync folder, or a device with a bug, could otherwise plant a
+    "verified" (`InboundPath`).
+  - Until the re-run, the item shows the claimed state, marked as from another device.
+- `checks.json` is compacted by Sleep. Checks under an old key are folded into one history line per key (result, `at`,
+  seed), so the file never grows without end.
+- **Proofs from Ai's own code are not computed.**
+  - Today `world_run` (JavaScript or Python) and `world_tool` counts as computed proof (`Evidence.DECK_TOOLS`), so a
+    script that prints a constant earns CHECKED in the ledger.
+  - W.1 moves `world_run`, and `world_tool` when it runs a script of Ai's (`lib/` rather than `Instruments.ALL`), into
+    the class *Ai's code* (§5.5).
+  - Only app instruments, the engine's runs and the ledger count as computed.
+  - Existing proofs from those tools read as Ai's code from then on. Their entries are not refused, and they show
+    "computed by Ai's code". `OldDataTest` holds that shape.
 
 ### 4.2 The checks, kind by kind
 
 | Kind | The check | Passes when |
 |---|---|---|
-| LINE | **Run it on the engine.** The line's `steps` become a `Combo` (card names, the command line's words). `GoldfishPlan` plays it over seeded hands that hold its `needs` (dealt by `GoldfishHands`, the needs set aside first). The target is built **by code** from the line's `endBoard`: the resolved cards it names become `BoardCond.Controls`, and its interruptions count where it gives one. Ai never writes the target. Second, independent: the Mapper's `BoardLibrary` holds a board whose cards contain the target's. | The plan reaches the target on at least one hand that holds the needs, with no step unplayable, and the step's results match. The reach rate across hands is kept as MEASURED where the line claims one. A step that needs an inert card makes the line UNCHECKABLE, naming the card. |
-| DECISION | **As a puzzle**, when the decision cites a position (an episode and turn, a replay step or a duel record). `MapPuzzles.of` folds the log to that moment, and `Regret.decide` (the search in use, from the seat's view) ranks the choices. | The decision's choice is within an inaccuracy (`Mark`) of the search's best. If it is worse by a mistake or more, the item is CONTRADICTED, with the search's way shown. With no position cited, it is UNCHECKABLE until Sleep or an experiment finds one (§6). |
+| LINE | **Run its spec on the engine** (§4.3). The spec's command steps are a `Combo`. `GoldfishPlan` plays it over hands dealt by a new **forced-needs dealer** (the needs placed in hand, the rest seeded by `GoldfishHands`' riffle), checked against the spec's end board as `BoardCond`s by place. The target must not be trivial: not met at the start or after the first step, and it must name the line's last-summoned card. Second, independent: the Mapper's `BoardLibrary` holds a board that contains the end board. | The plan reaches the end board on the hands holding the needs, with no step unplayable. Its **reach rate** is kept, and a line that claims a rate is MEASURED by it. A line reaching on under half its hands, where it does not claim to be conditional, is CONTRADICTED. A step that needs an inert card makes the line UNCHECKABLE, naming the card. |
+| DECISION | **By the misplay finder at real moments.** The decision's choice is a typed move (a `DuelCommand` line, checked to parse). Code finds the moments: episodes where the situation's cards stand as it says, in any phase, chains and responses included (`Decisions.of`), never ones Ai picks. `Review.judge` weighs the typed choice against the search's ways from the seat's own view. `MapPuzzles.of` is not used: it takes only an open Main Phase with no chain, and most decisions are responses. | Within an inaccuracy (`Mark`) at every moment found, for a decision that says "always", or at most of them, for one that says "usually". CONTRADICTED only where the search was complete at that moment or the gap is beyond the mark's margin. An incomplete search's lower bound is "not judged" there, never a contradiction. With fewer than three moments found, it is UNCHECKABLE ("2 moments seen"). |
 | MATCHUP | **Measured** from the ledger (`MatchupLedger`: the person's games first, other sources beside them) and series where run. A claim that "their X stops us at Y" is checked by `StressSearch.through` with X in their hand. | The rate is computed with its interval, and a claim agrees with it. A claim the interval excludes is CONTRADICTED. Too few games is said ("4 games"), not raised. |
 | CARD | Facts about the card against its text and data (`card_info`, `Legality`, `CardIdentity`), and numbers through `Evidence.judge`. | The facts it states are found. A role ("our best starter") is MEASURED by `StarterTable` or Shootout's calls. |
 | RULING | Sourced only: `YgoOrg` (with the OCG caveat) or Yugipedia. Where the engine's physics encodes it, a scripted position exercises it. | SHOWN with the source. CHECKED only by an engine position. |
 | PRINCIPLE | A principle is a hypothesis until an experiment supports it (§6). | MEASURED by its experiment. Otherwise SAID. |
 | Code | Its own tests, then admission (§5.3). | Admitted. A package's *outputs* never raise a knowledge item by themselves (§5.5). |
 
-**Who runs a check.** The app does, from a tool call (`brain_check`), when an item is written (cheap checks only),
-during Sleep, or from the person's button. Checks run off the frame thread on `Background.scope("deck checks")`, with
-budgets: line checks at most 200 hands and FAST search, and puzzles at the table's search budget. Every check is
-deterministic from its seed, so a check can be repeated, and repeating one gives the same answer.
+**Who runs a check.**
+- The app runs every check: from a tool call (`brain_check`), when an item is written (cheap checks only), during
+  Sleep, or from the person's button.
+- Checks run off the frame thread on `Background.scope("deck checks")`, within these budgets:
+  - a line check: 40 hands, stopping at the first failure, and 200 hands only when the line claims a rate;
+  - a decision check: the table's strength (FAST on a phone), at most 8 moments.
+- Every check is deterministic from its seed, so repeating one gives the same answer.
 
-**Why Ai cannot game them.** Ai cannot write a target, a seed after seeing a result, or a check record. It can write a
-line with fewer `needs` than it really has, but then the line runs on hands without the missing card and fails. An
-endBoard that names nothing checkable is refused on write (`PlaybookEdits` already refuses a LINE without an endBoard;
-W.2 requires at least one card that resolves).
+**Why Ai cannot game them.**
+- Ai cannot choose a seed, see a result before the seed is fixed, write a check record, or choose the moments a decision
+  is judged at.
+- It writes a line's spec, so it could write a spec simpler than its prose. §4.3 holds the two together.
+- It could write fewer `needs` than the line really has, but then the line runs on hands without the missing card and
+  fails.
+- A trivial end board is refused, as above.
+
+### 4.3 A line's spec: the line as the engine reads it
+
+A playbook `Step` is prose (`card`, `action` "activate its first effect, sending Albaz…", `result`), and `endBoard` is
+prose ("Mirrorjade on the field; Aluber in GY"). Code cannot reliably tell a field from a GY in prose, nor a conditional
+board from a sure one. So a LINE carries a **spec** beside it in `items.json`:
+- `steps`: command lines `DuelCommand` parses, one or more for each prose step, each tagged with the prose step it plays;
+- `end`: cards in places (field monsters, S/T, GY, banished, hand), resolved to canonical ids.
+
+**Who writes it, and how it is held to the prose:**
+- **Recorded, the strongest form.** A line played on the table by the person (or opened from a Mapper line, `MapReplay`)
+  becomes its spec through `ComboRecorder`. Ai writes only the prose around it.
+- **Written by Ai.** The spec is written together with the prose in one `playbook_write`. Code refuses one that does not
+  match the prose:
+  - every prose step must have at least one command;
+  - each command's acting card must be that step's card;
+  - the cards in `end` must be the cards the prose names, in the places it names, judged by `CardMentions` and place
+    words.
+- **Shown together.** At the table and in the reader, a CHECKED line shows its spec's steps under the prose, so what was
+  checked is what is read.
+- A prose edit that leaves the spec behind changes the content hash, and the line goes STALE.
 
 ---
 
@@ -260,23 +323,36 @@ CodePackage(
 ### 5.3 Admission: the critic
 
 A package is admitted only when every gate passes, in this order. The cheap gates by code come first:
-1. **Its tests pass**, in the sandbox, twice, with the same output. Non-determinism refuses it.
-2. **Its tests catch mutants.** The app makes about 20 mutants of `main` (flips comparisons, moves a bound by one, swaps
-   `&&` and `||`, replaces a constant, drops a branch) by a small rewriter of its own (no library) and runs the tests on
-   each. Tests that kill fewer than half are too weak, and the package is refused, naming the mutants that lived. This is
-   the outside signal for "is it tested".
-3. **The independent check** (the instruments' rule 5): a package that answers a number has a test that computes it a
+0. **The sandbox is made deterministic for packages.** `Math.random` and `Date` are replaced by seeded ones (as
+   `ygo.rng`), so two equal runs mean something.
+1. **Its tests pass**, twice, with the same output.
+2. **Its tests are real.**
+   - A test that only compares `main`'s output with a stored copy of it (a snapshot) is not counted.
+   - At least one assertion must be against an app instrument, `ygo.stats`/`hypergeo`, the engine, or a value worked out
+     in the test by another route.
+   - A number that appears as a bare literal both in `main` and as its expected value is flagged to the critic.
+3. **Its tests catch mutants.**
+   - The app makes up to 20 mutants of `main` (flips comparisons, moves a bound by one, swaps `&&` and `||`, replaces a
+     constant, drops a branch) with a small rewriter of its own (no library), and runs the tests on each.
+   - A mutant that times out counts as *survived*.
+   - The whole gate has one budget: 3 minutes on the desk and 1 minute on a phone, where it makes 10 mutants.
+   - Tests that kill fewer than half the mutants refuse the package, naming the mutants that lived.
+4. **The independent check** (the instruments' rule 5): a package that answers a number has a test that computes it a
    second way, exact against simulated, or against an app instrument.
-4. **Typed outputs decode.** A `classifier`, `prior` or `target` answer must decode to its typed shape (§5.4), within
+5. **Typed outputs decode.** A `classifier`, `prior` or `target` answer must decode to its typed shape (§5.4), within
    bounds.
-5. **The critic**: a look-only helper loop (`FactCheck`'s shape: its own prompt, no write tools, effort low, traced as
-   `code-critic`, on a different connection if the person has set one for checks) reads the summary, the code and the
-   tests and answers the questions below. It can refuse a package, never admit one alone. Gates 1–4 are the admission;
-   the critic is a veto.
-   - Does it do what the summary says?
-   - Do the tests test that, or only the code?
-   - Does it hard-code a result?
-   - Does it read anything it should not?
+6. **The critic.**
+   - It is a look-only helper loop in `FactCheck`'s shape: its own prompt, no write tools, effort low, traced as
+     `code-critic`.
+   - It reads the summary, the code and the tests and answers four questions:
+     - Does it do what the summary says?
+     - Do the tests test that, or only the code?
+     - Does it hard-code a result?
+     - Does it read anything it should not?
+   - **It fails closed.** Helper loops run only on API connections (`delegate`'s rule), so on a plan's command-line
+     connection, or with none, a package stays a draft, said so.
+   - Gates 0–5 admit and the critic may veto: it can refuse a package, never admit one alone.
+   - A separate connection for checks is not built today. It is a later option (§13), not a promise.
 
 `Admission` keeps each gate's result, the mutants killed, and the critic's words. A package admitted on one deck print is
 re-tested by Sleep when the print changes. If it fails, it is unmounted (not deleted) until a new version passes.
@@ -299,8 +375,10 @@ builds the `.json`).
 
 - A number from an admitted package is kept as a proof of tool `code:<name>@v<n>`, a new class, **Ai's own code**,
   shown as "computed by Ai's code".
-- It satisfies `Evidence.judge` for the guide only when the person has turned on "Trust Ai's admitted code for numbers"
-  (off by default, synced, `AiSettings`).
+- It satisfies `Evidence.judge` for the guide only when the person has turned on "Trust Ai's admitted code for numbers".
+  The switch is off by default and synced, and it is listed in `AiSettings.INTERNAL`, so `set_setting` refuses it. A key
+  merely *described* in `AiSettings` is one Ai can change.
+- A workbench run that is not admitted (`world_run`, a world's `lib/`) is Ai's code too, and is never "computed" (§4.1).
 - It never raises an item to CHECKED or MEASURED. Only app-owned checks do.
 - The reason: admission proves the code is tested, not that its model of the game is right, and a hard-coded constant
   survives every test.
@@ -309,7 +387,10 @@ builds the `.json`).
 
 An agent is a package of kind `agent`:
 - a role and instructions;
-- the tools it may use, a subset of `AiTools.readOnly` plus `code_run`, its tools pinned at admission;
+- the tools it may use, from an **allow-list for agents** (card and deck look-ups, `playbook_search`/`_read`,
+  `brain_search`/`_read`, `run_instrument`, `code_run`, `calculate`, `hand_odds`), pinned at admission. It is never
+  drawn from `AiTools.readOnly`, which holds outward tools (`web_fetch`, `watch_video`, which spends the person's Gemini
+  key);
 - the library packages it may call;
 - a step limit of at most 30.
 
@@ -333,23 +414,35 @@ counts and the episodes behind it.
 |---|---|---|
 | Losses by card | Duel records and the ledger (the person's games, then Ai's) | "Games where we opened Fallen of Albaz and lost: 7 of 9" |
 | Misplays | `duel/coach/` marks by card, phase and matchup | "Mistakes cluster in the Battle Phase against Snake-Eye (5)" |
-| Exam misses | Exam answers' `missed` by card and turn | "Missed the author's Called by the Grave on turn 2 in 4 of 6" |
 | Dead ends | Goldfish `noLine` hands, Mapper starters | "Hands of two non-engine cards and S:P Little Knight reach no board" |
 | Shootout | `ShootoutPatterns` lifts with Holm calls | "With both Branded Fusion and Aluber, rated a step higher" |
 | Disagreements | Items CONTRADICTED, items that contradict each other | "Line 4 and decision 9 disagree on which to search" |
+
+**The exam is never mined.**
+- No miner, no Sleep part, `episodes.jsonl` and `brain_search` read exam sittings or held-out replays. A miner on the
+  exam's misses would turn the exam into training.
+- `ReplayExam.heldFor` covers only DuelingBook replays by course, so W.1 adds one gate, `HeldOut.refuses(ref)`, for every
+  kind of held-out thing: exam sittings, held-out replays, and the Mapper's training gate set.
+- Every reader of episodes and provenance passes through that gate. A law test holds it, as `ArchitectureLawTest` holds
+  the tools.
 
 ### 6.2 From a candidate to an insight
 
 1. **Ai words it** as a hypothesis: a statement, and what would show it. `brain_hypothesis` takes the candidate's id; a
    hypothesis with no candidate and no source is SAID, never tested blind.
-2. **The test is fixed before it runs** (pre-registration, as `LadderGate` never adds deals after a verdict): the
-   instrument, engine run or comparison, the metric, the threshold, the seeds, n, and the experiment's budget. Kept in
-   `hypotheses.json` before the run starts. Changing any of it is a new hypothesis.
-3. **The app runs it**: an `Instruments` run, `VersionCompare` on paired hands, `GoldfishPlan`, a puzzle set,
-   `StressSearch`, or a package (whose result is then marked Ai's code, §5.5). Off the frame thread, in parts, and
-   resumable.
-4. **The verdict is code's.** Supported, refuted or inconclusive. When a run tests several hypotheses, Holm at 95 %
-   across them. The run and its seed are kept as a `Check`.
+2. **The test is fixed before it runs**, as `LadderGate` never adds deals after a verdict (pre-registration).
+   - Ai chooses the **experiment** from a menu: a `VersionCompare` of two variants on paired hands, a goldfish reach, a
+     `StressSearch` through a card, a Shootout lift, a ledger rate.
+   - Each experiment brings its own metric and threshold. Ai does not set them.
+   - The **app** fixes the seeds and n from the experiment's power (`Paired`'s sequential stop where it has one).
+   - All of it is kept in `hypotheses.json` before the run starts. Changing any of it is a new hypothesis.
+3. **The app runs it**, off the frame thread, in parts, and resumable. A package may compute a variant's input, but the
+   experiment is always an app instrument, so the verdict never rests on Ai's code. Rehearsing in Ai World first gains
+   nothing, because the seeds are the app's and unknown until registration.
+4. **The verdict is code's.** Supported, refuted or inconclusive.
+   - **The family is every hypothesis on the deck**, a running Holm over all of them with each one's α spent at
+     registration. Registering one at a time therefore never escapes the correction.
+   - The run and its seed are kept as a `Check`.
 5. **Supported → knowledge.** It becomes a PRINCIPLE (or links into the LINE or DECISION it changes), MEASURED, with a
    source of `experiment:<id>`. Refuted ones are kept too: "we tested this and it is false" is knowledge, and it stops
    the same idea being tested again.
@@ -424,7 +517,7 @@ the sweep's model is never shown them: a sweep that could see its test would tid
 | **Recall at the table** | Every CHECKED/MEASURED/SHOWN item that names a card: a position from an episode where its cards were in play (or a dealt hand holding its `needs`). | Code: the item, or the item that now holds it (by the forwarding map), is in the cue's playbook block at the same budget. | Recall must not drop. Any item lost is named, and its change refused. |
 | **Recall in chat** | Each item's cards and label as a query to `brain_search`. | Code: top-5 by the forwarding map. | Must not drop. |
 | **Facts kept** | Every number with a proof, every source ref, every check. | Code: present after, on the same or the merged item. | 100 %, by the invariants. |
-| **Answers** (Deep only) | 20–40 questions with code-graded answers, drawn from items (a line's needs, a matchup's rate, a ruling's source, which card a decision chooses). | Code. The same model, effort and seed before and after, each answering from the core block and `brain_search` alone. | Not worse by more than the paired noise (exact McNemar, p < 0.05 counts as worse). Worse → the merge and distil parts are offered as Undo. |
+| **Answers** (Deep only) | 40 questions with code-graded answers, drawn from items: a line's needs, a matchup's rate, a ruling's source, which card a decision chooses. | Code. The same model and effort before and after, each answering from the core block and `brain_search` alone. No wire carries a seed, so each question is asked twice on each side. | **Non-inferiority**: the paired drop's 90 % upper bound must stay under 5 points. When too few questions disagree to say, the gate reads "underpowered", never "passed", and the merge and distil ops are left for the person's review. Worse → those ops are offered as Undo. |
 | **Size** | Characters in the guide, items HOT/WARM, the core block. | Code. | Reported: this is "compact". |
 
 The exam is **not** a Sleep probe: its replays are held out from every write, Sleep included. The exam measures the
@@ -432,8 +525,14 @@ brain across sleeps (§9).
 
 ### 8.4 Invariants code holds
 
-1. No CHECKED, MEASURED or SHOWN item leaves without a successor that holds its checks (re-pointed), its sources (a
-   superset) and its numbers.
+1. No CHECKED, MEASURED or SHOWN item leaves without a successor that holds its sources (a superset) and its numbers.
+   **Checks are never re-pointed.**
+   - `PlaybookEdits.merge` keeps one set of steps and one end board, unions the `needs` and cuts the body at its cap, so
+     a merged line is new content.
+   - The successor is re-checked under its own content hash in the same part, and its originals' checks stay in the
+     archive as history.
+   - A merge that would turn a CHECKED line into a failing or UNCHECKABLE one is refused, and the originals are kept
+     apart.
 2. No source ref leaves the workspace. It lives on an item or in `archive.json`.
 3. No proof leaves the ledger. It is re-keyed by id.
 4. Ids are never reused. Every merged or archived id forwards (`supersedes`), so an old link, a duel log's note or a
@@ -461,7 +560,7 @@ whole. A sleep's ops stay undoable until the next sleep, then are folded in (the
 | **The exam** (wave 1's fixes: the hand shown, an empty-playbook baseline) | Each sitting is kept with the workspace's counts by state. Compared: empty, brain before W, brain after each release, before and after a sleep. Exact McNemar on paired positions. | A model, ~40 positions |
 | **Checked share** | The share of items CHECKED/MEASURED, and the share UNCHECKABLE for unwritten cards. Watched per release and per deck. | Free |
 | **Contradicted found** | Items the checks contradicted that Ai had typed "verified" before W: the red team's finding, counted. | Free |
-| **The search with the playbook** (W.5) | `MatchSeries` on paired seeds with the search seat in use, with the verified lines as its move ordering against without, on the person's real decks against the web's field. Coverage said. Also the bench decks through `LadderGate`, so a move ordering that hurts the search is never kept. | Code only |
+| **The search with the playbook** (W.5) | `MatchSeries` on paired seeds: the search seat in use, with the CHECKED lines as its move ordering against without, on the person's real deck against the web's field, coverage said. This is the only gate. The ladder cannot gate it, because its bench decks have no playbook. A per-matchup `prior` package is gated the same way, for that matchup. | Code only |
 | **Ai at the table** | `AgentPlayer` seats with the brain against with the empty playbook, through Ai vs Ai on paired seeds. Rare and expensive, run when the person asks. | A model, many cues |
 | **Predictions** | Ai's chances stated at the table, scored by Brier from the records, split by whether the cue held CHECKED items. | Free |
 | **Report self-scores** | The session report's understanding/playing scores beside the exam and records (wave 1 labels them). Their correlation is reported. | Free |
@@ -479,11 +578,21 @@ seeds after a verdict.
   - No field or enum value is added to `Play`. Its `confidence` is written from the computed state, for older builds.
   - A guide stays markdown that older builds read whole.
   - `brain/` is unknown to older builds, which ignore it. A forwarded id (§8.4) never breaks a link an older build wrote.
-  - No new `NeuePreferences`/`AiPrefs` fields without a place in `SyncedPrefs` and `AiSettings`. The new ones are
-    `ai.sleepSuggest` (synced), `ai.trustOwnCode` (synced) and `brainChecksBudget` (device).
+  - No new `NeuePreferences`/`AiPrefs` fields without a place in `SyncedPrefs` and in `AiSettings` (described or
+    `INTERNAL`). The new ones:
+    - `ai.sleepSuggest`: synced, described;
+    - `ai.trustOwnCode`: synced, **`INTERNAL`**, the person's alone;
+    - `brainChecksBudget`: device.
+  - **The playbook tool stops taking a confidence.** `playbook_write`'s `confidence` parameter, the merge's "keep the
+    strongest", and the table's printing of `confidence.word` give way to the computed state. These are wave 1's files,
+    so W.1 does it on top of wave 1's change, or wave 1 has already done it.
 - **Sync.**
   - `brain/<deck>/*.json` merged by id and rev: new `ConflictRule.ITEMS` (items, hypotheses), `CHECKS` (an append-only
-    union) and `PLAYBOOK` (entries by id and `updatedAt`; this is a fix for today's newer-wins loss).
+    union, each arriving check *claimed* until run here, §4.1) and `PLAYBOOK` (entries by id and `updatedAt`; this is a
+    fix for today's newer-wins loss).
+  - **The evidence ledger** (`ai/evidence/<deck>.json`) syncs newer-wins too, so a sleep that re-keys proofs on one
+    device and new proofs on another would lose one side. `ConflictRule.LEDGER` merges by entry id (the text for older
+    records) and keeps the union of proofs. The file stays a bare array, as older builds read it.
   - `episodes.jsonl` and `archive.json` as unions. `code/` is new files only. `runs/` is device-only
     (`InboundPath.aiPrivate` grows `brain/*/runs/`). A sleep on two devices at once is safe by `rev`.
 - **Backups.** `ai/` is already in `.nmtbackup` minus the private folders, so `brain/` rides along and `runs/` is left
@@ -498,9 +607,13 @@ seeds after a verdict.
 - **The law tests.**
   - New tools are answered in one new group, `AiBrainTools`, one line of `AiHost.handlers` (`ArchitectureLawTest`).
   - `MODE_SLEEP` and `MODE_CODE` get `AiModes` rows; Sleep may not change the deck or open others.
-  - Each tool has its tier (`ToolTiersTest`): `brain_*` reads are READ; writes, `code_propose`, `brain_hypothesis`,
-    `brain_check` and Sleep's apply are WRITE; emptying the archive is DESTRUCTIVE; a Python experiment is OUTWARD, as
-    `world_run` .py is.
+  - Each tool has its tier (`ToolTiersTest`):
+    - READ: `brain_state`, `brain_search`, `brain_read`.
+    - WRITE: `code_propose`, `brain_hypothesis`, `brain_check`, Sleep's apply, and `code_run` and `agent_run`.
+      `code_run` and `agent_run` are kept **out of `AiTools.readOnly`**: every helper loop is offered `readOnly`, and a
+      helper must not start agents.
+    - DESTRUCTIVE: emptying the archive.
+    - OUTWARD: a Python experiment, as `world_run` .py is.
   - Every skill's tool names are real (`RulesTextTest`).
   - Colour only where allowed (the workspace draws in ink; states are words and marks, not colours).
   - Every scope through `Background.scope` and every raw thread through `Background.thread`.
@@ -537,7 +650,7 @@ exists.
 | L2 | A seed chosen after seeing a result makes any check pass eventually. | Seeds fixed before; a re-run uses the same seed; a new seed is a new check, all kept (§4.1, §6.2). |
 | L3 | Sleep could tidy towards its own probes. | Probes frozen in part 0 and never shown to the sweep (§8.3). |
 | L4 | Using retrieval counts for importance buries correct rare knowledge (the rare matchup). | Coverage floors, `followed` over `shown`, and cooling, never deleting (§8.2). |
-| L5 | The exam leaking into the workspace through Sleep or a miner turns the exam into training. | Miners and Sleep never read held-out replays or exam answers; `ReplayExam.heldFor` gates every reader (§6.1, §8.3). |
+| L5 | The exam leaking into the workspace through Sleep or a miner turns the exam into training. | Miners and Sleep never read held-out replays or exam sittings; `HeldOut.refuses` gates every reader (§6.1, §8.3). |
 | L6 | Many hypotheses tested at once: one passes by chance. | Holm across a run; a refuted one is kept (§6.2). |
 | L7 | A merge by the model drops a field, a source or a number. | Invariants by code; `PlaybookEdits.merge` keeps every field (§8.4). |
 | L8 | An insight from the person's games against Ai's games: Ai's own play would teach Ai. | Miners read the person's games first and say the source; Ai's logged games never score its own insights (as `TestGame.by` today). |
@@ -559,7 +672,7 @@ exists.
 | S1 | Code reaching Java or the network. | Rhino's shutter refuses every class; no network or files. Packages are JavaScript only; Python is never in the library (§5.1). |
 | S2 | A package that hard-codes a number to launder a claim into "computed". | Its numbers are a weaker class, never raising a state; trust in them is the person's switch (§5.5); the critic asks about hard-coding. |
 | S3 | Prompt injection carried from a course page into a code string, then into a model's context. | Outputs wrapped (§10); an agent's report wrapped. |
-| S4 | A package that runs for ever, or eats memory. | JsRuntime's instruction, time and heap limits per run; admission runs within 30 s. |
+| S4 | A package that runs for ever, or eats memory. | JsRuntime's instruction, time and heap limits per run. A mutant that times out counts as survived, inside one budget for the gate (§5.3). Rhino abandons a thread it cannot stop (a regex backtracking), so admission runs one mutant at a time and stops the gate after two abandoned threads. |
 | S5 | A synced package from another device that this device never admitted. | Admission is re-run on this device before it mounts (cheap: tests and mutants); the critic's verdict travels. |
 | S6 | An agent widening its own tools. | Tools pinned at admission, intersected with `readOnly` and the tiers at run time. |
 | S7 | Typed outputs that crash or slow the engine (a prior over 13,000 cards, a target of 500 conditions). | Bounds on decode (§5.3 gate 4); a prior is gated like a search version. |
@@ -580,6 +693,29 @@ exists.
 | P3 | Mutation testing cost. | ~20 mutants a package, each within the run limit, once at admission. |
 | P4 | Engine checks cold (the JIT) on a phone. | Budgets per check; `EngineWarmup` on the desk; the phone runs smaller budgets and says so. |
 
+### Round two: an independent read against the code
+
+A second reviewer, given the code and not the first round's reasoning, found these. Each was checked at the cited line
+and folded in above.
+
+| # | Finding | Folded in |
+|---|---|---|
+| R1 | `world_run` and `world_tool` are in `Evidence.DECK_TOOLS` today: a script printing a constant earns CHECKED in the ledger now. | Ai's code is its own, weaker class from W.1, workbench runs included (§4.1, §5.5). |
+| R2 | `PlaybookEdits.merge` keeps one set of steps, unions `needs` and cuts the body, so re-pointing checks to a merged line certifies content that never ran. | Checks bind to a content hash and are never re-pointed; the successor is re-checked (§3.2, §8.4). |
+| R3 | An older build edits the playbook without touching `brain/`, so a `rev`-keyed check stays CHECKED over new steps. | The content hash is computed from the stores on read (§3.2). |
+| R4 | A synced `checks.json` lets a sync folder plant "verified", which is exactly why `fxcache/` is device-only. | Synced checks are claimed and re-run here before they raise (§4.1). |
+| R5 | The "exam misses" miner turns the exam into training; `ReplayExam.heldFor` covers DuelingBook replays only. | The miner is gone; `HeldOut.refuses` covers every held-out kind, held by a law test (§6.1). |
+| R6 | A playbook step is prose and `GoldfishPlan` takes command lines; the end board is prose; nothing deals the needs first. | A line's spec, recorded or held to the prose by code, and a forced-needs dealer (§4.3). |
+| R7 | A trivial end board (a card already in hand) passes "reaches it once". | Not met at the start or after step one; it must name the last-summoned card; the reach rate is kept (§4.2). |
+| R8 | Ai can try seeds in Ai World first, and nothing says how several checks combine. | The app's seed from the item; any failure is CONTRADICTED (§4.1). |
+| R9 | `MapPuzzles.of` takes an open Main Phase with no chain only; decisions are mostly responses; the choice is prose; Ai would choose the moment. | `Review.judge` at moments code finds, the choice a typed move (§4.2). |
+| R10 | A new search version or an incomplete search changes or invents a verdict. | The search's version, strength and prior are in the check's key; incomplete means "not judged" (§4.1, §4.2). |
+| R11 | Reordering changes answers (Regret's ties, the budget), and the bench has no playbook to gate it. | Canonical ties first; the ordering is gated by series on the person's deck only (§9, §12). |
+| R12 | Holm "across a run" is dodged by one hypothesis a run; Ai chooses the threshold. | A running Holm over the deck; metric and threshold from the experiment; the app's seeds (§6.2). |
+| R13 | Snapshot tests kill mutants; `Math.random`/`Date` are unseeded; a looping mutant costs 30 s; "a connection for checks" does not exist; the critic would pass silently on a plan's command-line connection. | §5.3 gates 0–3 and 6 (fails closed); the separate connection is a later option. |
+| R14 | `ai.trustOwnCode` described in `AiSettings` is a switch Ai can flip through `set_setting`. | `INTERNAL` (§5.5, §10). |
+| R15 | `code_run` in `readOnly` would reach every helper loop; `readOnly` holds outward tools; SHOWN could come from Ai's own play; the ledger syncs newer-wins; the answers probe has no seed and little power; `checks.json` grows without end; `playbook_write` still takes a typed confidence. | Tiers and an agents' allow-list; SHOWN by `DuelEntry.by`; `ConflictRule.LEDGER`; non-inferiority and "underpowered"; compaction; the parameter dropped (§4.1, §5.6, §8.3, §10). |
+
 ---
 
 ## 12. The releases
@@ -589,11 +725,11 @@ Each is one release on each track (desktop `neue-v*` and APK `v*`, since the wor
 
 | Release | Builds | Measured by |
 |---|---|---|
-| **W.1 The spine** | `core/ai/brain`: `Item`, ids for guide entries, `items.json`, `checks.json`, `episodes.jsonl` (the index of today's stores), the computed state (absorbing wave 1's effective confidence), `DeckLearning.paths` (and the deletion gaps fixed), `ConflictRule.PLAYBOOK`, the ledger read by id, the per-change review. The **Brain** panel in the deck's Ai view: counts by layer and state, coverage. `brain_state`, `brain_search`, `brain_read`. The exam baseline recorded on the current brain. | The baseline: exam, checked share (0), contradicted (unknown until W.2). |
-| **W.2 The checks** | Line checks (`GoldfishPlan`, the target from the endBoard, Mapper corroboration), decisions as puzzles, matchups measured, cards' facts. `brain_check`. The table's retrieval by card id and state. Absorbs wave 1's "playbook lines run on the effects engine, outcomes written back". | Checked share, contradicted found, the exam (with the state-weighted table block against without). |
+| **W.1 The spine** | Everything in `core/ai/brain` that holds the rest:<br>• **Model**: `Item`; ids for guide entries; content hashes; `items.json`, `checks.json` and `episodes.jsonl` (the index of today's stores); the computed state, absorbing wave 1's effective confidence.<br>• **Trust**: Ai's code as its own class (R1); `HeldOut.refuses`.<br>• **Storage and sync**: `DeckLearning.paths`, with the deletion gaps fixed; `ConflictRule.PLAYBOOK` and `LEDGER`; the ledger read by id.<br>• **Interface**: the per-change review; the **Brain** panel in the deck's Ai view (counts by layer and state, coverage); `brain_state`, `brain_search`, `brain_read`.<br>• **Baseline**: the exam recorded on the current brain. | The baseline: exam, checked share (0), contradicted (unknown until W.2), and how many ledger proofs were Ai's code. |
+| **W.2 The checks** | **Lines**: their specs (recorded or held to the prose), the forced-needs dealer, line checks through `GoldfishPlan` with non-trivial end boards, and Mapper corroboration.<br>**Other kinds**: decisions judged by `Review.judge` at moments code finds; matchups measured; cards' facts.<br>**Plumbing**: `brain_check` with the app's seeds, and checks re-run on arrival by sync. The table's retrieval by card id and state.<br>**From wave 1**: absorbs "playbook lines run on the effects engine, outcomes written back". | Checked share, contradicted found, and the exam (the state-weighted table block against without). |
 | **W.3 Sleep** | `MODE_SLEEP`, parts 0–7, the probes, the invariants, the changeset and its review, budgets, suggestions. | The probes' gate on every sleep; the exam before and after a sleep. |
 | **W.4 Ai's code** | The deck's code library: packages, `ygo.test`, the mutant rewriter, admission and the critic, the mount at `lib/deck/`, typed outputs into targets, classifiers and priors, and agents. `code_propose`, `code_run`, `agent_run`. | Packages admitted and refused with why; a prior gated on the bench and in series. |
-| **W.5 Insights, and the search reads the brain** | Miners, `brain_hypothesis`, experiments fixed in advance, Holm, supported → MEASURED principles. The search in use takes CHECKED lines as a move ordering: `TurnSearch` gets the `MovePrior` seam the Mapper already has, reordering only, so a complete search's answer is unchanged. | Series with against without the ordering on paired seeds, and `LadderGate` on the bench. Hypotheses supported, refuted and inconclusive. |
+| **W.5 Insights, and the search reads the brain** | Miners, `brain_hypothesis`, experiments fixed in advance, Holm, supported → MEASURED principles. The search in use takes CHECKED lines as a move ordering: `TurnSearch` gets the `MovePrior` seam the Mapper already has, reordering only. **This does change answers**, by design: under a budget the ordering decides what is searched, and `Regret` breaks ties by the order ways are met. So, first: Regret's ties broken by a canonical key (a change of its own, gated on the ladder before the ordering); then the ordering, gated by series alone. | Series with against without the ordering on paired seeds on the person's deck. Hypotheses supported, refuted and inconclusive. |
 | **W.6 The brain measured** | The ablations together: exam, Ai vs Ai with against without the brain, predictions split by state, the report's self-scores beside them. Test scores' last section. `brain_measure`. | The answer to "does the brain make Ai play better", with ranges. |
 
 W.1 and W.2 carry the most value: after them nothing Ai says about a line is "verified" unless the game said so. W.3 is
@@ -609,7 +745,9 @@ kai's sleep. It is safe only once ids and checks exist, which is why it comes th
 2. **Trust Ai's own code for numbers in the guide** (§5.5): off by default. Agreed?
 3. **Ai at the table against itself** (§9): the convincing measure is expensive (two seats, many cues). Run it only on
    your word, per deck?
-4. **Unwritten cards**: when a check needs a card's effect, should the workspace list "write these N cards to check M
+4. **Admitting Ai's code needs an API connection** (the critic fails closed). On a plan's command-line connection alone,
+   packages stay drafts. Is that acceptable, or should a separate connection for checks come with W.4?
+5. **Unwritten cards**: when a check needs a card's effect, should the workspace list "write these N cards to check M
    lines" as one ask you can click? It never writes unasked (Phase D).
 
 ---
