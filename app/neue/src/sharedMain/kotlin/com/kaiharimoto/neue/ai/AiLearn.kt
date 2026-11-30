@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.course.CourseText
 import com.kaiharimoto.mastertool.core.ai.course.Sections
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
+import com.kaiharimoto.mastertool.core.ai.playbook.Check
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
@@ -74,6 +75,22 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         // The playbook in words beside it: what the Library shows the person, and what `recall` searches.
         files.write(PlaybookPaths.of(book.deckId).removeSuffix(".json") + ".md", words(book))
     }
+
+    /**
+     * [drafts] kept in [deck]'s playbook by the person's click (wave 1: a review's lessons, `MisplayLessons`): each checked as
+     * any entry is, a twin refused; the answer in words. Never Ai's own write — it has `playbook_write` for that.
+     */
+    fun keep(deck: String, drafts: List<PlaybookEdits.Draft>, prove: ((Play) -> Check)? = null): String {
+        val book = book(deck) ?: return UNREADABLE
+        val out = PlaybookEdits.add(book, drafts, System.currentTimeMillis())
+        // A line the engine made carries its proof (wave 1, MapperLines): set on the entry as kept, its print with it.
+        val proven = if (prove == null) out.book else out.changed.fold(out.book) { b, id -> b.entry(id)?.let { e -> b.with(e.copy(check = prove(e))) } ?: b }
+        if (out.changed.isNotEmpty()) save(proven)
+        return out.message
+    }
+
+    /** The source refs [deck]'s playbook holds: what a lesson already kept is known by. */
+    fun refs(deck: String): Set<String> = book(deck)?.entries?.flatMap { e -> e.sources.map { it.ref } }?.toSet().orEmpty()
 
     private fun words(book: Playbook): String = buildString {
         appendLine("# Playbook · ${deckName(book.deckId)}")

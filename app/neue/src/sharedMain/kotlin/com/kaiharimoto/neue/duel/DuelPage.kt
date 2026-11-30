@@ -81,6 +81,13 @@ import com.kaiharimoto.neue.mapper.SavePuzzleDialog
 import com.kaiharimoto.neue.lounge.LoungeAiHears
 import com.kaiharimoto.neue.lounge.LoungeTableNet
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.mastertool.core.duel.coach.MisplayLessons
+import com.kaiharimoto.mastertool.core.duel.coach.AiBesideYou
+import com.kaiharimoto.neue.ai.AiLearn
+import com.kaiharimoto.mastertool.core.model.CardId
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
 
 /** A deck a seat can sit down with: the builder's own, or one from the library. */
 private data class DeckChoice(val id: String?, val name: String, val deck: Deck)
@@ -237,6 +244,22 @@ private fun reviewView(h: NeueHolders, replay: Replay): ReviewView? {
     val mine = reviews.running == replay.id
     val judged = book?.decisions.orEmpty()
     val marks = remember(book) { judged.mapNotNull { j -> j.mark?.let { m -> runCatching { Mark.valueOf(m) }.getOrNull()?.let { j.at to it } } }.toMap() }
+    // Ai's own misplays as lessons for the playbook of the deck it played (wave 1): those it already keeps never offered again.
+    val header = replay.record.header
+    val aiSeat = judged.firstOrNull { AiBesideYou.aisOwn(it) }?.seat
+    val aiDeck = aiSeat?.let { header.seats.getOrNull(it)?.deckId }
+    val other = aiSeat?.let { header.seats.getOrNull(1 - it) }
+    var kept by remember(aiDeck) { mutableStateOf(0) }
+    val known by produceState(emptySet<String>(), aiDeck, kept) {
+        value = aiDeck?.let { d -> withContext(Dispatchers.IO) { AiLearn(h, h.ai).refs(d) } }.orEmpty()
+    }
+    val lessons = remember(book, aiDeck, known, h.builder.index.size) {
+        if (book == null || aiDeck == null || !h.neue.prefs.ai.enabled) emptyList()
+        else {
+            val names = header.seats.flatMap { it.main + it.extra }.distinct().mapNotNull { h.builder.index.byId(CardId(it))?.name }.distinct()
+            MisplayLessons.of(book, names, other?.deckName.orEmpty(), other?.deckId.orEmpty(), known)
+        }
+    }
     return ReviewView(
         marks = marks,
         here = judged.lastOrNull { it.at < replay.at },
@@ -248,6 +271,11 @@ private fun reviewView(h: NeueHolders, replay: Replay): ReviewView? {
         better = { j ->
             h.duel.seek(j.at)
             h.solver.start()
+        },
+        lessons = lessons,
+        aiName = h.ai.name,
+        keep = { chosen ->
+            aiDeck?.let { d -> AiLearn(h, h.ai).keep(d, chosen.map { it.draft }).also { kept++ } } ?: ""
         },
     )
 }

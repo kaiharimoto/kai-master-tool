@@ -93,6 +93,7 @@ import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.MicroLink
 import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuButton
+import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.MuSelect
@@ -116,6 +117,8 @@ import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuType
 import kotlin.math.max
 import kotlin.math.sqrt
+import com.kaiharimoto.neue.ai.AiLearn
+import com.kaiharimoto.mastertool.core.duel.mapper.MapperLines
 
 /**
  * 10 Gameplay Mapper (Phase M step M1, `docs/phases/M.md` §6; kai: "it would find optimized endboards from a library that
@@ -1158,6 +1161,19 @@ private fun BoardInspector(h: NeueHolders, e: BoardEntry) {
                                 reason = "A line is being opened",
                             )
                             if (i == 0) KeyCap(keyOf(DeskAction.MAPPER_REPLAY, "Enter"))
+                            // Taught to Ai (wave 1): the person's pick, played again first so only a line that still lands is kept.
+                            if (h.neue.prefs.ai.enabled && !e.stale && m.deckId != null) {
+                                Tip("Teach ${h.ai.name} this line: it joins the deck's playbook, with the engine's proof") {
+                                    MuButton(
+                                        "Teach ${h.ai.name}",
+                                        { teach(h, e, l) },
+                                        size = BtnSize.SM,
+                                        variant = BtnVariant.SUBTLE,
+                                        enabled = m.opening == null,
+                                        reason = "A line is being opened",
+                                    )
+                                }
+                            }
                         }
                         Help(MapperWords.line(l, name).substringAfter(": "), color = c.ink70)
                     }
@@ -1265,6 +1281,35 @@ internal fun replay(h: NeueHolders, line: MapLine) {
             h.duel.openGame("Gameplay Mapper: ${line.starter.joinToString(" + ") { name(h, it) }}, going ${if (line.deal.first) "first" else "second"}", game)
             h.neue.go(Page.DUEL)
             r.problem?.let { h.neue.note = Note("The line stopped short: $it") }
+        }
+    }
+}
+
+/**
+ * [line] of [entry] taught to Ai (wave 1, `MapperLines`): played again on the deck as it is, and kept in the deck's playbook
+ * only when it still plays whole — with the engine's proof on it — or said why not.
+ */
+internal fun teach(h: NeueHolders, entry: BoardEntry, line: MapLine) {
+    val m = h.mapper
+    val deckId = m.deckId ?: return
+    val name: (Int) -> String = { name(h, it) }
+    val draft = MapperLines.draft(entry, line, name) ?: run {
+        h.neue.note = Note("This board cannot be taught: it is stale, or its line makes no move")
+        return
+    }
+    val learn = AiLearn(h, h.ai)
+    if (MapperLines.ref(entry.key, line.deal.first) in learn.refs(deckId)) {
+        h.neue.note = Note("${h.ai.name} already knows this line")
+        return
+    }
+    val deck = h.goldfishDeck()
+    m.replay(line, deck.main, deck.extra, h.goldfishKit()) { r ->
+        if (r.game == null || r.problem != null) {
+            h.neue.note = Note("Not taught: the line no longer plays on the deck as it is (${r.problem ?: "the hand could not be dealt"})")
+        } else {
+            val library = m.sides[line.deal.first]?.library?.library.orEmpty()
+            val said = learn.keep(deckId, listOf(draft)) { play -> MapperLines.check(play, line, library, System.currentTimeMillis()) }
+            h.neue.note = Note(said.lineSequence().firstOrNull().orEmpty().ifBlank { "Taught" })
         }
     }
 }

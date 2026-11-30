@@ -5809,6 +5809,20 @@ written to be sent. A new long-running piece of work notes itself there (`Diagno
   (`Judged.engine`/`knows`, set by `Review.judge`; the app's search at Ai's seat is another player, `AiPlay.engine`), each
   side judged-of-total, and "less than you" only when a sign test over the duels or the ranges say so. In `duel_review` and
   the report's MEASURED section; reviews from before say neither and are not counted.
+- **The Effects app writes a deck's Side Deck** (`EffectsApp`: The Side Deck, Everything, Side Deck too): a matchup's games 2
+  and 3 are played with it.
+
+**Wave 1, release 3: what duels and the engine teach, written back** (2026-11, kai: "maximum capability and ambition"):
+- **Ai's misplays become lessons** (`MisplayLessons`, core): after a review, each of Ai's own mistakes and blunders — the
+  language model's decisions on its seat's view, judged whole over at least two worlds — is a decision for the playbook of the
+  deck it played: the turn, what it played, the search's better way and why in its numbers, against the other seat's deck,
+  source `replay:<id>:<step>`, confidence shown (an estimate, never a proof). **Teach Ai N** in the replay bar lists them with
+  Keep and Not now (`LessonsDialog`); nothing is written without the person's click (`AiLearn.keep`), and a lesson kept is
+  never offered again.
+- **The Mapper's boards become lines Ai knows** (`MapperLines`, core): **Teach Ai** beside a line's Play in the board
+  inspector plays it again on the deck as it is and, only when it still plays whole, keeps it as a line — the starter it
+  needs, each move, the board — with the engine's proof on it (`Check.MAPPER`: the deal's seed, the deck's and the scripts'
+  prints, the entry's own print). The person picks the board; nothing is taught in advance or in bulk, and a stale board never.
 
 Next (the audit's remaining items): lines checked by the engine and the goldfish; per-entry review; proofs that carry
 across sessions; and what duels teach written back.

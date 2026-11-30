@@ -31,6 +31,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.coach.Judged
 import com.kaiharimoto.mastertool.core.duel.coach.Mark
 import com.kaiharimoto.mastertool.core.duel.coach.MarkCount
+import com.kaiharimoto.mastertool.core.duel.coach.MisplayLessons
 import com.kaiharimoto.mastertool.core.duel.coach.MisplayRate
 import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
@@ -76,6 +77,13 @@ internal class ReviewView(
     val stop: () -> Unit,
     /** Opens the better line from the decision's step (Solve this turn there). */
     val better: (Judged) -> Unit,
+    /**
+     * Ai's own misplays this review found, offered as decisions for its deck's playbook (wave 1, `MisplayLessons`), with
+     * Ai's name for the button; [keep] writes the ones the person keeps and says what it did.
+     */
+    val lessons: List<MisplayLessons.Lesson> = emptyList(),
+    val aiName: String = "Ai",
+    val keep: (List<MisplayLessons.Lesson>) -> String = { "" },
 )
 
 /**
@@ -89,6 +97,8 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
     val c = Mu.colors
     val e = replay.record.entries
     var noting by remember { mutableStateOf(false) }
+    var teaching by remember { mutableStateOf(false) }
+    if (teaching && review != null) LessonsDialog(review) { teaching = false }
     var note by remember { mutableStateOf("") }
     // Playback: a step every 700 ms at 1×, either way, stopping at the end it is playing toward.
     LaunchedEffect(replay.playing, replay.speed) {
@@ -134,6 +144,12 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
                 ) {
                     MuButton(if (review.reviewed) "Review again" else "Review", review.start, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
                 }
+            }
+        }
+        // What the review found of Ai's own misplays, offered to its playbook (wave 1): kept only by the person.
+        if (review != null && review.lessons.isNotEmpty() && review.progress == null) {
+            Tip("${review.aiName}'s own mistakes in this duel, as lessons for its playbook: you keep the ones worth keeping") {
+                MuButton("Teach ${review.aiName} ${review.lessons.size}", { teaching = true }, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
             }
         }
         // Solve from here (Phase E, E.2): the best turn for the seat whose turn it is at this step, as an unsaved replay.
@@ -449,3 +465,62 @@ private fun MisplayChart(months: List<MisplayRate.Month>) {
 
 /** The chart's months: the last year. */
 private const val MAX_MONTHS = 12
+
+/**
+ * Ai's misplays as lessons (wave 1, 2026-11): each the turn, what Ai played, the search's better way and why in its numbers,
+ * with Keep and Not now; Keep all for the rest. What is kept becomes a decision in the playbook of the deck Ai played, read
+ * at the table when the same cards are in play; nothing is written without the person's click.
+ */
+@Composable
+private fun LessonsDialog(review: ReviewView, onClose: () -> Unit) {
+    val c = Mu.colors
+    var gone by remember { mutableStateOf(emptySet<String>()) }
+    var said by remember { mutableStateOf<String?>(null) }
+    val left = review.lessons.filter { it.ref !in gone }
+    MuDialog(
+        title = "Teach ${review.aiName} from this duel",
+        onDismiss = onClose,
+        width = 640.dp,
+        description = "The review's search found these of ${review.aiName}'s own decisions a mistake or a blunder. Keep a lesson and it " +
+            "becomes a decision in the playbook of the deck ${review.aiName} played, which it reads at the table when the same cards are in " +
+            "play. The search's numbers are its estimate of the turn, not a proof: keep what you agree with.",
+        footer = {
+            MuButton("Close", onClose, variant = BtnVariant.GHOST)
+            MuButton(
+                "Keep all ${left.size}",
+                {
+                    said = review.keep(left)
+                    gone = gone + left.map { it.ref }
+                },
+                variant = BtnVariant.PRIMARY,
+                enabled = left.isNotEmpty(),
+                reason = "Nothing left to keep",
+            )
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            said?.let { Small(it, color = c.ink70) }
+            if (left.isEmpty()) Help("Nothing left: every lesson is kept or put aside.", color = c.ink70)
+            left.forEach { lesson ->
+                val d = lesson.draft
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    RowText(d.title.orEmpty(), color = c.ink)
+                    Small(d.situation.orEmpty(), color = c.ink70)
+                    Small("Better: " + d.choice.orEmpty(), color = c.ink)
+                    Small(d.why.orEmpty(), color = c.ink70)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MuButton(
+                            "Keep",
+                            {
+                                said = review.keep(listOf(lesson))
+                                gone = gone + lesson.ref
+                            },
+                            size = BtnSize.SM,
+                        )
+                        MuButton("Not now", { gone = gone + lesson.ref }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                    }
+                }
+            }
+        }
+    }
+}
