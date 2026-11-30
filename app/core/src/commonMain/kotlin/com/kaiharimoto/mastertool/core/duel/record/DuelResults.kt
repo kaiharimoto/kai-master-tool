@@ -134,6 +134,8 @@ data class AiPlay(
     val forOther: Int = 0,
     /** Moves the person made for Ai's seat. */
     val helped: Int = 0,
+    /** The app's own search, when it made most of the seat's moves (wave 1); null: the language model, or a record before. */
+    val engine: String? = null,
 ) {
     /** Each side played only its own seat: the result measures Ai, not a shared hand. */
     val clean: Boolean get() = forOther == 0 && helped == 0
@@ -216,6 +218,10 @@ object DuelResults {
                 moves = own.size,
                 forOther = moves.count { it.seat != seat && it.by?.byAi == true },
                 helped = moves.count { it.seat == seat && it.by?.by == Provenance.PERSON },
+                // Wave 1 (2026-11): the app's own search, when it made most of the seat's moves — its games are never the
+                // language model's against the person.
+                engine = own.mapNotNull { it.by?.engine }.groupingBy { it }.eachCount().maxByOrNull { it.value }
+                    ?.takeIf { it.value * 2 > own.size }?.key,
             )
         }
         val opening = s.opening

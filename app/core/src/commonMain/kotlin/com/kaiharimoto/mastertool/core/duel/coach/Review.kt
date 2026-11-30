@@ -160,6 +160,12 @@ data class Judged(
     val phase: String = "",
     /** The ways the search weighed here (F.3), the best first, each with the win chance it gives up against the best: a drill's choices. */
     val ways: List<Way> = emptyList(),
+    /**
+     * Wave 1 (2026-11): the app's own search that made it, when one did ([Provenance.engine]) — so "Ai's" decisions are the
+     * language model's — and Ai's knowledge then. Null: a person's, or a review written before.
+     */
+    val engine: String? = null,
+    val knows: String? = null,
 ) {
     val judged: Boolean get() = why == null
 }
@@ -271,6 +277,21 @@ object Review {
         words: (Root, DuelState, Int) -> String,
         lineWords: (Regret.Decision) -> List<String> = { emptyList() },
         cancelled: () -> Boolean = { false },
+    ): Judged =
+        // Who made it, beside by (wave 1): the app's own search playing a seat is never the language model's play, and Ai's
+        // knowledge says whether its decision was made on what a player could see.
+        weigh(game, d, kit, prior, version, strength, words, lineWords, cancelled).copy(engine = d.by?.engine, knows = d.by?.aiKnows)
+
+    private fun weigh(
+        game: DuelGame,
+        d: Decision,
+        kit: GoldfishKit,
+        prior: Prior,
+        version: SearchVersion,
+        strength: SearchPlayer.Strength,
+        words: (Root, DuelState, Int) -> String,
+        lineWords: (Regret.Decision) -> List<String>,
+        cancelled: () -> Boolean,
     ): Judged {
         val floor = minOf(game.floor, d.at)
         val before = DuelGame(game.header, game.entries, d.at, game.stateAt(d.at), floor)
@@ -331,8 +352,12 @@ object MisplayRate {
     private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
     fun byMonth(books: List<ReviewBook>, who: String = Provenance.PERSON, monthOf: (Long) -> String): List<Month> =
+        byMonth(books, { _, j -> j.by == who }, monthOf)
+
+    /** Misplays by month over the decisions [include] keeps (wave 1: Ai's own, never its search's). */
+    fun byMonth(books: List<ReviewBook>, include: (ReviewBook, Judged) -> Boolean, monthOf: (Long) -> String): List<Month> =
         books.groupBy { monthOf(it.played.takeIf { p -> p > 0 } ?: it.at) }.map { (m, bs) ->
-            val mine = bs.flatMap { it.decisions }.filter { it.judged && it.by == who }
+            val mine = bs.flatMap { b -> b.decisions.filter { it.judged && include(b, it) } }
             Month(
                 m, mine.size,
                 mine.count { it.mark == Mark.MISTAKE.name || it.mark == Mark.BLUNDER.name },
@@ -387,6 +412,8 @@ object ReviewWords {
                 appendLine("- ${m.month}: ${pct(m.rate)} (${pct(m.range.first)}–${pct(m.range.second)}), ${m.misplays} of ${m.decisions}; ${m.inaccuracies} inaccuracies")
             }
         }
+        // Ai's own decisions beside the person's, by the same judge (wave 1, AiBesideYou).
+        AiBesideYou.read(books)?.let { appendLine(); appendLine(AiBesideYou.words(it)) }
         append("Win chance is ").append(WinChance.FIT).append('.')
     }
 

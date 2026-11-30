@@ -2,6 +2,8 @@ package com.kaiharimoto.mastertool.core.ai.report
 
 import com.kaiharimoto.mastertool.core.ai.exam.ExamRun
 import com.kaiharimoto.mastertool.core.duel.Provenance
+import com.kaiharimoto.mastertool.core.duel.coach.AiBesideYou
+import com.kaiharimoto.mastertool.core.duel.coach.ReviewBook
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.world.WorldStats
 import kotlinx.serialization.Serializable
@@ -22,7 +24,14 @@ object ReportMeasures {
      * The measures for [deckId]: its newest exam sitting ([exams]), and Ai's duels with it against a person ([results]) —
      * all of them, and those against [againstId] ([againstName]) when the session studied a matchup.
      */
-    fun of(deckId: String, exams: List<ExamRun>, results: List<DuelResult>, againstId: String? = null, againstName: String? = null): List<Measured> = buildList {
+    fun of(
+        deckId: String,
+        exams: List<ExamRun>,
+        results: List<DuelResult>,
+        againstId: String? = null,
+        againstName: String? = null,
+        reviews: List<ReviewBook> = emptyList(),
+    ): List<Measured> = buildList {
         exams.filter { it.deckId == deckId && it.asked > 0 }.maxByOrNull { it.at }?.let { run ->
             val (lo, hi) = run.range()
             add(
@@ -34,11 +43,22 @@ object ReportMeasures {
                 ),
             )
         }
-        val mine = results.filter { r -> r.kind == null && !r.whatIf && aiSeatDeck(r) == deckId && againstPerson(r) && r.ai?.clean == true }
+        // The language model's own games: the app's search playing Ai's seat is another player (wave 1, AiPlay.engine).
+        val mine = results.filter { r -> r.kind == null && !r.whatIf && aiSeatDeck(r) == deckId && againstPerson(r) && r.ai?.clean == true && r.ai.engine == null }
         if (mine.isNotEmpty()) add(duels("Its duels against you", mine))
         if (againstId != null) {
             val vs = mine.filter { r -> r.seats.getOrNull(1 - r.ai!!.seat)?.deckId == againstId }
             if (vs.isNotEmpty()) add(duels("Against ${againstName?.ifBlank { null } ?: "that deck"}", vs))
+        }
+        // Its decisions beside the person's, by the same judge, in every duel of theirs reviewed (AiBesideYou).
+        AiBesideYou.read(reviews)?.let { r ->
+            add(
+                Measured(
+                    "Its misplays beside yours",
+                    "${per(r.ai.rate)} against your ${per(r.you.rate)} per 100 decisions",
+                    AiBesideYou.words(r).substringBefore(", over") + ", over ${r.replays} reviewed duel${if (r.replays == 1) "" else "s"} of any deck",
+                ),
+            )
         }
     }
 
@@ -68,4 +88,6 @@ object ReportMeasures {
     }
 
     private fun pct(x: Double): String = "${(x * 100).roundToInt()} %"
+
+    private fun per(x: Double): String = ((x * 10).roundToInt() / 10.0).toString()
 }

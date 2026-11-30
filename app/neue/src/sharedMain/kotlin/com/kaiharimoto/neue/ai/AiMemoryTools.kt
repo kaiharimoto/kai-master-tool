@@ -405,6 +405,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
                 runCatching { ai.exams.results(deckId) }.getOrDefault(emptyList()),
                 runCatching { h.duel.readResults() }.getOrDefault(emptyList()),
                 s.againstId, s.againstName,
+                runCatching { h.reviews.readAll().values.toList() }.getOrDefault(emptyList()),
             ),
             against = s.againstName.orEmpty(),
         )

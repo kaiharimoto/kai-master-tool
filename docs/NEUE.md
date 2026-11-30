@@ -5801,6 +5801,14 @@ written to be sent. A new long-running piece of work notes itself there (`Diagno
   beside it, learned against the control.
 - Stored: `ExamRun.version`/`control`, `ExamAnswer.order`/`heldBack`/`hand`, all with defaults; the first exam's sittings are
   written as they were (`OldDataTest`).
+- **A run proves only what it ran** (the engine bridge's step 0): `Check` carries the entry's print (`LinePrint`: needs,
+  steps, end board, going), the deck's and the effects'; `Play.checked` needs the print to match, an update that changes it
+  lets the check go and says so, and a merge never gives an entry another's run. Nothing sets a check yet.
+- **Ai beside you** (`AiBesideYou`, core): Ai's mistakes and blunders per 100 decisions beside the person's, by the same
+  judge, over reviewed duels they played against each other — Ai's decisions the language model's own on its seat's view
+  (`Judged.engine`/`knows`, set by `Review.judge`; the app's search at Ai's seat is another player, `AiPlay.engine`), each
+  side judged-of-total, and "less than you" only when a sign test over the duels or the ranges say so. In `duel_review` and
+  the report's MEASURED section; reviews from before say neither and are not counted.
 
 Next (the audit's remaining items): lines checked by the engine and the goldfish; per-entry review; proofs that carry
 across sessions; and what duels teach written back.

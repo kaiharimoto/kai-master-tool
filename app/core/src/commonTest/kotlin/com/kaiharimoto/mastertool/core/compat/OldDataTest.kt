@@ -1628,6 +1628,14 @@ class OldDataTest {
             "d1",
         )!!.entry("line-1")!!
         assertEquals("", oneCheck.check!!.entry)
+        // A review and a duel record from before wave 1 say nothing of the search or Ai's knowledge: never counted as Ai's own.
+        val oldJudged = Json { ignoreUnknownKeys = true }.decodeFromString(
+            com.kaiharimoto.mastertool.core.duel.coach.Judged.serializer(), """{"at":3,"seat":1,"by":"ai","mark":"MISTAKE","drop":12.0}""",
+        )
+        assertEquals(null, oldJudged.engine)
+        assertFalse(com.kaiharimoto.mastertool.core.duel.coach.AiBesideYou.aisOwn(oldJudged))
+        val oldPlay = Json { ignoreUnknownKeys = true }.decodeFromString(com.kaiharimoto.mastertool.core.duel.record.AiPlay.serializer(), """{"seat":1,"knows":"self","moves":10}""")
+        assertEquals(null, oldPlay.engine)
         assertEquals(com.kaiharimoto.mastertool.core.ai.playbook.Play.Confidence.VERIFIED, oneCheck.trust)
         assertEquals(book, com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec.read(com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec.write(book), "d1"))
         val report = ReportLog.read("""[{"deckId":"d1","deckName":"Branded","at":5,"mode":"principles","understanding":70,"playing":55,"mirror":48}]""").single()
