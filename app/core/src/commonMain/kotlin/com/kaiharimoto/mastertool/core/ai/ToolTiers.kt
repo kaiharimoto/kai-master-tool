@@ -38,7 +38,10 @@ object ToolTiers {
     )
 
     /** Tools that only talk with the person or think aloud: reading, whatever they are grouped under. */
-    val CONVERSATION: Set<String> = setOf("ask_user", "express", "todo_write", "compact", "delegate", "navigate", "show_in_pool", "predict")
+    val CONVERSATION: Set<String> = setOf("ask_user", "express", "todo_write", "compact", "delegate", "navigate", "show_in_pool", "predict") +
+        // A crew of agents that only look (Phase O, O.1): starting, waiting for and talking with them changes nothing; what
+        // each agent then does is judged call by call, by its own tools' tiers.
+        CrewTools.names
 
     /**
      * Outward tools that keep what they bring in — a deck saved to the library or a web (the red team, 2026-10): judged by

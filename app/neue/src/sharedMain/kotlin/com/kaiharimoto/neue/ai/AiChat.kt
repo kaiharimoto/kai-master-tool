@@ -11,6 +11,7 @@ import androidx.compose.ui.composed
 import com.kaiharimoto.mastertool.core.duel.effects.FxOffer
 import com.kaiharimoto.mastertool.core.duel.effects.FxOffers
 import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarPlay
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
@@ -176,7 +177,7 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
         rows(session?.turns.orEmpty(), session?.summarized ?: 0, session?.summary.orEmpty(), session?.carriedFrom != null, session?.checks.orEmpty())
     }
     val list = rememberLazyListState()
-    val tail = rows.size + (if (ai.streaming.isNotEmpty()) 1 else 0) + (if (ai.reasoning.isNotEmpty()) 1 else 0) + ai.todos.size + (if (ai.confirm != null) 1 else 0) + (if (ai.question != null) 1 else 0) + (if (ai.problem != null) 1 else 0) + ai.activity.size
+    val tail = rows.size + (if (ai.streaming.isNotEmpty()) 1 else 0) + (if (ai.reasoning.isNotEmpty()) 1 else 0) + ai.todos.size + (if (crewShown(ai) != null) 1 else 0) + (if (ai.confirm != null) 1 else 0) + (if (ai.question != null) 1 else 0) + (if (ai.problem != null) 1 else 0) + ai.activity.size
     // It keeps up with Ai only while the reader is at the end (1.0.61, `ChatFollow`): a scroll the
     // reader lets go of elsewhere is left alone, and the end is the end, not the newest item's top.
     val follow = remember(session?.id) { ChatFollow() }
@@ -246,6 +247,7 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
             }
             if (ai.reasoning.isNotBlank()) item { ReasoningView(ai, ai.reasoning, live = true, opened) }
             if (ai.todos.isNotEmpty()) item { TodoView(ai.todos) }
+            crewShown(ai)?.let { crew -> item { CrewBlock(ai, crew) } }
             items(ai.activity) { ActivityLine(it.summary.ifBlank { it.name }, it.isError) }
             if (ai.streaming.isNotEmpty()) item { ReplyView(ai, ai.streaming, live = true) }
             ai.confirm?.let { c -> item { ConfirmCard(c) } }
@@ -1024,6 +1026,40 @@ internal fun ReasoningView(ai: AiState, text: String, live: Boolean, opened: Mut
 }
 
 /** Ai's plan for the job in hand, as it works through it (`todo_write`, 1.0.47). */
+/** The conversation's crew, when it has started agents (Phase O, O.1). */
+private fun crewShown(ai: AiState): CrewSnapshot? =
+    ai.session?.id?.let { id -> if (ai.crews.here) ai.crews.shown[id] else null }?.takeIf { it.tasks.isNotEmpty() }
+
+/**
+ * The agents Ai started for this conversation (Phase O, O.1): each one's role, how it stands and its latest line, with Stop
+ * for one or all of them. Words, never colour.
+ */
+@Composable
+private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
+    val c = Mu.colors
+    val conversation = ai.session?.id
+    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Micro("Agents · ${crew.active.size} working of ${crew.tasks.size}", Modifier.weight(1f), color = c.ink45)
+            if (crew.active.isNotEmpty()) MicroLink("Stop all", { ai.crews.stop(conversation) })
+        }
+        crew.tasks.forEach { t ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Mono(t.id, color = c.ink45)
+                val line = buildString {
+                    append(t.role).append(" · ").append(t.state.word)
+                    if (!t.state.ended && t.progress.isNotBlank()) append(" · ").append(t.progress)
+                    if (t.state.ended && t.why.isNotBlank()) append(" · ").append(t.why)
+                }
+                Small(line, Modifier.weight(1f), color = if (t.state.ended) c.ink45 else c.ink70, maxLines = 2)
+                if (!t.state.ended) MicroLink("Stop", { ai.crews.cancel(conversation, t.id) })
+            }
+        }
+        val used = crew.spent.read + crew.spent.output
+        if (used > 0) Mono("%,d tokens".format(used), color = c.ink45)
+    }
+}
+
 @Composable
 private fun TodoView(items: List<String>) {
     val c = Mu.colors

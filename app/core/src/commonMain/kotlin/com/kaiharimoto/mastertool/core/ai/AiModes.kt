@@ -40,6 +40,8 @@ object AiModes {
         // A course study reads a guide and writes the deck's: it changes no deck and opens no other.
         Mode(AiSession.MODE_COURSE, changesDecks = false, opensOtherDecks = false),
         Mode(AiSession.MODE_MATCH),
+        // An agent of a crew (Phase O): its role's tools alone; a scout changes no deck and opens none on the screen.
+        Mode(AiSession.MODE_AGENT, heading = "An agent", changesDecks = false, opensOtherDecks = false),
     )
 
     private val byId: Map<String, Mode> = ALL.associateBy { it.id }

@@ -17,6 +17,8 @@ class AiModesTest {
             AiSession.MODE_RUBRIC to deckWork, AiSession.MODE_SHOOTOUT to deckWork,
             AiSession.MODE_EFFECTS to deckWork,
             AiSession.MODE_COURSE to deckWork,
+            // A crew's agent (Phase O, O.1): its role's tools alone, and none that changes or switches a deck.
+            AiSession.MODE_AGENT to deckWork,
             AiSession.MODE_CHAT to emptySet(), AiSession.MODE_PRESENT to emptySet(), AiSession.MODE_RESTYLE to emptySet(),
             AiSession.MODE_DUEL to emptySet(), AiSession.MODE_WORLD to emptySet(), AiSession.MODE_MATCH to emptySet(),
             "a newer build's mode" to emptySet(),

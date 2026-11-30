@@ -133,7 +133,15 @@ internal suspend fun AiState.runChecker(
  * the conversation carries the report, not the reading. API connections only: a CLI
  * runs its own loop and has its own helpers.
  */
-suspend fun AiState.delegate(task: String, steps: Int): Result<String> = runCatching {
+suspend fun AiState.delegate(task: String, steps: Int): Result<String> {
+    // On the desk a helper is one scout of the conversation's crew (Phase O, O.1): on every connection, a plan's
+    // command-line app included, through a tool server of its own.
+    if (crews.here) return crews.delegate(session?.id ?: "delegate", task, steps)
+    return delegateHere(task, steps)
+}
+
+/** A helper run in this loop, on an API connection: the phone's and tablet's, where agents do not run. */
+private suspend fun AiState.delegateHere(task: String, steps: Int): Result<String> = runCatching {
     val connection = prefs.connection ?: error("No connection is set up.")
     val model = backendFor(connection)
     if (model.runsOwnLoop) error("A helper needs an API connection; on a plan's command-line app, do the reading yourself.")

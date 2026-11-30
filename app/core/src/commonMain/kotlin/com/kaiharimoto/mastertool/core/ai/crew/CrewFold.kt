@@ -1,0 +1,129 @@
+package com.kaiharimoto.mastertool.core.ai.crew
+
+import com.kaiharimoto.mastertool.core.ai.Usage
+
+/** Where a task stands, read off its crew's log (`O.md` §4.1) — never stored beside it. */
+enum class TaskState(val word: String) {
+    QUEUED("waiting its turn"),
+    RUNNING("working"),
+    DONE("done"),
+    FAILED("failed"),
+    CANCELLED("cancelled"),
+
+    /** Begun and never ended: the app closed under it. */
+    STOPPED("stopped");
+
+    val ended: Boolean get() = this == DONE || this == FAILED || this == CANCELLED || this == STOPPED
+}
+
+/** One task as the log tells it. */
+data class TaskView(
+    val id: String,
+    val parent: String,
+    val role: String,
+    val brief: String,
+    val steps: Int,
+    val state: TaskState,
+    /** Its latest line of progress. */
+    val progress: String = "",
+    val spent: Usage = Usage(),
+    /** Its last words: the report, once it ended. */
+    val report: String = "",
+    /** Why it failed or was cancelled. */
+    val why: String = "",
+    val spawnedAt: Long = 0,
+    val endedAt: Long? = null,
+)
+
+/** A crew's state at one moment: its tasks in the order they were spawned, and what all of them spent. */
+data class CrewSnapshot(val tasks: List<TaskView> = emptyList(), val spent: Usage = Usage(), val lastSeq: Int = 0) {
+    fun task(id: String): TaskView? = tasks.firstOrNull { it.id == id }
+
+    val active: List<TaskView> get() = tasks.filter { !it.state.ended }
+
+    fun children(id: String): List<TaskView> = tasks.filter { it.parent == id }
+
+    /** How far [id] is from the root: a task the root started is 1. */
+    fun depth(id: String): Int {
+        var d = 0
+        var at: String? = id
+        while (at != null && at != CrewEntry.ROOT && d <= tasks.size) {
+            at = task(at)?.parent
+            d++
+        }
+        return d
+    }
+
+    companion object {
+        val EMPTY = CrewSnapshot()
+    }
+}
+
+/** A crew's log folded into its state (`O.md` §5.2: one log, many views). Pure. */
+object CrewFold {
+    /**
+     * [live]: the crew is running in this app now. Read back later ([live] false), a task begun and never ended is
+     * [TaskState.STOPPED] — the app closed under it.
+     */
+    fun fold(entries: List<CrewEntry>, live: Boolean = true): CrewSnapshot {
+        val tasks = LinkedHashMap<String, TaskView>()
+        var spent = Usage()
+        var last = 0
+        for (e in entries) {
+            last = maxOf(last, e.seq)
+            when (e.kind) {
+                CrewEntry.SPAWNED -> tasks[e.from] = TaskView(
+                    id = e.from,
+                    parent = e.parent ?: CrewEntry.ROOT,
+                    role = e.role.orEmpty(),
+                    brief = e.text,
+                    steps = e.steps ?: 0,
+                    state = TaskState.QUEUED,
+                    spawnedAt = e.at,
+                )
+                CrewEntry.STARTED -> tasks.update(e.from) { it.copy(state = TaskState.RUNNING) }
+                CrewEntry.PROGRESS -> tasks.update(e.from) { it.copy(progress = e.text) }
+                CrewEntry.SPENT -> {
+                    val u = Usage(e.input, e.output, e.cacheRead, e.cacheWrite, e.costUsd)
+                    spent += u
+                    tasks.update(e.from) { it.copy(spent = it.spent + u) }
+                }
+                CrewEntry.REPORT -> tasks.update(e.from) { it.copy(report = e.text) }
+                CrewEntry.ENDED -> tasks.update(e.from) {
+                    it.copy(
+                        state = when (e.state) {
+                            CrewEntry.DONE -> TaskState.DONE
+                            CrewEntry.CANCELLED -> TaskState.CANCELLED
+                            else -> TaskState.FAILED
+                        },
+                        why = if (e.state == CrewEntry.DONE) "" else e.text,
+                        endedAt = e.at,
+                    )
+                }
+                else -> Unit // a note, or a kind of a newer build's: nothing to fold
+            }
+        }
+        val views = tasks.values.map { if (!live && !it.state.ended) it.copy(state = TaskState.STOPPED) else it }
+        return CrewSnapshot(views, spent, last)
+    }
+
+    private inline fun LinkedHashMap<String, TaskView>.update(id: String, change: (TaskView) -> TaskView) {
+        get(id)?.let { put(id, change(it)) }
+    }
+}
+
+/** What each reader of a crew's log is shown (`O.md` §5.2–5.3). */
+object CrewView {
+    /** [id]'s inbox after [after]: notes sent to it, and its children's reports and ends. */
+    fun inbox(entries: List<CrewEntry>, id: String, after: Int): List<CrewEntry> =
+        entries.filter { it.seq > after && it.to == id && it.kind in INBOX }
+
+    private val INBOX = setOf(CrewEntry.NOTE, CrewEntry.REPORT, CrewEntry.ENDED)
+
+    /** What a tool's answer carries when its caller has unread messages: the only way they reach an agent mid-run. */
+    fun footer(unread: Int): String = when (unread) {
+        0 -> ""
+        1 -> "\n\n(1 new message: agent_inbox to read it.)"
+        else -> "\n\n($unread new messages: agent_inbox to read them.)"
+    }
+}

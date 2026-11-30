@@ -652,6 +652,30 @@ How they interleave with W:
 
 ---
 
+### 14.1 O.1 as built (2026-11-30)
+
+- **Core** (`core/ai/crew`):
+  - `AgentRole` and `Roles` (the scout);
+  - `CrewEntry` and `CrewLog` (one JSON line an entry; kinds are words, so a newer build's are passed over);
+  - `CrewFold` and `CrewView`, with `TaskState` including STOPPED for a log read back;
+  - `CrewBounds` and `CrewRules`;
+  - `CrewEngine`: lanes as semaphores, the watchdog, circling, cancel down the tree, `wait` on the log's flow.
+  - `CrewTools` (seven tools, all READ tier, none in `readOnly`) and `AiSession.MODE_AGENT` with its `AiModes` row.
+- **`AgentLoop`**: `together` (O.1's parallel reading).
+- **App** (`neue/ai/crew`):
+  - `Crews` (one engine a conversation, the log written on one IO thread, a task's backend and tool server);
+  - `CrewRun`, and `AiHost`'s path for it;
+  - `AiCrewTools`;
+  - `delegate` ported;
+  - `CrewBlock` in the chat.
+- **Tests**: `CrewTest` (15: at once, lanes, any/all, limits, depth, cancel down the tree, failure, the stall, inbox and
+  footer, circling, the log read back as the same crew, a task with no end read as stopped, scouts only look, together
+  against alone). `AiModesTest` gains the agent's row.
+- **Differences from §14's plan, said here:**
+  - There is no hard budget pool yet: kai decided budgets are the person's, set in O.2's profiles.
+  - O.1's limits are counts, rounds, at once and the stall watch.
+  - Task transcripts are not stored yet (O.2, with resume).
+
 ## 15. kai's decisions (2026-11-30)
 
 1. **The budget is the person's**: a time, a share of a plan's limit, an amount of money, or none. Hence the usage
