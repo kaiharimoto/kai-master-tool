@@ -5824,7 +5824,33 @@ written to be sent. A new long-running piece of work notes itself there (`Diagno
   needs, each move, the board — with the engine's proof on it (`Check.MAPPER`: the deal's seed, the deck's and the scripts'
   prints, the entry's own print). The person picks the board; nothing is taught in advance or in bulk, and a stale board never.
 
-Next (the audit's remaining items): lines checked by the engine and the goldfish; per-entry review; proofs that carry
+**Wave 1: lines checked on the engine** (2026-11, the engine bridge's first step; the first thing that sets `Play.check`
+from Ai's own entries): **`playbook_check`** (ids, at most 5 a call, 60 s; a change, so never at the table or a match seat)
+follows a playbook line on the written effects.
+- **Read** (`LineRead`, core): needs and steps by passcode (the deck's own card first), a step's verb only when its words say
+  one plainly (Normal Summon, Set, Link, Synchro, Xyz, Ritual, Fusion Summon, an activation — a card arriving never stands for
+  its effect activated), and the end board clause by clause — cards found
+  as `CardMentions` finds them, each with where it ends (on the field, a monster's default; in GY; in hand; banished; set) and
+  a count. A clause with any other word ("2 negates", "with 2 materials") is unread, never skipped; the Mapper's own
+  "Field: … · GY: …" reads.
+- **Followed** (`LineFollow`, core, beside `MapMoves`): the hand is the needs and the deck's cards with no script only
+  (`StarterTable.fodder`), going first unless it says second. Such a card may pay a cost where any card would do ("discard 1
+  card", said in the note); taken where an effect asks for a kind ("discard 1 Pond card"), it is luck — a real hand may hold
+  none — and never proof (**leans**). A way that spent none is followed again with the blanks at the Deck's bottom, its
+  needs alone in hand, so a blank counted without being chosen (a condition on the hand) is luck too. The mapper's tape searches for a way that makes the steps in order, card by card —
+  between two only passes, resolutions and triggers of cards no later step uses (or of the step just made), four at most —
+  then the goldfish's finish ends the turn on the board, set cards Set from the hand as a rule. 20,000 engine moves, 60 a
+  line; a deck whose scripts read the Deck's order must follow on 3 orders.
+- **The verdict** (`LineCheck`): **verified** (every step, the board met, no script with an open warning) sets the check —
+  tool `engine`, the seed, the entry's, deck's and scripts' prints, going first or not — and raises the entry to verified, the
+  note saying which scripts are untested (Ai's are) and any effect used that no step names; **stopped at step k** (every way
+  searched), **unread**, **leans** or **warned** (a script with a warning not accepted) keeps nothing and lets an earlier
+  engine check go; **not decidable** names the cards
+  with no trusted script (fx_request offers them); **undecided** (a bound, the time) proves nothing either way and changes
+  nothing. The playbook and the deck are read again before the check is kept: an entry or deck changed while it ran keeps
+  nothing, and a line the Mapper taught keeps its own proof. Never while the Mapper runs. Nothing new is stored.
+
+Next (the audit's remaining items): lines checked by the goldfish too; per-entry review; proofs that carry
 across sessions; and what duels teach written back.
 
 ### 4x. The Lounge: friends at kai's tables, from a browser (1.1.44; `docs/LOUNGE.md`)

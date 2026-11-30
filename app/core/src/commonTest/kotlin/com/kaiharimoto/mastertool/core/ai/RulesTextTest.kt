@@ -33,6 +33,8 @@ class RulesTextTest {
         "mapper_stress", "mapper_starters",
         // Mastery (1.1.43): the playbook and the course, wherever a deck is learned or played.
         "playbook_search", "playbook_read", "playbook_write", "playbook_gaps", "course_search", "course_open",
+        // Wave 1 (2026-11): a line checked on the engine, the one way an entry reads verified.
+        "playbook_check",
     )
 
     private val skillBodies: Map<String, String> = mapOf(

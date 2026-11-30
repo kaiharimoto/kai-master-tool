@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.CourseTools
 import com.kaiharimoto.mastertool.core.ai.LearnTools
+import com.kaiharimoto.mastertool.core.ai.ToolTier
+import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.course.CardMentions
 import com.kaiharimoto.mastertool.core.ai.course.Chapter
 import com.kaiharimoto.mastertool.core.ai.course.Course
@@ -15,6 +17,7 @@ import com.kaiharimoto.mastertool.core.ai.course.ReplayRef
 import com.kaiharimoto.mastertool.core.ai.course.Sections
 import com.kaiharimoto.mastertool.core.ai.course.StudyQueue
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
+import com.kaiharimoto.mastertool.core.duel.match.AiMatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -172,6 +175,10 @@ class MasteryTest {
         assertTrue("playbook_write" in CourseTools.forStep(CourseTools.STEP_NOTES))
         assertTrue("notes_coverage" in CourseTools.forStep(CourseTools.STEP_REPLAY_NOTES))
         assertTrue(CourseTools.forStep(CourseTools.STEP_CONSOLIDATE).containsAll(LearnTools.names))
+        // Wave 1 (2026-11): checking a line writes its check, so it is a change, never offered where only reading is.
+        assertTrue("playbook_check" in LearnTools.names && "playbook_check" !in LearnTools.reading)
+        assertFalse("playbook_check" in AiTools.DUEL || "playbook_check" in AiMatch.TOOLS || "playbook_check" in AiTools.readOnly)
+        assertEquals(ToolTier.WRITE, ToolTiers.of(AiTools.named("playbook_check")!!))
     }
 
     @Test

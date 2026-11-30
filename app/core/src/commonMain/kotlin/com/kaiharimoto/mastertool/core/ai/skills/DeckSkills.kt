@@ -22,7 +22,7 @@ Beside the guide, keep the deck's playbook with `playbook_write`: what you learn
 Search first (`playbook_search`, by the cards): when the entry exists, update it — your source is added — rather than
 adding it twice. Every entry says where it came from (sources: "the person, <date>", "first principles, <date>",
 "Yugipedia: <page>", "<event> list") and how sure it is (confidence: stated, shown or inferred — "verified" is the app's,
-given only when a tool has run the entry). Write card names exactly as printed: the table finds a line by the cards in
+given only when `playbook_check` has run a line). Write card names exactly as printed: the table finds a line by the cards in
 its needs, so a nickname or "any Level 4" there is a line that never comes up (the answer says which names were not
 cards; put a kind of card in the body, never in needs). Write each entry when you learn it, never at the end. The
 playbook keeps the detail, with no room limit; the guide keeps the plan and names the entries it rests on ("see line-3").

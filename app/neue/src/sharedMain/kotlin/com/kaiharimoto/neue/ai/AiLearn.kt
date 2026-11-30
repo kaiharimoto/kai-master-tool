@@ -11,6 +11,9 @@ import com.kaiharimoto.mastertool.core.ai.course.CourseSearch
 import com.kaiharimoto.mastertool.core.ai.course.CourseText
 import com.kaiharimoto.mastertool.core.ai.course.Sections
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
+import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Check
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
@@ -22,10 +25,16 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookSearch
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.playbook.Step
 import com.kaiharimoto.mastertool.core.ai.web.Untrusted
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDeck
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.course.StudyRun
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -60,6 +69,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             "playbook_read" -> read(deck, ToolArgs.strings(i, "ids"))
             "playbook_write" -> write(deck, i, sources, sourced)
             "playbook_gaps" -> gaps(deck)
+            "playbook_check" -> check(deck, ToolArgs.strings(i, "ids"))
             "course_search" -> courseSearch(deck, ToolArgs.string(i, "query").orEmpty(), ToolArgs.int(i, "limit") ?: 20)
             "course_open" -> courseOpen(deck, ToolArgs.string(i, "ref").orEmpty(), ToolArgs.int(i, "from") ?: 0, ToolArgs.string(i, "course"))
             else -> null
@@ -178,6 +188,62 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         val said = if (notes.isEmpty()) out.message else out.message + "\n" + notes.joinToString("\n")
         return ok(said, out.said.firstOrNull()?.let { if (out.said.size > 1) "Playbook: ${out.changed.size} entries written" else it } ?: "Wrote the playbook")
     }
+
+    /**
+     * `playbook_check` (wave 1, 2026-11, the engine bridge): lines followed on the written effects off the frame thread, and
+     * what each run proved kept on its entry — the playbook read again first, so an entry edited, or a deck changed, while
+     * it ran keeps nothing. Never while the Mapper runs: the two would share the computer's cores.
+     */
+    private suspend fun check(deck: String, ids: List<String>): MetaAnswer {
+        val asked = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+        if (asked.isEmpty()) return fail("Name the lines to check (ids from playbook_search, kind line).")
+        if (asked.size > LineCheck.MOST) return fail("At most ${LineCheck.MOST} lines a call: check ${asked.take(LineCheck.MOST).joinToString()} first.")
+        val book = book(deck) ?: return fail(UNREADABLE)
+        h.mapper.running?.let { return fail("The Mapper is busy on page 10 (${it.kind.words.lowercase()}): check the lines once it is done, or the person stops it.") }
+        val fx = h.effects
+        // Read before the kit is made, or every card would play as one with no written effect.
+        if (!fx.loaded) fx.reloadNow()
+        val index = h.builder.index
+        val d = deckOf(deck) ?: return fail("No saved deck $deck: a line is checked on the deck it is about.")
+        val print = Ledger.fingerprint(d, index::byId)
+        val kit = GoldfishKit(fx.trust()) { code -> index.byId(CardId(code)) }
+        val cards = GoldfishDeck(d.main.map { it.value }, d.extra.map { it.value }, deck, print)
+        val plays = asked.map { id -> id to book.entry(id) }
+        val deadline = System.currentTimeMillis() + LineCheck.SECONDS * 1_000L
+        val ran = withContext(Dispatchers.Default) {
+            // The time allowed, and the conversation stopped: asked between engine moves, since a search never suspends.
+            val ctx = currentCoroutineContext()
+            val stop = { !ctx.isActive || System.currentTimeMillis() > deadline }
+            plays.map { (id, p) -> Triple(id, p, p?.let { LineCheck.run(it, cards, kit, { n -> index.byName(n)?.id?.value }, cancelled = stop) }) }
+        }
+        // Back on the caller's thread: the playbook and the deck read again, so what changed while it ran is never written over.
+        val before = book(deck) ?: return fail(UNREADABLE)
+        val moved = deckOf(deck)?.let { Ledger.fingerprint(it, index::byId) } != print
+        val now = System.currentTimeMillis()
+        val said = ArrayList<String>()
+        var after = before
+        var verified = 0
+        for ((id, p, v) in ran) {
+            if (p == null || v == null) {
+                said += "No entry $id."
+                continue
+            }
+            said += LineCheck.words(p, v, kit::name)
+            if (v is LineCheck.Verdict.Verified) verified++
+            if (moved) continue
+            val c = (v as? LineCheck.Verdict.Verified)?.let { LineCheck.check(p, it, print, now, kit::name) }
+            val out = LineCheck.apply(after, p.id, LinePrint.of(p), v, c)
+            if (out.words.isNotBlank()) said += out.words
+            if (out.changed) after = out.book
+        }
+        if (moved) said += "The deck changed while they ran: nothing was kept — check them again."
+        if (after !== before) save(after)
+        return ok(said.joinToString("\n"), "Checked ${ran.size} line${if (ran.size == 1) "" else "s"} on the engine: $verified verified")
+    }
+
+    /** [deck] as kept: the builder's while it is open there (its unsaved edits too), else the library's. */
+    private suspend fun deckOf(deck: String): Deck? =
+        if (deck == h.builder.deckId) h.builder.deck else h.deps.deckRepository.byId(deck)?.entry?.deck
 
     /**
      * How [deck]'s playbook reads a card name (wave 1): a card's own name as printed; else one card of those near the entry

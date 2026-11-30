@@ -135,6 +135,8 @@ object PlaybookSearch {
         // How sure it is as the app reads it (wave 1): a "verified" no run checked reads as inferred, and says so in full.
         val sure = p.trust.word + if (!compact && p.unchecked) " (marked verified; nothing has checked it)" else if (p.check != null && !compact) " (${p.check.tool}${p.check.seed?.let { ", seed $it" } ?: ""})" else ""
         append("[${p.id}] ${p.kind.word.uppercase()} · ${p.title}$going — $sure, ${p.sources.size} source${if (p.sources.size == 1) "" else "s"}\n")
+        // What the run that proved it proved (wave 1, 2026-11: `playbook_check` says on which scripts).
+        if (!compact && p.checked) p.check?.note?.takeIf { it.isNotBlank() }?.let { append("Checked: $it\n") }
         if (p.against.isNotBlank()) append("Against: ${p.against}\n")
         if (p.needs.isNotEmpty()) append("Needs: ${p.needs.joinToString()}\n")
         if (p.situation.isNotBlank()) append("When: ${p.situation}\n")

@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai
 
+import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
+
 /**
  * What Ai knows about a deck, reached wherever it is needed (kai, 2026-10: mastery): the playbook — lines, decisions,
  * card roles, matchups, principles, rulings, each with its sources — searched, read and written; and every course studied
@@ -74,6 +76,28 @@ object LearnTools {
         phase = 3,
     )
 
+    /**
+     * A line checked on the effects engine (wave 1, 2026-11, the engine bridge): the one way an entry comes to read verified.
+     * Not in [reading]: it writes the entry's check, so the table and a match seat never run it.
+     */
+    val playbookCheck = ToolSpec(
+        "playbook_check",
+        "Checks playbook lines on the written effects: each line's needs are dealt as the hand (beside cards that do nothing, " +
+            "never a lucky extra card), going first unless it says second, and the engine searches for a way that makes its steps " +
+            "in order, card by card, and ends the turn on its end board. Verified, the app marks it verified (the only way an entry " +
+            "is): the note says on which scripts — Ai-written ones are untested. Otherwise it says where it stops, that it could not " +
+            "decide (a card with no written effect: fx_request offers it), or what it could not read. Write each step's card as " +
+            "printed, its action with the summon's kind (\"Normal Summon\", \"Synchro Summon\" …) when it is one, and end_board as " +
+            "cards and where they end: \"Card A, Card B on the field; Card C in GY; set Card D; Card E in hand; Card F banished\" — " +
+            "a clause with anything else (\"2 negates\") is not read. At most ${LineCheck.MOST} lines a call, within ${LineCheck.SECONDS} s.",
+        schema {
+            strings("ids", "Line ids from playbook_search, e.g. line-3", required = true)
+            string("deck_id", "Another deck's playbook (default: the deck in view)")
+        },
+        ToolGroup.MEMORY,
+        phase = 3,
+    )
+
     val courseSearch = ToolSpec(
         "course_search",
         "Searches every course studied for the deck — its chapters as the author wrote them, its DuelingBook replays in words, " +
@@ -120,7 +144,7 @@ object LearnTools {
         phase = 3,
     )
 
-    val all: List<ToolSpec> = listOf(playbookSearch, playbookRead, playbookWrite, playbookGaps, courseSearch, courseOpen, replayLibrary)
+    val all: List<ToolSpec> = listOf(playbookSearch, playbookRead, playbookWrite, playbookGaps, playbookCheck, courseSearch, courseOpen, replayLibrary)
 
     val names: Set<String> = all.map { it.name }.toSet()
 
