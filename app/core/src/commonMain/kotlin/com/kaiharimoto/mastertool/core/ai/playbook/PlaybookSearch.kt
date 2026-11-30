@@ -49,6 +49,12 @@ object PlaybookSearch {
         val theirs: Collection<String> = emptyList(),
         /** Whether the seat went first this game, when known. */
         val first: Boolean? = null,
+        /**
+         * The library deck the other seat plays, by id, when the seat knows it (wave 1): the deck Ai named with
+         * duel_opponent for this duel, or the other seat's with full knowledge. Its matchup entries come first; another
+         * deck's matchup notes step back.
+         */
+        val against: String? = null,
     )
 
     /**
@@ -61,6 +67,13 @@ object PlaybookSearch {
         val hand = at.hand.map(::norm).toSet()
         val mine = at.mine.map(::norm).toSet() + hand
         val theirs = at.theirs.map(::norm).toSet()
+        val vs = at.against?.takeIf { it.isNotBlank() }
+        /** This matchup's entry, another deck's, or about no deck in particular. */
+        fun facing(p: Play): Int = when {
+            vs == null || p.againstId.isBlank() -> 0
+            p.againstId == vs -> 1
+            else -> -1
+        }
         fun fit(p: Play): Double {
             val cards = p.allCards.map(::norm).toSet()
             val going = when {
@@ -88,9 +101,23 @@ object PlaybookSearch {
                 Play.Kind.RULING -> cards.count { it in mine || it in theirs } * 3.0
                 Play.Kind.PRINCIPLE -> 2.0
             }
-            return base + going + evidence
+            // The matchup at hand (wave 1): its summary and decisions are what a player of it reaches for; another deck's
+            // notes are rarely what this table needs.
+            val matchup = when (facing(p)) {
+                1 -> when (p.kind) {
+                    Play.Kind.MATCHUP -> 14.0
+                    Play.Kind.DECISION -> 8.0
+                    else -> 3.0
+                }
+                -1 -> if (p.kind == Play.Kind.MATCHUP || p.kind == Play.Kind.DECISION) -8.0 else -2.0
+                else -> 0.0
+            }
+            return base + going + evidence + matchup
         }
-        val ranked = book.entries.map { it to fit(it) }.filter { it.second > 0.6 }.sortedByDescending { it.second }
+        // A line the hand can start comes first, whatever else scores (wave 1: a matchup's notes never push it down).
+        fun startable(p: Play): Boolean = p.kind == Play.Kind.LINE && p.needs.isNotEmpty() && p.needs.all { norm(it) in hand }
+        val ranked = book.entries.map { it to fit(it) }.filter { it.second > 0.6 }
+            .sortedWith(compareByDescending<Pair<Play, Double>> { startable(it.first) }.thenByDescending { it.second })
         val out = StringBuilder()
         var shown = 0
         for ((p, _) in ranked) {
@@ -105,7 +132,9 @@ object PlaybookSearch {
     /** One entry in words: whole for playbook_read, [compact] at the table (the body cut, sources counted). */
     fun render(p: Play, compact: Boolean = false): String = buildString {
         val going = if (p.going == Play.Going.EITHER) "" else " (going ${p.going.word})"
-        append("[${p.id}] ${p.kind.word.uppercase()} · ${p.title}$going — ${p.confidence.word}, ${p.sources.size} source${if (p.sources.size == 1) "" else "s"}\n")
+        // How sure it is as the app reads it (wave 1): a "verified" no run checked reads as inferred, and says so in full.
+        val sure = p.trust.word + if (!compact && p.unchecked) " (marked verified; nothing has checked it)" else if (p.check != null && !compact) " (${p.check.tool}${p.check.seed?.let { ", seed $it" } ?: ""})" else ""
+        append("[${p.id}] ${p.kind.word.uppercase()} · ${p.title}$going — $sure, ${p.sources.size} source${if (p.sources.size == 1) "" else "s"}\n")
         if (p.against.isNotBlank()) append("Against: ${p.against}\n")
         if (p.needs.isNotEmpty()) append("Needs: ${p.needs.joinToString()}\n")
         if (p.situation.isNotBlank()) append("When: ${p.situation}\n")

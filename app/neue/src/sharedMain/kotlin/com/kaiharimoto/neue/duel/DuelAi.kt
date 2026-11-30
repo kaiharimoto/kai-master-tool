@@ -136,6 +136,18 @@ internal fun duelContext(h: NeueHolders): Provenance {
 }
 
 /**
+ * The other seat's deck as Ai's seat may know it, by id (wave 1: its matchup notes come with it): the deck Ai named with
+ * duel_opponent for this duel, else the other seat's own with full knowledge; null when Ai has not named it.
+ */
+internal fun knownOpponent(h: NeueHolders, seat: Int): String? {
+    val g = h.duel.game ?: return null
+    if (g.state.solo) return null
+    h.searchSeat.opponent?.takeIf { it.duel == g.header.id }?.let { return it.deckId }
+    if (h.neue.prefs.duel.aiKnowledge != DuelBrief.FULL) return null
+    return g.header.seats.getOrNull(1 - seat)?.deckId
+}
+
+/**
  * Ai's guide at the table (Phase C stage 2): the guide and the combos of the deck its seat plays, within `DuelGuide`'s
  * budget — and the other seat's deck's, only when Ai reads the table with full knowledge. Its key names the decks, so a
  * conversation is given it once ([AiState.sendDuel]); the block is made only when it is needed. Null when Ai's seat
@@ -241,7 +253,7 @@ private fun cueContext(h: NeueHolders, ask: String, said: String): List<String> 
         add(DuelBrief.describe(s, viewer, duels.catalog, g.header.seed, seat, duels.tally(viewer), duels.rulings))
         // The playbook's entries for this position (mastery, 1.1.43): what Ai learned about the hand and board in front of it.
         g.header.seats.getOrNull(seat)?.deckId?.let { id -> h.ai.playbook(id) }?.takeIf { it.entries.isNotEmpty() }?.let { book ->
-            DuelGuide.playbook(book, DuelPosition.of(s, seat, viewer, duels.catalog)).takeIf { it.isNotBlank() }?.let(::add)
+            DuelGuide.playbook(book, DuelPosition.of(s, seat, viewer, duels.catalog, against = knownOpponent(h, seat))).takeIf { it.isNotBlank() }?.let(::add)
         }
         val watches = duels.liveWatches()
         if (d.aiTriggers) {

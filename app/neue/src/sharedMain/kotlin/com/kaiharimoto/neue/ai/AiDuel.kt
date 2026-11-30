@@ -46,6 +46,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookSearch
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import kotlin.math.roundToInt
@@ -442,14 +443,26 @@ internal class AiDuel(private val h: NeueHolders) {
             h.searchSeat.opponent = null
             return ok("Forgotten: the search guesses from the field again.", "Forgot the opponent's deck")
         }
-        val id = ToolArgs.string(i, "deck_id")?.trim()?.ifEmpty { null } ?: return fail("Name a deck by its id (list_decks), or clear: true.")
-        val stored = h.deps.deckRepository.byId(id) ?: return fail("No deck $id. list_decks shows the ids.")
+        // By id, or by name (wave 1: at the table there is no list_decks), else the library listed to choose from.
+        val library = runCatching { h.deps.deckRepository.all() }.getOrDefault(emptyList())
+        val id = ToolArgs.string(i, "deck_id")?.trim()?.ifEmpty { null }
+            ?: ToolArgs.string(i, "name")?.trim()?.ifEmpty { null }?.let { name ->
+                val n = PlaybookSearch.norm(name)
+                val hits = library.filter { PlaybookSearch.norm(it.entry.name) == n }.ifEmpty { library.filter { PlaybookSearch.norm(it.entry.name).contains(n) } }
+                hits.singleOrNull()?.entry?.id ?: return fail(
+                    (if (hits.isEmpty()) "No deck of the library is called “$name”." else "“$name” could be several decks.") +
+                        " The library: " + library.joinToString("; ") { "${it.entry.name} (${it.entry.id})" },
+                )
+            }
+            ?: return fail("Name a deck by its id or name, or clear: true. The library: " + library.joinToString("; ") { "${it.entry.name} (${it.entry.id})" })
+        val stored = h.deps.deckRepository.byId(id) ?: return fail("No deck $id. The library: " + library.joinToString("; ") { "${it.entry.name} (${it.entry.id})" })
         val main = stored.entry.deck.main.map { it.value }
         if (main.isEmpty()) return fail("“${stored.entry.name}” has no Main Deck.")
         h.searchSeat.opponent = SearchSeat.Opponent(g.header.id, id, stored.entry.name, main)
         return ok(
-            "The search now guesses their hidden cards from “${stored.entry.name}” (${main.size} cards) for this duel: in duel_search, " +
-                "and when Search plays your seat. With full knowledge it reads their real list instead.",
+            "Named “${stored.entry.name}” as their deck for this duel: your playbook's notes on the matchup come with each cue now, and the " +
+                "search guesses their hidden cards from it (${main.size} cards) — in duel_search, and when Search plays your seat. With full " +
+                "knowledge it reads their real list instead.",
             "Named “${stored.entry.name}” as their deck",
         )
     }

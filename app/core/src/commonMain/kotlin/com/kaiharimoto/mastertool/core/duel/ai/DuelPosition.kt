@@ -13,7 +13,8 @@ import com.kaiharimoto.mastertool.core.duel.Place
  * table (mastery, 1.1.43). Only what [viewer]'s eyes see is named: a hidden card is never a clue to a line.
  */
 object DuelPosition {
-    fun of(s: DuelState, seat: Int, viewer: Int?, catalog: DuelCatalog): PlaybookSearch.Position {
+    /** [against]: the other seat's deck by id, when the seat knows it (named with duel_opponent, or full knowledge). */
+    fun of(s: DuelState, seat: Int, viewer: Int?, catalog: DuelCatalog, against: String? = null): PlaybookSearch.Position {
         val hand = ArrayList<String>()
         val mine = ArrayList<String>()
         val theirs = ArrayList<String>()
@@ -33,6 +34,6 @@ object DuelPosition {
         }
         // Turn 1 is the first player's, and turns alternate.
         val first = if (s.turn <= 0) null else (if (s.turn % 2 == 1) s.active == seat else s.active != seat)
-        return PlaybookSearch.Position(hand.distinct(), mine.distinct(), theirs.distinct(), first)
+        return PlaybookSearch.Position(hand.distinct(), mine.distinct(), theirs.distinct(), first, against)
     }
 }

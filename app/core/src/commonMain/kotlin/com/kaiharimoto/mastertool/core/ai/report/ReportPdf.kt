@@ -57,16 +57,17 @@ object ReportPdf {
         val pdf = PdfDocument(zlib, title = "Deck guide · $deckName", author = "Neue Master Tool")
         val f = Fonts(pdf.font(fonts.regular), pdf.font(fonts.bold), pdf.font(fonts.mono))
         val latest = reports.maxByOrNull { it.at }
-        val blocks = buildList {
+        val blocks = buildList<Block> {
             add(Space(4f))
             if (latest != null) {
-                add(Label(f, "HOW WELL IT KNOWS THIS DECK"))
+                add(Label(f, "HOW WELL IT KNOWS THIS DECK · ITS OWN ESTIMATE"))
                 add(Scores(f, latest, reports))
                 if (reports.size >= 2) {
                     add(History(f, reports.takeLast(8)))
                     add(Space(6f))
                 }
                 add(Rich(f, listOf(Inline.Text(latest.why)), BODY, INK70).takeIf { latest.why.isNotBlank() } ?: Space(0f))
+                measured(f, latest.measured)
             } else {
                 add(Rich(f, listOf(Inline.Text("No session has scored this deck yet: a Fine Tuning session ends with Ai's confidence, and it shows here.")), BODY, INK45))
             }
@@ -102,15 +103,21 @@ object ReportPdf {
     ): ByteArray {
         val pdf = PdfDocument(zlib, title = "Session report · ${report.deckName}", author = "Neue Master Tool")
         val f = Fonts(pdf.font(fonts.regular), pdf.font(fonts.bold), pdf.font(fonts.mono))
-        val blocks = buildList {
+        val blocks = buildList<Block> {
             add(Space(4f))
             if (report.summary.isNotBlank()) {
                 add(Rich(f, ChatMarkdown.inline(report.summary), 12.5f, INK, lead = 17f))
+                add(Space(if (report.against.isBlank()) 12f else 4f))
+            }
+            // The matchup the run studied with the deck (wave 1).
+            if (report.against.isNotBlank()) {
+                add(Rich(f, listOf(Inline.Text("With the matchup against ${report.against}.")), BODY, INK70))
                 add(Space(12f))
             }
-            add(Label(f, "CONFIDENCE"))
+            add(Label(f, "CONFIDENCE · ITS OWN ESTIMATE"))
             add(Scores(f, report, log))
             if (report.why.isNotBlank()) add(Rich(f, ChatMarkdown.inline(report.why), BODY, INK70))
+            measured(f, report.measured)
             add(Space(12f))
             var n = 0
             fun section(name: String, items: List<String>, numbered: Boolean = false) {
@@ -292,6 +299,17 @@ object ReportPdf {
             if (mark != null) page.text(f.mono, 7.5f, ML, top + LEAD - 3f, mark, INK45) else page.text(f.regular, BODY, ML + 2f, top + LEAD - 3f, "–", INK45)
             lines.forEachIndexed { i, line -> line.forEach { p -> page.text(p.font, BODY, ML + 20f + p.x, top + LEAD * (i + 1) - 3f, p.text, INK) } }
         }
+    }
+
+    /**
+     * What measured it, beside its own estimate (wave 1, 2026-11): each measure the app counted, or that nothing has —
+     * so a rising score is never read as progress it does not show.
+     */
+    private fun MutableList<Block>.measured(f: Fonts, measured: List<ReportMeasures.Measured>) {
+        add(Space(8f))
+        add(Label(f, "MEASURED"))
+        if (measured.isEmpty()) add(Rich(f, listOf(Inline.Text(ReportMeasures.NONE)), BODY, INK45))
+        else measured.forEach { m -> add(Bullet(f, "**${m.what}:** ${m.value}" + if (m.detail.isBlank()) "" else " — ${m.detail}")) }
     }
 
     /** A question Ai asked, and the answer, under it, indented. */

@@ -5752,6 +5752,32 @@ caught, and "closed" when the program ends as it should. A log that stops withou
 for memory, a restart, a crash in native code), and its last minutes say what was running. Plain words, nothing a page said;
 written to be sent. A new long-running piece of work notes itself there (`DiagnosticLog.note`).
 
+**Wave 1, release 1: a matchup to the tee, and honest numbers** (2026-11, after a red team of how Ai learns a deck; kai:
+"learn a new deck from first principles and understand a certain matchup to the tee"):
+- **A matchup studied with the deck.** Fine Tuning's three ways of learning a deck (teach, study, first principles) take an
+  opponent deck of the library (**A matchup, too** in the launcher). The run is still the deck's — same mode, barring, review,
+  budget and report — with the opponent on the session (`AiSession.againstId`/`againstName`), named in the first message
+  (`matchupBrief`), and half as many rounds again (`AiRun`). The skills' **When the run names a matchup** section
+  (`DeckSkills.MATCHUP_STEP`) reads every card of theirs (Side Deck too), maps where each interruption lands both ways,
+  checks the rulings a plan rests on, counts the odds with `hand_odds` on both decks, plans going first and second and the
+  siding (six swaps or fewer: no notes at the table), and reads its five key decisions back with `ask_user`. It writes one
+  short **decision** per interaction (a decision arrives at the table whole; a body is cut to 500 characters), one
+  **matchup** summary, and **Matchups** entries in the guide (a new label, `GuideDoc.ORDER`, weighed 3 at the table).
+- **Matchup notes keyed by deck.** `Play.againstId` is the library deck an entry's `against` means (resolved when written:
+  the run's matchup, else a deck of that exact name). At the table, `PlaybookSearch.Position.against` is the deck Ai named
+  with `duel_opponent` for this duel (now by id or name; the duel's tools have no `list_decks`), or the other seat's with full
+  knowledge (`knownOpponent`): that matchup's summary and decisions rise, another deck's step back, and **a line the hand
+  can start is always first**.
+- **Card names read as the cards they mean** (`PlaybookNames`): exact names stay; a nickname, initials or a misspelling that
+  means one card of the deck, the run's matchup or the playbook's own is written as printed ("Ash" → Ash Blossom & Joyous
+  Spring, "CBTG", "Imperm"); anything else is kept and said, never a refusal. `playbook_gaps` lists names that are no card's,
+  entries marked verified with no run, and matchup notes tied to no deck.
+- **"Verified" is the app's** (`Play.check`, `Play.trust`): a model's "verified" is written as inferred and said
+  (`PlaybookEdits.fromModel`); one stored before reads as inferred until a run sets `check` (nothing is rewritten).
+- **The report says what measured it** (`ReportMeasures`, `SessionReport.measured`): the scores are labelled *its own
+  estimate*, and beside them the newest exam sitting and Ai's duels with the deck against the person — each side playing
+  only its own seat — and those in the run's matchup; or that nothing has measured it yet.
+
 Next (the audit's remaining items): lines checked by the engine and the goldfish; per-entry review; proofs that carry
 across sessions; and what duels teach written back.
 

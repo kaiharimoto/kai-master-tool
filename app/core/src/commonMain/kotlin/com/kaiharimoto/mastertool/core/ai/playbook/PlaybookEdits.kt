@@ -25,7 +25,19 @@ object PlaybookEdits {
         val going: Play.Going? = null,
         val sources: List<Source>? = null,
         val confidence: Play.Confidence? = null,
+        /** The library deck [against] means (wave 1): set by the app from the deck's name or the run's matchup. */
+        val againstId: String? = null,
     )
+
+    /**
+     * [d] as the model may write it (wave 1, the red team: "verified" was whatever the model typed): a confidence of
+     * verified is the app's to give when a tool has run the entry, so the model's is kept as inferred, and said.
+     */
+    fun fromModel(d: Draft): Pair<Draft, String?> =
+        if (d.confidence == Play.Confidence.VERIFIED) {
+            d.copy(confidence = Play.Confidence.INFERRED) to
+                "confidence “verified” is the app's to give, once a tool has run the entry: kept as inferred (stated, shown or inferred are yours)."
+        } else d to null
 
     data class Outcome(val book: Playbook, val said: List<String>, val changed: List<String>) {
         val message: String get() = said.joinToString("\n")
@@ -97,6 +109,7 @@ object PlaybookEdits {
             choice = draft.choice?.trim()?.take(FIELD_CAP) ?: old.choice,
             why = draft.why?.trim()?.take(FIELD_CAP) ?: old.why,
             against = draft.against?.trim()?.take(FIELD_CAP) ?: old.against,
+            againstId = draft.againstId?.trim() ?: old.againstId,
             going = draft.going ?: old.going,
             sources = (old.sources + draft.sources.orEmpty().let(::sources)).distinctBy { it.ref.lowercase() },
             confidence = draft.confidence?.let { stronger(old.confidence, it) } ?: old.confidence,
@@ -126,6 +139,8 @@ object PlaybookEdits {
             why = pick(k.why) { it.why },
             endBoard = pick(k.endBoard) { it.endBoard },
             against = pick(k.against) { it.against },
+            againstId = pick(k.againstId) { it.againstId },
+            check = k.check ?: others.firstNotNullOfOrNull { it.check },
             steps = k.steps.ifEmpty { others.firstOrNull { it.steps.isNotEmpty() }?.steps.orEmpty() },
             needs = (k.needs + others.flatMap { it.needs }).distinctBy { it.lowercase() },
         )
@@ -185,6 +200,7 @@ object PlaybookEdits {
         choice = d.choice.orEmpty().trim().take(FIELD_CAP),
         why = d.why.orEmpty().trim().take(FIELD_CAP),
         against = d.against.orEmpty().trim().take(FIELD_CAP),
+        againstId = d.againstId.orEmpty().trim(),
         going = d.going ?: Play.Going.EITHER,
         sources = sources(d.sources.orEmpty()),
         confidence = d.confidence ?: Play.Confidence.STATED,

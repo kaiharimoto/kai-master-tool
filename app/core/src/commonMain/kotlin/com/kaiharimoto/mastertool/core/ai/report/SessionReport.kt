@@ -43,6 +43,14 @@ data class SessionReport(
     val startedAt: Long = 0,
     /** The deck's print when the report was filed (`Ledger.fingerprint`; 2026-10); null before. */
     val deckPrint: String? = null,
+    /**
+     * What had measured how Ai plays the deck when the report was filed (wave 1, 2026-11), counted by the app beside the
+     * scores Ai gives itself: the exam, its duels against the person, those in the run's matchup. Empty before, or when
+     * nothing had.
+     */
+    val measured: List<ReportMeasures.Measured> = emptyList(),
+    /** The matchup the run studied with the deck (wave 1): the opponent's deck's name, when there was one. */
+    val against: String = "",
 ) {
     @Serializable
     data class Asked(val question: String, val answer: String)
@@ -124,7 +132,7 @@ data class GuideDoc(val title: String, val sections: List<Section>) {
     companion object {
         /** The sections, in reading order; Fine Tuning's skills write under these labels. */
         val ORDER = listOf(
-            "Goals", "Game plan", "Lines", "Connections", "Card roles", "Weak points", "Side deck", "Insights", "Open questions", "Sources",
+            "Goals", "Game plan", "Lines", "Connections", "Card roles", "Weak points", "Side deck", "Matchups", "Insights", "Open questions", "Sources",
         )
         private val ALIASES = mapOf(
             "goal" to "Goals", "win conditions" to "Goals", "plan" to "Game plan",
@@ -133,6 +141,8 @@ data class GuideDoc(val title: String, val sections: List<Section>) {
             "roles" to "Card roles", "card role" to "Card roles", "weaknesses" to "Weak points", "weak point" to "Weak points",
             "siding" to "Side deck", "side" to "Side deck", "insight" to "Insights", "questions" to "Open questions", "open question" to "Open questions",
             "source" to "Sources",
+            // Wave 1 (2026-11): a matchup studied with the deck, under its own label ("Matchups: vs Snake-Eye — …").
+            "matchup" to "Matchups", "matchups" to "Matchups", "vs" to "Matchups", "versus" to "Matchups",
         )
         private val CARD = Regex("""\[\[([^\]]+)]]""")
 

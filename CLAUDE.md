@@ -1086,7 +1086,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   when shallower, consolidated, then distilled with no room limit; **a fifth of its replays is the exam
   (`ReplayExam`), never shown to a study or a tool**. The table plays at `DuelPrefs.aiStrength` (Strong by default) and
   each cue carries the playbook for the position (`DuelGuide.playbook`, `DuelPosition`). A new way of learning a deck
-  writes the playbook (`DeckSkills.PLAYBOOK_STEP`). **1.1.44**: a chapter with a video is always watched (`settleVideo`;
+  writes the playbook (`DeckSkills.PLAYBOOK_STEP`). **Wave 1** (2026-11, `NEUE.md` §4w): a Fine Tuning run may take an
+  opponent deck (`AiSession.againstId`, `MATCHUP_STEP`), its entries keyed by `Play.againstId` and raised at the table when
+  that deck is known (`Position.against`; a startable line stays first); card names are read as printed (`PlaybookNames`,
+  never a refusal); **"verified" is set only by a run** (`Play.check`; read through `Play.trust`, never `confidence`); the
+  report's scores are *its own estimate*, shown beside what measured them (`ReportMeasures`). **1.1.44**: a chapter with a video is always watched (`settleVideo`;
   it was skipped beside 150+ words of text); `StudyMonitor`/`CourseMonitor` show what a study reads beside what it
   writes, live; **the exam** (`core/ai/exam`: `AuthorExam`, `ExamLog`; `CourseExams`) asks the author's turns from the
   held-out replays, as the author saw them, and grades Ai's plays against theirs. Unattended work runs through `studyStep`.

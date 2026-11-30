@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookNames
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookSearch
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
@@ -116,19 +117,31 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         return ok(Untrusted.wrap("the playbook for ${deckName(deck)}", found.joinToString("\n\n")), "Read ${ids.size} playbook ${if (ids.size == 1) "entry" else "entries"}")
     }
 
-    private fun write(deck: String, i: JsonObject, sources: () -> List<Evidence.Source>, sourced: Boolean): MetaAnswer {
+    private suspend fun write(deck: String, i: JsonObject, sources: () -> List<Evidence.Source>, sourced: Boolean): MetaAnswer {
         val book = book(deck) ?: return fail(UNREADABLE)
         val now = System.currentTimeMillis()
+        // Wave 1: each entry as the model may write it — its card names read as the cards they mean, "verified" left to a run,
+        // and the deck it is against tied to the library's — with what that changed said in the answer.
+        val notes = LinkedHashSet<String>()
+        val reader = names(deck, book)
+        val decks = libraryDecks()
+        fun prepared(o: JsonObject): PlaybookEdits.Draft {
+            val (d0, said) = PlaybookEdits.fromModel(draft(o))
+            said?.let(notes::add)
+            val (d1, reads) = PlaybookNames.apply(d0, reader)
+            PlaybookNames.words(reads).takeIf { it.isNotBlank() }?.let { notes += it.trim() }
+            return d1.copy(againstId = d1.againstId ?: againstOf(d1.against, decks))
+        }
         val out = when (ToolArgs.string(i, "op")) {
             "add" -> {
                 val entries = (i["entries"] as? JsonArray)?.mapNotNull { it as? JsonObject }
                     ?: (i["entry"] as? JsonObject)?.let(::listOf) ?: return fail("op add needs entries: [{kind, title, …}].")
-                PlaybookEdits.add(book, entries.map(::draft), now, sourced)
+                PlaybookEdits.add(book, entries.map(::prepared), now, sourced)
             }
             "update" -> {
                 val id = ToolArgs.string(i, "id") ?: return fail("op update needs the id.")
                 val e = i["entry"] as? JsonObject ?: return fail("op update needs entry: the fields to change.")
-                PlaybookEdits.update(book, id, draft(e), now, sourced)
+                PlaybookEdits.update(book, id, prepared(e), now, sourced)
             }
             "merge" -> PlaybookEdits.merge(book, ToolArgs.string(i, "keep") ?: return fail("op merge needs keep."), ToolArgs.strings(i, "fold"), now)
             "remove" -> PlaybookEdits.remove(book, ToolArgs.string(i, "id") ?: return fail("op remove needs the id."))
@@ -145,7 +158,39 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             return fail("Not written — " + refused.joinToString("; ") { (id, why) -> "$id: $why" })
         }
         save(out.book)
-        return ok(out.message, out.said.firstOrNull()?.let { if (out.said.size > 1) "Playbook: ${out.changed.size} entries written" else it } ?: "Wrote the playbook")
+        val said = if (notes.isEmpty()) out.message else out.message + "\n" + notes.joinToString("\n")
+        return ok(said, out.said.firstOrNull()?.let { if (out.said.size > 1) "Playbook: ${out.changed.size} entries written" else it } ?: "Wrote the playbook")
+    }
+
+    /**
+     * How [deck]'s playbook reads a card name (wave 1): a card's own name as printed; else one card of those near the entry
+     * — the deck's own, the matchup's deck in a Fine Tuning run about one, and the cards the playbook already names.
+     */
+    private suspend fun names(deck: String, book: Playbook): (String) -> PlaybookNames.Read {
+        val index = h.builder.index
+        val near = LinkedHashSet<String>()
+        near += deckCards(deck)
+        ai.session?.againstId?.takeIf { ai.session?.deckId == deck }?.let { near += deckCards(it) }
+        book.entries.flatMap { it.allCards }.filter { index.byName(it) != null }.forEach { near += it }
+        return { written -> PlaybookNames.read(written, { n -> index.byName(n)?.name }, near, { index.cards.asSequence().map { it.name } }) }
+    }
+
+    /** The library's decks, by id and name. */
+    private suspend fun libraryDecks(): List<Pair<String, String>> =
+        runCatching { h.deps.deckRepository.all().map { it.entry.id to it.entry.name } }.getOrDefault(emptyList())
+
+    /**
+     * The library deck an entry's [against] means: the matchup a Fine Tuning run is about when it names that deck (or says
+     * nothing else), else a deck of the library by its name; null when it means none.
+     */
+    private fun againstOf(against: String?, decks: List<Pair<String, String>>): String? {
+        val run = ai.session?.againstId?.let { id -> id to (ai.session?.againstName ?: decks.firstOrNull { it.first == id }?.second.orEmpty()) }
+        val said = against?.trim().orEmpty()
+        if (said.isEmpty()) return null
+        val n = PlaybookSearch.norm(said)
+        run?.let { (id, name) -> if (name.isNotBlank() && (PlaybookSearch.norm(name) == n || PlaybookSearch.norm(name).contains(n) || n.contains(PlaybookSearch.norm(name)))) return id }
+        val named = decks.filter { PlaybookSearch.norm(it.second) == n }
+        return named.singleOrNull()?.first
     }
 
     /** An entry's words, every field: what its numbers are judged in. */
@@ -193,8 +238,23 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             lines.filter { it.through.isEmpty() }.takeIf { it.isNotEmpty() }?.let { appendLine("Lines saying nothing on what they play through: " + it.joinToString { l -> l.id }) }
             lines.filter { it.weakTo.isEmpty() }.takeIf { it.isNotEmpty() }?.let { appendLine("Lines saying nothing on what stops them: " + it.joinToString { l -> l.id }) }
             decisions.filter { it.sources.size <= 1 }.takeIf { it.isNotEmpty() }?.let { appendLine("Decisions resting on one source: " + it.joinToString { d -> d.id }) }
-            book.entries.filter { it.confidence == Play.Confidence.INFERRED && it.sources.size <= 1 }.takeIf { it.isNotEmpty() }
+            book.entries.filter { it.trust == Play.Confidence.INFERRED && it.sources.size <= 1 }.takeIf { it.isNotEmpty() }
                 ?.let { appendLine("Inferred and confirmed by nothing yet: " + it.joinToString { e -> e.id }) }
+            // Wave 1: what was marked verified with no run behind it, and names that are no card (the table cannot find them).
+            book.entries.filter { it.unchecked }.takeIf { it.isNotEmpty() }
+                ?.let { appendLine("Marked verified, but no run checked them (read as inferred): " + it.joinToString { e -> e.id }) }
+            val index = h.builder.index
+            book.entries.mapNotNull { p -> PlaybookNames.unknown(p) { index.byName(it) != null }.takeIf { it.isNotEmpty() }?.let { p.id to it } }
+                .takeIf { it.isNotEmpty() }
+                ?.let { bad ->
+                    appendLine(
+                        "Names that are no card's, so the table never finds these entries by them — update each with the card's printed name: " +
+                            bad.joinToString("; ") { (id, n) -> "$id (${n.joinToString { "“$it”" }})" },
+                    )
+                }
+            book.entries.filter { (it.kind == Play.Kind.MATCHUP || it.kind == Play.Kind.DECISION) && it.against.isNotBlank() && it.againstId.isBlank() }
+                .takeIf { it.isNotEmpty() }
+                ?.let { appendLine("Matchup notes not tied to a deck of the library (the table matches by the deck): " + it.joinToString { e -> "${e.id} (${e.against})" }) }
             if (book.entries.none { it.kind == Play.Kind.MATCHUP }) appendLine("No matchup entries yet.")
             if (lines.none { it.going == Play.Going.SECOND } && decisions.none { it.going == Play.Going.SECOND }) appendLine("Nothing yet on playing going second.")
         }

@@ -60,6 +60,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
         AiSession.MODE_DUEL -> DuelPrefs.steps(h.neue.prefs.duel.aiStrength, AgentLoop.MAX_STEPS)
         else -> AgentLoop.MAX_STEPS
     }
+    // A matchup learned with the deck (wave 1) is a second study in the same run: half as many rounds again.
+    val matchupRounds = if (start.againstId != null && start.mode in AiSession.DECK_MODES) (if (start.mode == AiSession.MODE_TUNE) intensity.questions * 2 else intensity.steps / 2) else 0
     val budget = if (model.runsOwnLoop) 0 else budgetFor(connection)
     // A correction at the table looks and talks; what it was not offered is refused if it is called anyway.
     val wordsOnly = correction && start.mode == AiSession.MODE_DUEL
@@ -98,7 +100,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                 ready.system, files.hydrate(ready.sent), offered, connection.model, effort, ready.resume,
                 serverWeb = ToolTiers.serverWeb(prefs, connection),
             )
-            AgentLoop(model, runner, maxSteps = steps, now = System::currentTimeMillis, budget = budget).run(request).tracedFor(this@respond, start.mode.ifEmpty { "chat" }, start.id, connection).collect { event ->
+            AgentLoop(model, runner, maxSteps = steps + matchupRounds, now = System::currentTimeMillis, budget = budget).run(request).tracedFor(this@respond, start.mode.ifEmpty { "chat" }, start.id, connection).collect { event ->
                 when (event) {
                     is AgentEvent.Text -> appendWritten(event.delta)
                     is AgentEvent.Reasoning -> reasoning += event.delta

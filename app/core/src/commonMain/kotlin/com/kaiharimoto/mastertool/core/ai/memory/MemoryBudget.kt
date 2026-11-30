@@ -127,7 +127,7 @@ object MemoryBudget {
     /** The guide's labels by how much an entry under each matters when only some can be shown. */
     private val LABELS = mapOf(
         "Goals" to 5.0, "Game plan" to 5.0, "Lines" to 4.0, "Card roles" to 3.5, "Weak points" to 3.5,
-        "Connections" to 2.5, "Side deck" to 2.5, "Insights" to 2.5, "Open questions" to 1.5, "Notes" to 1.0, "Sources" to 0.0,
+        "Connections" to 2.5, "Side deck" to 2.5, "Matchups" to 3.0, "Insights" to 2.5, "Open questions" to 1.5, "Notes" to 1.0, "Sources" to 0.0,
     )
 
     private fun labelWeight(entry: String): Double = LABELS[GuideDoc.split(entry).first] ?: 1.0

@@ -1441,11 +1441,14 @@ object AiTools {
 
     val duelOpponent = ToolSpec(
         "duel_opponent",
-        "Duel (07) (Phase E): name the deck you think the other seat is playing — a deck of the library, by its id (list_decks) — " +
-            "so the app's own search guesses their hidden cards from it: duel_search's worlds, and Search's when it plays your seat. " +
-            "It holds for this duel only; clear: true forgets it. Name it from what they have shown, never from a peek you were not given.",
+        "Duel (07) (Phase E): name the deck you think the other seat is playing — a deck of the library, by its id or its name " +
+            "(with neither, the answer lists the library's decks) — so your playbook's notes on that matchup come with every cue " +
+            "from then on, and the app's own search guesses their hidden cards from it: duel_search's worlds, and Search's when it " +
+            "plays your seat. It holds for this duel only; clear: true forgets it. Name it from what they have shown, never from a " +
+            "peek you were not given.",
         schema {
             string("deck_id", "The library deck you think they play")
+            string("name", "Or the deck's name as the library has it")
             boolean("clear", "Forget the deck named; default false")
         },
         ToolGroup.APP,

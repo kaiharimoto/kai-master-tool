@@ -1604,4 +1604,36 @@ class OldDataTest {
         assertEquals(true, ps[1].open)
         assertEquals(ps, com.kaiharimoto.mastertool.core.ai.predict.Predictions.read(com.kaiharimoto.mastertool.core.ai.predict.Predictions.write(ps)))
     }
+
+    /**
+     * Wave 1 (2026-11): a playbook as 1.1.43 wrote it — an entry the model marked verified, no deck id on its matchup — reads
+     * with the entry read as inferred until a run checks it and its matchup tied to no deck; a session report and a Fine
+     * Tuning conversation from before carry no measures and no matchup. What this build writes, an older one reads.
+     */
+    @Test
+    fun aPlaybookAReportAndARunFromBeforeWaveOneRead() {
+        val book = com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec.read(
+            """{"deckId":"d1","entries":[{"id":"line-1","kind":"LINE","title":"Aluber","needs":["Ash"],"steps":[{"card":"Aluber","action":"Normal Summon"},""" +
+                """{"card":"Branded Fusion","action":"fuse"}],"endBoard":"Mirrorjade","sources":[{"ref":"ch. 1"}],"confidence":"VERIFIED"},""" +
+                """{"id":"matchup-2","kind":"MATCHUP","title":"vs Snake-Eye","body":"grind","against":"Snake-Eye"}],"next":3}""",
+            "d1",
+        )!!
+        val line = book.entry("line-1")!!
+        assertEquals(com.kaiharimoto.mastertool.core.ai.playbook.Play.Confidence.VERIFIED, line.confidence)
+        assertEquals(com.kaiharimoto.mastertool.core.ai.playbook.Play.Confidence.INFERRED, line.trust)
+        assertEquals("", book.entry("matchup-2")!!.againstId)
+        assertEquals(book, com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec.read(com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec.write(book), "d1"))
+        val report = ReportLog.read("""[{"deckId":"d1","deckName":"Branded","at":5,"mode":"principles","understanding":70,"playing":55,"mirror":48}]""").single()
+        assertEquals(emptyList(), report.measured)
+        assertEquals("", report.against)
+        val measured = report.copy(measured = listOf(com.kaiharimoto.mastertool.core.ai.report.ReportMeasures.Measured("The exam", "3 of 10")), against = "Snake-Eye")
+        assertEquals(measured, ReportLog.read(ReportLog.write(listOf(measured))).single())
+        val json = Json { ignoreUnknownKeys = true }
+        val run = json.decodeFromString(
+            com.kaiharimoto.mastertool.core.ai.AiSession.serializer(),
+            """{"id":"s1","title":"Branded","createdAt":1,"updatedAt":1,"connection":"c1","system":"","turns":[],"mode":"principles","deckId":"d1","deckName":"Branded"}""",
+        )
+        assertEquals(null, run.againstId)
+        assertEquals("d1", run.deckId)
+    }
 }

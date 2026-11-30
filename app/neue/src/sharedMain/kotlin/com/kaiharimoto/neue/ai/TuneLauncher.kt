@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,7 @@ import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.MuInput
+import com.kaiharimoto.neue.kit.MuSelect
 import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.theme.Mu
@@ -48,6 +50,17 @@ fun TuneLauncher(ai: AiState) {
     // Study a course: the guide's address, pasted.
     var address by remember { mutableStateOf("") }
     val course = mode == AiSession.MODE_COURSE
+    // A matchup learned with the deck (wave 1, 2026-11, kai: "understand a certain matchup to the tee"): another deck of the
+    // library, for the three ways of learning the deck.
+    val matchupOffered = mode == AiSession.MODE_TUNE || mode == AiSession.MODE_STUDY || mode == AiSession.MODE_PRINCIPLES
+    var against by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var others by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    LaunchedEffect(ai.h.builder.deckId) {
+        others = runCatching { ai.h.deps.deckRepository.all() }.getOrDefault(emptyList())
+            .map { it.entry.id to it.entry.name.ifBlank { "Untitled" } }
+            .filter { it.first != ai.h.builder.deckId }
+            .sortedBy { it.second.lowercase() }
+    }
     MuDialog(
         title = "Fine Tuning · $deck",
         onDismiss = { ai.tuneAsk = false },
@@ -71,7 +84,7 @@ fun TuneLauncher(ai: AiState) {
                             ai.setOpen(true)
                         }
                     } else {
-                        ai.startTuning(mode, intensity)
+                        ai.startTuning(mode, intensity, against.takeIf { matchupOffered })
                     }
                 },
                 variant = BtnVariant.PRIMARY,
@@ -141,6 +154,24 @@ fun TuneLauncher(ai: AiState) {
                 ai.courses.problem?.let { Help(it, color = c.ink) }
                 // The replays kept, the courses' and your own (1.1.51).
                 MuButton("Replays", { ai.replays.open = true }, size = BtnSize.SM, variant = BtnVariant.GHOST, arrow = true)
+            }
+            if (matchupOffered) {
+                Micro("A matchup, too", color = c.ink45)
+                MuSelect(
+                    against,
+                    listOf<Pair<String, String>?>(null) + others,
+                    { it?.let { (_, name) -> "Against $name" } ?: "No — the deck alone" },
+                    { against = it },
+                    Modifier.fillMaxWidth(),
+                )
+                Help(
+                    if (others.isEmpty()) "Save the opponent's list as a deck of your library (import it, paste a ydke:// code or send a picture) to study a matchup."
+                    else if (against == null) "Pick the deck you expect to face, and ${ai.name} learns that matchup with this deck: their plan from their cards, " +
+                        "where each interruption lands both ways, the rulings it rests on, going first and second, and siding."
+                    else if (mode == AiSession.MODE_TUNE) "You teach the matchup too: ${ai.name} asks how you play it, step by step."
+                    else "After the deck, ${ai.name} reads every card of “${against?.second.orEmpty()}” and maps the matchup both ways, then reads its key decisions back for you to correct.",
+                    color = c.ink70,
+                )
             }
             if (!course) Micro("Intensity", color = c.ink45)
             if (!course) Segmented(intensity, TuneIntensity.entries, { it.label }, { intensity = it })

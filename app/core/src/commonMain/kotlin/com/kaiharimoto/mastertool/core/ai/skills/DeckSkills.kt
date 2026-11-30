@@ -21,9 +21,56 @@ Beside the guide, keep the deck's playbook with `playbook_write`: what you learn
 - Every **card**'s role, each **matchup** (against), **principle** and **ruling**.
 Search first (`playbook_search`, by the cards): when the entry exists, update it — your source is added — rather than
 adding it twice. Every entry says where it came from (sources: "the person, <date>", "first principles, <date>",
-"Yugipedia: <page>", "<event> list") and how sure it is (confidence: stated, shown, inferred, verified). Write each
-entry when you learn it, never at the end. The playbook keeps the detail, with no room limit; the guide keeps the plan
-and names the entries it rests on ("see line-3").
+"Yugipedia: <page>", "<event> list") and how sure it is (confidence: stated, shown or inferred — "verified" is the app's,
+given only when a tool has run the entry). Write card names exactly as printed: the table finds a line by the cards in
+its needs, so a nickname or "any Level 4" there is a line that never comes up (the answer says which names were not
+cards; put a kind of card in the body, never in needs). Write each entry when you learn it, never at the end. The
+playbook keeps the detail, with no room limit; the guide keeps the plan and names the entries it rests on ("see line-3").
+"""
+
+    /**
+     * A matchup learned with the deck (wave 1, 2026-11, kai: "understand a certain matchup to the tee"): when the run's first
+     * message names an opponent deck of the library, every way of learning the deck learns that matchup too, written as
+     * decisions short enough to reach the table whole, keyed to the opponent's deck.
+     */
+    const val MATCHUP_STEP = """
+## When the run names a matchup
+The first message may name a matchup: this deck against another deck of the library, with its deck_id. Then you learn
+the matchup too, to the tee. Learn the deck first (or read what its playbook already holds), then the matchup. Everything
+you write is still this deck's; whatever is about the matchup says against: the opponent deck's name exactly as the first
+message gives it, so the table finds it when that deck sits across.
+1. **Read their deck whole.** `get_deck` with its deck_id, then `card_info` on every card that is not a generic staple —
+   Main, Extra and Side Deck: the Side Deck is what they bring against you in games 2 and 3. Card text comes from the
+   tools, never from memory.
+2. **Their game plan, from their text.** Going first: what they end on, and each piece of it that stops you — what it
+   hits, when it can be used, how often. Going second: their breakers and how they go through a board. Their one-card
+   starters and best two-card hands as lines (`playbook_write`, kind line, against set) wherever you need to know a line to
+   stop it.
+3. **The grid, both ways.** For each of their interruptions (hand traps, Quick Effects, set cards) against each of your
+   lines: the step where it hurts you most, what you keep, and what to do instead — an order that baits it, a line that
+   plays through it, what to hold back. Then each of your interruptions against each of their lines: the moment that hurts
+   them most, and what they keep. Write one **decision** per interaction worth knowing — situation (whose turn, which
+   phase, what is on the field and in hand), choice, why — with going set when it depends on it and its cards named.
+   Keep each one short and whole: at the table a decision arrives whole, and a long body is cut to 500 characters.
+4. **Rulings.** Every interaction a plan rests on (a negate, a "cannot be responded to", an effect in the Damage Step,
+   what banishing does to a card that floats) is checked with `rulings` before it goes in; the decision names the ruling.
+5. **Odds.** With `hand_odds` (deck_id for theirs): how often they open each interruption you fear, and how often you open
+   a line that plays through it, going first and going second. Numbers only from the tool.
+6. **Going first, going second.** Your plan each way: the end board that stops what they can open (their outs, Side Deck
+   included); the breakers to keep going second and the order to use them.
+7. **Siding** (best of three; one for one; never before game 1): what comes in and out for games 2 and 3, going first and
+   going second; what they will likely side in against you, and how your lines change for it. Six swaps or fewer, so it
+   is done in time and remembered — no notes are allowed at the table.
+8. **One matchup entry** (`playbook_write`, kind matchup, against set): their plan in two lines, the three things that
+   decide the matchup, your plan first and second, and the siding, each naming the decisions it rests on ("see
+   decision-12"). Its body short; the detail is in the decisions.
+9. **The guide:** a few entries labelled **Matchups** — "Matchups: vs <deck> — …" (the plan each way, the choke point that
+   decides it, the siding) — and what you could not settle under **Open questions**.
+10. **Read it back.** Before the report, `ask_user` with heard set to the five decisions that matter most, one line each,
+    the question "Is this how the matchup plays?" and the options "All right" and "Fix something". Write each correction at
+    once, its source "the person, <date>", confidence stated.
+When the person teaches (Fine Tuning), the matchup is theirs to teach: ask about each of these steps, one question at a
+time, and write what they say; work out only what they leave to you.
 """
 
     const val FINE_TUNING_NAME = "fine-tuning"
@@ -54,7 +101,7 @@ The person knows this deck better than any list online. Your job is to draw that
 - Each answer that teaches a line, a decision, a card's role or a matchup also goes into the playbook (below), at once.
 - Every three or four answers, read your understanding back: `ask_user` with heard set to what you understood, one short point each ("Main line: Normal Summon [[A]], search [[B]], make [[C]], end on [[D]] with one negate"), the question "Anything to correct?" and the options "All right" and "Fix something". Never a bare "is that right?": they must see what they are confirming. Correct the guide from their reply.
 
-""" + PLAYBOOK_STEP + """
+""" + PLAYBOOK_STEP + MATCHUP_STEP + """
 ## Finish
 1. Put the guide in order in memory, scope "guide", under these sections:
    - **Game plan**: going first, going second.
@@ -100,7 +147,7 @@ The intensity also sets how much the run may add to the guide: about 8,000 chara
 8. **Write the guide** to memory with `memory`, scope "guide", under the same sections as Fine Tuning: **Game plan**, **Lines**, **Card roles**, **Weak points**, **Side deck**, **Open questions**, **Sources**. Mark any inference you are not sure of with "(unsure)". In **Sources**, cite what you read: Yugipedia (CC BY-SA) pages by name, YGOPRODeck lists by event and placement, and any web guide by site.
 9. **Self-check** (Deep): read the guide back with `memory_read` against the card texts. Every line must be legal card by card; fix or mark "(unsure)" what is not.
 
-""" + PLAYBOOK_STEP + """
+""" + PLAYBOOK_STEP + MATCHUP_STEP + """
 ## Think out loud
 Narrate as you go, in short plain lines the person can follow:
 - what you read ("[[Snake-Eye Ash]] searches a Level 1 FIRE monster when it is Summoned"),
@@ -143,8 +190,9 @@ The intensity is in the conversation's context: **Quick** about 12 tool rounds, 
 7. **Refine**: go back to the goals with what the map showed. Is a goal reachable often enough? Which ratios does the map argue for (a hub at 1 copy, a dead end at 3)? Say it plainly.
 8. **Write the guide** as you go with `memory`, scope "guide", each entry starting with its section's label: **Goals**, **Game plan**, **Lines**, **Connections** (one pair or hub per entry: "Connections: [[A]] + [[B]] — A sends B, B searches the payoff; the engine's spine."), **Card roles**, **Weak points**, **Open questions**, and **Sources**: "From first principles: the card text and the rules, <date>". Mark what you are not sure of with "(unsure)". `rulings` is open to you for how two cards interact under the rules — rulings are not guides — but use it only to settle a question you have already reasoned to.
 
-""" + PLAYBOOK_STEP + """
-Here every entry's source is "first principles, <date>"; a line you derived is inferred until a tool proves it.
+""" + PLAYBOOK_STEP + MATCHUP_STEP + """
+Here every entry's source is "first principles, <date>"; a line you derived is inferred until a tool proves it. In a
+matchup, their deck is read from its text alone too: what it can do, never what lists or guides say it does.
 
 ## Think out loud
 Narrate in short plain lines as you go — what you read, what it connects to, what that implies — so the person learns the deck with you: "[[A]] sends a Level 4 from the Deck; [[B]] is the only one in the list, so A is really a one-card search for B."
@@ -503,6 +551,9 @@ The Duel page (07) is a manual table: nothing enforces card text, so you play th
   Each cue also shows **your playbook for this position** — the lines your hand can start, the decisions and card roles the
   cards in play touch — and `playbook_search`/`playbook_read` reach the rest; `course_search`/`course_open` the course you
   studied for the deck. Your knowledge of the deck is there: use it, never your memory of "how the deck is played".
+- **Name their deck** with `duel_opponent` as soon as what they have shown tells you which deck of the library they play
+  (`list_decks` has the ids): from then on each cue carries your playbook's notes on that matchup — its summary and its
+  decisions — and the search guesses their hidden cards from it.
 
 ## Before you move (your turn, and each response)
 Think it through before the first op:

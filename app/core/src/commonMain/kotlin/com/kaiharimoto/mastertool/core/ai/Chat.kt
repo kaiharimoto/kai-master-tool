@@ -228,6 +228,12 @@ data class AiSession(
      */
     val deckId: String? = null,
     val deckName: String? = null,
+    /**
+     * The matchup a Fine Tuning run studies besides the deck (wave 1, 2026-11): the opponent's deck in the library, by id
+     * and name. What it learns is still the run's deck's; its matchup entries carry this id ([Play.againstId]).
+     */
+    val againstId: String? = null,
+    val againstName: String? = null,
 ) {
     /**
      * What the model is sent: the summary in front of the turns after it, or every turn; the

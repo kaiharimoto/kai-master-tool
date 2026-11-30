@@ -218,7 +218,7 @@ fun AiState.askTune(mode: String? = null) {
  * online"): a conversation of its own about the deck open in the builder, [study] or
  * taught, at [intensity]; what it learns goes to the deck's guide.
  */
-fun AiState.startTuning(mode: String, intensity: TuneIntensity) {
+fun AiState.startTuning(mode: String, intensity: TuneIntensity, against: Pair<String, String>? = null) {
     if (AiState.PHASE < 3) return
     tuneAsk = false
     val connection = prefs.connection ?: run {
@@ -243,11 +243,13 @@ fun AiState.startTuning(mode: String, intensity: TuneIntensity) {
     guideStart = if (mode in AiSession.DECK_MODES && deckId != null) Triple(files.memory(MemoryKind.GUIDE, deckId, deck).used, intensity.guideBudget, intensity.label) else null
     // The run is about this deck to its end, whatever the builder shows meanwhile (1.0.98, the red team).
     guideFilled = null
-    session = begin(connection, mode).copy(deckId = deckId, deckName = deck)
+    // A matchup learned with the deck (wave 1): the opponent's deck rides on the session, so its entries are keyed to it.
+    val matchup = against?.takeIf { mode in AiSession.DECK_MODES && it.first != deckId }
+    session = begin(connection, mode).copy(deckId = deckId, deckName = deck, againstId = matchup?.first, againstName = matchup?.second)
     // A run that filled its room left what it had left for this one (1.1.11): it begins there.
     val carried = deckId?.takeIf { mode == AiSession.MODE_TUNE || mode == AiSession.MODE_STUDY || mode == AiSession.MODE_PRINCIPLES }
         ?.let { GuideBudget.carryOver(files.reports(it).lastOrNull()) }
-    val room = GuideBudget.brief(intensity) + (carried?.let { " $it" } ?: "")
+    val room = GuideBudget.brief(intensity) + (carried?.let { " $it" } ?: "") + (matchup?.let { (id, name) -> " " + matchupBrief(mode, name, id) } ?: "")
     send(
         when (mode) {
             AiSession.MODE_STUDY -> "Study “$deck” yourself, and think out loud so I can learn with you. Intensity: ${intensity.label} — ${intensity.studies} $room"
@@ -259,6 +261,14 @@ fun AiState.startTuning(mode: String, intensity: TuneIntensity) {
         },
     )
 }
+
+/**
+ * What the first message says of a matchup (wave 1): the opponent's deck by name and id, and that the skill's matchup
+ * section is the second half of the run.
+ */
+internal fun matchupBrief(mode: String, name: String, id: String): String =
+    "The matchup too: “$name” (deck_id $id) — follow the skill's section on a matchup, with against: “$name” on what is about it. " +
+        if (mode == AiSession.MODE_TUNE) "I'll teach you how I play it after the deck." else "After the deck, learn it to the tee."
 
 /** The writing session's first message: the intensity's chapters, and what is written already. */
 private fun AiState.writeBrief(deck: String, deckId: String?, intensity: TuneIntensity): String {

@@ -62,7 +62,26 @@ data class Play(
     val sources: List<Source> = emptyList(),
     val confidence: Confidence = Confidence.STATED,
     val updatedAt: Long = 0,
+    /**
+     * The library deck [against] means, by id (wave 1, 2026-11): what the table matches when the other seat's deck is
+     * known, so "Snake-Eye", "SE" and "Snake-Eyes" are one matchup. Empty when the entry is about no deck, or one not kept.
+     */
+    val againstId: String = "",
+    /**
+     * The run that proved it (wave 1, 2026-11, the red team: "verified" was whatever the model typed): only a tool sets it,
+     * and [trust] reads [Confidence.VERIFIED] as verified only with one.
+     */
+    val check: Check? = null,
 ) {
+    /**
+     * How sure an entry really is: its [confidence], except that a "verified" nothing checked is read as inferred — the
+     * model said so, and no run did (entries written before wave 1 keep their word; only how it is read changes).
+     */
+    val trust: Confidence get() = if (confidence == Confidence.VERIFIED && check == null) Confidence.INFERRED else confidence
+
+    /** Whether the entry claims verified without the run behind it. */
+    val unchecked: Boolean get() = confidence == Confidence.VERIFIED && check == null
+
     @Serializable
     enum class Kind(val word: String) {
         LINE("line"), DECISION("decision"), CARD("card"), MATCHUP("matchup"), PRINCIPLE("principle"), RULING("ruling");
@@ -104,6 +123,13 @@ data class Step(
     /** What the step leaves: "Mirrorjade on the field; Aluber in GY". */
     val result: String = "",
 )
+
+/**
+ * A run that proved an entry: the tool that ran it (the engine, the goldfish), when, its seed when it had one, and what it
+ * found, in words. Set by the app, never by the model (wave 1).
+ */
+@Serializable
+data class Check(val tool: String, val at: Long, val seed: Long? = null, val note: String = "")
 
 /** Where an entry was learned: a chapter's section, a replay's game and turn, the person, Ai's own study. */
 @Serializable

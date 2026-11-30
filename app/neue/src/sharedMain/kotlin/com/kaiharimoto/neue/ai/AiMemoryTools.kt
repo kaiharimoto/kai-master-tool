@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.ai.skills.Skill
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
 import com.kaiharimoto.mastertool.core.ai.vision.ReadCards
 import com.kaiharimoto.mastertool.core.data.StoredDeck
+import com.kaiharimoto.mastertool.core.ai.report.ReportMeasures
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.prep.ledger
@@ -376,7 +377,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         is kotlinx.serialization.json.JsonPrimitive -> if (e.isString) listOf(e.content) else emptyList()
     }
 
-    private fun sessionReport(i: JsonObject): MetaAnswer {
+    private suspend fun sessionReport(i: JsonObject): MetaAnswer {
         val deckId = aboutId ?: return fail("There is no saved deck open to report on.")
         val s = ai.session ?: return fail("There is no session to report on.")
         fun num(key: String) = (ToolArgs.element(i, key) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
@@ -398,11 +399,21 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             startedAt = s.createdAt,
             // The deck as it stood (Phase G: record now), when it is the builder's: a study of another deck has no print here.
             deckPrint = if (deckId == state.deckId && state.deck.main.isNotEmpty()) Ledger.fingerprint(state.deck, state.index::byId) else null,
+            // Wave 1 (2026-11): what measured it, counted by the app, beside the scores Ai gives itself.
+            measured = ReportMeasures.of(
+                deckId,
+                runCatching { ai.exams.results(deckId) }.getOrDefault(emptyList()),
+                runCatching { h.duel.readResults() }.getOrDefault(emptyList()),
+                s.againstId, s.againstName,
+            ),
+            against = s.againstName.orEmpty(),
         )
         ai.files.addReport(report)
         ai.lastReport = report
+        val measures = if (report.measured.isEmpty()) " Nothing has measured how you play the deck yet, and the report says so beside your scores."
+        else " Beside your scores it shows what measured you: " + report.measured.joinToString("; ") { "${it.what}: ${it.value}" } + "."
         return ok(
-            "Filed. The person gets it as a PDF when the session ends, and the deck's guide shows the scores.",
+            "Filed. The person gets it as a PDF when the session ends, and the deck's guide shows the scores." + measures,
             "Filed the report: understanding ${report.understanding}, playing ${report.playing}, mirror ${report.mirror}%",
         )
     }
