@@ -6,7 +6,7 @@ agents, and code to compartmentalize and execute game logic for problem solving,
 true workspace/brain, not just a markdown. Also a REM-sleep-like function where we do sweeps on the workspace to make it
 more compact but not degraded — redundancies and unimportant info, etc."
 
-**Status: design, red-teamed, waiting for kai's go-ahead.** Nothing here is built. It builds on wave 1 (branch
+**Status: design, red-teamed, kai's first answers in (§13); runs on Phase O (`O.md`); waiting for the go-ahead.** Nothing here is built. It builds on wave 1 (branch
 `claude/lucid-franklin-yc4auk`, §14) and starts only once that has landed on `main`.
 
 **Why now.** The app already holds every part a brain needs, but as separate stores that do not know each other:
@@ -349,10 +349,11 @@ A package is admitted only when every gate passes, in this order. The cheap gate
      - Do the tests test that, or only the code?
      - Does it hard-code a result?
      - Does it read anything it should not?
-   - **It fails closed.** Helper loops run only on API connections (`delegate`'s rule), so on a plan's command-line
-     connection, or with none, a package stays a draft, said so.
+   - **It fails closed.** It runs as a `critic` task (`O.md`) on any connection, a plan's command-line app included,
+     through a tool server of its own that serves only look-only tools. With no connection, a package stays a draft,
+     said so.
    - Gates 0–5 admit and the critic may veto: it can refuse a package, never admit one alone.
-   - A separate connection for checks is not built today. It is a later option (§13), not a promise.
+   - Its route is the person's (`O.md` §7.3, the `critic` role). A different model from the author's is preferred.
 
 `Admission` keeps each gate's result, the mutants killed, and the critic's words. A package admitted on one deck print is
 re-tested by Sleep when the print changes. If it fails, it is unmounted (not deleted) until a new version passes.
@@ -369,14 +370,14 @@ builds the `.json`).
 | `classifier` | Hands → classes (starter, extender, brick, garnet …) as `Map<handKey, class>` over a fixed seeded set. | Shootout's patterns and the Prep odds, beside the groups' own. Never Shootout's ratings. |
 | `prior` | `Prior.Interaction(chance)` for a matchup: the chance each card is held. | `Worlds.deal` for that opponent, through the search in use. It must be a valid distribution, and it is gated like a search version (§9). |
 | `evaluator` / `instrument` | `{lines, answer, claims}`. | Ai and the person. |
-| `agent` | A recipe (§5.6). | `agent_run`. |
+| `agent` | A recipe (§5.6). | A role in Phase O (`agent_spawn`). |
 
 ### 5.5 What a package's numbers prove
 
 - A number from an admitted package is kept as a proof of tool `code:<name>@v<n>`, a new class, **Ai's own code**,
   shown as "computed by Ai's code".
-- It satisfies `Evidence.judge` for the guide only when the person has turned on "Trust Ai's admitted code for numbers".
-  The switch is off by default and synced, and it is listed in `AiSettings.INTERNAL`, so `set_setting` refuses it. A key
+- It satisfies `Evidence.judge` for the guide while "Trust Ai's admitted code for numbers" is on: **on by default**
+  (kai, §13), shown as Ai's code. The switch is synced, and it is listed in `AiSettings.INTERNAL`, so `set_setting` refuses it. A key
   merely *described* in `AiSettings` is one Ai can change.
 - A workbench run that is not admitted (`world_run`, a world's `lib/`) is Ai's code too, and is never "computed" (§4.1).
 - It never raises an item to CHECKED or MEASURED. Only app-owned checks do.
@@ -394,7 +395,7 @@ An agent is a package of kind `agent`:
 - the library packages it may call;
 - a step limit of at most 30.
 
-`agent_run(name, task)` runs it as `delegate` does: API connections, tiers applied, traced as `agent:<name>`. Its report
+An admitted agent is a **role** in Phase O (`O.md` §4.1): `agent_spawn` starts it as a task on any connection, under the run's profile, traced as `agent:<name>`. Its report
 comes back to the conversation inside `Untrusted.wrap("agent:<name>")`, because its words may carry text it read. An
 agent cannot write knowledge, code or checks. Its findings are proposals the calling conversation writes, through the
 same refusals. Examples:
@@ -581,7 +582,7 @@ seeds after a verdict.
   - No new `NeuePreferences`/`AiPrefs` fields without a place in `SyncedPrefs` and in `AiSettings` (described or
     `INTERNAL`). The new ones:
     - `ai.sleepSuggest`: synced, described;
-    - `ai.trustOwnCode`: synced, **`INTERNAL`**, the person's alone;
+    - `ai.trustOwnCode`: synced, on by default, **`INTERNAL`**, the person's alone;
     - `brainChecksBudget`: device.
   - **The playbook tool stops taking a confidence.** `playbook_write`'s `confidence` parameter, the merge's "keep the
     strongest", and the table's printing of `confidence.word` give way to the computed state. These are wave 1's files,
@@ -609,9 +610,9 @@ seeds after a verdict.
   - `MODE_SLEEP` and `MODE_CODE` get `AiModes` rows; Sleep may not change the deck or open others.
   - Each tool has its tier (`ToolTiersTest`):
     - READ: `brain_state`, `brain_search`, `brain_read`.
-    - WRITE: `code_propose`, `brain_hypothesis`, `brain_check`, Sleep's apply, and `code_run` and `agent_run`.
-      `code_run` and `agent_run` are kept **out of `AiTools.readOnly`**: every helper loop is offered `readOnly`, and a
-      helper must not start agents.
+    - WRITE: `code_propose`, `brain_hypothesis`, `brain_check`, Sleep's apply, and `code_run`.
+      `code_run` is kept **out of `AiTools.readOnly`**: every helper loop is offered `readOnly`, and a
+      helper runs only what its role names (`O.md` §4.1).
     - DESTRUCTIVE: emptying the archive.
     - OUTWARD: a Python experiment, as `world_run` .py is.
   - Every skill's tool names are real (`RulesTextTest`).
@@ -728,7 +729,7 @@ Each is one release on each track (desktop `neue-v*` and APK `v*`, since the wor
 | **W.1 The spine** | Everything in `core/ai/brain` that holds the rest:<br>• **Model**: `Item`; ids for guide entries; content hashes; `items.json`, `checks.json` and `episodes.jsonl` (the index of today's stores); the computed state, absorbing wave 1's effective confidence.<br>• **Trust**: Ai's code as its own class (R1); `HeldOut.refuses`.<br>• **Storage and sync**: `DeckLearning.paths`, with the deletion gaps fixed; `ConflictRule.PLAYBOOK` and `LEDGER`; the ledger read by id.<br>• **Interface**: the per-change review; the **Brain** panel in the deck's Ai view (counts by layer and state, coverage); `brain_state`, `brain_search`, `brain_read`.<br>• **Baseline**: the exam recorded on the current brain. | The baseline: exam, checked share (0), contradicted (unknown until W.2), and how many ledger proofs were Ai's code. |
 | **W.2 The checks** | **Lines**: their specs (recorded or held to the prose), the forced-needs dealer, line checks through `GoldfishPlan` with non-trivial end boards, and Mapper corroboration.<br>**Other kinds**: decisions judged by `Review.judge` at moments code finds; matchups measured; cards' facts.<br>**Plumbing**: `brain_check` with the app's seeds, and checks re-run on arrival by sync. The table's retrieval by card id and state.<br>**From wave 1**: absorbs "playbook lines run on the effects engine, outcomes written back". | Checked share, contradicted found, and the exam (the state-weighted table block against without). |
 | **W.3 Sleep** | `MODE_SLEEP`, parts 0–7, the probes, the invariants, the changeset and its review, budgets, suggestions. | The probes' gate on every sleep; the exam before and after a sleep. |
-| **W.4 Ai's code** | The deck's code library: packages, `ygo.test`, the mutant rewriter, admission and the critic, the mount at `lib/deck/`, typed outputs into targets, classifiers and priors, and agents. `code_propose`, `code_run`, `agent_run`. | Packages admitted and refused with why; a prior gated on the bench and in series. |
+| **W.4 Ai's code** | The deck's code library: packages, `ygo.test`, the mutant rewriter, admission and the critic, the mount at `lib/deck/`, typed outputs into targets, classifiers and priors, and agents. `code_propose`, `code_run`; agents as Phase O roles. | Packages admitted and refused with why; a prior gated on the bench and in series. |
 | **W.5 Insights, and the search reads the brain** | Miners, `brain_hypothesis`, experiments fixed in advance, Holm, supported → MEASURED principles. The search in use takes CHECKED lines as a move ordering: `TurnSearch` gets the `MovePrior` seam the Mapper already has, reordering only. **This does change answers**, by design: under a budget the ordering decides what is searched, and `Regret` breaks ties by the order ways are met. So, first: Regret's ties broken by a canonical key (a change of its own, gated on the ladder before the ordering); then the ordering, gated by series alone. | Series with against without the ordering on paired seeds on the person's deck. Hypotheses supported, refuted and inconclusive. |
 | **W.6 The brain measured** | The ablations together: exam, Ai vs Ai with against without the brain, predictions split by state, the report's self-scores beside them. Test scores' last section. `brain_measure`. | The answer to "does the brain make Ai play better", with ranges. |
 
@@ -737,18 +738,29 @@ kai's sleep. It is safe only once ids and checks exist, which is why it comes th
 
 ---
 
-## 13. Open questions for kai
+## 13. kai's decisions (2026-11-30)
 
-1. **Sleep: suggested or scheduled?** The design only *suggests* (a note when a deck changes or a week passes) and
-   never starts a paid run unasked. A free Light sleep (code only) could run alone when the app is idle on the desk.
-   Yes or no?
-2. **Trust Ai's own code for numbers in the guide** (§5.5): off by default. Agreed?
-3. **Ai at the table against itself** (§9): the convincing measure is expensive (two seats, many cues). Run it only on
-   your word, per deck?
-4. **Admitting Ai's code needs an API connection** (the critic fails closed). On a plan's command-line connection alone,
-   packages stay drafts. Is that acceptable, or should a separate connection for checks come with W.4?
-5. **Unwritten cards**: when a check needs a card's effect, should the workspace list "write these N cards to check M
-   lines" as one ask you can click? It never writes unasked (Phase D).
+1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a
+   standing schedule with `schedule_run` (`O.md` §8.4), whose confirm card always shows the rhythm, the profile and the
+   budget per run. The person's yes is the telling.
+2. **Trust Ai's admitted code for numbers in the guide** (§5.5). kai asked why it would be off; the reason is that
+   admission proves the code is *tested*, not that its model of the game is right — a constant typed into the code
+   passes every test. Decided: **on by default**, because admission (real tests, mutants, a critic) is a high bar, with
+   three things kept:
+   - the number is shown as "computed by Ai's code (name)";
+   - it never raises an item to CHECKED or MEASURED;
+   - the switch stays the person's (`INTERNAL`).
+3. **Ai at the table against itself with and without the brain** runs on the person's word, per deck, **and in
+   self-study runs whose profile allows matches** (`O.md` §8.1, `matches`).
+4. **Subscriptions work.** Helper loops refused a plan's command-line app only because they borrowed the panel's backend,
+   whose tool server serves every tool. The critic (§5.3, gate 6) runs as its own task with its own tool server serving
+   look-only tools (`ownMcp`, as course studies do), so admission works on Claude Code or Codex plans too. It still fails
+   closed when no connection can run it.
+5. **Unwritten cards are one ask**: "write these N cards to check M lines", with its cost, one click. Under a profile
+   that allows the engine (`O.md` §9), Ai writes them itself within the profile's effects budget, and a line checked
+   through a script Ai wrote unasked says so until the script is played or reviewed.
+6. **Ai has full control except what is destructive**, spawns agents and consults advisors: `O.md`, Phase O, the
+   orchestration this phase now runs on (W's checks, Sleep and critic are crew tasks; its `agent` packages are roles).
 
 ---
 
