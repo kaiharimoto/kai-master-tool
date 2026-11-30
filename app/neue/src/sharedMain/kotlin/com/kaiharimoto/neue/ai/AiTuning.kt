@@ -189,7 +189,9 @@ fun AiState.recheckGuide(deckId: String) {
 private suspend fun AiState.rerun(proof: Proof, deckId: String): String? {
     val input = runCatching { Json.parseToJsonElement(proof.input).jsonObject }.getOrNull() ?: return null
     val asked = when (proof.tool) {
-        "hand_odds" -> JsonObject(input + ("deck_id" to JsonPrimitive(deckId)))
+        // Odds asked of another deck (a matchup's, wave 1) are that deck's: asked of it again, never of this one.
+        "hand_odds" -> input["deck_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() && it != deckId }?.let { input }
+            ?: JsonObject(input + ("deck_id" to JsonPrimitive(deckId)))
         "world_tool" -> input
         // Prep's numbers asked again: the same question of the games logged now.
         "expected_winrate", "matchup_matrix" -> input

@@ -56,11 +56,20 @@ message gives it, so the table finds it when that deck sits across.
    what banishing does to a card that floats) is checked with `rulings` before it goes in; the decision names the ruling.
 5. **Odds.** With `hand_odds` (deck_id for theirs): how often they open each interruption you fear, and how often you open
    a line that plays through it, going first and going second. Numbers only from the tool.
+5½. **The engine, where it can.** `fx_state` with each deck_id says which cards have written effects. Where this deck's
+   engine cards and the interruption are written, prove the grid instead of reasoning it: `mapper_stress` with that
+   interruption (cards: it, or several held together; second when it is about going second) — on this deck while it is the
+   deck open in the builder — gives what each board and starter keeps against it at their worst moment, and
+   `mapper_starters` which hands play through. Cite the run in the decision it proves (sources: "mapper_stress, <cards>,
+   <date>") and say what it did not cover. A card with no written effect is named and its part of the grid stays reasoned;
+   offer it with `fx_request` (the person writes effects, never you).
 6. **Going first, going second.** Your plan each way: the end board that stops what they can open (their outs, Side Deck
    included); the breakers to keep going second and the order to use them.
 7. **Siding** (best of three; one for one; never before game 1): what comes in and out for games 2 and 3, going first and
    going second; what they will likely side in against you, and how your lines change for it. Six swaps or fewer, so it
-   is done in time and remembered — no notes are allowed at the table.
+   is done in time and remembered — no notes are allowed at the table. Write each plan with `set_siding_plan` (deck_id
+   this deck, against the opponent deck's name as the first message gives it, turn first and second, out and in one entry
+   per copy, why): that is the plan the Siding page shows and Prep's drills ask the person until they know it.
 8. **One matchup entry** (`playbook_write`, kind matchup, against set): their plan in two lines, the three things that
    decide the matchup, your plan first and second, and the siding, each naming the decisions it rests on ("see
    decision-12"). Its body short; the detail is in the decisions.

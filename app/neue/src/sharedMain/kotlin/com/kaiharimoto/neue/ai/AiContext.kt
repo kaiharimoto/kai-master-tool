@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.providers.ConnectKind
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.ai.skills.DeckSkills
 import com.kaiharimoto.neue.duel.duelGuide
 import kotlinx.coroutines.launch
 
@@ -128,9 +129,16 @@ internal fun AiState.standingContext(s: AiSession): String {
     val guide = deckId?.let { guideBlock(it, deckName, last) }
     val scope = host.scope()
     val notes = scope?.let { host.notes(it, last) }?.takeIf { it.isNotBlank() }
-    if (guide == null && notes == null) return ""
+    // A matchup studied with the deck (wave 1): its half of the run begins late, so the opponent and the skill's section on it
+    // are said again after a summary — the first message and the skill's text are summarised away with the turns.
+    val matchup = s.againstId?.takeIf { s.mode in AiSession.DECK_MODES }?.let { id ->
+        "This run also studies the matchup against “${s.againstName.orEmpty()}” (deck_id $id); entries about it say against: " +
+            "“${s.againstName.orEmpty()}”. The skill's section on it:\n" + DeckSkills.MATCHUP_STEP.trim()
+    }
+    if (guide == null && notes == null && matchup == null) return ""
     return buildString {
         append("\n\n(Still in force after the summary.)")
+        matchup?.let { append("\n\n").append(it) }
         guide?.let { append("\n\n").append(it) }
         notes?.let { append("\n\nNotes for ${scope.name}:\n").append(MemoryBudget.tagged(scope.path, it)) }
     }
