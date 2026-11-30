@@ -173,6 +173,24 @@ object PlaybookEdits {
         return Outcome(b, listOf("Folded ${gone.joinToString()} into ${k.id} (${merged.sources.size} sources).$cut"), listOf(k.id) + gone)
     }
 
+    /**
+     * [book] with every run made on another version of the deck let go (wave 1): a check whose deck print is none of [prints]
+     * (the deck as it is, and its older prints that stand for it) proved a list that is gone — the line reads as inferred
+     * until it is checked again. The same book when nothing moved.
+     */
+    fun unproveStale(book: Playbook, prints: Set<String>): Playbook {
+        if (prints.isEmpty()) return book
+        var moved = false
+        val entries = book.entries.map { e ->
+            val c = e.check
+            if (c != null && c.deck.isNotBlank() && c.deck !in prints) {
+                moved = true
+                e.copy(check = null)
+            } else e
+        }
+        return if (moved) book.copy(entries = entries) else book
+    }
+
     fun remove(book: Playbook, id: String): Outcome {
         val p = book.entry(id) ?: return Outcome(book, listOf("No entry $id."), emptyList())
         return Outcome(book.copy(entries = book.entries.filter { it.id != p.id }), listOf("Removed ${p.id}: ${p.title.take(80)}"), listOf(p.id))

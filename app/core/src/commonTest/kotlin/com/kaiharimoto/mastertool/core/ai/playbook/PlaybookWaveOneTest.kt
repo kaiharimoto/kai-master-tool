@@ -97,6 +97,15 @@ class PlaybookWaveOneTest {
         val bare = line.copy(confidence = Play.Confidence.STATED)
         val folded = PlaybookEdits.merge(Playbook("d", listOf(bare, other), next = 3), "line-1", listOf("line-2"), now = 3)
         assertEquals(null, folded.book.entry("line-1")!!.check)
+        // A run made on another version of the deck lets go; one on this version, or before prints were kept, stays.
+        val onDeck = ran.copy(check = ran.check!!.copy(deck = "print-now"))
+        val onOld = ran.copy(id = "line-3", check = ran.check!!.copy(deck = "print-before"))
+        val unprinted = ran.copy(id = "line-4")
+        val swept = PlaybookEdits.unproveStale(Playbook("d", listOf(onDeck, onOld, unprinted), next = 5), setOf("print-now", "print-v1"))
+        assertEquals(listOf(true, false, true), swept.entries.map { it.check != null })
+        assertEquals(Play.Confidence.INFERRED, swept.entry("line-3")!!.trust)
+        val same = Playbook("d", listOf(onDeck), next = 2)
+        assertTrue(PlaybookEdits.unproveStale(same, setOf("print-now")) === same)
     }
 
     @Test

@@ -41,7 +41,15 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /** [deckId]'s playbook as kept; an empty one when none is, null when its file cannot be read. */
-internal fun AiState.playbook(deckId: String): Playbook? = PlaybookCodec.read(files.read(PlaybookPaths.of(deckId)), deckId)
+internal fun AiState.playbook(deckId: String): Playbook? {
+    val book = PlaybookCodec.read(files.read(PlaybookPaths.of(deckId)), deckId) ?: return null
+    // A run made on another version of the deck proves nothing now (wave 1): let go as the guide's proofs go stale, and kept so.
+    if (deckId != h.builder.deckId || book.entries.none { it.check != null } || h.builder.deck.main.isEmpty()) return book
+    val prints = setOf(Ledger.fingerprint(h.builder.deck, h.builder.index::byId), Ledger.fingerprintV1(h.builder.deck))
+    val swept = PlaybookEdits.unproveStale(book, prints)
+    if (swept !== book) files.write(PlaybookPaths.of(deckId), PlaybookCodec.write(swept))
+    return swept
+}
 
 /**
  * The learning tools (mastery, 1.1.43, `LearnTools`): the deck's playbook searched, read and written, and every course
