@@ -29,6 +29,8 @@ class RulesTextTest {
         "session_report", "resolve_cards", "new_deck", "watch_video", "list_decks", "list_webs", "session_search", "reader_guide",
         "present_state", "present_edit", "present_view", "analyze_deck",
         "world_write", "fx_state", "fx_check", "fx_request", "fx_target", "world_tool",
+        // Wave 1 (2026-11): a matchup's grid proved on the engine where its effects are written.
+        "mapper_stress", "mapper_starters",
         // Mastery (1.1.43): the playbook and the course, wherever a deck is learned or played.
         "playbook_search", "playbook_read", "playbook_write", "playbook_gaps", "course_search", "course_open",
     )
