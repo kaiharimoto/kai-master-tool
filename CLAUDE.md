@@ -1090,7 +1090,14 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   opponent deck (`AiSession.againstId`, `MATCHUP_STEP`), its entries keyed by `Play.againstId` and raised at the table when
   that deck is known (`Position.against`; a startable line stays first); card names are read as printed (`PlaybookNames`,
   never a refusal); **"verified" is set only by a run** (`Play.check`; read through `Play.trust`, never `confidence`); the
-  report's scores are *its own estimate*, shown beside what measured them (`ReportMeasures`). **1.1.44**: a chapter with a video is always watched (`settleVideo`;
+  report's scores are *its own estimate*, shown beside what measured them (`ReportMeasures`). A check proves what it ran:
+  `Check.entry` is the entry's `LinePrint`, an edit or merge lets it go, and a check on another version of the deck is let go
+  as the playbook is read (`PlaybookEdits.unproveStale`). Only a run sets one: `playbook_check` (`LineCheck`/`LineFollow`,
+  the line followed card by card from a hand of its needs and blanks; anything short of every step and the board is no
+  check), and the Mapper's **Teach Ai** (`MapperLines`, the person's pick). What duels teach comes back only by the person's
+  click: a review's **Teach Ai N** (`MisplayLessons`, Ai's own misplays as decisions, shown, never verified). Ai's misplays
+  are read beside the person's by one judge (`AiBesideYou`): the app's search at Ai's seat is never Ai (`Judged.engine`,
+  `AiPlay.engine`). **1.1.44**: a chapter with a video is always watched (`settleVideo`;
   it was skipped beside 150+ words of text); `StudyMonitor`/`CourseMonitor` show what a study reads beside what it
   writes, live; **the exam** (`core/ai/exam`: `AuthorExam`, `ExamLog`; `CourseExams`) asks the author's turns from the
   held-out replays, as the author saw them, and grades Ai's plays against theirs. Unattended work runs through `studyStep`.
