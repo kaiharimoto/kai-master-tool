@@ -158,7 +158,7 @@ class Crews(private val ai: AiState) {
             null
         }
         val model = try {
-            ai.newBackend(connection, served)
+            ai.agentBackends?.invoke(connection) ?: ai.newBackend(connection, served)
         } catch (t: Throwable) {
             served?.stop()
             throw t

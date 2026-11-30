@@ -255,6 +255,9 @@ class AiState(internal val h: NeueHolders) {
 
     internal var job: Job? = null
     internal var backend: Pair<String, ModelBackend>? = null
+
+    /** What an agent of a crew talks to, in a test: a scripted model in place of [newBackend]'s. Never set in the app. */
+    internal var agentBackends: ((AiConnection) -> ModelBackend)? = null
     internal var mcp: McpHandle? = null
 
     /** Where the meta tools read tournament lists: null is YGOPRODeck itself; a test sets a fake one here. */

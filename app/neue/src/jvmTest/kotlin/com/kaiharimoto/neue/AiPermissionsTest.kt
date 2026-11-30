@@ -133,6 +133,8 @@ class AiPermissionsTest {
         neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id, tiers = tiers)) }
         val model = Recorder()
         ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to model
+        // On the desk a helper is a crew's scout, with a backend of its own (Phase O, O.1): the same scripted model.
+        ai.agentBackends = { model }
         return model
     }
 
