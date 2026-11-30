@@ -116,7 +116,11 @@ object PlaybookEdits {
             updatedAt = now,
         )
         refusal(merged, sourced)?.let { return Outcome(book, listOf("$id not updated: $it"), emptyList()) }
-        return Outcome(book.with(merged), listOf("Updated $id: ${merged.title.take(80)} (${merged.sources.size} source${if (merged.sources.size == 1) "" else "s"})" + overflow(draft)), listOf(id))
+        // A run proves what it ran (step 0): an edit to the needs, steps, end board or going leaves the entry unproven.
+        val rerun = merged.check != null && LinePrint.of(merged) != LinePrint.of(old)
+        val kept = if (rerun) merged.copy(check = null) else merged
+        val unproven = if (rerun) " Its steps changed, so the run that proved it no longer does: check it again." else ""
+        return Outcome(book.with(kept), listOf("Updated $id: ${kept.title.take(80)} (${kept.sources.size} source${if (kept.sources.size == 1) "" else "s"})" + overflow(draft) + unproven), listOf(id))
     }
 
     /**
@@ -140,7 +144,9 @@ object PlaybookEdits {
             endBoard = pick(k.endBoard) { it.endBoard },
             against = pick(k.against) { it.against },
             againstId = pick(k.againstId) { it.againstId },
-            check = k.check ?: others.firstNotNullOfOrNull { it.check },
+            // Only the kept entry's own run, and only while it still proves what the merge leaves (step 0): another entry's run
+            // never proves these steps.
+            check = k.check,
             steps = k.steps.ifEmpty { others.firstOrNull { it.steps.isNotEmpty() }?.steps.orEmpty() },
             needs = (k.needs + others.flatMap { it.needs }).distinctBy { it.lowercase() },
         )
@@ -160,8 +166,9 @@ object PlaybookEdits {
             confidence = others.fold(k.confidence) { c, o -> stronger(c, o.confidence) },
             updatedAt = now,
         )
+        val proven = merged.check?.takeIf { LinePrint.of(merged) == LinePrint.of(k) }
         val gone = others.map { it.id }.toSet()
-        val b = book.copy(entries = book.entries.filter { it.id !in gone }.map { if (it.id == k.id) merged else it })
+        val b = book.copy(entries = book.entries.filter { it.id !in gone }.map { if (it.id == k.id) merged.copy(check = proven) else it })
         val cut = if (whole.length > BODY_CAP) " Its body is past $BODY_CAP characters and was cut: tighten it with an update." else ""
         return Outcome(b, listOf("Folded ${gone.joinToString()} into ${k.id} (${merged.sources.size} sources).$cut"), listOf(k.id) + gone)
     }

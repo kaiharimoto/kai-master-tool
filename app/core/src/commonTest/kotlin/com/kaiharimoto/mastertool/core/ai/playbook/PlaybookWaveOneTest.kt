@@ -73,6 +73,33 @@ class PlaybookWaveOneTest {
     }
 
     @Test
+    fun aRunProvesOnlyWhatItRan() {
+        val line = Play("line-1", Play.Kind.LINE, "Aluber line", needs = listOf("Aluber the Jester of Despia"),
+            steps = listOf(Step("Aluber the Jester of Despia", "Normal Summon"), Step("Branded Fusion", "fuse")), endBoard = "Mirrorjade",
+            sources = listOf(Source("ch. 1")), confidence = Play.Confidence.VERIFIED)
+        val ran = line.copy(check = Check(Check.ENGINE, at = 1, seed = 7, entry = LinePrint.of(line)))
+        assertEquals(Play.Confidence.VERIFIED, ran.trust)
+        // The print ignores case and spacing, never the cards or the order.
+        assertEquals(LinePrint.of(ran), LinePrint.of(ran.copy(endBoard = " mirrorjade ")))
+        val reordered = ran.copy(steps = ran.steps.reversed())
+        assertEquals(Play.Confidence.INFERRED, reordered.trust)
+        // An update to the steps lets the run go, and says so; one that only adds a source keeps it.
+        val book = Playbook("d", listOf(ran), next = 2)
+        val edited = PlaybookEdits.update(book, "line-1", PlaybookEdits.Draft(steps = listOf(Step("Branded Fusion", "fuse"), Step("Aluber the Jester of Despia", "Normal Summon"))), now = 2)
+        assertEquals(null, edited.book.entry("line-1")!!.check)
+        assertTrue("check it again" in edited.message, edited.message)
+        val sourced = PlaybookEdits.update(book, "line-1", PlaybookEdits.Draft(sources = listOf(Source("replay 3"))), now = 2)
+        assertEquals(ran.check, sourced.book.entry("line-1")!!.check)
+        // A merge never gives the kept entry another entry's run.
+        val other = Play("line-2", Play.Kind.LINE, "Other", needs = listOf("Branded Fusion"),
+            steps = listOf(Step("Branded Fusion", "fuse"), Step("Albion the Branded Dragon", "Synchro")), endBoard = "Albion",
+            sources = listOf(Source("ch. 2")), check = Check(Check.ENGINE, at = 1, entry = "x"))
+        val bare = line.copy(confidence = Play.Confidence.STATED)
+        val folded = PlaybookEdits.merge(Playbook("d", listOf(bare, other), next = 3), "line-1", listOf("line-2"), now = 3)
+        assertEquals(null, folded.book.entry("line-1")!!.check)
+    }
+
+    @Test
     fun theMatchupAtHandComesFirstButNeverAboveAStartableLine() {
         val line = Play("line-1", Play.Kind.LINE, "Aluber into Mirrorjade", needs = listOf("Aluber the Jester of Despia"),
             steps = listOf(Step("Aluber the Jester of Despia", "Normal Summon"), Step("Branded Fusion", "fuse")), endBoard = "Mirrorjade")

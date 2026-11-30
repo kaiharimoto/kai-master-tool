@@ -77,10 +77,16 @@ data class Play(
      * How sure an entry really is: its [confidence], except that a "verified" nothing checked is read as inferred — the
      * model said so, and no run did (entries written before wave 1 keep their word; only how it is read changes).
      */
-    val trust: Confidence get() = if (confidence == Confidence.VERIFIED && check == null) Confidence.INFERRED else confidence
+    val trust: Confidence get() = if (confidence == Confidence.VERIFIED && !checked) Confidence.INFERRED else confidence
+
+    /**
+     * Whether [check] proves the entry as it stands (wave 1, step 0): a run proves the words it ran — the needs, steps, end
+     * board and going ([LinePrint]) — so an entry changed since, or given another entry's run in a merge, is not proven.
+     */
+    val checked: Boolean get() = check != null && (check.entry.isBlank() || check.entry == LinePrint.of(this))
 
     /** Whether the entry claims verified without the run behind it. */
-    val unchecked: Boolean get() = confidence == Confidence.VERIFIED && check == null
+    val unchecked: Boolean get() = confidence == Confidence.VERIFIED && !checked
 
     @Serializable
     enum class Kind(val word: String) {
@@ -129,7 +135,47 @@ data class Step(
  * found, in words. Set by the app, never by the model (wave 1).
  */
 @Serializable
-data class Check(val tool: String, val at: Long, val seed: Long? = null, val note: String = "")
+data class Check(
+    val tool: String,
+    val at: Long,
+    val seed: Long? = null,
+    val note: String = "",
+    /** The entry's print when it ran ([LinePrint.of]): a later edit to what it ran leaves it unproven. */
+    val entry: String = "",
+    /** The deck's print when it ran (`Ledger.fingerprint`), and the effects' (`FxTrust.library`): a change to either is a re-check. */
+    val deck: String = "",
+    val library: String = "",
+    /** Whether it ran going first; null when it did not matter. */
+    val first: Boolean? = null,
+) {
+    companion object {
+        /** The tools that may prove an entry. */
+        const val ENGINE = "engine"
+        const val MAPPER = "mapper"
+        const val GOLDFISH = "goldfish"
+    }
+}
+
+/**
+ * What a run proves of an entry, as one short print (wave 1, step 0): its needs, steps (card and action), end board and
+ * going, case and spacing aside. An entry whose print changed is not the entry that was run.
+ */
+object LinePrint {
+    fun of(p: Play): String {
+        fun n(s: String) = s.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+        val canon = buildString {
+            append(p.kind.word).append('|')
+            p.needs.map(::n).sorted().forEach { append(it).append(';') }
+            append('|')
+            p.steps.forEach { append(n(it.card)).append('>').append(n(it.action)).append(';') }
+            append('|').append(n(p.endBoard)).append('|').append(p.going.word)
+        }
+        // FNV-1a, 64 bits: the same on every device, nothing to import.
+        var h = -0x340d631b7bdddcdbL
+        canon.forEach { c -> h = (h xor c.code.toLong()) * 0x100000001b3L }
+        return h.toULong().toString(16).padStart(16, '0')
+    }
+}
 
 /** Where an entry was learned: a chapter's section, a replay's game and turn, the person, Ai's own study. */
 @Serializable

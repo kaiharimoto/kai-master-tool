@@ -1622,6 +1622,13 @@ class OldDataTest {
         assertEquals(com.kaiharimoto.mastertool.core.ai.playbook.Play.Confidence.VERIFIED, line.confidence)
         assertEquals(com.kaiharimoto.mastertool.core.ai.playbook.Play.Confidence.INFERRED, line.trust)
         assertEquals("", book.entry("matchup-2")!!.againstId)
+        // A run's check as release 1 (neue 1.2.3 / v1.4.79) shaped it — no print of what it ran — still proves its entry.
+        val oneCheck = com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec.read(
+            """{"deckId":"d1","entries":[{"id":"line-1","kind":"LINE","title":"t","confidence":"VERIFIED","check":{"tool":"engine","at":5,"seed":7}}],"next":2}""",
+            "d1",
+        )!!.entry("line-1")!!
+        assertEquals("", oneCheck.check!!.entry)
+        assertEquals(com.kaiharimoto.mastertool.core.ai.playbook.Play.Confidence.VERIFIED, oneCheck.trust)
         assertEquals(book, com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec.read(com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec.write(book), "d1"))
         val report = ReportLog.read("""[{"deckId":"d1","deckName":"Branded","at":5,"mode":"principles","understanding":70,"playing":55,"mirror":48}]""").single()
         assertEquals(emptyList(), report.measured)
