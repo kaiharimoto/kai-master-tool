@@ -46,6 +46,12 @@ data class DbReplay(
          * name cards only their owner saw; the exam shows the author the other player's moves in these alone.
          */
         val public: String = words,
+        /**
+         * Where it stands in the document's `plays` (counting its objects from 0), or -1 when it was read from the duel's
+         * `logs` instead (wave 1, 2026-11): the one number this reading and `DbConvert`'s agree on, since the two cut games
+         * and turns by rules of their own.
+         */
+        val at: Int = -1,
     )
 
     val actions: Int get() = games.sumOf { it.actions }
@@ -115,7 +121,7 @@ object DbReplays {
         if (root.str("action").equals("Error", ignoreCase = true)) return null
         val players = listOf("player1", "player2", "player3", "player4").mapNotNull { k -> (root[k] as? JsonObject)?.str("username")?.takeIf { it.isNotBlank() } }
         val plays = (root["plays"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-        var actions = plays.mapNotNull(::action)
+        var actions = plays.mapIndexedNotNull { i, p -> action(p)?.copy(at = i) }
         // Plays that carry no words of their own: the duel's log is read instead.
         if (actions.none { it.words.isNotBlank() && !it.chat }) {
             val logged = logEntries(root["logs"]).mapNotNull(::action)

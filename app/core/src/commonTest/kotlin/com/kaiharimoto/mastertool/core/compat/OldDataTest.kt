@@ -1604,4 +1604,40 @@ class OldDataTest {
         assertEquals(true, ps[1].open)
         assertEquals(ps, com.kaiharimoto.mastertool.core.ai.predict.Predictions.read(com.kaiharimoto.mastertool.core.ai.predict.Predictions.write(ps)))
     }
+
+    /**
+     * Wave 1 (2026-11), the exam's fixes: a sitting as 1.1.44–1.1.52 wrote it — no version, no control, no hand, order or
+     * held back — reads as the first exam, is never gone on from nor compared with the exam that shows the hand, and what
+     * this build writes reads back with its new fields (the first exam's sittings written as they were).
+     */
+    @Test
+    fun anExamSittingFromBeforeTheHandWasShownReadsAsTheFirstExamAndNeverMixes() {
+        val sat = """{"at":1760000000000,"deckId":"d1","course":"c1","model":"m","effort":"high","playbook":12,"guide":4000,
+            "answers":[{"id":"r1-g1-t2","replay":1,"game":1,"turn":2,"target":["A","B"],"answer":["A"],"first":true,"recall":0.5,"precision":1.0,"why":"w"},
+                       {"id":"r1-g1-t4","replay":1,"game":1,"turn":4,"target":["C"],"missed":true}]}"""
+        val run = ExamLog.read("[$sat]").single()
+        assertEquals(com.kaiharimoto.mastertool.core.ai.exam.ExamRun.FIRST, run.version)
+        assertFalse(run.control)
+        assertNull(run.answers[0].hand)
+        assertNull(run.answers[0].order)
+        assertNull(run.answers[0].heldBack)
+        assertNull(run.heldBack)
+        assertTrue(run.words().startsWith("Played the author's first play in 1 of 2 turns"), run.words())
+        // Its unfinished sitting is begun again by the exam that shows the hand, and said so — never gone on from.
+        val version = com.kaiharimoto.mastertool.core.ai.exam.ExamRun.VERSION
+        val sitting = assertNotNull(ExamLog.readSitting(sat))
+        assertTrue(ExamLog.resume(sitting, "d1", "m", "high", listOf("r1-g1-t2"), "c1", 12, 4000, version, false).isEmpty())
+        assertTrue("never showed the hand" in assertNotNull(ExamLog.afresh(sitting, "d1", "m", "high", "c1", 12, 4000, version, false)))
+        // Nor compared with a sitting of it.
+        val now = run.copy(at = 1770000000000, version = version)
+        assertTrue("do not compare" in ExamLog.compare(now, run), ExamLog.compare(now, run))
+        // What this build writes reads back, the new fields with it; a control is kept as one.
+        val control = now.copy(control = true, answers = now.answers.map { it.copy(hand = listOf("A", "D"), heldBack = 1.0, order = 0.5) })
+        val back = ExamLog.read(ExamLog.write(listOf(run, control)))
+        assertEquals(run, back[0])
+        assertEquals(control, back[1])
+        // The first exam's sittings are written as they were: no version key, no control.
+        val written = ExamLog.write(listOf(run))
+        assertFalse("\"version\"" in written || "\"control\"" in written, written)
+    }
 }

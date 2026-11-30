@@ -16,7 +16,15 @@ import kotlinx.serialization.json.Json
  * learned the deck or only read about it.
  *
  * A position is one of the author's turns: the duel so far as the author saw it — their own moves whole, the other
- * player's in the public words of the log alone — up to the turn's first real play.
+ * player's in the public words of the log alone — up to the turn's first real play, and (wave 1, 2026-11) the table there:
+ * the author's hand as far as the record shows it, both fields, the graveyards and the life points ([ExamTable]).
+ *
+ * **The score that counts is the first play** ([Graded.first]). Every position has one, it is right or wrong, and two
+ * sittings on the same positions pair on it, so a change is tested ([ExamPairs], exact McNemar) rather than read off two
+ * percentages. The rest say how the turn went beside it: [Graded.recall] and [Graded.precision] stay for the sittings
+ * before the hand was shown, but with the hand in view a plan that lists the hand holds every card the author played, so
+ * recall no longer measures play; [Graded.order] (the order of the cards both played) and [Graded.heldBack] (the cards the
+ * author kept, kept) do, and are left out where a position cannot ask them.
  */
 object AuthorExam {
     data class Point(
@@ -29,6 +37,15 @@ object AuthorExam {
         val context: String,
         /** The author's plays this turn, in order: the answer key. */
         val target: List<DbReplay.Action>,
+        /**
+         * The author's hand as the turn's first play is made, as far as the record shows it; null when it cannot say (a
+         * record read from its logs, or one without DuelingBook's card numbers). Its named cards are exactly those the
+         * record shows played from the hand before any draw of theirs, or brought into it by a move it shows (a draw, a
+         * search), each with the face the record showed somewhere in the game ([ExamTable]).
+         */
+        val hand: ExamTable.Hand? = null,
+        /** Every card the author played this turn, each once in order — not only the first [TARGET] plays: what was kept is read against it. */
+        val played: List<String> = emptyList(),
     ) {
         val id: String get() = "r$replay-g$game-t$turn"
 
@@ -49,10 +66,14 @@ object AuthorExam {
     /** Positions a run asks: the same ones every run (chosen by id), so runs compare. */
     const val MAX_POINTS = 40
 
-    /** Every turn of [author]'s in replay [n] ([r]) that plays a card: its position and its answer key. */
-    fun points(n: Int, r: DbReplay, author: String): List<Point> {
+    /**
+     * Every turn of [author]'s in replay [n] ([r]) that plays a card: its position and its answer key. [raw], the document
+     * [r] was read from, gives each position its table ([ExamTable]); without it the position says the hand is not shown.
+     */
+    fun points(n: Int, r: DbReplay, author: String, raw: String? = null): List<Point> {
         if (author !in r.players) return emptyList()
         val opponent = r.opponentOf(author)
+        val table = ExamTable.of(raw, author)
         val out = ArrayList<Point>()
         for (g in r.games) {
             val earlier = r.games.filter { it.n < g.n }.joinToString("\n") { e ->
@@ -64,20 +85,32 @@ object AuthorExam {
                 if (plays.isEmpty()) continue
                 val firstAt = plays.first().index
                 val target = plays.map { it.value }.take(TARGET)
+                val played = plays.mapNotNull { it.value.cards.firstOrNull() }.distinctBy { norm(it) }
                 val before = g.turns.take(k) + DbReplay.Turn(t.n, t.player, t.actions.take(firstAt))
+                // The table at the turn's first play, found by the play's place in the document (never by game and turn:
+                // the converter numbers those by rules of its own).
+                val seen = table?.at(plays.first().value.at)
                 val context = buildString {
                     before.forEach { turn ->
                         appendLine(if (turn.n == 0) "Before the first turn:" else "Turn ${turn.n} — ${if (turn.player == author) "yours" else (opponent ?: turn.player)}:")
                         turn.actions.forEach { a -> line(a, author)?.let { appendLine("  $it") } }
                     }
-                    append("Now: your turn ${t.n}. What do you play?")
+                    // The table last, so a long duel cut from its start never loses it.
+                    appendLine("Now: your turn ${t.n}.")
+                    if (seen == null) {
+                        appendLine("Your hand: the record does not show it; work it out from the duel so far.")
+                    } else {
+                        appendLine("Your hand: ${seen.hand.words()}.")
+                        seen.lines.forEach { appendLine(it) }
+                    }
+                    append("What do you play?")
                 }
                 // Who and which game always stand at the top; a long duel loses its oldest moves, never them.
                 val head = buildString {
                     appendLine("You are $author" + (opponent?.let { ", playing against $it" } ?: "") + ". Game ${g.n}" + (g.first?.let { f -> if (f == author) ", you went first." else ", you went second." } ?: "."))
                     if (earlier.isNotBlank()) appendLine(earlier)
                 }
-                out += Point(n, g.n, t.n, author, opponent, head + cut(context), target)
+                out += Point(n, g.n, t.n, author, opponent, head + cut(context), target, seen?.hand, played)
             }
         }
         return out
@@ -134,16 +167,60 @@ object AuthorExam {
         return h.toLong() and 0xffffffffL
     }
 
-    /** [answer] (the cards Ai would play, in order) graded against the author's [target] cards. */
-    fun grade(target: List<String>, answer: List<String>): Graded {
-        val t = target.map(::norm).filter { it.isNotBlank() }.distinct()
-        val a = answer.map(::norm).filter { it.isNotBlank() }.distinct().take(TARGET + 2)
+    /**
+     * [answer] (the cards Ai would play, in order) graded against the author's [target] cards. With the author's [hand] as the
+     * position showed it (its named cards) and every card they [played] this turn, the order and what was kept are graded too.
+     */
+    fun grade(target: List<String>, answer: List<String>, hand: List<String>? = null, played: List<String> = target): Graded {
+        val t = clean(target)
+        val all = clean(answer)
+        val a = all.take(TARGET + 2)
         if (t.isEmpty()) return Graded(false, 0.0, 0.0)
         val hit = a.count { it in t }
-        return Graded(a.firstOrNull() == t.first(), hit.toDouble() / t.size, if (a.isEmpty()) 0.0 else hit.toDouble() / a.size)
+        val turn = clean(played).ifEmpty { t }
+        return Graded(a.firstOrNull() == t.first(), hit.toDouble() / t.size, if (a.isEmpty()) 0.0 else hit.toDouble() / a.size, order(turn, all), heldBack(hand, turn, all))
     }
 
-    data class Graded(val first: Boolean, val recall: Double, val precision: Double) {
+    /**
+     * How [ai] ordered the cards it and the [author] both played: of every two such cards, the share it put in the author's
+     * order (Kendall's concordance). Null with fewer than two in common, where there is no order to agree on.
+     */
+    fun order(author: List<String>, ai: List<String>): Double? {
+        val mine = clean(ai)
+        val at = mine.withIndex().associate { it.value to it.index }
+        val shared = clean(author).filter { it in at }
+        if (shared.size < 2) return null
+        var pairs = 0
+        var same = 0
+        for (i in shared.indices) for (j in i + 1 until shared.size) {
+            pairs++
+            if (at.getValue(shared[i]) < at.getValue(shared[j])) same++
+        }
+        return same.toDouble() / pairs
+    }
+
+    /**
+     * Of the cards of the known [hand] the author did not play this turn ([played]), the share [ai] did not play either:
+     * "held back correctly". Null when the hand is not known or the author played every card of it the record names — a
+     * position with nothing kept cannot ask it. Every card Ai names counts, not only its first few: a plan that empties the
+     * hand is charged for all of it.
+     */
+    fun heldBack(hand: List<String>?, played: List<String>, ai: List<String>): Double? {
+        if (hand == null) return null
+        val turn = clean(played).toSet()
+        val mine = clean(ai).toSet()
+        val kept = clean(hand).filter { it !in turn }
+        if (kept.isEmpty()) return null
+        return kept.count { it !in mine }.toDouble() / kept.size
+    }
+
+    private fun clean(cards: List<String>): List<String> = cards.map(::norm).filter { it.isNotBlank() }.distinct()
+
+    /**
+     * One answer's grade. [first] is the exam's score (see [AuthorExam]); [recall] and [precision] are the first exam's
+     * measures, kept so its sittings read; [order] and [heldBack] are null where a position cannot ask them.
+     */
+    data class Graded(val first: Boolean, val recall: Double, val precision: Double, val order: Double? = null, val heldBack: Double? = null) {
         val f1: Double get() = if (recall + precision == 0.0) 0.0 else 2 * recall * precision / (recall + precision)
     }
 
@@ -168,9 +245,20 @@ data class ExamAnswer(
     val why: String = "",
     /** It did not answer (the step ran out, the model failed): counted as wrong. */
     val missed: Boolean = false,
+    /** The share of the cards both played that it put in the author's order; null with fewer than two in common (wave 1, 2026-11). */
+    val order: Double? = null,
+    /** Of the known hand's cards the author kept, the share it kept too; null where the hand was not shown or nothing was kept. */
+    val heldBack: Double? = null,
+    /** The hand the position showed, by name (the cards the record never shows left out); null where it showed none. */
+    val hand: List<String>? = null,
 )
 
-/** One sitting of the exam, with what Ai knew and how hard it thought, so runs compare. */
+/**
+ * One sitting of the exam, with what Ai knew and how hard it thought, so runs compare. [version] is the exam it sat: 1 the
+ * first, which never showed the hand; 2 (wave 1, 2026-11) shows it and grades the order and what was kept. Sittings of two
+ * versions asked different questions and never mix ([ExamLog.resume], [ExamLog.compare]). [control] is the same positions
+ * sat with nothing learned — no playbook, no guide — the measure study is held against.
+ */
 @Serializable
 data class ExamRun(
     val at: Long,
@@ -183,19 +271,55 @@ data class ExamRun(
     val playbook: Int = 0,
     val guide: Int = 0,
     val answers: List<ExamAnswer> = emptyList(),
+    /** Which exam it sat: absent in every sitting before wave 1 (2026-11), which was the first. */
+    val version: Int = FIRST,
+    /** Sat with nothing learned: the control. */
+    val control: Boolean = false,
 ) {
     val asked: Int get() = answers.size
     val firsts: Int get() = answers.count { it.first }
     val f1: Double get() = if (answers.isEmpty()) 0.0 else answers.sumOf { AuthorExam.Graded(it.first, it.recall, it.precision).f1 } / answers.size
 
+    /** The mean of [ExamAnswer.heldBack] where a position asked it, with how many did; null where none did. */
+    val heldBack: Pair<Double, Int>? get() = mean(answers.filter { !it.missed }.mapNotNull { it.heldBack })
+
+    /** The mean of [ExamAnswer.order] where a position asked it, with how many did. */
+    val order: Pair<Double, Int>? get() = mean(answers.filter { !it.missed }.mapNotNull { it.order })
+
     /** The first-play agreement with its 80% range. */
     fun range(): Pair<Double, Double> = WorldStats.wilson(firsts, asked, 1.2816)
 
     fun words(): String {
-        if (asked == 0) return "No position was asked."
+        if (asked == 0) return (if (control) "The control asked no position." else "No position was asked.")
         val (lo, hi) = range()
-        return "Played the author's first play in $firsts of $asked turns (${pct(firsts.toDouble() / asked)}; 80% range ${pct(lo)}–${pct(hi)}); " +
-            "its plans held ${pct(answers.sumOf { it.recall } / asked)} of the author's cards."
+        val firstPlay = "first play in $firsts of $asked turns (${pct(firsts.toDouble() / asked)}; 80% range ${pct(lo)}–${pct(hi)})"
+        val head = if (control) "With nothing learned (the control), played the author's $firstPlay" else "Played the author's $firstPlay"
+        if (version < SHOWS_HAND) return "$head; its plans held ${pct(answers.sumOf { it.recall } / asked)} of the author's cards."
+        val more = listOfNotNull(
+            heldBack?.let { (m, k) -> "kept ${pct(m)} of the cards the author kept in hand ($k turn${if (k == 1) "" else "s"})" },
+            order?.let { (m, k) -> "put ${pct(m)} of the author's plays in their order ($k turn${if (k == 1) "" else "s"})" },
+        )
+        return head + (if (more.isEmpty()) "." else "; " + more.joinToString("; ") + ".")
+    }
+
+    companion object {
+        /** The first exam (1.1.44–wave 1): the hand never shown, graded on the first play and the cards. */
+        const val FIRST = 1
+
+        /** Wave 1 (2026-11): the hand shown, graded on the first play, the order and what was kept. */
+        const val SHOWS_HAND = 2
+
+        /** The exam a new sitting sits. */
+        const val VERSION = SHOWS_HAND
+
+        /** What [version] was, in words. */
+        fun versionWords(version: Int): String = when (version) {
+            FIRST -> "the first exam, which never showed the hand"
+            SHOWS_HAND -> "the exam that shows the hand"
+            else -> "exam $version"
+        }
+
+        private fun mean(xs: List<Double>): Pair<Double, Int>? = if (xs.isEmpty()) null else xs.average() to xs.size
     }
 }
 
@@ -214,8 +338,12 @@ object ExamLog {
      * A sitting not finished yet (1.1.46): every answer is kept as it is given, so a sitting the model's limit, the network
      * or the app closing stopped goes on from the next position, and is logged with the others only once it is whole.
      */
-    fun sitting(deckId: String, course: String = ""): String =
-        if (course.isBlank()) oldSitting(deckId) else "$DIR/${AiMemory.safeId(deckId)}.${AiMemory.safeId(course)}.sitting.json"
+    fun sitting(deckId: String, course: String = "", control: Boolean = false): String = when {
+        // The control keeps a sitting of its own (wave 1, 2026-11): never one file with the learned exam's.
+        control -> "$DIR/${AiMemory.safeId(deckId)}${if (course.isBlank()) "" else "." + AiMemory.safeId(course)}.control.sitting.json"
+        course.isBlank() -> oldSitting(deckId)
+        else -> "$DIR/${AiMemory.safeId(deckId)}.${AiMemory.safeId(course)}.sitting.json"
+    }
 
     /**
      * Where 1.1.46–1.1.47 kept a deck's unfinished sitting, one a deck, so two courses of one deck overwrote each other's.
@@ -233,28 +361,96 @@ object ExamLog {
 
     /**
      * The answers of [sitting] a new sitting keeps: those to positions it still asks ([ids]), when it was sat with the
-     * same [model] and [effort] — else none, and it begins again, so one sitting is never two models' answers.
+     * same [model] and [effort] — else none, and it begins again, so one sitting is never two models' answers. [version] and
+     * [control], like [playbook] and [guide], are the new sitting's; left out, they are the old one's and not checked.
      */
-    fun resume(sitting: ExamRun?, deckId: String, model: String, effort: String, ids: List<String>, course: String = "", playbook: Int = sitting?.playbook ?: 0, guide: Int = sitting?.guide ?: 0): List<ExamAnswer> {
-        if (sitting == null || sitting.deckId != deckId || sitting.model != model || sitting.effort != effort) return emptyList()
-        // Another course's positions share these ids; and what was learned since makes it another sitting (1.1.47).
-        if (sitting.course != course || sitting.playbook != playbook || sitting.guide != guide) return emptyList()
+    fun resume(
+        sitting: ExamRun?,
+        deckId: String,
+        model: String,
+        effort: String,
+        ids: List<String>,
+        course: String = "",
+        playbook: Int = sitting?.playbook ?: 0,
+        guide: Int = sitting?.guide ?: 0,
+        version: Int = sitting?.version ?: ExamRun.VERSION,
+        control: Boolean = sitting?.control ?: false,
+    ): List<ExamAnswer> {
+        if (sitting == null || afresh(sitting, deckId, model, effort, course, playbook, guide, version, control) != null) return emptyList()
         val asked = ids.toSet()
         return sitting.answers.filter { it.id in asked }.distinctBy { it.id }
     }
 
     /**
-     * [run] beside the one before it, in words: what changed — counted on the positions both asked (1.1.47: as more
-     * held-out replays are read the forty asked move, and two sittings on different positions do not compare).
+     * Why [sitting], found unfinished, is not gone on from, in words; null when it is (or there is none). The reasons
+     * [resume] begins again for, said so the person knows the answers kept were set aside on purpose.
      */
-    fun compare(run: ExamRun, before: ExamRun?): String {
-        if (before == null || before.asked == 0) return run.words()
-        val shared = run.answers.map { it.id }.toSet() intersect before.answers.map { it.id }.toSet()
-        if (shared.isEmpty()) return run.words() + " Last time asked other positions, so the two do not compare."
-        val now = run.answers.filter { it.id in shared }
-        val then = before.answers.filter { it.id in shared }
-        return run.words() + " On the ${shared.size} positions both asked: ${pct(now.count { it.first }.toDouble() / now.size)} now, " +
-            "${pct(then.count { it.first }.toDouble() / then.size)} last time (${before.playbook} playbook entries then, ${run.playbook} now)."
+    fun afresh(
+        sitting: ExamRun?,
+        deckId: String,
+        model: String,
+        effort: String,
+        course: String = "",
+        playbook: Int = sitting?.playbook ?: 0,
+        guide: Int = sitting?.guide ?: 0,
+        version: Int = sitting?.version ?: ExamRun.VERSION,
+        control: Boolean = sitting?.control ?: false,
+    ): String? {
+        if (sitting == null) return null
+        val kind = if (sitting.control) "control" else "sitting"
+        return when {
+            sitting.deckId != deckId -> "The $kind stopped before was another deck's: this one begins again."
+            // Two versions asked different questions (wave 1, 2026-11): their answers never make one sitting.
+            sitting.version != version ->
+                "The $kind stopped before was ${ExamRun.versionWords(sitting.version)}, this is ${ExamRun.versionWords(version)}: it begins again."
+            sitting.control != control -> if (sitting.control) "The sitting stopped before was the control: this one begins again." else "The sitting stopped before was not the control: this one begins again."
+            sitting.model != model || sitting.effort != effort -> "The $kind stopped before was sat with another model or effort: it begins again."
+            // Another course's positions share these ids; and what was learned since makes it another sitting (1.1.47).
+            sitting.course != course -> "The $kind stopped before was another course's: this one begins again."
+            sitting.playbook != playbook || sitting.guide != guide -> "More was learned since the $kind stopped: it begins again."
+            else -> null
+        }
+    }
+
+    /**
+     * [run] beside the one before it, in words: what changed — counted on the positions both asked (1.1.47: as more
+     * held-out replays are read the forty asked move, and two sittings on different positions do not compare), paired
+     * and tested (wave 1, 2026-11: forty positions move ten points by chance, so a change is called only past noise,
+     * [ExamPairs]). [other] is the latest sitting of the other kind — the control beside a learned sitting, the learned
+     * beside a control — read on the positions both asked: whether what was learned shows at all.
+     */
+    fun compare(run: ExamRun, before: ExamRun?, other: ExamRun? = null): String = buildString {
+        append(run.words())
+        if (before != null && before.asked > 0) append(' ').append(since(run, before))
+        if (other != null && other.asked > 0 && other.control != run.control) {
+            val (learned, control) = if (run.control) other to run else run to other
+            append(' ').append(versus(learned, control))
+        }
+    }
+
+    /** [run] against [before], a sitting of the same kind. */
+    private fun since(run: ExamRun, before: ExamRun): String {
+        if (before.version != run.version) {
+            return "Last time was ${ExamRun.versionWords(before.version)}, this is ${ExamRun.versionWords(run.version)}, so the two do not compare."
+        }
+        val pair = ExamPairs.of(before, run)
+        if (pair.shared == 0) return "Last time asked other positions, so the two do not compare."
+        val knew = if (run.control) "" else " (${before.playbook} playbook entries then, ${run.playbook} now)"
+        val sat = if (before.model != run.model || before.effort != run.effort) {
+            " Last time was sat with ${before.model.ifBlank { "another model" }} at ${before.effort.ifBlank { "its default" }} effort: some of the change is that."
+        } else ""
+        return "On the ${pair.shared} positions both asked: ${pct(pair.b)} now, ${pct(pair.a)} last time$knew — ${pair.call()}.$sat"
+    }
+
+    /** What was learned against nothing learned, on the positions both asked. */
+    private fun versus(learned: ExamRun, control: ExamRun): String {
+        if (learned.version != control.version) {
+            return "The control was ${ExamRun.versionWords(control.version)} and the exam ${ExamRun.versionWords(learned.version)}, so the two do not compare."
+        }
+        val pair = ExamPairs.of(control, learned)
+        if (pair.shared == 0) return "The control asked other positions, so the two do not compare."
+        val sat = if (learned.model != control.model || learned.effort != control.effort) " The two were sat with different models or efforts." else ""
+        return "Against the control on the ${pair.shared} positions both asked: ${pct(pair.b)} with what it learned, ${pct(pair.a)} with nothing — ${pair.call()}.$sat"
     }
 }
 

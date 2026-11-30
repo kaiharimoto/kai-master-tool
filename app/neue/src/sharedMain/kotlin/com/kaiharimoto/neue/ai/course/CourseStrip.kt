@@ -62,11 +62,15 @@ fun CourseStrip(ai: AiState) {
             // A stop sets both the line and the problem: said once (kai, 2026-10: it said it twice in a row).
             studies.problem?.takeIf { it != studies.line }?.let { Small(it, color = c.ink) }
         }
-        // The exam (mastery's measure): how the last sitting went, or what it is doing now — this course's alone.
-        val lastExam = remember(course.deckId, course.id, exams.running) { exams.results(course.deckId).lastOrNull { it.course == course.id || it.course.isBlank() } }
-        when {
-            exams.lineCourse == course.id && (exams.running || exams.line.isNotBlank()) -> Small(exams.line, color = c.ink)
-            lastExam != null -> Small("Last exam: " + lastExam.words(), color = c.ink70)
+        // The exam (mastery's measure): how the last sitting went, or what it is doing now — this course's alone. The control
+        // (wave 1, 2026-11: the same positions with nothing learned) is its own line, never taken for the last exam.
+        val lastExam = remember(course.deckId, course.id, exams.running) { exams.last(course, control = false) }
+        val lastControl = remember(course.deckId, course.id, exams.running) { exams.last(course, control = true) }
+        if (exams.lineCourse == course.id && (exams.running || exams.line.isNotBlank())) {
+            Small(exams.line, color = c.ink)
+        } else {
+            lastExam?.let { Small("Last exam: " + it.words(), color = c.ink70) }
+            lastControl?.let { Small(it.words(), color = c.ink70) }
         }
         studies.copySaid?.let { Small(it, color = c.ink70) }
         // What is kept on this computer, said once: the course never needs its pages opened again but to watch a video.
@@ -97,10 +101,12 @@ fun CourseStrip(ai: AiState) {
                     MuButton("Go on", { studies.resume() }, size = BtnSize.SM, enabled = ai.configured && !sitting, reason = if (sitting) EXAM_GOING else "Set up ${ai.name} first")
             }
             // The exam: the held-out replays' turns, asked and graded (not while it studies — the study is reading them in).
-            if (sitting) MuButton("Stop the exam", { exams.stop() }, size = BtnSize.SM)
+            if (sitting) MuButton(if (exams.control) "Stop the control" else "Stop the exam", { exams.stop() }, size = BtnSize.SM)
             else if (heldRead(course) > 0) {
                 val why = exams.refusal(course)
                 MuButton("Take the exam", { exams.start(course); studies.monitor.open = true }, size = BtnSize.SM, enabled = ai.configured && why == null, reason = why ?: "Set up ${ai.name} first")
+                // The control: the same positions with nothing learned, what the exam's score is held against.
+                MuButton("Sit the control", { exams.start(course, control = true); studies.monitor.open = true }, size = BtnSize.SM, enabled = ai.configured && why == null, reason = why ?: "Set up ${ai.name} first")
             }
             // What is kept on this computer (1.1.51): the replays, read in the library; the whole course, as one file.
             if (course.replays.any { it.state == Chapter.State.READ || it.state == Chapter.State.NOTED }) MuButton("Replays", { ai.replays.open = true }, size = BtnSize.SM)

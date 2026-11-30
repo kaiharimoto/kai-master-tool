@@ -44,7 +44,32 @@ import kotlinx.serialization.json.doubleOrNull
  */
 object DbConvert {
     /** One game of the replay, as our log. [moves] plays drawn on the table, [notes] kept in words, [unseen] cards never shown. */
-    data class Game(val n: Int, val record: DuelRecord, val moves: Int, val notes: Int, val unseen: Int)
+    data class Game(
+        val n: Int,
+        val record: DuelRecord,
+        val moves: Int,
+        val notes: Int,
+        val unseen: Int,
+        /**
+         * How long the log was before each of the game's plays, by the play's place in the document's `plays` (counting its
+         * objects from 0): a moment of DuelingBook's as a moment of ours (wave 1, 2026-11: the exam folds the log to the
+         * author's first play of a turn and reads their hand there).
+         */
+        val before: Map<Int, Int> = emptyMap(),
+        /** Each card's face as the record showed it somewhere in the game, by our uid: hindsight, so for its owner's eyes. */
+        val names: Map<Int, String> = emptyMap(),
+        /**
+         * The cards dealt into a hand because the record shows them played from one before any draw of theirs. The rest of
+         * a dealt hand only fills it out — cards never shown, or first seen where the record does not say where they came
+         * from (a target, a material, a card sent with no words) — and a reader that must never guess counts them unshown.
+         */
+        val fromHand: Set<Int> = emptySet(),
+        /**
+         * The document carried DuelingBook's card numbers, so every card of both decks was dealt — a hand's size is the
+         * real one. Without them only the cards seen are numbered, and a hand is what was seen of it.
+         */
+        val numbered: Boolean = false,
+    )
 
     data class Result(val players: List<String>, val games: List<Game>)
 
@@ -63,21 +88,22 @@ object DbConvert {
         val plays = (root["plays"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         // The games: each from the deck numbers it was dealt with — the document's own for the first, then those each
         // "Begin next duel" or "Back to RPS" carries — to the next of them.
-        val segments = ArrayList<Pair<JsonObject, List<JsonObject>>>()
+        // Each play keeps its place in the document, so a moment of the record is found again in ours (Game.before).
+        val segments = ArrayList<Pair<JsonObject, List<IndexedValue<JsonObject>>>>()
         var deal = root
-        var current = ArrayList<JsonObject>()
-        for (p in plays) {
+        var current = ArrayList<IndexedValue<JsonObject>>()
+        for ((i, p) in plays.withIndex()) {
             if (p.str("play").lowercase() in NEW_GAME) {
                 segments += deal to current
                 current = ArrayList()
                 if ((p["player1"] as? JsonObject)?.get("start") != null) deal = p
                 continue
             }
-            current += p
+            current += IndexedValue(i, p)
         }
         segments += deal to current
-        val games = segments.filter { (_, ps) -> ps.any { kindOf(it.str("play")) != Kind.TALK && kindOf(it.str("play")) != Kind.NOISE } }
-            .mapIndexed { i, (d, ps) -> game(i + 1, d, ps, players, title, codeOf) }
+        val games = segments.filter { (_, ps) -> ps.any { kindOf(it.value.str("play")) != Kind.TALK && kindOf(it.value.str("play")) != Kind.NOISE } }
+            .mapIndexed { i, (d, ps) -> game(i + 1, d, ps.map { it.value }, ps.map { it.index }, players, title, codeOf) }
         if (games.isEmpty()) return null
         return Result(players.filter { it.isNotBlank() }, games)
     }
@@ -132,7 +158,7 @@ object DbConvert {
         fun counted(seat: Int): Int = next[seat]
     }
 
-    private fun game(n: Int, deal: JsonObject, plays: List<JsonObject>, players: List<String>, title: String, codeOf: (String) -> Int?): Game {
+    private fun game(n: Int, deal: JsonObject, plays: List<JsonObject>, places: List<Int>, players: List<String>, title: String, codeOf: (String) -> Int?): Game {
         // Who is which seat: the document's player1 is seat 0, whatever a later game's own order says.
         val ranges = (0..1).map { s ->
             val obj = listOf("player1", "player2").map { deal[it] as? JsonObject }.firstOrNull { it?.str("username") == players[s] }
@@ -183,12 +209,14 @@ object DbConvert {
         val entries = ArrayList<DuelEntry>()
         var state = DuelSetup.initial(header)
         var unseen = 0
+        val fromHand = HashSet<Int>()
         for (s in 0..1) {
             val mains = state.seats[s].deck.toSet()
             val sure = origins.filter { (u, o) -> u in mains && o == Origin.HAND }.keys.toList()
             val maybe = origins.filter { (u, o) -> u in mains && o == Origin.EITHER }.keys.toList()
             val never = state.seats[s].deck.filter { it !in origins }
             val hand = (sure + maybe + never).distinct().take(minOf(HAND, mains.size))
+            fromHand += hand.filter { it in sure }
             unseen += state.seats[s].deck.count { it !in origins }
             for (u in hand) {
                 val a = DuelAction.Move(u, Place.Pile(s, PileKind.HAND), how = "deal")
@@ -203,7 +231,9 @@ object DbConvert {
         var moves = 0
         var notes = 0
         var started = false
-        for (p in plays) {
+        val before = HashMap<Int, Int>()
+        for ((k, p) in plays.withIndex()) {
+            places.getOrNull(k)?.let { before[it] = entries.size }
             val key = p.str("play").lowercase()
             val kind = kindOf(key)
             if (kind == Kind.NOISE) continue
@@ -250,7 +280,7 @@ object DbConvert {
             }
         }
         val name = listOf(title.ifBlank { players.filter { it.isNotBlank() }.joinToString(" vs ") }, "game $n").joinToString(" · ")
-        return Game(n, DuelRecord(header, entries, cursor = entries.size, name = name), moves, notes, unseen)
+        return Game(n, DuelRecord(header, entries, cursor = entries.size, name = name), moves, notes, unseen, before, names.toMap(), fromHand, ids.numbered)
     }
 
     /** Whether the game's first turn has begun, carried from play to play. */
