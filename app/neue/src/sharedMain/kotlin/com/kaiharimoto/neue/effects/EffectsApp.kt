@@ -124,6 +124,8 @@ private fun DeckSection(h: NeueHolders) {
     val main = b.deck.main.map { it.value }
     val extra = b.deck.extra.map { it.value }
     val distinct = remember(b.deck, index.size) { (main + extra).map(canon).distinct() }
+    // The Side Deck's own cards (wave 1, 2026-11): a matchup's games 2 and 3 are played with them, so they are written too.
+    val sideOnly = remember(b.deck, index.size) { b.deck.side.map { canon(it.value) }.distinct() - distinct.toSet() }
     val deckCards = remember(distinct) { distinct.mapNotNull { index.byId(CardId(it)) } }
     val scopes = remember(fx.revision, fx.entries, b.deck, b.groups, combos, index.size) {
         val comboCards = combos.map { FxSuggest.comboCards(it, deckCards) }
@@ -138,18 +140,24 @@ private fun DeckSection(h: NeueHolders) {
             }
             combos.forEachIndexed { i, combo -> comboCards[i].takeIf { it.isNotEmpty() }?.let { add(Scope("Combo · ${combo.name}", "the cards of the combo “${combo.name}”", it.toList())) } }
             add(Scope("The whole deck", "every card of ${b.deckName}", distinct))
+            if (sideOnly.isNotEmpty()) {
+                add(Scope("The Side Deck", "${b.deckName}'s Side Deck", sideOnly))
+                add(Scope("Everything, Side Deck too", "every card of ${b.deckName}, its Side Deck too", distinct + sideOnly))
+            }
         }
     }
     var chosen by remember(deckId) { mutableStateOf(0) }
     val scope = scopes.getOrElse(chosen) { scopes.first() }
     var left by remember(deckId, chosen) { mutableStateOf<Set<Int>>(emptySet()) }
-    val statuses = remember(fx.revision, fx.entries, distinct) { distinct.associateWith { fx.status(it) } }
+    val statuses = remember(fx.revision, fx.entries, distinct, sideOnly) { (distinct + sideOnly).associateWith { fx.status(it) } }
     // What the goldfish and the Mapper play (FxTrust.USED), apart from what is written but cannot be played yet: the line
     // counted the two together, and read as more of the deck than the simulation sees (2026-10, the red team's finding 11).
-    val played = statuses.values.count { it in FxTrust.USED }
-    val unplayable = statuses.values.count { it == FxStatus.UNSUPPORTED }
-    val repair = statuses.values.count { it == FxStatus.BROKEN || it == FxStatus.WARNED || it == FxStatus.FAILING }
-    val none = statuses.values.count { it == FxStatus.NONE }
+    // Counted over the Main and Extra Deck, as the line has always said (the Side Deck's cards are written, not counted here).
+    val counted = distinct.mapNotNull { statuses[it] }
+    val played = counted.count { it in FxTrust.USED }
+    val unplayable = counted.count { it == FxStatus.UNSUPPORTED }
+    val repair = counted.count { it == FxStatus.BROKEN || it == FxStatus.WARNED || it == FxStatus.FAILING }
+    val none = counted.count { it == FxStatus.NONE }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Micro("The open deck", color = c.ink45)
         RowText(b.deckName.ifBlank { "Untitled deck" }, color = c.ink)
