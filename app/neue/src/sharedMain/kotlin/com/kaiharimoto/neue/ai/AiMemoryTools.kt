@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.Recall
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
+import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.evidence.Numbers
 import com.kaiharimoto.mastertool.core.ai.evidence.Proven
@@ -113,7 +114,9 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         val now = System.currentTimeMillis()
         // What the guide already held is a source for the numbers it keeps: their proofs go with them.
         val carried = before.joinToString("\n")
-        val sources = Evidence.sources(study?.evidence() ?: ai.session?.turns.orEmpty()) + Evidence.Source(Evidence.CARRIED, "", carried)
+        // The lines' rates the brain's checks measured on this deck as it stands (W.2a): proofs of their own, stale with the print.
+        val measured = BrainChecks.sources(BrainChecks.read(ai.files.read(BrainChecks.path(deckId))), deck)
+        val sources = Evidence.sources(study?.evidence() ?: ai.session?.turns.orEmpty()) + measured + Evidence.Source(Evidence.CARRIED, "", carried)
         var next = Ledger.prune(was, after)
         // A set: a guide of thousands of entries is compared in one pass (1.1.11).
         val held = before.toHashSet()

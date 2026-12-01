@@ -60,4 +60,21 @@ class StarterRoleTest {
         assertNull(StarterRole.measure(9, StarterRole.Role.STARTER, table.copy(stopped = true), { "Other" }))
         assertEquals(BrainState.UNCHECKABLE, StarterRole.measure(3, StarterRole.Role.EXTENDER, table.copy(pairs = false, rows = table.rows.filter { it.cards.size == 1 }), ::n)!!.state)
     }
+
+    /** The review of ccf6bd65: the table knows only what is written — with a card unwritten, nothing it misses is refuted. */
+    @Test
+    fun withACardUnwrittenNoReadingIsAContradiction() {
+        val one = listOf("Snake-Eye Ash")
+        for (role in StarterRole.Role.entries) for (c in 1..4) {
+            val whole = StarterRole.measure(c, role, table, ::n)!!
+            val partly = StarterRole.measure(c, role, table, ::n, unwritten = one)!!
+            if (whole.state == BrainState.CONTRADICTED) {
+                assertEquals(BrainState.UNCHECKABLE, partly.state, "$role of ${n(c)}")
+                assertTrue(partly.why.startsWith("on the written effects") && "1 of the deck's cards is not written yet (Snake-Eye Ash)" in partly.why, partly.why)
+            } else {
+                assertEquals(whole, partly, "only a contradiction changes: $role of ${n(c)}")
+            }
+        }
+        assertEquals(BrainState.CONTRADICTED, StarterRole.measure(3, StarterRole.Role.STARTER, table, ::n)!!.state, "a deck written whole: as before")
+    }
 }

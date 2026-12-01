@@ -11,7 +11,8 @@ import com.kaiharimoto.mastertool.core.duel.mapper.StarterTable
  * table could not map is never held against its entry.
  *
  * "Best" is the table's own measure, said in its words: the most boards reached alone of any one card. A role the table does
- * not settle (a row cut short, a table stopped before the card) is UNCHECKABLE, naming why.
+ * not settle (a row cut short, a table stopped before the card) is UNCHECKABLE, naming why — and so is any contradiction
+ * while a card of the deck is not written ([measure]'s `unwritten`): the table reaches only what is written.
  */
 object StarterRole {
     enum class Role(val word: String) { BEST_STARTER("its best starter"), STARTER("a starter"), EXTENDER("an extender"), BRICK("a brick") }
@@ -33,7 +34,19 @@ object StarterRole {
      * [card] (canonical) as [table] maps it, against [role]; [name] for the words. Null when the table has nothing to say of
      * it (no row: the table stopped before it, or the card is not one it maps — then [CardCheck]'s reading stands).
      */
-    fun measure(card: Int, role: Role, table: StarterRun, name: (Int) -> String): CardCheck.Reading? {
+    fun measure(card: Int, role: Role, table: StarterRun, name: (Int) -> String, unwritten: List<String> = emptyList()): CardCheck.Reading? {
+        val r = read(card, role, table, name) ?: return null
+        // The table knows only the written effects (the review of ccf6bd65): while any card of the deck is not written, a
+        // board it did not find may be one a real table reaches — said on what is written, never a contradiction.
+        if (r.state != BrainState.CONTRADICTED || unwritten.isEmpty()) return r
+        val few = unwritten.take(3).joinToString(", ") + if (unwritten.size > 3) ", …" else ""
+        return CardCheck.Reading(
+            BrainState.UNCHECKABLE,
+            "on the written effects, ${r.why}; ${unwritten.size} of the deck's cards ${if (unwritten.size == 1) "is" else "are"} not written yet ($few)",
+        )
+    }
+
+    private fun read(card: Int, role: Role, table: StarterRun, name: (Int) -> String): CardCheck.Reading? {
         val alone = table.rows.firstOrNull { it.cards == listOf(card) }
             ?: return if (table.stopped) null else CardCheck.Reading(BrainState.UNCHECKABLE, "${name(card)} is not a card the starter table maps: no trusted effect starts with it")
         val pairs = table.rows.filter { it.cards.size == 2 && card in it.cards }

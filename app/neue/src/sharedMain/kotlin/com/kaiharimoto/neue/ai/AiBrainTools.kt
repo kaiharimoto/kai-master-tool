@@ -28,6 +28,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.neue.NeueHolders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -120,7 +121,8 @@ internal class AiBrainTools(
         if (cardEntries.isNotEmpty()) {
             val idx = h.builder.index
             val d = if (deck == h.builder.deckId) h.builder.deck else h.deps.deckRepository.byId(deck)?.entry?.deck
-            val held = d?.let { (it.main + it.extra + it.side).mapNotNull { c -> idx.byId(c)?.name?.lowercase() }.toSet() }.orEmpty()
+            // Held means main, extra or side, by card (CardIdentity): any printing of it.
+            val held = d?.let { CardIdentity.distinct(it.main + it.extra + it.side, idx::byId) }.orEmpty()
             var records = BrainChecks.read(ai.files.read(BrainChecks.path(deck)))
             val now = System.currentTimeMillis()
             // A role it claims ("our best starter") measured by the Mapper's starter table — only one made on this deck as it
@@ -131,7 +133,7 @@ internal class AiBrainTools(
             val kit = if (roles) GoldfishKit(fx.trust()) { code -> idx.byId(CardId(code)) } else null
             val goldfish = d?.takeIf { roles }?.let { GoldfishDeck(it.main.map { c -> c.value }, it.extra.map { c -> c.value }, deck, Ledger.fingerprint(it, idx::byId)) }
             for (p in cardEntries) {
-                val shown = CardCheck.read(p, { n -> idx.byName(n) != null }, { n -> idx.byName(n)?.name?.lowercase() in held }) ?: continue
+                val shown = CardCheck.read(p, { n -> idx.byName(n) != null }, { n -> idx.byName(n)?.let { c -> CardIdentity.canonical(c.id, idx::byId) in held } == true }) ?: continue
                 val r = shown.takeIf { it.state == BrainState.SHOWN }?.let { roleOf(p, deck, idx, kit, goldfish) } ?: shown
                 said += "${p.id}: ${r.state.word} — ${r.why}"
                 // A role read off the starter table holds for this version of the deck only; the card's facts for any.
@@ -158,7 +160,7 @@ internal class AiBrainTools(
             val stop = { !ctx.isActive || System.currentTimeMillis() > deadline }
             // A line that claims a rate is run on enough hands for that number to be judged.
             lines.map { p ->
-                val hands = if (LineReach.claim(p) != null) LineReach.CLAIMED else LineReach.HANDS
+                val hands = LineReach.handsFor(p)
                 p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), hands, cancelled = stop)
             }
         }
@@ -190,7 +192,7 @@ internal class AiBrainTools(
                         // Every hand: wave 1's run above verifies it, or it is measured all the same — never verified here.
                         else -> BrainState.MEASURED
                     }
-                    state?.let { BrainCheck("p:${p.id}", "line", LinePrint.of(p), print, it.word, words, now, LineReach.seed(print, "p:${p.id}"), r.followed, r.decided) }
+                    state?.let { BrainCheck("p:${p.id}", "line", LinePrint.of(p), print, it.word, words, now, LineReach.seed(print, "p:${p.id}"), r.followed, r.decided, scripts) }
                 }
             }
             said += "${p.id}: " + when (r) {
@@ -218,7 +220,11 @@ internal class AiBrainTools(
         if (table.adopted(d.also, d.fingerprint).stale(d.fingerprint, Mapper.scripts(d, kit))) {
             return CardCheck.Reading(BrainState.SHOWN, "the deck holds it; its starter table is of another version of the deck or its effects — map its starters again to measure it as ${role.word}")
         }
-        return StarterRole.measure(card, role, table) { c -> idx.byId(CardId(c))?.name ?: "#$c" }
+        // The cards the table cannot play: not written for the mapper, or written with a warning still open.
+        val unwritten = (d.main + d.extra).map(kit::canonical).distinct()
+            .filter { kit.inert(it) || kit.trust.openWarnings(it).isNotEmpty() }
+            .map { idx.byId(CardId(it))?.name ?: "#$it" }
+        return StarterRole.measure(card, role, table, { c -> idx.byId(CardId(c))?.name ?: "#$c" }, unwritten)
     }
 
     private fun line(it: BrainItem) = "${it.id} · ${it.layer} ${it.kind} · ${it.state.word}${if (it.why.isNotBlank()) " (${it.why})" else ""}" +

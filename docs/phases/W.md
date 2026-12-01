@@ -813,15 +813,24 @@ kai's sleep. It is safe only once ids and checks exist, which is why it comes th
   simulated), won k of n with its Wilson 95 % range. A claimed rate the range holds is MEASURED, one it excludes
   CONTRADICTED, and under 8 games it is said ("4 games played"), never raised. `brain_check` runs it on matchup entries.
 - **A claimed rate** ("about 70 % of the time", read by `Numbers`): the line runs on 200 hands, and the claim inside the
-  run's 95 % range is MEASURED, outside it CONTRADICTED (`LineReach.judgeClaim`) — the app's count against the words.
-- **CARD** (`CardCheck`): every card the entry names known to the pool and held by the deck (any artwork, by its name):
-  SHOWN; a card the deck holds none of, CONTRADICTED; a name the pool does not know, UNCHECKABLE until fixed.
+  run's 95 % range is MEASURED, outside it CONTRADICTED (`LineReach.judgeClaim`) — the app's count against the words. Only a rate is
+  a claim — a percentage, odds or a probability; "Level 4", "2 materials" or "3000 ATK" claim nothing and run 40 hands
+  (`LineReach.handsFor`). **The rate measured is a proof** (`BrainChecks.sources`, tool `line_reach`): a guide entry that
+  later writes it passes `Evidence.judge` from the brain's record on this deck print, its proof stamped with the print and
+  the effects' library, stale when either moves. The range decides the brain's state; Evidence decides whether a number
+  may be written.
+- **CARD** (`CardCheck`): every card the entry names known to the pool and held by the deck — main, extra or side, by
+  `CardIdentity`: SHOWN; a card this version of the deck does not hold, STALE "not in this version of the deck" (cut since,
+  never refuted); a name the pool does not know, UNCHECKABLE until fixed.
 - **After a sync** that brings Ai's files or Prep's games, the open deck's matchups are measured again (cheap, no engine);
   a line's run stays the person's or Sleep's.
 - **A card's role** (`StarterRole`): "its best starter", "a starter", "an extender", "a brick" read off the Mapper's
   starter table — what the card reaches alone and beside each partner. Only a table of this deck print with these scripts
   is read (`StarterRun.stale`); another's is said ("map its starters again"). "Best" is the table's measure, said in words:
   the most boards alone of any one card. A row cut short, or a table stopped before the card, is never held against it.
+  The table knows only the written effects: while any card of the deck (main or extra) is inert for the mapper or has an
+  open warning, what would be a contradiction is UNCHECKABLE "on the written effects …; N of the deck's cards are not
+  written yet (…)".
 - **The Mapper's corroboration** (`MapperCorroboration`): a live board in the library of this deck print and these scripts
   holding everything a line's end board names, reached from a starter made only of the line's needs. It is said beside the
   run, and raises a line whose run had too few hands decided to MEASURED; it never contradicts — the Mapper not finding a

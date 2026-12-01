@@ -1,9 +1,11 @@
 package com.kaiharimoto.mastertool.core.ai.brain
 
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlin.math.roundToInt
 
 /**
  * What a check of the brain found (Phase W, W.2a): a reach measured, a contradiction, an item that cannot be checked yet, a
@@ -55,4 +57,24 @@ object BrainChecks {
     /** [item]'s latest record that still stands: its words unchanged ([print]) and, when [prints] are known, on this deck. */
     fun standing(list: List<BrainCheck>, item: String, print: String, prints: Set<String>): BrainCheck? =
         list.filter { it.item == item && it.print == print && (prints.isEmpty() || it.deck.isBlank() || it.deck in prints) }.maxByOrNull { it.at }
+
+    /**
+     * The lines' measured rates as sources a guide write is judged against (the review of 2aeebc15): each line record on
+     * the deck as it stands ([deck], `Ledger`'s print) with hands that decided, said as the run said it — "followed in k
+     * of n hands: P %", with the effects library it ran on. A guide entry that writes that rate passes `Evidence.judge`
+     * from it, its proof stamped with the print and the library, and goes stale with either like any other.
+     */
+    fun sources(list: List<BrainCheck>, deck: String): List<Evidence.Source> =
+        if (deck.isEmpty()) emptyList()
+        else list.filter { it.kind == "line" && it.deck == deck && (it.decided ?: 0) > 0 && it.followed != null }.map { c ->
+            val n = c.decided!!
+            val k = c.followed!!
+            val pct = (k * 1000.0 / n).roundToInt() / 10.0
+            Evidence.Source(
+                Evidence.LINE_REACH,
+                """{"item":"${c.item}","hands":$n,"seed":${c.seed ?: 0}}""",
+                "${c.item} followed in $k of $n hands: ${if (pct % 1.0 == 0.0) pct.toInt().toString() else pct.toString()} %" +
+                    if (c.library.isNotEmpty()) "\nlibrary ${c.library}" else "",
+            )
+        }
 }

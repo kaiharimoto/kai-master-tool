@@ -73,6 +73,9 @@ object LineReach {
      */
     fun claim(p: Play): Double? = Numbers.claimed(p.title + " " + p.body).firstOrNull()?.value?.takeIf { it in 0.0..1.0 }
 
+    /** The hands [p] is run on: [CLAIMED] when its words claim a rate, else [HANDS]. */
+    fun handsFor(p: Play): Int = if (claim(p) != null) CLAIMED else HANDS
+
     /**
      * [r] against the rate [p] claims (W.2a): the claim inside the run's 95 % range is borne out, MEASURED; outside it,
      * CONTRADICTED — the app's own count, never the model's. Null when it claims none, or too few hands decided.

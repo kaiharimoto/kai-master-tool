@@ -108,4 +108,20 @@ class BrainToolsTest {
         assertTrue("measured" in item.content && "checked on this device" in item.content, item.content)
         file.delete()
     }
+
+    /** The review of 2aeebc15: held means main, extra and side, by card; a card this version no longer holds is stale. */
+    @Test
+    fun aSideDeckCardIsHeldAndACutCardIsStale(): Unit = runBlocking {
+        val h = TestHolders.make(scope)
+        val deck = "held-deck-" + UUID.randomUUID()
+        val cards = Deck(List(3) { CardId(12580477) }, emptyList(), listOf(CardId(27204311)))
+        h.deps.deckRepository.save(deck, "Held deck", cards)
+        val side = Play("c1", Play.Kind.CARD, "Nibiru against combo", cards = listOf("Nibiru, the Primal Being"), sources = listOf(Source("test")))
+        val cut = Play("c2", Play.Kind.CARD, "Pot of Greed draws two", cards = listOf("Pot of Greed"), sources = listOf(Source("test")))
+        h.ai.files.write(PlaybookPaths.of(deck), PlaybookCodec.write(Playbook(deck, listOf(side, cut), 3)))
+        val r = h.tool("brain_check", mapOf("deck_id" to deck, "ids" to listOf("p:c1", "p:c2")))
+        assertTrue("c1: shown" in r.content, r.content)
+        assertTrue("c2: stale — Pot of Greed not in this version of the deck" in r.content, r.content)
+        assertTrue("contradicted" !in r.content, r.content)
+    }
 }

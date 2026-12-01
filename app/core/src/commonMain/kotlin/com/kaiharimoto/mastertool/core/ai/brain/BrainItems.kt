@@ -89,6 +89,8 @@ object BrainItems {
             p.check != null && !p.checked -> BrainState.STALE to "its words changed since its check"
             otherDeck -> BrainState.STALE to "checked on another version of the deck"
             p.checked -> BrainState.CHECKED to ("${p.check!!.tool}, checked" + (record?.takeIf { it.state == BrainState.MEASURED.word }?.let { "; " + here(it.why) } ?: ""))
+            // A card entry about a card this version of the deck no longer holds: out of date, never refuted.
+            record?.state == BrainState.STALE.word -> BrainState.STALE to here(record.why)
             record?.state == BrainState.UNCHECKABLE.word -> BrainState.UNCHECKABLE to here(record.why)
             record?.state == BrainState.MEASURED.word -> BrainState.MEASURED to here(record.why)
             // Run, and still only said: a matchup with too few games ("4 games played: too few to measure").

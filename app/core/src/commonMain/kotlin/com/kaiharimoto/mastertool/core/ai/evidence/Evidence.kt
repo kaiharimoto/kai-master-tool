@@ -24,7 +24,12 @@ object Evidence {
         "compare_versions", "run_instrument",
         // Shootout's own write-up into the guide (S4.3, `ShootoutWriteUp.TOOL`): read off the deck's hands.
         "shootout",
+        // A line's reach on real hands (W.2a, `BrainChecks.sources`): the deck's, and its effects'.
+        LINE_REACH,
     )
+
+    /** A playbook line run on real hands by the brain's check (W.2a): it vouches for a line's rate as the goldfish does. */
+    const val LINE_REACH = "line_reach"
 
     /** The Mapper's tools: what it counts of dealt hands vouches for a line as the goldfish's does ([simulated]). */
     val MAPPER_TOOLS = setOf("mapper_map", "mapper_starters", "mapper_library", "deck_compare", "mapper_ablate", "deck_ratios")
@@ -94,7 +99,7 @@ object Evidence {
         s.tool == GOLDFISH || (s.tool == "world_tool" && Regex(""""name"\s*:\s*"goldfish"""").containsMatchIn(s.input))
 
     /** Whether [s] played the deck's written effects out: the goldfish, or the Mapper over dealt hands. */
-    fun simulated(s: Source): Boolean = goldfish(s) || s.tool in MAPPER_TOOLS
+    fun simulated(s: Source): Boolean = goldfish(s) || s.tool in MAPPER_TOOLS || s.tool == LINE_REACH
 
     const val GOLDFISH = "goldfish"
 

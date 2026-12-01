@@ -116,4 +116,20 @@ class LineReachTest {
             assertTrue("no end board to reach" in v.words, "${v.words}")
         }
     }
+
+    /** The review of 2aeebc15: only a rate is a claim — a percentage, odds or a probability, never a level, a count or ATK. */
+    @Test
+    fun onlyARateIsAClaimAndOnlyAClaimRunsTwoHundredHands() {
+        listOf("Summon the Level 4 Pond Sage", "It needs 2 materials", "a 3000 ATK boss on 1 card", "Turn 1: 5 cards in hand").forEach { words ->
+            val p = netCaller.copy(body = words)
+            assertEquals(null, LineReach.claim(p), words)
+            assertEquals(LineReach.HANDS, LineReach.handsFor(p), words)
+        }
+        listOf("It gets there 70% of the time" to 0.7, "about 2 in 3 hands" to 2.0 / 3, "a probability of 0.85" to 0.85).forEach { (words, rate) ->
+            val p = netCaller.copy(body = words)
+            val got = LineReach.claim(p)
+            assertTrue(got != null && kotlin.math.abs(got - rate) < 0.01, "$words → $got")
+            assertEquals(LineReach.CLAIMED, LineReach.handsFor(p), words)
+        }
+    }
 }
