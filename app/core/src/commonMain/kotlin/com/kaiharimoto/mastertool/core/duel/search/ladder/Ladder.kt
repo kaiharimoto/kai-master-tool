@@ -224,12 +224,17 @@ object LadderRun {
      * [m] played to its end on a match table of its own: the referee's rules with no pace and no clock to beat (a cue's
      * time is effort, counted), the bench's written effects, each seat told only what it sees.
      */
-    suspend fun play(m: LadderMatch, now: () -> Long = { 0L }, roster: LadderRoster = LadderPlayers.builtIn): LadderGame {
+    /** [m]'s seats: named by their place (W.5b), so a pair's two games on one seed are dealt the same worlds whoever plays. */
+    fun seats(m: LadderMatch, roster: LadderRoster = LadderPlayers.builtIn): List<MatchSeat> {
         val decks = listOf(m.seed.decks.first, m.seed.decks.second).map { Bench.deck(it) ?: error("no bench deck ${it}") }
-        val seats = m.players.mapIndexed { i, id ->
+        return m.players.mapIndexed { i, id ->
             val p = roster.of(id) ?: error("no ladder player $id")
-            MatchSeat("${p.name} (${i + 1})", null, decks[i].name, decks[i].main, decks[i].extra, connection = p.name, model = p.model)
+            MatchSeat(MatchTable.seatName(i), null, decks[i].name, decks[i].main, decks[i].extra, connection = p.name, model = p.model)
         }
+    }
+
+    suspend fun play(m: LadderMatch, now: () -> Long = { 0L }, roster: LadderRoster = LadderPlayers.builtIn): LadderGame {
+        val seats = seats(m, roster)
         val header = MatchTable.header("ladder-${m.seed.n}-${m.players.joinToString("-")}", m.seed.seed, seats, now())
         val rules = MatchRules(turnCap = TURNS, paceMs = 0, cueMillis = UNTIMED)
         val table = MatchTable(DuelGame.start(header), Bench.kit.catalog, rules)

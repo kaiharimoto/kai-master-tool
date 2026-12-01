@@ -1136,6 +1136,17 @@ Sleep's files.
 - Tests: `InsightTest` (a planted pattern found and supported, a null supported in at most 2 of 40, nothing counted
   before registration, Ai's games never counted, none blind or twice), `InsightLawTest`.
 
+### 12.19 W.5b, paired seats — the harness only (2026-12-01)
+
+- **The flaw** (§12.4's "before W.5 gates anything"): a seat's name is part of its view, and every search seeds its worlds
+  from the view (`Seen.fingerprint`); the ladder named seats by player ("Search v1 · Fast (1)"), so a candidate and its
+  parent on one seed were never dealt the same worlds, and their "paired" games were not paired.
+- **The fix, in the harness**: `MatchTable.seatName(i)` ("Seat 1", "Seat 2") names every seat of `LadderRun` and
+  `MatchSeries` by its place; who plays is kept as the seat's connection and model, as before. The search seat itself,
+  its fingerprint and its play are untouched (the regional rule).
+- **Not yet**: reading v1's p 0.062 and the tuning sweep again through it is a ladder run — after Dec 7, with W.5c.
+- Test: `PairedSeatsTest` — two arms with different players on one seed see the same table from either seat.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

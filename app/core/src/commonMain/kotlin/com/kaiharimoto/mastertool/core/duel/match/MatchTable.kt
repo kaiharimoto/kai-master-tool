@@ -448,6 +448,12 @@ class MatchTable(
         const val WAIT = "a response window is open for your opponent: wait for their answer. Stop here; you will be cued again."
 
         /** The header a match's table is dealt from: both seats' decks, the opening roll, [seed]. */
+        /**
+         * A seat's name at a paired run's table (W.5b): by its place, never by the player in it — a seat's name is part of the
+         * view every search seeds its worlds from (`Seen.fingerprint`), so two arms named apart were never dealt the same worlds.
+         */
+        fun seatName(i: Int): String = "Seat ${i + 1}"
+
         fun header(id: String, seed: Long, seats: List<MatchSeat>, created: Long): DuelHeader = DuelHeader(
             id = id,
             seed = seed,

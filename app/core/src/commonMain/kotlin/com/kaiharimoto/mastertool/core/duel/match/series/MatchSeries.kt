@@ -127,7 +127,8 @@ object MatchSeries {
             val n = games.size + 1
             val lists = decks.mapIndexed { i, d -> decksFor(d, n, goesFirst = i == first, isExtra) }
             val seats = decks.mapIndexed { i, d ->
-                MatchSeat(d.name, d.id, d.name, lists[i].main.map(CardId::value), lists[i].extra.map(CardId::value), connection = "Series")
+                // Named by place (W.5b): the arms of a paired comparison are dealt the same worlds.
+                MatchSeat(MatchTable.seatName(i), d.id, d.name, lists[i].main.map(CardId::value), lists[i].extra.map(CardId::value), connection = "Series")
             }
             val header = MatchTable.header("series-$seed-$opener-$n", gameSeed(seed, n), seats, 0L).copy(openingRoll = false, first = first)
             val table = MatchTable(DuelGame.start(header), kit.catalog, MatchRules(turnCap = turns, paceMs = 0, cueMillis = UNTIMED))
