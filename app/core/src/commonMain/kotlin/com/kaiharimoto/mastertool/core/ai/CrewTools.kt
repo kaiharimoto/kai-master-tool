@@ -24,7 +24,7 @@ object CrewTools {
             "for their reports. A scout reads and reports and changes nothing. Its brief is all it knows: say exactly what to " +
             "find, where, and how to report it. A worker writes what it claims and nothing else. Refused, with why, past the crew's limits (how deep, how many).",
         schema {
-            string("role", "The role (agent_roles); 'scout' reads and reports", required = true)
+            string("role", "The role (agent_roles); 'scout' reads and reports; 'agent:<name>' starts an agent package of the open deck's code library", required = true)
             string("brief", "Its whole job: what to find, where, and how to report it", required = true)
             integer("steps", "Most rounds of tools it may take; the role's default when omitted", min = 1, max = 30)
             strings("claims", "What a worker may write, claimed now: 'write playbook:<deck>', 'write guide:<deck>', 'write brain:<deck>', 'write web:<id>' — only inside the crew's scope; one writer a thing, so another waits its turn")

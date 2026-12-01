@@ -23,6 +23,8 @@ data class AgentRole(
     val spawns: Set<String> = emptySet(),
     /** It changes nothing: its tools only read. */
     val looksOnly: Boolean = true,
+    /** W.4f: an agent of Ai's code runs only these packages of the deck's library with `code_run`. */
+    val packages: Set<String> = emptySet(),
 )
 
 object Roles {

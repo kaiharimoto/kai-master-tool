@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.neue.ai.AiCodeTools
+import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
@@ -32,11 +34,19 @@ internal class AiCrewTools(private val ai: AiState) {
                 Roles.ALL.joinToString("\n\n") { r ->
                     "${r.name}: ${r.summary} Rounds: ${r.steps} by default, at most ${r.mostSteps}. " +
                         "Starts agents: ${if (r.spawns.isEmpty()) "none" else r.spawns.joinToString()}. Tools: ${r.tools.sorted().joinToString()}."
-                },
+                } + "\n\nagent:<name>: an agent package of the open deck's code library (code_list lists them), admitted on this " +
+                    "device — it only looks, with the tools and packages its recipe names.",
                 "Read the roles",
             )
             "agent_spawn" -> {
-                val role = Roles.named(ToolArgs.string(i, "role"))
+                val asked = ToolArgs.string(i, "role").orEmpty().trim()
+                // An agent Ai wrote for the deck (W.4f): its recipe, admitted on this device, is the role.
+                val role = if (asked.startsWith(AgentRecipe.PREFIX)) {
+                    val deck = ai.h.builder.deckId ?: return fail("An agent of Ai's code belongs to a saved deck: open it in the builder.")
+                    AiCodeTools.agentRole(ai.h, ai, deck, asked).getOrElse { return fail("Not started: ${it.message}") }
+                } else {
+                    Roles.named(asked)
+                }
                 val words = ToolArgs.strings(i, "claims")
                 val claims = words.map { w -> Claim.parse(w) ?: return fail("“$w” names nothing a task can claim: 'write playbook:<deck>', 'write guide:<deck>', 'write brain:<deck>', 'write web:<id>'.") }
                 if (claims.any { it.write } && role?.looksOnly == true) return fail("A ${role.name} only reads: start a worker to write.")

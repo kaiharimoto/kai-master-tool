@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.crew.AgentRole
+import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
 import com.kaiharimoto.mastertool.core.ai.CardWords
 import com.kaiharimoto.mastertool.core.ai.Resolved
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.EndBoard
@@ -204,14 +206,7 @@ internal class CodeLibrary(
 internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) {
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
-    private fun library(host: WorldHost) = CodeLibrary(
-        read = ai.files::read,
-        write = ai.files::write,
-        runJs = { code, millis -> sandboxed(host, code, millis) },
-        phone = { h.neue.form == FormFactor.PHONE },
-        now = System::currentTimeMillis,
-        critic = { p, a -> ai.critique(p, a) },
-    )
+    private fun library(host: WorldHost) = libraryFor(h, ai, host)
 
     suspend fun run(name: String, i: JsonObject): MetaAnswer? {
         if (name !in CodeTools.names) return null
@@ -314,6 +309,26 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             val text = read(CodePaths.version(deck, name, version)) ?: return false
             if (CodeTools.hash(text).take(12) != code.substringAfter('#')) return false
             return CodeTools.admittedHere(CodeTools.readAdmitted(read(CodeTools.admittedPath(deck))), text) != null
+        }
+
+        internal fun libraryFor(h: NeueHolders, ai: AiState, host: WorldHost) = CodeLibrary(
+            read = ai.files::read,
+            write = ai.files::write,
+            runJs = { code, millis -> sandboxed(host, code, millis) },
+            phone = { h.neue.form == FormFactor.PHONE },
+            now = System::currentTimeMillis,
+            critic = { p, a -> ai.critique(p, a) },
+        )
+
+        /**
+         * The role an `agent` package of [deck]'s library is (W.4f): its recipe read from its admitted file's answer — the
+         * gates and the critic run here first if it arrived — or why not. "agent:<name>" starts it.
+         */
+        internal suspend fun agentRole(h: NeueHolders, ai: AiState, deck: String, role: String): Result<AgentRole> = runCatching {
+            val name = role.removePrefix(AgentRecipe.PREFIX).trim()
+            val r = libraryFor(h, ai, h.world.hostForApps()).ran(deck, name, "{}").getOrThrow()
+            require(r.p.kind == "agent") { "${r.p.name} is a ${r.p.kind}, not an agent." }
+            AgentRecipe.read(r.answer).getOrThrow().role(r.p.name, r.p.summary)
         }
 
         /** Listing reads no cards. */

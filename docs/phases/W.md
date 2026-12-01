@@ -1082,6 +1082,20 @@ Sleep's files.
 - Tests: `AdmissionTest.aTargetAnswersAnEndBoardThatReadsAndAClassifierHandsToClasses`,
   `CodeLibraryTest.aClassifierIsKeptAsAReadingOfItsOwnLabelledAiCode`, `CodeReadingLawTest`.
 
+### 12.16 W.4f, agents as roles (2026-12-01)
+
+- **An `agent` package answers its recipe** (`AgentRecipe`): instructions, tools from **the allow-list for agents**
+  (`AgentRecipe.ALLOW`: card and deck look-ups, the playbook's and brain's reads, `run_instrument`, `code_run`,
+  `calculate`, `hand_odds` — never drawn from `AiTools.readOnly`), the library packages it may run, and at most 30 steps.
+  Admission reads the recipe as spawning does, so an outward or writing tool is refused by name at the gate.
+- **Admitted, it is a role**: `agent_spawn` with role `agent:<name>` runs the open deck's package here (the gates and the
+  critic first if it arrived) and starts its recipe as a look-only task under the crew's profile. Its report comes back
+  inside `Untrusted.wrap`, like every agent's.
+- **Held at the host**: its tools are its recipe's alone, and `code_run` runs only the packages it names (`AiHost`).
+- A task of an agent package stopped by the app closing is not taken up again by itself (its role is the deck's code, read
+  at spawn): it stays stopped, as a task of a role no longer listed does.
+- Tests: `AgentRecipeTest`.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

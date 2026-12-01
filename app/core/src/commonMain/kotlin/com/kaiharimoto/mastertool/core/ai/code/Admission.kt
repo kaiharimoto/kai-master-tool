@@ -134,8 +134,10 @@ object Admit {
 
     /** Why [data] is not the shape [kind] answers, or null. */
     fun decodes(kind: String, data: JsonElement?): String? {
-        val answer = (data as? JsonObject)?.get("answer") ?: return if (kind in setOf("instrument", "evaluator", "agent")) null else "it answers nothing"
+        val answer = (data as? JsonObject)?.get("answer") ?: return if (kind in setOf("instrument", "evaluator")) null else "it answers nothing"
         return when (kind) {
+            // W.4f: an agent's answer is its recipe, read as spawning reads it.
+            "agent" -> AgentRecipe.read(answer).exceptionOrNull()?.message
             // W.4e: {name, goldfish: [conditions], mapper: {a preset}} — at least one of the two; the conditions the goldfish's own.
             "target" -> {
                 val o = answer as? JsonObject

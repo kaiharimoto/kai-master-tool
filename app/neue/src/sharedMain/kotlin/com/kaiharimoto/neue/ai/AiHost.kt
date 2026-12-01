@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
@@ -137,6 +138,10 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // A study running as a crew's task (O.2c, D) takes the study's path below, clamped there by its crew's profile.
         currentCoroutineContext()[CrewRun]?.takeIf { currentCoroutineContext()[StudyRun] == null }?.let { agent ->
             if (spec.name !in agent.role.tools) return result(call, fail("${spec.name} is not one of a ${agent.role.name}'s tools."))
+            // An agent of Ai's code (W.4f) runs only the packages its recipe names.
+            if (agent.role.name.startsWith(AgentRecipe.PREFIX) && spec.name == "code_run" && ToolArgs.string(call.input, "name")?.trim() !in agent.role.packages) {
+                return result(call, fail("This agent runs only the packages its recipe names: ${agent.role.packages.sorted().joinToString().ifEmpty { "none" }}."))
+            }
             // Headless (O.4b): the screen is the conversation's; a deck is read through the library.
             if (spec.name in ClaimScope.HEADLESS) return result(call, fail("${spec.name} moves the screen, which is the conversation's alone: an agent works without it."))
             // A worker writes only inside what it claimed at its start (and its starter's claim, one line of work).
