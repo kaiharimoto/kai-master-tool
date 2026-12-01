@@ -135,11 +135,5 @@ object ShootoutTools {
      * score would not be blind. Claude Code runs with no tool of its own and only the request's MCP server. Ordinary judging
      * stays open on Codex: the hand it judges has no answer of the person's yet.
      */
-    fun heldOutRefusal(provider: String?, what: String): String? =
-        if (Providers.byId(provider)?.wire == Wire.CODEX_CLI) {
-            "$what does not run on Codex: Codex can read this computer's files, where your held-out answers are kept, so its " +
-                "score would not be blind. Run it on Claude Code or an API connection."
-        } else {
-            null
-        }
+    fun heldOutRefusal(provider: String?, what: String): String? = BlindWork.refusal(provider, what)
 }

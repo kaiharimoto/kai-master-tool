@@ -6,6 +6,7 @@ import com.anthropic.models.messages.batches.BatchCreateParams
 import com.anthropic.models.messages.batches.MessageBatch
 import com.kaiharimoto.mastertool.core.ai.AgentEvent
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
+import com.kaiharimoto.mastertool.core.ai.BlindWork
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
@@ -88,6 +89,8 @@ internal suspend fun AiState.sleepDeep(
     batches: SleepBatches? = prefs.connection?.let { batchesFor(it) },
 ): Result<SleepRecord> = runCatching {
     val connection = prefs.connection ?: error("Set up a connection first.")
+    // The questions and their answers are on this computer's disk (BlindWork): never asked where the model can read it.
+    BlindWork.refusal(connection.provider, "A Deep sleep")?.let { error(it) }
     val standard = sleepWithAi(deck, minutes, make).getOrThrow()
     val (asks, questions) = probeAsks(deck, standard)
     val price = Prices.of(connection.provider, connection.model)
@@ -206,6 +209,7 @@ private suspend fun AiState.finishDeep(
 /** What a Deep sleep of [deck] will cost, said before it starts: dollars at list prices (halved when batched), or a plan's calls. */
 internal suspend fun AiState.deepEstimate(deck: String): String {
     val connection = prefs.connection ?: return "Set up a connection first."
+    BlindWork.refusal(connection.provider, "A Deep sleep")?.let { return it }
     val (view, read) = sleepView(deck) ?: return "This deck's brain could not be read."
     val questions = withContext(Dispatchers.Default) { SleepAnswers.draw(read(view).first).size }
     if (questions == 0) return "Nothing in this brain makes a question code can grade yet: a Deep sleep would be underpowered."

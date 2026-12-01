@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.course
 
+import com.kaiharimoto.mastertool.core.ai.BlindWork
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -91,9 +92,8 @@ class CourseExams(private val ai: AiState) {
     /** Why [course]'s exam cannot be sat now, or null. */
     fun refusal(course: Course): String? = when {
         ai.courses.running || ai.courses.awaitingLogin -> "The study is going: the exam waits until it is paused or done, so it asks one state of knowledge."
-        // Codex's sandbox reads files, and the held-out replays are on this computer (1.1.47).
-        ai.prefs.connection?.provider == "codex" -> "The exam is not sat over Codex: its sandbox can read the held-out replays on this computer. Use another connection."
-        else -> null
+        // Codex's sandbox reads files, and the held-out replays are on this computer (1.1.47): the shared refusal (BlindWork).
+        else -> BlindWork.refusal(ai.prefs.connection?.provider, "The exam")
     }
 
     /** Sits [course]'s exam; [control]: the control, the same positions with nothing learned. */

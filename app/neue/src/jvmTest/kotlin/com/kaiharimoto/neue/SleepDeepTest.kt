@@ -16,7 +16,11 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.ai.SleepBatches
+import com.kaiharimoto.mastertool.core.ai.BlindWork
+import com.kaiharimoto.neue.ai.deepEstimate
 import com.kaiharimoto.neue.ai.sleepDeep
+import com.kaiharimoto.neue.ai.sleepLight
+import com.kaiharimoto.neue.ai.sleepWithAi
 import com.kaiharimoto.neue.ai.sleepResume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -110,5 +114,19 @@ class SleepDeepTest {
         val done = assertNotNull(h.ai.sleepResume(deck, { flaky }, batches)?.answers)
         // Every ask but the one that failed twice is answered; that one counts neither way.
         assertEquals(1, done.notAnswered, "$done")
+    }
+
+    /** The review of W.3d: Codex can read the frozen probes on disk, so Sleep's Ai parts refuse it; the light sleep runs anywhere. */
+    @Test
+    fun codexGetsTheBlindWorkRefusalAndLightStillRuns(): Unit = runBlocking {
+        val h = holders()
+        val codex = AiConnection("c-codex", "codex", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(codex), active = codex.id)) }
+        val withAi = h.ai.sleepWithAi(deck, 5) { scripted }.exceptionOrNull()?.message.orEmpty()
+        val deep = h.ai.sleepDeep(deck, 5, { scripted }, batches = null).exceptionOrNull()?.message.orEmpty()
+        assertEquals(BlindWork.refusal("codex", "Sleep with Ai"), withAi)
+        assertEquals(BlindWork.refusal("codex", "A Deep sleep"), deep)
+        assertEquals(BlindWork.refusal("codex", "A Deep sleep"), h.ai.deepEstimate(deck))
+        assertTrue(h.ai.sleepLight(deck).isSuccess, "the light sleep is code alone")
     }
 }

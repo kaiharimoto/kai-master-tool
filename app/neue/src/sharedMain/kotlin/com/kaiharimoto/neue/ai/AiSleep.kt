@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.AgentEvent
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
+import com.kaiharimoto.mastertool.core.ai.BlindWork
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
@@ -107,6 +108,8 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
  */
 internal suspend fun AiState.sleepWithAi(deck: String, minutes: Int, make: (AiConnection) -> ModelBackend = { newBackend(it) }): Result<SleepRecord> = runCatching {
     val connection = prefs.connection ?: error("Set up a connection first.")
+    // The frozen probes are on this computer's disk: never where the model can read the disk (BlindWork; the review of W.3d).
+    BlindWork.refusal(connection.provider, "Sleep with Ai")?.let { error(it) }
     val light = sleepLight(deck).getOrThrow()
     val work: suspend () -> String = { SleepCodec.write(sweep(deck, light, connection, minutes, make)) }
     val text = if (crews.here) crews.codeTask("sleep-$deck-${light.n}", null, "Sleep ${light.n}: Ai tidies this deck's brain for your review", work).getOrThrow() else work()

@@ -981,6 +981,12 @@ is self-study as a crew and schedules (after Dec 7).
   or preset changes default only on its numbers.
 - The trial is the panel's `consult` wire (O.3a). The API's own advisor tool (O.3b) is measured the same way once it lands.
 
+### 14.10½ Blind work never on Codex
+
+- `BlindWork.refusal` (core) is the one refusal for work whose test is kept on this computer — the course exam, Shootout's
+  exam and ablation, Sleep with Ai and Deep (`W.md` §12.8): Codex's sandbox reads any file. Claude Code runs with no tool
+  of its own beside its request's own tool server, and API connections read nothing.
+
 ### 14.11 A slow wasm runner, read as a one-off (2026-12-01)
 
 - 5d93c206's Build (run 46628544651): `:core:wasmJsNodeTest` failed one test of 3,986,

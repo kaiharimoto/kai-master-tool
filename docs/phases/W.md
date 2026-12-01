@@ -952,6 +952,15 @@ Sleep's files.
   probes through one serving nothing. No batches there; the cost is the plan's calls.
 - **Not yet**: Sleep's own profile beyond its minutes; the exam before and after a sleep is W.3e's.
 
+### 12.8 Blind work never on Codex (the review of W.3d, 2026-12-01)
+
+- Codex's read-only sandbox reads any file through its shell, and a sleep's frozen probes, Deep's questions and their
+  answers are on this computer (`brain/<deck>/sleep/<n>.json`). So **Sleep with Ai and Deep refuse a Codex connection**;
+  the light sleep, code alone, runs anywhere (`SleepDeepTest.codexGetsTheBlindWorkRefusalAndLightStillRuns`).
+- **One refusal for every blind test kept on disk**: `BlindWork.refusal` (core) — the course exam (1.1.47), Shootout's
+  exam and ablation (`ShootoutTools.heldOutRefusal` delegates to it), and Sleep. A new feature whose test is kept on this
+  computer calls it too.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a
