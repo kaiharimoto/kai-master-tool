@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.ai.course.Sections
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
+import com.kaiharimoto.mastertool.core.ai.playbook.LineHints
 import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Check
@@ -27,6 +28,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Step
 import com.kaiharimoto.mastertool.core.ai.web.Untrusted
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDeck
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
+import com.kaiharimoto.mastertool.core.duel.search.LineHint
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
@@ -50,6 +52,20 @@ internal fun AiState.playbook(deckId: String): Playbook? {
     val swept = PlaybookEdits.unproveStale(book, prints)
     if (swept !== book) files.write(PlaybookPaths.of(deckId), PlaybookCodec.write(swept))
     return swept
+}
+
+/**
+ * [deckId]'s playbook lines as the search reads them (wave 1, 2026-11, `LineHints`, `PlaybookOrder`): read as kept and never
+ * written, a proof made on another version of the deck read as none ([prints] are the deck's as it is, as [playbook] sweeps
+ * them), names read through the pool. None while Ai is turned off, or when the file cannot be read. Read on the frame thread,
+ * once a run: a small file.
+ */
+internal fun AiState.lineHints(deckId: String, prints: Set<String>, canonical: (Int) -> Int): List<LineHint> {
+    if (!enabled) return emptyList()
+    val book = PlaybookCodec.read(files.read(PlaybookPaths.of(deckId)), deckId) ?: return emptyList()
+    if (book.entries.none { it.kind == Play.Kind.LINE }) return emptyList()
+    val index = h.builder.index
+    return LineHints.of(PlaybookEdits.unproveStale(book, prints.filter { it.isNotBlank() }.toSet()), { n -> index.byName(n)?.id?.value }, canonical)
 }
 
 /**
