@@ -1131,6 +1131,10 @@ is self-study as a crew and schedules (after Dec 7).
   i. W.5a's promotion path, behind `brainInsights`.
 - **Watch**: the phone walk's gestures (§14.11): one more failure of a gesture step and its steps wait for the app to be
   idle, retrying the observation only.
+- **Watch**: the tablet's opening test, `NeueSmokeTest.neueOpensOntoTheTabletsDeck` on pixel_tablet, failed twice in this
+  work in two different ways, each passing on one rerun: out of memory on 867afa5c (run 46591192952) and its 600 s timeout
+  on cbfd8f4b (run 46757515378). **A third time**: trace the tablet's start-up memory and time before going on — what the
+  holders build at open, now that crews, the brain, the remote's Settings rows and the advisor exist.
 - **The branch `claude/deck-brain-design-hold`** parked commits while CI ran; the proxy cannot delete it — kai deletes it.
 - **One release at the end** (kai: "wait until everything is done"): neue-v1.2.10 and v1.4.87, notes counted since
   neue-v1.2.9 / v1.4.86. The APK asks a new permission, `USE_BIOMETRIC` (the remote's approvals), said in the notes.
