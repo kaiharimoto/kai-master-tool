@@ -35,12 +35,32 @@ here changes table play, the search seat or the matchup study path; new behaviou
 - **New permission: `USE_BIOMETRIC`** — the phone signs a grant only after your fingerprint or device credential.
 
 ## Stored data
-- New, device-only: `ai/brain/<deck>/` (checks, sleeps, admissions, hypotheses), `ai/crews/`, `ai/remote/`.
-- New, synced: `ai/code/<deck>/` (Ai's code library), `ai/crewhistory/` (finished crews).
+- New, synced: `ai/code/<deck>/` (Ai's code library), `ai/crewhistory/` (finished crews), `ai/schedules.json` (standing
+  schedules, merged schedule by schedule), and the playbook's `forwards` (where an entry a sleep merged away lives now).
+- New, device-only: `ai/brain/<deck>/` (checks, sleeps, `admitted.json`, hypotheses), `ai/crews/` (logs, reviews, taint,
+  transcripts), `ai/remote/` (paired phones' pins and the chosen network interface), and `ai/run/` (the desk's id,
+  `confirmed.json`, `routes-seen.json`, `start-minutes.json`).
 - New fields with defaults (older builds read them unchanged): `AiPrefs.codeProofs`, `AiPrefs.brainInsights`, `AiPrefs.routes`,
   `Prediction.brainChecked`, duel records' `ResultSeat.noBrain`, the evidence ledger's `Proof.code`, ladder games' and
   series runs' `pairing` (older ones are kept, shown apart, and never counted with new ones).
 - No SQLite schema change (still 4); no deck-file payload change.
 
+## Devices on different versions
+A device still on neue-v1.2.9 or v1.4.86 merges playbooks without `forwards`. It never brings back an entry a sleep merged
+away (forwards are a union, and absent says nothing), but an edit it makes to such an entry is dropped. **Update every
+device before keeping a sleep's merges.**
+
+## Warnings
+- Nothing in Phases W and O has yet run against a real model or on a real phone — only scripted models and the CI
+  emulators.
+- The live checks to do first: a crew on kai's own connection, a sleep on kai's deck, and pairing kai's phone.
+
+## Built but not offered, and not built
+- **Built, not offered**: the Overnight preset (unattended runs; to revisit with kai).
+- **Not built**: the plan-share budget (waits for a capture of kai's plan's usage), the custom routes editor, a sleep on a
+  rhythm (kai's decision), Sleep's own files syncing, a Sleep profile beyond minutes, Review from the phone, and the
+  remote beyond the LAN (the door and the sync way).
+
 ## After Dec 7 (not in this release)
-O.3b, O.4e, O.5c, W.4 `prior`, W.5c/W.5d, W.6b's runs, the study side of claims, self-study as a crew, cue cooling.
+O.3b, O.4e, O.5c, W.2b, W.4 `prior`, W.5a's promotion into the playbook, W.5c/W.5d, W.6b's runs, the study side of claims,
+self-study as a crew, cue cooling.
