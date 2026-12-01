@@ -1,0 +1,110 @@
+package com.kaiharimoto.neue.ai
+
+import com.kaiharimoto.mastertool.core.ai.code.Admission
+import com.kaiharimoto.mastertool.core.ai.code.CodeCodec
+import com.kaiharimoto.mastertool.core.ai.code.CodeManifest
+import com.kaiharimoto.mastertool.core.ai.code.CodePackage
+import com.kaiharimoto.mastertool.core.ai.code.CodePaths
+import com.kaiharimoto.mastertool.core.ai.code.CodeTools
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.DeckEntry
+import com.kaiharimoto.mastertool.core.sync.InboundPath
+import com.kaiharimoto.mastertool.core.world.WorldHost
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * W.4a, the library on the app's side (the review of 8c2553f6): admission is this device's own, by the package file's
+ * hash — a record that came with the file, or one for another file, never admits it here; a byte changed un-admits it;
+ * and a main that never ends is stopped by the World's limits and said, before admission and after.
+ */
+class CodeLibraryTest {
+    private val host = object : WorldHost {
+        override fun cardById(id: Int): Card? = null
+        override fun cardNamed(name: String): Card? = null
+        override fun search(query: String, limit: Int): List<Card> = emptyList()
+        override fun deck(id: String?): DeckEntry? = null
+        override fun decks(): List<DeckEntry> = emptyList()
+        override fun file(path: String): String? = null
+    }
+
+    private val files = HashMap<String, String>()
+    private val lib = CodeLibrary(
+        read = { files[it] }, write = { p, t -> files[p] = t },
+        runJs = { code, ms -> AiCodeTools.sandboxed(host, code, ms) },
+        phone = { false }, now = System::currentTimeMillis, runMillis = 1_500, gateMillis = 1_500,
+    )
+    private val deck = "deck1"
+
+    private val main = """
+function choose(n, k) { if (k < 0 || k > n) return 0; var r = 1; for (var i = 1; i <= k; i++) { r = r * (n - k + i) / i; } return r; }
+function main(args, ygo) {
+  if (args.forever) { var x = 0; while (true) { x = x + 1; } }
+  var none = choose(37, 5) / choose(40, 5);
+  return { lines: ['at least one: ' + (1 - none)], answer: 1 - none };
+}
+"""
+    private val tests = """
+ygo.test.case('agrees with the app', function () { ygo.test.near(main({}, ygo).answer, ygo.atLeast(40, 3, 5, 1), 1e-9); });
+ygo.test.case('a share', function () { var a = main({}, ygo).answer; ygo.test.eq(a > 0 && a < 1, true); });
+ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2)); ygo.test.eq(choose(3, 5), 0); ygo.test.eq(choose(4, 0), 1); });
+"""
+
+    /** A package as it arrives by sync: its file and the manifest naming it in use, nothing of this device's. */
+    private fun arrived(p: CodePackage): String {
+        val text = CodeCodec.write(p)
+        files[CodePaths.version(deck, p.name, p.version)] = text
+        files[CodePaths.manifest(deck)] = CodeCodec.write(CodeManifest(mapOf(p.name to p.version)))
+        return text
+    }
+
+    @Test
+    fun aProposedPackageIsAdmittedHereAndRuns() {
+        val r = lib.propose(deck, "odds", "instrument", "the chance of a card", main, tests, "{}")
+        assertFalse(r.isError, r.content)
+        assertNotNull(lib.admittedHere(deck, "odds", 1))
+        val ran = lib.run(deck, "odds", "{}")
+        assertFalse(ran.isError, ran.content)
+        assertTrue("Answer: 0.33" in ran.content, ran.content)
+        assertTrue("odds@1" in lib.list(deck).content && "admitted here" in lib.list(deck).content)
+        // A second proposal is a new version; the first is never written over.
+        lib.propose(deck, "odds", "instrument", "again", main, tests, "{}")
+        assertEquals(2, lib.newest(deck, "odds"))
+    }
+
+    @Test
+    fun admissionIsThisDevicesOwnByTheFilesHash() {
+        // Where the record lives: never synced.
+        assertNull(InboundPath.safe("ai/" + CodeTools.admittedPath(deck)))
+        assertNotNull(InboundPath.safe("ai/" + CodePaths.version(deck, "odds", 1)))
+        // A package whose file says it was admitted (elsewhere), and a record here for another file: not admitted here.
+        val passed = Admission(listOf(Admission.Gate("tests pass twice", true, "")))
+        val text = arrived(CodePackage("odds", 1, "instrument", "x", main, tests, admitted = passed))
+        files[CodeTools.admittedPath(deck)] = CodeTools.writeAdmitted(mapOf(CodeTools.hash(text + " ") to passed))
+        assertNull(lib.admittedHere(deck, "odds", 1))
+        assertTrue("not admitted here" in lib.list(deck).content)
+        // Run here: the gates run here first, then it runs.
+        assertFalse(lib.run(deck, "odds", "{}").isError)
+        assertNotNull(lib.admittedHere(deck, "odds", 1))
+        // A byte changed in its file: no longer admitted here.
+        files[CodePaths.version(deck, "odds", 1)] = text.replace("var none", "var  none")
+        assertNull(lib.admittedHere(deck, "odds", 1))
+    }
+
+    @Test
+    fun aMainThatNeverEndsIsStoppedAndSaidBeforeAndAfterAdmission() {
+        // Before: it arrived, never admitted here, and loops on every call — the gates are stopped, and code_run says so.
+        arrived(CodePackage("spin", 1, "instrument", "x", "function main(args, ygo) { while (true) {} }", "ygo.test.case('t', function () { main({}, ygo); });"))
+        val before = lib.run(deck, "spin", "{}")
+        assertTrue(before.isError && "not admitted" in before.content, before.content)
+        assertNull(lib.admittedHere(deck, "spin", 1))
+        // After: admitted, then asked to loop — stopped by the World's limit, and said.
+        assertFalse(lib.propose(deck, "odds", "instrument", "the chance of a card", main, tests, "{}").isError)
+        val after = lib.run(deck, "odds", "{\"forever\": true}")
+        assertTrue(after.isError && "stopped" in after.content, after.content)
+    }
+}

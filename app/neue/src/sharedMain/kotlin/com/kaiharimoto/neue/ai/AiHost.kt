@@ -299,6 +299,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             { n, i, _ -> meta.run(n, i) },
             { n, i, _ -> crewTools.run(n, i) },
             { n, i, _ -> brainTools.run(n, i) },
+            { n, i, _ -> codeTools.run(n, i) },
             { n, i, _ -> usageTools.run(n, i) },
             { n, i, _ -> scheduleTools.run(n, i) },
         )
@@ -311,6 +312,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     suspend fun applyProposal(p: Proposal): String = deckTools.applyProposal(p)
 
     /** The deck's brain read (Phase W, W.1b): what Ai knows of it, and how. */
+    private val codeTools by lazy { AiCodeTools(h, ai) }
     private val brainTools = AiBrainTools(h, ai) { deck, ids -> learn.check(deck, ids) }
 
     /** What the runs used (Phase O, O.2). */

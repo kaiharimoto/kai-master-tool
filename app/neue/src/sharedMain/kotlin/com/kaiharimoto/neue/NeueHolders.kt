@@ -34,6 +34,7 @@ import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckLayoutState
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.AiCodeTools
 import com.kaiharimoto.neue.art.ArtLibrary
 import com.kaiharimoto.neue.art.CustomArt
 import com.kaiharimoto.neue.backup.BackupCenter
@@ -155,6 +156,8 @@ class NeueHolders(
             }
             // The effects library, at lib/effects/ in every world (Phase D step 2).
             w.mounts += effects.mount
+            // The deck's admitted code, read-only at lib/deck/ (W.4a).
+            w.mounts += AiCodeTools.mount(this)
             w.load()
         }
     }

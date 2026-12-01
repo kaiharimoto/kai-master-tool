@@ -42,7 +42,8 @@ data class CodePackage(
 data class CodeManifest(val inUse: Map<String, Int> = emptyMap())
 
 object CodePaths {
-    fun dir(deck: String) = "code/${AiMemory.safeId(deck)}"
+    const val FOLDER = "code"
+    fun dir(deck: String) = "$FOLDER/${AiMemory.safeId(deck)}"
     fun version(deck: String, name: String, version: Int) = "${dir(deck)}/$name@$version.json"
     fun manifest(deck: String) = "${dir(deck)}/manifest.json"
 }

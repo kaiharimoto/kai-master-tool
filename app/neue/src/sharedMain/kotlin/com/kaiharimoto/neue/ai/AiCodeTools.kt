@@ -1,0 +1,223 @@
+package com.kaiharimoto.neue.ai
+
+import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.ai.code.Admission
+import com.kaiharimoto.mastertool.core.ai.code.Admit
+import com.kaiharimoto.mastertool.core.ai.code.CodeCodec
+import com.kaiharimoto.mastertool.core.ai.code.CodePackage
+import com.kaiharimoto.mastertool.core.ai.code.CodePaths
+import com.kaiharimoto.mastertool.core.ai.code.CodeTools
+import com.kaiharimoto.mastertool.core.ai.code.PackageHarness
+import com.kaiharimoto.mastertool.core.world.JsRuntime
+import com.kaiharimoto.mastertool.core.world.WorldApi
+import com.kaiharimoto.mastertool.core.world.WorldHost
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.mastertool.core.layout.FormFactor
+import com.kaiharimoto.mastertool.core.model.DeckEntry
+import com.kaiharimoto.neue.world.WorldMount
+import com.kaiharimoto.neue.platform.Platform
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.io.File
+
+/**
+ * A deck's code library (W.4a, `W.md` §5.2): `code_propose` writes a new version of a package and admits it **here**, by
+ * running the gates in the World's own sandbox; `code_run` runs an admitted one; `code_list` lists them. The package files
+ * sync (`code/<deck>/`); this device's admissions are kept beside the brain's checks (`brain/<deck>/admitted.json`,
+ * device-only) by the package file's hash — a record that arrived from elsewhere, or a file changed by a byte, is not
+ * admitted here, and the gates run again before it runs.
+ */
+internal class CodeLibrary(
+    private val read: (String) -> String?,
+    private val write: (String, String) -> Unit,
+    /** Runs [code] shut in, at most [millis]: what it returned, its error, whether it was stopped. */
+    private val runJs: (code: String, millis: Long) -> Admit.Ran,
+    private val phone: () -> Boolean,
+    private val now: () -> Long,
+    private val runMillis: Long = RUN_MS,
+    private val gateMillis: Long = GATE_MS,
+) {
+    private fun fail(message: String) = MetaAnswer(message, message, isError = true)
+
+    /** The newest version of [name] written, 0 when none. */
+    fun newest(deck: String, name: String): Int {
+        var v = 0
+        while (read(CodePaths.version(deck, name, v + 1)) != null) v++
+        return v
+    }
+
+    fun admissions(deck: String): Map<String, Admission> = CodeTools.readAdmitted(read(CodeTools.admittedPath(deck)))
+
+    /** The package file of [name]@[version] and its admission on this device, or null when it is not admitted here. */
+    fun admittedHere(deck: String, name: String, version: Int): Admission? =
+        read(CodePaths.version(deck, name, version))?.let { CodeTools.admittedHere(admissions(deck), it) }
+
+    /** Runs the gates on [text] here and keeps the record by its hash. */
+    private fun admit(deck: String, p: CodePackage, text: String): Admission {
+        val started = now()
+        val a = Admit.admit(p, { code -> runJs(code, gateMillis) }, phone = phone(), now = started, clock = now)
+        write(CodeTools.admittedPath(deck), CodeTools.writeAdmitted(admissions(deck) + (CodeTools.hash(text) to a)))
+        return a
+    }
+
+    fun propose(deck: String, name: String, kind: String, summary: String, main: String, tests: String, example: String): MetaAnswer {
+        if (main.isBlank()) return fail("The file is empty: main(args, ygo) is what a package is.")
+        val version = newest(deck, name) + 1
+        val p = CodePackage(name, version, kind, summary, main, tests, example = example.ifBlank { "{}" }, parent = (version - 1).takeIf { it > 0 }, at = now())
+        CodeCodec.refusal(p, { read(it) != null }, deck)?.let { return fail(it) }
+        val text = CodeCodec.write(p)
+        write(CodePaths.version(deck, name, version), text)
+        val a = admit(deck, p, text)
+        val gates = a.gates.joinToString("\n") { (if (it.ok) "✓ " else "✗ ") + it.name + if (it.words.isNotBlank()) ": " + it.words else "" }
+        val mutants = if (a.mutants > 0) "\nMutants caught: ${a.killed} of ${a.mutants}" + (if (a.survivors.isNotEmpty()) "; missed: " + a.survivors.take(5).joinToString() else "") else ""
+        val flags = if (a.flags.isNotEmpty()) "\nNoticed: " + a.flags.joinToString() else ""
+        if (!a.passed) {
+            return MetaAnswer("$name@$version written, not admitted:\n$gates$mutants$flags\nFix it and propose again (a new version).", "$name@$version not admitted", isError = true)
+        }
+        val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return fail("The library's manifest could not be read; $name@$version was admitted but is not in use.")
+        write(CodePaths.manifest(deck), CodeCodec.write(manifest.copy(inUse = manifest.inUse + (name to version))))
+        return MetaAnswer("$name@$version admitted and in use:\n$gates$mutants$flags", "$name@$version admitted")
+    }
+
+    fun run(deck: String, name: String, args: String): MetaAnswer {
+        val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return fail("The library's manifest could not be read.")
+        val version = manifest.inUse[name] ?: return fail("No package $name is in use for this deck: code_list lists them.")
+        val text = read(CodePaths.version(deck, name, version)) ?: return fail("$name@$version is named in use but its file is missing here (not synced yet?).")
+        val p = CodeCodec.read(text) ?: return fail("$name@$version could not be read.")
+        // Admitted here, for this exact file — else the gates run here first; a copy's record never counts.
+        if (CodeTools.admittedHere(admissions(deck), text) == null) {
+            val a = admit(deck, p, text)
+            if (!a.passed) {
+                val failed = a.gates.firstOrNull { !it.ok }
+                return fail("$name@$version is not admitted on this device: ${failed?.name}${failed?.words?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}.")
+            }
+        }
+        val out = runJs(PackageHarness.run(p.main, args.ifBlank { "{}" }), runMillis)
+        if (out.timedOut) return fail("$name@$version was stopped by the World's limits — ${out.err.removePrefix("Stopped: ").ifBlank { "past ${runMillis / 1000} seconds" }} Nothing it computed is kept.")
+        if (out.err.isNotEmpty()) return fail("$name@$version failed: ${out.err.take(800)}")
+        val o = out.data as? JsonObject
+        val lines = (o?.get("lines") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+        val answer = o?.get("answer")
+        val words = buildString {
+            append("$name@$version")
+            if (lines.isNotEmpty()) append(":\n" + lines.take(MAX_LINES).joinToString("\n"))
+            if (lines.size > MAX_LINES) append("\n(${lines.size - MAX_LINES} more lines)")
+            append("\nAnswer: " + (answer?.let { show(it) } ?: "none"))
+        }
+        return MetaAnswer(words, "Ran $name@$version")
+    }
+
+    fun list(deck: String): MetaAnswer {
+        val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return fail("The library's manifest could not be read.")
+        if (manifest.inUse.isEmpty()) return MetaAnswer("This deck has no code yet: code_propose admits a package.", "No code yet")
+        val here = admissions(deck)
+        val rows = manifest.inUse.entries.sortedBy { it.key }.map { (name, v) ->
+            val text = read(CodePaths.version(deck, name, v))
+            val p = text?.let { CodeCodec.read(it) }
+            val state = when {
+                text == null -> "file not here yet"
+                CodeTools.admittedHere(here, text) != null -> "admitted here"
+                else -> "not admitted here yet (code_run admits it first)"
+            }
+            "$name@$v — ${p?.kind ?: "?"}: ${p?.summary.orEmpty()} ($state)"
+        }
+        return MetaAnswer(rows.joinToString("\n"), "${rows.size} packages")
+    }
+
+    private fun show(e: JsonElement): String = e.toString().let { if (it.length > 2_000) it.take(2_000) + "…" else it }
+
+    companion object {
+        /** One run of a package: the World's own default limit. */
+        const val RUN_MS = 30_000L
+
+        /** One run of the gates' (tests, a mutant, the example): the admission's whole budget is [Admit]'s. */
+        const val GATE_MS = 10_000L
+
+        private const val MAX_LINES = 60
+    }
+}
+
+/** The tools' door (`AiHost.handlers`), on the app's files and the World's sandbox. */
+internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) {
+    private fun fail(message: String) = MetaAnswer(message, message, isError = true)
+
+    private fun library(host: WorldHost) = CodeLibrary(
+        read = ai.files::read,
+        write = ai.files::write,
+        runJs = { code, millis -> sandboxed(host, code, millis) },
+        phone = { h.neue.form == FormFactor.PHONE },
+        now = System::currentTimeMillis,
+    )
+
+    suspend fun run(name: String, i: JsonObject): MetaAnswer? {
+        if (name !in CodeTools.names) return null
+        val deck = ToolArgs.string(i, "deck_id")?.takeIf { it.isNotBlank() && it != "open" } ?: h.builder.deckId
+            ?: return fail("The builder's deck is not saved yet: a code library belongs to a saved deck.")
+        return withContext(Dispatchers.IO) {
+            when (name) {
+                "code_list" -> library(NO_APP).list(deck)
+                "code_run" -> library(h.world.hostForApps()).run(deck, ToolArgs.string(i, "name").orEmpty(), ToolArgs.string(i, "args").orEmpty())
+                "code_propose" -> {
+                    val path = ToolArgs.string(i, "path").orEmpty()
+                    val main = h.world.read(path) ?: return@withContext fail("No file $path in the open world: world_write it first.")
+                    val tests = h.world.read(path.removeSuffix(".js") + ".test.js").orEmpty()
+                    val pkgName = ToolArgs.string(i, "name").orEmpty()
+                    if (!CodePackage.validName(pkgName)) return@withContext fail("A package's name is letters, digits and _, starting with a letter.")
+                    library(h.world.hostForApps()).propose(
+                        deck, pkgName, ToolArgs.string(i, "kind").orEmpty(), ToolArgs.string(i, "summary").orEmpty(), main, tests,
+                        ToolArgs.string(i, "example").orEmpty(),
+                    )
+                }
+                else -> null
+            }
+        }
+    }
+
+    companion object {
+        const val MOUNT = "lib/deck/"
+
+        /**
+         * The builder's deck's code library, read-only at `lib/deck/` in every world: its package files, read where the app
+         * keeps them (`<data>/ai/code/<deck>/`) — never written through a world: code_propose makes a new version.
+         */
+        fun mount(h: NeueHolders): WorldMount = object : WorldMount {
+            private val ai = File(Platform.dataDir, "ai")
+            private fun deck() = h.builder.deckId
+            override val prefix: String = MOUNT
+            override val dir: File get() = File(ai, deck()?.let { CodePaths.dir(it) } ?: (CodePaths.FOLDER + "/none"))
+
+            /** Only a version admitted on this device, for its exact file: what arrived and was never admitted here is not shown. */
+            override fun readable(rel: String): Boolean {
+                if ('/' in rel || !rel.endsWith(".json") || '@' !in rel) return false
+                val d = deck() ?: return false
+                val text = File(dir, rel).takeIf { it.isFile }?.readText() ?: return false
+                val records = CodeTools.readAdmitted(File(ai, CodeTools.admittedPath(d)).takeIf { it.isFile }?.readText())
+                return CodeTools.admittedHere(records, text) != null
+            }
+
+            override fun writable(rel: String): Boolean = false
+            override fun refuse(rel: String, by: String): String = "lib/deck/ is the deck's admitted code, read-only: code_propose makes a new version."
+            override fun listed(): List<String> = dir.listFiles().orEmpty().filter { it.isFile && readable(it.name) }.map { prefix + it.name }.sorted()
+        }
+
+        /** Listing reads no cards. */
+        private val NO_APP = object : WorldHost {
+            override fun cardById(id: Int) = null
+            override fun cardNamed(name: String) = null
+            override fun search(query: String, limit: Int) = emptyList<com.kaiharimoto.mastertool.core.model.Card>()
+            override fun deck(id: String?) = null
+            override fun decks() = emptyList<DeckEntry>()
+            override fun file(path: String): String? = null
+        }
+
+        /** [code] in the World's sandbox ([JsRuntime]: its instruction, time and memory limits, no host access). */
+        fun sandboxed(host: WorldHost, code: String, millis: Long): Admit.Ran {
+            val r = JsRuntime(JsRuntime.Limits(millis = millis)).run(code, "package.js", WorldApi(host), data = true)
+            return Admit.Ran(r.data, if (r.ok) "" else r.err, timedOut = !r.ok && r.err.startsWith("Stopped"))
+        }
+    }
+}

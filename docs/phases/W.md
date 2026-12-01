@@ -1023,6 +1023,21 @@ Sleep's files.
 - **Next (W.4a in the app)**: the store under `<data>/ai/code/`, `code_propose` and `code_run`, the deck scope binding
   and the read-only mount at `lib/deck/` in the deck's worlds.
 
+### 12.12 W.4a, the library in the app (2026-12-01)
+
+- **The tools** (`core/ai/code/CodeTools`): `code_propose` (a change, scoped to the deck in a crew), `code_run` and `code_list`
+  (reading). The handler is `neue/ai/AiCodeTools.kt`, its logic `CodeLibrary`, one more line of `AiHost.handlers`.
+- **Admission is each device's own** (the review of 8c2553f6): package files sync under `ai/code/<deck>/`; this device's
+  admissions are `ai/brain/<deck>/admitted.json` (device-only, `InboundPath.aiPrivate`), keyed by the SHA-256 of the
+  package file's text. A record that arrived inside a file, or one for other bytes, never admits it here: `code_run` runs
+  the gates here first, and a file changed by a byte is not admitted. A phone uses the 10-mutant budget.
+- **`code_run` runs in the World's sandbox** (`JsRuntime`'s time, instruction and memory limits, no host access): a main
+  that never ends is stopped and said, before admission (the gates are stopped) and after (`CodeLibraryTest`).
+- **`lib/deck/`** in every world: the builder's deck's package files admitted here, read-only.
+- The library is deleted with its deck (`DeckLearning.folders`) and by Forget everything (`CodePaths.FOLDER`).
+- **Not yet**: a `code:` proof in `Evidence.judge` is W.4d — its test (a synced record without a local one does not satisfy
+  it) lands with it, on `admittedHere`.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

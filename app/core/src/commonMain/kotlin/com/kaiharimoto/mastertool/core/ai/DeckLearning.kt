@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai
 
+import com.kaiharimoto.mastertool.core.ai.code.CodePaths
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
@@ -46,9 +47,9 @@ object DeckLearning {
 
     /**
      * [deckId]'s folders under `<data>/ai/`, deleted whole with it: Sleep's (W.3) marks, archive and sleep records,
-     * `brain/<deck>/`.
+     * `brain/<deck>/` (with this device's admissions of its code), and its code library (W.4), `code/<deck>/`.
      */
-    fun folders(deckId: String): List<String> = listOf(SleepPaths.dir(deckId))
+    fun folders(deckId: String): List<String> = listOf(SleepPaths.dir(deckId), CodePaths.dir(deckId))
 
     /** Whether [path] is one of [deckId]'s unfinished exam sittings (`exams/<deck>[.<course>][.control].sitting.json`). */
     fun sitting(deckId: String, path: String): Boolean {
@@ -75,7 +76,7 @@ object DeckLearning {
     /** The folders under `<data>/ai/` that Forget everything empties, beside the memory files themselves. */
     val FORGOTTEN: List<String> = listOf(
         "decks", "guides", "reports", "webs", "skills", "sessions", "images", "run", "cache", "playbooks", "evidence",
-        ExamLog.DIR, "crews", ProposalPaths.FOLDER, BrainChecks.FOLDER,
+        ExamLog.DIR, "crews", ProposalPaths.FOLDER, BrainChecks.FOLDER, CodePaths.FOLDER,
     )
 
     /**
