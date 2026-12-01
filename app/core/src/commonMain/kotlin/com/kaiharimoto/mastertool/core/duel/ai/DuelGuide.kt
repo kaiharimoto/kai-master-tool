@@ -34,8 +34,8 @@ object DuelGuide {
      * The playbook's entries for the position [at], for a cue: lines the hand can start first, then what the cards in
      * play touch; "" when the playbook holds nothing for it.
      */
-    fun playbook(book: Playbook, at: PlaybookSearch.Position, budget: Int = PLAYBOOK_BUDGET): String {
-        val (text, left) = PlaybookSearch.relevant(book, at, budget)
+    fun playbook(book: Playbook, at: PlaybookSearch.Position, budget: Int = PLAYBOOK_BUDGET, by: PlaybookSearch.ByState? = null): String {
+        val (text, left) = PlaybookSearch.relevant(book, at, budget, by)
         if (text.isBlank()) return ""
         return "Your playbook for this position (the entries the cards in play touch, a line the hand can start first):\n" + text +
             if (left > 0) "\n($left more entries: playbook_search, playbook_read.)" else ""

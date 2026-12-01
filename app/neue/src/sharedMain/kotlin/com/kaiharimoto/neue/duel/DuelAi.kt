@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.model.CardIdentity
+import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
+import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookSearch
 import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -253,7 +258,9 @@ private fun cueContext(h: NeueHolders, ask: String, said: String): List<String> 
         add(DuelBrief.describe(s, viewer, duels.catalog, g.header.seed, seat, duels.tally(viewer), duels.rulings))
         // The playbook's entries for this position (mastery, 1.1.43): what Ai learned about the hand and board in front of it.
         g.header.seats.getOrNull(seat)?.deckId?.let { id -> h.ai.playbook(id) }?.takeIf { it.entries.isNotEmpty() }?.let { book ->
-            DuelGuide.playbook(book, DuelPosition.of(s, seat, viewer, duels.catalog, against = knownOpponent(h, seat))).takeIf { it.isNotBlank() }?.let(::add)
+            // W.2b's retrieval only when the person turned it on: otherwise the table reads exactly as it did.
+            val by = if (h.ai.prefs.brainRetrieval) brainByState(h, book) else null
+            DuelGuide.playbook(book, DuelPosition.of(s, seat, viewer, duels.catalog, against = knownOpponent(h, seat)), by = by).takeIf { it.isNotBlank() }?.let(::add)
         }
         val watches = duels.liveWatches()
         if (d.aiTriggers) {
@@ -496,4 +503,18 @@ internal fun DuelAiDialog(h: NeueHolders) {
             }
         }
     }
+}
+
+/**
+ * W.2b (`W.md` §7): a card's name read as its card — the canonical id, so an alternate artwork's or a differently cased name is
+ * the same card — and each entry's state as the brain computes it from its own check records.
+ */
+internal fun brainByState(h: NeueHolders, book: Playbook): PlaybookSearch.ByState {
+    val index = h.builder.index
+    val key: (String) -> String = { name ->
+        index.byName(name)?.let { c -> "#" + CardIdentity.canonical(c.id, index::byId).value } ?: name.trim().lowercase()
+    }
+    val checks = BrainChecks.read(h.ai.files.read(BrainChecks.path(book.deckId)))
+    val states = BrainItems.of(book, checks = checks).associate { it.id to it.state.word }
+    return PlaybookSearch.ByState(key, states)
 }

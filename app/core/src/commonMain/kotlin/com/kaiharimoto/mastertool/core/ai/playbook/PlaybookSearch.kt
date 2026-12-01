@@ -62,11 +62,13 @@ object PlaybookSearch {
      * many more there are. A line the hand can start comes first; then lines it nearly can, the decisions and card roles
      * the cards in play touch, the matchup against what the other seat has shown, and principles.
      */
-    fun relevant(book: Playbook, at: Position, budget: Int): Pair<String, Int> {
+    fun relevant(book: Playbook, at: Position, budget: Int, by: ByState? = null): Pair<String, Int> {
         if (book.entries.isEmpty()) return "" to 0
-        val hand = at.hand.map(::norm).toSet()
-        val mine = at.mine.map(::norm).toSet() + hand
-        val theirs = at.theirs.map(::norm).toSet()
+        // W.2b (`W.md` §7), behind its switch: cards keyed by card id, not by name, and each entry weighed by its state.
+        val norm: (String) -> String = by?.key ?: ::norm
+        val hand = at.hand.map(norm).toSet()
+        val mine = at.mine.map(norm).toSet() + hand
+        val theirs = at.theirs.map(norm).toSet()
         val vs = at.against?.takeIf { it.isNotBlank() }
         /** This matchup's entry, another deck's, or about no deck in particular. */
         fun facing(p: Play): Int = when {
@@ -112,21 +114,52 @@ object PlaybookSearch {
                 -1 -> if (p.kind == Play.Kind.MATCHUP || p.kind == Play.Kind.DECISION) -8.0 else -2.0
                 else -> 0.0
             }
-            return base + going + evidence + matchup
+            val fit = base + going + evidence + matchup
+            return if (by == null) fit else fit * ByState.weight(by.states["p:${p.id}"])
         }
         // A line the hand can start comes first, whatever else scores (wave 1: a matchup's notes never push it down).
         fun startable(p: Play): Boolean = p.kind == Play.Kind.LINE && p.needs.isNotEmpty() && p.needs.all { norm(it) in hand }
-        val ranked = book.entries.map { it to fit(it) }.filter { it.second > 0.6 }
+        // A contradicted entry is never shown at the table (W.2b); with the switch off nothing is filtered.
+        val ranked = book.entries.filter { by == null || by.states["p:${it.id}"] != ByState.CONTRADICTED }
+            .map { it to fit(it) }.filter { it.second > 0.6 }
             .sortedWith(compareByDescending<Pair<Play, Double>> { startable(it.first) }.thenByDescending { it.second })
         val out = StringBuilder()
         var shown = 0
         for ((p, _) in ranked) {
-            val text = render(p, compact = true)
+            val text = by?.let { ByState.tag(it.states["p:${p.id}"]) + " " }.orEmpty() + render(p, compact = true)
             if (out.isNotEmpty() && out.length + text.length + 1 > budget) continue
             out.append(text).append('\n')
             shown++
         }
         return out.toString().trimEnd() to (book.entries.size - shown)
+    }
+
+    /**
+     * W.2b's retrieval (`W.md` §7), off unless the person turns it on: [key] reads a card's name as its card (by id, so an
+     * alternate name or case never misses), and [states] are the brain's computed states by item id ("p:<id>" to its word).
+     */
+    class ByState(val key: (String) -> String, val states: Map<String, String>) {
+        companion object {
+            const val CONTRADICTED = "contradicted"
+
+            /** How much an entry's state weighs at the table: checked and measured above, stale below, contradicted never. */
+            fun weight(state: String?): Double = when (state) {
+                "checked", "measured" -> 1.5
+                "shown" -> 1.1
+                "stale" -> 0.7
+                else -> 1.0
+            }
+
+            /** The state in a few letters, before the entry, so the table's reader knows how far to trust it. */
+            fun tag(state: String?): String = when (state) {
+                "checked" -> "[chk]"
+                "measured" -> "[msr]"
+                "shown" -> "[shown]"
+                "stale" -> "[stale]"
+                "uncheckable" -> "[unchk]"
+                else -> "[said]"
+            }
+        }
     }
 
     /** One entry in words: whole for playbook_read, [compact] at the table (the body cut, sources counted). */

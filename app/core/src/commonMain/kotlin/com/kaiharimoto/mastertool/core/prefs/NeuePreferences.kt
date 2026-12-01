@@ -226,6 +226,12 @@ data class AiPrefs(
      * rule: additive or off until after Dec 7); the person's alone (`AiSettings.INTERNAL`).
      */
     val brainInsights: Boolean = false,
+    /**
+     * W.2b: the table's playbook read by card id and weighed by each entry's checked state, contradicted entries never shown
+     * (`W.md` §7). Off by default — it changes what Ai reads at the table, so it waits for the person's word after the
+     * regional; the person's alone (`AiSettings.INTERNAL`).
+     */
+    val brainRetrieval: Boolean = false,
 ) {
     /** The connection in use, if any is set up. */
     val connection: AiConnection? get() = connections.firstOrNull { it.id == active } ?: connections.firstOrNull()

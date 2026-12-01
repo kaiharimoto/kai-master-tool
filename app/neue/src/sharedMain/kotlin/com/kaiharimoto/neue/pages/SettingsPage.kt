@@ -498,6 +498,16 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
             }
         }
     }
+    // A deck's brain (Phase W): the person's switches, never Ai's (`AiSettings.INTERNAL`).
+    SettingRow("Numbers from ${ai.name}'s code", "Whether a number ${ai.name}'s own admitted code computed may stand behind a guide entry, always said as its code's, apart from the app's.") {
+        MuSwitch(prefs.codeProofs, { on -> neue.update { it.copy(ai = it.ai.copy(codeProofs = on)) } })
+    }
+    SettingRow("The brain's insights", "Patterns the app finds in your games and hypotheses tested only on games played after them. Off until you turn it on.") {
+        MuSwitch(prefs.brainInsights, { on -> neue.update { it.copy(ai = it.ai.copy(brainInsights = on)) } })
+    }
+    SettingRow("The brain at the table", "At the duel table, ${ai.name} reads its playbook by card and by how well each entry was checked, and never reads one a check contradicted. Off, it reads as before.") {
+        MuSwitch(prefs.brainRetrieval, { on -> neue.update { it.copy(ai = it.ai.copy(brainRetrieval = on)) } })
+    }
     SettingRow("Test scores", "How ${ai.name} scores on questions with known answers — odds, rulings, decklists, card facts and duel puzzles — and on planted mistakes for the fact-checker, all graded by the app, each with a verdict and what a run costs.") {
         MuButton("Open", { ai.trustOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
     }

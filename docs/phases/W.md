@@ -1275,3 +1275,15 @@ c2 (next push): **the table's retrieval by card id and state** (§7), behind a s
 - Nothing at the table changed: the judge is the misplay finder's, run only by `brain_check` or Sleep.
 - Tests: `DecisionCheckTest` (the moments, the verdicts, too few, eight by seed, the print), `RulingCheckTest`,
   `CrewsTest.aDecisionIsCheckedAtTheMomentsItsReplaysHold`.
+
+### 12.24 Slice c2: the table's retrieval by card id and state, off (2026-12-01)
+
+- **`PlaybookSearch.ByState`** (`W.md` §7): a card's name read as its card (the canonical id, `CardIdentity`) and each
+  entry's state as `BrainItems` computes it from the brain's records; at the table an entry weighs ×1.5 checked or
+  measured, ×1.1 shown, ×0.7 stale, ×1 said or uncheckable, and a contradicted one is never shown. Each entry carries its
+  state's tag (`[chk]`, `[msr]`, `[shown]`, `[stale]`, `[unchk]`, `[said]`).
+- **Off by default**: `AiPrefs.brainRetrieval` (synced, `AiSettings.INTERNAL`: the person's alone). Off, `DuelAi` calls
+  `DuelGuide.playbook` with no `by` and the table reads exactly as before — the ranking, the budget and the words. Ai vs Ai
+  (`MatchTable`) and Sleep's probes never pass one.
+- Tests: `PlaybookByStateTest` (off reads as it did, contradicted hidden, checked first and tagged, a card by id whatever
+  its name).

@@ -122,6 +122,7 @@ object AiSettings {
         "ai.codeProofs",
         // W.5a: whether the brain mines and tests patterns is the person's, never Ai's.
         "ai.brainInsights",
+        "ai.brainRetrieval",
     )
 
     /**
