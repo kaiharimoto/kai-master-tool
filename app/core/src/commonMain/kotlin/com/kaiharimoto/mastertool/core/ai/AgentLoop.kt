@@ -1,6 +1,9 @@
 package com.kaiharimoto.mastertool.core.ai
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -141,6 +144,11 @@ class AgentLoop(
     private val retryDelays: List<Long> = listOf(1_000, 4_000),
     /** The model's window in tokens: past most of it, old tool results are shortened. 0: never. */
     private val budget: Int = 0,
+    /**
+     * Calls of one round that may run at the same time as the calls beside them (Phase O, O.1): a crew's agent's reading
+     * tools. None by default — the panel's tools change the one deck on screen, in the order the model wrote them.
+     */
+    private val together: (Part.ToolUse) -> Boolean = { false },
 ) {
     fun run(request: TurnRequest): Flow<AgentEvent> = flow {
         var history = request.history
@@ -231,18 +239,14 @@ class AgentLoop(
                 emit(AgentEvent.Done(done.stop, usage))
                 return@flow
             }
-            // One after another, on purpose: tools change the one deck on screen, and
-            // the order the model wrote them in is the order it meant.
-            val results = calls.map { call ->
-                emit(AgentEvent.ToolRunning(call))
-                try {
-                    // No one result may crowd out the conversation: head and tail kept (1.0.47).
-                    tools.run(call).let { r -> if (r.content.length > Compaction.RESULT_CAP) r.copy(content = Compaction.cut(r.content, Compaction.RESULT_CAP)) else r }
-                } catch (c: CancellationException) {
-                    throw c
-                } catch (t: Throwable) {
-                    Part.ToolResult(call.id, call.name, "The app failed running ${call.name}: ${t.message ?: t::class.simpleName}", isError = true)
-                }.also { emit(AgentEvent.ToolDone(it)) }
+            // One after another, on purpose: tools change the one deck on screen, and the order the model wrote them in is
+            // the order it meant. Only calls the caller says may run [together] do, a few at a time, each run of them
+            // between the others in its place (O.1); their results go back in the order they were asked.
+            val results = ArrayList<Part.ToolResult>(calls.size)
+            for (batch in batches(calls)) {
+                batch.forEach { emit(AgentEvent.ToolRunning(it)) }
+                val done = if (batch.size == 1) listOf(runOne(batch[0])) else coroutineScope { batch.map { async { runOne(it) } }.awaitAll() }
+                done.forEach { emit(AgentEvent.ToolDone(it)); results += it }
             }
             // Every result in one turn: splitting them teaches a model to stop calling tools together. Pictures a
             // result brings (1.1.x) follow the results in that turn, where every wire may put a picture.
@@ -254,8 +258,31 @@ class AgentLoop(
         emit(AgentEvent.Done(StopReason.MAX_TOKENS, usage, outOfSteps = true))
     }
 
+    /** One call, its result held to [Compaction.RESULT_CAP] and its failure said, never thrown. */
+    private suspend fun runOne(call: Part.ToolUse): Part.ToolResult = try {
+        // No one result may crowd out the conversation: head and tail kept (1.0.47).
+        tools.run(call).let { r -> if (r.content.length > Compaction.RESULT_CAP) r.copy(content = Compaction.cut(r.content, Compaction.RESULT_CAP)) else r }
+    } catch (c: CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        Part.ToolResult(call.id, call.name, "The app failed running ${call.name}: ${t.message ?: t::class.simpleName}", isError = true)
+    }
+
+    /** [calls] in order, cut into runs: each call that must run alone on its own, neighbours that may run [together] at most [TOGETHER] a run. */
+    private fun batches(calls: List<Part.ToolUse>): List<List<Part.ToolUse>> {
+        val out = mutableListOf<MutableList<Part.ToolUse>>()
+        for (call in calls) {
+            val last = out.lastOrNull()
+            if (together(call) && last != null && last.size < TOGETHER && together(last.last())) last += call else out += mutableListOf(call)
+        }
+        return out
+    }
+
     companion object {
         const val MAX_STEPS = 24
+
+        /** The most calls of one round run at the same time. */
+        const val TOGETHER = 4
         const val CUT_ANSWER = "The answer was cut off at the model's length limit: it is not complete. Say “go on” for the rest."
         const val CUT_CALLS = "The answer was cut off at the model's length limit while asking for tools: they were not run. Say “go on” to try again."
 

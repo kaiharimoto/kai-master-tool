@@ -1159,6 +1159,15 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   - **At a networked table a remote seat sets only its own life points; words, moves and decks are bounded**
     (`DuelHost.tooLarge`, `clip`). The Lounge's door trusts `CF-Connecting-IP` only from the tunnel and throttles
     across addresses (`LoungeGate`).
+- **Ai's crews** (Phase O, O.1, `docs/phases/O.md`, `NEUE.md` §4ψ): agents started by a conversation to work at once.
+  - The supervisor is code (`core/ai/crew/CrewEngine`): limits, lanes per connection, the stall watch, an append-only log
+    at `<data>/ai/crews/<conversation>/log.jsonl`, the state a fold (`CrewFold`).
+  - Each task gets `newBackend` and, on a plan's command-line app, `ownMcp` with its role's tools alone. It runs under
+    `CrewRun`, which `AiHost` answers like `StudyRun`.
+  - **Policy goes in the engine or in what a tool server serves, never in a prompt**, and a message never carries a
+    permission. A new role is a row of `Roles`.
+  - The crew's tools stay out of `AiTools.readOnly`, so no helper spawns, and they are offered on the desk alone.
+  - `AgentLoop`'s `together` runs an agent's reading calls of a round at once; the panel's keep their order.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's
   learning and real-world intelligence, its research and the roadmap: `docs/AI-INTELLIGENCE.md`.

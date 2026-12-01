@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.CrewTools
+
 import com.kaiharimoto.mastertool.core.ai.chessy.SlashCommand
 import com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyVoice
@@ -246,10 +248,16 @@ class AiState(internal val h: NeueHolders) {
     val configured: Boolean get() = prefs.connection != null
 
     /** The release phase this build has shipped: which tools it offers (`AiTools.offered`). */
-    val tools: List<ToolSpec> get() = AiTools.offered(PHASE)
+    val tools: List<ToolSpec> get() = AiTools.offered(PHASE).let { all ->
+        // Agents run on the desk alone (kai, 2026-11-30): a phone or tablet is never offered the crew's tools.
+        if (AiDesk.canRunCli) all else all.filter { it.name !in CrewTools.names }
+    }
 
     internal var job: Job? = null
     internal var backend: Pair<String, ModelBackend>? = null
+
+    /** What an agent of a crew talks to, in a test: a scripted model in place of [newBackend]'s. Never set in the app. */
+    internal var agentBackends: ((AiConnection) -> ModelBackend)? = null
     internal var mcp: McpHandle? = null
 
     /** Where the meta tools read tournament lists: null is YGOPRODeck itself; a test sets a fake one here. */
@@ -622,6 +630,8 @@ class AiState(internal val h: NeueHolders) {
      * Fine Tuning's first message — finds Ai idle, instead of racing the cancelled run's end.
      */
     fun stop() {
+        // The person's Stop stops the conversation's agents too (O.1): nothing works on for an answer no one waits for.
+        crews.stop(session?.id)
         val j = job ?: return
         stopping = true
         j.cancel()
@@ -738,6 +748,9 @@ class AiState(internal val h: NeueHolders) {
 
     /** Study a course: a guide someone wrote, studied unattended in the person's browser (made when first asked for). */
     val courses by lazy { com.kaiharimoto.neue.ai.course.CourseStudies(this) }
+
+    /** Ai's crews of agents (Phase O, O.1): one a conversation, the desk's alone. */
+    val crews by lazy { com.kaiharimoto.neue.ai.crew.Crews(this) }
 
     /** The exam on a course's held-out replays (mastery's measure): sat on the person's word, its results kept per deck. */
     val exams by lazy { com.kaiharimoto.neue.ai.course.CourseExams(this) }

@@ -325,6 +325,12 @@ data class AiSession(
          */
         const val MODE_MATCH = "ai-vs-ai"
 
+        /**
+         * One agent of a crew (Phase O, `docs/phases/O.md` §4): a task started by Ai's conversation to work beside it — its
+         * role's tools alone, its report its last words.
+         */
+        const val MODE_AGENT = "agent"
+
         /** What an old tool result is cut to once the person clears them. */
         const val CLEARED = 200
 

@@ -74,6 +74,8 @@ import com.kaiharimoto.mastertool.core.ydk.JvmZlib
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.ai.course.StudyRun
+import com.kaiharimoto.neue.ai.crew.AiCrewTools
+import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.neue.run
 import java.time.LocalDate
@@ -121,6 +123,22 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     suspend fun run(call: Part.ToolUse): Part.ToolResult {
         val spec = AiTools.named(call.name)?.takeIf { it in ai.tools }
             ?: return result(call, fail("There is no tool ${call.name} in this version of the app."))
+        // An agent of a crew (Phase O, O.1) works in a context of its own: its role's tools alone, whatever the panel's
+        // conversation is doing, and none of the panel's status, face or Chessy's copies.
+        currentCoroutineContext()[CrewRun]?.let { agent ->
+            if (spec.name !in agent.role.tools) return result(call, fail("${spec.name} is not one of a ${agent.role.name}'s tools."))
+            AiTools.barredWhy(AiSession.MODE_AGENT, spec.name)?.let { return result(call, fail(it)) }
+            if (OpenAiStream.BROKEN_ARGS in call.input) return result(call, fail("The input for ${spec.name} arrived cut short or was not JSON. Send it again, whole."))
+            ToolArgs.problem(spec, call.input)?.let { return result(call, fail(it)) }
+            val answer = try {
+                dispatch(spec, call.input, agent = agent)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                fail("${spec.name} failed: ${t.message ?: t::class.simpleName}")
+            }
+            return result(call, answer)
+        }
         // At the duel table only the table's tools answer — over a CLI too, whose MCP list is the whole catalogue (1.0.85).
         if (ai.session?.mode == AiSession.MODE_DUEL && spec.name !in AiTools.DUEL) {
             return result(call, fail("${spec.name} is not used at the duel table."))
@@ -186,7 +204,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         else -> spec.name.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
-    private suspend fun dispatch(spec: ToolSpec, i: JsonObject, study: StudyRun? = null): Answer {
+    private suspend fun dispatch(spec: ToolSpec, i: JsonObject, study: StudyRun? = null, agent: CrewRun? = null): Answer {
         // What Ai may do, by tier (H.4): the person's conversations. A course study is the person's own start, under its
         // own guards, and keeps asking before it deletes as it always has.
         // A connection's own ceiling only lowers it — the connection the run began on, whatever Ai has switched to since.
@@ -198,7 +216,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
         if (policy == TierPrefs.ASK) {
             val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on))
-            if (!ai.ask(Confirm(title, detail, action = spec.name))) {
+            // An agent asks through the crew, one at a time, and says who it is (O.1).
+            val yes = if (agent == null) ai.ask(Confirm(title, detail, action = spec.name)) else ai.crews.asking { ai.ask(Confirm("${agent.label}: $title", detail, action = spec.name)) }
+            if (!yes) {
                 return fail(ToolTiers.DENIED)
             }
         }
@@ -233,6 +253,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             { n, i, _ -> webTools.run(n, i) },
             { n, i, s -> memoryTools.run(n, i, s) },
             { n, i, _ -> meta.run(n, i) },
+            { n, i, _ -> crewTools.run(n, i) },
         )
     }
 
@@ -241,6 +262,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
 
     /** A proposal applied (the proposal card's Apply): the deck's tools do it. */
     suspend fun applyProposal(p: Proposal): String = deckTools.applyProposal(p)
+
+    /** Ai's crew (Phase O, O.1): agents started, waited for and talked with. */
+    private val crewTools = AiCrewTools(ai)
 
     /** Memory, skills, sessions and the reader's guide: what Ai keeps and writes. */
     private val memoryTools = AiMemoryTools(h, ai, this)

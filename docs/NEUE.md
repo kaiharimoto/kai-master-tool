@@ -6270,6 +6270,46 @@ line), the app's own log and the one before it, a crash it caught, and the trace
 of what goes in, and `DiagnosticBundleTest` holds it: never a deck, a conversation, a note, a key or a puzzle. Saved and
 shown on the desk, shared on a phone or tablet.
 
+### 4ψ. Phase O: Ai's crews (O.1; `docs/phases/O.md`)
+
+kai, 2026-11-30: "spawn parallel agents and other agents/or even advisors to help it for any and all tasks … let's have
+this app be a fully fledged harness". O.1 is the mechanism, with agents that only look.
+
+- **A crew is a conversation's agents.**
+  - `CrewEngine` (core, `core/ai/crew`) is the supervisor, and it is code. It starts tasks within `CrewBounds`: 3 deep,
+    24 to a crew, 4 at once on an API connection and 1 on a plan's command-line app (a lane per connection). It stalls a
+    task after 10 quiet minutes, and ends one that calls the same tool with the same input three times running.
+  - Every change is an appended `CrewEntry` (`<data>/ai/crews/<conversation>/log.jsonl`). The state is `CrewFold`'s fold
+    of them, and an inbox is `CrewView`'s filter.
+  - What a task *does* is handed to `spawn`, so the engine is tested without a model (`CrewTest`).
+- **A task is its own conversation on its own backend** (`neue/ai/crew/Crews`).
+  - It gets `newBackend`, never the panel's. On a plan's command-line app it is its own process, with a tool server of
+    its own (`ownMcp`) serving only its role's tools.
+  - Its loop runs under `CrewRun`, so `AiHost` answers for it: its role's tools, the person's tiers (an Ask goes through
+    `Crews.asking`, one at a time, naming the agent), and nothing of the panel's status, face or Chessy's copies.
+  - Traced as `agent:<role>`.
+- **Roles** (`Roles`): O.1 has the **scout**. It reads and reports, its tools are `AiTools.readOnly`, and it starts no
+  agents. Reports are `Untrusted.wrap`, never a proof.
+- **Tools** (`CrewTools`, answered by `AiCrewTools`, READ tier):
+  - `agent_roles`, `agent_spawn` (returns an id at once), `agent_wait` (all or any, with their reports);
+  - `agent_send` and `agent_inbox` (a note reaches a working agent with its next tool's answer, as a footer);
+  - `agent_status` and `agent_cancel`.
+
+  None is in `readOnly`, so no helper starts agents. They are offered on the desk only: runs are the computer's, and a
+  phone is a remote (O.3).
+- **Reading calls of one round run at once** in an agent: `AgentLoop`'s `together`, at most `TOGETHER` (4) a run, writes
+  in their place, results in order. The panel's tools still run one after another.
+- **`delegate` is one scout, waited for**, on the desk: it now works on a plan's command-line app too. On a phone or
+  tablet it is the old helper.
+- **The panel shows the crew** under the plan (`CrewBlock`): each agent's role, how it stands and its latest line, with
+  Stop for one or all. The person's Stop and a new conversation stop the conversation's agents.
+- **Not yet**:
+  - run profiles, budgets, the usage tracker, the Questions tray and resuming after a restart (O.2);
+  - advisors, routes and the remote (O.3);
+  - writing agents and claims (O.4).
+
+  A task's transcript is not kept in O.1; its report and progress are in the log.
+
 ## 5. Releases, updates and feedback — the permanent numbers
 
 `release-neue.yml`, dispatched with a version, builds a `.msi` (Windows), two
