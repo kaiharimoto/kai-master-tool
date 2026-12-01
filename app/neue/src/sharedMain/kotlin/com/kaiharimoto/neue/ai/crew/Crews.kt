@@ -201,7 +201,7 @@ class Crews(private val ai: AiState) {
             held,
             now = System::currentTimeMillis,
             persist = { e -> writer.launch { dir.mkdirs(); file.appendText(CrewLog.line(e) + "\n") } },
-            atOnce = { lane -> minOf(if (lane.startsWith(CLI)) bounds.atOnceCli else bounds.atOnceApi, profile?.parallel ?: Int.MAX_VALUE) },
+            atOnce = { lane -> if (lane == CHECKS) 1 else minOf(if (lane.startsWith(CLI)) bounds.atOnceCli else bounds.atOnceApi, profile?.parallel ?: Int.MAX_VALUE) },
             // No plan reader exists yet (PlanUsage): a plan budget cannot be started, and reads as spent if it were.
             budget = profile?.let { CrewBudget(it.budget, System.currentTimeMillis(), planAtStart = null) },
             planNow = { null },
@@ -248,6 +248,27 @@ class Crews(private val ai: AiState) {
     /** Whether [name] drives the study's browser: the browser's tools and the course's, which read pages through it. */
     fun drivesBrowser(name: String): Boolean =
         name.startsWith("browser_") || ScopeTargets.of(name, JsonObject(emptyMap()), null, null) == listOf(ScopeTargets.COURSE)
+
+    /**
+     * The app's own work run as a task of [conversation]'s crew (W.2a: a check): code, no model — seen in the crew's block,
+     * stopped by Stop, counted on its clock — in a lane of its own, one at a time. Waited for; its words, or why not.
+     */
+    suspend fun codeTask(conversation: String, caller: CrewRun?, brief: String, work: suspend () -> String): Result<String> = runCatching {
+        val crew = of(conversation)
+        // The app's state is the main thread's, as for the host; the check sends its engine search off it itself.
+        val s = crew.spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, Roles.CHECKER, brief, 1, CHECKS) { CrewEngine.Outcome(withContext(Dispatchers.Main) { work() }) }
+        val id = s.task ?: error(s.refused ?: "The check could not start.")
+        val v = crew.wait(listOf(id), all = true, timeoutMs = DELEGATE_WAIT, waiter = caller?.task ?: CrewEntry.ROOT).single()
+        when (v.state) {
+            TaskState.DONE -> v.report
+            TaskState.FAILED -> error(v.why.ifBlank { "The check failed." })
+            TaskState.CANCELLED, TaskState.STOPPED -> error("The check was stopped.")
+            else -> {
+                crew.cancel(listOf(id))
+                error("The check took too long and was stopped.")
+            }
+        }
+    }
 
     /** Whether any agent of [conversation]'s crew works now. */
     fun working(conversation: String): Boolean = synchronized(engines) { engines[conversation] }?.snapshot()?.active?.isNotEmpty() == true
@@ -496,6 +517,9 @@ class Crews(private val ai: AiState) {
         const val REPORT_NOW = "Write your report now, in a few lines, with what you found: no more tools."
 
         private const val CLI = "cli:"
+
+        /** The app's own checks: one at a time on this desk, whatever the connection. */
+        const val CHECKS = "checks:local"
         private const val API = "api:"
 
         /** How long `delegate` waits for its scout before stopping it. */

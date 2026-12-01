@@ -90,6 +90,12 @@ data class RunProfile(
     companion object {
         const val VERSION = 1
 
+        /**
+         * Tools whose only write is a proof the app computed — a check's record, never the model's words — which a crew's
+         * profile never blocks (the review of the W.2 plan, 6): the person's own tiers still do, as for any write.
+         */
+        val PROOF_TOOLS: Set<String> = setOf("playbook_check", "brain_check")
+
         const val LOOK_ONLY = "look-only"
         const val STUDY = "study"
         const val FREE_HAND = "free-hand"

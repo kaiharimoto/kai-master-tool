@@ -56,6 +56,19 @@ object Roles {
         mostSteps = 30,
     )
 
+    /**
+     * The app's own checks run on the supervisor (W.2a): code, never a model — no tools, no words, starting no one. Not
+     * among [ALL], so no agent can start one by name; only the app's `brain_check` does.
+     */
+    val CHECKER = AgentRole(
+        name = "checker",
+        summary = "The app checking the brain by running it; no model.",
+        instructions = "",
+        tools = emptySet(),
+        steps = 1,
+        mostSteps = 1,
+    )
+
     val ALL: List<AgentRole> = listOf(SCOUT)
 
     fun named(name: String?): AgentRole? = ALL.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) }

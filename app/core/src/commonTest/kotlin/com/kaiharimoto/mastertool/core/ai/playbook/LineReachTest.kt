@@ -1,0 +1,82 @@
+package com.kaiharimoto.mastertool.core.ai.playbook
+
+import com.kaiharimoto.mastertool.core.duel.effects.FxRef
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDeck
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishFixtures
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishFixtures.CALLER
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishFixtures.FROG
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishFixtures.NET
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishFixtures.SAGE
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishFixtures.STONE
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishFixtures.WALL
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/**
+ * W.2a: a line's reach on real hands — every hand run, k of 40 with its range, the app's seeds, and a missing effect never
+ * counted against a line. On the goldfish's toy cards, whose every line can be worked out by hand.
+ */
+class LineReachTest {
+    private val kit: GoldfishKit = GoldfishFixtures.kit(GoldfishFixtures.trust(GoldfishFixtures.scripts))
+    private val pool = GoldfishFixtures.cards + FxRef.cards
+    private val byName: (String) -> Int? = { n -> pool.firstOrNull { it.name.equals(n.trim(), ignoreCase = true) }?.id?.value }
+    private val pond = GoldfishDeck(GoldfishFixtures.deck(CALLER to 3, NET to 3, SAGE to 3, FROG to 3, WALL to 3, STONE to 25), id = "pond")
+
+    private fun line(needs: List<String>, steps: List<Pair<String, String>>, board: String, title: String = "a line") =
+        Play("line-1", Play.Kind.LINE, title, needs = needs, steps = steps.map { (c, a) -> Step(c, a) }, endBoard = board, sources = listOf(Source("test")))
+
+    private val netCaller = line(
+        listOf("Pond Net"),
+        listOf("Pond Net" to "activate: add Pond Caller from the Deck", "Pond Caller" to "activate: Special Summon Pond Sage from the Deck"),
+        "Pond Sage on the field",
+    )
+
+    @Test
+    fun aTrueLineFollowsOnEveryRealHandAndTheSameEveryTime() {
+        val seed = LineReach.seed("print-1", "p:line-1")
+        val r = assertIs<LineReach.Reading.Ran>(LineReach.run(netCaller, pond, kit, byName, seed))
+        assertEquals(LineReach.HANDS, r.hands)
+        assertEquals(LineReach.HANDS, r.followed, "every real hand holding Pond Net makes it")
+        assertEquals(LineReach.Verdict.ALL, LineReach.verdict(r, conditional = false))
+        assertEquals(r, LineReach.run(netCaller, pond, kit, byName, seed), "the same hands, the same reading")
+        assertTrue(LineReach.seed("print-1", "p:line-1") != LineReach.seed("print-2", "p:line-1"), "a new print deals new hands")
+    }
+
+    @Test
+    fun aLineThatRarelyFollowsIsContradictedUnlessItNamesACondition() {
+        // Its second step needs Pond Net, which its needs never put in hand: it follows only on the hands that happen to
+        // hold a Net beside the Caller — about three in ten — and wave 1's blanks check stops it at once.
+        val wrong = line(
+            listOf("Pond Caller"),
+            listOf("Pond Caller" to "activate: Special Summon Pond Sage", "Pond Net" to "activate: add Pond Wall"),
+            "Pond Sage on the field",
+        )
+        val r = assertIs<LineReach.Reading.Ran>(LineReach.run(wrong, pond, kit, byName, 7L))
+        assertTrue(r.followed in 1 until r.decided / 2, "some real hands hold a Net, most do not: ${r.followed} of ${r.decided}")
+        assertEquals(LineReach.Verdict.CONTRADICTED, LineReach.verdict(r, LineReach.conditional(wrong)))
+        val iffy = wrong.copy(title = "if Pond Net is drawn")
+        assertEquals(LineReach.Verdict.MEASURED, LineReach.verdict(r, LineReach.conditional(iffy)))
+        assertTrue("of 40" in LineReach.words(r, false) && "names no condition" in LineReach.words(r, false), LineReach.words(r, false))
+    }
+
+    /** The review of the W.2 plan, 3: a line through a card with no written effect is uncheckable, never contradicted. */
+    @Test
+    fun aLineThroughAnUnwrittenCardIsUncheckableNeverContradicted() {
+        val bare = GoldfishFixtures.kit(GoldfishFixtures.trust(GoldfishFixtures.scripts.filter { it.card != CALLER }))
+        val u = assertIs<LineReach.Reading.Uncheckable>(LineReach.run(netCaller, pond, bare, byName, 1L))
+        assertTrue("Pond Caller" in u.why && "isn't written" in u.why, u.why)
+        assertEquals(listOf(CALLER), u.cards)
+    }
+
+    @Test
+    fun theRangeIsWilsons() {
+        val (lo, hi) = LineReach.wilson(40, 40)
+        assertTrue(lo > 0.9 && hi == 1.0, "$lo–$hi")
+        val (lo2, hi2) = LineReach.wilson(20, 40)
+        assertTrue(lo2 < 0.5 && hi2 > 0.5)
+        assertEquals(0.0 to 1.0, LineReach.wilson(0, 0))
+    }
+}

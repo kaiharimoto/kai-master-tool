@@ -1,12 +1,22 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
+import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDeck
+import com.kaiharimoto.mastertool.core.ai.playbook.LineReach
+import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
+import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
+import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
+import com.kaiharimoto.mastertool.core.ai.brain.BrainCheck
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
 import com.kaiharimoto.mastertool.core.ai.brain.BrainState
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
@@ -20,11 +30,16 @@ import kotlinx.serialization.json.JsonObject
  * A deck's brain read (Phase W, W.1b): its playbook and guide entries, each with how it is known — computed from the
  * stores as they stand ([BrainItems]), never written. Reading only; the table and the matchup study never call it.
  */
-internal class AiBrainTools(private val h: NeueHolders, private val ai: AiState) {
+internal class AiBrainTools(
+    private val h: NeueHolders,
+    private val ai: AiState,
+    /** Wave 1's verifying run (`AiLearn.check`): the only writer of `Play.check`. */
+    private val verify: suspend (deck: String, ids: List<String>) -> MetaAnswer,
+) {
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
     suspend fun run(name: String, i: JsonObject): MetaAnswer? {
-        if (name !in setOf("brain_state", "brain_search", "brain_read")) return null
+        if (name !in setOf("brain_state", "brain_search", "brain_read", "brain_check")) return null
         val deck = ToolArgs.string(i, "deck_id")?.takeIf { it.isNotBlank() && it != "open" } ?: h.builder.deckId
             ?: return fail("The builder's deck is not saved yet: a brain belongs to a saved deck.")
         val items = items(deck) ?: return fail("The deck's playbook could not be read; nothing is shown rather than half of it.")
@@ -53,6 +68,7 @@ internal class AiBrainTools(private val h: NeueHolders, private val ai: AiState)
                     "Found ${found.size} entries",
                 )
             }
+            "brain_check" -> check(deck, ToolArgs.strings(i, "ids"))
             "brain_read" -> {
                 val ids = ToolArgs.strings(i, "ids").take(20)
                 val byId = items.associateBy { it.id }
@@ -64,6 +80,73 @@ internal class AiBrainTools(private val h: NeueHolders, private val ai: AiState)
     }
 
     private suspend fun items(deck: String): List<BrainItem>? = ai.brainItems(deck)
+
+    /**
+     * `brain_check` (W.2a): wave 1's verifying run, then the reach on real hands, its reading kept in the brain's own
+     * records. One function, two hosts: on the desk a checker's task on the conversation's crew (seen, stoppable, one at a
+     * time); on a tablet or phone, as `playbook_check` always ran, off the frame thread.
+     */
+    private suspend fun check(deck: String, ids: List<String>): MetaAnswer {
+        val asked = ids.map { it.trim().removePrefix("p:") }.filter { it.isNotEmpty() }.distinct()
+        if (asked.isEmpty()) return fail("Name the entries to check (ids from brain_search, p:…).")
+        if (asked.size > LineCheck.MOST) return fail("At most ${LineCheck.MOST} entries a call.")
+        val conversation = ai.session?.id
+        val words = if (ai.crews.here && conversation != null) {
+            ai.crews.codeTask(conversation, currentCoroutineContext()[CrewRun], "Check ${asked.joinToString()} by running them") { checkNow(deck, asked) }
+                .getOrElse { return fail(it.message ?: "The check could not run.") }
+        } else {
+            checkNow(deck, asked)
+        }
+        return MetaAnswer(words, "Checked ${asked.size} entr${if (asked.size == 1) "y" else "ies"} by running them")
+    }
+
+    /** The check itself, wherever it runs: verify, then reach, then keep what was found. */
+    private suspend fun checkNow(deck: String, asked: List<String>): String {
+        val said = ArrayList<String>()
+        val book = PlaybookCodec.read(ai.files.read(PlaybookPaths.of(deck)), deck) ?: return "The deck's playbook could not be read."
+        val lines = asked.mapNotNull { id -> book.entry(id)?.takeIf { it.kind == Play.Kind.LINE } }
+        asked.filter { id -> lines.none { it.id == id } }.forEach { said += "$it: not a line — only lines are checked by running in this version." }
+        if (lines.isEmpty()) return said.joinToString("\n")
+        // Wave 1's own verifying run first: it alone writes a line as verified.
+        said += verify(deck, lines.map { it.id }).content
+        val fx = h.effects
+        if (!fx.loaded) fx.reloadNow()
+        val index = h.builder.index
+        val d = (if (deck == h.builder.deckId) h.builder.deck else h.deps.deckRepository.byId(deck)?.entry?.deck) ?: return (said + "No saved deck $deck.").joinToString("\n")
+        val print = Ledger.fingerprint(d, index::byId)
+        val kit = GoldfishKit(fx.trust()) { code -> index.byId(CardId(code)) }
+        val cards = GoldfishDeck(d.main.map { it.value }, d.extra.map { it.value }, deck, print)
+        val deadline = System.currentTimeMillis() + LineCheck.SECONDS * 1_000L
+        val read = withContext(Dispatchers.Default) {
+            val ctx = currentCoroutineContext()
+            val stop = { !ctx.isActive || System.currentTimeMillis() > deadline }
+            lines.map { p -> p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), cancelled = stop) }
+        }
+        val now = System.currentTimeMillis()
+        var records = BrainChecks.read(ai.files.read(BrainChecks.path(deck)))
+        for ((p, r) in read) {
+            val record = when (r) {
+                is LineReach.Reading.Uncheckable -> BrainCheck("p:${p.id}", "line", LinePrint.of(p), print, BrainState.UNCHECKABLE.word, r.why, now)
+                is LineReach.Reading.Ran -> {
+                    val conditional = LineReach.conditional(p)
+                    val state = when (LineReach.verdict(r, conditional)) {
+                        LineReach.Verdict.CONTRADICTED -> BrainState.CONTRADICTED
+                        LineReach.Verdict.TOO_FEW -> null
+                        // Every hand: wave 1's run above verifies it, or it is measured all the same — never verified here.
+                        else -> BrainState.MEASURED
+                    }
+                    state?.let { BrainCheck("p:${p.id}", "line", LinePrint.of(p), print, it.word, LineReach.words(r, conditional), now, LineReach.seed(print, "p:${p.id}"), r.followed, r.decided) }
+                }
+            }
+            said += "${p.id}: " + when (r) {
+                is LineReach.Reading.Uncheckable -> "uncheckable — ${r.why}"
+                is LineReach.Reading.Ran -> LineReach.words(r, LineReach.conditional(p))
+            }
+            if (record != null) records = BrainChecks.put(records, record)
+        }
+        ai.files.write(BrainChecks.path(deck), BrainChecks.write(records))
+        return said.joinToString("\n")
+    }
 
     private fun line(it: BrainItem) = "${it.id} · ${it.layer} ${it.kind} · ${it.state.word}${if (it.why.isNotBlank()) " (${it.why})" else ""}" +
         (if (it.source.isNotBlank()) " · ${it.source}'s word" else "") + " · ${it.title}"
@@ -92,10 +175,11 @@ internal suspend fun AiState.brainItems(deck: String): List<BrainItem>? {
     val index = h.builder.index
     val guideText = files.read(AiMemory.path(MemoryKind.GUIDE, deck))
     val ledgerText = files.read(Ledger.path(deck))
+    val checksText = files.read(BrainChecks.path(deck))
     return withContext(Dispatchers.Default) {
         val kit = GoldfishKit(trust) { code -> index.byId(CardId(code)) }
         val inert: (String) -> Boolean = { name -> index.byName(name)?.id?.value?.let(kit::inert) ?: false }
         val guide = guideText?.let { AiMemory.parse(it).entries }.orEmpty()
-        BrainItems.of(book, prints = prints, inert = inert) + BrainItems.guide(guide, Ledger.read(ledgerText))
+        BrainItems.of(book, prints = prints, inert = inert, checks = BrainChecks.read(checksText)) + BrainItems.guide(guide, Ledger.read(ledgerText))
     }
 }

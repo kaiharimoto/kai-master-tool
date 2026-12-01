@@ -24,7 +24,9 @@ object InboundPath {
     fun aiPrivate(rel: String): Boolean =
         rel.startsWith("credentials.") || rel.startsWith("run/") || rel.startsWith("cache/") || rel.startsWith("traces/") ||
             // A crew's log (Phase O): written while it runs, by this device alone; it never travels until O.2 says how.
-            rel.startsWith("crews/")
+            rel.startsWith("crews/") ||
+            // The brain's own check records (W.2a): the same from their seeds, so each device runs them, never trusts a copy.
+            rel.startsWith("brain/")
 
     /** [path] if it may be written, else null. */
     fun safe(path: String): String? {

@@ -789,6 +789,30 @@ kai's sleep. It is safe only once ids and checks exist, which is why it comes th
 
 ---
 
+### 12.3 W.2a, the line check on real hands (2026-12-01)
+
+- **`LineReach`** (core, beside wave 1's `LineCheck`, which it never changes): a line's needs dealt with the rest of the hand
+  from the deck's own riffle — real cards — on **all 40 hands** (200 when it claims a rate), read as followed in k of 40
+  with its Wilson range. Every hand followed → measured beside wave 1's verification; at least half → MEASURED; under half
+  and the line names no condition → CONTRADICTED (a condition, "if …", keeps it MEASURED); fewer than half decided → not
+  said. The hands that failed are kept by seed for the why.
+- **A missing effect is never counted against a line**: an unwritten card, a script with an open warning or words that do
+  not read make it UNCHECKABLE, the card named ("Pond Caller's effect isn't written").
+- **Seeds are the app's**: the deck's print and the item's id, so re-checking the same item on the same deck deals the same
+  hands on purpose, and a new deck version deals new ones.
+- **Where readings live**: the brain's own records, `ai/brain/<deck>.checks.json` (`BrainChecks`, keyed by the entry's
+  `LinePrint` and the deck's print; device-only, since each device runs a check again rather than trusting a copy; on
+  `DeckLearning`'s list). `Play.check` keeps meaning a verifying run, written only by wave 1's `AiLearn.check`, so the
+  table's read of `trust` never changes. `BrainItems` reads the records: CONTRADICTED outranks a check on blanks; MEASURED
+  is a new computed state.
+- **`brain_check`** (the tier of `playbook_check`; a crew's profile never blocks the app's proof tools,
+  `RunProfile.PROOF_TOOLS`, the person's tiers still do): wave 1's verifying run, then the reach. One check function, two
+  hosts: on the desk a `checker` task on the conversation's crew (a lane of its own, one at a time, seen and stoppable;
+  `Roles.CHECKER`, which no agent can start); elsewhere, inline off the frame thread, as `playbook_check` runs.
+- Still to come in W.2a: CARD (facts against `card_info`, `Legality`, `CardIdentity`; "best starter" from `StarterTable`),
+  MATCHUP (`MatchupLedger`, Wilson 95 %, under 8 games left said), cheap re-checks after a sync, and the Mapper's
+  corroboration.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

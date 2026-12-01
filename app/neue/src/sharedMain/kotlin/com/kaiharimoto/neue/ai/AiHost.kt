@@ -229,6 +229,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // (the review of O.2b's plan, D); the panel's own course study, outside any crew, keeps its rule as it was.
         val studyCrew = if (study != null) currentCoroutineContext()[CrewRun] else null
         val profile = when {
+            // A proof the app computes is never a profile's to block (W.2): the person's tiers still are.
+            spec.name in RunProfile.PROOF_TOOLS -> null
             study == null -> ai.crews.profileOf(agent?.crew ?: ai.session?.id)
             studyCrew != null -> ai.crews.profileOf(studyCrew.crew)
             else -> null
@@ -302,7 +304,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     suspend fun applyProposal(p: Proposal): String = deckTools.applyProposal(p)
 
     /** The deck's brain read (Phase W, W.1b): what Ai knows of it, and how. */
-    private val brainTools = AiBrainTools(h, ai)
+    private val brainTools = AiBrainTools(h, ai) { deck, ids -> learn.check(deck, ids) }
 
     /** What the runs used (Phase O, O.2). */
     private val usageTools = AiUsageTools(ai)

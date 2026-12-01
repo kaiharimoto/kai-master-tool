@@ -1678,7 +1678,7 @@ object AiTools {
         "present_state", "present_view",
         "duel_state", "duel_moves", "duel_solve", "duel_search", "duel_log", "duel_records", "duel_ladder", "duel_review", "match_results",
         "world_state", "world_read",
-    ) + "shootout_state" + "shootout_results" + "shootout_whatif" + "fx_state" + "mapper_library" + TrainTools.reading + LearnTools.reading + BrainTools.names + UsageTools.names
+    ) + "shootout_state" + "shootout_results" + "shootout_whatif" + "fx_state" + "mapper_library" + TrainTools.reading + LearnTools.reading + BrainTools.reading + UsageTools.names
 
     /**
      * What a word to the player at the table may use (F.2's correction, the red team's R11): the table's tools that only look,

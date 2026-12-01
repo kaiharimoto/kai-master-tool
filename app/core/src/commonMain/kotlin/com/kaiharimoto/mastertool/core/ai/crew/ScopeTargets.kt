@@ -41,7 +41,7 @@ object ScopeTargets {
         "open_deck", "edit_deck", "set_groups", "rename_deck", "save_deck", "undo", "delete_deck", "deck_propose",
         "set_siding_plan", "playbook_write", "playbook_check", "session_report", "reader_guide",
         "mapper_starters", "mapper_map", "mapper_stress", "mapper_ablate", "deck_compare", "deck_ratios", "match_request",
-        "train_start", "train_gate", "fx_target",
+        "train_start", "train_gate", "fx_target", "brain_check",
     )
 
     /** About one web: the one its `web_id` names, else the web in view. */

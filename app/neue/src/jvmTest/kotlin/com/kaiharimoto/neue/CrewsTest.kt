@@ -10,6 +10,11 @@ import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
@@ -38,6 +43,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -57,7 +63,15 @@ class CrewsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private suspend fun NeueHolders.tool(name: String, vararg args: Pair<String, Any>): Part.ToolResult =
-        ai.host.run(Part.ToolUse("t-" + UUID.randomUUID(), name, buildJsonObject { args.forEach { (k, v) -> if (v is Int) put(k, v) else put(k, v.toString()) } }))
+        ai.host.run(Part.ToolUse("t-" + UUID.randomUUID(), name, buildJsonObject {
+            args.forEach { (k, v) ->
+                when (v) {
+                    is Int -> put(k, v)
+                    is List<*> -> put(k, JsonArray(v.map { JsonPrimitive(it.toString()) }))
+                    else -> put(k, v.toString())
+                }
+            }
+        }))
 
     /**
      * A scout's model: first it reaches for a tool (a read, then a write it may not hold), then it reports what its brief
@@ -514,11 +528,35 @@ class CrewsTest {
         h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
         h.ai.crews.begin("s-std", RunProfile.preset(RunProfile.LOOK_ONLY))
         val study = StudyRun("course-1", "d-std", "Labrynth", turns = { emptyList() })
-        val write = Part.ToolUse("m1", "memory", buildJsonObject { put("action", "add"); put("scope", "guide"); put("text", "Game plan: a note from the study.") })
+        val write = Part.ToolUse("m1", "memory", buildJsonObject { put("action", "add"); put("scope", "guide"); put("text", "Game plan: a note from the study, ${UUID.randomUUID()}.") })
         val held = withContext(study + CrewRun("s-std", "t1", Roles.SCOUT, AiSession.MODE_COURSE)) { h.ai.host.run(write) }
         assertTrue(held.isError && "guide only" !in held.content, "refused by the crew's profile: ${held.content}")
         val alone = withContext(study) { h.ai.host.run(write.copy(id = "m2")) }
         assertTrue(!alone.isError, "the panel's own study writes as it did: ${alone.content}")
+    }
+
+    /**
+     * W.2a: one check function, two hosts — on the desk a checker's task on the conversation's crew (seen, one at a time),
+     * and with no crew to run on (a tablet or phone, or no conversation) the same function answering inline. Wave 1's
+     * `Play.check` is never written by a reading that is not a verifying run.
+     */
+    @Test
+    fun aBrainCheckRunsOnTheSupervisorOnTheDeskAndInlineElsewhere() = runBlocking {
+        val h = TestHolders.make(scope)
+        val decision = Play("dec-1", Play.Kind.DECISION, "Ash on their Fusion", situation = "they activate Branded Fusion", choice = "Ash Blossom", sources = listOf(Source("test")))
+        h.ai.files.write(PlaybookPaths.of("d-chk"), PlaybookCodec.write(Playbook("d-chk", listOf(decision))))
+        h.ai.session = null
+        val inline = h.tool("brain_check", "deck_id" to "d-chk", "ids" to listOf("p:dec-1"))
+        assertTrue("only lines are checked" in inline.content, inline.content)
+        h.ai.session = AiSession("s-chk", turns = listOf(ChatTurn.user("check it")))
+        val onCrew = h.tool("brain_check", "deck_id" to "d-chk", "ids" to listOf("p:dec-1"))
+        assertTrue("only lines are checked" in onCrew.content, onCrew.content)
+        val tasks = h.ai.crews.of("s-chk").snapshot().tasks
+        // The crew continues its log, which may hold an earlier run's checks: this call's is the newest.
+        assertEquals("checker", tasks.last().role)
+        assertEquals(TaskState.DONE, tasks.last().state)
+        assertTrue(tasks.all { it.role == "checker" })
+        assertEquals(null, PlaybookCodec.read(h.ai.files.read(PlaybookPaths.of("d-chk")), "d-chk")!!.entries.single().check)
     }
 
     @Test

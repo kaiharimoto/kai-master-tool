@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
@@ -39,6 +40,7 @@ object DeckLearning {
         PlaybookPaths.of(deckId),
         playbookWords(deckId),
         ExamLog.path(deckId),
+        BrainChecks.path(deckId),
     ) + examFiles.map { "${ExamLog.DIR}/" + it.substringAfterLast('/') }.filter { sitting(deckId, it) }
 
     /** Whether [path] is one of [deckId]'s unfinished exam sittings (`exams/<deck>[.<course>][.control].sitting.json`). */
@@ -66,7 +68,7 @@ object DeckLearning {
     /** The folders under `<data>/ai/` that Forget everything empties, beside the memory files themselves. */
     val FORGOTTEN: List<String> = listOf(
         "decks", "guides", "reports", "webs", "skills", "sessions", "images", "run", "cache", "playbooks", "evidence",
-        ExamLog.DIR, "crews", ProposalPaths.FOLDER,
+        ExamLog.DIR, "crews", ProposalPaths.FOLDER, BrainChecks.FOLDER,
     )
 
     /**

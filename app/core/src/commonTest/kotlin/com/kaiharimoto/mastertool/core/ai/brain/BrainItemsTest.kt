@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.playbook.Step
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertNotEquals
 
 /** Phase W, W.1b: what Ai knows of a deck, its state read from the stores — never the model's word. */
@@ -82,5 +83,27 @@ class BrainItemsTest {
         assertEquals(listOf("p:line-1", items[2].id), BrainItems.search(items, "aluber").map { it.id })
         assertEquals(1, BrainItems.search(items, layer = BrainItems.GUIDE).size)
         assertEquals(0, BrainItems.search(items, state = BrainState.CHECKED).size)
+    }
+
+    /** W.2a: the brain's own records read back — a contradiction outranks a check on blanks, a reach is measured. */
+    @Test
+    fun checkRecordsReadAsTheirStatesAndLetGoOnAnEdit() {
+        val print = com.kaiharimoto.mastertool.core.ai.playbook.LinePrint.of(line)
+        fun rec(state: BrainState, why: String, p: String = print, deck: String = "deck-1") = BrainCheck("p:${line.id}", "line", p, deck, state.word, why, 1L)
+        val book = Playbook("d", listOf(line))
+        assertEquals(BrainState.MEASURED, BrainItems.of(book, checks = listOf(rec(BrainState.MEASURED, "followed in 31 of 40"))).single().state)
+        assertEquals(BrainState.CONTRADICTED, BrainItems.of(book, checks = listOf(rec(BrainState.CONTRADICTED, "followed in 6 of 40"))).single().state)
+        assertEquals("Pond Caller's effect isn't written", BrainItems.of(book, checks = listOf(rec(BrainState.UNCHECKABLE, "Pond Caller's effect isn't written"))).single().why)
+        // A record of the words before an edit, or of another deck version, no longer stands.
+        assertTrue(BrainItems.of(book, checks = listOf(rec(BrainState.CONTRADICTED, "x", p = "old"))).single().state != BrainState.CONTRADICTED)
+        assertTrue(BrainItems.of(book, prints = setOf("deck-2"), checks = listOf(rec(BrainState.CONTRADICTED, "x"))).single().state != BrainState.CONTRADICTED)
+        // The records never touch wave 1's check: a contradicted line is not verified anywhere `trust` is read.
+        assertEquals(null, book.entries.single().check)
+        // The store keeps one record an item and kind.
+        val a = rec(BrainState.MEASURED, "1")
+        val b = rec(BrainState.CONTRADICTED, "2").copy(at = 2)
+        assertEquals(listOf(b), BrainChecks.put(listOf(a), b))
+        assertEquals(listOf(b), BrainChecks.read(BrainChecks.write(listOf(b))))
+        assertEquals(emptyList(), BrainChecks.read("{"))
     }
 }

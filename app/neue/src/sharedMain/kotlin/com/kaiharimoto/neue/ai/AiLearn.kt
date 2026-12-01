@@ -210,7 +210,8 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
      * what each run proved kept on its entry — the playbook read again first, so an entry edited, or a deck changed, while
      * it ran keeps nothing. Never while the Mapper runs: the two would share the computer's cores.
      */
-    private suspend fun check(deck: String, ids: List<String>): MetaAnswer {
+    /** Wave 1's verifying run, also `brain_check`'s first half (W.2a): the only writer of `Play.check`. */
+    internal suspend fun check(deck: String, ids: List<String>): MetaAnswer {
         val asked = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
         if (asked.isEmpty()) return fail("Name the lines to check (ids from playbook_search, kind line).")
         if (asked.size > LineCheck.MOST) return fail("At most ${LineCheck.MOST} lines a call: check ${asked.take(LineCheck.MOST).joinToString()} first.")
