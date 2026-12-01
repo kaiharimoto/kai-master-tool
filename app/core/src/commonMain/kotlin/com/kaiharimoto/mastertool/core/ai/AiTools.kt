@@ -1088,7 +1088,9 @@ object AiTools {
         "web_search", "web_fetch", "archetype_guide", "delegate",
         "ygopro_tournament_decks", "ygopro_deck", "import_ygopro_deck", "ygopro_field_snapshot", "ygopro_player", "field_profile", "field_compare",
         "watch_video",
-    )
+        // Wave 1 (2026-12, the O.1 review): a scout is offered the web, and its calls are judged by its own mode, never the run
+        // that started it — so a run from the card text alone starts none, as it delegates nothing.
+    ) + CrewTools.names
 
     /**
      * Every tool that changes the person's decks: edits, groups, names, saves, new and deleted
