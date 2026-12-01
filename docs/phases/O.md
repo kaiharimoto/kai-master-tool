@@ -1083,3 +1083,17 @@ is self-study as a crew and schedules (after Dec 7).
 - **Measured**: kept of decided, per role, under the review (`CrewReview.keepRate`).
 - Tests: `CrewReviewTest`.
 
+### 14.16 O.4d, injection between agents (2026-12-01)
+
+- **Tainted by what it read** (`Taint`, core): a task that calls a tool bringing outside words in — the web, the community's
+  lists, a video, a course's kept pages and replays (`ToolTiers.OUTWARD`, `course_*`, `replay_library`) — is tainted by
+  that source, kept per task in `ai/crews/<conversation>/outside.json`. A task that reads the reports or advice of its own
+  agents (`agent_wait`, `agent_inbox`, `consult`) takes on their sources.
+- **A tainted task's writes wait for the person's Keep**: each `CrewWrite` carries `outside`, shown as "Read from outside:
+  … — it waits for your Keep"; the next run's settle keeps everything else and never these. No automatic path keeps one.
+  Numbers in them still go through `Evidence.judge`.
+- **Words change nothing**: notes, reports and advice reach a model inside `Untrusted.wrap` (they already did); grants,
+  claims and routes are read only from the spawn's own arguments and the person's settings, so a report naming one is
+  words.
+- Tests: `CrewReviewTest.aWriteFromATaskThatReadOutsideWaitsForThePersonsKeepAlone`.
+

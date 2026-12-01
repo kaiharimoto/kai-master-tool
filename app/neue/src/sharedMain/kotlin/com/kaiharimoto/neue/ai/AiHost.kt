@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
 import com.kaiharimoto.mastertool.core.ai.ToolTier
@@ -156,7 +157,14 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             } catch (t: Throwable) {
                 fail("${spec.name} failed: ${t.message ?: t::class.simpleName}")
             }
-            if (before.isNotEmpty() && !answer.isError) ai.crews.reviews.wrote(agent, spec.name, answer.summary, before)
+            if (!answer.isError) {
+                // O.4d: what it read from outside, and the reports it read of agents that did, taint what it writes after.
+                if (Taint.readsOutside(spec.name)) ai.crews.reviews.taint(agent.crew, agent.task, listOf(Taint.source(spec.name, call.input)))
+                if (spec.name == "agent_wait" || spec.name == "agent_inbox" || spec.name == "consult") {
+                    ai.crews.reviews.inherit(agent.crew, agent.task, ai.crews.of(agent.crew).snapshot().children(agent.task).map { it.id })
+                }
+                if (before.isNotEmpty()) ai.crews.reviews.wrote(agent, spec.name, answer.summary, before)
+            }
             return result(call, answer)
         }
         // At the duel table only the table's tools answer — over a CLI too, whose MCP list is the whole catalogue (1.0.85).

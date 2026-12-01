@@ -1,5 +1,11 @@
 package com.kaiharimoto.neue.ai.crew
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import com.kaiharimoto.mastertool.core.ai.crew.Taint
+import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -51,7 +57,10 @@ class CrewReviews(private val ai: AiState) {
         before.forEach { (resource, was) ->
             val (file, kind) = target(tool, resource) ?: return@forEach
             val now = ai.files.read(file)
-            val base = CrewWrite((all.maxOfOrNull { it.n } ?: 0) + 1, agent.task, agent.role.name, tool, resource, words.take(300), System.currentTimeMillis(), file, kind)
+            val base = CrewWrite(
+                (all.maxOfOrNull { it.n } ?: 0) + 1, agent.task, agent.role.name, tool, resource, words.take(300), System.currentTimeMillis(), file, kind,
+                outside = outsideOf(agent.crew, agent.task),
+            )
             val w = when (kind) {
                 CrewWrite.MEMORY -> CrewReview.memory(base, was, now)
                 CrewWrite.PLAYBOOK -> {
@@ -64,6 +73,32 @@ class CrewReviews(private val ai: AiState) {
         }
         ai.files.write(path, CrewReview.write(all))
         revision++
+    }
+
+    // ---- O.4d: what each task read from outside -------------------------------------------------------------------
+
+    private val taintJson = Json { ignoreUnknownKeys = true }
+    private val taintSer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
+
+    private fun taintPath(conversation: String) = "${CrewLog.FOLDER}/${AiMemory.safeId(conversation)}/outside.json"
+
+    private fun taints(conversation: String): Map<String, List<String>> =
+        ai.files.read(taintPath(conversation))?.let { runCatching { taintJson.decodeFromString(taintSer, it) }.getOrNull() }.orEmpty()
+
+    /** What [task] read from outside the app so far, or nothing. */
+    fun outsideOf(conversation: String, task: String): List<String> = taints(conversation)[task].orEmpty()
+
+    /** [task] read [sources] from outside: every write it makes from now waits for the person's Keep. */
+    suspend fun taint(conversation: String, task: String, sources: List<String>) = lock.withLock {
+        if (sources.isEmpty()) return@withLock
+        val all = taints(conversation)
+        ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (task to Taint.add(all[task].orEmpty(), sources))))
+    }
+
+    /** [task] read the reports of [read] (its own agents): their outside sources are its too. */
+    suspend fun inherit(conversation: String, task: String, read: List<String>) {
+        val all = taints(conversation)
+        taint(conversation, task, read.flatMap { all[it].orEmpty() })
     }
 
     fun of(conversation: String): List<CrewWrite> = CrewReview.read(ai.files.read(CrewReview.path(conversation)))

@@ -50,4 +50,17 @@ class CrewReviewTest {
         assertEquals(1 to 2, CrewReview.keepRate(all)["worker"])
         assertEquals(all, CrewReview.read(CrewReview.write(all)))
     }
+
+    @Test
+    fun aWriteFromATaskThatReadOutsideWaitsForThePersonsKeepAlone() {
+        val clean = CrewReview.file(base.copy(n = 1), "x", "y")!!
+        val tainted = clean.copy(n = 2, outside = listOf("web_fetch https://example.com"))
+        val settled = CrewReview.settle(listOf(clean, tainted))
+        assertEquals(CrewWrite.KEPT, settled[0].state)
+        assertTrue(settled[1].pending, "a next run never keeps it")
+        assertTrue(CrewReview.settle(settled)[1].pending, "nor the one after")
+        assertEquals(CrewWrite.KEPT, CrewReview.decide(settled, 2, CrewWrite.KEPT)[1].state, "only the person's Keep")
+        assertTrue(Taint.readsOutside("web_fetch") && Taint.readsOutside("course_read") && !Taint.readsOutside("card_info"))
+        assertTrue("example.com" in Taint.words(tainted.outside))
+    }
 }

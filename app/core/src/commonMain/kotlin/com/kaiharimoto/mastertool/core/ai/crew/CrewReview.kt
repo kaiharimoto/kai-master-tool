@@ -38,11 +38,14 @@ data class CrewWrite(
     val after: String? = null,
     val state: String = PENDING,
     val why: String = "",
+    /** O.4d: what its task read from outside before it wrote; such a write waits for the person's Keep, whatever else happens. */
+    val outside: List<String> = emptyList(),
 ) {
     @Serializable
     data class EntryChange(val id: String, val before: String? = null, val after: String? = null)
 
     val pending: Boolean get() = state == PENDING
+    val tainted: Boolean get() = outside.isNotEmpty()
 
     companion object {
         const val MEMORY = "memory"
@@ -118,9 +121,12 @@ object CrewReview {
     fun decide(all: List<CrewWrite>, n: Int, state: String, why: String = ""): List<CrewWrite> =
         all.map { if (it.n == n && it.pending) it.copy(state = state, why = why) else it }
 
-    /** The conversation's next crew run began: what still waits is kept as it is, and said so. */
+    /**
+     * The conversation's next crew run began: what still waits is kept as it is, and said so — **except a write whose task
+     * read outside the app (O.4d), which waits for the person's own Keep however many runs begin**.
+     */
     fun settle(all: List<CrewWrite>): List<CrewWrite> =
-        all.map { if (it.pending) it.copy(state = CrewWrite.KEPT, why = "kept: the next run began") else it }
+        all.map { if (it.pending && !it.tainted) it.copy(state = CrewWrite.KEPT, why = "kept: the next run began") else it }
 
     /** Per role: kept and decided (kept + undone), for the keep-rate. Waiting writes are not counted. */
     fun keepRate(all: List<CrewWrite>): Map<String, Pair<Int, Int>> =
