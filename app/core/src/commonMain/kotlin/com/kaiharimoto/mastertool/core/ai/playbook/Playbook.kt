@@ -185,6 +185,9 @@ object LinePrint {
             append('|')
             p.steps.forEach { append(n(it.card)).append('>').append(n(it.action)).append(';') }
             append('|').append(n(p.endBoard)).append('|').append(p.going.word)
+            // A decision is its situation and its choice too (W.2b): an edited one is not the decision that was judged.
+            // Only decisions: every other kind's print is as it was.
+            if (p.kind == Play.Kind.DECISION) append('|').append(n(p.situation)).append('|').append(n(p.choice))
         }
         // FNV-1a, 64 bits: the same on every device, nothing to import.
         var h = -0x340d631b7bdddcdbL

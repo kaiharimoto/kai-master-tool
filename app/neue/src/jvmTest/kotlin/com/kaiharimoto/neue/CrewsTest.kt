@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainState
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -586,7 +587,8 @@ class CrewsTest {
     @Test
     fun aBrainCheckRunsOnTheSupervisorOnTheDeskAndInlineElsewhere() = runBlocking {
         val h = TestHolders.make(scope)
-        val decision = Play("dec-1", Play.Kind.DECISION, "Ash on their Fusion", situation = "they activate Branded Fusion", choice = "Ash Blossom", sources = listOf(Source("test")))
+        // A principle: what this version does not check (decisions and rulings are, since W.2b).
+        val decision = Play("dec-1", Play.Kind.PRINCIPLE, "Keep Ash for their Fusion", body = "they activate Branded Fusion", sources = listOf(Source("test")))
         h.ai.files.write(PlaybookPaths.of("d-chk"), PlaybookCodec.write(Playbook("d-chk", listOf(decision))))
         h.ai.session = null
         val inline = h.tool("brain_check", "deck_id" to "d-chk", "ids" to listOf("p:dec-1"))
@@ -600,6 +602,21 @@ class CrewsTest {
         assertEquals(TaskState.DONE, tasks.last().state)
         assertTrue(tasks.all { it.role == "checker" })
         assertEquals(null, PlaybookCodec.read(h.ai.files.read(PlaybookPaths.of("d-chk")), "d-chk")!!.entries.single().check)
+    }
+
+    /** W.2b: a decision is judged at the moments code finds in kept replays; with none kept, it cannot be checked, said. */
+    @Test
+    fun aDecisionIsCheckedAtTheMomentsItsReplaysHold() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deck = "d-dec-" + java.util.UUID.randomUUID()
+        val decision = Play("dec-2", Play.Kind.DECISION, "Swing with the Knight", cards = listOf("Example Knight"), situation = "Knight on the field", choice = "bp", sources = listOf(Source("test")))
+        h.ai.files.write(PlaybookPaths.of(deck), PlaybookCodec.write(Playbook(deck, listOf(decision))))
+        h.ai.session = null
+        val r = h.tool("brain_check", "deck_id" to deck, "ids" to listOf("p:dec-2"))
+        assertTrue("dec-2: uncheckable" in r.content && "moment" in r.content, r.content)
+        val kept = BrainChecks.read(h.ai.files.read(BrainChecks.path(deck)))
+        assertEquals("decision", kept.single().kind)
+        assertEquals(BrainState.UNCHECKABLE.word, kept.single().state)
     }
 
     /** An advisor's model: it answers at once, and keeps what it was handed. */

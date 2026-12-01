@@ -1227,3 +1227,51 @@ Wave 1 (another session, before the regional; `core/ai/playbook/*`, `DeckSkills`
 | The engine bridge (lines on the engine, search reading the playbook, outcomes written back) | If it lands first, W.2 wraps it as the LINE check and W.5 measures its move ordering. If not, W.2 and W.5 build it here as specified. |
 
 Files wave 1 is changing are not edited in this phase until its work is on `main`.
+
+### 12.22 Slice c planned: W.2b, decisions and rulings checked (2026-12-01)
+
+What exists (read for this slice): `Play` has `situation`, `choice` (free text), `cards`, `againstId`, `going`, no
+"always/usually" field; `LinePrint.of` hashes only kind, needs, steps, end board and going; `brain_check` refuses every kind
+but LINE, MATCHUP and CARD (`AiBrainTools.MEASURED_KINDS`, held by `CrewsTest`). The misplay finder: `Decisions.of(game)` →
+`Decision(seat, at, end, by, actions, tags)`; `Review.judge(game, d, kit, prior, version, strength, words…)` →
+`Judged(drop, mark, complete, why…)`, matching through `DecisionRoots.matches`, whose untagged branch reads any typed
+actions charitably. `DuelCommand.parse(text, state, seat, catalog, secret = header.seed)` → `Parsed.Actions`. Replays are
+`<data>/duel/replays/<id>.json` (`DuelRecord`; `header.seats[i].deckId` says who played what). `DuelPosition.of` gives the
+names a seat sees.
+
+The plan, c1 (this push):
+- **`DecisionCheck`** (core): the moments are code's — every `Decisions.of` decision of the seat that played this deck,
+  in the person's kept replays, against `againstId` when the entry names one, where every card the entry names stands in
+  that seat's view (hand or field). At most 8, chosen by the app's seed. At each, the choice is parsed as a typed move from
+  that seat (a choice that never parses is UNCHECKABLE, said), wrapped as a decision of its own and weighed by
+  `Review.judge` itself (no new judge). Within an inaccuracy (`Mark.of(drop) == null`) passes; a miss counts against the
+  entry only where the search was complete, else "not judged". "Always"/"never" in its words asks every judged moment,
+  otherwise most. Under 3 moments found, or 3 judged: UNCHECKABLE ("2 moments seen").
+- **`LinePrint`** of a DECISION also hashes its situation and choice, so an edited decision's record goes stale. Nothing
+  wrote a print for a decision before (they were refused).
+- **RULING**: SHOWN with its source when one is YGOrganization's (OCG caveat) or Yugipedia's. CHECKED only by an engine
+  position: its steps and end board played by `LineReach` on the effects engine, as a line is; a position that does not
+  reach is never a contradiction (the engine may not encode the ruling), so it stays SHOWN, said.
+- `brain_check` takes DECISION and RULING; `CrewsTest`'s refusal moves to a PRINCIPLE.
+
+c2 (next push): **the table's retrieval by card id and state** (§7), behind a switch, off.
+
+### 12.23 Slice c1: decisions and rulings checked (2026-12-01)
+
+- **`DecisionCheck`** (core): the moments are the decisions the seat that played the deck made in the person's kept replays
+  (`Decisions.of`, any phase, chains and responses included), against the entry's opponent deck when it names one, going
+  first or second as it says, where every card the entry names stands in that seat's view (`DuelPosition`). At most 8,
+  chosen by the seed of the deck's print and the entry. At each, the choice is parsed from that seat as a typed move
+  (`DuelCommand.parse`, the replay's own seed for coordinates), wrapped as a decision of its own, and weighed by
+  `Review.judge` itself at Fast with the search in use: within an inaccuracy passes, a miss counts only on a complete search
+  (a cut search is "not judged"). "Always"/"never"/"every time" asks every judged moment, otherwise most. Under 3 moments or
+  3 judged it is UNCHECKABLE, said with the count; a choice that is no move anywhere says to write it as a typed move.
+- **`LinePrint`** hashes a DECISION's situation and choice too; every other kind's print is unchanged.
+- **`RulingCheck`** (core): SHOWN with its YGOrganization (with the OCG caveat) or Yugipedia source, else SAID; CHECKED only
+  when its steps and end board play out on the engine on every hand that decided (`LineReach`, as a line's run). A position
+  that does not play out stays SHOWN, said ("may not encode this ruling"). `BrainItems` reads a CHECKED record.
+- `brain_check` and Sleep's `measure` take DECISION and RULING (`MEASURED_KINDS`); the records are kinds `decision` and
+  `ruling` in `BrainChecks`. `CrewsTest`'s refusal is a PRINCIPLE now.
+- Nothing at the table changed: the judge is the misplay finder's, run only by `brain_check` or Sleep.
+- Tests: `DecisionCheckTest` (the moments, the verdicts, too few, eight by seed, the print), `RulingCheckTest`,
+  `CrewsTest.aDecisionIsCheckedAtTheMomentsItsReplaysHold`.

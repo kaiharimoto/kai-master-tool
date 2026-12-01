@@ -97,6 +97,8 @@ object BrainItems {
             // A card entry about a card this version of the deck no longer holds: out of date, never refuted.
             record?.state == BrainState.STALE.word -> BrainState.STALE to here(record.why)
             record?.state == BrainState.UNCHECKABLE.word -> BrainState.UNCHECKABLE to here(record.why)
+            // A ruling an engine position plays (W.2b): checked by the app's own run, never by words.
+            record?.state == BrainState.CHECKED.word -> BrainState.CHECKED to here(record.why)
             record?.state == BrainState.MEASURED.word -> BrainState.MEASURED to here(record.why)
             // Run, and still only said: a matchup with too few games ("4 games played: too few to measure").
             record?.state == BrainState.SAID.word -> BrainState.SAID to here(record.why)

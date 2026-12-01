@@ -1,0 +1,33 @@
+package com.kaiharimoto.mastertool.core.ai.brain
+
+import com.kaiharimoto.mastertool.core.ai.playbook.LineReach
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** W.2b: a ruling is shown with its source, and checked only by an engine position that plays it. */
+class RulingCheckTest {
+    private val ruling = Play("r1", Play.Kind.RULING, "Ash negates Branded Fusion's send", sources = listOf(Source("https://ygorganization.com/qa/123")))
+
+    @Test
+    fun aSourcedRulingIsShownWithItsOcgCaveat() {
+        val r = RulingCheck.read(ruling, null)
+        assertEquals(BrainState.SHOWN, r.state)
+        assertTrue("OCG" in r.why, r.why)
+        assertEquals(BrainState.SHOWN, RulingCheck.read(ruling.copy(sources = listOf(Source("Yugipedia: Ash Blossom"))), null).state)
+        assertEquals(BrainState.SAID, RulingCheck.read(ruling.copy(sources = listOf(Source("a forum post"))), null).state)
+    }
+
+    @Test
+    fun onlyAnEnginePositionThatPlaysItChecksItAndOneThatDoesNotNeverContradicts() {
+        val played = LineReach.Reading.Ran(40, 40, 0, 0, emptyList(), true)
+        assertEquals(BrainState.CHECKED, RulingCheck.read(ruling, played).state)
+        val missed = LineReach.Reading.Ran(40, 10, 30, 0, emptyList(), true)
+        val r = RulingCheck.read(ruling, missed)
+        assertEquals(BrainState.SHOWN, r.state, "the engine may not encode it")
+        assertTrue("may not encode" in r.why, r.why)
+        assertEquals(BrainState.SHOWN, RulingCheck.read(ruling, LineReach.Reading.Uncheckable("Ash's effect isn't written")).state)
+    }
+}

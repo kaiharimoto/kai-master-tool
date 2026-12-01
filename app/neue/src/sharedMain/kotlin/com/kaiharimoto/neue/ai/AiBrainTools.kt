@@ -1,5 +1,13 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.effects.goldfishKit
+import com.kaiharimoto.neue.duel.searchPrior
+import com.kaiharimoto.mastertool.core.duel.search.SearchWords
+import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
+import com.kaiharimoto.mastertool.core.duel.coach.Review
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
+import com.kaiharimoto.mastertool.core.ai.brain.RulingCheck
+import com.kaiharimoto.mastertool.core.ai.brain.DecisionCheck
 import com.kaiharimoto.mastertool.core.ai.brain.BrainSeries
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
@@ -166,7 +174,7 @@ internal class AiBrainTools(
         val book = PlaybookCodec.read(ai.files.read(PlaybookPaths.of(deck)), deck) ?: return "The deck's playbook could not be read."
         val entries = asked.mapNotNull { id -> book.entry(id)?.takeIf { it.kind in MEASURED_KINDS } }
         asked.filter { id -> entries.none { it.id == id } }
-            .forEach { said += "$it: not a line, a matchup or a card — those are what this version checks." }
+            .forEach { said += "$it: not a line, a decision, a matchup, a card or a ruling — those are what this version checks." }
         val others = entries.filter { it.kind != Play.Kind.LINE }
         val lines = entries.filter { it.kind == Play.Kind.LINE }
         val (first, firstRecords) = measure(deck, others)
@@ -198,6 +206,21 @@ internal class AiBrainTools(
         val lines = entries.filter { it.kind == Play.Kind.LINE }
         val matchups = entries.filter { it.kind == Play.Kind.MATCHUP }
         val cardEntries = entries.filter { it.kind == Play.Kind.CARD }
+        val decisions = entries.filter { it.kind == Play.Kind.DECISION }
+        val rulings = entries.filter { it.kind == Play.Kind.RULING }
+        val positioned = rulings.filter(RulingCheck::hasPosition)
+        // A decision judged by the misplay finder at moments code finds in the person's kept replays (W.2b).
+        if (decisions.isNotEmpty()) {
+            val (words, records) = decisionRecords(deck, decisions)
+            said += words
+            out += records
+        }
+        // A ruling with no position to play: its source alone (W.2b).
+        for (p in rulings - positioned.toSet()) {
+            val r = RulingCheck.read(p, null)
+            said += "${p.id}: ${r.state.word} — ${r.why}"
+            out += BrainCheck("p:${p.id}", "ruling", LinePrint.of(p), "", r.state.word, r.why, System.currentTimeMillis())
+        }
         // A card entry held to the card (W.2a): known by name, held by the deck (any artwork: the name is the card's).
         if (cardEntries.isNotEmpty()) {
             val idx = h.builder.index
@@ -227,7 +250,7 @@ internal class AiBrainTools(
             said += words
             out += records
         }
-        if (lines.isEmpty()) return said to out
+        if (lines.isEmpty() && positioned.isEmpty()) return said to out
         val fx = h.effects
         if (!fx.loaded) fx.reloadNow()
         val index = h.builder.index
@@ -244,6 +267,16 @@ internal class AiBrainTools(
                 val hands = LineReach.handsFor(p)
                 p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), hands, cancelled = stop)
             }
+        }
+        // A ruling's engine position (W.2b): played as a line is; only a full reach checks it, and none contradicts it.
+        val positions = withContext(Dispatchers.Default) {
+            val ctx = currentCoroutineContext()
+            positioned.map { p -> p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), LineReach.HANDS, cancelled = { !ctx.isActive }) }
+        }
+        for ((p, ran) in positions) {
+            val r = RulingCheck.read(p, ran)
+            said += "${p.id}: ${r.state.word} — ${r.why}"
+            out += BrainCheck("p:${p.id}", "ruling", LinePrint.of(p), print, r.state.word, r.why, System.currentTimeMillis(), LineReach.seed(print, "p:${p.id}"))
         }
         // The Mapper's library of this deck as it stands (W.2a): a board it reached from the line's own needs corroborates it.
         val scripts = Mapper.scripts(cards, kit)
@@ -307,6 +340,40 @@ internal class AiBrainTools(
         return StarterRole.measure(card, role, table, { c -> idx.byId(CardId(c))?.name ?: "#$c" }, unwritten)
     }
 
+    /**
+     * [decisions] judged at the moments code finds in the person's kept replays of [deck] (W.2b): the search in use at Fast,
+     * the same judge the misplay finder uses, at most [DecisionCheck.MOST] moments each, seeded by the deck's print and the
+     * entry. What was found in words, and the records.
+     */
+    private suspend fun decisionRecords(deck: String, decisions: List<Play>): Pair<List<String>, List<BrainCheck>> {
+        val records = withContext(Dispatchers.IO) {
+            h.duel.store.list(REPLAYS, ".json").mapNotNull { f -> DuelCodec.decode(f.text)?.let { f.name.removeSuffix(".json") to it } }
+        }
+        val idx = h.builder.index
+        val d = if (deck == h.builder.deckId) h.builder.deck else h.deps.deckRepository.byId(deck)?.entry?.deck
+        val print = d?.let { Ledger.fingerprint(it, idx::byId) }.orEmpty()
+        val kit = h.goldfishKit()
+        h.ladder.versionsNow()
+        val version = h.ladder.inUse
+        val prior = searchPrior(h)
+        val catalog = h.duel.catalog
+        val said = ArrayList<String>()
+        val out = ArrayList<BrainCheck>()
+        for (p in decisions) {
+            val seed = LineReach.seed(print.ifEmpty { deck }, "p:${p.id}")
+            val r = withContext(Dispatchers.Default) {
+                val ctx = currentCoroutineContext()
+                DecisionCheck.run(p, deck, records, catalog, seed, { game, decision ->
+                    Review.judge(game, decision, kit, prior, version, SearchPlayer.Strength.FAST,
+                        words = { root, s, seat -> SearchWords.root(root, s, seat, catalog, kit, game.header.seed) }, cancelled = { !ctx.isActive })
+                }, cancelled = { !ctx.isActive })
+            }
+            said += "${p.id}: ${r.state.word} — ${r.why}"
+            out += BrainCheck("p:${p.id}", "decision", LinePrint.of(p), print, r.state.word, r.why, System.currentTimeMillis(), seed, r.within, r.judged)
+        }
+        return said to out
+    }
+
     private fun line(it: BrainItem) = "${it.id} · ${it.layer} ${it.kind} · ${it.state.word}${if (it.why.isNotBlank()) " (${it.why})" else ""}" +
         (if (it.source.isNotBlank()) " · ${it.source}'s word" else "") + " · ${it.title}"
 
@@ -315,8 +382,11 @@ internal class AiBrainTools(
     companion object {
         const val PAGE = 30
 
-        /** What a run can measure now: lines, matchups and cards. */
-        val MEASURED_KINDS = setOf(Play.Kind.LINE, Play.Kind.MATCHUP, Play.Kind.CARD)
+        /** What a run can measure now: lines, decisions (W.2b), matchups, cards and rulings (W.2b). */
+        val MEASURED_KINDS = setOf(Play.Kind.LINE, Play.Kind.DECISION, Play.Kind.MATCHUP, Play.Kind.CARD, Play.Kind.RULING)
+
+        /** The Duel page's kept replays, in its store. */
+        private const val REPLAYS = "replays"
     }
 }
 
