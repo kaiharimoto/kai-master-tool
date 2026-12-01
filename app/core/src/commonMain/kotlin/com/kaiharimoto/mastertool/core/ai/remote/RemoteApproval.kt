@@ -61,8 +61,18 @@ object RemoteApproval {
     /** How far the phone's clock may be from the desk's. */
     const val SKEW_MS = 2 * 60_000L
 
-    /** The bytes the approval key signs: the kind, the id, the nonce and the time, each unambiguous. */
-    fun signed(kind: String, id: String, nonce: String, time: Long): ByteArray = "NMTR1-approve\n$kind\n$id\n$nonce\n$time".encodeToByteArray()
+    /**
+     * The bytes the approval key signs: the kind, the id, the nonce and the time, one a line. Unambiguous because no field
+     * may hold a line break ([plain]): the phone refuses to sign one and the desk refuses to verify one (the review of
+     * 4275cced, 3).
+     */
+    fun signed(kind: String, id: String, nonce: String, time: Long): ByteArray {
+        require(plain(kind) && plain(id) && plain(nonce)) { "a signed field holds a line break" }
+        return "NMTR1-approve\n$kind\n$id\n$nonce\n$time".encodeToByteArray()
+    }
+
+    /** No line break in [field]: what may go into a signed line. */
+    fun plain(field: String): Boolean = '\n' !in field && '\r' !in field
 
     /**
      * Why [a] does not approve a [kind] for [id] from [device] whose approval key is [publicKey], at [now]; null when it
@@ -71,6 +81,7 @@ object RemoteApproval {
     @OptIn(ExperimentalEncodingApi::class)
     fun refusal(a: Approval?, kind: String, id: String, device: String, publicKey: ByteArray, nonces: Nonces, now: Long, check: SignatureCheck): String? {
         if (a == null) return "a yes from the phone needs its owner's unlock: none was signed"
+        if (!plain(kind) || !plain(id) || !plain(a.nonce)) return "a signed field holds a line break"
         if (abs(now - a.time) > SKEW_MS) return "its time is more than two minutes from the desk's"
         if (!nonces.consume(device, a.nonce, now)) return "its nonce was not issued for this, has been used, or has expired"
         val sig = runCatching { Base64.decode(a.signature) }.getOrNull() ?: return "its signature cannot be read"

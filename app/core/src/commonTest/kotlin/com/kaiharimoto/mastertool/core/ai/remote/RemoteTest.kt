@@ -77,6 +77,10 @@ class RemoteTest {
         assertNotNull(refusal(sign("answer", "s1/q1", n4, now - RemoteApproval.SKEW_MS - 1)), "its time two minutes off")
         val n5 = nonces.issue("p2", now, random)
         assertNotNull(refusal(sign("answer", "s1/q1", n5, now)), "a nonce issued to another phone")
+        // A line break in a signed field is refused on both sides: "a\nb" could otherwise sign as two fields (review, 3).
+        val n8 = nonces.issue("p1", now, random)
+        assertNotNull(RemoteApproval.refusal(Approval(n8, now, "AAAA"), "answer", "s1/q1\nstart", "p1", key, nonces, now, check))
+        assertTrue(runCatching { RemoteApproval.signed("answer", "s1\rq1", "n", now) }.isFailure)
         // A nonce expires with its window, and goes when the connection ends.
         val late = Nonces(ttlMs = 1_000)
         val n6 = late.issue("p1", 0, random)
