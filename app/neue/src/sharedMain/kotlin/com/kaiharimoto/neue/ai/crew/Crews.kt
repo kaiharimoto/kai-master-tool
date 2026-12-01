@@ -49,6 +49,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.builtins.ListSerializer
 
 /**
  * One agent of a crew at work, carried in its coroutine's context (as [com.kaiharimoto.neue.ai.course.StudyRun] is for a
@@ -99,6 +101,45 @@ class Crews(private val ai: AiState) {
         return engine
     }
 
+    private fun dirOf(conversation: String) = File(File(ai.files.root, CrewLog.FOLDER), AiMemory.safeId(conversation))
+
+    /** A task's transcript (O.2b): its conversation as it stood after its latest turn, on this device only. */
+    private fun transcriptOf(conversation: String, task: String) = File(File(dirOf(conversation), AiMemory.safeId(task)), TRANSCRIPT)
+
+    /**
+     * [conversation]'s crew as the app left it, taken up again (O.2b): when no crew of it is in memory and its latest log has
+     * tasks the app closed under, the crew is read back — those tasks stopped, a Go on beside each — and, when its profile
+     * says so, they go on by themselves. Its budget and its question, stop or end hold as the log says.
+     */
+    fun restore(conversation: String) {
+        if (!here || synchronized(engines) { conversation in engines }) return
+        val file = dirOf(conversation).listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }.maxByOrNull { it.name } ?: return
+        val history = runCatching { CrewLog.read(file.readText()) }.getOrNull().orEmpty()
+        val was = CrewFold.fold(history, live = true)
+        if (was.over || was.tasks.none { it.state == TaskState.RUNNING || it.state == TaskState.STOPPED }) return
+        val profile = was.profile
+        val engine = synchronized(engines) {
+            engines[conversation] ?: engine(conversation, profile, history, file).also { engines[conversation] = it }
+        }
+        if (profile?.resume == true) work.launch {
+            engine.snapshot().tasks.filter { it.state == TaskState.STOPPED && it.resumable }.forEach { resume(conversation, it.id) }
+        }
+    }
+
+    /**
+     * Takes up again a stopped task of [conversation]'s crew (O.2b): on the connection it began on — never another; if that
+     * connection is gone it stays stopped and says why — under the person's tiers as they are now. Why not, or null.
+     */
+    suspend fun resume(conversation: String, task: String): String? {
+        val engine = synchronized(engines) { engines[conversation] } ?: return "That crew is not open."
+        val v = engine.snapshot().task(task) ?: return "There is no task $task in this crew."
+        val id = v.lane.substringAfter(':', "")
+        val connection = ai.prefs.connections.firstOrNull { it.id == id }
+            ?: return "$task began on a connection that is gone: it stays stopped. Start a new crew to do the work again."
+        val mode = (if (ai.session?.id == conversation) ai.session?.mode else ai.stored(conversation)?.mode) ?: AiSession.MODE_CHAT
+        return engine.resume(task, Roles.named(v.role)) { w -> run(w, conversation, connection, mode, resumed = true) }
+    }
+
     /** The profile [conversation]'s crew runs under, or null for the panel's own scouts (the person's tiers alone). */
     fun profileOf(conversation: String?): RunProfile? = conversation?.let { synchronized(engines) { profiles[it] } }
 
@@ -114,15 +155,21 @@ class Crews(private val ai: AiState) {
         engine.rootSpent(priced(u, connection))
     }
 
+    /** The root begins an answer: its time is the crew's working time (O.2b). */
+    suspend fun rootBusy(conversation: String?) {
+        conversation?.let { budgeted(it) }?.rootBusy()
+    }
+
     /** The root's answer is done: the crew's run ends once no agent works. */
     fun rootDone(conversation: String?) {
         val engine = conversation?.let { budgeted(it) } ?: return
         work.launch { engine.rootDone() }
     }
 
-    private fun engine(conversation: String, profile: RunProfile?): CrewEngine {
-        val dir = File(File(ai.files.root, CrewLog.FOLDER), AiMemory.safeId(conversation))
-        val file = File(dir, CrewLog.file(System.currentTimeMillis()))
+    private fun engine(conversation: String, profile: RunProfile?, history: List<CrewEntry> = emptyList(), into: File? = null): CrewEngine {
+        val dir = dirOf(conversation)
+        // A crew taken up again keeps writing the log it was read from: one log, one crew.
+        val file = into ?: File(dir, CrewLog.file(System.currentTimeMillis()))
         synchronized(engines) { if (profile != null) profiles[conversation] = profile else profiles.remove(conversation) }
         // The profile's depth and agents at once, within the engine's own bounds (O.2a's review, 6).
         val held = if (profile == null) bounds else bounds.copy(depth = minOf(bounds.depth, profile.depth))
@@ -142,6 +189,7 @@ class Crews(private val ai: AiState) {
                 }
             },
             profile = profile,
+            history = history,
         )
         ai.scope.launch { engine.entries.collect { shown[conversation] = CrewFold.fold(it) } }
         return engine
@@ -197,7 +245,7 @@ class Crews(private val ai: AiState) {
     }
 
     /** One agent's work: its own backend, its role's tools as the person's tiers and its crew's mode allow them, the loop, its report. */
-    private suspend fun run(w: CrewEngine.Work, conversation: String, connection: AiConnection, mode: String): CrewEngine.Outcome {
+    private suspend fun run(w: CrewEngine.Work, conversation: String, connection: AiConnection, mode: String, resumed: Boolean = false): CrewEngine.Outcome {
         val crewRun = CrewRun(conversation, w.task, w.role, mode)
         val barred = AiTools.barredIn(mode)
         val profile = profileOf(conversation)
@@ -245,6 +293,10 @@ class Crews(private val ai: AiState) {
             served?.stop()
             throw t
         }
+        // Its conversation: taken up from its transcript when resumed, a call cut off mid-way answered as interrupted.
+        val transcript = transcriptOf(conversation, w.task)
+        val start = (if (resumed) readTranscript(transcript) else null)?.let(::interrupted) ?: listOf(ChatTurn.user(w.brief))
+        val turns = start.toMutableList()
         try {
             var report = ""
             var failed: String? = null
@@ -260,8 +312,13 @@ class Crews(private val ai: AiState) {
                     together = { call -> AiTools.named(call.name)?.let { ToolTiers.tiersOf(it, call.input) == setOf(ToolTier.READ) } == true },
                 ).run(
                     // A plan's command-line app runs its own loop: its turns are held to the agent's steps there.
-                    TurnRequest(system, listOf(ChatTurn.user(w.brief)), offered, connection.model, w.role.effort, serverWeb = serverWeb, maxTurns = w.steps),
+                    TurnRequest(system, start, offered, connection.model, w.role.effort, serverWeb = serverWeb, maxTurns = w.steps),
                 ).tracedFor(ai, "agent:${w.role.name}", conversation, connection).collect { e ->
+                    // The transcript, kept after every turn (O.2b): what a resume takes up.
+                    if (e is AgentEvent.Appended) {
+                        turns += e.turn
+                        keep(w, transcript, turns)
+                    }
                     when (e) {
                         is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) {
                             report = e.turn.text
@@ -287,7 +344,49 @@ class Crews(private val ai: AiState) {
         }
     }
 
+    private val full = HashSet<String>()
+
+    /**
+     * Its transcript written after each turn, on one thread so turns land in order; past [TRANSCRIPT_CAP] it is written no
+     * more and the task is said to be no longer resumable (the review of O.2b's plan: never truncated).
+     */
+    private suspend fun keep(w: CrewEngine.Work, file: File, turns: List<ChatTurn>) {
+        if (synchronized(full) { file.path in full }) return
+        val text = TRANSCRIPT_JSON.encodeToString(ListSerializer(ChatTurn.serializer()), turns)
+        if (text.length > TRANSCRIPT_CAP) {
+            synchronized(full) { full += file.path }
+            w.transcriptFull()
+            writer.launch { file.delete() }
+            return
+        }
+        writer.launch { file.parentFile.mkdirs(); file.writeText(text) }
+    }
+
+    private fun readTranscript(file: File): List<ChatTurn>? =
+        runCatching { TRANSCRIPT_JSON.decodeFromString(ListSerializer(ChatTurn.serializer()), file.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }
+
     companion object {
+        /** A task's transcript file in its folder (O.2b). */
+        const val TRANSCRIPT = "session.json"
+
+        /** Past this many characters a transcript is no longer kept, and its task no longer resumable. */
+        const val TRANSCRIPT_CAP = 2_000_000
+
+        private val TRANSCRIPT_JSON = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+        /** What a call cut off by the app closing is answered with on resume (the review of O.2b's plan, B). */
+        const val INTERRUPTED = "This call was interrupted when the app closed; whether it took effect is unknown. Check before repeating it."
+
+        /**
+         * A transcript as the app left it, made whole: every call already answered stays answered and is never run again; a
+         * call with no answer — cut off mid-way — is answered as interrupted, and only then does the model go on.
+         */
+        fun interrupted(turns: List<ChatTurn>): List<ChatTurn> {
+            val last = turns.lastOrNull() ?: return turns
+            if (last.role != Role.ASSISTANT || last.toolUses.isEmpty()) return turns
+            return turns + ChatTurn(Role.USER, last.toolUses.map { Part.ToolResult(it.id, it.name, INTERRUPTED, isError = true) })
+        }
+
         /**
          * A call's use with its price at list prices where the provider gave none (a plan's app gives its own), so a dollar
          * budget can count it; a model the table does not hold stays unpriced, and a dollar budget then stops (fails closed).

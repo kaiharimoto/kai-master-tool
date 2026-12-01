@@ -50,6 +50,11 @@ class CrewEngine(
     private val ask: suspend (String) -> Boolean = { false },
     /** O.2: the profile it runs under, written as the log's first entry. */
     private val profile: RunProfile? = null,
+    /**
+     * O.2b: the log of this crew as an earlier run of the app left it, taken up again. Its tasks begun and never ended are
+     * marked stopped — the app closed under them — and can be resumed; its budget's question, stop and end hold as they were.
+     */
+    history: List<CrewEntry> = emptyList(),
 ) {
     private val mutex = Mutex()
     private val log = MutableStateFlow<List<CrewEntry>>(emptyList())
@@ -72,23 +77,43 @@ class CrewEngine(
     private val cut = HashMap<String, String>()
     private val parked = MutableStateFlow(false)
     private val checking = Mutex()
-    // The clock stops while the person is asked: time waiting for them is not work (O.2a's review, 7b).
-    @Volatile private var pausedMs = 0L
     // A crew run ends when the root's answer is done and no task works (O.2a's review, 3): the budget is read no more.
     @Volatile private var over = false
     @Volatile private var rootIdle = false
+    @Volatile private var rootSeen = false
     private var ticker: Job? = null
 
     init {
-        // Its first entry, written before anything can be spawned: nothing else touches the log yet.
-        if (profile != null) {
+        if (history.isNotEmpty()) {
+            log.value = history.sortedBy { it.seq }
+            // Folded as if live: what was working had no end written, and the app closed under it.
+            val was = CrewFold.fold(log.value, live = true)
+            asked = log.value.any { it.kind == CrewEntry.BUDGET && it.state == CrewEntry.ASKED }
+            stopped = was.limit
+            over = was.over
+            rootSeen = log.value.any { it.kind == CrewEntry.ROOT_BUSY }
+            rootIdle = true
+            val seq0 = log.value.last().seq
+            val marks = was.tasks.filter { it.state == TaskState.RUNNING }
+                .mapIndexed { k, t -> CrewEntry(seq0 + k + 1, now(), t.id, to = t.parent, kind = CrewEntry.ENDED, state = CrewEntry.STOPPED, text = "The app closed while it worked.") }
+            // Tasks waiting their turn were never begun: cancelled, never resumed.
+            val queued = was.tasks.filter { it.state == TaskState.QUEUED }
+                .mapIndexed { k, t -> CrewEntry(seq0 + marks.size + k + 1, now(), t.id, to = t.parent, kind = CrewEntry.ENDED, state = CrewEntry.CANCELLED, text = CrewClock.CLOSED_BEFORE) }
+            (marks + queued).forEach { endSaid += it.from }
+            log.value = log.value + marks + queued
+            (marks + queued).forEach(persist)
+        } else if (profile != null) {
+            // Its first entry, written before anything can be spawned: nothing else touches the log yet.
             val first = CrewEntry(1, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.PROFILE, text = RunProfile.encode(profile))
             log.value = listOf(first)
             persist(first)
         }
         if (budget != null && budget.budget.sanitised().kind != RunBudget.NONE) ticker = scope.launch {
+            var beat = 0
             while (!over) {
                 delay(CrewBudget.TICK_MS)
+                // Once a minute while it works, a sign of life: the clock's evidence that the app was running (CrewClock).
+                if (++beat % 4 == 0 && snapshot().active.isNotEmpty()) append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.ALIVE))
                 check()
                 graceDue()
                 // Spent, and every task ended: nothing is left to watch.
@@ -109,11 +134,40 @@ class CrewEngine(
         ticker?.cancel()
     }
 
+    /** The root is answering: its time is working time (O.2b), said once a turn. */
+    suspend fun rootBusy() {
+        if (over) return
+        val was = rootIdle
+        rootIdle = false
+        if (was || !rootSeen) append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_BUSY))
+        rootSeen = true
+    }
+
+
+    /**
+     * The share of its budget used now, for the crew's line (O.2b): a minutes budget counts working time ([CrewClock]),
+     * never the night; a plan's share is not shown, since it cannot be read.
+     */
+    fun shownUsed(): Double? = budget?.let { b ->
+        val kind = b.budget.sanitised().kind
+        if (kind == RunBudget.PLAN) null
+        else b.measure(log.value, if (kind == RunBudget.CLOCK) b.started + CrewClock.worked(log.value, now(), live = true) else now()).used
+    }
+
+    private suspend fun measure(b: CrewBudget): CrewBudget.Measure {
+        val entries = log.value
+        val kind = b.budget.sanitised().kind
+        // A minutes budget reads the clock as [CrewBudget.started] plus the working time folded from the log.
+        val clock = if (kind == RunBudget.CLOCK) b.started + CrewClock.worked(entries, now(), live = true) else now()
+        return b.measure(entries, clock, if (kind == RunBudget.PLAN) planNow() else null)
+    }
+
     /**
      * The root's answer is done (O.2a's review, 3): when no task is working, the crew's run is over — said in the log, its
      * clock stopped. A task still working ends it when it ends; the root asking again takes it back.
      */
     suspend fun rootDone() {
+        if (!rootIdle) append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_IDLE))
         rootIdle = true
         endIfIdle()
     }
@@ -137,7 +191,21 @@ class CrewEngine(
         val brief: String,
         val steps: Int,
         val parent: String,
+        /** O.2b: the part its work last began before the app closed under it, or empty for a fresh start. */
+        val lastPart: String = "",
     ) {
+        /** O.2b: its work begins a part, [name]: a resume starts again at the start of the last part begun. */
+        suspend fun part(name: String) {
+            currentCoroutineContext().ensureActive()
+            active(task)
+            append(CrewEntry(0, now(), task, kind = CrewEntry.PART, text = name.take(120)))
+        }
+
+        /** O.2b: its transcript passed its cap: said once, and it is no longer resumable. */
+        suspend fun transcriptFull() {
+            append(CrewEntry(0, now(), task, kind = CrewEntry.TRANSCRIPT_FULL))
+        }
+
         /** A line of what it is doing; at most one every [CrewBounds.progressMs], so the log stays small. */
         suspend fun progress(text: String) {
             currentCoroutineContext().ensureActive()
@@ -252,17 +320,53 @@ class CrewEngine(
             Triple("t${crew.tasks.size + 1}", role!!, CrewRules.steps(role, steps))
         }
         val (task, r, s) = grant
-        append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.SPAWNED, text = brief.trim(), role = r.name, parent = parent, steps = s))
+        append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.SPAWNED, text = brief.trim(), role = r.name, parent = parent, steps = s, lane = lane))
+        launch(task, parent, r, brief.trim(), s, lane, resumed = false, lastPart = "", work = work)
+        return Spawned(task = task)
+    }
+
+    /**
+     * Takes up again a task the app closed under (O.2b): one the log shows stopped, resumable, of a [role] this build
+     * knows. It runs again under its own id, in its own lane, with [CrewEngine.Work.lastPart] saying where its work
+     * stands; the work picks its transcript up from there. Why not, or null when it is running again.
+     */
+    suspend fun resume(task: String, role: AgentRole?, work: suspend (Work) -> Outcome): String? {
+        val v = mutex.withLock {
+            if (over) return "This crew's run is over: start a new one."
+            stopped?.let { return "$it Nothing more is started." }
+            CrewFold.fold(log.value).task(task)
+        } ?: return "There is no task $task in this crew."
+        if (v.state != TaskState.STOPPED) return "$task is not stopped: it is ${v.state.word}."
+        if (!v.resumable) return "$task's transcript passed its cap: it cannot be taken up again, only started anew."
+        if (role == null || role.name != v.role) return "$task's role, ${v.role}, is not one this version knows."
+        mutex.withLock { endSaid.remove(task); roundsAfter.remove(task); calls.remove(task) }
+        // Said before it is launched, so nothing reads it as still stopped meanwhile.
+        append(CrewEntry(0, now(), task, kind = CrewEntry.RESUMED))
+        launch(task, v.parent, role, v.brief, v.steps, v.lane, resumed = true, lastPart = v.part, work = work)
+        return null
+    }
+
+    private suspend fun launch(
+        task: String,
+        parent: String,
+        r: AgentRole,
+        brief: String,
+        s: Int,
+        lane: String,
+        resumed: Boolean,
+        lastPart: String,
+        work: suspend (Work) -> Outcome,
+    ) {
         val job = scope.launch {
             var outcome: Outcome? = null
             var cancelled = false
             try {
                 laneOf(lane).withPermit {
-                    append(CrewEntry(0, now(), task, kind = CrewEntry.STARTED))
+                    if (!resumed) append(CrewEntry(0, now(), task, kind = CrewEntry.STARTED))
                     active(task)
                     val watch = launch { watchdog(task) }
                     try {
-                        outcome = work(Work(task, r, brief.trim(), s, parent))
+                        outcome = work(Work(task, r, brief, s, parent, lastPart))
                     } finally {
                         watch.cancel()
                     }
@@ -310,7 +414,6 @@ class CrewEngine(
             }
         }
         mutex.withLock { if (!job.isCompleted) jobs[task] = job }
-        return Spawned(task = task)
     }
 
     /**
@@ -374,7 +477,7 @@ class CrewEngine(
      * here and the budget read after it.
      */
     suspend fun rootSpent(u: Usage) {
-        rootIdle = false
+        rootBusy()
         append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.SPENT, input = u.input, output = u.output, cacheRead = u.cacheRead, cacheWrite = u.cacheWrite, costUsd = u.costUsd))
         check()
     }
@@ -384,7 +487,7 @@ class CrewEngine(
      * words once it is spent (the root is told to write its answer), else null.
      */
     suspend fun beforeRootTool(): String? {
-        rootIdle = false
+        rootBusy()
         if (over) return null
         parked.first { !it }
         check()
@@ -401,7 +504,7 @@ class CrewEngine(
         if (over || stopped != null || b.budget.sanitised().kind == RunBudget.NONE) return
         checking.withLock {
             if (over || stopped != null) return
-            val m = b.measure(log.value, now() - pausedMs, if (b.budget.sanitised().kind == RunBudget.PLAN) planNow() else null)
+            val m = measure(b)
             val used = m.used
             when {
                 used == null || used >= 1.0 -> stop(b.spentWords(m))
@@ -409,7 +512,6 @@ class CrewEngine(
                     asked = true
                     val q = b.askWords(m)
                     parked.value = true
-                    val askedAt = now()
                     append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, to = CrewEntry.PERSON, kind = CrewEntry.BUDGET, text = q, state = CrewEntry.ASKED))
                     val goOn = try {
                         ask(q)
@@ -418,7 +520,6 @@ class CrewEngine(
                     } catch (_: Throwable) {
                         false
                     } finally {
-                        pausedMs += now() - askedAt
                         parked.value = false
                     }
                     if (goOn) append(CrewEntry(0, now(), CrewEntry.PERSON, kind = CrewEntry.BUDGET, text = "Go on.", state = CrewEntry.GOING_ON))

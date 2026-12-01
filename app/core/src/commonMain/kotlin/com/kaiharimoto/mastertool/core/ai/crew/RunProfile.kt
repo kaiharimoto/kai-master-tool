@@ -111,11 +111,12 @@ data class RunProfile(
          * The presets, each a starting point the person edits (§8.1). None decides the engine: [writeEffects] is the
          * person's last choice, handed in.
          */
-        fun preset(id: String, writeEffects: String = TierPrefs.ASK, deck: String? = null): RunProfile = when (id) {
+        fun preset(id: String, writeEffects: String = TierPrefs.ASK, deck: String? = null, deckWeb: String? = null): RunProfile = when (id) {
+            // A deck in a web keeps its notes in the web's file: Study may write those notes, never the web itself.
             STUDY -> RunProfile(
                 name = STUDY,
                 tiers = TierCeiling(write = TierPrefs.ALLOW, outward = TierPrefs.ALLOW, destructive = TierPrefs.OFF),
-                scope = listOfNotNull(deck?.let { "deck:$it" }),
+                scope = listOfNotNull(deck?.let { "deck:$it" }, deckWeb?.takeIf { deck != null }?.let { ScopeTargets.notes(it) }),
                 writeEffects = writeEffects,
                 budget = RunBudget(RunBudget.CLOCK, minutes = 60),
             )

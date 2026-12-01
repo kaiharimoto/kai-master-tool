@@ -29,6 +29,12 @@ object ScopeTargets {
     const val COURSE = "course"
     const val FILES = "files"
 
+    /**
+     * The notes kept in web [webId]'s file — a deck in a web keeps its notes there (`MemoryScope`). Its own target, apart
+     * from `web:<id>`: Study on such a deck writes them, never the web's decks, shares or plans.
+     */
+    fun notes(webId: String): String = "notes:web:$webId"
+
     /** About one deck: the one its `deck_id` names, else the deck open in the builder. */
     private val DECK = setOf(
         "open_deck", "edit_deck", "set_groups", "rename_deck", "save_deck", "undo", "delete_deck", "deck_propose",

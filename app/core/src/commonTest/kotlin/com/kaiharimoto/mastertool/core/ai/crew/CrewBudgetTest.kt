@@ -355,6 +355,19 @@ class CrewBudgetTest {
         assertNull(free.scopeRefusal(null))
     }
 
+    /** O.2a's review, the follow-up: a deck in a web writes its notes (kept in the web's file), never the web's entries. */
+    @Test
+    fun studyOnADeckInAWebWritesItsNotesButNotTheWeb() {
+        val study = RunProfile.preset(RunProfile.STUDY, deck = "d1", deckWeb = "w1")
+        assertNull(study.scopeRefusal(listOf(ScopeTargets.notes("w1"))), "its notes, in the web's file")
+        assertNotNull(study.scopeRefusal(listOf(ScopeTargets.notes("w2"))), "another web's notes")
+        assertNotNull(study.scopeRefusal(ScopeTargets.of("set_web_entry", JsonObject(mapOf("web_id" to JsonPrimitive("w1"))), "d1", "w1")))
+        assertNotNull(study.scopeRefusal(ScopeTargets.of("remove_from_web", JsonObject(mapOf("web_id" to JsonPrimitive("w1"))), "d1", "w1")))
+        assertNull(study.scopeRefusal(ScopeTargets.of("playbook_write", JsonObject(emptyMap()), "d1", "w1")))
+        val read = CrewForm.read(CrewForm.Fields("dig", RunProfile.STUDY, RunBudget.CLOCK, "30", "", "d1", "w1"), priced = true, plan = false)
+        assertEquals(listOf("deck:d1", "notes:web:w1"), read.profile!!.scope)
+    }
+
     /** Every tool that changes or deletes declares what it touches: a new one cannot slip past a crew's scope. */
     @Test
     fun everyChangingToolDeclaresWhatItTouches() {

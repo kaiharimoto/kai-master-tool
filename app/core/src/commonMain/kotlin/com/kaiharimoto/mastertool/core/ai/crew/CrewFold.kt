@@ -33,6 +33,12 @@ data class TaskView(
     val why: String = "",
     val spawnedAt: Long = 0,
     val endedAt: Long? = null,
+    /** O.2b: the lane it runs in (its kind and connection), from its spawn. */
+    val lane: String = "",
+    /** O.2b: the part it last began, where a resume starts again. */
+    val part: String = "",
+    /** O.2b: false once its transcript passed its cap. */
+    val resumable: Boolean = true,
 )
 
 /** A crew's state at one moment: its tasks in the order they were spawned, and what all of them spent. */
@@ -57,8 +63,6 @@ data class CrewSnapshot(
     /** O.2: the crew's run is over: its budget is read no more. */
     val over: Boolean = false,
 ) {
-    /** O.2: the share of its budget used at [now], from what the log holds (a plan budget cannot be read: null). */
-    fun budgetUsed(now: Long): Double? = profile?.let { p -> CrewBudget(p.budget, begunAt).measure(spent.costUsd ?: 0.0, unpriced, now - pausedMs).used }
 
     fun task(id: String): TaskView? = tasks.firstOrNull { it.id == id }
 
@@ -112,8 +116,12 @@ object CrewFold {
                     steps = e.steps ?: 0,
                     state = TaskState.QUEUED,
                     spawnedAt = e.at,
+                    lane = e.lane.orEmpty(),
                 )
                 CrewEntry.STARTED -> tasks.update(e.from) { it.copy(state = TaskState.RUNNING) }
+                CrewEntry.RESUMED -> tasks.update(e.from) { it.copy(state = TaskState.RUNNING, why = "", endedAt = null) }
+                CrewEntry.PART -> tasks.update(e.from) { it.copy(part = e.text) }
+                CrewEntry.TRANSCRIPT_FULL -> tasks.update(e.from) { it.copy(resumable = false) }
                 CrewEntry.PROGRESS -> tasks.update(e.from) { it.copy(progress = e.text) }
                 CrewEntry.SPENT -> {
                     val u = Usage(e.input, e.output, e.cacheRead, e.cacheWrite, e.costUsd)
@@ -128,6 +136,7 @@ object CrewFold {
                         state = when (e.state) {
                             CrewEntry.DONE -> TaskState.DONE
                             CrewEntry.CANCELLED -> TaskState.CANCELLED
+                            CrewEntry.STOPPED -> TaskState.STOPPED
                             else -> TaskState.FAILED
                         },
                         why = if (e.state == CrewEntry.DONE) "" else e.text,

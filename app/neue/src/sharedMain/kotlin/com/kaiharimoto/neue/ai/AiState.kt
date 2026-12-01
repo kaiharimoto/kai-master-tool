@@ -795,6 +795,8 @@ class AiState(internal val h: NeueHolders) {
         stored(id)?.let {
             session = it
             problem = null
+            // Its crew as the app left it (O.2b): agents the app closed under, stopped, each with Go on.
+            crews.restore(it.id)
         }
         historyOpen = false
     }

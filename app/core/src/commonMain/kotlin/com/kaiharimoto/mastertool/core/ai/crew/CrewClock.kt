@@ -1,0 +1,100 @@
+package com.kaiharimoto.mastertool.core.ai.crew
+
+/**
+ * A crew's working time, folded from its log (Phase O, O.2b; the review of its plan, A): the clock a minutes budget
+ * counts. It runs while the root is answering or at least one task is working; it does not run while the app is closed,
+ * while the crew is parked on the budget's question, or while a task waits on the person in the Questions tray. A crew
+ * stopped at night and resumed in the morning has its night back.
+ *
+ * Never a separate counter: every span is read off entries — a task from [CrewEntry.STARTED] or [CrewEntry.RESUMED] to
+ * [CrewEntry.ENDED] (or its stop mark); the root from [CrewEntry.ROOT_BUSY] to [CrewEntry.ROOT_IDLE]; a task's wait from
+ * [CrewEntry.WAITING] to [CrewEntry.ANSWERED]; the crew parked from a budget question to its answer. A span left open
+ * ends at [now] when the crew is [live], else at the log's last sign of life — any entry but the marks written when the
+ * crew was opened again (a task marked stopped, a task resumed): every entry proves the app was running, and an open span
+ * was open then. While a budgeted crew works the engine writes [CrewEntry.ALIVE] once a minute, so a long tool counts.
+ */
+object CrewClock {
+    fun worked(entries: List<CrewEntry>, now: Long, live: Boolean): Long {
+        val working = ArrayList<LongRange>()
+        val parked = ArrayList<LongRange>()
+        val open = HashMap<String, Long>()
+        val waitOpen = HashMap<String, Long>()
+        val waits = HashMap<String, MutableList<LongRange>>()
+        var rootOpen: Long? = null
+        var parkOpen: Long? = null
+        val taskSpans = HashMap<String, MutableList<LongRange>>()
+        fun close(id: String, from: Long, to: Long) {
+            if (to > from) taskSpans.getOrPut(id) { mutableListOf() } += from until to
+        }
+        // The log's last sign of life so far: a resume or a stop mark with a span still open means the app closed after it.
+        var alive = 0L
+        for (e in entries) {
+            when (e.kind) {
+            CrewEntry.STARTED -> if (e.from !in open) open[e.from] = e.at
+            CrewEntry.RESUMED -> {
+                open.remove(e.from)?.let { close(e.from, it, maxOf(it, alive)) }
+                waitOpen.remove(e.from)?.let { from -> maxOf(from, alive).let { to -> if (to > from) waits.getOrPut(e.from) { mutableListOf() } += from until to } }
+                open[e.from] = e.at
+            }
+            // Marked stopped as the crew was opened again: the app closed after the task's last word, not at the marking.
+            CrewEntry.ENDED -> open.remove(e.from)?.let { close(e.from, it, if (e.state == CrewEntry.STOPPED) maxOf(it, alive) else e.at) }
+            CrewEntry.WAITING -> if (e.from !in waitOpen) waitOpen[e.from] = e.at
+            CrewEntry.ANSWERED -> {
+                // The answer is written by the person or the app for the task named in [to].
+                val id = e.to.ifEmpty { e.from }
+                waitOpen.remove(id)?.let { from -> if (e.at > from) waits.getOrPut(id) { mutableListOf() } += from until e.at }
+            }
+            CrewEntry.ROOT_BUSY -> {
+                // Busy again with no idle between: the app closed while it answered, after its last word.
+                rootOpen?.let { from -> maxOf(from, alive).let { to -> if (to > from) working += from until to } }
+                rootOpen = e.at
+            }
+            CrewEntry.ROOT_IDLE -> rootOpen?.let { if (e.at > it) working += it until e.at; rootOpen = null }
+            CrewEntry.BUDGET -> when (e.state) {
+                CrewEntry.ASKED -> if (parkOpen == null) parkOpen = e.at
+                else -> parkOpen?.let { if (e.at > it) parked += it until e.at; parkOpen = null }
+            }
+            else -> Unit
+            }
+            val mark = e.kind == CrewEntry.RESUMED || (e.kind == CrewEntry.ENDED && (e.state == CrewEntry.STOPPED || e.text == CLOSED_BEFORE))
+            if (!mark) alive = maxOf(alive, e.at)
+        }
+        fun endOf(@Suppress("UNUSED_PARAMETER") id: String): Long = if (live) now else alive
+        open.forEach { (id, from) -> close(id, from, endOf(id)) }
+        rootOpen?.let { from -> endOf(CrewEntry.ROOT).let { to -> if (to > from) working += from until to } }
+        parkOpen?.let { from -> endOf(CrewEntry.SUPERVISOR).let { to -> if (to > from) parked += from until to } }
+        waitOpen.forEach { (id, from) -> endOf(id).let { to -> if (to > from) waits.getOrPut(id) { mutableListOf() } += from until to } }
+        // A task works in its spans less its waits on the person.
+        taskSpans.forEach { (id, spans) -> spans.forEach { s -> working += minus(listOf(s), waits[id].orEmpty()) } }
+        return length(minus(union(working), union(parked)))
+    }
+
+    /** The words of a task cancelled as the crew was opened again, never begun: a mark, not a sign of life. */
+    const val CLOSED_BEFORE = "The app closed before it began."
+
+    private fun union(xs: List<LongRange>): List<LongRange> {
+        val sorted = xs.filter { !it.isEmpty() }.sortedBy { it.first }
+        val out = ArrayList<LongRange>()
+        for (r in sorted) {
+            val last = out.lastOrNull()
+            if (last != null && r.first <= last.last + 1) out[out.size - 1] = last.first..maxOf(last.last, r.last) else out += r
+        }
+        return out
+    }
+
+    private fun minus(xs: List<LongRange>, cut: List<LongRange>): List<LongRange> {
+        var cur = xs
+        for (c in union(cut)) {
+            cur = cur.flatMap { r ->
+                if (c.last < r.first || c.first > r.last) listOf(r)
+                else listOfNotNull(
+                    (r.first until c.first).takeIf { !it.isEmpty() },
+                    ((c.last + 1)..r.last).takeIf { !it.isEmpty() },
+                )
+            }
+        }
+        return cur
+    }
+
+    private fun length(xs: List<LongRange>): Long = union(xs).sumOf { it.last - it.first + 1 }
+}

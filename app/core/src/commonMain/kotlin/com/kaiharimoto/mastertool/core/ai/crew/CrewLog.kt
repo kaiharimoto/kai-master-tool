@@ -33,6 +33,8 @@ data class CrewEntry(
     val cacheRead: Long = 0,
     val cacheWrite: Long = 0,
     val costUsd: Double? = null,
+    /** On [SPAWNED] (O.2b): the lane it runs in — its kind and its connection's id — so a resume runs where it began. */
+    val lane: String? = null,
 ) {
     companion object {
         const val ROOT = "root"
@@ -57,6 +59,26 @@ data class CrewEntry(
         const val STOPPED = "stopped"
         /** The crew's run is over: its root answered and no task works; the conversation goes on as an ordinary one. */
         const val OVER = "over"
+
+        /** O.2b: a task taken up again after the app was closed under it, from its transcript. */
+        const val RESUMED = "resumed"
+
+        /** O.2b: a task's work begins a part ([text] names it); a resume starts again at the last part's start. */
+        const val PART = "part"
+
+        /** O.2b: the app was alive and the crew working, once a minute while a budgeted crew works: its clock's evidence. */
+        const val ALIVE = "alive"
+
+        /** O.2b: a task's transcript passed its cap: it can no longer be resumed, only started again. */
+        const val TRANSCRIPT_FULL = "transcript-full"
+
+        /** O.2b: the root (the panel's conversation) answering, and done: its share of the working clock. */
+        const val ROOT_BUSY = "root-busy"
+        const val ROOT_IDLE = "root-idle"
+
+        /** O.2b: a task waiting on the person in the Questions tray ([text] the question), and its answer ([to] the task). */
+        const val WAITING = "waiting"
+        const val ANSWERED = "answered"
 
         const val DONE = "done"
         const val FAILED = "failed"

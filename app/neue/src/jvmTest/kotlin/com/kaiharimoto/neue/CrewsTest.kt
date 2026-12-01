@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.trace.RunTrace
@@ -27,6 +28,8 @@ import com.kaiharimoto.neue.ai.Confirm
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -166,6 +169,91 @@ class CrewsTest {
         withTimeout(5_000) { while (h.ai.confirm !== second) delay(10) }
         second.reply(true)
         assertEquals(true, withTimeout(5_000) { b.await() })
+    }
+
+    /**
+     * A scout that wants three reads, r1–r3, the next one after the answers it has: it never asks again for a call it has an
+     * answer to, interrupted or not, and it reports the answers it was handed.
+     */
+    private class Three(private val handed: MutableList<String>) : ModelBackend {
+        override val runsOwnLoop = false
+        override fun turn(request: TurnRequest) = flow {
+            val answered = request.history.flatMap { it.toolResults }
+            if (answered.size < 3) {
+                val call = Part.ToolUse("r${answered.size + 1}", "search_cards", JsonObject(mapOf("query" to JsonPrimitive("Ash ${answered.size + 1}"))))
+                emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(call)), Usage(input = 10, output = 10)))
+            } else {
+                answered.forEach { handed += it.id + ":" + if (it.content.startsWith("This call was interrupted")) "interrupted" else "answered" }
+                emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Report: three reads"), Usage(input = 10, output = 10)))
+            }
+        }
+    }
+
+    private fun TRANSCRIPT_TURNS(text: String): List<ChatTurn> = Json { ignoreUnknownKeys = true }.decodeFromString(ListSerializer(ChatTurn.serializer()), text)
+
+    /** What a killed run leaves: its log, with the task begun and never ended, and its transcript up to [turns]. */
+    private fun killed(h: NeueHolders, conversation: String, turns: List<ChatTurn>, lane: String) {
+        val dir = File(File(h.ai.files.root, CrewLog.FOLDER), conversation)
+        dir.mkdirs()
+        val log = listOf(
+            CrewEntry(1, 1_000, "t1", to = CrewEntry.ROOT, kind = CrewEntry.SPAWNED, text = "read three", role = "scout", parent = CrewEntry.ROOT, steps = 12, lane = lane),
+            CrewEntry(2, 1_001, "t1", kind = CrewEntry.STARTED),
+            CrewEntry(3, 1_500, "t1", kind = CrewEntry.SPENT, input = 10, output = 10),
+        )
+        File(dir, "log-1000.jsonl").writeText(log.joinToString("\n", postfix = "\n") { CrewLog.line(it) })
+        File(File(dir, "t1").also { it.mkdirs() }, Crews.TRANSCRIPT).writeText(
+            Json.encodeToString(ListSerializer(ChatTurn.serializer()), turns),
+        )
+    }
+
+    /**
+     * O.2b: a scout the app closed under is taken up again from its transcript. The call it had an answer to is never run
+     * again; the call cut off mid-way is answered as interrupted, never run blindly; and it goes on to its report.
+     */
+    @Test
+    fun aStoppedScoutGoesOnFromItsTranscriptAndNeverRepeatsACall() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-res", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val handed = Collections.synchronizedList(mutableListOf<String>())
+        h.ai.agentBackends = { Three(handed) }
+        val r1 = Part.ToolUse("r1", "search_cards", JsonObject(mapOf("query" to JsonPrimitive("Ash 1"))))
+        val r2 = Part.ToolUse("r2", "search_cards", JsonObject(mapOf("query" to JsonPrimitive("Ash 2"))))
+        killed(h, "s-res", listOf(
+            ChatTurn.user("read three"),
+            ChatTurn(Role.ASSISTANT, listOf(r1)),
+            ChatTurn(Role.USER, listOf(Part.ToolResult("r1", "search_cards", "found Ash 1"))),
+            // r2 was being run when the app closed: no answer was written.
+            ChatTurn(Role.ASSISTANT, listOf(r2)),
+        ), lane = "api:c-res")
+
+        h.ai.crews.restore("s-res")
+        val crew = h.ai.crews.of("s-res")
+        assertEquals(TaskState.STOPPED, crew.snapshot().task("t1")!!.state)
+        assertEquals(null, h.ai.crews.resume("s-res", "t1"))
+        val v = crew.wait(listOf("t1"), all = true, timeoutMs = 30_000).single()
+        assertEquals(TaskState.DONE, v.state, v.why)
+        assertEquals("Report: three reads", v.report)
+        // r1 from before, r2 interrupted and never run, r3 run now: the only call this run made.
+        assertEquals(listOf("r1:answered", "r2:interrupted", "r3:answered"), handed.toList())
+        val kept = File(File(File(File(h.ai.files.root, CrewLog.FOLDER), "s-res"), "t1"), Crews.TRANSCRIPT)
+        withTimeout(5_000) { while (!kept.readText().contains("r3")) delay(20) }
+        val calls = TRANSCRIPT_TURNS(kept.readText()).flatMap { it.toolUses }.map { it.id }
+        assertEquals(listOf("r1", "r2", "r3"), calls, "each call asked once: r2 never asked again")
+    }
+
+    /** O.2b: a stopped task resumes only on the connection it began on; that connection gone, it stays stopped and says why. */
+    @Test
+    fun aTaskWhoseConnectionIsGoneStaysStopped() = runBlocking {
+        val h = TestHolders.make(scope)
+        val other = AiConnection("c-other", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(other), active = other.id)) }
+        h.ai.agentBackends = { Three(mutableListOf()) }
+        killed(h, "s-gone", listOf(ChatTurn.user("read three")), lane = "api:c-res")
+        h.ai.crews.restore("s-gone")
+        val why = h.ai.crews.resume("s-gone", "t1")
+        assertTrue(why != null && "gone" in why, "$why")
+        assertEquals(TaskState.STOPPED, h.ai.crews.of("s-gone").snapshot().task("t1")!!.state)
     }
 
     @Test

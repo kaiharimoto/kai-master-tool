@@ -80,6 +80,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     runningCall = null
     job = scope.launch {
         try {
+            // A crew's root begins its answer: working time on the crew's clock (O.2b).
+            crews.rootBusy(start.id)
             // Past most of the model's window, the oldest turns become a summary first (1.0.47).
             val ready = if (budget > 0) summarizedIfLong(start, model, connection, budget) else start
             // What the mode closes is never offered (`AiTools.barredIn`): the decks while Ai learns one or the person,

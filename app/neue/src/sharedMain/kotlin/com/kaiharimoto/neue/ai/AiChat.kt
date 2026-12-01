@@ -33,6 +33,7 @@ import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.theme.MuMotion
 import kotlinx.coroutines.launch
+import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1053,13 +1054,17 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
                 }
                 Small(line, Modifier.weight(1f), color = if (t.state.ended) c.ink45 else c.ink70, maxLines = 2)
                 if (!t.state.ended) MicroLink("Stop", { ai.crews.cancel(conversation, t.id) })
+                // Stopped by the app closing (O.2b): taken up again from its transcript, on the connection it began on.
+                if (t.state == TaskState.STOPPED && t.resumable && conversation != null) {
+                    MicroLink("Go on", { ai.scope.launch { ai.crews.resume(conversation, t.id)?.let { ai.notice = it } } })
+                }
             }
         }
         val used = crew.spent.read + crew.spent.output
         if (used > 0) Mono("%,d tokens".format(used), color = c.ink45)
         // A crew the person started (O.2): its profile and budget, the question when asked, the stop and what the reports took.
         crew.profile?.let { p ->
-            Small("'${p.name}' · " + AiUsageTools.budgetLine(p.budget, crew.budgetUsed(System.currentTimeMillis())), color = c.ink70)
+            Small("'${p.name}' · " + AiUsageTools.budgetLine(p.budget, conversation?.let { ai.crews.budgeted(it)?.shownUsed() }), color = c.ink70)
         }
         crew.asking?.let { Small(it, color = c.ink) }
         crew.limit?.let { limit ->

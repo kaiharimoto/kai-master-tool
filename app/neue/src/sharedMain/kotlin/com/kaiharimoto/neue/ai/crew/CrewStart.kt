@@ -49,7 +49,7 @@ fun CrewStartDialog(ai: AiState) {
     // The form read by core (CrewForm): a profile the engine can hold, or why not — never a quiet default.
     val connection = ai.prefs.connection
     val read = CrewForm.read(
-        CrewForm.Fields(brief, preset, kind, minutes, dollars, ai.h.builder.deckId),
+        CrewForm.Fields(brief, preset, kind, minutes, dollars, ai.h.builder.deckId, ai.h.builder.deckId?.let { ai.h.webs.library.webOf(it)?.id }),
         priced = connection != null && Prices.of(connection.provider, connection.model) != null,
         plan = connection != null && Spend.isPlan(connection.provider),
     )

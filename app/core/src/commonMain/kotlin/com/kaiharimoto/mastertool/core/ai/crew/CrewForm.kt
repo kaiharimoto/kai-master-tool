@@ -18,6 +18,8 @@ object CrewForm {
         val dollars: String,
         /** The deck open in the builder, for the Study preset's scope. */
         val deck: String?,
+        /** The web the open deck belongs to, if any: its notes are kept in that web's file. */
+        val deckWeb: String? = null,
     )
 
     /** What the form reads as: a [profile] to start, or a [refusal] in words. */
@@ -51,7 +53,7 @@ object CrewForm {
             RunBudget.PLAN -> return Read(refusal = "A share of a plan's week needs the plan's own reading, which the app cannot make yet. Choose minutes.")
             else -> return Read(refusal = "Choose a budget.")
         }
-        return Read(profile = RunProfile.preset(f.preset, deck = f.deck).copy(budget = budget).sanitised())
+        return Read(profile = RunProfile.preset(f.preset, deck = f.deck, deckWeb = f.deckWeb).copy(budget = budget).sanitised())
     }
 
     const val MAX_MINUTES = 24 * 60

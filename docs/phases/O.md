@@ -730,6 +730,28 @@ Questions tray, self-study as a crew and schedules.
   - `SpendTest`; `OldDataTest.aCrewLogWithAProfileFromO2StillReads`; `CrewsTest`'s crew stopped at $3 through the real
     host, two cards answered in turn, and the usage lines.
 
+### 14.3 O.2b, under way (2026-12-01)
+
+The review cut O.2 again: **O.2b** is resume, parts and their proof, the Questions tray and the old-data cases; **O.2c**
+is self-study as a crew and schedules (after Dec 7).
+
+- **The clock counts working time** (`CrewClock`, folded from the log, never a counter): the root's turns
+  (`root-busy`/`root-idle`) and the tasks' spans, less the time parked on the budget's question and waiting in the tray.
+  An open span read back ends at the log's last sign of life (any entry but the marks made on reopening; `alive` once a
+  minute while a budgeted crew works), so a night with the app closed is never counted.
+- **Resume** (`CrewEngine(history = …)`, `resume`): opened again, the latest log is read back. What was working is
+  marked stopped and what waited its turn is cancelled; the budget's question, stop and end hold.
+  - A stopped task is taken up again under its own id, on the connection it began on (its `lane`; gone, it stays
+    stopped and says why), with the person's tiers as they are now.
+  - Its transcript (`crews/<conversation>/<task>/session.json`, device-only, capped at 2 MB, past which it is no longer
+    resumable) is taken up as it stood. A call cut off mid-way is answered "interrupted … check before repeating it",
+    never run again.
+  - Work may declare parts (`Work.part`), and a resume starts again at the last part begun (`Work.lastPart`).
+- **The proof** (`CrewResumeTest.aStoppedStudyEndsAsAWholeOne`): a three-part study killed at every boundary and in
+  the middle of every part, then resumed, ends with every file and its report equal to an unstopped run's.
+- **The notes of a deck in a web** have their own target (`ScopeTargets.notes`): Study on such a deck writes them,
+  never the web's entries.
+
 ## 15. kai's decisions (2026-11-30)
 
 1. **The budget is the person's**: a time, a share of a plan's limit, an amount of money, or none. Hence the usage

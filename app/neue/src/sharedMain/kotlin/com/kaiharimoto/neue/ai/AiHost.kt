@@ -401,7 +401,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         val pinned = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }?.deckId
         val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id ?: webs.selected?.id
         if (name == "memory") when (ToolArgs.string(i, "scope")?.trim()) {
-            "deck" -> return listOf(scope()?.let { (if (it.kind == MemoryKind.WEB) "web:" else "deck:") + it.id } ?: "deck:")
+            "deck" -> return listOf(scope()?.let { if (it.kind == MemoryKind.WEB) ScopeTargets.notes(it.id) else "deck:" + it.id } ?: "deck:")
             "guide" -> return listOf("deck:" + (pinned ?: state.deckId).orEmpty())
         }
         return ScopeTargets.of(name, i, pinned ?: state.deckId, web)

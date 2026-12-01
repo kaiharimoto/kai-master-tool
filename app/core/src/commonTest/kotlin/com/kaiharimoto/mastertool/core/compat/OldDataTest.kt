@@ -1733,4 +1733,32 @@ class OldDataTest {
         assertEquals(1764633600000L, crew.begunAt)
         assertEquals("Found two", crew.task("t1")!!.report)
     }
+
+    /** O.2b: a crew the app closed under, opened again and resumed — its lane, parts, signs of life and the root's turns. */
+    @Test
+    fun aResumedCrewLogFromO2bStillReads() {
+        val text = """
+            {"seq":1,"at":1764720000000,"from":"root","kind":"root-busy"}
+            {"seq":2,"at":1764720000100,"from":"t1","to":"root","kind":"spawned","text":"study","role":"scout","parent":"root","steps":12,"lane":"api:c1"}
+            {"seq":3,"at":1764720000200,"from":"t1","kind":"started"}
+            {"seq":4,"at":1764720000300,"from":"t1","kind":"part","text":"one"}
+            {"seq":5,"at":1764720060000,"from":"supervisor","kind":"alive"}
+            {"seq":6,"at":1764720061000,"from":"root","kind":"root-idle"}
+            {"seq":7,"at":1764750000000,"from":"t1","to":"root","kind":"ended","state":"stopped","text":"The app closed while it worked."}
+            {"seq":8,"at":1764750000100,"from":"t1","kind":"resumed"}
+            {"seq":9,"at":1764750000200,"from":"t1","kind":"part","text":"two"}
+            {"seq":10,"at":1764750060000,"from":"t1","to":"root","kind":"report","text":"done"}
+            {"seq":11,"at":1764750060001,"from":"t1","to":"root","kind":"ended","state":"done"}
+        """.trimIndent()
+        val entries = com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(text)
+        val crew = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(entries, live = false)
+        val t = crew.task("t1")!!
+        assertEquals(com.kaiharimoto.mastertool.core.ai.crew.TaskState.DONE, t.state)
+        assertEquals("api:c1", t.lane)
+        assertEquals("two", t.part)
+        assertEquals("done", t.report)
+        // The night between the stop and the resume is not working time.
+        val worked = com.kaiharimoto.mastertool.core.ai.crew.CrewClock.worked(entries, now = 1764760000000, live = false)
+        assertEquals(61_000L + 59_901L, worked)
+    }
 }
