@@ -147,4 +147,13 @@ class RemoteTest {
         assertEquals(ApprovalKeyPlan.CREDENTIAL_WINDOW, ApprovalKeyPlan.of(api = 29, screenLock = true, biometricEnrolled = false))
         assertTrue(ApprovalKeyPlan.VALIDITY_SECONDS <= 60)
     }
+
+    /** The prompt says what the yes is for, in the message's own words; what grants nothing shows no prompt. */
+    @Test
+    fun thePromptSaysWhatTheYesIsFor() {
+        assertEquals("Allow Ai to write to Labrynth?", RemoteMessages.words(RemoteMessage.Answer("s", "q", RemoteMessages.YES), asked = "Allow Ai to write to Labrynth"))
+        assertEquals("Start a crew under 'study': read the field?", RemoteMessages.words(RemoteMessage.Start("study", "read the field")))
+        assertNull(RemoteMessages.words(RemoteMessage.Stop("s")))
+        assertNull(RemoteMessages.words(RemoteMessage.Answer("s", "q", RemoteMessages.NO)))
+    }
 }

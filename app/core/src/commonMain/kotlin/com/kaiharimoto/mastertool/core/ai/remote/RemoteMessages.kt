@@ -53,6 +53,23 @@ object RemoteMessages {
     /** A message from the wire, or null: too long, unreadable, or a kind this build does not know. */
     fun decode(text: String): RemoteMessage? = if (text.length > MOST) null else runCatching { JSON.decodeFromString(RemoteMessage.serializer(), text) }.getOrNull()
 
+    /**
+     * What the phone's prompt says before a grant is signed (the review of c043089f): the message's own words — for a
+     * question, [asked] is the question as the tray shows it ("Allow Ai to write to Labrynth?"). Null for one that grants
+     * nothing.
+     */
+    fun words(m: RemoteMessage, name: String = "Ai", asked: String = ""): String? = when (m) {
+        is RemoteMessage.Answer -> if (m.reply == YES) asked.ifBlank { "Say yes to $name's question" }.trim().take(200).let { if (it.endsWith("?")) it else "$it?" } else null
+        is RemoteMessage.Stop -> null
+        is RemoteMessage.Start -> "Start a crew under '${m.profile}': ${m.brief.trim().take(120)}?"
+        is RemoteMessage.Review -> if (m.keep) "Keep this change of $name's?" else "Undo this change of $name's?"
+        is RemoteMessage.Schedule -> when (m.op) {
+            "pause" -> "Pause this schedule?"
+            "resume" -> "Resume this schedule?"
+            else -> "Confirm this schedule to run on the desk?"
+        }
+    }
+
     /** What a message's approval signs: its kind and the id it is about. Null for one that needs none. */
     fun approves(m: RemoteMessage): Pair<String, String>? = when (m) {
         is RemoteMessage.Answer -> if (m.reply == YES) "answer" to "${m.conversation}/${m.question}" else null
