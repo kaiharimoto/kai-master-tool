@@ -6342,9 +6342,9 @@ this app be a fully fledged harness". O.1 is the mechanism, with agents that onl
 - **The panel shows the crew** under the plan (`CrewBlock`): each agent's role, how it stands and its latest line, with
   Stop for one or all. The person's Stop and a new conversation stop the conversation's agents.
 - **O.2a, the person's budget** (`O.md` §14.2):
-  - **Crew** in the panel's head opens `CrewStartDialog`: what to do, a preset (Look only, Study this deck, Free hand,
-    Overnight), minutes or dollars, and the effects line. `profile_propose` fills it in for Ai, but only the person's
-    Start begins a crew.
+  - **Crew** in the panel's head opens `CrewStartDialog`: what to do, a preset (Look only, Study this deck, Free hand;
+    Overnight comes with O.2b), and minutes or dollars, read by `CrewForm`. `profile_propose` fills it in for Ai, but only
+    the person's Start begins a crew. A crew never writes card effects. Study's scope is enforced.
   - The crew runs under its `RunProfile`, never looser than Settings › Ai (`AiHost.dispatch` clamps each call). Its
     budget is held by `CrewEngine`:
     - asked once at four fifths, with the crew parked between calls;

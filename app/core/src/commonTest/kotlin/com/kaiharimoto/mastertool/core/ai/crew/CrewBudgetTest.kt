@@ -216,6 +216,123 @@ class CrewBudgetTest {
         RunProfile.PRESETS.forEach { assertEquals(TierPrefs.ASK, RunProfile.preset(it).writeEffects, it) }
     }
 
+    /**
+     * O.2a's review, 2: a clock stop lands while a call is under way; that call's tools are refused, and the next call — the
+     * report, its words after its use as AgentLoop emits them — is the task's report, not cut off.
+     */
+    @Test
+    fun aClockStopMidCallKeepsTheReportThatFollows() = runTest {
+        val e = engine(RunBudget(RunBudget.CLOCK, minutes = 1))
+        val id = e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "dig", null, "api") { w ->
+            var told = false
+            while (!told) {
+                delay(25_000) // the model's call, under way as the clock runs out
+                w.spent(Usage(input = 100, output = 10))
+                w.draft("still digging")
+                try {
+                    w.tool { delay(1_000) }
+                } catch (_: IllegalStateException) {
+                    told = true
+                }
+            }
+            delay(5_000) // the report's call
+            w.spent(Usage(input = 100, output = 50))
+            w.draft("REPORT: two lists found")
+            CrewEngine.Outcome("REPORT: two lists found")
+        }.task!!
+        val v = e.wait(listOf(id), all = true, timeoutMs = 10 * 60_000).single()
+        assertEquals(TaskState.DONE, v.state, v.why)
+        assertEquals("REPORT: two lists found", v.report)
+    }
+
+    /** O.2a's review, 3: a crew done early ends its run; its clock asks nothing and stops nothing later, and the root goes on. */
+    @Test
+    fun aCrewDoneEarlyEndsItsRunAndItsClockWithIt() = runTest {
+        var asked = 0
+        val e = engine(RunBudget(RunBudget.CLOCK, minutes = 30), ask = { asked++; true }, profile = RunProfile.preset(RunProfile.LOOK_ONLY))
+        val id = e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "dig", null, "api") { delay(5 * 60_000); CrewEngine.Outcome("done early") }.task!!
+        e.wait(listOf(id), all = true, timeoutMs = 10 * 60_000)
+        e.rootDone()
+        delay(31 * 60_000)
+        assertEquals(0, asked)
+        assertNull(e.snapshot().limit)
+        assertTrue(e.snapshot().over)
+        assertTrue(e.ended)
+        assertNull(e.beforeRootTool(), "the root's tools are answered after the run is over")
+        e.rootSpent(Usage(input = 1))
+        assertNull(e.snapshot().limit)
+    }
+
+    @Test
+    fun theRunEndsWhenTheLastAgentEndsAfterTheRootAnswered() = runTest {
+        val e = engine(RunBudget(RunBudget.CLOCK, minutes = 30))
+        val id = e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "dig", null, "api") { delay(60_000); CrewEngine.Outcome("ok") }.task!!
+        e.rootDone()
+        assertFalse(e.ended, "an agent still works")
+        e.wait(listOf(id), all = true, timeoutMs = 10 * 60_000)
+        delay(1_000)
+        assertTrue(e.ended)
+    }
+
+    @Test
+    fun aClosedCrewsClockStopsForGood() = runTest {
+        var asked = 0
+        val e = engine(RunBudget(RunBudget.CLOCK, minutes = 1), ask = { asked++; true })
+        e.close()
+        delay(10 * 60_000)
+        assertEquals(0, asked)
+        assertNull(e.snapshot().limit)
+    }
+
+    /** O.2a's review, 7b: time waiting on the person's answer is not work; the clock goes on from where it was. */
+    @Test
+    fun theClockWaitsWhileThePersonIsAsked() = runTest {
+        val e = engine(RunBudget(RunBudget.CLOCK, minutes = 10), ask = { delay(60 * 60_000); true })
+        val id = e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "dig", null, "api") { polite(it, null) }.task!!
+        e.wait(listOf(id), all = true, timeoutMs = 3 * 60 * 60_000)
+        val stopAt = e.entries.value.first { it.kind == CrewEntry.BUDGET && it.state == CrewEntry.STOPPED }.at
+        assertTrue(stopAt >= 69 * 60_000L, "ten minutes of work and the hour waited: stopped at ${stopAt / 60_000} min")
+        assertTrue(stopAt <= 71 * 60_000L, "stopped at ${stopAt / 60_000} min")
+        val shown = e.snapshot()
+        assertTrue(shown.pausedMs >= 59 * 60_000L, "the fold sees the wait too: ${shown.pausedMs}")
+    }
+
+    @Test
+    fun theFormStartsOnlyWhatTheEngineCanHold() {
+        fun f(kind: String, minutes: String = "30", dollars: String = "2", preset: String = RunProfile.LOOK_ONLY, deck: String? = "d1", brief: String = "dig") =
+            CrewForm.Fields(brief, preset, kind, minutes, dollars, deck)
+        // A plan's share has no reading: refused, never a crew with no budget (finding 1).
+        assertNotNull(CrewForm.read(f(RunBudget.PLAN), priced = true, plan = false).refusal)
+        // Blank or zero is refused, never quietly made 1 minute or a cent.
+        listOf("", "0", "x").forEach { assertNotNull(CrewForm.read(f(RunBudget.CLOCK, minutes = it), true, false).refusal, it) }
+        listOf("", "0", "-3", "NaN").forEach { assertNotNull(CrewForm.read(f(RunBudget.DOLLARS, dollars = it), true, false).refusal, it) }
+        // Dollars only where the calls can be priced, and never on a plan (finding 5).
+        assertNotNull(CrewForm.read(f(RunBudget.DOLLARS), priced = false, plan = false).refusal)
+        assertNotNull(CrewForm.read(f(RunBudget.DOLLARS), priced = true, plan = true).refusal)
+        assertEquals(2.0, CrewForm.read(f(RunBudget.DOLLARS), priced = true, plan = false).profile!!.budget.dollars)
+        assertEquals(30, CrewForm.read(f(RunBudget.CLOCK), priced = false, plan = true).profile!!.budget.minutes)
+        // Overnight waits for O.2b; Study needs a deck to be about; a crew needs a brief.
+        assertNotNull(CrewForm.read(f(RunBudget.CLOCK, preset = RunProfile.OVERNIGHT), true, false).refusal)
+        assertNotNull(CrewForm.read(f(RunBudget.CLOCK, preset = RunProfile.STUDY, deck = null), true, false).refusal)
+        assertNotNull(CrewForm.read(f(RunBudget.CLOCK, brief = " "), true, false).refusal)
+        assertEquals(listOf("deck:d1"), CrewForm.read(f(RunBudget.CLOCK, preset = RunProfile.STUDY), true, false).profile!!.scope)
+    }
+
+    @Test
+    fun aChangeOutsideTheScopeIsRefused() {
+        val study = RunProfile.preset(RunProfile.STUDY, deck = "d1")
+        assertNull(study.scopeRefusal(deck = null, web = null, openDeck = "d1"), "the open deck is its deck")
+        assertNull(study.scopeRefusal(deck = "d1", web = null, openDeck = "d2"))
+        assertNull(study.scopeRefusal(deck = "open", web = null, openDeck = "d1"))
+        assertNotNull(study.scopeRefusal(deck = "d2", web = null, openDeck = "d1"))
+        assertNotNull(study.scopeRefusal(deck = null, web = null, openDeck = "d2"), "another deck opened since")
+        assertNotNull(study.scopeRefusal(deck = null, web = "w1", openDeck = "d1"))
+        assertNotNull(study.scopeRefusal(deck = null, web = null, openDeck = "d1", other = "world-1"))
+        assertNotNull(study.scopeRefusal(deck = null, web = null, openDeck = null))
+        val free = RunProfile.preset(RunProfile.FREE_HAND)
+        assertNull(free.scopeRefusal(deck = "d2", web = "w1", openDeck = null, other = "world-1"))
+    }
+
     @Test
     fun onlyANarrowerProfileIsANarrowing() {
         val study = RunProfile.preset(RunProfile.STUDY, deck = "d1")

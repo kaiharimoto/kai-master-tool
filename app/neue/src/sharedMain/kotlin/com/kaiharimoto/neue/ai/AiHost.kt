@@ -221,6 +221,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // A crew the person started runs under its profile (O.2): stricter than the person's settings, never looser.
         val profile = if (study == null) ai.crews.profileOf(agent?.crew ?: ai.session?.id) else null
         val policy = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person
+        // And only within its scope: a change to another deck or web than the profile names is refused (O.2a's review, 6).
+        if (profile != null && ToolTiers.tiersOf(spec, i).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }) {
+            val other = listOf("world_id", "presentation_id", "event_id").firstNotNullOfOrNull { k -> ToolArgs.string(i, k)?.takeIf { it.isNotBlank() } }
+            profile.scopeRefusal(ToolArgs.string(i, "deck_id"), ToolArgs.string(i, "web_id"), h.builder.deckId, other)?.let { return fail(it) }
+        }
         if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
         if (policy == TierPrefs.ASK) {
             val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on))

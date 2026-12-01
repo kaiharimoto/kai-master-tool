@@ -137,8 +137,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                     is AgentEvent.Round -> {
                         // Every round's tokens, all told: what a written effect cost is read off this (Phase D step 2).
                         spent += event.usage
-                        // A crew's root spends from the crew's budget (O.2).
-                        crews.rootSpent(session?.id, event.usage, connection)
+                        // A crew's root spends from the crew's budget (O.2), read before its next tool (inline, never launched).
+                        crews.rootSpent(start.id, event.usage, connection)
                         if (event.measured) session?.let { commit(it.copy(context = event.usage.read)) }
                     }
                     is AgentEvent.Done -> session?.let { commit(it.copy(usage = it.usage + event.usage)) }
@@ -190,6 +190,8 @@ internal fun AiState.finish(token: Int, runSession: String) {
     working = null
     tool = null
     running = false
+    // A crew's root has answered: with no agent working, the crew's run is over (O.2a's review, 3).
+    crews.rootDone(runSession)
     // The run is over before anything below starts another (completeTuning stops, then begins).
     job = null
     // Finish asked Ai for its report first (1.0.54): now the session ends for real.

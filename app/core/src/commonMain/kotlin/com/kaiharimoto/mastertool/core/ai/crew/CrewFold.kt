@@ -52,9 +52,13 @@ data class CrewSnapshot(
     val begunAt: Long = 0L,
     /** O.2: a call spent with no price: a dollar budget cannot be counted. */
     val unpriced: Boolean = false,
+    /** O.2: the time the crew waited on the person's answer to the budget's question, which its clock does not count. */
+    val pausedMs: Long = 0L,
+    /** O.2: the crew's run is over: its budget is read no more. */
+    val over: Boolean = false,
 ) {
     /** O.2: the share of its budget used at [now], from what the log holds (a plan budget cannot be read: null). */
-    fun budgetUsed(now: Long): Double? = profile?.let { p -> CrewBudget(p.budget, begunAt).measure(spent.costUsd ?: 0.0, unpriced, now).used }
+    fun budgetUsed(now: Long): Double? = profile?.let { p -> CrewBudget(p.budget, begunAt).measure(spent.costUsd ?: 0.0, unpriced, now - pausedMs).used }
 
     fun task(id: String): TaskView? = tasks.firstOrNull { it.id == id }
 
@@ -94,6 +98,9 @@ object CrewFold {
         var overrun = Usage()
         var begunAt = 0L
         var unpriced = false
+        var pausedMs = 0L
+        var askedAt = 0L
+        var over = false
         for (e in entries) {
             last = maxOf(last, e.seq)
             when (e.kind) {
@@ -131,19 +138,29 @@ object CrewFold {
                     profile = RunProfile.decode(e.text)
                     begunAt = e.at
                 }
-                CrewEntry.BUDGET -> when (e.state) {
-                    CrewEntry.ASKED -> asking = e.text
-                    CrewEntry.STOPPED -> {
-                        asking = null
-                        limit = e.text
+                CrewEntry.BUDGET -> {
+                    if (asking != null && e.state != CrewEntry.ASKED) pausedMs += (e.at - askedAt).coerceAtLeast(0)
+                    when (e.state) {
+                        CrewEntry.ASKED -> {
+                            asking = e.text
+                            askedAt = e.at
+                        }
+                        CrewEntry.STOPPED -> {
+                            asking = null
+                            limit = e.text
+                        }
+                        CrewEntry.OVER -> {
+                            asking = null
+                            over = true
+                        }
+                        else -> asking = null
                     }
-                    else -> asking = null
                 }
                 else -> Unit // a note, or a kind of a newer build's: nothing to fold
             }
         }
         val views = tasks.values.map { if (!live && !it.state.ended) it.copy(state = TaskState.STOPPED) else it }
-        return CrewSnapshot(views, spent, last, profile, limit, if (live) asking else null, overrun, begunAt, unpriced)
+        return CrewSnapshot(views, spent, last, profile, limit, if (live) asking else null, overrun, begunAt, unpriced, pausedMs, over)
     }
 
     private inline fun LinkedHashMap<String, TaskView>.update(id: String, change: (TaskView) -> TaskView) {

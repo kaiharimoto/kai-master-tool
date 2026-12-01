@@ -50,6 +50,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import java.util.UUID
 
@@ -876,15 +878,21 @@ class AiState(internal val h: NeueHolders) {
 
     // ---- waiting on the person -------------------------------------------------
 
-    suspend fun ask(c: Confirm): Boolean {
+    suspend fun ask(c: Confirm): Boolean = confirmQueue.withLock {
         confirm = c
         h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
-        return try {
+        try {
             c.answer.await()
         } finally {
             if (confirm === c) confirm = null
         }
     }
+
+    /**
+     * One card at a time, each waiting its turn (O.2a's review, 4): a crew's budget question asked while the conversation's
+     * own Ask-first card waits would have taken its one place, and the conversation would have waited for ever.
+     */
+    private val confirmQueue = Mutex()
 
     /**
      * A question that ended before its answer was sent — the turn stopped, a connection dropped —

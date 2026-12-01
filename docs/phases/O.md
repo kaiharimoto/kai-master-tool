@@ -709,11 +709,25 @@ Questions tray, self-study as a crew and schedules.
     share is shown and refused until a reader exists), the effects line, and "never refunded: Undo takes back writes".
   - `profile_propose` fills the dialog in; only the person's Start begins it.
   - `CrewBlock` shows the profile, the budget's share, the question, the stop and the overrun.
+- **The review's fixes** (before the release):
+  - The dialog only renders core's `CrewForm`. It refuses a plan's share, blanks and zeros, dollars the app cannot price,
+    and dollars on a plan (whose figure is API-priced, not the plan's bill).
+  - The dialog offers only what the engine keeps. Overnight waits for O.2b, card effects are said to be never a crew's,
+    and Study's scope is enforced (`RunProfile.scopeRefusal`: another deck, web, world, presentation or event is
+    refused). Depth and agents at once come from the profile on both lanes.
+  - The grace counts from the stop and cuts only past two calls, so the report written after a clock stop is kept.
+  - A crew run ends when the root has answered and no agent works (`rootDone`, a `budget` entry `over`). Its clock stops
+    and the conversation goes on as an ordinary one. `close()` stops a replaced crew's clock.
+  - Every confirm card waits its turn (`AiState.ask` queues).
+  - The clock does not count the time the person is asked, and the stall watch does not either.
+  - The root's spend is counted before its next tool.
 - **Tests**:
-  - `CrewBudgetTest` (11): each stop on a scripted task; the question parks tools; a stubborn task cut off with its
-    words; queued tasks cancelled; no preset wider than the person; a profile from anywhere safe.
+  - `CrewBudgetTest` (18): each stop on a scripted task; the question parks tools; a stubborn task cut off with its
+    words; queued tasks cancelled; no preset wider than the person; a profile from anywhere safe; the report after a clock
+    stop mid-call; a crew done early asks and stops nothing; a closed crew's clock; the clock waiting on the person; the
+    form; the scope.
   - `SpendTest`; `OldDataTest.aCrewLogWithAProfileFromO2StillReads`; `CrewsTest`'s crew stopped at $3 through the real
-    host, and the usage lines.
+    host, two cards answered in turn, and the usage lines.
 
 ## 15. kai's decisions (2026-11-30)
 

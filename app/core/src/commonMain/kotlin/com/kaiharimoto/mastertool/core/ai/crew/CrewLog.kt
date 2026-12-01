@@ -55,6 +55,8 @@ data class CrewEntry(
         const val ASKED = "asked"
         const val GOING_ON = "going-on"
         const val STOPPED = "stopped"
+        /** The crew's run is over: its root answered and no task works; the conversation goes on as an ordinary one. */
+        const val OVER = "over"
 
         const val DONE = "done"
         const val FAILED = "failed"

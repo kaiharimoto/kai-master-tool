@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
 import com.kaiharimoto.mastertool.core.ai.Usage
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -60,17 +61,23 @@ class CrewEngine(
     private val calls = HashMap<String, MutableList<String>>()
     private val why = HashMap<String, String>()
     private val busy = HashMap<String, Int>()
-    private val ended = HashSet<String>()
+    private val endSaid = HashSet<String>()
 
     // O.2, the budget: asked once, stopped once; rounds and time since the stop, per task, for the grace.
     private var asked = false
-    private var stopped: String? = null
+    @Volatile private var stopped: String? = null
     private var stoppedAt = 0L
     private val roundsAfter = HashMap<String, Int>()
     private val drafts = HashMap<String, String>()
     private val cut = HashMap<String, String>()
     private val parked = MutableStateFlow(false)
     private val checking = Mutex()
+    // The clock stops while the person is asked: time waiting for them is not work (O.2a's review, 7b).
+    @Volatile private var pausedMs = 0L
+    // A crew run ends when the root's answer is done and no task works (O.2a's review, 3): the budget is read no more.
+    @Volatile private var over = false
+    @Volatile private var rootIdle = false
+    private var ticker: Job? = null
 
     init {
         // Its first entry, written before anything can be spawned: nothing else touches the log yet.
@@ -79,8 +86,8 @@ class CrewEngine(
             log.value = listOf(first)
             persist(first)
         }
-        if (budget != null && budget.budget.sanitised().kind != RunBudget.NONE) scope.launch {
-            while (true) {
+        if (budget != null && budget.budget.sanitised().kind != RunBudget.NONE) ticker = scope.launch {
+            while (!over) {
                 delay(CrewBudget.TICK_MS)
                 check()
                 graceDue()
@@ -92,6 +99,31 @@ class CrewEngine(
 
     /** The budget's words once it is spent, else null: a task told this writes its report and stops. */
     val limited: String? get() = stopped
+
+    /** True once the crew's run is over: its budget is read no more, and its conversation goes on as an ordinary one. */
+    val ended: Boolean get() = over
+
+    /** Stops the crew's clock for good: a crew replaced by another, or the app letting it go. */
+    fun close() {
+        over = true
+        ticker?.cancel()
+    }
+
+    /**
+     * The root's answer is done (O.2a's review, 3): when no task is working, the crew's run is over — said in the log, its
+     * clock stopped. A task still working ends it when it ends; the root asking again takes it back.
+     */
+    suspend fun rootDone() {
+        rootIdle = true
+        endIfIdle()
+    }
+
+    private suspend fun endIfIdle() {
+        if (over || budget == null || !rootIdle || snapshot().active.isNotEmpty()) return
+        over = true
+        ticker?.cancel()
+        append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The crew's run is over.", state = CrewEntry.OVER))
+    }
 
     /** The log so far, in order; every view is a fold or a filter of it. */
     val entries: StateFlow<List<CrewEntry>> = log.asStateFlow()
@@ -126,14 +158,17 @@ class CrewEngine(
             val after = stopped != null
             append(CrewEntry(0, now(), task, kind = CrewEntry.SPENT, input = u.input, output = u.output, cacheRead = u.cacheRead, cacheWrite = u.cacheWrite, costUsd = u.costUsd))
             check()
-            val over = mutex.withLock {
+            // Past the grace only: the calls up to it may be the one under way at the stop and the one writing the report,
+            // whose words come after its use is counted (AgentLoop's Round before its Appended). A call that asks for no
+            // tool ends the loop by itself; [CrewBudget.GRACE_MS] bounds the rest.
+            val past = mutex.withLock {
                 if (!after) false else {
                     val n = (roundsAfter[task] ?: 0) + 1
                     roundsAfter[task] = n
-                    n >= CrewBudget.GRACE_ROUNDS
+                    n > CrewBudget.GRACE_ROUNDS
                 }
             }
-            if (over) cutOff(task)
+            if (past) cutOff(task)
         }
 
         /** What it has written so far: its report if the budget cuts it off before it ends. */
@@ -260,8 +295,9 @@ class CrewEngine(
                     }
                     mutex.withLock {
                         jobs.remove(task)
-                        ended += task
+                        endSaid += task
                     }
+                    endIfIdle()
                 }
             }
         }
@@ -269,7 +305,7 @@ class CrewEngine(
         // its turn" for ever (and never counted among those at work).
         job.invokeOnCompletion {
             scope.launch(NonCancellable) {
-                val unsaid = mutex.withLock { ended.add(task) }
+                val unsaid = mutex.withLock { endSaid.add(task) }
                 if (unsaid) append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.CANCELLED, text = "Cancelled before it began."))
             }
         }
@@ -338,6 +374,7 @@ class CrewEngine(
      * here and the budget read after it.
      */
     suspend fun rootSpent(u: Usage) {
+        rootIdle = false
         append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.SPENT, input = u.input, output = u.output, cacheRead = u.cacheRead, cacheWrite = u.cacheWrite, costUsd = u.costUsd))
         check()
     }
@@ -347,6 +384,8 @@ class CrewEngine(
      * words once it is spent (the root is told to write its answer), else null.
      */
     suspend fun beforeRootTool(): String? {
+        rootIdle = false
+        if (over) return null
         parked.first { !it }
         check()
         return stopped
@@ -359,10 +398,10 @@ class CrewEngine(
      */
     private suspend fun check() {
         val b = budget ?: return
-        if (stopped != null || b.budget.sanitised().kind == RunBudget.NONE) return
+        if (over || stopped != null || b.budget.sanitised().kind == RunBudget.NONE) return
         checking.withLock {
-            if (stopped != null) return
-            val m = b.measure(log.value, now(), if (b.budget.sanitised().kind == RunBudget.PLAN) planNow() else null)
+            if (over || stopped != null) return
+            val m = b.measure(log.value, now() - pausedMs, if (b.budget.sanitised().kind == RunBudget.PLAN) planNow() else null)
             val used = m.used
             when {
                 used == null || used >= 1.0 -> stop(b.spentWords(m))
@@ -370,6 +409,7 @@ class CrewEngine(
                     asked = true
                     val q = b.askWords(m)
                     parked.value = true
+                    val askedAt = now()
                     append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, to = CrewEntry.PERSON, kind = CrewEntry.BUDGET, text = q, state = CrewEntry.ASKED))
                     val goOn = try {
                         ask(q)
@@ -378,6 +418,7 @@ class CrewEngine(
                     } catch (_: Throwable) {
                         false
                     } finally {
+                        pausedMs += now() - askedAt
                         parked.value = false
                     }
                     if (goOn) append(CrewEntry(0, now(), CrewEntry.PERSON, kind = CrewEntry.BUDGET, text = "Go on.", state = CrewEntry.GOING_ON))
@@ -431,6 +472,11 @@ class CrewEngine(
     private suspend fun watchdog(task: String) {
         while (true) {
             delay(bounds.stallMs / 4)
+            // A crew parked on the person's answer is waiting, not stalled: its quiet starts again when they answer.
+            if (parked.value) {
+                active(task)
+                continue
+            }
             val (last, working) = mutex.withLock { lastActive[task] to ((busy[task] ?: 0) > 0) }
             val quiet = now() - (last ?: now())
             if (!working && quiet >= bounds.stallMs) {

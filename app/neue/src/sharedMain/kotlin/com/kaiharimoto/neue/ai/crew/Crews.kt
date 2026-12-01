@@ -92,6 +92,8 @@ class Crews(private val ai: AiState) {
      */
     fun begin(conversation: String, profile: RunProfile): CrewEngine {
         stop(conversation)
+        // The crew it replaces stops its clock too, or it would run to its budget and stop in the old log.
+        synchronized(engines) { engines[conversation] }?.close()
         val engine = engine(conversation, profile.sanitised())
         synchronized(engines) { engines[conversation] = engine }
         return engine
@@ -103,25 +105,34 @@ class Crews(private val ai: AiState) {
     private val profiles = HashMap<String, RunProfile>()
 
     /** [conversation]'s crew when the person started it under a profile, else null. */
-    fun budgeted(conversation: String): CrewEngine? = synchronized(engines) { if (conversation in profiles) engines[conversation] else null }
+    fun budgeted(conversation: String): CrewEngine? =
+        synchronized(engines) { if (conversation in profiles) engines[conversation] else null }?.takeIf { !it.ended }
 
-    /** The root's model call, counted against its crew's budget when it has one (O.2). */
-    fun rootSpent(conversation: String?, u: Usage, connection: AiConnection) {
+    /** The root's model call, counted against its crew's budget when it has one (O.2), before the root's next tool. */
+    suspend fun rootSpent(conversation: String?, u: Usage, connection: AiConnection) {
         val engine = conversation?.let { budgeted(it) } ?: return
-        work.launch { engine.rootSpent(priced(u, connection)) }
+        engine.rootSpent(priced(u, connection))
+    }
+
+    /** The root's answer is done: the crew's run ends once no agent works. */
+    fun rootDone(conversation: String?) {
+        val engine = conversation?.let { budgeted(it) } ?: return
+        work.launch { engine.rootDone() }
     }
 
     private fun engine(conversation: String, profile: RunProfile?): CrewEngine {
         val dir = File(File(ai.files.root, CrewLog.FOLDER), AiMemory.safeId(conversation))
         val file = File(dir, CrewLog.file(System.currentTimeMillis()))
         synchronized(engines) { if (profile != null) profiles[conversation] = profile else profiles.remove(conversation) }
+        // The profile's depth and agents at once, within the engine's own bounds (O.2a's review, 6).
+        val held = if (profile == null) bounds else bounds.copy(depth = minOf(bounds.depth, profile.depth))
         val engine = CrewEngine(
             conversation,
             work,
-            bounds,
+            held,
             now = System::currentTimeMillis,
             persist = { e -> writer.launch { dir.mkdirs(); file.appendText(CrewLog.line(e) + "\n") } },
-            atOnce = { lane -> if (lane.startsWith(CLI)) bounds.atOnceCli else minOf(bounds.atOnceApi, profile?.parallel ?: bounds.atOnceApi) },
+            atOnce = { lane -> minOf(if (lane.startsWith(CLI)) bounds.atOnceCli else bounds.atOnceApi, profile?.parallel ?: Int.MAX_VALUE) },
             // No plan reader exists yet (PlanUsage): a plan budget cannot be started, and reads as spent if it were.
             budget = profile?.let { CrewBudget(it.budget, System.currentTimeMillis(), planAtStart = null) },
             planNow = { null },

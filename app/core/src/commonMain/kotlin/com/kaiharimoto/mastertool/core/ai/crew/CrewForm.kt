@@ -1,0 +1,59 @@
+package com.kaiharimoto.mastertool.core.ai.crew
+
+/**
+ * The crew start dialog's form, read (Phase O, O.2a's review): a profile the engine can hold, or why not. The dialog only
+ * renders this; nothing it shows may be a promise the engine does not keep.
+ *
+ * A budget must be one the engine can measure: minutes or dollars as typed (never a blank or a zero quietly made 1), and
+ * dollars only on a connection whose calls the app can price — a plan's app reports an API-price figure, not the plan's
+ * bill, and a model with no price could not be counted. A plan's share waits for a reading of the plan (`PlanUsage`).
+ */
+object CrewForm {
+    data class Fields(
+        val brief: String,
+        val preset: String,
+        /** [RunBudget.CLOCK], [RunBudget.DOLLARS] or [RunBudget.PLAN]. */
+        val kind: String,
+        val minutes: String,
+        val dollars: String,
+        /** The deck open in the builder, for the Study preset's scope. */
+        val deck: String?,
+    )
+
+    /** What the form reads as: a [profile] to start, or a [refusal] in words. */
+    data class Read(val profile: RunProfile? = null, val refusal: String? = null)
+
+    /** The presets the dialog offers now: Overnight waits for resuming and the Questions tray (O.2b). */
+    val OFFERED = listOf(RunProfile.LOOK_ONLY, RunProfile.STUDY, RunProfile.FREE_HAND)
+
+    /**
+     * [priced]: the connection's calls can be priced at list prices. [plan]: the connection is a plan's command-line app.
+     */
+    fun read(f: Fields, priced: Boolean, plan: Boolean): Read {
+        if (f.brief.isBlank()) return Read(refusal = "Say what the crew should do.")
+        if (f.preset !in OFFERED) return Read(refusal = "Choose where to start from.")
+        if (f.preset == RunProfile.STUDY && f.deck.isNullOrBlank()) return Read(refusal = "Study this deck needs a saved deck open in the builder.")
+        val budget = when (f.kind) {
+            RunBudget.CLOCK -> {
+                val m = f.minutes.trim().toIntOrNull()
+                if (m == null || m <= 0) return Read(refusal = "Say how many minutes it may take.")
+                if (m > MAX_MINUTES) return Read(refusal = "At most ${MAX_MINUTES / 60} hours.")
+                RunBudget(RunBudget.CLOCK, minutes = m)
+            }
+            RunBudget.DOLLARS -> {
+                if (plan) return Read(refusal = "A plan is not billed by the call: its app's figure is at API prices, not your plan's bill. Choose minutes.")
+                if (!priced) return Read(refusal = "This connection's model has no price the app knows, so dollars could not be counted. Choose minutes.")
+                val d = f.dollars.trim().toDoubleOrNull()
+                if (d == null || !d.isFinite() || d <= 0.0) return Read(refusal = "Say how many dollars it may spend.")
+                if (d > MAX_DOLLARS) return Read(refusal = "At most $${MAX_DOLLARS.toInt()}.")
+                RunBudget(RunBudget.DOLLARS, dollars = d)
+            }
+            RunBudget.PLAN -> return Read(refusal = "A share of a plan's week needs the plan's own reading, which the app cannot make yet. Choose minutes.")
+            else -> return Read(refusal = "Choose a budget.")
+        }
+        return Read(profile = RunProfile.preset(f.preset, deck = f.deck).copy(budget = budget).sanitised())
+    }
+
+    const val MAX_MINUTES = 24 * 60
+    const val MAX_DOLLARS = 500.0
+}

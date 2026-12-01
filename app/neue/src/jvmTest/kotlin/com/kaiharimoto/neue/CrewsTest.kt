@@ -21,6 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.async
+import com.kaiharimoto.neue.ai.crew.Crews
+import com.kaiharimoto.neue.ai.Confirm
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -142,6 +145,27 @@ class CrewsTest {
         // Nothing more starts once it is spent.
         assertTrue(h.tool("agent_spawn", "role" to "scout", "brief" to "more").isError)
         h.ai.stop()
+    }
+
+    /**
+     * O.2a's review, 4: the conversation's own Ask-first card and a crew's budget question asked while it waits are shown
+     * one after the other, and both are answered — the second never takes the first's place.
+     */
+    @Test
+    fun cardsWaitTheirTurnAndEveryOneIsAnswered() = runBlocking {
+        val h = TestHolders.make(scope)
+        val first = Confirm("Delete the deck?", "root's own card", action = "delete_deck")
+        val second = Confirm("Go on with the crew?", "the budget's question", action = Crews.BUDGET_ACTION)
+        val a = scope.async { h.ai.ask(first) }
+        withTimeout(5_000) { while (h.ai.confirm !== first) delay(10) }
+        val b = scope.async { h.ai.ask(second) }
+        delay(200)
+        assertTrue(h.ai.confirm === first, "the second waits its turn")
+        first.reply(false)
+        assertEquals(false, withTimeout(5_000) { a.await() })
+        withTimeout(5_000) { while (h.ai.confirm !== second) delay(10) }
+        second.reply(true)
+        assertEquals(true, withTimeout(5_000) { b.await() })
     }
 
     @Test
