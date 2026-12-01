@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.models.messages.batches.BatchCreateParams
@@ -106,8 +107,13 @@ private suspend fun AiState.deepNow(deck: String, minutes: Int, make: (AiConnect
         files.write(SleepPaths.record(deck, record.n), SleepCodec.write(record))
         return record
     }
-    val answered = askInline(connection, asks, make, System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L)
-    return finishDeep(deck, record, answered, price, batched = false, connection, make)
+    // Asked as the sleep's own task (O.5a): seen in the crew's block and stopped by its Stop, like the sweep before it.
+    val answer: suspend () -> String = {
+        val answered = askInline(connection, asks, make, System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L)
+        SleepCodec.write(finishDeep(deck, record, answered, price, batched = false, connection, make))
+    }
+    val text = if (crews.here) crews.codeTask("sleep-$deck-${record.n}", null, "Sleep ${record.n}, Deep: the answer probes asked, before and after", Roles.SLEEPER, answer).getOrThrow() else answer()
+    return SleepCodec.record(text) ?: error("The sleep's record could not be read.")
 }
 
 /**

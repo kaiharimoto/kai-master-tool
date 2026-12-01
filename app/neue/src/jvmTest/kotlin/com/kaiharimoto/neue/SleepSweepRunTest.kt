@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
@@ -79,5 +80,9 @@ class SleepSweepRunTest {
         // The code's cool of principle-1 clashed with Ai's merge (it would leave Branded Fusion with no warm entry): the cool gave way.
         r.ops.filter { it.kind == SleepOp.COOL }.forEach { assertEquals(SleepOp.REFUSED, it.status) }
         assertEquals(stored, h.ai.files.read(PlaybookPaths.of(deck)), "nothing written until the person keeps it")
+        // O.5a: on the desk it ran as a sleeper's task of its own crew, in the sleeps' lane, and ended.
+        val task = h.ai.crews.of("sleep-$deck-${r.n}").snapshot().tasks.single()
+        assertEquals("sleeper", task.role)
+        assertEquals(TaskState.DONE, task.state)
     }
 }

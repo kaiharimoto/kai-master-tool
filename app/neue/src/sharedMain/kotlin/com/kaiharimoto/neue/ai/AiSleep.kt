@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.AgentEvent
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.BlindWork
@@ -127,7 +128,7 @@ internal suspend fun AiState.sleepWithAi(deck: String, minutes: Int, make: (AiCo
 internal suspend fun AiState.withAiNow(deck: String, minutes: Int, make: (AiConnection) -> ModelBackend, connection: AiConnection): SleepRecord {
     val light = lightNow(deck)
     val work: suspend () -> String = { SleepCodec.write(sweep(deck, light, connection, minutes, make)) }
-    val text = if (crews.here) crews.codeTask("sleep-$deck-${light.n}", null, "Sleep ${light.n}: Ai tidies this deck's brain for your review", work).getOrThrow() else work()
+    val text = if (crews.here) crews.codeTask("sleep-$deck-${light.n}", null, "Sleep ${light.n}: Ai tidies this deck's brain for your review", Roles.SLEEPER, work).getOrThrow() else work()
     val record = SleepCodec.record(text) ?: error("The sleep's record could not be read.")
     files.write(SleepPaths.record(deck, record.n), SleepCodec.write(record))
     return record

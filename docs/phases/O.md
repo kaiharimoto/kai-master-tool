@@ -1114,3 +1114,14 @@ is self-study as a crew and schedules (after Dec 7).
   neue-v1.2.9 / v1.4.86. The APK asks a new permission, `USE_BIOMETRIC` (the remote's approvals), said in the notes.
   `main` stays at f9e6d604 until then.
 
+### 14.18 O.5a, Sleep as a role (2026-12-01)
+
+- **`Roles.SLEEPER`** (not among the roles an agent may start): Sleep with Ai's sweep, and Deep's inline answer probes, run
+  as the app's own task of the sleep's crew (`Crews.codeTask(…, Roles.SLEEPER)`), seen in its block and stopped by its Stop,
+  in a lane of their own (`SLEEPS`, one at a time) so a sleep and a brain check never wait on each other. The model is
+  reached only through the sleep's one tool on a server of its own, as before; the deck's one-job claim stays `brain:<deck>`
+  on the board (`oneJob`), and every op still goes through `SleepGate` to the person's Keep.
+- Deep's batch is created and waited for outside any task (it may take a day); its finish is `sleepResume`'s, as before.
+- Measured: the Sleep suites unchanged and green; `SleepSweepRunTest` also holds that the sweep ran as a sleeper's task
+  and ended.
+

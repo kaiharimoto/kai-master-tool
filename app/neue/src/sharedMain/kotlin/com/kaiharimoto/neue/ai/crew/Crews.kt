@@ -240,7 +240,7 @@ class Crews(private val ai: AiState) {
             held,
             now = System::currentTimeMillis,
             persist = { e -> writer.launch { if (era == mine) { dir.mkdirs(); file.appendText(CrewLog.line(e) + "\n") } } },
-            atOnce = { lane -> if (lane == CHECKS) 1 else minOf(if (lane.startsWith(CLI)) bounds.atOnceCli else bounds.atOnceApi, profile?.parallel ?: Int.MAX_VALUE) },
+            atOnce = { lane -> if (lane == CHECKS || lane == SLEEPS) 1 else minOf(if (lane.startsWith(CLI)) bounds.atOnceCli else bounds.atOnceApi, profile?.parallel ?: Int.MAX_VALUE) },
             // No plan reader exists yet (PlanUsage): a plan budget cannot be started, and reads as spent if it were.
             budget = profile?.let { CrewBudget(it.budget, System.currentTimeMillis(), planAtStart = null) },
             planNow = { null },
@@ -350,11 +350,19 @@ class Crews(private val ai: AiState) {
      * The app's own work run as a task of [conversation]'s crew (W.2a: a check): code, no model — seen in the crew's block,
      * stopped by Stop, counted on its clock — in a lane of its own, one at a time. Waited for; its words, or why not.
      */
-    suspend fun codeTask(conversation: String, caller: CrewRun?, brief: String, work: suspend () -> String): Result<String> = runCatching {
+    suspend fun codeTask(
+        conversation: String,
+        caller: CrewRun?,
+        brief: String,
+        /** O.5a: a check is a checker's, in the checks' lane; a sleep a sleeper's, in a lane of its own, so neither waits on the other. */
+        role: AgentRole = Roles.CHECKER,
+        work: suspend () -> String,
+    ): Result<String> = runCatching {
         val crew = of(conversation)
+        val lane = if (role == Roles.SLEEPER) SLEEPS else CHECKS
         // The app's state is the main thread's, as for the host; the check sends its engine search off it itself.
-        val s = crew.spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, Roles.CHECKER, brief, 1, CHECKS) { CrewEngine.Outcome(withContext(Dispatchers.Main) { work() }) }
-        val id = s.task ?: error(s.refused ?: "The check could not start.")
+        val s = crew.spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, 1, lane) { CrewEngine.Outcome(withContext(Dispatchers.Main) { work() }) }
+        val id = s.task ?: error(s.refused ?: "It could not start.")
         val v = crew.wait(listOf(id), all = true, timeoutMs = DELEGATE_WAIT, waiter = caller?.task ?: CrewEntry.ROOT).single()
         when (v.state) {
             TaskState.DONE -> v.report
@@ -685,6 +693,9 @@ class Crews(private val ai: AiState) {
 
         /** The app's own checks: one at a time on this desk, whatever the connection. */
         const val CHECKS = "checks:local"
+
+        /** A sleep's lane (O.5a): one at a time, apart from the checks. */
+        const val SLEEPS = "sleeps:local"
         private const val API = "api:"
 
         /** How long `delegate` waits for its scout before stopping it. */
