@@ -204,6 +204,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // A course study's step runs in a context of its own (StudyRun): its mode, deck and turns, never the panel's.
         val study = currentCoroutineContext()[StudyRun]
         (if (study != null) AiSession.MODE_COURSE else ai.session?.mode)?.let { mode -> AiTools.barredWhy(mode, spec.name) }?.let { return result(call, fail(it)) }
+        // A study run as a crew's task (h2) is held to its crew's mode too: first principles' bars hold inside the crew.
+        if (study != null) currentCoroutineContext()[CrewRun]?.let { c -> AiTools.barredWhy(c.mode, spec.name) }?.let { return result(call, fail(it)) }
         // Unattended, a study's tools never touch the panel: its status line, the face and Chessy's copies are the person's conversation's.
         if (study != null) {
             val answer = try {
@@ -307,7 +309,10 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on))
             // An agent never takes the panel's one card (O.1's review): under its crew's profile it waits in the Questions tray,
             // assumes no, or tells the agent that started it (O.2b). A yes comes from the person alone, never an agent's word.
-            if (agent != null) {
+            // A study run as a crew's task (h2) asks as its crew says, as an agent does — never the panel's card.
+            val asker = agent ?: studyCrew
+            if (asker != null) {
+                val agent = asker
                 when (ai.crews.profileOf(agent.crew)?.asks ?: RunProfile.ASSUME) {
                     RunProfile.WAIT -> if (!ai.crews.askInTray(agent, title, detail)) return fail(ToolTiers.DENIED)
                     RunProfile.PARENT -> {
@@ -526,9 +531,17 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         return (me?.claims.orEmpty() + starter?.claims.orEmpty()).mapNotNull { Claim.parse(it) }
     }
 
-    private fun scopeTargets(name: String, i: JsonObject): List<String>? {
+    private suspend fun scopeTargets(name: String, i: JsonObject): List<String>? {
         // An agent's pinned memory write is judged on its pinned resource, never on what is open now.
         ToolArgs.string(i, ClaimScope.PINNED)?.let { r -> return listOfNotNull(ClaimScope.target(r)) }
+        // A study's step (h2): its own deck and its own course, never what is open, and never another course.
+        currentCoroutineContext()[StudyRun]?.let { s ->
+            val open = s.deckId.takeIf { it.isNotBlank() }
+            if (name == "memory") when (ToolArgs.string(i, "scope")?.trim()) {
+                "deck", "guide" -> return listOf("deck:" + open.orEmpty())
+            }
+            return ScopeTargets.of(name, i, open, null)?.map { if (it == ScopeTargets.COURSE) ScopeTargets.course(s.courseId) else it }
+        }
         val pinned = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }?.deckId
         val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id ?: webs.selected?.id
         if (name == "memory") when (ToolArgs.string(i, "scope")?.trim()) {

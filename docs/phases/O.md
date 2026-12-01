@@ -1410,3 +1410,14 @@ Then cue cooling (`sleepCueCooling`, off), then i (W.5a's promotion path behind 
     - `consult` and the advisor never call `heldFor`. `replay_library` filters with `held`. `readRefs` refuses `replay` refs.
   - Old path: `AiState.startTuning(mode, intensity, against)` (AiTuning.kt:232), `matchupBrief`, `DeckSkills.MATCHUP_STEP`,
     `TuneLauncher`. Keep it untouched.
+- **h2a, done** (the rules a study inside a crew is held to, before any flag):
+  - its crew's mode is barred too (checklist 7's bars: `aStudyInAFirstPrinciplesCrewKeepsItsBars`);
+  - its scope targets are its own deck and its own course, `course:<id>` (`ScopeTargets.course`), never what is open.
+    The course tools take no course of their own — they act on the study's course from its context — so a course tool
+    "naming another course" cannot arise; a profile for another course refuses it (`aStudyCrewIsHeldToItsDeckAndItsCourse`);
+  - a tier ASK follows its crew's `asks` (WAIT tray, ASSUME answered and said, PARENT the starter), never the panel's card
+    (`aStudyCrewsAskFollowsItsProfile`). The panel's own study, outside a crew, is unchanged
+    (`aStudyAsACrewTaskIsHeldToTheCrewsProfile`).
+- **h2b, next**: the flag (an `AiPrefs` switch, off, internal, synced, a Settings row); the crew entry point (a study's steps
+  run as one crew task with `StudyRun` + `CrewRun`, profile `deck:X` + `course:<id>`); its `StudyClaims` and the browser
+  claim taken as that task's own holder; `consult`'s reading held to `ReplayExam.heldFor`; and the proof re-run.

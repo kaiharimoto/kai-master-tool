@@ -27,6 +27,9 @@ object ScopeTargets {
     const val ENGINE = "engine"
     const val SHOOTOUT = "shootout"
     const val COURSE = "course"
+
+    /** h2: one course's study, the target a study crew's profile names ("course:<id>"), never every course. */
+    fun course(id: String): String = "$COURSE:$id"
     const val FILES = "files"
     const val SCHEDULES = "schedules"
 

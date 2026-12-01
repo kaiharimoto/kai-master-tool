@@ -579,6 +579,49 @@ class CrewsTest {
         assertTrue(!alone.isError, "the panel's own study writes as it did: ${alone.content}")
     }
 
+    /** h2 (checklist 7): a study run as a crew's task is held to its crew's mode too — first principles' bars hold inside it. */
+    @Test
+    fun aStudyInAFirstPrinciplesCrewKeepsItsBars() = runBlocking {
+        val h = TestHolders.make(scope)
+        h.ai.crews.begin("s-fp", RunProfile.preset(RunProfile.FREE_HAND))
+        val study = StudyRun("course-fp", "d-fp", "Labrynth", turns = { emptyList() })
+        val web = Part.ToolUse("w1", "web_search", buildJsonObject { put("query", "Labrynth combo") })
+        val r = withContext(study + CrewRun("s-fp", "t1", Roles.SCOUT, AiSession.MODE_PRINCIPLES)) { h.ai.host.run(web) }
+        assertTrue(r.isError, "first principles bar the web inside the crew: ${r.content}")
+    }
+
+    /** h2 (checklist 1): a study's crew profile names its deck and its course; a course tool outside it is refused. */
+    @Test
+    fun aStudyCrewIsHeldToItsDeckAndItsCourse() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-sc", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val study = StudyRun("course-A", "d-sc", "Labrynth", turns = { emptyList() })
+        // A profile for another course refuses this study's writes to its own notes of the course.
+        h.ai.crews.begin("s-sc", RunProfile.preset(RunProfile.STUDY, writeEffects = "ask", deck = "d-sc").copy(scope = listOf("deck:d-sc", "course:course-B")))
+        val write = Part.ToolUse("m1", "memory", buildJsonObject { put("action", "add"); put("scope", "guide"); put("text", "From the study, ${UUID.randomUUID()}.") })
+        val ok = withContext(study + CrewRun("s-sc", "t1", Roles.WORKER, AiSession.MODE_COURSE)) { h.ai.host.run(write) }
+        assertTrue(!ok.isError || "outside" !in ok.content, "its own deck's guide is inside its scope: ${ok.content}")
+        assertEquals(listOf("course:course-A"), listOf(com.kaiharimoto.mastertool.core.ai.crew.ScopeTargets.course("course-A")))
+        val other = RunProfile.preset(RunProfile.STUDY, deck = "d-sc").copy(scope = listOf("deck:d-sc", "course:course-B"))
+        assertTrue(other.scopeRefusal(listOf("course:course-A")) != null, "another course is outside")
+        assertTrue(other.copy(scope = listOf("deck:d-sc", "course:course-A")).scopeRefusal(listOf("course:course-A")) == null)
+    }
+
+    /** h2 (checklist 6): a study's question under its crew's profile asks as the crew says — ASSUME answers it, never the panel. */
+    @Test
+    fun aStudyCrewsAskFollowsItsProfile() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-ask", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id, tiers = it.ai.tiers.copy(write = TierPrefs.ASK))) }
+        h.ai.crews.begin("s-ask", RunProfile.preset(RunProfile.FREE_HAND).copy(asks = RunProfile.ASSUME))
+        val study = StudyRun("course-ask", "d-ask", "Labrynth", turns = { emptyList() })
+        val write = Part.ToolUse("m1", "memory", buildJsonObject { put("action", "add"); put("scope", "guide"); put("text", "Asked, ${UUID.randomUUID()}.") })
+        val r = withContext(study + CrewRun("s-ask", "t1", Roles.WORKER, AiSession.MODE_COURSE)) { h.ai.host.run(write) }
+        assertTrue(r.isError && "assumes no" in r.content, "answered by the crew's assumption: ${r.content}")
+        assertTrue(h.ai.confirm == null, "never the panel's card")
+    }
+
     /**
      * W.2a: one check function, two hosts — on the desk a checker's task on the conversation's crew (seen, one at a time),
      * and with no crew to run on (a tablet or phone, or no conversation) the same function answering inline. Wave 1's
