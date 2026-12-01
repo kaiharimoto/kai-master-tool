@@ -70,15 +70,29 @@ object SyncMerges {
         val baseIds = b?.entries?.map { it.id }?.toHashSet().orEmpty()
         val mineById = m.entries.associateBy { it.id }
         val theirsById = t.entries.associateBy { it.id }
+        // Sleep's forwards (W.3) from both sides: an id merged away on one device is never an entry again on any.
+        val forwards = t.forwards + m.forwards
+        val withForwards = Playbook(m.deckId, forwards = forwards)
+        val baseById = b?.entries?.associateBy { it.id }.orEmpty()
         val gone = baseIds.filter { it !in mineById || it !in theirsById }.toHashSet()
+        // An entry the other side merged away, edited here since: the edit follows the forward to its successor.
+        val followed = (m.entries + t.entries).filter { it.id in forwards && baseById[it.id] != it }
         val out = ArrayList<Play>()
         for (e in m.entries) {
-            if (e.id in gone) continue
+            if (e.id in gone || e.id in forwards) continue
             val other = theirsById[e.id]
             out += if (other == null || other == e) e else pick(e, other)
         }
-        t.entries.filter { it.id !in mineById && it.id !in gone }.forEach { out += it }
-        val merged = Playbook(m.deckId.ifBlank { t.deckId }, out, maxOf(m.next, t.next, b?.next ?: 0))
+        t.entries.filter { it.id !in mineById && it.id !in gone && it.id !in forwards }.forEach { out += it }
+        for (e in followed.sortedBy { it.updatedAt }) {
+            val at = out.indexOfFirst { it.id == withForwards.forward(e.id) }
+            if (at < 0) continue
+            val s = out[at]
+            // Only an edit newer than the successor lands; its sources join the successor's, and its id stays forwarded.
+            if (e.updatedAt <= s.updatedAt) continue
+            out[at] = e.copy(id = s.id, sources = (s.sources + e.sources).distinctBy { it.ref.trim().lowercase() }, check = e.check ?: s.check)
+        }
+        val merged = Playbook(m.deckId.ifBlank { t.deckId }, out, maxOf(m.next, t.next, b?.next ?: 0), forwards)
         return PlaybookCodec.write(merged).encodeToByteArray()
     }
 

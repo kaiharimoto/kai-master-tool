@@ -3,6 +3,9 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
 import com.kaiharimoto.mastertool.core.ai.brain.BrainState
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOp
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecord
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepWords
 
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import com.kaiharimoto.neue.kit.BtnSize
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
@@ -43,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -370,7 +375,14 @@ private const val BRAIN = "brain"
 @Composable
 private fun BrainPane(ai: AiState, deck: String, height: Dp) {
     val c = Mu.colors
-    val items by androidx.compose.runtime.produceState<List<BrainItem>?>(null, deck) { value = ai.brainItems(deck) ?: emptyList() }
+    val scope = rememberCoroutineScope()
+    // Sleep (W.3a): the latest sleep, its changes reviewed in place of the items; a change kept or undone reads the brain again.
+    var version by remember(deck) { mutableStateOf(0) }
+    var reviewing by remember(deck) { mutableStateOf(false) }
+    var sleeping by remember(deck) { mutableStateOf(false) }
+    var note by remember(deck) { mutableStateOf<String?>(null) }
+    val items by androidx.compose.runtime.produceState<List<BrainItem>?>(null, deck, version) { value = ai.brainItems(deck) ?: emptyList() }
+    val sleep by androidx.compose.runtime.produceState<SleepRecord?>(null, deck, version) { value = withContext(Dispatchers.IO) { ai.sleeps(deck).firstOrNull() } }
     val list = items
     Column(Modifier.fillMaxWidth().height(height).border(1.dp, c.ink12).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
@@ -383,15 +395,55 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                     color = c.ink,
                 )
                 Help("Only checked is proven: a run of the app proved it on the deck as it is. Said is ${ai.name}'s or a source's word.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MuButton(if (sleeping) "Sleeping…" else "Sleep", {
+                        sleeping = true
+                        scope.launch {
+                            note = ai.sleepLight(deck).fold({ r -> SleepWords.summary(r) }, { it.message })
+                            sleeping = false
+                            reviewing = true
+                            version++
+                        }
+                    }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !sleeping)
+                    sleep?.let { r ->
+                        MuButton(if (reviewing) "Back to what it knows" else "Review sleep ${r.n}", { reviewing = !reviewing }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                    }
+                }
+                Help("Sleep tidies by code alone: what is said twice becomes one, and what others cover cools. It never loses a source, a number, a check, your own words or a refutation, and nothing changes until you keep it.")
+                note?.let { Small(it, color = c.ink) }
+                val r = sleep
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(list.size) { i ->
-                        val it = list[i]
-                        Column {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Mono(it.state.word, color = if (it.state == BrainState.CHECKED) c.ink else c.ink45)
-                                Small(it.title, Modifier.weight(1f), color = c.ink, maxLines = 2)
+                    if (reviewing && r != null) {
+                        item { Small(SleepWords.summary(r), color = c.ink) }
+                        items(r.ops.size) { i ->
+                            val op = r.ops[i]
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Mono(SleepWords.status(op), color = if (op.status == SleepOp.KEPT) c.ink else c.ink45)
+                                    Small(SleepWords.op(op), Modifier.weight(1f), color = c.ink, maxLines = 3)
+                                }
+                                if (op.status == SleepOp.REFUSED) Micro(op.refused, color = c.ink45)
+                                else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val keep = op.status != SleepOp.KEPT
+                                    MuButton(if (keep) "Keep" else "Undo", {
+                                        scope.launch {
+                                            note = ai.sleepDecide(deck, r.n, op.n, keep).fold({ if (keep) "Kept." else "Undone." }, { it.message })
+                                            version++
+                                        }
+                                    }, variant = if (keep) BtnVariant.SUBTLE else BtnVariant.GHOST, size = BtnSize.SM)
+                                }
                             }
-                            Micro("${it.layer} · ${it.kind}" + (if (it.why.isNotBlank()) " · ${it.why}" else "") + (if (it.source.isNotBlank()) " · ${it.source}'s word" else ""), color = c.ink45)
+                        }
+                    } else {
+                        items(list.size) { i ->
+                            val it = list[i]
+                            Column {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Mono(it.state.word, color = if (it.state == BrainState.CHECKED) c.ink else c.ink45)
+                                    Small(it.title, Modifier.weight(1f), color = c.ink, maxLines = 2)
+                                }
+                                Micro("${it.layer} · ${it.kind}" + (if (it.why.isNotBlank()) " · ${it.why}" else "") + (if (it.source.isNotBlank()) " · ${it.source}'s word" else ""), color = c.ink45)
+                            }
                         }
                     }
                 }

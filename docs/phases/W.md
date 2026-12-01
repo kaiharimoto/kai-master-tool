@@ -841,6 +841,59 @@ kai's sleep. It is safe only once ids and checks exist, which is why it comes th
 - **Forget everything** stops every crew (nothing it writes after is kept), takes this desk's schedules out of the synced
   list and keeps every other desk's — a deletion merges as gone everywhere — and the desk's id is new after.
 
+### 12.4 W.3 planned, and W.3a as built (2026-12-01)
+
+**How "not degraded" is measured** — the heart of Sleep, by code, against what was frozen before any model sees the brain:
+the probes (recall at the table by the cue's own function at the cue's budget, recall in chat, and on Deep the answer
+probes with paired non-inferiority and "underpowered" never read as passed), the invariants as set diffs of the brain
+before and after, each op judged alone so a breach refuses that op only, a merged CHECKED line re-checked under its new
+print, a canary of every way to degrade, and a second sleep on a slept brain finding nothing. Size is reported, never
+gated: that is "compact".
+
+**The review of the plan added five rules** (2026-12-01), each a rule of the gate and a case of the canary:
+1. **The person's words stay byte for byte.** An item whose source is the person is never reworded, restated or distilled
+   by Ai. It may be linked, forwarded or cooled; merged, its title and body are carried whole into the successor, still
+   marked theirs.
+2. **Attributions survive.** Every "(per <author>)" in the guide stays, and every author's source stays on the item that
+   holds it.
+3. **Refutations are facts.** A CONTRADICTED item is never merged away, archived or cooled: it is what stops Ai learning a
+   wrong line again.
+4. **Sync follows the forwards.** A device that has not seen a sleep may edit an entry the sleep merged away: on sync the
+   edit follows the forward to its successor (if newer), its sources joining, and the old id is never an entry again
+   (`SyncMerges.playbook`, both ways round).
+5. **Who applies what** — kai's to decide (§13, 7).
+
+**Slices**: W.3a light (code only); W.3b re-check (part 1); W.3c merge and distil by Ai (`MODE_SLEEP`); W.3d Deep and
+O.3d's batches (the answer probes at half price, both sides in one record); W.3e suggestions, the rhythm and sync of
+Sleep's files.
+
+**W.3a, as built** (`core/ai/brain/sleep`):
+- **Freeze** (`SleepProbes.draw`): table probes for every checked, measured or shown entry that names a card, at a hand
+  holding its needs (else its cards), its matchup and its going, scored by `DuelGuide.playbook` untouched; chat probes, an
+  item's kind and cards through `BrainItems.search`, top five. Only probes that pass before are kept, frozen in the
+  record.
+- **Find** (`SleepFind`): entries that say the same word for word (sources, date, confidence and check aside) proposed as
+  one, kept as the best-known of them with every source carried; items said, stale or uncheckable, untouched 60 days and
+  of low importance (state, whose word, recency) proposed cold — never pinned, contradicted, checked or measured, and
+  never the last warm entry about a card, a matchup or a kind. The person's own notes do not cool in W.3a (their word
+  weighs two).
+- **The gate** (`SleepGate`): twelve rules — kept, sources, numbers, ids, pinned, checks, the person's words,
+  attributions, refutations, floors, guide entries, recall — each naming its item. `judge` holds each op alone, then
+  together, refusing last first.
+- **The changeset** (`SleepOps`, `SleepRecord`): cool and merge, each with its revisions and the entries as they were.
+  **Nothing applies until the person keeps it**, held to the gate again against the brain as it is then; an entry edited
+  since wins and the op is dropped and said; undo restores the originals by id. Only the latest sleep's ops can be kept
+  or undone; a new sleep folds the last one in.
+- **Where it lives**: `brain/<deck>/items.json` (marks: cold, pinned, guide forwards), `archive.json` (merged entries,
+  whole) and `sleep/<n>.json`, device-only (under `brain/`, as `InboundPath.aiPrivate` keeps it) until W.3e; deleted with
+  the deck (`DeckLearning.folders`). The playbook's `forwards` sync with it (`OldDataTest` holds the old shape).
+- **The table untouched** (the regional rule): the cue reads no mark. Cooling changes what the brain dialog shows; whether
+  a cold item leaves the cue's block waits for after Dec 7: nothing at the table reads a mark until then.
+- **In the app**: the brain dialog's **Sleep** runs a light sleep of the deck and **Review sleep n** lists its changes with
+  Keep and Undo each, the refused ones with the rule that refused them, and the recall before and after.
+- **Tests**: `SleepTest` (the canary's twelve cases, the light sleep, refusal per op, idempotence, an edit meanwhile, undo),
+  `SyncMergesTest` (forwards both ways), `SleepHolderTest` (through the app), `DeckLearningTest`, `OldDataTest`.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a
@@ -864,6 +917,10 @@ kai's sleep. It is safe only once ids and checks exist, which is why it comes th
    through a script Ai wrote unasked says so until the script is played or reviewed.
 6. **Ai has full control except what is destructive**, spawns agents and consults advisors: `O.md`, Phase O, the
    orchestration this phase now runs on (W's checks, Sleep and critic are crew tasks; its `agent` packages are roles).
+7. **Open, kai's to decide: "apply what passes".** Today every op of a sleep waits for the person's Keep — W.3a's code
+   ops, Ai's merges and distils (W.3c) and a scheduled sleep's (W.3e) alike. The proposal: on a *scheduled* sleep, code
+   ops that pass every gate (cool, link, archive) may apply on their own, Undo kept until the next sleep; and a per-deck
+   switch, **off by default**, that applies Ai's ops too when they pass. Nothing in the code decides this until kai does.
 
 ---
 

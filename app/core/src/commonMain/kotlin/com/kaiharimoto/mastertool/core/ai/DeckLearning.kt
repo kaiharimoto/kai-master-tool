@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai
 
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
@@ -42,6 +43,12 @@ object DeckLearning {
         ExamLog.path(deckId),
         BrainChecks.path(deckId),
     ) + examFiles.map { "${ExamLog.DIR}/" + it.substringAfterLast('/') }.filter { sitting(deckId, it) }
+
+    /**
+     * [deckId]'s folders under `<data>/ai/`, deleted whole with it: Sleep's (W.3) marks, archive and sleep records,
+     * `brain/<deck>/`.
+     */
+    fun folders(deckId: String): List<String> = listOf(SleepPaths.dir(deckId))
 
     /** Whether [path] is one of [deckId]'s unfinished exam sittings (`exams/<deck>[.<course>][.control].sitting.json`). */
     fun sitting(deckId: String, path: String): Boolean {

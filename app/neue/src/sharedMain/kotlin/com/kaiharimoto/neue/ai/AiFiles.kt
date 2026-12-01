@@ -120,6 +120,7 @@ class AiFiles(val root: File) {
      */
     fun deleteLearning(deckId: String) {
         DeckLearning.paths(deckId, file(ExamLog.DIR).list()?.toList().orEmpty()).forEach(::delete)
+        DeckLearning.folders(deckId).forEach { runCatching { file(it).deleteRecursively() } }
     }
 
     /** Everything Ai remembers gone: memory, skills it wrote, conversations. The folder stays. */

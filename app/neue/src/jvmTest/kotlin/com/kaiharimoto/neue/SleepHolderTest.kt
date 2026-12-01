@@ -1,0 +1,60 @@
+package com.kaiharimoto.neue
+
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOp
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
+import com.kaiharimoto.neue.ai.sleepDecide
+import com.kaiharimoto.neue.ai.sleepLight
+import com.kaiharimoto.neue.ai.sleeps
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** W.3a through the app: a light sleep kept as its record, a change kept writes the brain whole, and undo takes it back. */
+class SleepHolderTest {
+    @Test
+    fun aLightSleepIsKeptAsItsRecordAndEachChangeIsThePersons(): Unit = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val ai = h.ai
+        val deck = "sleep-deck"
+        val a = Play("principle-1", Play.Kind.PRINCIPLE, "Go second into floodgates", sources = listOf(Source("chapter 1")), updatedAt = 1)
+        val b = a.copy(id = "principle-2", sources = listOf(Source("replay 2")))
+        ai.files.write(PlaybookPaths.of(deck), PlaybookCodec.write(Playbook(deck, listOf(a, b), 3)))
+        val r = ai.sleepLight(deck).getOrThrow()
+        assertEquals(1, r.n)
+        val merge = r.ops.single { it.kind == SleepOp.MERGE }
+        assertEquals(SleepOp.PROPOSED, merge.status)
+        // Nothing changed until the person keeps it.
+        assertEquals(2, PlaybookCodec.read(ai.files.read(PlaybookPaths.of(deck)), deck)!!.entries.size)
+        assertEquals(listOf(1), ai.sleeps(deck).map { it.n })
+
+        val kept = ai.sleepDecide(deck, 1, merge.n, keep = true).getOrThrow()
+        assertEquals(SleepOp.KEPT, kept.ops.single { it.n == merge.n }.status)
+        val book = PlaybookCodec.read(ai.files.read(PlaybookPaths.of(deck)), deck)!!
+        assertEquals(listOf("principle-1"), book.entries.map { it.id })
+        assertEquals("principle-1", book.forward("principle-2"))
+        assertTrue(ai.files.read(PlaybookPaths.of(deck).removeSuffix(".json") + ".md").orEmpty().contains("Go second into floodgates"))
+        assertEquals(listOf("principle-2"), SleepCodec.archive(ai.files.read(SleepPaths.archive(deck)))!!.map { it.play.id })
+
+        ai.sleepDecide(deck, 1, merge.n, keep = false).getOrThrow()
+        val back = PlaybookCodec.read(ai.files.read(PlaybookPaths.of(deck)), deck)!!
+        assertEquals(listOf(a, b), back.entries)
+        assertTrue(back.forwards.isEmpty())
+        assertEquals(emptyList(), SleepCodec.archive(ai.files.read(SleepPaths.archive(deck))))
+
+        // A second sleep: the first's changes are folded in, and can no longer be kept or undone.
+        ai.sleepLight(deck).getOrThrow()
+        assertTrue(ai.sleepDecide(deck, 1, merge.n, keep = true).isFailure)
+        ai.files.deleteLearning(deck)
+        assertTrue(!ai.files.file(SleepPaths.dir(deck)).exists(), "Sleep's folder goes with the deck")
+    }
+}

@@ -21,8 +21,24 @@ data class Playbook(
     val entries: List<Play> = emptyList(),
     /** The next entry's number: ids are never reused, so a source naming `line-7` always means the same line. */
     val next: Int = 1,
+    /**
+     * Where an entry Sleep merged away lives now (Phase W, W.3): its id to its successor's. An old link, a duel log's note,
+     * a review or another device's edit follows it ([forward]), so an id never lands nowhere and is never used again.
+     */
+    val forwards: Map<String, String> = emptyMap(),
 ) {
     fun entry(id: String): Play? = entries.firstOrNull { it.id.equals(id.trim(), ignoreCase = true) }
+
+    /** The id that holds [id] now: itself, or its successor's, followed to the end (a loop is stopped, never followed). */
+    fun forward(id: String): String {
+        var at = id
+        val seen = HashSet<String>()
+        while (true) {
+            val next = forwards[at] ?: return at
+            if (!seen.add(at)) return at
+            at = next
+        }
+    }
 
     /** [play] put in place of the entry with its id. */
     fun with(play: Play): Playbook = copy(entries = entries.map { if (it.id == play.id) play else it })

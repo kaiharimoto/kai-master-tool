@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.compat
 
+import kotlinx.serialization.json.jsonObject
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.duel.effects.Negation
 import com.kaiharimoto.mastertool.core.duel.effects.FxMemo
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
@@ -1650,6 +1652,21 @@ class OldDataTest {
         )
         assertEquals(null, run.againstId)
         assertEquals("d1", run.deckId)
+    }
+
+    /**
+     * W.3a (2026-12): a playbook from before Sleep — no forwards — reads with none, every id its own; one this build writes
+     * with forwards reads back whole, and an older build, which ignores the key, still reads its entries.
+     */
+    @Test
+    fun aPlaybookFromBeforeSleepReadsAndOneWithForwardsRoundTrips() {
+        val old = PlaybookCodec.read("""{"deckId":"d1","entries":[{"id":"line-1","kind":"LINE","title":"t"}],"next":3}""", "d1")!!
+        assertEquals(emptyMap(), old.forwards)
+        assertEquals("line-2", old.forward("line-2"))
+        val slept = old.copy(forwards = mapOf("line-2" to "line-1"))
+        assertEquals(slept, PlaybookCodec.read(PlaybookCodec.write(slept), "d1"))
+        val olderReader = Json { ignoreUnknownKeys = true }.parseToJsonElement(PlaybookCodec.write(slept)).jsonObject
+        assertEquals(setOf("deckId", "entries", "next", "forwards"), olderReader.keys)
     }
 
     /**

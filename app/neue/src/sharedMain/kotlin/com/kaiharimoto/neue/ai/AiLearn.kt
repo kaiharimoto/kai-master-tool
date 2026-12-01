@@ -96,7 +96,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     /** The playbook as read: a check on another version of the deck read as none (`AiState.playbook`). */
     private fun view(deckId: String): Playbook? = ai.playbook(deckId)
 
-    private fun save(book: Playbook) {
+    internal fun save(book: Playbook) {
         files.write(PlaybookPaths.of(book.deckId), PlaybookCodec.write(book))
         // The playbook in words beside it: what the Library shows the person, and what `recall` searches.
         files.write(PlaybookPaths.of(book.deckId).removeSuffix(".json") + ".md", words(book))

@@ -1,0 +1,154 @@
+package com.kaiharimoto.mastertool.core.ai.brain.sleep
+
+import com.kaiharimoto.mastertool.core.ai.brain.BrainState
+import com.kaiharimoto.mastertool.core.ai.evidence.Proven
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+
+/**
+ * Sleep, the REM sweep (Phase W, W.3; `docs/phases/W.md` §8): a deck's brain made compact without being degraded, where
+ * "not degraded" is decided by code ([SleepGate]) against what was frozen before the sweep began ([SleepProbes]), never by
+ * any model's word. W.3a is the code-only sleep: Find (cooling, identical entries merged), the gate, and a changeset whose
+ * ops apply only on the person's Keep.
+ */
+
+/**
+ * The person's and Sleep's marks on a deck's items (`brain/<deck>/items.json`): [cold] items are out of the views that
+ * show what matters most and still searched and read; [pinned] ones Sleep never touches; [guideForwards] carry a guide
+ * entry's id to the one that now holds it. Device-only until W.3e syncs it.
+ */
+@Serializable
+data class BrainMarks(
+    val cold: Set<String> = emptySet(),
+    val pinned: Set<String> = emptySet(),
+    val guideForwards: Map<String, String> = emptyMap(),
+)
+
+/** A playbook entry Sleep archived, whole, with the sleep and the entry that holds it now. */
+@Serializable
+data class Archived(val play: Play, val sleep: Int, val into: String = "", val at: Long = 0)
+
+/**
+ * One change of a sleep. [kind] is [COOL] or [MERGE]; [ids] the playbook items it touches (`p:<id>`), [into] a merge's
+ * successor, [revs] each touched entry's [SleepRev] when it was proposed, [before] every touched entry as it was (an undo's
+ * whole content). [status]: proposed, kept (applied), undone, refused (with [refused] saying which rule).
+ */
+@Serializable
+data class SleepOp(
+    val n: Int,
+    val kind: String,
+    val ids: List<String>,
+    val into: String = "",
+    val why: String = "",
+    val revs: Map<String, String> = emptyMap(),
+    val before: List<Play> = emptyList(),
+    val status: String = PROPOSED,
+    val refused: String = "",
+) {
+    companion object {
+        const val COOL = "cool"
+        const val MERGE = "merge"
+
+        const val PROPOSED = "proposed"
+        const val KEPT = "kept"
+        const val UNDONE = "undone"
+        const val REFUSED = "refused"
+    }
+}
+
+/** The probes, frozen before anything changes ([SleepProbes.draw]). */
+@Serializable
+data class TableProbe(val id: String, val hand: List<String>, val against: String? = null, val first: Boolean? = null)
+
+@Serializable
+data class ChatProbe(val id: String, val query: String)
+
+@Serializable
+data class Probes(val table: List<TableProbe> = emptyList(), val chat: List<ChatProbe> = emptyList()) {
+    val size: Int get() = table.size + chat.size
+}
+
+/** What a brain measures: the probes that pass, and its size — "compact" is this, reported and never gated. */
+@Serializable
+data class SleepScores(
+    val table: Int = 0,
+    val chat: Int = 0,
+    val entries: Int = 0,
+    val warm: Int = 0,
+    val playbookChars: Int = 0,
+    val guideChars: Int = 0,
+)
+
+/** One sleep: its probes, the scores before and after (with every op kept), and its changeset. */
+@Serializable
+data class SleepRecord(
+    val n: Int,
+    val deck: String,
+    val at: Long,
+    /** "light" in W.3a: code only, no model. */
+    val level: String = LIGHT,
+    val deckPrint: String = "",
+    val probes: Probes = Probes(),
+    val before: SleepScores = SleepScores(),
+    val after: SleepScores = SleepScores(),
+    val ops: List<SleepOp> = emptyList(),
+    /** What it spent, in dollars; 0 for a light sleep. */
+    val spent: Double = 0.0,
+) {
+    companion object {
+        const val LIGHT = "light"
+    }
+}
+
+/**
+ * A deck's brain as Sleep reads and changes it: the playbook (with its forwards), the guide's entries, the evidence ledger,
+ * the marks, the archive, and each item's state as [com.kaiharimoto.mastertool.core.ai.brain.BrainItems] reads it for this
+ * view (computed by the caller, who knows the deck's prints and the effects).
+ */
+data class BrainView(
+    val book: Playbook,
+    val guide: List<String> = emptyList(),
+    val ledger: List<Proven> = emptyList(),
+    val marks: BrainMarks = BrainMarks(),
+    val archive: List<Archived> = emptyList(),
+    val states: Map<String, BrainState> = emptyMap(),
+    /** Whose word each item is (`BrainItems.sourceOf`): person, author or ai. */
+    val sources: Map<String, String> = emptyMap(),
+)
+
+/** An entry's revision: a hash of all of it, so an edit made meanwhile (another device, a study) is seen. */
+object SleepRev {
+    private val json = Json { encodeDefaults = true }
+
+    fun of(p: Play): String {
+        var h = -0x340d631b7bdddcdbL
+        json.encodeToString(Play.serializer(), p).forEach { c -> h = (h xor c.code.toLong()) * 0x100000001b3L }
+        return h.toULong().toString(16).padStart(16, '0')
+    }
+}
+
+object SleepPaths {
+    fun dir(deck: String) = "brain/${AiMemory.safeId(deck)}"
+    fun marks(deck: String) = dir(deck) + "/items.json"
+    fun archive(deck: String) = dir(deck) + "/archive.json"
+    fun record(deck: String, n: Int) = dir(deck) + "/sleep/$n.json"
+    fun sleeps(deck: String) = dir(deck) + "/sleep"
+}
+
+object SleepCodec {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; prettyPrint = true; coerceInputValues = true }
+
+    fun marks(text: String?): BrainMarks? = if (text.isNullOrBlank()) BrainMarks() else runCatching { json.decodeFromString(BrainMarks.serializer(), text) }.getOrNull()
+    fun write(m: BrainMarks): String = json.encodeToString(BrainMarks.serializer(), m)
+
+    fun archive(text: String?): List<Archived>? =
+        if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(ListSerializer(Archived.serializer()), text) }.getOrNull()
+    fun writeArchive(a: List<Archived>): String = json.encodeToString(ListSerializer(Archived.serializer()), a)
+
+    fun record(text: String?): SleepRecord? = text?.let { runCatching { json.decodeFromString(SleepRecord.serializer(), it) }.getOrNull() }
+    fun write(r: SleepRecord): String = json.encodeToString(SleepRecord.serializer(), r)
+}

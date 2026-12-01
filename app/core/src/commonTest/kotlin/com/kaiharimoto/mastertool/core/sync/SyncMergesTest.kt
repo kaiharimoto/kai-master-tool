@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
@@ -168,5 +169,28 @@ class SyncMergesTest {
         val back = Schedules.read(SyncMerges.schedules(Schedules.write(base).encodeToByteArray(), Schedules.write(theirs).encodeToByteArray(), Schedules.write(mine).encodeToByteArray())!!.decodeToString())
         assertEquals(out.sortedBy { it.id }, back.sortedBy { it.id })
         assertNull(SyncMerges.schedules(null, "not json".encodeToByteArray(), Schedules.write(theirs).encodeToByteArray()))
+    }
+
+    @Test
+    fun anEditToAnIdSleepMergedAwayFollowsItsForwardEitherWayRound() {
+        // Both devices had line-1 and line-2 saying the same; the desk slept and merged line-2 into line-1.
+        val one = play("line-1", "Aluber in", 10)
+        val two = play("line-2", "Aluber in", 10)
+        val base = book(3, one, two)
+        val slept = PlaybookCodec.write(Playbook("deck", listOf(one.copy(sources = listOf(Source("a")), updatedAt = 11)), 3, mapOf("line-2" to "line-1"))).encodeToByteArray()
+        // The phone, not yet seeing the sleep, edited line-2.
+        val edited = book(3, one, two.copy(body = "Aluber, then Mirrorjade", updatedAt = 20, sources = listOf(Source("the person, 2026-12-01"))))
+        for ((a, b) in listOf(slept to edited, edited to slept)) {
+            val m = read(SyncMerges.playbook(base, a, b))
+            assertEquals(listOf("line-1"), m.entries.map { it.id }, "line-2 is never an entry again")
+            assertEquals("Aluber, then Mirrorjade", m.entries.single().body, "the edit landed on the successor")
+            assertEquals(setOf("a", "the person, 2026-12-01"), m.entries.single().sources.map { it.ref }.toSet())
+            assertEquals("line-1", m.forward("line-2"))
+        }
+        // An edit older than the successor does not overwrite it, and still never resurrects line-2.
+        val stale = book(3, one, two.copy(body = "older words", updatedAt = 5))
+        val m = read(SyncMerges.playbook(base, slept, stale))
+        assertEquals(listOf("line-1"), m.entries.map { it.id })
+        assertEquals("b", m.entries.single().body)
     }
 }

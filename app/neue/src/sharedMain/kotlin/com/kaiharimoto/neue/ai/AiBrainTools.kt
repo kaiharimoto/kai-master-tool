@@ -17,6 +17,8 @@ import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.brain.BrainCheck
+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
 import com.kaiharimoto.mastertool.core.ai.brain.BrainState
@@ -238,10 +240,27 @@ internal class AiBrainTools(
 }
 
 /**
- * [deck]'s brain (W.1b): its playbook and guide entries with how each is known, computed off the frame thread; the effects'
- * trust is read first, on the main thread where it lives. Null when the playbook cannot be read: nothing rather than half.
+ * What a deck's brain is read from (W.1b; W.3's Sleep reads views of it that are not stored yet): the playbook as stored, the
+ * guide's entries, the ledger, the brain's own check records, the deck's prints when the deck as it stands is known, and
+ * which cards' effects are not written. [items] reads any view of it the same way.
  */
-internal suspend fun AiState.brainItems(deck: String): List<BrainItem>? {
+internal class BrainRead(
+    val book: Playbook,
+    val guide: List<String>,
+    val ledger: List<Proven>,
+    val checks: List<BrainCheck>,
+    val prints: Set<String>,
+    val inert: (String) -> Boolean,
+) {
+    fun items(book: Playbook = this.book, guide: List<String> = this.guide, ledger: List<Proven> = this.ledger): List<BrainItem> =
+        BrainItems.of(book, prints = prints, inert = inert, checks = checks) + BrainItems.guide(guide, ledger)
+}
+
+/**
+ * [deck]'s brain as [BrainRead], made off the frame thread; the effects' trust is read first, on the main thread where it
+ * lives. Null when the playbook cannot be read: nothing rather than half.
+ */
+internal suspend fun AiState.brainRead(deck: String): BrainRead? {
     // The playbook as stored, not the table's view, which lets checks on another version of the deck go: here they are
     // stale, the one state that says "worth checking again" (W.1's review). Its prints only when the deck as it stands is
     // known (the builder's, saved); else no claim either way.
@@ -258,9 +277,14 @@ internal suspend fun AiState.brainItems(deck: String): List<BrainItem>? {
     return withContext(Dispatchers.Default) {
         val kit = GoldfishKit(trust) { code -> index.byId(CardId(code)) }
         val inert: (String) -> Boolean = { name -> index.byName(name)?.id?.value?.let(kit::inert) ?: false }
-        val guide = guideText?.let { AiMemory.parse(it).entries }.orEmpty()
-        BrainItems.of(book, prints = prints, inert = inert, checks = BrainChecks.read(checksText)) + BrainItems.guide(guide, Ledger.read(ledgerText))
+        BrainRead(book, guideText?.let { AiMemory.parse(it).entries }.orEmpty(), Ledger.read(ledgerText), BrainChecks.read(checksText), prints, inert)
     }
+}
+
+/** [deck]'s brain (W.1b): its playbook and guide entries with how each is known. Null when the playbook cannot be read. */
+internal suspend fun AiState.brainItems(deck: String): List<BrainItem>? {
+    val r = brainRead(deck) ?: return null
+    return withContext(Dispatchers.Default) { r.items() }
 }
 
 /**
