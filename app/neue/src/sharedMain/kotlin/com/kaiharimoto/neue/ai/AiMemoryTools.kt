@@ -117,9 +117,12 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
      * the person said ([Evidence.judge]); an entry that kept a number from the one it replaces, or from the guide as it
      * was, keeps that number's proof. A failure is the refusal, in words for Ai.
      */
-    private fun proveGuide(deckId: String, before: List<String>, after: List<String>, replaced: String?, study: StudyRun? = null, agent: List<ChatTurn>? = null): Result<List<Proven>> = runCatching {
+    private suspend fun proveGuide(deckId: String, before: List<String>, after: List<String>, replaced: String?, study: StudyRun? = null, agent: List<ChatTurn>? = null): Result<List<Proven>> = runCatching {
         val was = Ledger.read(ai.files.read(Ledger.path(deckId)))
-        val deck = if (deckId == state.deckId) Ledger.fingerprint(state.deck, index::byId) else ""
+        // The guide's own deck's print, open in the builder or not (the review of 7e31419e): a proof made off the builder's
+        // deck — a pinned Fine Tuning run, a study — must still go stale when that deck changes.
+        val deck = if (deckId == state.deckId) Ledger.fingerprint(state.deck, index::byId)
+        else h.deps.deckRepository.byId(deckId)?.entry?.deck?.let { Ledger.fingerprint(it, index::byId) }.orEmpty()
         val now = System.currentTimeMillis()
         // What the guide already held is a source for the numbers it keeps: their proofs go with them.
         val carried = before.joinToString("\n")
@@ -141,10 +144,11 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
                 is Evidence.Verdict.Proved -> next = Ledger.put(next, v.proven, replaced)
             }
         }
-        next
+        // The person turned Ai's code off as a proof: nothing it vouched for stands checked (the review of 7e31419e).
+        if (!ai.prefs.codeProofs) Evidence.codeOff(next) else next
     }
 
-    private fun memory(action: String, scope: String, text: String?, old: String?, study: StudyRun? = null, pinned: String? = null, agent: List<ChatTurn>? = null): MetaAnswer {
+    private suspend fun memory(action: String, scope: String, text: String?, old: String?, study: StudyRun? = null, pinned: String? = null, agent: List<ChatTurn>? = null): MetaAnswer {
         // A course study keeps to the deck's guide: no notes on the person, no lessons of Ai's from someone else's words.
         if (study != null && scope != "guide") return fail("A course study writes the deck's guide only.")
         // An agent's write lands where its claim was judged (the review of 7e31419e), whatever is open now.

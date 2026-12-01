@@ -90,6 +90,21 @@ object RemoteMessages {
     }
 
     /**
+     * Why [m]'s signed id could be read two ways; null when it cannot (the review of 7e31419e). Its parts are joined by '/',
+     * so a part that may hold one — an id, a step, a fingerprint — is refused, on the phone before it signs and on the
+     * desk before it checks. A profile's name may hold one: the minutes and the brief's hash after it are fixed in shape.
+     */
+    fun ambiguity(m: RemoteMessage): String? {
+        val parts = when (m) {
+            is RemoteMessage.Answer -> listOf(m.conversation, m.question)
+            is RemoteMessage.Review -> listOf(m.conversation, m.change)
+            is RemoteMessage.Schedule -> listOf(m.id, m.op, m.print)
+            is RemoteMessage.Start, is RemoteMessage.Stop -> emptyList()
+        }
+        return if (parts.any { '/' in it }) "an id in a signed message holds a '/'" else null
+    }
+
+    /**
      * Why the desk refuses [m] on [device]'s connection (`Nonces.connection`: whose nonces it spends; its approval key
      * [publicKey]) at [now]; null to apply it under the
      * supervisor's own rules. [profiles] are the names of the profiles saved on the desk.
@@ -108,6 +123,7 @@ object RemoteMessages {
             is RemoteMessage.Schedule -> if (m.op !in SCHEDULE_OPS) "a schedule is paused, resumed or confirmed from the phone" else null
         }
         if (shape != null) return shape
+        ambiguity(m)?.let { return it }
         val (kind, id) = approves(m) ?: return null
         val a = when (m) {
             is RemoteMessage.Answer -> m.approval

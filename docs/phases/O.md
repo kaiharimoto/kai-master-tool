@@ -1104,7 +1104,9 @@ is self-study as a crew and schedules (after Dec 7).
   - O.4e, the engine's effects under a profile;
   - W.4's `prior` packages, gated as a search version;
   - the study side of claims (a study and an exam never together, on the board);
-  - self-study as a crew (the Study-a-course flag) and its proof re-run;
+  - self-study as a crew (the Study-a-course flag) and its proof re-run — and before the flag turns on, the profile's
+    WAIT / ASSUME / PARENT answers hold for a study run as a crew's task exactly as for an agent's question (the review of
+    7e31419e, f): a study's `ask_user` is a crew task's question, never the panel's;
   - cue cooling.
 - **kai's to decide**: "apply what passes" for Sleep (`W.md` §13.7), and a sleep on a rhythm (`W.md` §12.9).
 - **Watch**: the phone walk's gestures (§14.11): one more failure of a gesture step and its steps wait for the app to be
@@ -1159,3 +1161,23 @@ is self-study as a crew and schedules (after Dec 7).
 4. **An agent's numbers are judged on its own transcript** (`CrewRun.evidence`), in the guide, the playbook, the reader's
    guide and proposals — never the panel's conversation (`AgentEvidenceTest`).
 
+### 14.22 The independent review of 7e31419e, fixes 5–7 and (a)–(f) (2026-12-01)
+
+5. **A code proof obeys its switch and its deck everywhere**: Settings' "numbers from Ai's code" off stales every code
+   proof (`Evidence.codeOff`) in the guide's write and its recheck; a guide written for a deck not open is stamped with that
+   deck's print; the recheck never revives a code proof — only a new `code_run` of an admitted package does
+   (`CodeOffTest`, `CodeProofStaleTest`).
+6. **Sleep's Undo restores only what is still its own**: a reword undone only while the entry is exactly what Sleep made;
+   restate, merge and reword never bring back a record a newer one has replaced (`SleepUndoTest`).
+7. **The remote's door is bounded**: a line read to a limit (2,000 characters pairing, 8,000 talking) and the connection
+   closed past it; a pinned phone's silence closes its line after 30 minutes (it opens again on its next message); five
+   connections at once, the next closed (`RemoteServerTest`: a 1 MB line with no end closes, memory flat; the cap).
+- (a) A revoke and a connection can never pass each other: the pin's lookup and the socket's place among the live ones are
+  one step under the lock, the revoke takes them under the same lock, and a message whose phone was revoked after its check
+  is dropped, never applied.
+- (b) Nonces are pruned as they are issued, at most eight a connection, the oldest going first.
+- (c) A full list of phones refuses pairing in words ("10 phones are paired: unpair one first"), never "paired".
+- (d) A signed id's parts never hold '/' (`RemoteMessages.ambiguity`): the phone refuses to sign one, the desk to check one.
+- (e) **Admitting is its own call**: `code_run` only reads, and refuses a package not admitted here; `code_admit` (a write,
+  under the brain's claim) runs the gates and the critic, on the calling agent's own connection.
+- (f) The self-study flag's checklist (§14.17) names the profile's WAIT / ASSUME / PARENT for a study as a crew's task.

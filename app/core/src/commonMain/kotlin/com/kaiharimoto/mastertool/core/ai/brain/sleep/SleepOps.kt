@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.brain.sleep
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainCheck
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
 import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
@@ -86,7 +87,8 @@ object SleepOps {
     fun undo(view: BrainView, op: SleepOp): Result<BrainView> = runCatching {
         when (op.kind) {
             SleepOp.COOL -> view.copy(marks = view.marks.copy(cold = view.marks.cold - op.ids.toSet()))
-            SleepOp.RESTATE -> view.copy(checks = view.checks.filterNot { it in op.records } + op.recordsBefore.filterNot { it in view.checks })
+            // Only what the restate replaced comes back, and only where no newer record has come since (the review of 7e31419e).
+            SleepOp.RESTATE -> view.copy(checks = view.checks.filterNot { it in op.records } + unsuperseded(view, op))
             SleepOp.MERGE -> {
                 val into = raw(op.into)
                 val ids = op.ids.map(::raw)
@@ -102,16 +104,20 @@ object SleepOps {
                 view.copy(
                     book = view.book.copy(entries = entries.sortedBy { order(it, op.before) }, forwards = view.book.forwards - gone.toSet()),
                     archive = view.archive.filterNot { a -> (a.play.id in gone || (op.content != null && a.play.id == into)) && a.into == into },
-                    checks = view.checks.filterNot { it in op.records } + op.recordsBefore.filterNot { it in view.checks },
+                    checks = view.checks.filterNot { it in op.records } + unsuperseded(view, op),
                 )
             }
             SleepOp.REWORD -> {
                 val id = raw(op.ids.single())
                 val was = op.before.single()
+                // Never over a later edit or a new check (the review of 7e31419e): the entry must read as the Keep left it.
+                val c = op.content ?: error("a reword carries its words")
+                val left = made(c, id, was, (was.sources + c.sources).distinctBy { it.ref.trim().lowercase() }, maxOf(was.updatedAt, c.updatedAt))
+                if (view.book.entry(id) != left) error("p:$id changed since it was kept: undo it by hand, or keep it")
                 view.copy(
                     book = view.book.with(was),
                     archive = view.archive.filterNot { it.play == was && it.into == id },
-                    checks = view.checks.filterNot { it in op.records } + op.recordsBefore.filterNot { it in view.checks },
+                    checks = view.checks.filterNot { it in op.records } + unsuperseded(view, op),
                 )
             }
             SleepOp.DISTIL -> {
@@ -125,6 +131,12 @@ object SleepOps {
             }
             else -> error("Sleep has no op called ${op.kind}")
         }
+    }
+
+    /** [op]'s records from before, less any whose item and kind has a newer record since that is not [op]'s own. */
+    private fun unsuperseded(view: BrainView, op: SleepOp): List<BrainCheck> {
+        val newer = view.checks.filter { it !in op.records }.map { it.item to it.kind }.toSet()
+        return op.recordsBefore.filter { it !in view.checks && (it.item to it.kind) !in newer }
     }
 
     /** `p:line-3` → `line-3`. */

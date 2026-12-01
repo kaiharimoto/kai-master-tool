@@ -157,6 +157,9 @@ fun AiState.recheckGuide(deckId: String) {
             val print = Ledger.fingerprint(h.builder.deck, h.builder.index::byId)
             val next = ledger.map entry@{ p ->
                 if (p.status != Proven.Status.STALE || p.proofs.any { it.deck.isNotEmpty() && it.tool !in Evidence.RERUNNABLE }) return@entry p
+                // A number of Ai's code is never revived here (the review of 7e31419e): only a new code_run of an admitted
+                // package, judged again, makes it stand — never a recheck that would read its proof as the deck's own.
+                if (p.proofs.any { it.code.isNotEmpty() }) return@entry p
                 val again = mutableListOf<String>()
                 // A goldfish run is minutes of work at worst: never on the frame thread.
                 for (proof in p.proofs.filter { it.deck.isNotEmpty() }) again += withContext(Dispatchers.Default) { rerun(proof, deckId) } ?: return@entry p
@@ -181,7 +184,10 @@ fun AiState.recheckGuide(deckId: String) {
                     p.copy(status = Proven.Status.CONTRADICTED, checkedAt = now, note = "the check now says: " + again.joinToString(" / ") { it.lines().firstOrNull { l -> Numbers.values(l).isNotEmpty() }.orEmpty().take(160) })
                 }
             }
-            if (next != ledger && deckId == h.builder.deckId) files.write(Ledger.path(deckId), Ledger.write(next))
+            // Ai's code turned off as a proof stales what it vouched for; a package out of use, its numbers (W.4d).
+            val held = if (!prefs.codeProofs) Evidence.codeOff(next) else next
+            if (held != ledger && deckId == h.builder.deckId) files.write(Ledger.path(deckId), Ledger.write(held))
+            AiCodeTools.restale(this@recheckGuide, deckId)
         } finally {
             rechecking = false
         }

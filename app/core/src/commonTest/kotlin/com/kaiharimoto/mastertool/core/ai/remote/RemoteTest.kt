@@ -197,4 +197,29 @@ class RemoteTest {
         assertNull(RemoteMessages.words(RemoteMessage.Stop("s")))
         assertNull(RemoteMessages.words(RemoteMessage.Answer("s", "q", RemoteMessages.NO)))
     }
+
+    /** The review of 7e31419e: nonces are pruned as they are issued, and a connection holds at most a few. */
+    @Test
+    fun noncesAreBoundedOnAConnection() {
+        val nonces = Nonces(ttlMs = 1_000)
+        val all = (0 until Nonces.MOST * 3).map { nonces.issue("p1", 0, random) }
+        assertTrue(all.dropLast(Nonces.MOST).none { nonces.consume("p1", it, 0) }, "the oldest went first")
+        val newest = all.last()
+        assertTrue(nonces.consume("p1", newest, 0))
+        val old = nonces.issue("p1", 0, random)
+        nonces.issue("p1", 5_000, random)
+        assertTrue(!nonces.consume("p1", old, 500), "an expired nonce was pruned when the next was issued")
+    }
+
+    /** The review of 7e31419e: an id whose parts hold '/' could be read two ways, so it is never signed or checked. */
+    @Test
+    fun aSlashInASignedIdIsRefused() {
+        assertNotNull(RemoteMessages.ambiguity(RemoteMessage.Answer("s1/q1", "q2", RemoteMessages.YES)))
+        assertNotNull(RemoteMessages.ambiguity(RemoteMessage.Review("s1", "c/3", keep = true)))
+        assertNotNull(RemoteMessages.ambiguity(RemoteMessage.Schedule("a/1", "pause", "pr1")))
+        assertNull(RemoteMessages.ambiguity(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES)))
+        assertNull(RemoteMessages.ambiguity(RemoteMessage.Start("a/b profile", "go", 30)))
+        val nonces = Nonces()
+        assertNotNull(RemoteMessages.refusal(RemoteMessage.Answer("s1/q1", "q2", RemoteMessages.YES), "p1", key, emptySet(), nonces, 0, check))
+    }
 }

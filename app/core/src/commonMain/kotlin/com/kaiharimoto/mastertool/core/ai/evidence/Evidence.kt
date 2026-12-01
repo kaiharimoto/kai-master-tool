@@ -131,6 +131,15 @@ object Evidence {
     fun proofWords(p: Proof): String =
         if (p.code.isNotEmpty()) "computed by Ai's code (${p.code.substringBefore('#')})" else "computed by the app: " + p.tool + p.input.takeIf { it.length in 3..80 }?.let { " $it" }.orEmpty()
 
+    /** The person turned Ai's code off as a proof (W.4d; the review of 7e31419e): every entry it vouched for goes stale. */
+    fun codeOff(ledger: List<Proven>): List<Proven> = ledger.map { p ->
+        if (p.status == Proven.Status.CHECKED && p.proofs.any { it.code.isNotEmpty() }) {
+            p.copy(status = Proven.Status.STALE, note = "Ai's code is not counted as a proof now")
+        } else {
+            p
+        }
+    }
+
     /**
      * The ledger with every checked entry whose package is no longer [mounted] (its "name@v#hash" in use and admitted here)
      * made STALE (W.4d): a package Sleep's re-test or a new version takes out of use stops vouching.

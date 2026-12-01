@@ -35,7 +35,11 @@ class Nonces(private val ttlMs: Long = TTL_MS) {
     @OptIn(ExperimentalEncodingApi::class)
     fun issue(device: String, now: Long, random: (Int) -> ByteArray): String {
         val n = Base64.UrlSafe.encode(random(16)).trimEnd('=')
-        issued.getOrPut(device) { HashMap() }[n] = now + ttlMs
+        val mine = issued.getOrPut(device) { LinkedHashMap() }
+        // Pruned on issue too, and at most [MOST] alive a connection (the review of 7e31419e): the oldest goes first.
+        mine.entries.removeAll { it.value <= now }
+        while (mine.size >= MOST) mine.remove(mine.keys.first())
+        mine[n] = now + ttlMs
         return n
     }
 
@@ -65,6 +69,9 @@ class Nonces(private val ttlMs: Long = TTL_MS) {
         fun connection(phone: String, n: Long): String = "$phone#$n"
 
         const val TTL_MS = 5 * 60_000L
+
+        /** The most nonces alive on one connection: one is issued after each message, so a few is plenty. */
+        const val MOST = 8
     }
 
 }

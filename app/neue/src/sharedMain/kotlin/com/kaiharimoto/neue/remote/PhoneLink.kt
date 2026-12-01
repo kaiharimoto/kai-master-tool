@@ -58,6 +58,8 @@ class PhoneLink private constructor(private val socket: SSLSocket, private val o
 
     /** Sends [m], signed by [sign] when it grants something; the desk's reply. */
     suspend fun send(m: RemoteMessage, now: Long, sign: suspend (ByteArray) -> ByteArray): Reply {
+        // Never signed when the desk could read it two ways: refused here, as the desk would.
+        RemoteMessages.ambiguity(m)?.let { return Reply(null, it) }
         val n = nonce ?: next()
         val toSend = RemoteMessages.approves(m)?.let { (kind, id) ->
             val a = Approval(n, now, Base64.getEncoder().encodeToString(sign(RemoteApproval.signed(kind, id, n, now))))

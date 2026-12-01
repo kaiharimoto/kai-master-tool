@@ -118,14 +118,39 @@ internal class CodeLibrary(
     /** A package's run: what it is, its file's "name@v#hash", and its answer — or why not, in words. */
     class Ran(val p: CodePackage, val code: String, val lines: List<String>, val answer: JsonElement?, val words: String)
 
-    /** Runs [name] in use for [deck] on [args] — admitted here first, else the gates and the critic run here — or why not. */
-    suspend fun ran(deck: String, name: String, args: String): Result<Ran> = runCatching {
+    /** [name] in use for [deck]: its version, file and package — or why not. */
+    private fun inUse(deck: String, name: String): Triple<Int, String, CodePackage> {
         val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: error("The library's manifest could not be read.")
         val version = manifest.inUse[name] ?: error("No package $name is in use for this deck: code_list lists them.")
         val text = read(CodePaths.version(deck, name, version)) ?: error("$name@$version is named in use but its file is missing here (not synced yet?).")
         val p = CodeCodec.read(text) ?: error("$name@$version could not be read.")
-        // Admitted here, for this exact file — else the gates run here first; a copy's record never counts.
+        return Triple(version, text, p)
+    }
+
+    /**
+     * Admits [name] in use for [deck] on this device (`code_admit`): the gates here, then the critic — or why not. Already
+     * admitted for this exact file is said, never run again.
+     */
+    suspend fun admitInUse(deck: String, name: String): MetaAnswer {
+        val (version, text, p) = runCatching { inUse(deck, name) }.getOrElse { return fail(it.message ?: "It could not be read.") }
+        CodeTools.admittedHere(admissions(deck), text)?.let { return MetaAnswer("$name@$version is already admitted on this device${it.sameModelWords}.", "$name@$version admitted") }
+        val a = admit(deck, p, text)
+        if (!a.passed) {
+            val failed = a.gates.firstOrNull { !it.ok }
+            return fail("$name@$version is not admitted on this device: ${failed?.name}${failed?.words?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}.")
+        }
+        return MetaAnswer("$name@$version admitted on this device${a.sameModelWords}.", "$name@$version admitted")
+    }
+
+    /**
+     * Runs [name] in use for [deck] on [args] — only when admitted here for this exact file, a copy's record never counting —
+     * or why not. With [admitting] (a crew starting an agent package, itself a write) the gates and the critic run here first.
+     */
+    suspend fun ran(deck: String, name: String, args: String, admitting: Boolean = false): Result<Ran> = runCatching {
+        val (version, text, p) = inUse(deck, name)
         if (CodeTools.admittedHere(admissions(deck), text) == null) {
+            // Running is a reading call (the review of 7e31419e): it never runs the gates or spends a critic's turn.
+            if (!admitting) error("$name@$version is not admitted on this device: code_admit admits it (the gates here, then a critic).")
             val a = admit(deck, p, text)
             if (!a.passed) {
                 val failed = a.gates.firstOrNull { !it.ok }
@@ -188,7 +213,7 @@ internal class CodeLibrary(
             val state = when {
                 text == null -> "file not here yet"
                 CodeTools.admittedHere(here, text) != null -> "admitted here" + CodeTools.admittedHere(here, text)!!.sameModelWords
-                else -> "not admitted here yet (code_run admits it first)"
+                else -> "not admitted here yet (code_admit admits it)"
             }
             "$name@$v — ${p?.kind ?: "?"}: ${p?.summary.orEmpty()} ($state)"
         }
@@ -231,6 +256,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             when (name) {
                 "code_list" -> library(NO_APP).list(deck)
                 "code_run" -> library(packageHost()).run(deck, ToolArgs.string(i, "name").orEmpty(), ToolArgs.string(i, "args").orEmpty())
+                "code_admit" -> library(packageHost()).admitInUse(deck, ToolArgs.string(i, "name").orEmpty())
                 "code_apply" -> apply(deck, ToolArgs.string(i, "name").orEmpty(), ToolArgs.string(i, "args").orEmpty())
                 "code_propose" -> {
                     val path = ToolArgs.string(i, "path").orEmpty()
@@ -343,7 +369,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
          */
         internal suspend fun agentRole(h: NeueHolders, ai: AiState, deck: String, role: String): Result<AgentRole> = runCatching {
             val name = role.removePrefix(AgentRecipe.PREFIX).trim()
-            val r = libraryFor(h, ai, cardsAndDecks(h.world.host())).ran(deck, name, "{}").getOrThrow()
+            val r = libraryFor(h, ai, cardsAndDecks(h.world.host())).ran(deck, name, "{}", admitting = true).getOrThrow()
             require(r.p.kind == "agent") { "${r.p.name} is a ${r.p.kind}, not an agent." }
             AgentRecipe.read(r.answer).getOrThrow().role(r.p.name, r.p.summary)
         }
@@ -387,7 +413,9 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
  * its own on a plan's app. Fails closed: no connection, Codex, an error or no verdict is a veto.
  */
 internal suspend fun AiState.critique(p: CodePackage, a: Admission): CodeCritic.Verdict {
-    val connection = runConnection ?: prefs.connection ?: return CodeCritic.Verdict(CodeCritic.closed("no connection is set up"))
+    // The calling agent's own connection (the review of 7e31419e), else the run's, else the panel's.
+    val connection = currentCoroutineContext()[CrewRun]?.connection ?: runConnection ?: prefs.connection
+        ?: return CodeCritic.Verdict(CodeCritic.closed("no connection is set up"))
     if (Providers.byId(connection.provider)?.wire == Wire.CODEX_CLI) return CodeCritic.Verdict(CodeCritic.closed("the critic never runs on Codex, which can run what it reads"))
     CodeCritic.tooLong(p)?.let { return CodeCritic.Verdict(CodeCritic.closed(it)) }
     var got: JsonObject? = null

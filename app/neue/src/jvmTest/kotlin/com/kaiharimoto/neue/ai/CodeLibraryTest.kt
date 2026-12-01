@@ -93,9 +93,18 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         files[CodeTools.admittedPath(deck)] = CodeTools.writeAdmitted(mapOf(CodeTools.hash(text + " ") to passed))
         assertNull(lib.admittedHere(deck, "odds", 1))
         assertTrue("not admitted here" in lib.list(deck).content)
-        // Run here: the gates run here first, then it runs.
-        assertFalse(lib.run(deck, "odds", "{}").isError)
+        // Running only reads (the review of 7e31419e): refused, and nothing admitted, no critic asked.
+        var asked = false
+        critic = { asked = true; Admission.Gate(CodeCritic.GATE, true, "fine") }
+        val refused = lib.run(deck, "odds", "{}")
+        assertTrue(refused.isError && "code_admit" in refused.content, refused.content)
+        assertNull(lib.admittedHere(deck, "odds", 1))
+        assertFalse(asked, "a run never spends a critic's turn")
+        // code_admit runs the gates here, then the critic; then it runs.
+        assertFalse(lib.admitInUse(deck, "odds").isError)
+        assertTrue(asked)
         assertNotNull(lib.admittedHere(deck, "odds", 1))
+        assertFalse(lib.run(deck, "odds", "{}").isError)
         // A byte changed in its file: no longer admitted here.
         files[CodePaths.version(deck, "odds", 1)] = text.replace("var none", "var  none")
         assertNull(lib.admittedHere(deck, "odds", 1))
@@ -105,7 +114,7 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
     fun aMainThatNeverEndsIsStoppedAndSaidBeforeAndAfterAdmission() = runBlocking {
         // Before: it arrived, never admitted here, and loops on every call — the gates are stopped, and code_run says so.
         arrived(CodePackage("spin", 1, "instrument", "x", "function main(args, ygo) { while (true) {} }", "ygo.test.case('t', function () { main({}, ygo); });"))
-        val before = lib.run(deck, "spin", "{}")
+        val before = lib.admitInUse(deck, "spin")
         assertTrue(before.isError && "not admitted" in before.content, before.content)
         assertNull(lib.admittedHere(deck, "spin", 1))
         // After: admitted, then asked to loop — stopped by the World's limit, and said.
@@ -142,6 +151,7 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         val src = Evidence.Source("code_run", "{}", answer)
         assertTrue(Evidence.judge("Ash is in the opening hand 33.76% of the time.", listOf(src), "print", 0, admitted = { AiCodeTools.admittedSource(read, deck, it.content) }) is Evidence.Verdict.Refused)
         // Admitted here: it vouches, and the proof names the package.
+        assertFalse(lib.admitInUse(deck, "odds").isError)
         val ran = lib.run(deck, "odds", "{}")
         assertTrue(AiCodeTools.admittedSource(read, deck, ran.content), ran.content)
         val v = Evidence.judge("Ash is in the opening hand 33.76% of the time.", listOf(Evidence.Source("code_run", "{}", ran.content)), "print", 0, admitted = { AiCodeTools.admittedSource(read, deck, it.content) })

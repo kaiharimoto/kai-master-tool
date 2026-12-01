@@ -35,7 +35,7 @@ object Roles {
     val TALK: Set<String> = setOf("agent_inbox", "agent_send")
 
     /** What a worker may write, each under a claim (`ClaimScope.needed`): the brain's knowledge, and proposals. */
-    val WRITES: Set<String> = setOf("playbook_write", "playbook_check", "memory", "brain_check", "code_propose", "deck_propose")
+    val WRITES: Set<String> = setOf("playbook_write", "playbook_check", "memory", "brain_check", "code_propose", "code_admit", "deck_propose")
 
     /**
      * Reads and reports, changing nothing (O.1): research across lists, a web, an archetype, the rulings — handed out by
@@ -156,7 +156,7 @@ object Roles {
     /**
      * The critic of Ai's code (W.4c): handed a package that passed the gates, it may only veto. Its one tool is its verdict,
      * served by a tool server of its own; it reads nothing else, writes nothing, starts no one. Not among [ALL]: only
-     * `code_propose`, and the first `code_run` of a package not admitted here, start one. Never on Codex.
+     * `code_propose` and `code_admit` start one (never `code_run`, which only reads). Never on Codex.
      */
     val CRITIC = AgentRole(
         name = "critic",

@@ -102,7 +102,10 @@ object RemotePairing {
     fun encode(r: Request): String = JSON.encodeToString(Request.serializer(), r)
 
     /** A pairing request, or null: anything else an unpinned connection sends is a failure. */
-    fun request(text: String): Request? = if (text.length > 2_000) null else runCatching { JSON.decodeFromString(Request.serializer(), text) }.getOrNull()
+    /** The longest pairing request read, in characters: past it the connection is closed. */
+    const val MOST = 2_000
+
+    fun request(text: String): Request? = if (text.length > MOST) null else runCatching { JSON.decodeFromString(Request.serializer(), text) }.getOrNull()
         ?.takeIf { it.proof.isNotBlank() && it.approvalKey.isNotBlank() }
 
     /** A failure that is no attempt at all (another kind of message in the window): counted, the fifth closes it. */

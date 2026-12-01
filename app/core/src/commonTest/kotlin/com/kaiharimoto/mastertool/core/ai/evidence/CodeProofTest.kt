@@ -39,3 +39,15 @@ class CodeProofTest {
         assertEquals(Proven.Status.CHECKED, after[1].status, "the app's own never")
     }
 }
+
+/** The review of 7e31419e (5): switching Ai's code off as a proof stales every entry it vouched for, and only those. */
+class CodeOffTest {
+    @Test
+    fun switchingOffStalesOnlyCodesProofs() {
+        val code = Proven("By code 30%.", listOf(Proof("code_run", "{}", code = "odds@1#1a2b3c4d5e6f")))
+        val app = Proven("By the app 40%.", listOf(Proof("hand_odds", "{}")))
+        val off = Evidence.codeOff(listOf(code, app))
+        assertEquals(Proven.Status.STALE, off[0].status)
+        assertEquals(Proven.Status.CHECKED, off[1].status)
+    }
+}

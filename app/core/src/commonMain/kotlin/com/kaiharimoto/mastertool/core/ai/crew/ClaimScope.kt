@@ -51,7 +51,7 @@ object ClaimScope {
     const val PINNED = "_target"
 
     /** Writes that take a `deck_id`: given none or "open", the host puts in the deck the claims are judged on (the red team). */
-    val DECK_WRITES: Set<String> = setOf("playbook_write", "playbook_check", "brain_check", "code_propose", "code_apply", "deck_propose", "brain_hypothesis")
+    val DECK_WRITES: Set<String> = setOf("playbook_write", "playbook_check", "brain_check", "code_propose", "code_admit", "code_apply", "deck_propose", "brain_hypothesis")
 
     /** Changes to a deck's cards: under a crew they are the person's to apply, proposed with `deck_propose` (G.9). */
     val DECK_CARDS: Set<String> = setOf("edit_deck")
@@ -73,7 +73,7 @@ object ClaimScope {
         return when (name) {
             "deck_propose", "brain_propose", "value_propose" -> emptyList()
             "playbook_write", "playbook_check" -> on("playbook", deck)
-            "brain_check", "code_propose", "code_apply", "brain_hypothesis" -> on("brain", deck)
+            "brain_check", "code_propose", "code_admit", "code_apply", "brain_hypothesis" -> on("brain", deck)
             "memory" -> when (ToolArgs.string(input, "scope")?.trim()) {
                 "deck" -> on("notes", openDeck?.takeIf { it.isNotBlank() })
                 "guide" -> on("guide", openDeck?.takeIf { it.isNotBlank() })

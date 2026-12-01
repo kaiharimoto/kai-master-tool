@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.remote
 
+import java.io.IOException
+import java.io.Reader
+import java.util.concurrent.atomic.AtomicInteger
 import com.kaiharimoto.mastertool.core.ai.remote.Nonces
 import com.kaiharimoto.mastertool.core.ai.remote.PairingWindow
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
@@ -71,6 +74,7 @@ class RemoteServer(
     private var window: PairingWindow? = null
     private val live = Collections.synchronizedMap(HashMap<String, MutableList<SSLSocket>>())
     private val connections = AtomicLong()
+    private val open = AtomicInteger()
     private var server: SSLServerSocket? = null
 
     /** The port it listens on, once started. */
@@ -96,7 +100,20 @@ class RemoteServer(
         Background.thread("the remote's door") {
             while (!ss.isClosed) {
                 val s = runCatching { ss.accept() as SSLSocket }.getOrNull() ?: continue
-                Background.thread("a remote phone") { serve(s) }
+                // A few connections at once, never one thread each without end (the review of 7e31419e).
+                if (open.incrementAndGet() > MOST_OPEN) {
+                    open.decrementAndGet()
+                    runCatching { s.close() }
+                    log(RemoteDevices.logLine(null, accepted = false, why = "too many connections at once"))
+                    continue
+                }
+                Background.thread("a remote phone") {
+                    try {
+                        serve(s)
+                    } finally {
+                        open.decrementAndGet()
+                    }
+                }
             }
         }
     }
@@ -122,11 +139,13 @@ class RemoteServer(
     /** [fingerprint]'s phone unpaired: its pin gone, its nonces gone, its live connections closed now. */
     fun revoke(fingerprint: String) {
         val fp = fingerprint.lowercase()
-        synchronized(lock) {
+        // The pin, its nonces and its live sockets under one lock (the review of 7e31419e): no connection is added between.
+        val sockets = synchronized(lock) {
             saveDevices(RemoteDevices.revoke(loadDevices(), fp))
             nonces.dropAll(fp)
+            live.remove(fp)
         }
-        live.remove(fp)?.forEach { runCatching { it.close() } }
+        sockets?.toList()?.forEach { runCatching { it.close() } }
         log("Remote: a phone was unpaired; its connections were closed.")
     }
 
@@ -147,7 +166,10 @@ class RemoteServer(
             fp = DeskCertificate.fingerprint(s.session.peerCertificates[0] as X509Certificate)
             val reader = s.inputStream.bufferedReader()
             val writer = s.outputStream.bufferedWriter()
-            val device = synchronized(lock) { RemoteDevices.of(loadDevices(), fp) }
+            // Its pin looked up and its socket put among the live ones at once: a revoke between can never miss it.
+            val device = synchronized(lock) {
+                RemoteDevices.of(loadDevices(), fp)?.also { live.getOrPut(fp) { Collections.synchronizedList(ArrayList()) }.add(s) }
+            }
             if (device == null) pair(fp, reader, writer) else talk(device, Nonces.connection(fp, n), s, reader, writer)
         } catch (e: Exception) {
             if (e !is SocketException) log(RemoteDevices.logLine(null, accepted = false, why = "the connection failed: ${e.javaClass.simpleName}"))
@@ -162,7 +184,7 @@ class RemoteServer(
 
     /** An unpinned phone in the window: its pairing request and nothing else, then closed either way. */
     private fun pair(fp: String, reader: BufferedReader, writer: Writer) {
-        val line = reader.readLine()
+        val line = lineOf(reader, RemotePairing.MOST)
         val request = line?.let(RemotePairing::request)
         val outcome = synchronized(lock) {
             if (request == null) {
@@ -170,11 +192,19 @@ class RemoteServer(
                 RemotePairing.Outcome.Refused("only a pairing request may come from an unpaired phone", closed = window?.closed == true)
             } else {
                 val proof = runCatching { Base64.getDecoder().decode(request.proof) }.getOrDefault(ByteArray(0))
-                RemotePairing.attempt(window, now(), fp, proof, loadDevices().map { it.fingerprint }.toSet()).also { o ->
+                RemotePairing.attempt(window, now(), fp, proof, loadDevices().map { it.fingerprint }.toSet()).let { o ->
                     if (o is RemotePairing.Outcome.Paired) {
                         val pinned = RemoteDevices.pin(loadDevices(), RemoteDevice(request.name, fp, request.approvalKey, now()))
-                        if (pinned != null) saveDevices(pinned)
                         window = null
+                        // A full list is said, never "paired" (the review of 7e31419e).
+                        if (pinned == null) {
+                            RemotePairing.Outcome.Refused("${RemoteDevices.MOST} phones are paired: unpair one first", closed = true)
+                        } else {
+                            saveDevices(pinned)
+                            o
+                        }
+                    } else {
+                        o
                     }
                 }
             }
@@ -193,10 +223,11 @@ class RemoteServer(
 
     /** A pinned phone: a nonce now and after each message; each message judged, then applied. */
     private fun talk(device: RemoteDevice, key: String, s: SSLSocket, reader: BufferedReader, writer: Writer) {
-        live.getOrPut(device.fingerprint) { Collections.synchronizedList(ArrayList()) }.add(s)
         synchronized(lock) { saveDevices(loadDevices().map { if (it.fingerprint == device.fingerprint) it.copy(lastSeen = now()) else it }) }
         log(RemoteDevices.logLine(device, accepted = true))
-        s.soTimeout = 0
+        // A pinned phone may sit idle a long while, never for ever: past [IDLE_MS] of silence the line closes and the phone
+        // opens it again on its next message (the review of 7e31419e).
+        s.soTimeout = IDLE_MS
         issue(key, writer)
         var shown = ""
         fun show() = synchronized(writer) {
@@ -215,7 +246,7 @@ class RemoteServer(
             }
         }
         while (true) {
-            val line = reader.readLine() ?: return
+            val line = lineOf(reader, RemoteMessages.MOST) ?: return
             // Revoked while connected: nothing more is read from it.
             if (synchronized(lock) { RemoteDevices.of(loadDevices(), device.fingerprint) } == null) return
             val m = RemoteMessages.decode(line)
@@ -228,6 +259,8 @@ class RemoteServer(
                 log(RemoteDevices.logLine(device, accepted = false, why = refused ?: ""))
                 send(writer, buildJsonObject { put("refused", refused ?: "") }.toString())
             } else {
+                // Revoked after the check: dropped, never applied (the review of 7e31419e).
+                if (synchronized(lock) { RemoteDevices.of(loadDevices(), device.fingerprint) } == null) return
                 val said = runCatching { runBlocking { apply(device, m) } }.getOrElse { it.message ?: "it could not be done" }
                 send(writer, buildJsonObject { put("ok", said) }.toString())
             }
@@ -249,6 +282,27 @@ class RemoteServer(
     }
 
     companion object {
+        /** The most connections served at once: a few paired phones and one pairing. */
+        const val MOST_OPEN = 5
+
+        /** A pinned phone's silence before its line closes. */
+        const val IDLE_MS = 30 * 60_000
+
+        /**
+         * One line from [r], never longer than [most] characters (the review of 7e31419e): past it the line is refused and
+         * the connection closed — a line with no end never grows the desk's memory. Null at the end of the stream.
+         */
+        fun lineOf(r: Reader, most: Int): String? {
+            val b = StringBuilder()
+            while (true) {
+                val c = r.read()
+                if (c < 0) return if (b.isEmpty()) null else b.toString()
+                if (c == '\n'.code) return b.toString()
+                if (b.length >= most) throw IOException("a line past $most characters")
+                b.append(c.toChar())
+            }
+        }
+
         val PROTOCOLS = listOf("TLSv1.3", "TLSv1.2")
 
         /** TLS 1.3's own suites, and 1.2's ECDHE-ECDSA with AES-GCM: nothing else. */

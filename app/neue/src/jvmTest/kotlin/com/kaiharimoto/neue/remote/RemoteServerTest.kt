@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.remote
 import com.kaiharimoto.mastertool.core.ai.remote.Approval
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteApproval
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
@@ -237,5 +238,53 @@ class RemoteServerTest {
             val r = link.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis(), sign)
             assertEquals("done", r.ok, r.refused)
         } }
+    }
+
+    /** The review of 7e31419e: a line with no end closes the connection at the limit, and the desk keeps nothing of it. */
+    @Test
+    fun aLineWithNoEndClosesTheConnection() {
+        val p = Phone(desk.fingerprint)
+        pair(p)
+        val line = connect(p)
+        line.read()
+        val before = Runtime.getRuntime().let { System.gc(); it.totalMemory() - it.freeMemory() }
+        val chunk = "x".repeat(64 * 1024)
+        val wrote = runCatching { repeat(16) { line.w.write(chunk); line.w.flush() } }
+        val closed = runCatching { line.read() }.getOrNull() == null
+        assertTrue(closed, "the desk closed the line (wrote all: ${wrote.isSuccess})")
+        val after = Runtime.getRuntime().let { System.gc(); it.totalMemory() - it.freeMemory() }
+        assertTrue(after - before < 8L * 1024 * 1024, "memory stayed flat: ${(after - before) / 1024} KB")
+        assertTrue(applied.isEmpty())
+        // And the reader itself: past its limit it throws, never grows.
+        assertTrue(runCatching { RemoteServer.lineOf("y".repeat(RemoteMessages.MOST + 1).reader(), RemoteMessages.MOST) }.isFailure)
+        assertEquals("ok", RemoteServer.lineOf("ok\nmore".reader(), RemoteMessages.MOST))
+    }
+
+    /** The review of 7e31419e: a full list refuses pairing in words, never "paired" with nothing pinned. */
+    @Test
+    fun aFullListRefusesPairing() {
+        devices = (0 until RemoteDevices.MOST).map { RemoteDevice("phone $it", "fp$it", "k", 0) }
+        val p = Phone(desk.fingerprint)
+        val code = RemotePairing.read(server.openWindow(InetAddress.getLoopbackAddress()))!!
+        val line = connect(p)
+        line.send(RemotePairing.encode(RemotePairing.Request("Kai's phone", Base64.getEncoder().encodeToString(RemotePairing.proof(code.secret, p.tls.fingerprint)), Base64.getEncoder().encodeToString(p.approval.public.encoded))))
+        val o = line.read()!!
+        assertTrue("unpair one" in (o["refused"]?.jsonPrimitive?.content ?: ""), "$o")
+        assertEquals(RemoteDevices.MOST, devices.size)
+    }
+
+    /** The review of 7e31419e: past a few connections at once the door closes the next. */
+    @Test
+    fun theDoorServesAFewConnectionsAtOnce() {
+        val p = Phone(desk.fingerprint)
+        pair(p)
+        Thread.sleep(300)
+        val held = (0 until RemoteServer.MOST_OPEN).map { connect(p).also { it.read() } }
+        val extra = runCatching { connect(p).read() }.getOrNull()
+        assertEquals(null, extra, "the next connection is closed")
+        held.first().s.close()
+        Thread.sleep(300)
+        assertTrue(connect(p).read()!!.containsKey("nonce"), "one closed makes room")
+        held.forEach { runCatching { it.s.close() } }
     }
 }

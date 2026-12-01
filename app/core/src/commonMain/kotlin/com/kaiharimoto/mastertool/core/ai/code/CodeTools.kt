@@ -41,13 +41,30 @@ object CodeTools {
     val run = ToolSpec(
         "code_run",
         "Runs an admitted package of the deck's code library on `args` (JSON), shut in and deterministic, within the " +
-            "World's time limit: its lines and answer. Only a package admitted on this device runs.",
+            "World's time limit: its lines and answer. Only a package admitted on this device runs: code_admit admits one " +
+            "that arrived from another device.",
         schema {
             string("deck_id", DECK)
             string("name", "The package", required = true)
             string("args", "Its arguments as JSON; default {}")
         },
         ToolGroup.LOOK,
+        phase = 3,
+    )
+
+    /**
+     * The review of 7e31419e: admitting is a write of its own — the gates and a critic, on the calling agent's own connection —
+     * so running stays a reading call, and a reading call never spends a model's turn.
+     */
+    val admit = ToolSpec(
+        "code_admit",
+        "Admits the deck's package in use on this device — one that arrived from another device, or whose admission here " +
+            "was lost: the app runs the gates here, then a critic reads it and may veto it. Nothing changes but this device's record.",
+        schema {
+            string("deck_id", DECK)
+            string("name", "The package", required = true)
+        },
+        ToolGroup.META,
         phase = 3,
     )
 
@@ -73,7 +90,7 @@ object CodeTools {
         phase = 3,
     )
 
-    val all: List<ToolSpec> = listOf(propose, run, list, apply)
+    val all: List<ToolSpec> = listOf(propose, run, admit, list, apply)
     val names: Set<String> = all.map { it.name }.toSet()
 
     /** The tools that only look: running an admitted package writes nothing. */
