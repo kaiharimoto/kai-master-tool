@@ -129,12 +129,23 @@ data class SleepRecord(
     val aiShown: Int = 0,
     val notReached: Int = 0,
     val costUnknown: Boolean = false,
+    /** Deep (W.3d): the questions drawn before anything changed, every ask's grade, and the paired reading once both sides are in. */
+    val questions: List<SleepAnswers.Question> = emptyList(),
+    val asked: List<SleepAnswers.Asked> = emptyList(),
+    val answers: SleepAnswers.Reading? = null,
+    /** The provider's batch, while its answers are awaited (it may take a day; the sleep resumes by it). */
+    val batch: String = "",
+    /** What the person was told it would cost before it started, and what it did. */
+    val estimate: Double? = null,
 ) {
     companion object {
         const val LIGHT = "light"
 
         /** With Ai's merge and distil (W.3c). */
         const val STANDARD = "standard"
+
+        /** With the answer probes too (W.3d). */
+        const val DEEP = "deep"
     }
 }
 
