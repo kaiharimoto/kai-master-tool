@@ -588,6 +588,11 @@ pairing's *idea* (a code and a QR on the desk), never its channel.
 - **After pairing** both sides accept only the pinned certificates — mutual TLS and nothing else. Revoking a device removes
   its pin and closes its socket.
 - No crypto seam, no record layer and no vectors of our own: the platform's TLS carries the messages.
+- **The pairing window is opened only by the person**, from Settings › Ai › Remote, and shows its countdown. The desk
+  listens for pairing only while it is open; a failed HMAC or a wrong certificate during it counts, and five failures close
+  it.
+- **The desk's server binds to the LAN interface**, never `0.0.0.0` on a machine with a public address, and logs each
+  connection to `DiagnosticLog` — the device's name, accepted or refused, and why — never a key.
 
 **2. Every yes is signed by a key the phone's unlock guards** (the review of §10.2: a fact, never a claim).
 - An `unlockedAt` sent by the phone would be the phone saying "trust me": the desk cannot tell a real unlock from a
@@ -597,6 +602,8 @@ pairing's *idea* (a code and a QR on the desk), never its channel.
   key's signature over (message kind, the task or profile id, a nonce the desk sent for it, the time). The desk verifies it
   with the approval key's public half, pinned at pairing; no signature, another id, a used nonce or a stale time is refused.
   The unlock is then enforced by the phone's secure hardware, not by the app's honesty.
+- The desk checks the signed time within ±2 minutes of its own clock, as well as the nonce. A nonce is single-use and
+  expires with the window it was issued in.
 - A Schedule from the remote writes the desk's local yes (`confirmed.json`) only on such a signed confirmation; the desk logs
   which device gave it (`by: person, via: remote:<device name>`).
 - Answers that grant nothing (wait, assume no) and Stop need no signature: Stop only ever ends work.
@@ -616,7 +623,8 @@ replayed from an old folder is refused.
 
 **Tests before it ships:** a certificate other than the pinned one refused, both ways; a revoked device refused live; the
 pairing secret refused the second time and after its window; a yes with no signature, a signature over another task id, or
-a replayed nonce refused (desk side, in core); a Start naming a profile the desk does not hold refused; and the walk on
+a replayed nonce, an expired nonce or a time outside ±2 minutes refused (desk side, in core); five failed pairings closing
+the window; a Start naming a profile the desk does not hold refused; and the walk on
 loopback on the emulator (pair, see the crew, answer, stop).
 
 ## 11. Watching and measuring it
