@@ -55,6 +55,8 @@ class CrewEngine(
      * marked stopped — the app closed under them — and can be resumed; its budget's question, stop and end hold as they were.
      */
     history: List<CrewEntry> = emptyList(),
+    /** O.4a: who holds what, across every crew and the app's own learning jobs; null where nothing is claimed. */
+    private val board: ClaimBoard? = null,
 ) {
     private val mutex = Mutex()
     private val log = MutableStateFlow<List<CrewEntry>>(emptyList())
@@ -320,6 +322,9 @@ class CrewEngine(
         steps: Int?,
         lane: String,
         model: String = "",
+        /** O.4a: what it may write or read; a write claim another holds is waited for, or refused when [waitClaims] is false. */
+        claims: List<Claim> = emptyList(),
+        waitClaims: Boolean = true,
         work: suspend (Work) -> Outcome,
     ): Spawned {
         val grant = mutex.withLock {
@@ -327,13 +332,24 @@ class CrewEngine(
             val crew = CrewFold.fold(log.value)
             CrewRules.refusal(crew, parent, parentRole, role, bounds)?.let { return Spawned(refused = it) }
             if (brief.isBlank()) return Spawned(refused = "A brief is needed: what to find, and how to report it.")
+            claims.firstOrNull { !Claim.valid(it.resource) }?.let { return Spawned(refused = "“${it.resource}” is not a thing a task can claim.") }
+            if (claims.isNotEmpty() && board == null) return Spawned(refused = "This crew holds no claims: it can only look.")
             Triple("t${crew.tasks.size + 1}", role!!, CrewRules.steps(role, steps))
         }
         val (task, r, s) = grant
-        append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.SPAWNED, text = brief.trim(), role = r.name, parent = parent, steps = s, lane = lane, model = model.ifBlank { null }))
-        launch(task, parent, r, brief.trim(), s, lane, resumed = false, lastPart = "", work = work)
+        if (!waitClaims && claims.isNotEmpty()) board?.blocker(holder(task), claims)?.let { return Spawned(refused = "$it, and this was not to wait.") }
+        append(
+            CrewEntry(
+                0, now(), task, to = parent, kind = CrewEntry.SPAWNED, text = brief.trim(), role = r.name, parent = parent, steps = s, lane = lane,
+                model = model.ifBlank { null }, claims = claims.map { it.toString() }.ifEmpty { null },
+            ),
+        )
+        launch(task, parent, r, brief.trim(), s, lane, resumed = false, lastPart = "", claims = claims, work = work)
         return Spawned(task = task)
     }
+
+    /** A task's name on the claim board: this crew's and its own. */
+    private fun holder(task: String) = "$id/$task"
 
     /**
      * Takes up again a task the app closed under (O.2b): one the log shows stopped, resumable, of a [role] this build
@@ -352,7 +368,7 @@ class CrewEngine(
         mutex.withLock { endSaid.remove(task); roundsAfter.remove(task); calls.remove(task) }
         // Said before it is launched, so nothing reads it as still stopped meanwhile.
         append(CrewEntry(0, now(), task, kind = CrewEntry.RESUMED))
-        launch(task, v.parent, role, v.brief, v.steps, v.lane, resumed = true, lastPart = v.part, work = work)
+        launch(task, v.parent, role, v.brief, v.steps, v.lane, resumed = true, lastPart = v.part, claims = v.claims.mapNotNull(Claim::parse), work = work)
         return null
     }
 
@@ -365,12 +381,20 @@ class CrewEngine(
         lane: String,
         resumed: Boolean,
         lastPart: String,
+        claims: List<Claim> = emptyList(),
         work: suspend (Work) -> Outcome,
     ) {
         val job = scope.launch {
             var outcome: Outcome? = null
             var cancelled = false
+            var claimed = false
             try {
+                // O.4a: its claims before its lane — a task waiting for a writer to finish holds no lane meanwhile.
+                if (claims.isNotEmpty() && board != null) {
+                    board.take(holder(task), claims, wait = true) { why -> append(CrewEntry(0, now(), task, kind = CrewEntry.CONFLICT, text = why)) }
+                    claimed = true
+                    append(CrewEntry(0, now(), task, kind = CrewEntry.CLAIMED, text = claims.joinToString(", ")))
+                }
                 laneOf(lane).withPermit {
                     if (!resumed) append(CrewEntry(0, now(), task, kind = CrewEntry.STARTED))
                     active(task)
@@ -388,6 +412,10 @@ class CrewEngine(
                 outcome = Outcome("", t.message ?: t::class.simpleName ?: "failed")
             } finally {
                 withContext(NonCancellable) {
+                    if (claimed && board != null) {
+                        board.release(holder(task))
+                        append(CrewEntry(0, now(), task, kind = CrewEntry.RELEASED, text = claims.joinToString(", ")))
+                    }
                     val o = outcome
                     val stalled = mutex.withLock { why.remove(task) }
                     val (budgetCut, draft) = mutex.withLock { cut.remove(task) to drafts.remove(task) }

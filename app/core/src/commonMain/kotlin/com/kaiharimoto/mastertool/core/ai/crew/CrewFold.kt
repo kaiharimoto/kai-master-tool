@@ -43,6 +43,9 @@ data class TaskView(
     val resumable: Boolean = true,
     /** O.2b: the question it waits on in the Questions tray, or null. */
     val waitingOn: String? = null,
+    /** O.4a: what it claimed, and what it waits for before it can begin ("playbook:d1 is being written by …"). */
+    val claims: List<String> = emptyList(),
+    val waitingFor: String? = null,
 )
 
 /** A crew's state at one moment: its tasks in the order they were spawned, and what all of them spent. */
@@ -122,8 +125,11 @@ object CrewFold {
                     spawnedAt = e.at,
                     lane = e.lane.orEmpty(),
                     model = e.model.orEmpty(),
+                    claims = e.claims.orEmpty(),
                 )
                 CrewEntry.STARTED -> tasks.update(e.from) { it.copy(state = TaskState.RUNNING) }
+                CrewEntry.CONFLICT -> tasks.update(e.from) { it.copy(waitingFor = e.text) }
+                CrewEntry.CLAIMED -> tasks.update(e.from) { it.copy(waitingFor = null) }
                 CrewEntry.RESUMED -> tasks.update(e.from) { it.copy(state = TaskState.RUNNING, why = "", endedAt = null) }
                 CrewEntry.PART -> tasks.update(e.from) { it.copy(part = e.text) }
                 CrewEntry.TRANSCRIPT_FULL -> tasks.update(e.from) { it.copy(resumable = false) }

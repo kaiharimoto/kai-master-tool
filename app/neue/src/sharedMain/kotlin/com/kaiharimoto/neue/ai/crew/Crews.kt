@@ -20,6 +20,7 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.AgentRole
 import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.ai.crew.ScopeTargets
+import com.kaiharimoto.mastertool.core.ai.crew.ClaimBoard
 import com.kaiharimoto.mastertool.core.ai.crew.Claims
 import com.kaiharimoto.mastertool.core.ai.crew.CrewBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
@@ -240,6 +241,7 @@ class Crews(private val ai: AiState) {
             },
             profile = profile,
             history = history,
+            board = board,
         )
         // Checked and written under one lock with forget's clear: an old crew never writes the panel after Forget.
         ai.scope.launch { engine.entries.takeWhile { era == mine }.collect { f -> synchronized(shownLock) { if (era == mine) shown[conversation] = CrewFold.fold(f) } } }
@@ -299,6 +301,12 @@ class Crews(private val ai: AiState) {
 
     /** What every crew's tasks may hold one at a time (O.2c): across crews, since the study's browser is the app's one. */
     val claims = Claims()
+
+    /**
+     * Who writes what now (O.4a, `O.md` §8.5): one write claim a resource across every crew and the app's own learning jobs
+     * (a sleep holds `brain:<deck>`); reads never block.
+     */
+    val board = ClaimBoard()
 
     /** A task's name as a claim holder: unique across crews, since t1 is in every crew. */
     private fun claimant(conversation: String, task: String) = "$conversation/$task"

@@ -1009,6 +1009,21 @@ is self-study as a crew and schedules (after Dec 7).
   Keep (the review: a course study is tainted by nature). A report carrying a grant, claim or route changes nothing.
 - **O.4e**, the engine's effects under a profile: after Dec 7.
 
+### 14.13 O.4a, claims in the engine (2026-12-01)
+
+- **`ClaimBoard`** (core): one write claim a resource across every crew and the app's own learning jobs; a read never
+  blocks and is never blocked; holders by name (`<crew>/<task>`, `sleep/<deck>#n`). `Claim(resource, write)` names a
+  deck, playbook, guide, brain, web, world path, effect, `prefs` or `ui`; anything else is refused at spawn.
+- **In the engine**: claims are declared at `spawn` (kept on the `SPAWNED` entry, so a resume claims the same), taken
+  **before the lane** — a task waiting for a writer holds no lane and reads as waiting its turn, never stuck — and let go
+  at its end, however it ends. A conflict is said in the log (`CONFLICT`: "playbook:d1 is being written by crewA/t1") and
+  shown as the task's `waitingFor`; a spawn that said not to wait is refused with the same words.
+- **Sleep's one job a deck is a claim** now: a write on `brain:<deck>`, so a second sleep is refused and a crew's worker
+  claiming that brain waits for it — one mechanism, as §8.5 asked. The study's side joins after Dec 7. The study's browser
+  keeps its own one-holder lock (`Claims`, O.2c) until it folds into the board.
+- **Tests**: `ClaimBoardTest` (one writer, reads free, a second crew's writer waiting with why, a no-wait spawn refused,
+  every claim gone with its task, an unknown resource refused); `SleepHolderTest`; the crew suites unchanged.
+
 ### 14.11 A slow wasm runner, read as a one-off (2026-12-01)
 
 - 5d93c206's Build (run 46628544651): `:core:wasmJsNodeTest` failed one test of 3,986,

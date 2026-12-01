@@ -34,7 +34,8 @@ import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.neue.platform.Platform
-import java.util.Collections
+import com.kaiharimoto.mastertool.core.ai.crew.Claim
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -132,32 +133,35 @@ internal suspend fun AiState.withAiNow(deck: String, minutes: Int, make: (AiConn
     return record
 }
 
-/** The decks a sleep works on now, by holder: one learning job a deck (W.3e). */
-private val sleeping: MutableSet<String> = Collections.synchronizedSet(HashSet())
-
-private fun AiState.jobKey(deck: String) = "${System.identityHashCode(this)}:$deck"
-
 /**
  * Why a sleep may not start on [deck] now (W.3e: one learning job a deck): a course study or a Fine Tuning run working on
- * it, or a sleep already. Null when it may.
+ * it. Another sleep is a claim on the board (O.4a), refused there. Null when it may.
  */
 internal fun AiState.learningBusy(deck: String): String? = when {
     courses.running && courses.current?.deckId == deck -> "A course study is working on this deck: Sleep waits until it is paused or done."
     running && session?.deckId == deck && session?.mode in AiSession.DECK_MODES -> "Fine Tuning is working on this deck: Sleep waits until it is done."
-    jobKey(deck) in sleeping -> "A sleep is already working on this deck."
     else -> null
 }
 
-/** [body] as the deck's one learning job; on a phone or tablet, Ai's work held awake while a model is asked ([awake]). */
+/**
+ * [body] as the deck's one learning job (W.3e), its write claim on `brain:<deck>` taken on the crews' board (O.4a) — so a
+ * second sleep, or a crew's worker claiming the deck's brain, is refused or waits; on a phone or tablet, Ai's work held
+ * awake while a model is asked ([awake]).
+ */
+private val jobs = AtomicLong()
+
 internal suspend fun <T> AiState.oneJob(deck: String, awake: Boolean, body: suspend () -> T): T {
     learningBusy(deck)?.let { error(it) }
-    val k = jobKey(deck)
-    sleeping += k
+    // Each job its own name on the board: two sleeps of one deck are two holders, so the second is refused.
+    val holder = "sleep/$deck#${jobs.incrementAndGet()}"
+    crews.board.take(holder, listOf(Claim("brain:$deck", write = true)), wait = false)?.let { why ->
+        error(if (why.contains("by sleep/")) "A sleep is already working on this deck." else "Sleep waits: $why.")
+    }
     if (awake) Platform.keepAwake("sleep", true, "$name is sleeping on a deck", "Tidying what it learned, for your review")
     try {
         return body()
     } finally {
-        sleeping -= k
+        crews.board.release(holder)
         if (awake) Platform.keepAwake("sleep", false, "", "")
     }
 }

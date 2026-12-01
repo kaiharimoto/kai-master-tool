@@ -37,6 +37,8 @@ data class CrewEntry(
     val lane: String? = null,
     /** On [SPAWNED] (O.3c): the model its route resolved to when it started — what it ran on, said once. */
     val model: String? = null,
+    /** On [SPAWNED] (O.4a): what it claimed ("write playbook:d1"), so a resume claims the same. */
+    val claims: List<String>? = null,
 ) {
     companion object {
         const val ROOT = "root"
@@ -50,6 +52,11 @@ data class CrewEntry(
         const val SPENT = "spent"
         const val REPORT = "report"
         const val ENDED = "ended"
+
+        /** O.4a: its claims taken ([text] says which), waited for ([CONFLICT], [text] says why), let go at its end. */
+        const val CLAIMED = "claimed"
+        const val CONFLICT = "conflict"
+        const val RELEASED = "released"
 
         /** O.2: the crew's [RunProfile], its first entry ([text] is the profile as JSON), so a restart reads the same limits. */
         const val PROFILE = "profile"
