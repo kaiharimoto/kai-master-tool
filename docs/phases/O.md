@@ -924,6 +924,15 @@ is self-study as a crew and schedules (after Dec 7).
 - **Prices** now carry Fable 5.2, Mythos 5.2 and Haiku 5.5, and Sonnet 5.5's cache reads at $0.10 (`Prices.AS_OF` Nov 2026),
   so Balanced's Haiku scouts are priced.
 
+### 14.8 An out-of-memory on the emulator, read as a one-off (2026-12-01)
+
+- 867afa5c's walk (android-smoke run 46591192952) died of an OutOfMemoryError in `neueOpensOntoTheTabletsDeck` on both
+  devices: about 120 MB of large objects on the image loader's threads (YGOPRODeck art), within the same minute.
+- The control on main f9e6d604 (run 46593622420) passed in the same hour; 481011e1, which carries everything 867afa5c did
+  and more, passed twice on both devices (runs 46596108080 and 46598166282), with its Build green on every job (46596108113).
+- Nothing W.2a or O.3 added runs on Android at start (the one start-path change, the re-check after a sync, returns at once
+  without a playbook). Read as a one-off; a second one on the same test is traced, not rerun.
+
 ## 15. kai's decisions (2026-11-30)
 
 1. **The budget is the person's**: a time, a share of a plan's limit, an amount of money, or none. Hence the usage
