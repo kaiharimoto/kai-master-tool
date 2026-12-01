@@ -35,6 +35,8 @@ data class TaskView(
     val endedAt: Long? = null,
     /** O.2b: the lane it runs in (its kind and connection), from its spawn. */
     val lane: String = "",
+    /** O.3c: the model its route resolved to when it started; empty before routes, or on the connection's default. */
+    val model: String = "",
     /** O.2b: the part it last began, where a resume starts again. */
     val part: String = "",
     /** O.2b: false once its transcript passed its cap. */
@@ -119,6 +121,7 @@ object CrewFold {
                     state = TaskState.QUEUED,
                     spawnedAt = e.at,
                     lane = e.lane.orEmpty(),
+                    model = e.model.orEmpty(),
                 )
                 CrewEntry.STARTED -> tasks.update(e.from) { it.copy(state = TaskState.RUNNING) }
                 CrewEntry.RESUMED -> tasks.update(e.from) { it.copy(state = TaskState.RUNNING, why = "", endedAt = null) }

@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import com.kaiharimoto.neue.ai.AiUsageTools
 import kotlinx.coroutines.launch
+import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -480,6 +481,16 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     }
     SettingRow("Usage", "What ${ai.name}'s runs used on this device, by connection: an API's dollars at list prices, and a plan's use as the app counted it — an estimate, since the plan's own meter cannot be read yet.", helpLines = 4) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { usage.forEach { Small(it.trim(), color = Mu.colors.ink70) } }
+    }
+    // Agents' models (O.3c): the panel's by default; a preset is the person's choice, resolved when a run starts.
+    if (ai.crews.here) {
+        val presets = Routes.PRESETS.filter { it != Routes.CUSTOM || prefs.routes.preset == Routes.CUSTOM }
+        SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts and advisors. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. The start dialog shows what each comes to.", helpLines = 4) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                MuSelect(prefs.routes.preset, presets, { Routes.words(it).substringBefore(':') }, { p -> neue.update { it.copy(ai = it.ai.copy(routes = it.ai.routes.copy(preset = p))) } })
+                Small(Routes.words(prefs.routes.preset), color = Mu.colors.ink70)
+            }
+        }
     }
     // Standing schedules (O.2c): listed on every device, run only by the desk that confirmed them; the person pauses or deletes.
     if (ai.crews.here) {

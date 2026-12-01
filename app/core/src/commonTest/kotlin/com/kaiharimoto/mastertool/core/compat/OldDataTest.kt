@@ -1791,4 +1791,15 @@ class OldDataTest {
         assertEquals(mapOf("a1b2c3d4" to "0f1e2d3c4b5a6978", "e5f6a7b8" to "8796a5b4c3d2e1f0"), read)
         assertEquals(text, com.kaiharimoto.mastertool.core.ai.crew.Schedules.writeConfirmed(read))
     }
+
+    /** O.3c: an AiPrefs document from before routes reads as "Same as the panel"; a crew log's spawn before it, no model. */
+    @Test
+    fun aiPrefsAndSpawnsFromBeforeRoutesRead() {
+        val old = """{"ai":{"connections":[{"id":"c1","provider":"anthropic","model":"claude-opus-5-5"}],"active":"c1","tiers":{"write":"ask","outward":"ask","destructive":"ask"}}}"""
+        val p = prefs.decodeFromString(NeuePreferences.serializer(), old).sanitised()
+        assertEquals(com.kaiharimoto.mastertool.core.ai.crew.Routes.SAME, p.ai.routes.preset)
+        val spawned = """{"seq":2,"at":1764633600000,"from":"t1","to":"root","kind":"spawned","text":"Read the lists","role":"scout","parent":"root","steps":12,"lane":"api:c1"}"""
+        val fold = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(spawned))
+        assertEquals("", fold.tasks.single().model)
+    }
 }

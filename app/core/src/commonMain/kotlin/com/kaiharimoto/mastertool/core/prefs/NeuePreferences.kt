@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.prefs
 
+import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
 import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftCollection
 import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.deck.GenesysRules
@@ -199,6 +200,11 @@ data class AiPrefs(
      * allowed, asked first or off. Reading the app is always allowed. A safeguard: the person's alone (`AiSettings.GUARDS`).
      */
     val tiers: TierPrefs = TierPrefs(),
+    /**
+     * Which model each kind of agent runs on (Phase O, O.3c, `Routes`): the panel's by default, a preset or the person's own.
+     * A safeguard: the person's alone (`AiSettings.GUARDS`), since it chooses what agents spend.
+     */
+    val routes: RoutePrefs = RoutePrefs(),
 ) {
     /** The connection in use, if any is set up. */
     val connection: AiConnection? get() = connections.firstOrNull { it.id == active } ?: connections.firstOrNull()
@@ -219,6 +225,7 @@ data class AiPrefs(
         takeover = takeover.takeIf { it in listOf(TAKEOVER_NONE, TAKEOVER_SEEN) } ?: TAKEOVER_NONE,
         chessyGifts = GiftCollection.sanitised(chessyGifts),
         tiers = tiers.sanitised(),
+        routes = routes.sanitised(),
     )
 
     companion object {

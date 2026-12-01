@@ -1,0 +1,163 @@
+package com.kaiharimoto.mastertool.core.ai.crew
+
+import com.kaiharimoto.mastertool.core.ai.providers.Prices
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+
+/**
+ * One kind of agent's model (Phase O, O.3c; `O.md` §7.3): a connection ([connection], empty for the panel's), and either a
+ * pinned model id ([model]) or a family resolved against the live list when a run starts ([family]: the newest of it), or
+ * neither — the connection's own model. [effort] empty is the role's own.
+ */
+@Serializable
+data class Route(
+    val connection: String = "",
+    val family: String = "",
+    val model: String = "",
+    val effort: String = "",
+)
+
+/**
+ * Which model each kind of agent runs on: a preset, or the person's own routes (O.3c). **The default is the panel's**: every
+ * agent on the panel's connection and model, as before routes existed — nothing changes what the person pays until they
+ * choose (the review of the O.3 plan). The person's alone: Ai never changes it (`AiSettings.GUARDS`).
+ */
+@Serializable
+data class RoutePrefs(
+    val preset: String = Routes.SAME,
+    /** The person's own routes by role, read when [preset] is [Routes.CUSTOM]. */
+    val roles: Map<String, Route> = emptyMap(),
+) {
+    fun sanitised(): RoutePrefs = copy(
+        preset = preset.takeIf { it in Routes.PRESETS } ?: Routes.SAME,
+        roles = roles.filterKeys { it in Routes.ROLES }.mapValues { (_, r) ->
+            r.copy(
+                connection = r.connection.trim().take(80),
+                family = r.family.trim().lowercase().takeIf { it in Routes.FAMILIES }.orEmpty(),
+                model = r.model.trim().take(120),
+                effort = r.effort.takeIf { it in Routes.EFFORTS }.orEmpty(),
+            )
+        },
+    )
+}
+
+object Routes {
+    const val SAME = "same"
+    const val BALANCED = "balanced"
+    const val BEST = "best"
+    const val CHEAPEST = "cheapest"
+    const val CUSTOM = "custom"
+    val PRESETS = listOf(SAME, BALANCED, BEST, CHEAPEST, CUSTOM)
+
+    /** The roles a route is chosen for: the ones a model runs (a checker is code). */
+    val ROLES = listOf(Roles.SCOUT.name, Roles.ADVISOR.name)
+
+    /** [name]'s role among [ROLES]; never a way to start one (an advisor is `consult`'s alone). */
+    fun roleOf(name: String): AgentRole? = listOf(Roles.SCOUT, Roles.ADVISOR).firstOrNull { it.name == name }
+
+    /** The families a route may name, by rank in their maker's line-up. */
+    val FAMILIES = listOf("haiku", "sonnet", "opus", "fable")
+
+    val EFFORTS = listOf("low", "medium", "high", "xhigh", "max")
+
+    /** What the presets are called, for Settings and the start dialog. */
+    fun words(preset: String): String = when (preset) {
+        SAME -> "Same as the panel"
+        BALANCED -> "Balanced: scouts on the newest Haiku, advisors on the newest Opus"
+        BEST -> "Best: scouts on the newest Sonnet, advisors on the newest Fable"
+        CHEAPEST -> "Cheapest: scouts on the newest Haiku, advisors on the newest Sonnet"
+        CUSTOM -> "Your own"
+        else -> preset
+    }
+
+    /** [role]'s route under [prefs]: the preset's, or the person's own; the panel's when it names none. */
+    fun routeFor(prefs: RoutePrefs, role: String): Route = when (prefs.preset) {
+        BALANCED -> when (role) {
+            Roles.ADVISOR.name -> Route(family = "opus", effort = "high")
+            else -> Route(family = "haiku", effort = "low")
+        }
+        BEST -> when (role) {
+            Roles.ADVISOR.name -> Route(family = "fable", effort = "high")
+            else -> Route(family = "sonnet", effort = "low")
+        }
+        CHEAPEST -> when (role) {
+            Roles.ADVISOR.name -> Route(family = "sonnet")
+            else -> Route(family = "haiku", effort = "low")
+        }
+        CUSTOM -> prefs.roles[role] ?: Route()
+        else -> Route()
+    }
+
+    /** What a route comes to now: the connection, with the model it resolves to, and its list price when known. */
+    sealed interface Resolved {
+        data class To(val connection: AiConnection, val model: String, val effort: String, val price: Prices.Price?) : Resolved {
+            /** The model in words, with its price or "price unknown". */
+            val words: String get() = "${model.ifBlank { "the connection's default" }} · " + (price?.let { "$${it.input}/$${it.output} per million tokens" } ?: "price unknown")
+        }
+
+        data class Not(val why: String) : Resolved
+    }
+
+    /**
+     * [route] resolved now: its connection among [connections] (the [panel]'s when it names none), and its model — pinned,
+     * or the newest of its family in [live]'s list for that connection (null when it could not be read). A family a list
+     * does not hold, or a connection gone, is [Resolved.Not] with why: never a guess at a model.
+     */
+    fun resolve(route: Route, connections: List<AiConnection>, panel: AiConnection?, live: (AiConnection) -> List<String>?): Resolved {
+        val on = if (route.connection.isBlank()) panel else connections.firstOrNull { it.id == route.connection }
+        on ?: return Resolved.Not(if (route.connection.isBlank()) "No connection is set up." else "Its connection is gone: choose another in Settings › Ai › Agents' models.")
+        val model = when {
+            route.model.isNotBlank() -> route.model
+            route.family.isNotBlank() -> {
+                val list = live(on) ?: return Resolved.Not("The models ${on.named()} offers could not be read, so the newest ${route.family} is not known.")
+                newest(list, route.family) ?: return Resolved.Not("${on.named()} offers no ${route.family} model.")
+            }
+            else -> on.model
+        }
+        return Resolved.To(on, model, route.effort, Prices.of(on.provider, model))
+    }
+
+    private fun AiConnection.named(): String = label.ifBlank { provider }
+
+    /**
+     * The newest model of [family] in [models]: the highest version in its id ("claude-opus-5-5" is 5.5, above
+     * "claude-opus-4-8"), a dated id below the same version undated. Null when none is of the family.
+     */
+    fun newest(models: List<String>, family: String): String? {
+        val f = family.lowercase()
+        return models.filter { m -> m.lowercase().split('-', '.', '_', ':', '/').contains(f) }
+            .maxWithOrNull(compareBy<String>({ version(it, f).getOrElse(0) { 0 } }, { version(it, f).getOrElse(1) { 0 } }, { version(it, f).getOrElse(2) { 0 } }, { if (dated(it)) 0 else 1 }))
+    }
+
+    /** The version numbers after the family's name in [id]; a date (eight digits) is not one. */
+    private fun version(id: String, family: String): List<Int> {
+        val parts = id.lowercase().split('-', '.', '_', ':', '/')
+        val at = parts.indexOf(family)
+        return parts.drop(at + 1).takeWhile { it.length in 1..3 && it.all(Char::isDigit) }.map { it.toInt() }
+    }
+
+    private fun dated(id: String) = id.split('-').any { it.length == 8 && it.all(Char::isDigit) }
+
+    /**
+     * What each role's route resolved to the last time the person started a profile, kept on this desk alone
+     * (`<data>/ai/run/routes-seen.json`, a bare object): the start dialog says when a route resolves to another model now
+     * — "the newest Opus" moves the day a new one appears, and with it what a run costs (the review of the O.3 plan).
+     */
+    const val SEEN_PATH = "run/routes-seen.json"
+
+    private val SEEN_JSON = Json { ignoreUnknownKeys = true }
+    private val SEEN = MapSerializer(String.serializer(), MapSerializer(String.serializer(), String.serializer()))
+
+    fun readSeen(text: String?): Map<String, Map<String, String>> = text?.let { runCatching { SEEN_JSON.decodeFromString(SEEN, it) }.getOrNull() }.orEmpty()
+
+    fun writeSeen(seen: Map<String, Map<String, String>>): String = SEEN_JSON.encodeToString(SEEN, seen)
+
+    /** The roles whose model under [profile] is not what it was when the person last started it: role to (then, now). */
+    fun changed(seen: Map<String, Map<String, String>>, profile: String, now: Map<String, String>): Map<String, Pair<String, String>> {
+        val then = seen[profile] ?: return emptyMap()
+        return now.mapNotNull { (role, model) -> then[role]?.takeIf { it != model }?.let { role to (it to model) } }.toMap()
+    }
+}

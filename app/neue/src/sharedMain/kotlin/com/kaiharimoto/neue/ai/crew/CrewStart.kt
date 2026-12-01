@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
+import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.usage.Spend
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
@@ -48,17 +50,30 @@ fun CrewStartDialog(ai: AiState) {
     var dollars by remember(p) { mutableStateOf(p?.dollars?.toString() ?: "2") }
     // The form read by core (CrewForm): a profile the engine can hold, or why not — never a quiet default.
     val connection = ai.prefs.connection
+    // Each agent's model as its route resolves now (O.3c): said, priced or "price unknown", before the person starts.
+    var routes by remember { mutableStateOf<Map<String, Routes.Resolved>?>(null) }
+    LaunchedEffect(connection, ai.prefs.routes) {
+        routes = connection?.let { panel -> Routes.ROLES.associateWith { role -> ai.crews.route(Routes.roleOf(role), panel) } }
+    }
+    val resolved = routes.orEmpty().values.filterIsInstance<Routes.Resolved.To>()
     val read = CrewForm.read(
         CrewForm.Fields(brief, preset, kind, minutes, dollars, ai.h.builder.deckId, ai.h.builder.deckId?.let { ai.h.webs.library.webOf(it)?.id }),
-        priced = connection != null && Prices.of(connection.provider, connection.model) != null,
+        // A budget in dollars needs every model priced: the panel's and each route's.
+        priced = connection != null && Prices.of(connection.provider, connection.model) != null && resolved.all { it.price != null },
         plan = connection != null && Spend.isPlan(connection.provider),
     )
+    val unrouted = routes.orEmpty().entries.firstOrNull { it.value is Routes.Resolved.Not }
     val why = when {
         !ai.crews.here -> "Crews run on the desktop app."
         connection == null -> "Set up a connection first."
         ai.running -> "Wait for the answer under way."
+        unrouted != null -> "The ${unrouted.key}s' model: " + (unrouted.value as Routes.Resolved.Not).why
         else -> read.refusal
     }
+    val presetLabel = read.profile?.name ?: preset
+    val seen = remember(ai.crewStartOpen) { Routes.readSeen(ai.files.read(Routes.SEEN_PATH)) }
+    val models = routes.orEmpty().mapNotNull { (r, v) -> (v as? Routes.Resolved.To)?.let { r to it.model } }.toMap()
+    val changed = Routes.changed(seen, presetLabel, models)
     val close = {
         ai.crewStartOpen = false
         ai.crewProposal = null
@@ -75,6 +90,8 @@ fun CrewStartDialog(ai: AiState) {
                 val profile = read.profile
                 if (profile != null) {
                     close()
+                    // What each route came to as the person said yes, to say next time if it moves.
+                    ai.files.write(Routes.SEEN_PATH, Routes.writeSeen(seen + (profile.name to models)))
                     ai.startCrew(brief, profile)
                 }
             }, variant = BtnVariant.PRIMARY, enabled = why == null, reason = why)
@@ -105,6 +122,25 @@ fun CrewStartDialog(ai: AiState) {
                         "What a run used is never refunded: Undo takes back what it wrote, not what it spent.",
                     Modifier.padding(top = 6.dp),
                 )
+            }
+            Column {
+                FieldLabel("Agents' models")
+                Help(Routes.words(ai.prefs.routes.preset) + " · Settings › Ai › Agents' models")
+                val r = routes
+                if (r == null) {
+                    Small("Reading what each resolves to…", Modifier.padding(top = 4.dp))
+                } else {
+                    r.forEach { (role, v) ->
+                        val words = when (v) {
+                            is Routes.Resolved.To -> v.words
+                            is Routes.Resolved.Not -> v.why
+                        }
+                        Small("${role.replaceFirstChar { it.uppercase() }}s: $words", Modifier.padding(top = 4.dp))
+                    }
+                    changed.forEach { (role, was) ->
+                        Small("Changed since you last started this: ${role}s now run on ${was.second}, not ${was.first}.", Modifier.padding(top = 4.dp), color = c.ink)
+                    }
+                }
             }
             // Card effects are written only on the person's own ask (`NeueHolders.go`): a crew never writes them.
             Help("A crew never writes card effects: those are written only when you ask for them, from the card.")

@@ -35,6 +35,8 @@ data class CrewEntry(
     val costUsd: Double? = null,
     /** On [SPAWNED] (O.2b): the lane it runs in — its kind and its connection's id — so a resume runs where it began. */
     val lane: String? = null,
+    /** On [SPAWNED] (O.3c): the model its route resolved to when it started — what it ran on, said once. */
+    val model: String? = null,
 ) {
     companion object {
         const val ROOT = "root"

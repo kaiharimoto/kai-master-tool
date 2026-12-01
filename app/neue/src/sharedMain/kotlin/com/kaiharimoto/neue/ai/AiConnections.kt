@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.mastertool.core.ai.mcp.McpServerCore
 import com.kaiharimoto.mastertool.core.ai.memory.Persona
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
@@ -63,6 +64,19 @@ internal fun AiState.newBackend(connection: AiConnection, tools: McpHandle? = nu
             // A working folder outside Ai's (1.0.99): nothing of Ai's, and no key, where the CLI is pointed.
             CliBackend(provider.wire, program, CliRun.folder(Platform.dataDir), files.root, tools ?: mcpServer() ?: error("The app could not open its tools to ${provider.label}."))
         }
+    }
+}
+
+/**
+ * The models [c]'s provider offers now (O.3c, routes): its own list; for Claude Code, the names it takes for the newest of each
+ * family ("opus", "sonnet", …), since it has no list to read; null when it cannot be read (Codex, the network, no key).
+ */
+internal suspend fun AiState.listModelsOf(c: AiConnection): List<String>? {
+    val p = Providers.byId(c.provider) ?: return null
+    return when (p.wire) {
+        Wire.CLAUDE_CLI -> Routes.FAMILIES
+        Wire.CODEX_CLI -> null
+        else -> withContext(Dispatchers.IO) { listModels(p, secret(c).orEmpty(), c.baseUrl ?: p.baseUrl).getOrNull() }
     }
 }
 

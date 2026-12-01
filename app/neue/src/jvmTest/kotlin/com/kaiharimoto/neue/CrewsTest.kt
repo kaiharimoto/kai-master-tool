@@ -35,6 +35,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.mastertool.core.ai.crew.Routes
+import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
 import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.ai.course.StudyRun
@@ -634,6 +636,33 @@ class CrewsTest {
         val again = h.tool("consult", "question" to "And on turn 2?")
         assertTrue(again.isError && "No more consults" in again.content, again.content)
         assertEquals(1, heard.size)
+    }
+
+    /**
+     * O.3c: under a preset an advisor runs on its route's model — resolved against the provider's list now, recorded on its
+     * spawn — and with no route chosen, on the panel's as before.
+     */
+    @Test
+    fun anAgentRunsOnItsRoutesModelAndItIsRecorded() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-route", "anthropic", model = "claude-sonnet-5-5")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val models = Collections.synchronizedList(mutableListOf<String>())
+        h.ai.agentBackends = { c -> models += c.model; Advisor(Collections.synchronizedList(mutableListOf())) }
+        h.ai.crews.listModelsFor = { listOf("claude-haiku-5-5", "claude-opus-4-8", "claude-opus-5-5", "claude-sonnet-5-5") }
+        h.ai.session = AiSession("s-route", turns = listOf(ChatTurn.user("route it")))
+        h.ai.crews.begin("s-route", RunProfile.preset(RunProfile.LOOK_ONLY))
+        assertTrue(!h.tool("consult", "question" to "Same as the panel?").isError)
+        h.neue.update { it.copy(ai = it.ai.copy(routes = RoutePrefs(Routes.BALANCED))) }
+        assertTrue(!h.tool("consult", "question" to "On the newest Opus?").isError)
+        assertEquals(listOf("claude-sonnet-5-5", "claude-opus-5-5"), models.toList())
+        val tasks = h.ai.crews.of("s-route").snapshot().tasks
+        assertEquals(listOf("claude-sonnet-5-5", "claude-opus-5-5"), tasks.map { it.model })
+        // A family the provider's list does not hold: refused, never guessed.
+        h.ai.crews.listModelsFor = { listOf("claude-sonnet-5-5") }
+        h.neue.update { it.copy(ai = it.ai.copy(routes = RoutePrefs(Routes.BEST))) }
+        val best = h.tool("consult", "question" to "On the newest Fable?")
+        assertTrue(best.isError && ("fable" in best.content || "Fable" in best.content), best.content)
     }
 
     /** W.2a: after a sync brings games or Ai's files, the open deck's matchups are measured again — kept in the brain's records. */

@@ -319,6 +319,7 @@ class CrewEngine(
         brief: String,
         steps: Int?,
         lane: String,
+        model: String = "",
         work: suspend (Work) -> Outcome,
     ): Spawned {
         val grant = mutex.withLock {
@@ -329,7 +330,7 @@ class CrewEngine(
             Triple("t${crew.tasks.size + 1}", role!!, CrewRules.steps(role, steps))
         }
         val (task, r, s) = grant
-        append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.SPAWNED, text = brief.trim(), role = r.name, parent = parent, steps = s, lane = lane))
+        append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.SPAWNED, text = brief.trim(), role = r.name, parent = parent, steps = s, lane = lane, model = model.ifBlank { null }))
         launch(task, parent, r, brief.trim(), s, lane, resumed = false, lastPart = "", work = work)
         return Spawned(task = task)
     }

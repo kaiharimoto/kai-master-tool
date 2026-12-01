@@ -822,6 +822,24 @@ is self-study as a crew and schedules (after Dec 7).
 - **Its tier is `delegate`'s** (CONVERSATION), held by `ConsultTest`.
 - Only the root asks today: a scout holds no `consult`, and no role's `spawns` names the advisor (workers, O.4, may).
 
+### 14.6 O.3c, routes (2026-12-01)
+
+- **`AiPrefs.routes`** (`RoutePrefs`, `Routes`): a preset — **Same as the panel (the default)**, Balanced, Best, Cheapest —
+  or the person's own routes by role (scout, advisor). Synced, described in `AiSettings`, and a safeguard
+  (`AiSettings.GUARDS`): the person's alone, since it chooses what agents spend. An older document reads as the default.
+- **A family is resolved when a run starts**, against the connection's live list (`listModelsOf`: the provider's own list;
+  for Claude Code its names for the newest of each; Codex none), read once a run of the app (`Crews.liveModels`). The
+  newest is the highest version in the id, an undated one above a dated one of the same version (`Routes.newest`). A
+  family the list does not hold, a list that cannot be read or a connection gone is refused with why — never a guess.
+- **Each task's SPAWNED entry records the model it resolved to** (`CrewEntry.model`, `TaskView.model`), and a stopped task
+  resumes on that model, never a newer one its route resolves to later.
+- **The start dialog** says the preset ("Same as the panel" by default), each role's model and its price or "price
+  unknown", refuses Start when a route cannot resolve, and says when a role's model changed since the person last started
+  that profile (`Routes.changed`, the last resolutions in `<data>/ai/run/routes-seen.json`, a bare object, never synced).
+  A budget in dollars needs every model priced.
+- **Settings › Ai › Agents' models** chooses the preset. Your own routes are read when present; their editor is a later slice.
+- No agent chooses a route: `agent_spawn` has no route argument, so `switchRefusal`'s rule has nothing to hold yet.
+
 ## 15. kai's decisions (2026-11-30)
 
 1. **The budget is the person's**: a time, a share of a plan's limit, an amount of money, or none. Hence the usage

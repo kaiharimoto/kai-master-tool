@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.exam.ExamBrief
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeTalk
+import com.kaiharimoto.mastertool.core.duel.match.AiMatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -41,6 +43,8 @@ class ConsultTest {
         listOf(AiSession.MODE_CHAT, AiSession.MODE_TUNE, AiSession.MODE_AGENT).forEach { m -> assertFalse("consult" in AiTools.barredIn(m), m) }
         // The exam and its control sitting: their own lists, never an advisor.
         assertFalse("consult" in ExamBrief.toolsFor(control = false) || "consult" in ExamBrief.toolsFor(control = true))
+        // A Lounge room's talk and its seats run as MODE_MATCH (NeueLoungeAi), on their own lists: neither holds it.
+        assertFalse("consult" in LoungeTalk.TOOLS || "consult" in AiMatch.TOOLS)
         // The table's word and the fact-check look up; they never ask.
         assertFalse("consult" in AiTools.DUEL || "consult" in FactCheck.DUEL_LOOK || "consult" in FactCheck.LOOK)
     }

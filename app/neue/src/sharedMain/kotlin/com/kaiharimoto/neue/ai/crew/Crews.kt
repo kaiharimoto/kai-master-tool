@@ -35,6 +35,8 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.CrewView
 import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.mastertool.core.ai.crew.Routes
+import com.kaiharimoto.mastertool.core.ai.crew.Route
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.prompt.PromptBuilder
@@ -42,6 +44,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.ai.AiDesk
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.listModelsOf
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
 import com.kaiharimoto.neue.ai.newBackend
@@ -167,7 +170,9 @@ class Crews(private val ai: AiState) {
             return "$task's transcript could not be read: it cannot be taken up again. Start it again as a new task."
         }
         val mode = (if (ai.session?.id == conversation) ai.session?.mode else ai.stored(conversation)?.mode) ?: AiSession.MODE_CHAT
-        return engine.resume(task, Roles.named(v.role)) { w -> run(w, conversation, connection, mode, resumed = true) }
+        // On the model it began on (O.3c), never a newer one its route resolves to now.
+        val began = if (v.model.isBlank() || v.model == connection.model) connection else connection.copy(model = v.model)
+        return engine.resume(task, Roles.named(v.role)) { w -> run(w, conversation, began, mode, resumed = true) }
     }
 
     /** The profile [conversation]'s crew runs under, or null for the panel's own scouts (the person's tiers alone). */
@@ -240,12 +245,41 @@ class Crews(private val ai: AiState) {
         connection: AiConnection? = null,
     ): CrewEngine.Spawned {
         // A schedule's run names its own mode and connection: it is never the panel's conversation.
-        val on = connection ?: ai.runConnection ?: ai.prefs.connection ?: return CrewEngine.Spawned(refused = "No connection is set up.")
+        val panel = connection ?: ai.runConnection ?: ai.prefs.connection ?: return CrewEngine.Spawned(refused = "No connection is set up.")
+        // Its route (O.3c): the panel's by default; a preset or the person's own resolved now, said on its spawn.
+        val routed = route(role, panel)
+        val to = routed as? Routes.Resolved.To ?: return CrewEngine.Spawned(refused = (routed as Routes.Resolved.Not).why)
+        val on = if (to.model == to.connection.model) to.connection else to.connection.copy(model = to.model)
         val lane = (if (runsAsCli(on)) CLI else API) + on.id
         val runMode = mode ?: caller?.mode ?: ai.session?.mode ?: AiSession.MODE_CHAT
-        return of(conversation).spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, steps, lane) { w ->
-            run(w, conversation, on, runMode)
+        return of(conversation).spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, steps, lane, model = to.model) { w ->
+            run(w, conversation, on, runMode, effort = to.effort.ifBlank { null })
         }
+    }
+
+    /**
+     * [role]'s route resolved now (O.3c), with [panel] as the panel's connection. The default, "Same as the panel", is
+     * [panel] itself, unchanged. A family is resolved against the connection's live list, read once a run of the app.
+     */
+    internal suspend fun route(role: AgentRole?, panel: AiConnection): Routes.Resolved {
+        val route = role?.let { Routes.routeFor(ai.prefs.routes, it.name) } ?: Route()
+        // A family is read off its connection's list, fetched first (the network, so before resolving).
+        val target = if (route.connection.isBlank()) panel else ai.prefs.connections.firstOrNull { it.id == route.connection }
+        val list = if (route.family.isNotBlank() && target != null) liveModels(target) else null
+        return Routes.resolve(route, ai.prefs.connections, panel) { c -> live[c.id] ?: list?.takeIf { c.id == target?.id } }
+    }
+
+    /** Each connection's models as its provider listed them this run of the app: what a family resolves against. */
+    private val live = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    /** A test's stand-in for the provider's list; never set in the app. */
+    internal var listModelsFor: (suspend (AiConnection) -> List<String>?)? = null
+
+    /** [c]'s models read from its provider, kept for this run of the app; null when it cannot be read (a plan's app, the network). */
+    suspend fun liveModels(c: AiConnection): List<String>? {
+        live[c.id]?.let { return it }
+        val got = listModelsFor?.invoke(c) ?: ai.listModelsOf(c)
+        return got?.takeIf { it.isNotEmpty() }?.also { live[c.id] = it }
     }
 
     /** What every crew's tasks may hold one at a time (O.2c): across crews, since the study's browser is the app's one. */
@@ -401,7 +435,7 @@ class Crews(private val ai: AiState) {
     }
 
     /** One agent's work: its own backend, its role's tools as the person's tiers and its crew's mode allow them, the loop, its report. */
-    private suspend fun run(w: CrewEngine.Work, conversation: String, connection: AiConnection, mode: String, resumed: Boolean = false): CrewEngine.Outcome {
+    private suspend fun run(w: CrewEngine.Work, conversation: String, connection: AiConnection, mode: String, resumed: Boolean = false, effort: String? = null): CrewEngine.Outcome {
         val crewRun = CrewRun(conversation, w.task, w.role, mode)
         val barred = AiTools.barredIn(mode)
         val profile = profileOf(conversation)
@@ -477,7 +511,7 @@ class Crews(private val ai: AiState) {
                     together = { call -> AiTools.named(call.name)?.let { ToolTiers.tiersOf(it, call.input) == setOf(ToolTier.READ) } == true },
                 ).run(
                     // A plan's command-line app runs its own loop: its turns are held to the agent's steps there.
-                    TurnRequest(system, start, offered, connection.model, w.role.effort, serverWeb = serverWeb, maxTurns = w.steps),
+                    TurnRequest(system, start, offered, connection.model, effort ?: w.role.effort, serverWeb = serverWeb, maxTurns = w.steps),
                 ).tracedFor(ai, "agent:${w.role.name}", conversation, connection).collect { e ->
                     // The transcript, kept after every turn (O.2b): what a resume takes up.
                     if (e is AgentEvent.Appended) {
