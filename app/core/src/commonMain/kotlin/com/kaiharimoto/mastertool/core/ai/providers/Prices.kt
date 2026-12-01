@@ -25,7 +25,7 @@ import kotlin.math.roundToLong
  */
 object Prices {
     /** When the table was read: said beside every figure. */
-    const val AS_OF = "Oct 2026"
+    const val AS_OF = "Nov 2026"
 
     /** What the person is told when their model is not in the table. */
     const val UNKNOWN = "see your provider's pricing"
@@ -42,8 +42,10 @@ object Prices {
 
     private fun claude(input: Double, output: Double, cacheRead: Double = input * 0.1) = Price(input, output, cacheRead, input * 1.25)
 
-    /** Anthropic's own API, by model id (the skill's table, cached 2026-09-25). */
+    /** Anthropic's own API, by model id (the skill's table, cached 2026-11-03: Fable 5.2 and Haiku 5.5 added, Sonnet 5.5's cache reads). */
     private val anthropic: Map<String, Price> = mapOf(
+        "claude-fable-5-2" to claude(8.0, 40.0, cacheRead = 0.20),
+        "claude-mythos-5-2" to claude(8.0, 40.0, cacheRead = 0.20),
         "claude-fable-5-1" to claude(10.0, 50.0, cacheRead = 0.25),
         "claude-mythos-5-1" to claude(10.0, 50.0, cacheRead = 0.25),
         "claude-fable-5" to claude(10.0, 50.0, cacheRead = 1.0),
@@ -53,9 +55,11 @@ object Prices {
         "claude-opus-4-8" to claude(5.0, 25.0),
         "claude-opus-4-7" to claude(5.0, 25.0),
         "claude-opus-4-6" to claude(5.0, 25.0),
-        "claude-sonnet-5-5" to claude(2.0, 10.0, cacheRead = 0.20),
+        "claude-sonnet-5-5" to claude(2.0, 10.0, cacheRead = 0.10),
         "claude-sonnet-5" to claude(2.0, 10.0),
         "claude-sonnet-4-6" to claude(3.0, 15.0),
+        // Up to 100K tokens of prompt; $0.50 / $2.50 beyond, which the table does not model (an estimate, said as one).
+        "claude-haiku-5-5" to claude(0.10, 0.50),
         "claude-haiku-4-5" to claude(1.0, 5.0),
     )
 

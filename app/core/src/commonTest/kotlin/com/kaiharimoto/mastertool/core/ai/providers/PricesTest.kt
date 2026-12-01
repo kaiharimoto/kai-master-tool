@@ -21,7 +21,7 @@ class PricesTest {
         assertEquals(20.0, opus.output)
         assertEquals(0.20, opus.cacheRead)
         assertEquals(5.0, opus.cacheWrite, "1.25× input, the stated 5-minute write")
-        assertEquals(Prices.Price(2.0, 10.0, 0.20, 2.5), Prices.of("anthropic", "claude-sonnet-5-5"))
+        assertEquals(Prices.Price(2.0, 10.0, 0.10, 2.5), Prices.of("anthropic", "claude-sonnet-5-5"))
         assertEquals(1.0, Prices.of("anthropic", "claude-haiku-4-5")?.input)
         // A dated snapshot is its model, a context tag and a routing prefix are dropped.
         assertEquals(Prices.of("anthropic", "claude-haiku-4-5"), Prices.of("anthropic", "claude-haiku-4-5-20251001"))

@@ -889,6 +889,28 @@ is self-study as a crew and schedules (after Dec 7).
 - **Settings › Ai › Agents' models** chooses the preset. Your own routes are read when present; their editor is a later slice.
 - No agent chooses a route: `agent_spawn` has no route argument, so `switchRefusal`'s rule has nothing to hold yet.
 
+### 14.7 O.3b, the API's advisor tool: read, and waiting (2026-12-01)
+
+- **What was read**: the `claude-api` skill bundled with Claude Code 2.1.333 (model table cached 2026-11-03),
+  `shared/tool-use-concepts.md` § Server-Side Tools: Advisor, and `java/claude-api/tool-use.md`; and the jar of the Java SDK
+  the app pins, `com.anthropic:anthropic-java` **2.66.0**.
+- **What it says**: `{"type": "advisor_20260301", "name": "advisor", "model": …}` with optional `max_uses`, `max_tokens` and
+  `caching`, on the beta messages endpoint with `advisor-tool-2026-03-01`; first-party API only (not Bedrock, Vertex or
+  Foundry). The advisor must be at least as capable as the executor (`claude-sonnet-5-5` → Opus 5.5, Opus 5, Fable or
+  Sonnet 5.5; `claude-opus-5-5` → Opus 5.5, Opus 5 or Fable; a `claude-fable-5-2` executor only Fable 5.2 or Mythos 5.2); an
+  invalid pair is a 400. Advice from Opus 5.5, Opus 5, Fable, Mythos, Sonnet 5.5 and Haiku 5.5 comes back encrypted
+  (`advisor_redacted_result`): replayable, never readable. The tool must stay as it was for the whole conversation — removing
+  it or changing its model or caching invalidates the replayed thinking (a 400 on Fable 5.2 everywhere).
+- **The SDK has it**: 2.66.0 holds `BetaAdvisorTool20260301`, `BetaAdvisorToolResultBlock` and the result and redacted-result
+  blocks, all in the beta messages namespace.
+- **Why it waits**: `AnthropicBackend` speaks the non-beta namespace, and it is the one backend the duel's Ai seats, the
+  Lounge and every panel conversation run on. Using the tool means a beta-namespace path in it and an opaque part in
+  `ChatTurn` for the encrypted advice that sessions keep and older builds still read — a change to table play's backend,
+  which waits for after kai's regional (Dec 7). Until then `consult`'s own wire (O.3a) serves every case, readable and
+  logged.
+- **Prices** now carry Fable 5.2, Mythos 5.2 and Haiku 5.5, and Sonnet 5.5's cache reads at $0.10 (`Prices.AS_OF` Nov 2026),
+  so Balanced's Haiku scouts are priced.
+
 ## 15. kai's decisions (2026-11-30)
 
 1. **The budget is the person's**: a time, a share of a plan's limit, an amount of money, or none. Hence the usage
