@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -109,6 +110,11 @@ class PhoneRemote(
         } catch (e: Declined) {
             note = e.message
             false
+        } catch (e: CancellationException) {
+            // Withdrawn while the prompt was up (the person left, the screen closed): nothing was signed or sent, and the
+            // line stays — its nonce was never spent.
+            note = "Not approved."
+            throw e
         } catch (e: Exception) {
             disconnect()
             note = unreachable(e)

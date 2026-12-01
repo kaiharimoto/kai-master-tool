@@ -12,6 +12,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.deck.Lens
@@ -836,20 +839,23 @@ class NeueSmokeTest {
             assertEquals(1, applied.size)
 
             runBlocking {
-                // Through the app, a Start asks the system first; Back there signs and sends nothing.
+                // Through the app, a Start asks the system first. Withdrawn while the prompt is up (the person leaves it), it
+                // signs and sends nothing, and the line stays.
+                val device = UiDevice.getInstance(instrumentation)
+                val pin = By.res("com.android.systemui", "lockPassword")
                 val declined = async(Dispatchers.IO) { phone.send(RemoteMessage.Start("study", "read the field", 30), System.currentTimeMillis()) }
-                Thread.sleep(3_000)
-                instrumentation.uiAutomation.takeScreenshot()?.let { shot ->
-                    File(app.getExternalFilesDir(null), "remote-prompt.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                }
-                shell("input keyevent KEYCODE_BACK")
-                assertFalse("a Start went through with the prompt dismissed", withTimeout(30_000) { declined.await() })
+                assertTrue("the system's prompt never came up", device.wait(Until.hasObject(pin), 20_000))
+                declined.cancel()
+                declined.join()
+                assertTrue("the prompt stayed up", device.wait(Until.gone(pin), 20_000))
                 assertEquals(1, applied.size)
+                assertTrue("the line was lost to a withdrawn prompt", phone.connected)
                 // The owner's PIN in that prompt is the yes: signed in the Keystore, and the desk applies it.
                 val approved = async(Dispatchers.IO) { phone.send(RemoteMessage.Start("study", "read the field", 30), System.currentTimeMillis()) }
-                Thread.sleep(3_000)
-                shell("input text $PIN")
-                shell("input keyevent KEYCODE_ENTER")
+                val field = device.wait(Until.findObject(pin), 20_000)
+                assertNotNull("the system's prompt never came up the second time", field)
+                field!!.text = PIN
+                device.pressEnter()
                 assertTrue("the approved Start: ${phone.note}", withTimeout(60_000) { approved.await() })
             }
             assertEquals(listOf("stop", "start"), applied.map { if (it is RemoteMessage.Stop) "stop" else "start" })
