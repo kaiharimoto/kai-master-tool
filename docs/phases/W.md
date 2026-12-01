@@ -1147,6 +1147,21 @@ Sleep's files.
 - **Not yet**: reading v1's p 0.062 and the tuning sweep again through it is a ladder run — after Dec 7, with W.5c.
 - Test: `PairedSeatsTest` — two arms with different players on one seed see the same table from either seat.
 
+### 12.20 W.6a, the brain measured (2026-12-01)
+
+- **`BrainMeasure`** (core), `brain_measure` (reading) and Test scores' last section ("Does the brain make Ai play better",
+  on the builder's deck), each measure with what it rests on:
+  - **the exam against its control** — the newest learned sitting against the newest control of the same version, on the
+    positions both asked (`ExamLog.compare`); with no control sat, "not measured against nothing learned" (kai's baseline
+    waits for after Dec 6);
+  - **predictions split by the brain behind them**: `Prediction.brainChecked` (new, a default of null: older predictions
+    read unchanged) is how many of the deck in play's playbook entries stood checked when Ai spoke — Ai's seat's deck at a
+    duel, the event's for a round; each group scored by Brier with how many, "not measured" under 20 settled;
+  - **the report's scores beside them**, said as Ai's own estimate, never a measure.
+- **Stored**: `ai/predictions.json` entries gain `brainChecked` (release notes).
+- Ai vs Ai with against without the brain is W.6b.
+- Tests: `BrainMeasureTest` (empty reads as not measured, never 0; split and scored; the report its own estimate).
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

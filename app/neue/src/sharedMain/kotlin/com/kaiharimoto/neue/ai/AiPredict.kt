@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainState
+import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.predict.Prediction
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
@@ -53,7 +55,13 @@ internal class AiPredict(private val h: NeueHolders, private val ai: AiState) {
             }
             else -> return fail("about is duel or round.")
         }
-        val all = ai.predictions() + p
+        // W.6a: how much of the deck in play's brain stood checked as it spoke — Ai's seat's deck, or the event's.
+        val deck = when (p.about) {
+            Prediction.DUEL -> h.duel.game?.header?.seats?.getOrNull(ai.h.neue.prefs.duel.aiSeat)?.deckId
+            else -> h.prep.active?.deckId
+        }
+        val checked = deck?.let { d -> ai.brainItems(d)?.count { it.layer == BrainItems.PLAYBOOK && it.state == BrainState.CHECKED } }
+        val all = ai.predictions() + p.copy(brainChecked = checked)
         ai.files.write(Predictions.PATH, Predictions.write(all))
         val mine = all.filter { it.model == p.model }
         val record = Predictions.words(mine)

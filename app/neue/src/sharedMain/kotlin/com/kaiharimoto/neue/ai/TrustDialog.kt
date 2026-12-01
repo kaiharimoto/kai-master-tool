@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.kaiharimoto.mastertool.core.ai.brain.BrainMeasure
 import com.kaiharimoto.mastertool.core.ai.predict.Prediction
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalScore
@@ -181,6 +184,8 @@ fun TrustDialog(ai: AiState) {
         ShootoutAblationSection(ai, EvalSets.all.size + 3)
         // The chances Ai has said about games, against how they went (I.6): needs no connection either.
         PredictionsSection(ai, EvalSets.all.size + 4)
+        // Does the brain make Ai play better (W.6a): the measures that exist, for the builder's deck. Needs no connection.
+        BrainMeasureSection(ai, EvalSets.all.size + 5)
     }
 }
 
@@ -210,6 +215,30 @@ private fun PredictionsSection(ai: AiState, n: Int) {
             }
         }
         Help("When ${ai.name} gives a chance about the duel in play or a round at your event, it keeps it, and it is scored here once the duel's record or the round's games say how it went. A draw, or a round left even, is not scored.")
+    }
+}
+
+/** W.6a: the brain measured, on the builder's deck — the exam and its control, predictions by brain, the report beside. */
+@Composable
+private fun BrainMeasureSection(ai: AiState, n: Int) {
+    val c = Mu.colors
+    val f = LocalMuFonts.current
+    val deck = ai.h.builder.deckId
+    val read by produceState<BrainMeasure.Reading?>(null, ai.evalVersion, deck) {
+        value = deck?.let { d -> withContext(Dispatchers.IO) { runCatching { ai.brainMeasure(d) }.getOrNull() } }
+    }
+    Column(Modifier.padding(top = 24.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HRule(strong = true)
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Numeral(n)
+            MuText("Does the brain make ${ai.name} play better", Modifier.weight(1f), style = MuType.h2(f), color = c.ink, maxLines = 2)
+        }
+        when {
+            deck == null -> Small("Open a saved deck in the builder: its brain is measured here.", color = c.ink45)
+            read == null -> Small("Reading the measures…", color = c.ink45)
+            else -> read!!.lines().forEach { Small(it, color = c.ink70) }
+        }
+        Help("The exam against its control asks the same positions with nothing learned; predictions are split by how much of the deck's brain stood checked when ${ai.name} spoke. What has too little behind it says not measured, never a number.")
     }
 }
 

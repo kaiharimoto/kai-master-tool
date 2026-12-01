@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.report.ReportLog
+import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
+import com.kaiharimoto.mastertool.core.ai.brain.BrainMeasure
 import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypotheses
 import com.kaiharimoto.mastertool.core.ai.brain.insight.Miners
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
@@ -51,7 +54,7 @@ internal class AiBrainTools(
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
     suspend fun run(name: String, i: JsonObject): MetaAnswer? {
-        if (name !in setOf("brain_state", "brain_search", "brain_read", "brain_check", "brain_candidates", "brain_hypothesis")) return null
+        if (name !in setOf("brain_state", "brain_search", "brain_read", "brain_check", "brain_candidates", "brain_hypothesis", "brain_measure")) return null
         val deck = ToolArgs.string(i, "deck_id")?.takeIf { it.isNotBlank() && it != "open" } ?: h.builder.deckId
             ?: return fail("The builder's deck is not saved yet: a brain belongs to a saved deck.")
         val items = items(deck) ?: return fail("The deck's playbook could not be read; nothing is shown rather than half of it.")
@@ -82,6 +85,10 @@ internal class AiBrainTools(
             }
             "brain_check" -> check(deck, ToolArgs.strings(i, "ids"))
             "brain_candidates", "brain_hypothesis" -> insights(name, deck, items, i)
+            "brain_measure" -> {
+                val r = ai.brainMeasure(deck)
+                MetaAnswer(r.lines().joinToString("\n"), "Measured the brain")
+            }
             "brain_read" -> {
                 val ids = ToolArgs.strings(i, "ids").take(20)
                 val byId = items.associateBy { it.id }
@@ -391,3 +398,10 @@ internal suspend fun AiState.recheckMatchups(deck: String) {
     val book = PlaybookCodec.read(files.read(PlaybookPaths.of(deck)), deck) ?: return
     measureMatchups(deck, book.entries.filter { it.kind == Play.Kind.MATCHUP })
 }
+
+/** W.6a: the brain's measures for [deck] — the exam and its control, the predictions by brain, the last report. */
+internal suspend fun AiState.brainMeasure(deck: String): BrainMeasure.Reading = BrainMeasure.read(
+    ExamLog.read(files.read(ExamLog.path(deck))),
+    predictions(),
+    ReportLog.read(files.read(ReportLog.path(deck))).maxByOrNull { it.at },
+)

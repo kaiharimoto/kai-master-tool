@@ -42,6 +42,11 @@ data class Prediction(
     val settled: Long? = null,
     /** Why it will never be known: a draw, a round left even. Not scored. */
     val void: String? = null,
+    /**
+     * W.6a: how many of the deck in play's playbook entries stood checked when it was said (Ai's seat's deck at a duel, the
+     * event's deck for a round) — so the score can be split by what the brain held. Null for one said before, or with no deck.
+     */
+    val brainChecked: Int? = null,
 ) {
     val open: Boolean get() = happened == null && void == null
 

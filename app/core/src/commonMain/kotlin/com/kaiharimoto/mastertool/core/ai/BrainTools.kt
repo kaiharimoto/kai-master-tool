@@ -92,10 +92,21 @@ object BrainTools {
         phase = 3,
     )
 
-    val all: List<ToolSpec> = listOf(state, search, read, check, candidates, hypothesis)
+    /** W.6a: does the brain make Ai play better — the measures that exist, each with what it rests on. */
+    val measure = ToolSpec(
+        "brain_measure",
+        "Whether the deck's brain makes you play better, as far as it is measured (W.6a): the exam against its control (the same " +
+            "positions with nothing learned), your predictions split by how much of the brain stood checked, and your last " +
+            "report's scores beside them as your own estimate. What has too little behind it says \"not measured\".",
+        schema { string("deck_id", "A deck's id, or 'open' for the builder's deck (the default)") },
+        ToolGroup.LOOK,
+        phase = 3,
+    )
+
+    val all: List<ToolSpec> = listOf(state, search, read, check, candidates, hypothesis, measure)
 
     val names: Set<String> = all.map { it.name }.toSet()
 
     /** The reading tools: everything but the check, which writes a proof (the same tier as `playbook_check`). */
-    val reading: Set<String> = setOf(state.name, search.name, read.name, candidates.name)
+    val reading: Set<String> = setOf(state.name, search.name, read.name, candidates.name, measure.name)
 }
