@@ -52,6 +52,14 @@ data class SleepOp(
     /** A restate's run (W.3b): the brain's records it made, and the ones they take the place of (an undo's whole content). */
     val records: List<BrainCheck> = emptyList(),
     val recordsBefore: List<BrainCheck> = emptyList(),
+    /** Ai's merge or reword (W.3c): the entry as it would stand, its id the successor's. Null for a code merge. */
+    val content: Play? = null,
+    /** Ai's distil of a label (W.3c): the guide entries it replaces, those it writes, and each old id to the new that carries it. */
+    val guideBefore: List<String> = emptyList(),
+    val guideAfter: List<String> = emptyList(),
+    val guideForwards: Map<String, String> = emptyMap(),
+    /** Who proposed it: "code", or "ai" for the sweep's model. */
+    val by: String = CODE,
 ) {
     companion object {
         const val COOL = "cool"
@@ -59,6 +67,15 @@ data class SleepOp(
 
         /** A state moved by a run of Sleep's part 1 (W.3b): only records a run made, never a state typed. */
         const val RESTATE = "restate"
+
+        /** One entry made new by Ai, its id kept (W.3c). */
+        const val REWORD = "reword"
+
+        /** A label's guide entries written as fewer by Ai, each old id forwarded to the entry that carries it (W.3c). */
+        const val DISTIL = "distil"
+
+        const val CODE = "code"
+        const val AI = "ai"
 
         const val PROPOSED = "proposed"
         const val KEPT = "kept"
