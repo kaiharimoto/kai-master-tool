@@ -120,6 +120,17 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         return yes
     }
 
+    /**
+     * A yes to [id] from a paired phone (O.3e), already checked as its owner's signed approval: kept here like the desk's
+     * own, and said in the diagnostics log as the phone's.
+     */
+    suspend fun confirmFromRemote(id: String, device: String): Boolean = lock.withLock {
+        val s = read().firstOrNull { it.id == id && it.desk == desk } ?: return@withLock false
+        keepYes(s)
+        DiagnosticLog.event("Schedule ${s.id} confirmed by the person, via remote: $device.")
+        true
+    }
+
     suspend fun pause(id: String, paused: Boolean) = lock.withLock { write(read().map { if (it.id == id) it.copy(paused = paused) else it }) }
 
     /** Deleting is the person's: Settings' Delete is the only caller. */

@@ -57,6 +57,8 @@ class RemoteServer(
     private val profiles: () -> Set<String>,
     private val apply: suspend (RemoteDevice, RemoteMessage) -> String,
     private val log: (String) -> Unit,
+    /** The desk as a phone sees it (`RemoteFeed`, encoded): pushed on connecting, after each message, and when it changes. */
+    private val feed: () -> String = { "" },
     private val now: () -> Long = System::currentTimeMillis,
     private val random: SecureRandom = SecureRandom(),
 ) : Closeable {
@@ -183,6 +185,22 @@ class RemoteServer(
         log(RemoteDevices.logLine(device, accepted = true))
         s.soTimeout = 0
         issue(device, writer)
+        var shown = ""
+        fun show() = synchronized(writer) {
+            val f = runCatching(feed).getOrDefault("")
+            if (f.isNotEmpty() && f != shown) {
+                shown = f
+                send(writer, "{\"feed\":$f}")
+            }
+        }
+        show()
+        // What changes at the desk reaches the phone without its asking: checked every few seconds while connected.
+        Background.thread("a remote phone's feed") {
+            while (!s.isClosed) {
+                runCatching { Thread.sleep(FEED_MS) }
+                if (!s.isClosed) runCatching { show() }
+            }
+        }
         while (true) {
             val line = reader.readLine() ?: return
             // Revoked while connected: nothing more is read from it.
@@ -201,6 +219,7 @@ class RemoteServer(
                 send(writer, buildJsonObject { put("ok", said) }.toString())
             }
             issue(device, writer)
+            show()
         }
     }
 
@@ -209,7 +228,8 @@ class RemoteServer(
         send(writer, buildJsonObject { put("nonce", n) }.toString())
     }
 
-    private fun send(w: Writer, line: String) {
+    /** One line, whole: the feed's thread and the replies never interleave on a socket. */
+    private fun send(w: Writer, line: String) = synchronized(w) {
         w.write(line)
         w.write("\n")
         w.flush()
@@ -223,6 +243,9 @@ class RemoteServer(
             "TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256",
             "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
         )
+
+        /** How often a connected phone's feed is checked for a change. */
+        const val FEED_MS = 2_000L
 
         /** How long a connection may sit before its handshake and first word. */
         const val READ_MS = 30_000

@@ -3,9 +3,11 @@ package com.kaiharimoto.neue.remote
 import com.kaiharimoto.mastertool.core.ai.remote.Approval
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteApproval
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -40,6 +42,7 @@ class RemoteServerTest {
         desk, { devices }, { devices = it }, { setOf("look-only", "study") },
         apply = { _, m -> applied += m; "done" },
         log = { logged += it },
+        feed = { RemoteFeed.encode(RemoteFeed(profiles = listOf("look-only", "study"))) },
     ).also { it.start(InetAddress.getLoopbackAddress()) }
 
     @AfterTest
@@ -64,7 +67,13 @@ class RemoteServerTest {
         val r: BufferedReader = s.inputStream.bufferedReader()
         val w: Writer = s.outputStream.bufferedWriter()
         fun send(text: String) { w.write(text); w.write("\n"); w.flush() }
-        fun read(): JsonObject? = r.readLine()?.let { Json.parseToJsonElement(it) as JsonObject }
+        /** The next reply or nonce; the desk's feed lines, pushed as they come, are passed over as the phone's reader does. */
+        fun read(): JsonObject? {
+            while (true) {
+                val o = r.readLine()?.let { Json.parseToJsonElement(it) as JsonObject } ?: return null
+                if (!o.containsKey("feed")) return o
+            }
+        }
     }
 
     private fun connect(p: Phone): Line = Line((p.ctx.socketFactory.createSocket(InetAddress.getLoopbackAddress(), server.port) as SSLSocket).also { it.soTimeout = 5_000; it.startHandshake() })
@@ -198,14 +207,17 @@ class RemoteServerTest {
         val code = RemotePairing.read(server.openWindow(InetAddress.getLoopbackAddress()))!!
         val said = PhoneLink.pair(code, p.ctx, "Kai's phone", p.tls.fingerprint, Base64.getEncoder().encodeToString(p.approval.public.encoded))
         assertEquals(null, said)
-        val sign: (ByteArray) -> ByteArray = { data -> Signature.getInstance("SHA256withECDSA").apply { initSign(p.approval.private); update(data) }.sign() }
-        PhoneLink.open(code, p.ctx).use { link ->
+        val sign: suspend (ByteArray) -> ByteArray = { data -> Signature.getInstance("SHA256withECDSA").apply { initSign(p.approval.private); update(data) }.sign() }
+        val feeds = Collections.synchronizedList(mutableListOf<RemoteFeed>())
+        PhoneLink.open(code, p.ctx) { feeds += it }.use { link -> runBlocking {
             assertEquals("done", link.send(RemoteMessage.Stop("s1"), System.currentTimeMillis(), sign).ok)
             assertEquals("done", link.send(RemoteMessage.Start("study", "read the field"), System.currentTimeMillis(), sign).ok)
             val forged = link.send(RemoteMessage.Start("study", "again"), System.currentTimeMillis()) { ByteArray(70) }
             assertTrue(forged.refused != null, "a signature not of the approval key")
             assertEquals("done", link.send(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES), System.currentTimeMillis(), sign).ok)
-        }
+        } }
         assertEquals(3, applied.size)
+        // The desk's feed reached the phone as it came, between the replies.
+        assertTrue(feeds.isNotEmpty() && feeds.last().profiles == listOf("look-only", "study"), "$feeds")
     }
 }

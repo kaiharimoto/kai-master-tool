@@ -2,9 +2,17 @@ package com.kaiharimoto.neue.remote
 
 import com.kaiharimoto.mastertool.core.ai.remote.Approval
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteApproval
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
+import com.kaiharimoto.mastertool.core.async.Background
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -18,22 +26,40 @@ import javax.net.ssl.SSLSocket
 
 /**
  * The phone's side of the remote's line (O.3e; `O.md` §10.2): a TLS socket from [tls] (the phone's Keystore identity, pinned
- * to the desk), one JSON line a message. It keeps the nonce the desk issued last, and a message that grants something is
- * signed by [sign] — the approval key, after the owner's unlock — over exactly what it approves. Blocking: run it off the
- * frame thread. The same code the APK runs, tested on the desk against the real server.
+ * to the desk), one JSON line a message. Its reader runs on a coroutine of its own: the desk's feed goes to [onFeed] as it
+ * comes, replies and nonces to the message waiting for them. A message that grants something is signed by `sign` — the
+ * approval key, after its owner's own prompt — over the nonce the desk issued last. The same code the APK runs, tested on
+ * the desk against the real door.
  */
-class PhoneLink private constructor(private val socket: SSLSocket) : Closeable {
+class PhoneLink private constructor(private val socket: SSLSocket, private val onFeed: (RemoteFeed) -> Unit) : Closeable {
     private val reader: BufferedReader = socket.inputStream.bufferedReader()
     private val writer: Writer = socket.outputStream.bufferedWriter()
+    private val scope = Background.scope("the remote's line", Dispatchers.IO)
+    private val inbox = Channel<JsonObject>(Channel.UNLIMITED)
     private var nonce: String? = null
 
     /** The desk's answer to one message: what it said it did, or why it refused. */
     data class Reply(val ok: String?, val refused: String?)
 
-    /** Sends [m], signed when it grants something; the desk's reply. [sign] gets the bytes and returns the signature. */
-    fun send(m: RemoteMessage, now: Long, sign: (ByteArray) -> ByteArray): Reply {
+    init {
+        scope.launch {
+            try {
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    val o = runCatching { Json.parseToJsonElement(line) as JsonObject }.getOrNull() ?: continue
+                    val feed = o["feed"]
+                    if (feed != null) RemoteFeed.decode(feed.toString())?.let(onFeed) else inbox.send(o)
+                }
+            } finally {
+                inbox.close()
+            }
+        }
+    }
+
+    /** Sends [m], signed by [sign] when it grants something; the desk's reply. */
+    suspend fun send(m: RemoteMessage, now: Long, sign: suspend (ByteArray) -> ByteArray): Reply {
+        val n = nonce ?: next()
         val toSend = RemoteMessages.approves(m)?.let { (kind, id) ->
-            val n = nonce ?: next()
             val a = Approval(n, now, Base64.getEncoder().encodeToString(sign(RemoteApproval.signed(kind, id, n, now))))
             when (m) {
                 is RemoteMessage.Answer -> m.copy(approval = a)
@@ -44,39 +70,40 @@ class PhoneLink private constructor(private val socket: SSLSocket) : Closeable {
             }
         } ?: m
         nonce = null
-        line(RemoteMessages.encode(toSend))
-        val reply = read() ?: error("The desk closed the connection.")
+        withContext(Dispatchers.IO) {
+            synchronized(writer) {
+                writer.write(RemoteMessages.encode(toSend))
+                writer.write("\n")
+                writer.flush()
+            }
+        }
+        val reply = receive()
         // The desk issues the next nonce after each answer.
-        nonce = read()?.get("nonce")?.jsonPrimitive?.content
+        nonce = receive()["nonce"]?.jsonPrimitive?.content
         return Reply(reply["ok"]?.jsonPrimitive?.content, reply["refused"]?.jsonPrimitive?.content)
     }
 
-    /** The nonce the desk issued as the phone connected, read before the first message. */
-    private fun next(): String = read()?.get("nonce")?.jsonPrimitive?.content?.also { nonce = it } ?: error("The desk issued no nonce.")
+    private suspend fun next(): String = receive()["nonce"]?.jsonPrimitive?.content?.also { nonce = it } ?: error("The desk issued no nonce.")
 
-    private fun line(text: String) {
-        writer.write(text)
-        writer.write("\n")
-        writer.flush()
+    private suspend fun receive(): JsonObject = withTimeout(TIMEOUT_MS.toLong()) { inbox.receiveCatching().getOrNull() } ?: error("The desk closed the connection.")
+
+    override fun close() {
+        runCatching { socket.close() }
+        scope.cancel()
     }
 
-    private fun read(): JsonObject? = reader.readLine()?.let { runCatching { Json.parseToJsonElement(it) as JsonObject }.getOrNull() }
-
-    override fun close() = runCatching { socket.close() }.let { }
-
     companion object {
-        /** Connects to the desk at [code]'s address, pinned to its certificate; waits for the first nonce. */
-        fun open(code: RemotePairing.Code, tls: SSLContext): PhoneLink {
+        /** Connects to the desk at [code]'s address, pinned to its certificate; the feed goes to [onFeed]. Blocking. */
+        fun open(code: RemotePairing.Code, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink {
             val s = tls.socketFactory.createSocket() as SSLSocket
             s.connect(InetSocketAddress(code.address, code.port), TIMEOUT_MS)
-            s.soTimeout = TIMEOUT_MS
             s.startHandshake()
-            return PhoneLink(s).also { it.next() }
+            return PhoneLink(s, onFeed)
         }
 
         /**
          * Pairs with the desk [code] names: proves the QR was read, over this phone's own [certFingerprint], and gives the
-         * approval key's public half; the desk's answer — null when paired, else why not.
+         * approval key's public half; null when paired, else the desk's words why not. Blocking.
          */
         fun pair(code: RemotePairing.Code, tls: SSLContext, name: String, certFingerprint: String, approvalPublic: String): String? {
             val s = tls.socketFactory.createSocket() as SSLSocket

@@ -19,9 +19,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import com.kaiharimoto.neue.ai.AiUsageTools
 import kotlinx.coroutines.launch
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
+import java.util.Date
+import java.text.DateFormat
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.delay
+import com.kaiharimoto.neue.qr.QrPicture
+import com.kaiharimoto.neue.qr.QrMatrix
+import com.kaiharimoto.neue.remote.RemoteDoor
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -481,6 +490,46 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     }
     SettingRow("Usage", "What ${ai.name}'s runs used on this device, by connection: an API's dollars at list prices, and a plan's use as the app counted it — an estimate, since the plan's own meter cannot be read yet.", helpLines = 4) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { usage.forEach { Small(it.trim(), color = Mu.colors.ink70) } }
+    }
+    // The remote (O.3e): the desk's door for its paired phones, open only while the person keeps it open.
+    if (RemoteDoor.available && ai.crews.here) {
+        var open by remember { mutableStateOf(RemoteDoor.open) }
+        var problem by remember { mutableStateOf<String?>(null) }
+        var code by remember { mutableStateOf<String?>(null) }
+        var left by remember { mutableStateOf(0L) }
+        var devices by remember { mutableStateOf(RemoteDoor.devices(ai)) }
+        LaunchedEffect(code) {
+            while (code != null) {
+                left = RemoteDoor.windowLeft()
+                devices = RemoteDoor.devices(ai)
+                if (left == 0L) code = null
+                delay(1_000)
+            }
+        }
+        SettingRow("Remote", "Your phone, paired with this computer, follows ${ai.name}'s crews, answers their questions and starts or stops them while you are away from the desk — on this network only, every yes signed after you unlock the phone. The door listens only while it is open here.", helpLines = 4) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!open) {
+                        MuButton("Open the door", { problem = RemoteDoor.open(ai); open = RemoteDoor.open }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                    } else {
+                        MuButton("Pair a phone", { RemoteDoor.pairingCode().onSuccess { code = it }.onFailure { problem = it.message } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        MuButton("Close the door", { RemoteDoor.close(); open = false; code = null }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                    }
+                }
+                problem?.let { Small(it, color = Mu.colors.ink) }
+                code?.let { c ->
+                    QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp)) }
+                    Small("Scan it with Neue on your phone: good for ${left / 60}:${(left % 60).toString().padStart(2, '0')}, for one phone.", color = Mu.colors.ink70)
+                }
+                if (devices.isEmpty()) Small("No phone is paired.", color = Mu.colors.ink70)
+                devices.forEach { d ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Small(d.name + if (d.lastSeen > 0) " · last here ${DateFormat.getDateTimeInstance().format(Date(d.lastSeen))}" else "", color = Mu.colors.ink70)
+                        MuButton("Unpair", { RemoteDoor.revoke(ai, d.fingerprint); devices = RemoteDoor.devices(ai) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                    }
+                }
+            }
+        }
     }
     // Agents' models (O.3c): the panel's by default; a preset is the person's choice, resolved when a run starts.
     if (ai.crews.here) {

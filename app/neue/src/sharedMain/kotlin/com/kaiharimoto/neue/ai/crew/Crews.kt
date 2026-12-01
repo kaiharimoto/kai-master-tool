@@ -52,6 +52,7 @@ import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
 import com.kaiharimoto.neue.ai.tracedFor
 import java.io.File
+import java.util.UUID
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
@@ -334,6 +335,9 @@ class Crews(private val ai: AiState) {
      * card slot the panel's Confirm uses, so a row and a card never take each other's place.
      */
     class TrayRow(val conversation: String, val task: String, val who: String, val title: String, val detail: String) {
+        /** How a paired phone names this question when it answers (O.3e). */
+        val id: String = UUID.randomUUID().toString()
+
         internal val answer = CompletableDeferred<Boolean>()
         fun reply(yes: Boolean) = answer.complete(yes)
     }

@@ -1,0 +1,45 @@
+package com.kaiharimoto.mastertool.core.ai.remote
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * What the desk shows a paired phone (O.3e; `O.md` §10.1): its crews folded as the Crew panel folds them, the questions
+ * waiting in the tray, the schedules, and the profiles a Start may name. Words and states only — never a key, a pin, a
+ * transcript or a brief longer than a glance.
+ */
+@Serializable
+data class RemoteFeed(
+    val crews: List<Crew> = emptyList(),
+    val questions: List<Question> = emptyList(),
+    val schedules: List<Sched> = emptyList(),
+    val profiles: List<String> = emptyList(),
+) {
+    @Serializable
+    data class Crew(val conversation: String, val title: String, val tasks: List<Task>, val over: Boolean = false, val limit: String = "")
+
+    @Serializable
+    data class Task(val id: String, val role: String, val state: String, val progress: String = "", val report: String = "")
+
+    @Serializable
+    data class Question(val conversation: String, val id: String, val who: String, val title: String, val detail: String)
+
+    @Serializable
+    data class Sched(val id: String, val brief: String, val rhythm: String, val paused: Boolean, val runsHere: Boolean)
+
+    /** Every text cut to a glance. */
+    fun clipped(): RemoteFeed = copy(
+        crews = crews.take(MOST).map { c -> c.copy(title = c.title.take(120), tasks = c.tasks.take(MOST).map { t -> t.copy(progress = t.progress.take(200), report = t.report.take(600)) }) },
+        questions = questions.take(MOST).map { q -> q.copy(title = q.title.take(160), detail = q.detail.take(400)) },
+        schedules = schedules.take(MOST).map { s -> s.copy(brief = s.brief.take(120)) },
+    )
+
+    companion object {
+        const val MOST = 30
+        private val JSON = Json { ignoreUnknownKeys = true }
+
+        fun encode(f: RemoteFeed): String = JSON.encodeToString(serializer(), f.clipped())
+
+        fun decode(text: String): RemoteFeed? = runCatching { JSON.decodeFromString(serializer(), text) }.getOrNull()
+    }
+}
