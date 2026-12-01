@@ -635,7 +635,9 @@ loopback on the emulator (pair, see the crew, answer, stop).
 - **Is it better?**
   - Parallel fan-out is measured on Test scores' sets: the optimization set with a crew against one loop, at the same
     budget, pass@1 and cost.
-  - Advisors are measured the same way: Sonnet 5.5 with an Opus 5.5 advisor against Opus 5.5 alone.
+  - Advisors are measured the same way: Sonnet 5.5 with an Opus 5.5 advisor against Opus 5.5 alone. Built in O.3
+    (§14.10): `AdvisorTrial` reads the two arms as pairs, CI runs it on scripted models, and the live run is
+    **`NEUE_LIVE_ADVISOR=1`** with an Anthropic key in `ANTHROPIC_API_KEY`.
   - Self-study is measured by W's measures (the exam, checked share, series).
   - A route or preset becomes the default only on those numbers.
 
@@ -932,6 +934,40 @@ is self-study as a crew and schedules (after Dec 7).
   and more, passed twice on both devices (runs 46596108080 and 46598166282), with its Build green on every job (46596108113).
 - Nothing W.2a or O.3 added runs on Android at start (the one start-path change, the re-check after a sync, returns at once
   without a playbook). Read as a one-off; a second one on the same test is traced, not rerun.
+
+### 14.9 O.3e, the remote (2026-12-01)
+
+- **The desk** opens the door from Settings › Ai › Remote (`RemoteDoor`, `RemoteServer`), as §10.2 says: mutual TLS
+  pinned both ways, the LAN alone, a pairing window, every grant signed over the desk's nonce.
+- **What is signed is what the prompt showed** (the review of 4759b373): a Start signs its profile, minutes and the
+  brief's SHA-256; a schedule from the phone signs `<id>/<op>/<print>`, and the desk refuses a confirm whose schedule has
+  changed since; a tray row, once shown, never changes, so an answer signs its id.
+- **The phone** (`PhoneRemote` over the `RemoteKeys` seam; Android's Keystore keys with `ApprovalPrompt`) keeps the desk's
+  address, port and fingerprint — never the pairing secret — and asks the system's prompt, with the message's own words,
+  before every signature. Settings › Ai › Remote scans the code; Your desk shows the crews (Stop), the questions
+  (Yes / No / Assume), Start under a desk profile with minutes, and the schedules.
+- **The walk** (`NeueSmokeTest.theRemoteSignsOnlyAfterItsOwnerSaysYes`): a PIN set and cleared inside the test, a door from
+  the app's own code on loopback (`RemoteServer` is shared code for this; only the desk's `RemoteDoor` opens one), a Stop
+  done unsigned, a Start with no approval refused by the desk, a Start dismissed at the prompt sending nothing, and the PIN
+  typed into the prompt signing one the desk applies. `PhoneRemoteTest` runs the same side against the door on the desk.
+- **Review from the phone** waits; the message is defined and refused nowhere yet, since the review's changes are read
+  at the desk.
+
+### 14.10 The advisor measured (2026-12-01)
+
+- **`AdvisorTrial`** (core `ai/eval`): every item of Hand odds, Rulings and Card truth asked twice through the app's own
+  runner — by the newest Sonnet with `consult` offered, its advisor a loop of the newest Opus with the same look-ups, and
+  by the newest Opus alone. Models are families resolved from the connection's live list (`Routes.newest`), never ids in
+  the code. Each answer graded by code; the arms read as pairs by item, Wilson ranges, the exact McNemar test on the split
+  (`PairedMath.mcnemar`), "no difference shown" above p 0.05, and dollars per passed item at list prices, the advised arm's
+  executor and advisor together.
+- **In CI** (`AdvisorTrialTest`, scripted): an executor that only knows what the advice says, an advisor that knows the
+  key, a model alone that knows half — so the advised arm passes only if the advice crossed, `consult` is offered to the
+  executor alone, and the reading calls it.
+- **Live**: `NEUE_LIVE_ADVISOR=1` with `ANTHROPIC_API_KEY`, running `AdvisorLiveTrial`; the reading is printed and written
+  to `app/neue/build/advisor-trial.txt`. The key is put in the store for the run and removed after. kai runs it; a route
+  or preset changes default only on its numbers.
+- The trial is the panel's `consult` wire (O.3a). The API's own advisor tool (O.3b) is measured the same way once it lands.
 
 ## 15. kai's decisions (2026-11-30)
 

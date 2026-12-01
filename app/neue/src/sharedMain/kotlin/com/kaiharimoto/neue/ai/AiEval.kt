@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
+import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.eval.EvalItem
@@ -151,11 +152,22 @@ fun AiState.stopEval() {
     evalJob?.cancel()
 }
 
-/** One question asked as a person's would be — the rules primer in, the look-up tools offered — and its answer graded. */
-private suspend fun AiState.answer(model: ModelBackend, connection: AiConnection, item: EvalItem): Triple<Graded, String, Usage> {
+/**
+ * One question asked as a person's would be — the rules primer in, the look-up tools offered — and its answer graded. The
+ * advisor trial (O.3, `AdvisorTrial`) asks on another [modelName] of the connection and offers [extra] tools, answered by
+ * [extraRun].
+ */
+internal suspend fun AiState.answer(
+    model: ModelBackend,
+    connection: AiConnection,
+    item: EvalItem,
+    modelName: String = connection.model,
+    extra: List<ToolSpec> = emptyList(),
+    extraRun: suspend (Part.ToolUse) -> Part.ToolResult? = { null },
+): Triple<Graded, String, Usage> {
     val runner = ToolRunner { call ->
         if (call.name.removePrefix("mcp__neue__") in EVAL_TOOLS) host.run(call)
-        else Part.ToolResult(call.id, call.name, "Only look-ups are used while being tested.", isError = true)
+        else extraRun(call) ?: Part.ToolResult(call.id, call.name, "Only look-ups are used while being tested.", isError = true)
     }
     var said = ""
     var spent = Usage()
@@ -166,8 +178,8 @@ private suspend fun AiState.answer(model: ModelBackend, connection: AiConnection
             TurnRequest(
                 EvalSets.INSTRUCTIONS + "\n\n" + RulesPrimer.TEXT,
                 listOf(ChatTurn.user(item.prompt, images = pictures)),
-                tools.filter { it.name in EVAL_TOOLS },
-                connection.model,
+                tools.filter { it.name in EVAL_TOOLS } + extra,
+                modelName,
                 prefs.effort,
             ),
         )
