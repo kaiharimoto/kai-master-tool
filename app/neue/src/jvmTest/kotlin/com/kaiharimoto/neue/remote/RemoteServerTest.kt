@@ -170,4 +170,42 @@ class RemoteServerTest {
         assertEquals(a.fingerprint, b.fingerprint)
         assertEquals(setOf(RemoteServer.KEY, RemoteServer.CERT), store.keys)
     }
+
+    /** A phone before Android 10 speaks TLS 1.2: accepted with ECDHE-ECDSA and AES-GCM, and nothing weaker. */
+    @Test
+    fun aTls12PhoneIsHeardWithForwardSecrecyOnly() {
+        val p = Phone(desk.fingerprint)
+        pair(p)
+        val s = p.ctx.socketFactory.createSocket(InetAddress.getLoopbackAddress(), server.port) as SSLSocket
+        s.enabledProtocols = arrayOf("TLSv1.2")
+        s.soTimeout = 5_000
+        s.startHandshake()
+        assertEquals("TLSv1.2", s.session.protocol)
+        val suite = s.session.cipherSuite
+        assertTrue(suite.startsWith("TLS_ECDHE_ECDSA_WITH_AES_") && (suite.endsWith("_GCM_SHA256") || suite.endsWith("_GCM_SHA384")), suite)
+        s.close()
+        val weak = p.ctx.socketFactory.createSocket(InetAddress.getLoopbackAddress(), server.port) as SSLSocket
+        weak.enabledProtocols = arrayOf("TLSv1.2")
+        weak.enabledCipherSuites = weak.supportedCipherSuites.filter { "CBC" in it }.toTypedArray()
+        weak.soTimeout = 5_000
+        assertTrue(runCatching { weak.startHandshake() }.isFailure, "a CBC suite is refused")
+    }
+
+    /** The phone's own client (`PhoneLink`, what the APK runs) against the real door: pair, stop, a signed start. */
+    @Test
+    fun thePhonesOwnLinkPairsAndTalks() {
+        val p = Phone(desk.fingerprint)
+        val code = RemotePairing.read(server.openWindow(InetAddress.getLoopbackAddress()))!!
+        val said = PhoneLink.pair(code, p.ctx, "Kai's phone", p.tls.fingerprint, Base64.getEncoder().encodeToString(p.approval.public.encoded))
+        assertEquals(null, said)
+        val sign: (ByteArray) -> ByteArray = { data -> Signature.getInstance("SHA256withECDSA").apply { initSign(p.approval.private); update(data) }.sign() }
+        PhoneLink.open(code, p.ctx).use { link ->
+            assertEquals("done", link.send(RemoteMessage.Stop("s1"), System.currentTimeMillis(), sign).ok)
+            assertEquals("done", link.send(RemoteMessage.Start("study", "read the field"), System.currentTimeMillis(), sign).ok)
+            val forged = link.send(RemoteMessage.Start("study", "again"), System.currentTimeMillis()) { ByteArray(70) }
+            assertTrue(forged.refused != null, "a signature not of the approval key")
+            assertEquals("done", link.send(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES), System.currentTimeMillis(), sign).ok)
+        }
+        assertEquals(3, applied.size)
+    }
 }

@@ -4,7 +4,6 @@ import java.io.ByteArrayOutputStream
 import java.math.BigInteger
 import java.security.KeyPair
 import java.security.KeyPairGenerator
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.Signature
 import java.security.cert.CertificateFactory
@@ -52,7 +51,7 @@ object DeskCertificate {
     }
 
     /** The SHA-256 of [c]'s DER, lowercase hex: what a pin is, and what the QR carries. */
-    fun fingerprint(c: X509Certificate): String = MessageDigest.getInstance("SHA-256").digest(c.encoded).joinToString("") { "%02x".format(it) }
+    fun fingerprint(c: X509Certificate): String = Pinning.fingerprint(c)
 
     // ---- DER, the few shapes a certificate needs ----
 

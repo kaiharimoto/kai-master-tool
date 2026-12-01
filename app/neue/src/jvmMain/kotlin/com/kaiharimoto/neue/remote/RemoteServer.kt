@@ -78,10 +78,13 @@ class RemoteServer(
         val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("desk", identity.keys.private, CharArray(0), arrayOf(identity.certificate)) }
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
         val trust = Pinning({ synchronized(lock) { loadDevices().map { it.fingerprint }.toSet() } }, admitUnpinned = { synchronized(lock) { window?.open(now()) == true } })
-        val ctx = SSLContext.getInstance("TLSv1.3").apply { init(kmf.keyManagers, arrayOf(trust), random) }
+        val ctx = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, arrayOf(trust), random) }
         val ss = ctx.serverSocketFactory.createServerSocket(port, 8, address) as SSLServerSocket
         ss.needClientAuth = true
-        ss.enabledProtocols = arrayOf("TLSv1.3")
+        // TLS 1.3, or 1.2 for the phones before Android 10 (API 29): ECDHE with AES-GCM only, so every session is
+        // forward-secret and authenticated encryption (O.md §10.2).
+        ss.enabledProtocols = PROTOCOLS.filter { it in ss.supportedProtocols }.toTypedArray()
+        ss.enabledCipherSuites = ss.supportedCipherSuites.filter { it in SUITES }.toTypedArray()
         server = ss
         Background.thread("the remote's door") {
             while (!ss.isClosed) {
@@ -213,6 +216,14 @@ class RemoteServer(
     }
 
     companion object {
+        val PROTOCOLS = listOf("TLSv1.3", "TLSv1.2")
+
+        /** TLS 1.3's own suites, and 1.2's ECDHE-ECDSA with AES-GCM: nothing else. */
+        val SUITES = setOf(
+            "TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256",
+            "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+        )
+
         /** How long a connection may sit before its handshake and first word. */
         const val READ_MS = 30_000
 

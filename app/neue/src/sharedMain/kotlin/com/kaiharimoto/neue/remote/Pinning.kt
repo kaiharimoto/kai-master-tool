@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.remote
 
+import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.X509TrustManager
@@ -16,17 +17,22 @@ import javax.net.ssl.X509TrustManager
 class Pinning(private val pins: () -> Set<String>, private val admitUnpinned: () -> Boolean = { false }) : X509TrustManager {
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
         val c = only(chain)
-        if (DeskCertificate.fingerprint(c) in pins()) return
+        if (fingerprint(c) in pins()) return
         if (admitUnpinned()) return
         throw CertificateException("not a paired phone")
     }
 
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
         val c = only(chain)
-        if (DeskCertificate.fingerprint(c) !in pins()) throw CertificateException("not the desk this phone paired with")
+        if (fingerprint(c) !in pins()) throw CertificateException("not the desk this phone paired with")
     }
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+
+    companion object {
+        /** The SHA-256 of [c]'s DER, lowercase hex: what a pin is, and what the QR carries. */
+        fun fingerprint(c: X509Certificate): String = MessageDigest.getInstance("SHA-256").digest(c.encoded).joinToString("") { "%02x".format(it) }
+    }
 
     private fun only(chain: Array<out X509Certificate>?): X509Certificate {
         if (chain == null || chain.size != 1) throw CertificateException("a pinned certificate stands alone")

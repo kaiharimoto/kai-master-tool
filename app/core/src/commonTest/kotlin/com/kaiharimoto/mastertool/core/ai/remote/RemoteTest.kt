@@ -143,6 +143,8 @@ class RemoteTest {
         assertEquals(ApprovalKeyPlan.PER_USE_ANY, ApprovalKeyPlan.of(api = 30, screenLock = true, biometricEnrolled = false))
         assertEquals(ApprovalKeyPlan.PER_USE_BIOMETRIC, ApprovalKeyPlan.of(api = 29, screenLock = true, biometricEnrolled = true))
         assertEquals(ApprovalKeyPlan.CREDENTIAL_WINDOW, ApprovalKeyPlan.of(api = 26, screenLock = true, biometricEnrolled = false))
+        assertEquals(ApprovalKeyPlan.CREDENTIAL_WINDOW, ApprovalKeyPlan.of(api = 27, screenLock = true, biometricEnrolled = true), "no framework prompt before 28")
+        assertEquals(ApprovalKeyPlan.CREDENTIAL_WINDOW, ApprovalKeyPlan.of(api = 29, screenLock = true, biometricEnrolled = false))
         assertTrue(ApprovalKeyPlan.VALIDITY_SECONDS <= 60)
     }
 }
