@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
 import com.kaiharimoto.mastertool.core.ai.code.CodePaths
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
@@ -76,7 +77,7 @@ object DeckLearning {
     /** The folders under `<data>/ai/` that Forget everything empties, beside the memory files themselves. */
     val FORGOTTEN: List<String> = listOf(
         "decks", "guides", "reports", "webs", "skills", "sessions", "images", "run", "cache", "playbooks", "evidence",
-        ExamLog.DIR, "crews", ProposalPaths.FOLDER, BrainChecks.FOLDER, CodePaths.FOLDER,
+        ExamLog.DIR, "crews", CrewHistory.FOLDER, ProposalPaths.FOLDER, BrainChecks.FOLDER, CodePaths.FOLDER,
     )
 
     /**

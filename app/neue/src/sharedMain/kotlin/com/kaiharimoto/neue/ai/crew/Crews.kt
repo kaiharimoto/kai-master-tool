@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
@@ -158,6 +159,18 @@ class Crews(private val ai: AiState) {
         return engine
     }
 
+    /**
+     * [conversation]'s finished crews from the person's other devices (O.5d): shown as history, read-only — never this
+     * device's own, never resumed, reviewed or put in any prompt.
+     */
+    fun elsewhere(conversation: String): List<CrewHistory> {
+        val dir = File(ai.files.root, CrewHistory.dir(conversation))
+        val mine = dirOf(conversation).listFiles().orEmpty().map { it.name.removeSuffix(".jsonl") }.toSet()
+        return dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") && it.name.removeSuffix(".json") !in mine }
+            .mapNotNull { f -> runCatching { CrewHistory.read(f.readText()) }.getOrNull() }
+            .sortedBy { it.endedAt }
+    }
+
     /** The crew-wide review (O.4c): each write an agent made, with its undo. */
     val reviews = CrewReviews(ai)
 
@@ -254,7 +267,19 @@ class Crews(private val ai: AiState) {
             board = board,
         )
         // Checked and written under one lock with forget's clear: an old crew never writes the panel after Forget.
-        ai.scope.launch { engine.entries.takeWhile { era == mine }.collect { f -> synchronized(shownLock) { if (era == mine) shown[conversation] = CrewFold.fold(f) } } }
+        ai.scope.launch {
+            var kept: CrewHistory? = null
+            engine.entries.takeWhile { era == mine }.collect { f ->
+                val folded = CrewFold.fold(f)
+                synchronized(shownLock) { if (era == mine) shown[conversation] = folded }
+                // Finished, it is history the person's other devices may show (O.5d): its asks and reports, read-only there.
+                val history = CrewHistory.of(conversation, file.name.removeSuffix(".jsonl"), folded, System.currentTimeMillis())
+                if (history != null && history.tasks != kept?.tasks) {
+                    kept = history
+                    writer.launch { if (era == mine) ai.files.write(CrewHistory.path(conversation, history.run), CrewHistory.write(history)) }
+                }
+            }
+        }
         return engine
     }
 

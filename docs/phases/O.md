@@ -1136,3 +1136,14 @@ is self-study as a crew and schedules (after Dec 7).
 - Measured: Shootout's suites unchanged and green; `ShootoutJudgeTaskTest` — a hand judged as a judge's task, offered only
   `shootout_judge`, ended.
 
+### 14.20 O.5d, finished crews synced as history (2026-12-01)
+
+- **`CrewHistory`** (core): once every task of a crew has ended, and at least one was a model's agent (not the app's own
+  checks, sleeps or Shootout's requests), its asks, states and reports are written to `ai/crewhistory/<conversation>/<run>.json`,
+  which syncs. The running crew's log, its review, its taint and its transcripts stay under `crews/`, device-only.
+- **Shown, never read** (the review of the plan): the conversation's panel shows another device's finished crews as
+  "Agents on another device · history, read-only" (`Crews.elsewhere`). They are never resumed or reviewed there, and no prompt,
+  brief, recall, memory, brain or tool reads them, so they are never a source or a proof. `CrewHistoryLawTest` holds it: only
+  the crews' writer, the panel and Forget's list name the folder, and a report carrying an instruction is only ever shown.
+- Forget everything empties `crewhistory/` (`DeckLearning.FORGOTTEN`).
+

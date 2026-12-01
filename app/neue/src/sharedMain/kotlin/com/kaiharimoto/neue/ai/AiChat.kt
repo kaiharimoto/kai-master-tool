@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import androidx.compose.runtime.produceState
+import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
@@ -254,6 +256,8 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
             if (ai.reasoning.isNotBlank()) item { ReasoningView(ai, ai.reasoning, live = true, opened) }
             if (ai.todos.isNotEmpty()) item { TodoView(ai.todos) }
             crewShown(ai)?.let { crew -> item { CrewBlock(ai, crew) } }
+            // Finished crews of this conversation from the person's other devices (O.5d): history, read-only.
+            ai.session?.id?.let { conversation -> item(key = "crew-elsewhere") { CrewElsewhere(ai, conversation) } }
             items(ai.activity) { ActivityLine(it.summary.ifBlank { it.name }, it.isError) }
             if (ai.streaming.isNotEmpty()) item { ReplyView(ai, ai.streaming, live = true) }
             ai.confirm?.let { c -> item { ConfirmCard(c) } }
@@ -1124,6 +1128,28 @@ private fun CrewReviewRows(ai: AiState, conversation: String) {
         }
         if (rates.isNotEmpty()) {
             Small("Kept: " + rates.entries.joinToString { (role, r) -> "${role}s ${r.first} of ${r.second}" }, color = c.ink45)
+        }
+    }
+}
+
+/**
+ * A conversation's finished crews from another device (O.5d): what its agents were asked and reported, shown as history —
+ * nothing here is resumed, reviewed, or read by Ai.
+ */
+@Composable
+private fun CrewElsewhere(ai: AiState, conversation: String) {
+    val c = Mu.colors
+    val histories by produceState(emptyList<CrewHistory>(), conversation, ai.crews.reviews.revision) {
+        value = withContext(Dispatchers.IO) { ai.crews.elsewhere(conversation) }
+    }
+    if (histories.isEmpty()) return
+    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Micro("Agents on another device · history, read-only", color = c.ink45)
+        histories.forEach { hst ->
+            hst.tasks.forEach { t ->
+                Small("${t.id} · ${t.role} · ${t.state}" + (if (t.why.isNotBlank()) " · ${t.why}" else ""), color = c.ink70)
+                if (t.report.isNotBlank()) Small(t.report, color = c.ink70, maxLines = 4)
+            }
         }
     }
 }
