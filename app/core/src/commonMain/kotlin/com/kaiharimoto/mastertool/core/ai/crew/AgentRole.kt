@@ -154,6 +154,24 @@ object Roles {
     )
 
     /**
+     * O.5c: one seat of an Ai vs Ai match, each of its cues run as the app's own task of the match's crew — seen in its block
+     * and stopped by its Stop. The seat is still its own session under `MatchReferee`: this role holds no tool of the crew's,
+     * claims nothing and runs under no profile, and nothing of it is shown to the other seat or kept as crew history. Not
+     * among [ALL]: only a match starts one.
+     */
+    /** The start of a match's crew id (O.5c). */
+    const val MATCH_CREW = "match-"
+
+    val SEAT = AgentRole(
+        name = "match-seat",
+        summary = "One seat of an Ai vs Ai match, playing its own deck through the table alone.",
+        instructions = "",
+        tools = emptySet(),
+        steps = 1,
+        mostSteps = 1,
+    )
+
+    /**
      * The critic of Ai's code (W.4c): handed a package that passed the gates, it may only veto. Its one tool is its verdict,
      * served by a tool server of its own; it reads nothing else, writes nothing, starts no one. Not among [ALL]: only
      * `code_propose` and `code_admit` start one (never `code_run`, which only reads). Never on Codex.

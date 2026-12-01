@@ -312,7 +312,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             )
         }
         val current = ai.session
-        val pool = if (scope == "all") (withContext(Dispatchers.IO) { ai.files.sessions() }.filter { it.id != current?.id } + listOfNotNull(current)) else listOfNotNull(current)
+        // A seat's conversation (Ai vs Ai, the Lounge) is never recalled (O.5c): its reasoning about a hidden hand is its own.
+        val pool = if (scope == "all") (withContext(Dispatchers.IO) { ai.files.sessions() }.filter { it.id != current?.id && it.mode != AiSession.MODE_MATCH } + listOfNotNull(current)) else listOfNotNull(current)
         val hits = Recall.search(pool, query, limit.coerceIn(1, 30))
         val day = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.withZone(java.time.ZoneId.systemDefault())
         val said = hits.joinToString("\n") { h ->

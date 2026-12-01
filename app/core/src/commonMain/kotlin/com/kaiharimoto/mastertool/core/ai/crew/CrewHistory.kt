@@ -26,7 +26,13 @@ data class CrewHistory(
         const val FOLDER = "crewhistory"
 
         /** The app's own work (checks, sleeps, Shootout's requests) is no crew of agents: it is not history to sync. */
-        private val OWN = setOf(Roles.CHECKER.name, Roles.SLEEPER.name, Roles.JUDGE.name)
+        private val OWN = setOf(Roles.CHECKER.name, Roles.SLEEPER.name, Roles.JUDGE.name, Roles.SEAT.name)
+
+        /**
+         * A match's crew (O.5c) is never history, whatever else ran in it: a seat's reasoning about its hidden hand never
+         * reaches another device's Ai.
+         */
+        const val MATCH = Roles.MATCH_CREW
 
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
@@ -35,6 +41,7 @@ data class CrewHistory(
 
         /** [crew] as history once every task has ended and one of them was a model's agent; else null. */
         fun of(conversation: String, run: String, crew: CrewSnapshot, now: Long): CrewHistory? {
+            if (conversation.startsWith(MATCH) || crew.tasks.any { it.role == Roles.SEAT.name }) return null
             if (crew.tasks.isEmpty() || crew.active.isNotEmpty() || crew.tasks.all { it.role in OWN }) return null
             return CrewHistory(
                 conversation, run, crew.tasks.mapNotNull { it.endedAt }.maxOrNull() ?: now, crew.profile?.name.orEmpty(),

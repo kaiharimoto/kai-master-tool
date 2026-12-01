@@ -1271,3 +1271,21 @@ is self-study as a crew and schedules (after Dec 7).
 - Tests: `AdvisorTest` (the table, the offer, set once, both prices), `AgentLoopTest.aPausedTurnCarriesOnWithTheSameAdvisor`,
   `AnthropicAdvisorTest` (the tool and beta, blocks replayed whole, the plain wire never replays them, an advisor iteration
   priced), `OldDataTest.aConversationFromBeforeTheAdvisorHasNoneAndOneThatUsedItStillReads`.
+
+### 14.26 Slice d: O.5c, Ai vs Ai seats as crew roles (2026-12-01)
+
+- **`Roles.SEAT`** (`match-seat`, not among `ALL`): each language-model seat's cue runs as the app's own task of its
+  match's crew (`CrewSeat`, crew `match-<id>`, lane `matches:local`), seen in its block and stopped by its Stop. Only
+  the running is the crew's: the seat is the `AgentPlayer` it was, handed by `MatchReferee` exactly its own cue's words
+  and its own seat's tools. A seat the app's search plays (`DoorPlayer`) is not wrapped. Off the desk, the seat plays as
+  before.
+- **Nothing of a seat reaches the other or another device** (the review's two additions):
+  - the task claims nothing and runs under no profile (a match table is not a deck's brain);
+  - a match's crew is never history (`CrewHistory`: a `match-` crew or any `match-seat` task, never written);
+  - a seat's conversation is `seat-<id>` (Ai vs Ai and the Lounge's), device-only (`InboundPath.aiPrivate`), and
+    `recall` never reads a conversation of `MODE_MATCH` — a seat's from before, synced under its old id, included.
+- **`codeTask` stops its task when its waiter is stopped**: a seat's cue past the referee's time no longer leaves the
+  task running unwatched (this held for checks and sleeps too).
+- Tests: `MatchFairnessTest` and `MatchCommunicationTest` green as they were; `CrewSeatTest` (each seat hears its own cue
+  and calls its own seat's tools alone, its cues are `match-seat` tasks of the match's crew under no profile, the crew is
+  never history; a seat's conversation neither syncs nor is recalled); `CrewHistoryLawTest` holds `CrewSeat` to it.

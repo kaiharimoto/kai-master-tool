@@ -76,7 +76,7 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
         val effort = DuelPrefs.effort(strength, provider?.efforts.orEmpty(), h.ai.prefs.effort.ifBlank { provider?.defaultEffort.orEmpty() })
         val now = System.currentTimeMillis()
         val session = AiSession(
-            id = UUID.randomUUID().toString(),
+            id = AiSession.SEAT_PREFIX + UUID.randomUUID().toString(),
             title = "Lounge · $seatName · $deckName",
             createdAt = now,
             updatedAt = now,
@@ -109,7 +109,7 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
         val effort = DuelPrefs.effort(strength, provider?.efforts.orEmpty(), h.ai.prefs.effort.ifBlank { provider?.defaultEffort.orEmpty() })
         val now = System.currentTimeMillis()
         val session = AiSession(
-            id = UUID.randomUUID().toString(),
+            id = AiSession.SEAT_PREFIX + UUID.randomUUID().toString(),
             title = "Lounge · $roomName" + (seatName?.let { " · $it" } ?: ""),
             createdAt = now,
             updatedAt = now,

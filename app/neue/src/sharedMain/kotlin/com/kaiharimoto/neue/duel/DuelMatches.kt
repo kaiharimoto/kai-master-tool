@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.neue.ai.crew.CrewSeat
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.neue.effects.goldfishKit
 import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
@@ -272,7 +273,7 @@ internal fun startAiVsAi(h: NeueHolders, choice: MatchChoice): String? {
     val now = System.currentTimeMillis()
     // The four tools in this table's own words: no full view, no going back, no skill it cannot load (the red team).
     val specs = MatchPrompt.tools(h.ai.tools.filter { it.name in AiMatch.TOOLS })
-    val players: List<MatchPlayer> = choice.seats.mapIndexed { seat, s ->
+    val agents: List<MatchPlayer> = choice.seats.mapIndexed { seat, s ->
         val c = choice.connections[seat]
         val backend = backends[seat] ?: return@mapIndexed SearchPlayer({ searchPrior(h) }, strength, version = version)
         // Its own deck's guide and combos, and never the other's: a player knows their own deck.
@@ -283,7 +284,7 @@ internal fun startAiVsAi(h: NeueHolders, choice: MatchChoice): String? {
         // A seat plays at the table's strength (mastery, 1.1.43: strong by default).
         val effort = DuelPrefs.effort(h.neue.prefs.duel.aiStrength, provider?.efforts.orEmpty(), h.ai.prefs.effort.ifBlank { provider?.defaultEffort.orEmpty() })
         val session = AiSession(
-            id = UUID.randomUUID().toString(),
+            id = AiSession.SEAT_PREFIX + UUID.randomUUID().toString(),
             title = "Ai vs Ai · ${s.name} · ${s.deckName}",
             createdAt = now,
             updatedAt = now,
@@ -299,10 +300,13 @@ internal fun startAiVsAi(h: NeueHolders, choice: MatchChoice): String? {
             trace = { events -> h.ai.traced(events, "ai-vs-ai", session.id, c) },
         )
     }
+    // O.5c: each model's seat a `match-seat` task of the match's own crew; a seat the app's search plays stays as it is.
+    val crew = CrewSeat.crewOf(UUID.randomUUID().toString())
+    val players: List<MatchPlayer> = agents.mapIndexed { seat, p -> if (p is AgentPlayer) CrewSeat(p, h.ai.crews, crew, seat) else p }
     val index = h.builder.index
     val learn = AiLearn(h, h.ai)
     duels.matches.start(
-        choice, players, duels.catalog, players.map { (it as? AgentPlayer)?.session?.id.orEmpty() },
+        choice, players, duels.catalog, agents.map { (it as? AgentPlayer)?.session?.id.orEmpty() },
         cardText = { name -> index.byName(name)?.let { c -> "${c.type}\n${c.description}" } },
         // What each seat studied about its own deck, and only its own (mastery, 1.1.43): the deck is the seat's, whatever it asks.
         knowledge = { seat, tool, input ->

@@ -28,7 +28,9 @@ object InboundPath {
             // The brain's own check records (W.2a): the same from their seeds, so each device runs them, never trusts a copy.
             rel.startsWith("brain/") ||
             // The phones paired with this desk (O.3e): their pins are this desk's alone — never synced, never backed up.
-            rel.startsWith("remote/")
+            rel.startsWith("remote/") ||
+            // A seat's conversation (O.5c): its reasoning about its own hidden hand stays on the device that played it.
+            rel.startsWith("sessions/seat-")
 
     /** [path] if it may be written, else null. */
     fun safe(path: String): String? {

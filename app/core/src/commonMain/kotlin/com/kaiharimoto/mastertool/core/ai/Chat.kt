@@ -337,6 +337,12 @@ data class AiSession(
         const val MODE_MATCH = "ai-vs-ai"
 
         /**
+         * O.5c: the start of an Ai vs Ai or Lounge seat's conversation id — kept on this device alone (`InboundPath.aiPrivate`)
+         * and never read by `recall`, so a seat's reasoning about its hidden hand reaches no other device and no other Ai.
+         */
+        const val SEAT_PREFIX = "seat-"
+
+        /**
          * One agent of a crew (Phase O, `docs/phases/O.md` §4): a task started by Ai's conversation to work beside it — its
          * role's tools alone, its report its last words.
          */

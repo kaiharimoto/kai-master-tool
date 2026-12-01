@@ -393,12 +393,19 @@ class Crews(private val ai: AiState) {
         val lane = when (role) {
             Roles.SLEEPER -> SLEEPS
             Roles.JUDGE -> SHOOTOUT
+            Roles.SEAT -> MATCHES
             else -> CHECKS
         }
         // The app's state is the main thread's, as for the host; the check sends its engine search off it itself.
         val s = crew.spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, 1, lane) { CrewEngine.Outcome(withContext(Dispatchers.Main) { work() }) }
         val id = s.task ?: error(s.refused ?: "It could not start.")
-        val v = crew.wait(listOf(id), all = true, timeoutMs = DELEGATE_WAIT, waiter = caller?.task ?: CrewEntry.ROOT).single()
+        // Stopped from outside (a seat's cue past its time, O.5c): the task stops with it, never left running unwatched.
+        val v = try {
+            crew.wait(listOf(id), all = true, timeoutMs = DELEGATE_WAIT, waiter = caller?.task ?: CrewEntry.ROOT).single()
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            crew.cancel(listOf(id))
+            throw c
+        }
         when (v.state) {
             TaskState.DONE -> v.report
             TaskState.FAILED -> error(v.why.ifBlank { "The check failed." })
@@ -736,6 +743,9 @@ class Crews(private val ai: AiState) {
 
         /** Shootout's requests' lane (O.5b): at once as an API connection allows, apart from checks and sleeps. */
         const val SHOOTOUT = "shootout:local"
+
+        /** O.5c: a match's seats, one cue at a time in their match's crew. */
+        const val MATCHES = "matches:local"
 
         /** A sleep's lane (O.5a): one at a time, apart from the checks. */
         const val SLEEPS = "sleeps:local"
