@@ -18,6 +18,9 @@ import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.AgentRole
+import kotlinx.serialization.json.JsonObject
+import com.kaiharimoto.mastertool.core.ai.crew.ScopeTargets
+import com.kaiharimoto.mastertool.core.ai.crew.Claims
 import com.kaiharimoto.mastertool.core.ai.crew.CrewBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
@@ -236,6 +239,16 @@ class Crews(private val ai: AiState) {
         }
     }
 
+    /** What every crew's tasks may hold one at a time (O.2c): across crews, since the study's browser is the app's one. */
+    val claims = Claims()
+
+    /** A task's name as a claim holder: unique across crews, since t1 is in every crew. */
+    private fun claimant(conversation: String, task: String) = "$conversation/$task"
+
+    /** Whether [name] drives the study's browser: the browser's tools and the course's, which read pages through it. */
+    fun drivesBrowser(name: String): Boolean =
+        name.startsWith("browser_") || ScopeTargets.of(name, JsonObject(emptyMap()), null, null) == listOf(ScopeTargets.COURSE)
+
     /** Whether any agent of [conversation]'s crew works now. */
     fun working(conversation: String): Boolean = synchronized(engines) { engines[conversation] }?.snapshot()?.active?.isNotEmpty() == true
 
@@ -337,6 +350,8 @@ class Crews(private val ai: AiState) {
             }
             w.progress(name.replace('_', ' ').replaceFirstChar { it.uppercase() })
             beforeTool?.invoke(conversation, w.task, call)
+            // The study's browser is one thing, driven by one task at a time (O.2c, D): a second waits its turn.
+            if (drivesBrowser(name)) claims.take(Claims.BROWSER, claimant(conversation, w.task))
             val r = if (name !in names) {
                 Part.ToolResult(call.id, call.name, "$name is not one of a ${w.role.name}'s tools here.", isError = true)
             } else {
@@ -411,6 +426,7 @@ class Crews(private val ai: AiState) {
                 else -> CrewEngine.Outcome(report)
             }
         } finally {
+            withContext(NonCancellable) { claims.releaseAll(claimant(conversation, w.task)) }
             closeBackend(model)
             served?.stop()
         }

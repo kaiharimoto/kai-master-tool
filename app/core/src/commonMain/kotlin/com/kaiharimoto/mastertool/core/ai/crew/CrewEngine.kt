@@ -417,9 +417,12 @@ class CrewEngine(
         // A task cancelled before it ever began never reaches its finally: its end is said here, so it is never "waiting
         // its turn" for ever (and never counted among those at work).
         job.invokeOnCompletion {
-            scope.launch(NonCancellable) {
-                val unsaid = mutex.withLock { endSaid.add(task) }
-                if (unsaid) append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.CANCELLED, text = "Cancelled before it began."))
+            // On the engine's own scope, finishing whatever happens to the caller: never a NonCancellable job.
+            scope.launch {
+                withContext(NonCancellable) {
+                    val unsaid = mutex.withLock { endSaid.add(task) }
+                    if (unsaid) append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.CANCELLED, text = "Cancelled before it began."))
+                }
             }
         }
         mutex.withLock { if (!job.isCompleted) jobs[task] = job }

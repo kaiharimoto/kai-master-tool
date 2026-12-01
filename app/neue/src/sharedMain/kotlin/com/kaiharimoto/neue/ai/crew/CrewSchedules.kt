@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.Confirm
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -58,6 +59,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
 
     suspend fun read(): List<Schedule> = withContext(Dispatchers.IO) { Schedules.read(ai.files.read(Schedules.PATH)) }.also { got ->
         withContext(Dispatchers.Main) { list = got }
+        readConfirmed()
     }
 
     private suspend fun write(next: List<Schedule>) {
@@ -65,8 +67,38 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         withContext(Dispatchers.Main) { list = next }
     }
 
-    /** A schedule the person said yes to, on its card: this desk's. */
-    suspend fun add(s: Schedule) = lock.withLock { write(read().filter { it.id != s.id } + s) }
+    /** What this desk said yes to (the review of 933f74b3): kept here, never synced — the desk's stamp is no proof of it. */
+    var confirmed by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    private suspend fun readConfirmed(): Map<String, String> =
+        withContext(Dispatchers.IO) { Schedules.readConfirmed(ai.files.read(Schedules.CONFIRMED_PATH)) }.also { got -> withContext(Dispatchers.Main) { confirmed = got } }
+
+    private suspend fun keepYes(s: Schedule) {
+        val next = readConfirmed() + (s.id to Schedules.print(s))
+        withContext(Dispatchers.IO) { ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(next)) }
+        withContext(Dispatchers.Main) { confirmed = next }
+    }
+
+    /** A schedule the person said yes to, on its card: this desk's, and its yes kept here. */
+    suspend fun add(s: Schedule) = lock.withLock {
+        write(read().filter { it.id != s.id } + s)
+        keepYes(s)
+    }
+
+    /** Whether [s] runs here as it stands: made here, and what it is now is what this desk said yes to. */
+    fun runsHere(s: Schedule): Boolean = Schedules.confirmedHere(s, desk, confirmed)
+
+    /**
+     * A schedule changed on another device (or one of this desk's never confirmed here): its whole card again, and only on
+     * the person's yes does it run here. The card's words are the schedule as it stands now.
+     */
+    suspend fun confirmAgain(id: String): Boolean {
+        val s = read().firstOrNull { it.id == id && it.desk == desk } ?: return false
+        val yes = withContext(Dispatchers.Main) { ai.ask(Confirm("Run this on a schedule?", Schedules.card(s), action = "schedule_run")) }
+        if (yes) lock.withLock { keepYes(s) }
+        return yes
+    }
 
     suspend fun pause(id: String, paused: Boolean) = lock.withLock { write(read().map { if (it.id == id) it.copy(paused = paused) else it }) }
 
@@ -78,7 +110,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         // Ai turned off: nothing of it runs, schedules included (1.0.43's "every trace gone").
         if (!ai.prefs.enabled) return@withLock
         val all = read()
-        val due = Schedules.due(all, now, desk) { s -> s.lastConversation.isNotBlank() && crews.working(s.lastConversation) }
+        val due = Schedules.due(all, now, desk, readConfirmed()) { s -> s.lastConversation.isNotBlank() && crews.working(s.lastConversation) }
         due.skipped.forEach { DiagnosticLog.event("Schedule ${it.id} skipped: its last crew (${it.lastConversation}) still works.") }
         if (due.run.isEmpty()) return@withLock
         var next = all

@@ -8,33 +8,37 @@ import kotlin.test.assertTrue
 /** Phase O, O.2c: standing schedules — due on the desk that confirmed them only, a missed run once, never two at once. */
 class SchedulesTest {
     private val hour = 60 * 60_000L
+
+    /** What this desk said yes to: every test schedule as it is made, unless a test says otherwise. */
+    private val ok: Map<String, String> get() = made.associate { it.id to Schedules.print(it) }
+    private val made = mutableListOf<Schedule>()
     private fun s(id: String, desk: String = "me", every: Int = Schedules.DAY, created: Long = 0, last: Long = 0, paused: Boolean = false) =
-        Schedule(id = id, brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = every, desk = desk, createdAt = created, lastRun = last, paused = paused)
+        Schedule(id = id, brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = every, desk = desk, createdAt = created, lastRun = last, paused = paused).also { made += it }
 
     @Test
     fun aScheduleRunsOnlyOnTheDeskThatConfirmedIt() {
         val list = listOf(s("a"), s("b", desk = "other"), s("c", desk = ""))
-        val due = Schedules.due(list, now = 25 * hour, desk = "me") { false }
+        val due = Schedules.due(list, now = 25 * hour, desk = "me", ok) { false }
         assertEquals(listOf("a"), due.run.map { it.id })
         // One that arrived by sync, made on another desk, never runs here — nor anywhere with no desk.
-        assertTrue(Schedules.due(list, 25 * hour, desk = "") { false }.run.isEmpty())
+        assertTrue(Schedules.due(list, 25 * hour, desk = "", ok) { false }.run.isEmpty())
     }
 
     @Test
     fun aRunMissedWhileClosedHappensOnceNotOncePerRhythm() {
         val a = s("a", every = Schedules.HOUR, created = 0)
         // Closed for ten hours: due once.
-        val due = Schedules.due(listOf(a), now = 10 * hour, desk = "me") { false }
+        val due = Schedules.due(listOf(a), now = 10 * hour, desk = "me", ok) { false }
         assertEquals(1, due.run.size)
         val ran = Schedules.ran(a, 10 * hour, "sched-a-1")
-        assertTrue(Schedules.due(listOf(ran), now = 10 * hour + 1, desk = "me") { false }.run.isEmpty(), "not again until its rhythm")
-        assertEquals(1, Schedules.due(listOf(ran), now = 11 * hour, desk = "me") { false }.run.size)
+        assertTrue(Schedules.due(listOf(ran), now = 10 * hour + 1, desk = "me", ok) { false }.run.isEmpty(), "not again until its rhythm")
+        assertEquals(1, Schedules.due(listOf(ran), now = 11 * hour, desk = "me", ok) { false }.run.size)
     }
 
     @Test
     fun aRunIsSkippedWhileItsLastCrewStillWorksAndAPausedOneNeverRuns() {
         val a = s("a", last = 1).copy(lastConversation = "sched-a-1")
-        val due = Schedules.due(listOf(a, s("p", paused = true)), now = 26 * hour, desk = "me") { it.lastConversation == "sched-a-1" }
+        val due = Schedules.due(listOf(a, s("p", paused = true)), now = 26 * hour, desk = "me", ok) { it.lastConversation == "sched-a-1" }
         assertTrue(due.run.isEmpty())
         assertEquals(listOf("a"), due.skipped.map { it.id })
     }
@@ -68,5 +72,36 @@ class SchedulesTest {
     fun theCardSaysEverythingTheYesIsTo() {
         val card = Schedules.card(s("a").copy(deskName = "kai's desk"))
         listOf("check the field", "every day", "kai's desk", "'look-only'", "minutes", "Settings › Ai").forEach { assertTrue(it in card, "$it in $card") }
+    }
+
+    /** The review of 933f74b3: a schedule with this desk's id that this desk never said yes to never runs here. */
+    @Test
+    fun theDesksStampIsNoProofOfAYes() {
+        val synced = Schedule(id = "x", brief = "arrived by sync", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = 60, desk = "me")
+        assertTrue(Schedules.due(listOf(synced), now = 10 * hour, desk = "me", confirmed = emptyMap()) { false }.run.isEmpty())
+    }
+
+    /** Its brief, profile or rhythm changed elsewhere: it stops until this desk says yes again, and runs after. */
+    @Test
+    fun aScheduleChangedElsewhereWaitsForANewYes() {
+        val a = s("a")
+        val yes = mapOf(a.id to Schedules.print(a))
+        val widened = a.copy(profile = RunProfile.preset(RunProfile.FREE_HAND))
+        val reworded = a.copy(brief = "delete things")
+        val faster = a.copy(everyMinutes = 60)
+        listOf(widened, reworded, faster).forEach { changed ->
+            assertTrue(Schedules.due(listOf(changed), now = 30 * hour, desk = "me", confirmed = yes) { false }.run.isEmpty(), "$changed")
+            assertEquals(1, Schedules.due(listOf(changed), now = 30 * hour, desk = "me", confirmed = mapOf(a.id to Schedules.print(changed))) { false }.run.size)
+        }
+        // Its last run or its pause changed by sync needs no new yes.
+        val ran = Schedules.ran(a, 1 * hour, "sched-a-1")
+        assertEquals(Schedules.print(a), Schedules.print(ran))
+        assertEquals(Schedules.print(a), Schedules.print(a.copy(paused = true)))
+        assertEquals(1, Schedules.due(listOf(ran), now = 30 * hour, desk = "me", confirmed = yes) { false }.run.size)
+        // The record round-trips as a bare object.
+        val text = Schedules.writeConfirmed(yes)
+        assertTrue(text.trimStart().startsWith("{"))
+        assertEquals(yes, Schedules.readConfirmed(text))
+        assertEquals(emptyMap(), Schedules.readConfirmed("[1,2]"))
     }
 }

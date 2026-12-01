@@ -131,7 +131,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             ?: return result(call, fail("There is no tool ${call.name} in this version of the app."))
         // An agent of a crew (Phase O, O.1) works in a context of its own: its role's tools alone, whatever the panel's
         // conversation is doing, and none of the panel's status, face or Chessy's copies.
-        currentCoroutineContext()[CrewRun]?.let { agent ->
+        // A study running as a crew's task (O.2c, D) takes the study's path below, clamped there by its crew's profile.
+        currentCoroutineContext()[CrewRun]?.takeIf { currentCoroutineContext()[StudyRun] == null }?.let { agent ->
             if (spec.name !in agent.role.tools) return result(call, fail("${spec.name} is not one of a ${agent.role.name}'s tools."))
             AiTools.barredWhy(AiSession.MODE_AGENT, spec.name)?.let { return result(call, fail(it)) }
             // And what the conversation that started its crew may not touch (O.1's review: first principles' bars).
@@ -223,8 +224,15 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         val on = ai.runConnection ?: ai.prefs.connection
         val deletes = ToolTiers.deletes(spec, i)
         val person = if (study == null) ToolTiers.policyFor(spec, i, ai.prefs, on) else if (deletes && !ai.prefs.alwaysAllow) TierPrefs.ASK else TierPrefs.ALLOW
-        // A crew the person started runs under its profile (O.2): stricter than the person's settings, never looser.
-        val profile = if (study == null) ai.crews.profileOf(agent?.crew ?: ai.session?.id) else null
+        // A crew the person started runs under its profile (O.2): stricter than the person's settings, never looser. A study
+        // running as a crew's task is clamped by that crew's profile too — the study's own rule is no exemption from it
+        // (the review of O.2b's plan, D); the panel's own course study, outside any crew, keeps its rule as it was.
+        val studyCrew = if (study != null) currentCoroutineContext()[CrewRun] else null
+        val profile = when {
+            study == null -> ai.crews.profileOf(agent?.crew ?: ai.session?.id)
+            studyCrew != null -> ai.crews.profileOf(studyCrew.crew)
+            else -> null
+        }
         val policy = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person
         // And only within its scope: a change to another deck or web than the profile names is refused (O.2a's review, 6).
         if (profile != null && ToolTiers.tiersOf(spec, i).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }) {

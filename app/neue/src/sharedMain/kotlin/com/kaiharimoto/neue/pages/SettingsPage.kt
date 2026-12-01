@@ -491,13 +491,17 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                 if (sched.list.isEmpty()) Small("None yet.", color = Mu.colors.ink70)
                 sched.list.forEach { s ->
                     val here = s.desk == sched.desk
+                    // Made here but not as this desk said yes to it: changed elsewhere, it waits for a new yes (933f74b3's review).
+                    val waits = here && !sched.runsHere(s)
                     Small(
                         "${s.brief.take(80)} · ${Schedules.rhythmWords(s.everyMinutes)} · '${s.profile.name}', ${s.profile.budget.words}" +
                             (if (here) "" else " · made on ${s.deskName.ifBlank { "another computer" }}, runs there") +
+                            (if (waits) " · changed on another device: confirm again to run it" else "") +
                             (if (s.paused) " · paused" else ""),
-                        color = Mu.colors.ink70,
+                        color = if (waits) Mu.colors.ink else Mu.colors.ink70,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (waits) MuButton("Confirm", { scope.launch { sched.confirmAgain(s.id) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
                         MuButton(if (s.paused) "Resume" else "Pause", { scope.launch { sched.pause(s.id, !s.paused) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
                         MuButton("Delete", { scope.launch { sched.delete(s.id) } }, variant = BtnVariant.GHOST, size = BtnSize.SM)
                     }

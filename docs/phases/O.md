@@ -787,7 +787,15 @@ is self-study as a crew and schedules (after Dec 7).
   - Each run is a new conversation (`sched-<id>-<time>`) with a crew under the profile, clamped at each call by the
     person's settings then. Its agent's report is kept in that conversation.
   - A run is skipped, with a line in the diagnostics log, while the schedule's last crew still works.
+- **A yes is kept on the desk that gave it** (the review of 933f74b3): the desk's stamp is a field of a synced file, no
+  proof. On the person's yes, `ai/run/confirmed.json` (never synced; a bare object, id to fingerprint) keeps a fingerprint
+  of what was confirmed: brief, profile, rhythm, desk (`Schedules.print`), never its pause or last run. A schedule runs
+  only while what it is now is what this desk said yes to. Changed elsewhere, it waits, listed "changed on another
+  device: confirm again to run it", with Confirm showing its whole card again.
 - Settings › Ai › Schedules lists them (made on another computer said so), with Pause and Delete.
+- **D, self-study as a crew** (its entry point after Dec 7): a study running as a crew's task is clamped by the crew's
+  profile, its own rule no exemption (the panel's course study, outside any crew, keeps its rule). The study's browser
+  is a claim (`Claims`), one task driving it at a time and a second waiting its turn, released as each task ends.
 - Tests: `SchedulesTest`; `SyncMergesTest.schedulesMergeByIdAndNoneIsLost`; `OldDataTest.aScheduleFileFromO2cStillReads`;
   `CrewsTest`'s card shown with writing allowed (No stores nothing) and the clock running this desk's schedule alone, a
   new conversation each run.

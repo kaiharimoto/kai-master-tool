@@ -2,6 +2,8 @@ package com.kaiharimoto.mastertool.core.ai.crew
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 /**
@@ -73,11 +75,42 @@ object Schedules {
         else -> if (minutes % 60 == 0) "every ${minutes / 60} hours" else "every $minutes minutes"
     }
 
-    /** What is due on [desk] at [now], and what is skipped because its last crew still works ([live]). */
+    /**
+     * What a yes was given to (the review of 933f74b3): a fingerprint of the schedule's brief, profile, rhythm and desk —
+     * never its pause or its last run, which may change by sync without a new yes. The desk's stamp in the synced file is
+     * no proof of a confirmation; this fingerprint, kept on the desk that said yes and never synced, is.
+     */
+    fun print(s: Schedule): String {
+        val text = JSON.encodeToString(Schedule.serializer(), s.copy(profile = s.profile.sanitised(), paused = false, lastRun = 0, lastConversation = "", createdAt = 0, deskName = ""))
+        var h = -0x340d631b7bdddcdbL
+        for (c in text) {
+            h = h xor c.code.toLong()
+            h *= 0x100000001b3L
+        }
+        return h.toULong().toString(16).padStart(16, '0')
+    }
+
+    /** Where this desk keeps what it said yes to: under `<data>/ai/run/`, never synced. A bare object, id to fingerprint. */
+    const val CONFIRMED_PATH = "run/confirmed.json"
+
+    fun readConfirmed(text: String?): Map<String, String> = text?.let { t ->
+        runCatching { JSON.decodeFromString(MapSerializer(String.serializer(), String.serializer()), t) }.getOrNull()
+    }.orEmpty()
+
+    fun writeConfirmed(map: Map<String, String>): String = JSON.encodeToString(MapSerializer(String.serializer(), String.serializer()), map)
+
+    /** Whether [s] is what this desk said yes to, as it stands now. */
+    fun confirmedHere(s: Schedule, desk: String, confirmed: Map<String, String>): Boolean =
+        desk.isNotBlank() && s.desk == desk && confirmed[s.id] == print(s)
+
+    /**
+     * What is due on [desk] at [now] — only what this desk confirmed as it stands ([confirmed]) — and what is skipped because
+     * its last crew still works ([live]).
+     */
     data class Due(val run: List<Schedule>, val skipped: List<Schedule>)
 
-    fun due(list: List<Schedule>, now: Long, desk: String, live: (Schedule) -> Boolean): Due {
-        val ready = list.filter { !it.paused && it.desk == desk && desk.isNotBlank() && now >= it.nextAt }
+    fun due(list: List<Schedule>, now: Long, desk: String, confirmed: Map<String, String>, live: (Schedule) -> Boolean): Due {
+        val ready = list.filter { !it.paused && confirmedHere(it, desk, confirmed) && now >= it.nextAt }
         val (skip, run) = ready.partition(live)
         return Due(run, skip)
     }

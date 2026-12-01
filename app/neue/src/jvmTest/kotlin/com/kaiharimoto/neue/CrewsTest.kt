@@ -26,6 +26,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.course.StudyRun
 import kotlinx.coroutines.async
 import com.kaiharimoto.neue.ai.crew.Crews
 import com.kaiharimoto.neue.ai.Confirm
@@ -448,15 +452,18 @@ class CrewsTest {
         h.ai.agentBackends = { Scout(Collections.synchronizedList(mutableListOf())) }
         val sched = h.ai.crews.schedules
         val profile = RunProfile.preset(RunProfile.LOOK_ONLY)
-        h.ai.files.write(Schedules.PATH, Schedules.write(listOf(
-            Schedule(id = "mine", brief = "check the field", profile = profile, everyMinutes = Schedules.HOUR, desk = sched.desk, createdAt = 0),
-            Schedule(id = "theirs", brief = "another desk's", profile = profile, everyMinutes = Schedules.HOUR, desk = "another-desk", deskName = "laptop", createdAt = 0),
-        )))
+        val mineMade = Schedule(id = "mine", brief = "check the field", profile = profile, everyMinutes = Schedules.HOUR, desk = sched.desk, createdAt = 0)
+        val theirs = Schedule(id = "theirs", brief = "another desk's", profile = profile, everyMinutes = Schedules.HOUR, desk = "another-desk", deskName = "laptop", createdAt = 0)
+        // A schedule with this desk's id that arrived by sync, never said yes to here.
+        val arrived = Schedule(id = "arrived", brief = "arrived by sync", profile = profile, everyMinutes = Schedules.HOUR, desk = sched.desk, createdAt = 0)
+        h.ai.files.write(Schedules.PATH, Schedules.write(listOf(mineMade, theirs, arrived)))
+        h.ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(mapOf("mine" to Schedules.print(mineMade))))
         sched.tick(now = 10 * 60 * 60_000L)
         val after = sched.read()
         val mine = after.first { it.id == "mine" }
         assertEquals("sched-mine-${10 * 60 * 60_000L}", mine.lastConversation)
         assertEquals(0L, after.first { it.id == "theirs" }.lastRun, "never run here")
+        assertEquals(0L, after.first { it.id == "arrived" }.lastRun, "this desk's id, but no yes here: never run")
         assertTrue(h.ai.files.loadSession(mine.lastConversation) != null, "its own conversation")
         assertEquals(1, h.ai.crews.of(mine.lastConversation).snapshot().tasks.size)
         // Due again while that crew still works: skipped (its scout is scripted to answer at once, so hold one open).
@@ -466,6 +473,52 @@ class CrewsTest {
         assertTrue(session.turns.last().text.contains("report for"), session.turns.last().text)
         sched.tick(now = 11 * 60 * 60_000L + 1)
         assertTrue(sched.read().first { it.id == "mine" }.lastConversation != conv, "a new conversation for each run")
+    }
+
+    /**
+     * The review of 933f74b3: a schedule whose brief or profile changed on another device stops running here until the
+     * person confirms it again on its full card; then it runs.
+     */
+    @Test
+    fun aScheduleChangedElsewhereRunsOnlyAfterANewYes() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-sch2", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = { Scout(Collections.synchronizedList(mutableListOf())) }
+        val sched = h.ai.crews.schedules
+        val first = Schedule(id = "w", brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = Schedules.HOUR, desk = sched.desk, createdAt = 0)
+        h.ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(mapOf("w" to Schedules.print(first))))
+        // Widened and reworded by another device.
+        val changed = first.copy(brief = "do whatever you like", profile = RunProfile.preset(RunProfile.FREE_HAND))
+        h.ai.files.write(Schedules.PATH, Schedules.write(listOf(changed)))
+        sched.tick(now = 5 * 60 * 60_000L)
+        assertEquals(0L, sched.read().single().lastRun, "changed elsewhere: no run without a new yes")
+        assertTrue(!sched.runsHere(sched.read().single()))
+        val cards = Collections.synchronizedList(mutableListOf<String>())
+        val person = scope.launch { while (true) { h.ai.confirm?.let { c -> cards += c.detail; c.reply(true) }; delay(10) } }
+        assertTrue(sched.confirmAgain("w"))
+        person.cancel()
+        assertTrue("do whatever you like" in cards.single(), "the card says what it is now")
+        sched.tick(now = 6 * 60 * 60_000L)
+        assertEquals(6 * 60 * 60_000L, sched.read().single().lastRun, "runs after the new yes")
+    }
+
+    /**
+     * O.2c, D: a study running as a task of a crew under Look only writes nothing — the study's own rule is no exemption
+     * from the crew's profile — while the panel's own course study, outside any crew, keeps its rule as it was.
+     */
+    @Test
+    fun aStudyAsACrewTaskIsHeldToTheCrewsProfile() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-std", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        h.ai.crews.begin("s-std", RunProfile.preset(RunProfile.LOOK_ONLY))
+        val study = StudyRun("course-1", "d-std", "Labrynth", turns = { emptyList() })
+        val write = Part.ToolUse("m1", "memory", buildJsonObject { put("action", "add"); put("scope", "guide"); put("text", "Game plan: a note from the study.") })
+        val held = withContext(study + CrewRun("s-std", "t1", Roles.SCOUT, AiSession.MODE_COURSE)) { h.ai.host.run(write) }
+        assertTrue(held.isError && "guide only" !in held.content, "refused by the crew's profile: ${held.content}")
+        val alone = withContext(study) { h.ai.host.run(write.copy(id = "m2")) }
+        assertTrue(!alone.isError, "the panel's own study writes as it did: ${alone.content}")
     }
 
     @Test

@@ -1782,4 +1782,13 @@ class OldDataTest {
         assertEquals("5f0c-desk", s.desk)
         assertEquals(1764806400000L + 1440 * 60_000L, s.nextAt)
     }
+
+    /** O.2c: `ai/run/confirmed.json`, what this desk said yes to — a bare object of schedule id to fingerprint, for good. */
+    @Test
+    fun aDesksConfirmationsFromO2cStillRead() {
+        val text = """{"a1b2c3d4":"0f1e2d3c4b5a6978","e5f6a7b8":"8796a5b4c3d2e1f0"}"""
+        val read = com.kaiharimoto.mastertool.core.ai.crew.Schedules.readConfirmed(text)
+        assertEquals(mapOf("a1b2c3d4" to "0f1e2d3c4b5a6978", "e5f6a7b8" to "8796a5b4c3d2e1f0"), read)
+        assertEquals(text, com.kaiharimoto.mastertool.core.ai.crew.Schedules.writeConfirmed(read))
+    }
 }
