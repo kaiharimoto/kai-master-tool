@@ -444,6 +444,9 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                     }
                 }
                 Help("Sleep tidies by code alone: what is said twice becomes one, and what others cover cools. It never loses a source, a number, a check, your own words or a refutation, and nothing changes until you keep it.")
+                // Suggested (W.3e): a line, never a sleep started alone.
+                val suggested by androidx.compose.runtime.produceState<String?>(null, deck, version) { value = withContext(Dispatchers.IO) { ai.sleepSuggestion(deck) } }
+                suggested?.let { Small("Sleep suggested: $it.", color = c.ink) }
                 deepSaid?.let { Small(it, color = c.ink) }
                 note?.let { Small(it, color = c.ink) }
                 val r = sleep

@@ -91,7 +91,11 @@ internal suspend fun AiState.sleepDeep(
     val connection = prefs.connection ?: error("Set up a connection first.")
     // The questions and their answers are on this computer's disk (BlindWork): never asked where the model can read it.
     BlindWork.refusal(connection.provider, "A Deep sleep")?.let { error(it) }
-    val standard = sleepWithAi(deck, minutes, make).getOrThrow()
+    oneJob(deck, awake = true) { deepNow(deck, minutes, make, batches, connection) }
+}
+
+private suspend fun AiState.deepNow(deck: String, minutes: Int, make: (AiConnection) -> ModelBackend, batches: SleepBatches?, connection: AiConnection): SleepRecord {
+    val standard = withAiNow(deck, minutes, make, connection)
     val (asks, questions) = probeAsks(deck, standard)
     val price = Prices.of(connection.provider, connection.model)
     val estimate = SleepAnswers.estimate(questions.size, price, batched = batches != null)
@@ -100,10 +104,10 @@ internal suspend fun AiState.sleepDeep(
         val id = withContext(Dispatchers.IO) { batches.create(connection.model, SleepAnswers.SYSTEM, asks) }
         record = record.copy(batch = id)
         files.write(SleepPaths.record(deck, record.n), SleepCodec.write(record))
-        return@runCatching record
+        return record
     }
     val answered = askInline(connection, asks, make, System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L)
-    finishDeep(deck, record, answered, price, batched = false, connection, make)
+    return finishDeep(deck, record, answered, price, batched = false, connection, make)
 }
 
 /**

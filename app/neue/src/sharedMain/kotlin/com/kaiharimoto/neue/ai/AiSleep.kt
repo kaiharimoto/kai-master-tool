@@ -29,6 +29,12 @@ import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecheck
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecord
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.Sleeper
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepSuggest
+import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
+import com.kaiharimoto.neue.platform.Platform
+import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -55,7 +61,9 @@ internal fun AiState.sleeps(deck: String): List<SleepRecord> =
         .sortedByDescending { it.n }
 
 /** A light sleep of [deck], by code alone, kept as its record: the changeset waits for the person. The record, or why not. */
-internal suspend fun AiState.sleepLight(deck: String): Result<SleepRecord> = runCatching {
+internal suspend fun AiState.sleepLight(deck: String): Result<SleepRecord> = runCatching { oneJob(deck, awake = false) { lightNow(deck) } }
+
+private suspend fun AiState.lightNow(deck: String): SleepRecord {
     val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
     val n = (sleeps(deck).maxOfOrNull { it.n } ?: 0) + 1
     val b = h.builder
@@ -65,11 +73,13 @@ internal suspend fun AiState.sleepLight(deck: String): Result<SleepRecord> = run
     // their records proposed, never written until the person keeps them. Never wave 1's verifying run.
     val (stale, left) = SleepRecheck.plan(v)
     val rechecked = if (stale.isEmpty()) emptyList() else AiBrainTools(h, this) { _, _ -> error("Sleep never verifies a line") }.measure(deck, stale).second
+    // The deck's latest exam when it began (W.3e): the measure across sleeps, read and never written.
+    val exam = ExamLog.read(files.read(ExamLog.path(deck))).filter { !it.control }.maxByOrNull { it.at }
     val record = withContext(Dispatchers.Default) {
         Sleeper.light(n, deck, v, items, System.currentTimeMillis(), print, rechecked, left, read)
-    }
+    }.copy(examBefore = exam?.let { "${it.firsts} of ${it.asked} first choices" }.orEmpty(), examAt = exam?.at ?: 0)
     files.write(SleepPaths.record(deck, n), SleepCodec.write(record))
-    record
+    return record
 }
 
 /**
@@ -110,12 +120,54 @@ internal suspend fun AiState.sleepWithAi(deck: String, minutes: Int, make: (AiCo
     val connection = prefs.connection ?: error("Set up a connection first.")
     // The frozen probes are on this computer's disk: never where the model can read the disk (BlindWork; the review of W.3d).
     BlindWork.refusal(connection.provider, "Sleep with Ai")?.let { error(it) }
-    val light = sleepLight(deck).getOrThrow()
+    oneJob(deck, awake = true) { withAiNow(deck, minutes, make, connection) }
+}
+
+internal suspend fun AiState.withAiNow(deck: String, minutes: Int, make: (AiConnection) -> ModelBackend, connection: AiConnection): SleepRecord {
+    val light = lightNow(deck)
     val work: suspend () -> String = { SleepCodec.write(sweep(deck, light, connection, minutes, make)) }
     val text = if (crews.here) crews.codeTask("sleep-$deck-${light.n}", null, "Sleep ${light.n}: Ai tidies this deck's brain for your review", work).getOrThrow() else work()
     val record = SleepCodec.record(text) ?: error("The sleep's record could not be read.")
     files.write(SleepPaths.record(deck, record.n), SleepCodec.write(record))
-    record
+    return record
+}
+
+/** The decks a sleep works on now, by holder: one learning job a deck (W.3e). */
+private val sleeping: MutableSet<String> = Collections.synchronizedSet(HashSet())
+
+private fun AiState.jobKey(deck: String) = "${System.identityHashCode(this)}:$deck"
+
+/**
+ * Why a sleep may not start on [deck] now (W.3e: one learning job a deck): a course study or a Fine Tuning run working on
+ * it, or a sleep already. Null when it may.
+ */
+internal fun AiState.learningBusy(deck: String): String? = when {
+    courses.running && courses.current?.deckId == deck -> "A course study is working on this deck: Sleep waits until it is paused or done."
+    running && session?.deckId == deck && session?.mode in AiSession.DECK_MODES -> "Fine Tuning is working on this deck: Sleep waits until it is done."
+    jobKey(deck) in sleeping -> "A sleep is already working on this deck."
+    else -> null
+}
+
+/** [body] as the deck's one learning job; on a phone or tablet, Ai's work held awake while a model is asked ([awake]). */
+internal suspend fun <T> AiState.oneJob(deck: String, awake: Boolean, body: suspend () -> T): T {
+    learningBusy(deck)?.let { error(it) }
+    val k = jobKey(deck)
+    sleeping += k
+    if (awake) Platform.keepAwake("sleep", true, "$name is sleeping on a deck", "Tidying what it learned, for your review")
+    try {
+        return body()
+    } finally {
+        sleeping -= k
+        if (awake) Platform.keepAwake("sleep", false, "", "")
+    }
+}
+
+/** Why a sleep is suggested for [deck] now, or null (W.3e, `SleepSuggest`): a line beside its brain, never a sleep started alone. */
+internal fun AiState.sleepSuggestion(deck: String): String? {
+    val book = PlaybookCodec.read(files.read(PlaybookPaths.of(deck)), deck) ?: return null
+    val b = h.builder
+    val print = if (deck == b.deckId && !b.dirty && b.deck.main.isNotEmpty()) Ledger.fingerprint(b.deck, b.index::byId) else ""
+    return SleepSuggest.why(sleeps(deck).firstOrNull(), book, print, System.currentTimeMillis())
 }
 
 private suspend fun AiState.sweep(deck: String, light: SleepRecord, connection: AiConnection, minutes: Int, make: (AiConnection) -> ModelBackend): SleepRecord {

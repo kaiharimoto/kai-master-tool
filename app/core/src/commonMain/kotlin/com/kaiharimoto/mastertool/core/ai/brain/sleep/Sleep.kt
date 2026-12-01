@@ -137,6 +137,12 @@ data class SleepRecord(
     val batch: String = "",
     /** What the person was told it would cost before it started, and what it did. */
     val estimate: Double? = null,
+    /**
+     * The deck's latest exam when the sleep began (W.3e): what it scored and when — the measure across sleeps, never a
+     * probe (its replays are held out from every write, Sleep's included). The next exam after it reads against this.
+     */
+    val examBefore: String = "",
+    val examAt: Long = 0,
 ) {
     companion object {
         const val LIGHT = "light"

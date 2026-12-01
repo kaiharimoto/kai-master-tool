@@ -961,6 +961,26 @@ Sleep's files.
   exam and ablation (`ShootoutTools.heldOutRefusal` delegates to it), and Sleep. A new feature whose test is kept on this
   computer calls it too.
 
+### 12.9 W.3e, suggestions, one job a deck, and the exam beside each sleep (2026-12-01)
+
+- **Suggested** (`SleepSuggest`): the deck changed since the last sleep, 30 entries new or changed since it, a week with
+  anything learned, or 30 entries and no sleep yet — a line beside the deck's brain ("Sleep suggested: …"), never a
+  sleep started alone. A line needs no switch, so there is no `ai.sleepSuggest` preference.
+- **One learning job a deck**: a sleep refuses while a course study or a Fine Tuning run works on its deck, or another
+  sleep does (`learningBusy`, `oneJob`; `SleepHolderTest`). A study that starts during a sleep is held by the gate's own
+  rule — an entry edited meanwhile wins at Keep. Blocking a study's start while a sleep runs touches the study's path and
+  waits for after Dec 7.
+- **Held awake**: Sleep with Ai and Deep hold Android's `AiWorkService` (`Platform.keepAwake("sleep", …)`) as a study does.
+- **The exam beside each sleep**: the record keeps the deck's latest exam when it began (its first choices, when) — the
+  measure across sleeps, never a probe; the next exam the person sits reads against it.
+- **Waiting, with why**:
+  - *A sleep on a rhythm* goes through O.2c's schedules, which start crews from a profile; a scheduled sleep needs a
+    schedule of its own kind and a runner for it. And what a scheduled sleep may apply alone is kai's open decision (§13,
+    7). It comes with that decision.
+  - *Sleep's own files syncing* (marks, archive, records under `brain/<deck>/`, device-only now): the playbook's forwards
+    already sync and are followed (addition 4); the marks and the archive need merge rules of their own — a pin on either
+    device kept, an archive as a union — and a record is a device's own. Next, beside W.4's sync work.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

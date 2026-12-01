@@ -8,12 +8,14 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
+import com.kaiharimoto.neue.ai.oneJob
 import com.kaiharimoto.neue.ai.sleepDecide
 import com.kaiharimoto.neue.ai.sleepLight
 import com.kaiharimoto.neue.ai.sleeps
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,5 +58,22 @@ class SleepHolderTest {
         assertTrue(ai.sleepDecide(deck, 1, merge.n, keep = true).isFailure)
         ai.files.deleteLearning(deck)
         assertTrue(!ai.files.file(SleepPaths.dir(deck)).exists(), "Sleep's folder goes with the deck")
+    }
+
+    /** W.3e: one learning job a deck — a second sleep on the same deck is refused while one works; another deck is free. */
+    @Test
+    fun oneSleepADeckAtATime(): Unit = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val ai = h.ai
+        ai.files.write(PlaybookPaths.of("a"), PlaybookCodec.write(Playbook("a", emptyList(), 1)))
+        ai.files.write(PlaybookPaths.of("b"), PlaybookCodec.write(Playbook("b", emptyList(), 1)))
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val first = async(Dispatchers.Default) { ai.oneJob("a", awake = false) { gate.await() } }
+        kotlinx.coroutines.delay(200)
+        assertEquals("A sleep is already working on this deck.", ai.sleepLight("a").exceptionOrNull()?.message)
+        assertTrue(ai.sleepLight("b").isSuccess, "another deck is free")
+        gate.complete(Unit)
+        first.await()
+        assertTrue(ai.sleepLight("a").isSuccess, "free again once it ends")
     }
 }

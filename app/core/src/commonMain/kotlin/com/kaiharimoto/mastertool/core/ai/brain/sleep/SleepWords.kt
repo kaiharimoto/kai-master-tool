@@ -30,6 +30,7 @@ object SleepWords {
                 )
                 r.estimate?.let { append(" Said before it began: ≈ ${Prices.dollars(it)}.") }
             }
+            if (r.examBefore.isNotEmpty()) append(" The deck's exam when it began: ${r.examBefore}.")
             if (r.rechecked.isNotEmpty()) append(" Ran ${r.rechecked.size} stale item${if (r.rechecked.size == 1) "" else "s"} again" + (if (r.recheckLeft > 0) "; ${r.recheckLeft} lines wait for the next sleep." else "."))
         }
     }
