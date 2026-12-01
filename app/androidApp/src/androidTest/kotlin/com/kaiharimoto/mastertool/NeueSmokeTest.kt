@@ -839,10 +839,29 @@ class NeueSmokeTest {
             assertEquals(1, applied.size)
 
             runBlocking {
-                // Through the app, a Start asks the system first. Withdrawn while the prompt is up (the person leaves it), it
-                // signs and sends nothing, and the line stays.
+                // Through the app, a Start asks the system first. Its own Cancel pressed signs and sends nothing, and the line
+                // stays. Where the image shows no Cancel on the PIN screen (it has none findable there on some images), that
+                // case is said in the log and the withdrawn one below stands for it.
                 val device = UiDevice.getInstance(instrumentation)
                 val pin = By.res("com.android.systemui", "lockPassword")
+                val cancelled = async(Dispatchers.IO) { phone.send(RemoteMessage.Start("study", "read the field", 30), System.currentTimeMillis()) }
+                assertTrue("the system's prompt never came up", device.wait(Until.hasObject(pin), 20_000))
+                val cancel = device.findObject(By.res("com.android.systemui", "button_negative"))
+                    ?: device.findObject(By.text("Cancel"))
+                    ?: device.findObject(By.desc("Cancel"))
+                if (cancel != null) {
+                    cancel.click()
+                    assertFalse("a Start went through with Cancel pressed", withTimeout(30_000) { cancelled.await() })
+                    assertTrue("the prompt stayed up after Cancel", device.wait(Until.gone(pin), 20_000))
+                    assertEquals(1, applied.size)
+                    assertTrue("the line was lost to a cancelled prompt", phone.connected)
+                } else {
+                    Log.i("NeueSmoke", "remote: no Cancel findable on this image's PIN prompt; the withdrawn case stands for it")
+                    cancelled.cancel()
+                    cancelled.join()
+                    device.wait(Until.gone(pin), 20_000)
+                }
+                // Withdrawn while the prompt is up (the person leaves it): nothing signed or sent, and the line stays.
                 val declined = async(Dispatchers.IO) { phone.send(RemoteMessage.Start("study", "read the field", 30), System.currentTimeMillis()) }
                 assertTrue("the system's prompt never came up", device.wait(Until.hasObject(pin), 20_000))
                 declined.cancel()
