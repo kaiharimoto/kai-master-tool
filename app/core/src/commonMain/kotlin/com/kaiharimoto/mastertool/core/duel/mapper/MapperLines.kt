@@ -41,14 +41,18 @@ object MapperLines {
         )
     }
 
-    /** The proof a taught line carries: the engine made it from [line]'s deal, on [library]'s scripts, when [at]. */
-    fun check(play: Play, line: MapLine, library: String, at: Long): Check = Check(
+    /**
+     * The proof a taught line carries: the engine made it from [line]'s deal, on [library]'s scripts, when [at] — on [deck], the
+     * deck's print as it is when the line was played again (never the print the Mapper found it on: the playbook lets go of a
+     * check on another version of the deck).
+     */
+    fun check(play: Play, line: MapLine, library: String, at: Long, deck: String = line.deck): Check = Check(
         tool = Check.MAPPER,
         at = at,
         seed = line.deal.seed,
         note = "made by the engine from this hand on the written effects (untested scripts count as written)",
         entry = LinePrint.of(play),
-        deck = line.deck,
+        deck = deck,
         library = library,
         first = line.deal.first,
     )

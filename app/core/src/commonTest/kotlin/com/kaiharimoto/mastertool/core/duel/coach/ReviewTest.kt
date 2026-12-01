@@ -18,6 +18,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.kaiharimoto.mastertool.core.duel.effects.FxSummons
+import com.kaiharimoto.mastertool.core.duel.effects.FxTag
+import com.kaiharimoto.mastertool.core.duel.ZoneKind
+import com.kaiharimoto.mastertool.core.duel.Place
 
 /** The misplay finder (Phase F, F.1; F.md §1): decisions, what they were among the search's ways, the marks, the rate. */
 class ReviewTest {
@@ -59,6 +63,29 @@ class ReviewTest {
         assertEquals(Provenance.PERSON, ds[0].by?.by)
         assertEquals(1, ds[1].seat)
         assertTrue(ds.all { it.end > it.at })
+    }
+
+    @Test
+    fun aMoveMadeByHandIsReadCharitablyAsItsCardsWays() {
+        // Wave 1 (2026-11): a hand-typed activation or Extra Deck summon carries no tag, and was never judged.
+        val g = lethal()
+        val s = g.state
+        val knight = s.cards.values.first { it.code == FxRef.KNIGHT }.uid
+        val pawn = s.cards.values.first { it.code == FxRef.PAWN }.uid
+        val activated = Decision(0, 0, 1, person, listOf(DuelAction.ChainAdd(0, knight)), listOf(null))
+        assertTrue(DecisionRoots.matches(activated, Root.Move(FxMove.Activate(knight, "e1")), s))
+        assertTrue(DecisionRoots.matches(activated, Root.Move(FxMove.Activate(knight, "e2")), s))
+        assertTrue(!DecisionRoots.matches(activated, Root.Move(FxMove.Activate(pawn, "e1")), s))
+        // A tagged move is still read by its tag alone.
+        val tagged = activated.copy(tags = listOf(FxTag(knight, "e2", FxTag.ACTIVATE)))
+        assertTrue(!DecisionRoots.matches(tagged, Root.Move(FxMove.Activate(knight, "e1")), s))
+        // Summoned from off the field by hand: its procedure; a Normal Summon or a card already on the field never is.
+        val summoned = Decision(0, 0, 1, person, listOf(DuelAction.Move(pawn, Place.Zone(0, ZoneKind.MONSTER, 2))), listOf(null))
+        assertTrue(DecisionRoots.matches(summoned, Root.Move(FxMove.Procedure(pawn, 0)), s))
+        val normal = summoned.copy(actions = listOf(DuelAction.Move(pawn, Place.Zone(0, ZoneKind.MONSTER, 2), how = FxSummons.HOW_NORMAL)))
+        assertTrue(!DecisionRoots.matches(normal, Root.Move(FxMove.Procedure(pawn, 0)), s))
+        val moved = summoned.copy(actions = listOf(DuelAction.Move(knight, Place.Zone(0, ZoneKind.MONSTER, 3))))
+        assertTrue(!DecisionRoots.matches(moved, Root.Move(FxMove.Procedure(knight, 0)), s))
     }
 
     @Test

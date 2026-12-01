@@ -29,6 +29,8 @@ import kotlinx.serialization.json.Json
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import com.kaiharimoto.mastertool.core.duel.ZoneKind
+import com.kaiharimoto.mastertool.core.duel.Place
 
 /*
  * The misplay finder (Phase F, F.1; `docs/phases/F.md`): every decision a seat made in a replay, weighed by the app's own
@@ -79,8 +81,16 @@ object DecisionRoots {
         val tag = d.tags.firstOrNull { it != null && (it.part == FxTag.ACTIVATE || it.part == FxTag.COST || it.part == FxTag.PROC) }
         return when (root) {
             is Root.Move -> when (val m = root.move) {
-                is FxMove.Activate -> tag != null && tag.uid == m.uid && tag.effect == m.effect
-                is FxMove.Procedure -> tag != null && tag.part == FxTag.PROC && tag.uid == m.uid
+                // A move made by hand carries no tag (wave 1, 2026-11: every hand-typed activation and Extra Deck summon was
+                // "not judged"): read charitably, an untagged activation is any of its card's effects, and an untagged summon from
+                // off the field, not a Normal Summon or Set, is the card's procedure — the best of what it could have been.
+                is FxMove.Activate -> if (tag != null) tag.uid == m.uid && tag.effect == m.effect
+                else d.actions.any { it is DuelAction.ChainAdd && it.uid == m.uid }
+                is FxMove.Procedure -> if (tag != null) tag.part == FxTag.PROC && tag.uid == m.uid
+                else d.actions.none { it is DuelAction.ChainAdd } && d.actions.any { a ->
+                    a is DuelAction.Move && a.uid == m.uid && a.how != FxSummons.HOW_NORMAL && a.how != FxSummons.HOW_SET &&
+                        (a.to as? Place.Zone)?.kind.let { it == ZoneKind.MONSTER || it == ZoneKind.EMZ } && before.placeOf(m.uid) !is Place.Zone
+                }
                 is FxMove.NormalSummon -> d.actions.any { a ->
                     a is DuelAction.Move && a.uid == m.uid && (a.how == FxSummons.HOW_NORMAL || a.how == FxSummons.HOW_SET) &&
                         (a.pos == CardPosition.FACE_DOWN_DEF) == m.set

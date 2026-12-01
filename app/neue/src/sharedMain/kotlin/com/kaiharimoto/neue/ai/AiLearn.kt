@@ -44,7 +44,8 @@ import kotlinx.serialization.json.contentOrNull
 internal fun AiState.playbook(deckId: String): Playbook? {
     val book = PlaybookCodec.read(files.read(PlaybookPaths.of(deckId)), deckId) ?: return null
     // A run made on another version of the deck proves nothing now (wave 1): let go as the guide's proofs go stale, and kept so.
-    if (deckId != h.builder.deckId || book.entries.none { it.check != null } || h.builder.deck.main.isEmpty()) return book
+    // Only the deck as saved: a card tried without saving must never cost the playbook its proofs.
+    if (deckId != h.builder.deckId || h.builder.dirty || book.entries.none { it.check != null } || h.builder.deck.main.isEmpty()) return book
     val prints = setOf(Ledger.fingerprint(h.builder.deck, h.builder.index::byId), Ledger.fingerprintV1(h.builder.deck))
     val swept = PlaybookEdits.unproveStale(book, prints)
     if (swept !== book) files.write(PlaybookPaths.of(deckId), PlaybookCodec.write(swept))

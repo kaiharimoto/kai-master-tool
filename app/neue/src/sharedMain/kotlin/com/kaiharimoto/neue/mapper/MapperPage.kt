@@ -1308,7 +1308,9 @@ internal fun teach(h: NeueHolders, entry: BoardEntry, line: MapLine) {
             h.neue.note = Note("Not taught: the line no longer plays on the deck as it is (${r.problem ?: "the hand could not be dealt"})")
         } else {
             val library = m.sides[line.deal.first]?.library?.library.orEmpty()
-            val said = learn.keep(deckId, listOf(draft)) { play -> MapperLines.check(play, line, library, System.currentTimeMillis()) }
+            // Played again on the deck as it is: its print now is what the proof is of.
+            val print = deck.fingerprint
+            val said = learn.keep(deckId, listOf(draft)) { play -> MapperLines.check(play, line, library, System.currentTimeMillis(), print) }
             h.neue.note = Note(said.lineSequence().firstOrNull().orEmpty().ifBlank { "Taught" })
         }
     }
