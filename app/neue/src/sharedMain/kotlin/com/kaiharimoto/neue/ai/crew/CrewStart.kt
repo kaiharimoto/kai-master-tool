@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.providers.Prices
+import com.kaiharimoto.mastertool.core.duel.effects.FxCost
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -148,7 +150,10 @@ fun CrewStartDialog(ai: AiState) {
             if (effects == TierPrefs.ALLOW) MuInput(effectCards, { effectCards = it.filter(Char::isDigit).take(3) }, Modifier.padding(top = 6.dp), placeholder = "cards", mono = true)
             Help(
                 when (effects) {
-                    TierPrefs.ALLOW -> "It may have up to that many cards' effects written without asking, its cost said each time. What it writes is Ai's script until you play it: a line checked through one says so, never \"checked\"."
+                    TierPrefs.ALLOW -> "It may ask for up to that many cards' effects without asking you first" +
+                        (effectCards.toIntOrNull()?.takeIf { it > 0 }?.let { n -> " — " + effectsCost(ai, n) } ?: "") +
+                        ". The crew asks; the writing starts when you open Effects, and is spent there, not from the crew's budget. " +
+                        "What is written for its ask is Ai's script until you play it: a line checked through one says so, never \"checked\"."
                     TierPrefs.OFF -> "It writes no card effects: it says in its report which would help."
                     else -> "It asks in the Questions tray before any card's effects are written, with what it would cost."
                 },
@@ -176,4 +181,12 @@ private fun budgetName(kind: String): String = when (kind) {
     RunBudget.CLOCK -> "Minutes"
     RunBudget.DOLLARS -> "Dollars"
     else -> "Plan's week"
+}
+
+/** O.4e (the review of slice g): what [cards] cards' effects would cost on the connection in use, as the Effects app says it. */
+private fun effectsCost(ai: AiState, cards: Int): String {
+    val c = ai.prefs.connection
+    val per = FxCost.perCard(ai.h.effects.asked, c?.model)
+    val price = c?.let { Prices.of(it.provider, it.model) }
+    return "up to $cards cards, " + FxCost.words(FxCost.estimate(cards, per, price))
 }

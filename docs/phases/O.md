@@ -1325,6 +1325,10 @@ The plan:
 - **Never CHECKED on Ai's own script**: a line's run keeps the cards it used (`Check.cards`); `BrainItems` reads a checked line
   through a card a crew asked for and the person has not played (`FxTrust.playedByYou`) as SHOWN, "checked on Ai's script for
   X" (`BrainRead.aiScripts`). Playing the card's script once makes the check stand.
+- **The review of g, answered**: the dialog says the estimate beside the card count (`FxCost` for the connection in use, as
+  the Effects app says it); a worker holds `fx_request` (an ask, claiming nothing: `ClaimScope.needed` → none); and the
+  writing itself starts when the person opens Effects, spent there, never from the crew's budget — said in the answer
+  (`FxAsks.WRITING_STARTS`) and the dialog. CLAUDE.md's effects rule says the profile's way.
 - Old data: an ask with no asker, a profile with no budget and a check with no cards read as the person's, none and none
   (`OldDataTest.anAskAProfileAndACheckFromBeforeO4eReadAsThePersonsAndNone`).
 - Tests: `EffectsUnderProfileTest` (within the budget and kept as the asker, past it refused, the person's ask left theirs,

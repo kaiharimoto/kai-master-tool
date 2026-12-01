@@ -1129,7 +1129,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   the person's click (Write its effect, Write these in the Effects app `Alt 8`, Write its cards, Write on `fx_request`'s card —
   `fx_request` only offers), kept in `<data>/effects/asked.json` (`FxAsks`; `go` refuses Ai, `gate` refuses Ai's write to an
   unasked card), and starts `AiSession.MODE_EFFECTS`; the cost is said before (`FxCost`, `Prices`) and kept after. A new place
-  that asks goes through `NeueHolders.go`.
+  that asks goes through `NeueHolders.go`. Or, under a crew, within the effects budget the person set in its start dialog
+  (`RunProfile.effectsBudget`, `FxAsks.goProfile`, the asker kept as `profile:<crew>`); the writing still starts when the person
+  opens Effects. `go` still refuses Ai's own ask outside a profile.
   **The goldfish in the app** (step 4, agent (c)): the Effects app's Goldfish tab (`GoldfishPane`, `Effects.goldfishRuns`,
   targets edited by `TargetDraft`, every number's hands by `GoldfishBrowse`); a hand opens as an unsaved replay
   (`Duels.openGame`, `Replay.kept`) — never write one the person did not Keep.

@@ -71,7 +71,8 @@ object ClaimScope {
         val web = (ToolArgs.string(input, "web_id")?.trim()?.takeIf { it.isNotEmpty() } ?: webInView)?.takeIf { it.isNotBlank() }
         fun on(kind: String, id: String?) = id?.let { listOf("$kind:$it") }
         return when (name) {
-            "deck_propose", "brain_propose", "value_propose" -> emptyList()
+            // An ask, not a write (O.4e): its cards reach the asked list only within the profile's effects budget.
+            "deck_propose", "brain_propose", "value_propose", "fx_request" -> emptyList()
             "playbook_write", "playbook_check" -> on("playbook", deck)
             "brain_check", "code_propose", "code_admit", "code_apply", "brain_hypothesis" -> on("brain", deck)
             "memory" -> when (ToolArgs.string(input, "scope")?.trim()) {

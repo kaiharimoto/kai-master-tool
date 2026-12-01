@@ -35,7 +35,7 @@ object Roles {
     val TALK: Set<String> = setOf("agent_inbox", "agent_send")
 
     /** What a worker may write, each under a claim (`ClaimScope.needed`): the brain's knowledge, and proposals. */
-    val WRITES: Set<String> = setOf("playbook_write", "playbook_check", "memory", "brain_check", "code_propose", "code_admit", "deck_propose")
+    val WRITES: Set<String> = setOf("playbook_write", "playbook_check", "memory", "brain_check", "code_propose", "code_admit", "deck_propose", "fx_request")
 
     /**
      * Reads and reports, changing nothing (O.1): research across lists, a web, an archetype, the rulings — handed out by

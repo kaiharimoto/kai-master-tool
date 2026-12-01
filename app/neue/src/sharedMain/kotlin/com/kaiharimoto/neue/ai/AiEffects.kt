@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.duel.effects.FxAsks
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.duel.effects.FxReviews
 import com.kaiharimoto.mastertool.core.duel.effects.FxCost
@@ -74,14 +75,14 @@ internal class AiEffects(private val h: NeueHolders) {
         return when (profile.writeEffects) {
             TierPrefs.ALLOW -> {
                 val (asked, words) = withContext(Dispatchers.Main) { h.effects.goProfile(request, agent.crew, profile.effectsBudget) }
-                if (asked) ok("$words ($cost.) Write each card's script with world_write to lib/effects/<passcode>.js, then fx_check it.", words)
+                if (asked) ok("$words The estimate: $cost.", words)
                 else fail(words)
             }
             TierPrefs.ASK -> {
                 val yes = h.ai.crews.askInTray(agent, "Write ${offer.what}", "${offer.toWrite.size} card${if (offer.toWrite.size == 1) "" else "s"}' effects, $cost. A crew asks; you decide.")
                 if (!yes) return fail("Not asked: the person did not say yes. Say in your report which cards' effects would help and why.")
                 withContext(Dispatchers.Main) { h.effects.go(request, FxReviews.PERSON) }
-                ok("The person said yes: ${offer.what} is asked for. Write each card's script with world_write to lib/effects/<passcode>.js, then fx_check it.", "Asked by the person")
+                ok("The person said yes: ${offer.what} is asked for. ${FxAsks.WRITING_STARTS}", "Asked by the person")
             }
             else -> fail("This crew's profile writes no card effects (Off). Say in your report which cards' effects would help and why.")
         }

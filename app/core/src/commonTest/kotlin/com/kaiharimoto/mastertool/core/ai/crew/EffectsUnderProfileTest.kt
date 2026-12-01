@@ -71,4 +71,13 @@ class EffectsUnderProfileTest {
         assertTrue(ask.narrows(allow.copy(writeEffects = TierPrefs.ASK)))
         assertFalse(allow.narrows(allow.copy(effectsBudget = 2)))
     }
+
+    /** The review of slice g: a worker may ask under its profile; the ask says the writing is spent when the person opens Effects. */
+    @Test
+    fun aWorkerAsksAndTheWritingIsSaidToStartWithThePerson() {
+        assertTrue("fx_request" in Roles.WORKER.tools)
+        assertEquals(emptyList(), ClaimScope.needed("fx_request", kotlinx.serialization.json.JsonObject(emptyMap()), "d1", null, null))
+        val (_, words) = FxAsks.goProfile(FxAsked(), req("r9", 7), "c2", budget = 2)
+        assertTrue(FxAsks.WRITING_STARTS in words, words)
+    }
 }
