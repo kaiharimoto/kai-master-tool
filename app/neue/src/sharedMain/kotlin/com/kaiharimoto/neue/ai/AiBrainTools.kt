@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.ai.brain.BrainState
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.NeueHolders
@@ -62,7 +64,8 @@ internal class AiBrainTools(private val h: NeueHolders, private val ai: AiState)
 
     private suspend fun items(deck: String): List<BrainItem>? = ai.brainItems(deck)
 
-    private fun line(it: BrainItem) = "${it.id} · ${it.layer} ${it.kind} · ${it.state.word}${if (it.why.isNotBlank()) " (${it.why})" else ""} · ${it.title}"
+    private fun line(it: BrainItem) = "${it.id} · ${it.layer} ${it.kind} · ${it.state.word}${if (it.why.isNotBlank()) " (${it.why})" else ""}" +
+        (if (it.source.isNotBlank()) " · ${it.source}'s word" else "") + " · ${it.title}"
 
     private fun whole(it: BrainItem) = line(it) + if (it.cards.isEmpty()) "" else "\nCards: " + it.cards.joinToString()
 
@@ -76,7 +79,12 @@ internal class AiBrainTools(private val h: NeueHolders, private val ai: AiState)
  * trust is read first, on the main thread where it lives. Null when the playbook cannot be read: nothing rather than half.
  */
 internal suspend fun AiState.brainItems(deck: String): List<BrainItem>? {
-    val book = playbook(deck) ?: return null
+    // The playbook as stored, not the table's view, which lets checks on another version of the deck go: here they are
+    // stale, the one state that says "worth checking again" (W.1's review). Its prints only when the deck as it stands is
+    // known (the builder's, saved); else no claim either way.
+    val book = PlaybookCodec.read(files.read(PlaybookPaths.of(deck)), deck) ?: return null
+    val b = h.builder
+    val prints = if (deck == b.deckId && !b.dirty && b.deck.main.isNotEmpty()) setOf(Ledger.fingerprint(b.deck, b.index::byId), Ledger.fingerprintV1(b.deck)) else emptySet()
     val fx = h.effects
     if (!fx.loaded) fx.reloadNow()
     val trust = fx.trust()
@@ -87,6 +95,6 @@ internal suspend fun AiState.brainItems(deck: String): List<BrainItem>? {
         val kit = GoldfishKit(trust) { code -> index.byId(CardId(code)) }
         val inert: (String) -> Boolean = { name -> index.byName(name)?.id?.value?.let(kit::inert) ?: false }
         val guide = guideText?.let { AiMemory.parse(it).entries }.orEmpty()
-        BrainItems.of(book, inert) + BrainItems.guide(guide, Ledger.read(ledgerText))
+        BrainItems.of(book, prints = prints, inert = inert) + BrainItems.guide(guide, Ledger.read(ledgerText))
     }
 }

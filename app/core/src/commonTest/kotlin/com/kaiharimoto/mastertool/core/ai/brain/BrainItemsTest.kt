@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Check
 import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.playbook.Step
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,6 +31,24 @@ class BrainItemsTest {
         assertEquals(listOf(BrainState.CHECKED, BrainState.SAID, BrainState.STALE, BrainState.SHOWN), items.map { it.state })
         assertEquals("p:line-1", items[0].id)
         assertEquals("said verified; no run behind it", items[1].why)
+    }
+
+    @Test
+    fun aCheckOnAnotherVersionOfTheDeckIsStaleWhenTheDeckIsKnown() {
+        val checked = line.copy(check = Check(Check.ENGINE, at = 1, entry = LinePrint.of(line), deck = "print-last-week"))
+        val book = Playbook("d", listOf(checked))
+        assertEquals(BrainState.STALE, BrainItems.of(book, prints = setOf("print-now")).single().state)
+        assertEquals("checked on another version of the deck", BrainItems.of(book, prints = setOf("print-now")).single().why)
+        assertEquals(BrainState.CHECKED, BrainItems.of(book, prints = setOf("print-last-week")).single().state)
+        // The deck as it stands cannot be said (unsaved, or not the builder's): no claim either way.
+        assertEquals(BrainState.CHECKED, BrainItems.of(book).single().state)
+    }
+
+    @Test
+    fun whoseWordItIs() {
+        assertEquals(BrainItems.AI, BrainItems.sourceOf(line.copy(confidence = Play.Confidence.INFERRED)))
+        assertEquals(BrainItems.AUTHOR, BrainItems.sourceOf(line.copy(sources = listOf(Source("ch. 4 §2")))))
+        assertEquals(BrainItems.PERSON, BrainItems.sourceOf(line.copy(sources = listOf(Source("the person")))))
     }
 
     @Test

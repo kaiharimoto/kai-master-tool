@@ -43,6 +43,8 @@ data class BrainItem(
     val state: BrainState,
     /** Why it stands so, in a few words: "engine, 2026-11-30", "needs Ash Blossom", "per the author". */
     val why: String = "",
+    /** Whose word it is: [BrainItems.PERSON], [BrainItems.AUTHOR] (a course's, a video's) or [BrainItems.AI] (worked out). */
+    val source: String = "",
 )
 
 /** A deck's brain counted: by layer and state, for the panel and `brain_state`. */
@@ -56,20 +58,36 @@ object BrainItems {
     const val PLAYBOOK = "playbook"
     const val GUIDE = "guide"
 
+    const val PERSON = "person"
+    const val AUTHOR = "author"
+    const val AI = "ai"
+
     /**
      * Every playbook entry as an item. [inert] says a card's effects are not written (`FxTrust`), which makes a line that
      * needs it uncheckable — computed by the caller off the frame thread, since it reads the effects library.
      */
-    fun of(book: Playbook, inert: (String) -> Boolean = { false }): List<BrainItem> = book.entries.map { p ->
+    fun of(book: Playbook, prints: Set<String> = emptySet(), inert: (String) -> Boolean = { false }): List<BrainItem> = book.entries.map { p ->
         val stuck = if (p.kind == Play.Kind.LINE) p.allCards.filter(inert) else emptyList()
+        // [prints]: the deck's prints as it stands (saved, the builder's), or empty when that cannot be said — then a check on
+        // another version is neither stale nor proven by this read, as the playbook's view leaves it.
+        val otherDeck = p.check?.deck?.let { it.isNotBlank() && prints.isNotEmpty() && it !in prints } == true
         val (state, why) = when {
+            p.check != null && !p.checked -> BrainState.STALE to "its words changed since its check"
+            otherDeck -> BrainState.STALE to "checked on another version of the deck"
             p.checked -> BrainState.CHECKED to "${p.check!!.tool}, checked"
-            p.check != null -> BrainState.STALE to "its check was of other words or another deck"
             stuck.isNotEmpty() -> BrainState.UNCHECKABLE to "needs " + stuck.take(3).joinToString(", ") + if (stuck.size > 3) " and ${stuck.size - 3} more" else ""
             p.trust == Play.Confidence.SHOWN -> BrainState.SHOWN to (p.sources.firstOrNull()?.ref ?: "shown")
             else -> BrainState.SAID to if (p.unchecked) "said verified; no run behind it" else p.trust.word
         }
-        BrainItem("p:${p.id}", PLAYBOOK, p.kind.word, p.title, p.allCards.toList(), state, why)
+        BrainItem("p:${p.id}", PLAYBOOK, p.kind.word, p.title, p.allCards.toList(), state, why, sourceOf(p))
+    }
+
+    /** Whose word an entry is: worked out by Ai, the person's own, or an author's (a course, a video, a replay). */
+    fun sourceOf(p: Play): String = when {
+        p.confidence == Play.Confidence.INFERRED || p.unchecked -> AI
+        p.sources.any { s -> s.ref.contains("person", ignoreCase = true) || s.ref.contains("you", ignoreCase = true) } -> PERSON
+        p.sources.isEmpty() -> AI
+        else -> AUTHOR
     }
 
     /**

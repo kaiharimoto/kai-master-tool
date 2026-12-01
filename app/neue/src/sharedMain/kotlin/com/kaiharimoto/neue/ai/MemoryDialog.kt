@@ -391,7 +391,7 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                                 Mono(it.state.word, color = if (it.state == BrainState.CHECKED) c.ink else c.ink45)
                                 Small(it.title, Modifier.weight(1f), color = c.ink, maxLines = 2)
                             }
-                            Micro("${it.layer} · ${it.kind}" + if (it.why.isNotBlank()) " · ${it.why}" else "", color = c.ink45)
+                            Micro("${it.layer} · ${it.kind}" + (if (it.why.isNotBlank()) " · ${it.why}" else "") + (if (it.source.isNotBlank()) " · ${it.source}'s word" else ""), color = c.ink45)
                         }
                     }
                 }
