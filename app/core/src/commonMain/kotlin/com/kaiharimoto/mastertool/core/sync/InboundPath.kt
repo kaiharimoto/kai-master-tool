@@ -26,7 +26,9 @@ object InboundPath {
             // A crew's log (Phase O): written while it runs, by this device alone; it never travels until O.2 says how.
             rel.startsWith("crews/") ||
             // The brain's own check records (W.2a): the same from their seeds, so each device runs them, never trusts a copy.
-            rel.startsWith("brain/")
+            rel.startsWith("brain/") ||
+            // The phones paired with this desk (O.3e): their pins are this desk's alone — never synced, never backed up.
+            rel.startsWith("remote/")
 
     /** [path] if it may be written, else null. */
     fun safe(path: String): String? {

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.remote
 
+import com.kaiharimoto.mastertool.core.sync.InboundPath
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -110,5 +111,23 @@ class RemoteTest {
         assertNull(RemoteMessages.decode("""{"type":"set_tiers","write":"allow"}"""))
         assertEquals(RemoteMessage.Start("study", "x"), RemoteMessages.decode("""{"type":"start","profile":"study","brief":"x","tiers":{"write":"allow"}}"""), "extra keys are read past, never applied")
         assertNull(RemoteMessages.decode("x".repeat(RemoteMessages.MOST + 1)))
+    }
+
+    @Test
+    fun aPairedPhoneIsItsPinAndARevokedOneIsNothing() {
+        val a = RemoteDevice("Kai's phone", phone, "cHVi", pairedAt = 1)
+        var list = RemoteDevices.pin(emptyList(), a)!!
+        assertEquals(a, RemoteDevices.of(list, phone.uppercase()))
+        assertNull(RemoteDevices.of(list, desk), "an unknown certificate gets nothing")
+        list = RemoteDevices.revoke(list, phone)
+        assertNull(RemoteDevices.of(list, phone), "revoked: nothing, not even the crew list")
+        assertTrue(RemoteDevices.write(list).trimStart().startsWith("["))
+        assertEquals(emptyList(), RemoteDevices.read("{"))
+        assertTrue(InboundPath.aiPrivate(RemoteDevices.PATH), "never synced or backed up")
+        val full = (1..RemoteDevices.MOST).fold(emptyList<RemoteDevice>()) { l, n -> RemoteDevices.pin(l, a.copy(fingerprint = n.toString().padStart(64, '0')))!! }
+        assertNull(RemoteDevices.pin(full, a))
+        val line = RemoteDevices.logLine(a, accepted = false, why = "a certificate other than the pinned one")
+        assertEquals("Remote: Kai's phone: refused (a certificate other than the pinned one)", line)
+        assertTrue("cHVi" !in line && phone !in line, "never a key in the log")
     }
 }
