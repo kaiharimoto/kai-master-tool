@@ -1,6 +1,10 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
 import com.kaiharimoto.mastertool.core.ai.ToolTier
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.prefs.TierCeiling
@@ -318,19 +322,48 @@ class CrewBudgetTest {
         assertEquals(listOf("deck:d1"), CrewForm.read(f(RunBudget.CLOCK, preset = RunProfile.STUDY), true, false).profile!!.scope)
     }
 
+    /** O.2a's review: Study's scope held to what each tool declares it touches, never guessed from its keys. */
     @Test
     fun aChangeOutsideTheScopeIsRefused() {
         val study = RunProfile.preset(RunProfile.STUDY, deck = "d1")
-        assertNull(study.scopeRefusal(deck = null, web = null, openDeck = "d1"), "the open deck is its deck")
-        assertNull(study.scopeRefusal(deck = "d1", web = null, openDeck = "d2"))
-        assertNull(study.scopeRefusal(deck = "open", web = null, openDeck = "d1"))
-        assertNotNull(study.scopeRefusal(deck = "d2", web = null, openDeck = "d1"))
-        assertNotNull(study.scopeRefusal(deck = null, web = null, openDeck = "d2"), "another deck opened since")
-        assertNotNull(study.scopeRefusal(deck = null, web = "w1", openDeck = "d1"))
-        assertNotNull(study.scopeRefusal(deck = null, web = null, openDeck = "d1", other = "world-1"))
-        assertNotNull(study.scopeRefusal(deck = null, web = null, openDeck = null))
+        fun under(p: RunProfile, name: String, vararg kv: Pair<String, String>, open: String? = "d1", web: String? = "w1") =
+            p.scopeRefusal(ScopeTargets.of(name, JsonObject(kv.associate { (k, v) -> k to JsonPrimitive(v) }), open, web))
+        // The memory tool: only the deck's own notes and guide are the deck's.
+        assertNotNull(under(study, "memory", "scope" to "user"))
+        assertNotNull(under(study, "memory", "scope" to "agent"))
+        assertNotNull(under(study, "memory", "scope" to "web"))
+        assertNull(under(study, "memory", "scope" to "deck"))
+        assertNull(under(study, "memory", "scope" to "guide"))
+        // Settings, another deck, a web, an event, a world: outside it.
+        assertNotNull(under(study, "set_setting", "key" to "theme", "value" to "ink"))
+        assertNotNull(under(study, "edit_deck", "deck_id" to "d2"))
+        assertNotNull(under(study, "edit_deck", open = "d2"), "another deck opened since")
+        assertNotNull(under(study, "set_web_notes", "notes" to "x"))
+        assertNotNull(under(study, "set_event", "name" to "Regional"))
+        assertNotNull(under(study, "world_write", "path" to "a.js", "text" to "x"))
+        assertNotNull(under(study, "new_deck", "name" to "copy"))
+        assertNotNull(under(study, "edit_deck", open = null), "no deck open: nothing to be about")
+        // Its own deck: allowed.
+        assertNull(under(study, "playbook_write", "op" to "add"))
+        assertNull(under(study, "edit_deck", "deck_id" to "open"))
+        assertNull(under(study, "set_siding_plan", "deck_id" to "d1"))
+        // A tool with no declaration is outside every scope but "*".
+        assertNotNull(study.scopeRefusal(null))
+        // Free hand is everything.
         val free = RunProfile.preset(RunProfile.FREE_HAND)
-        assertNull(free.scopeRefusal(deck = "d2", web = "w1", openDeck = null, other = "world-1"))
+        listOf("set_setting", "memory", "world_write", "edit_deck").forEach { assertNull(under(free, it, "deck_id" to "d9"), it) }
+        assertNull(free.scopeRefusal(null))
+    }
+
+    /** Every tool that changes or deletes declares what it touches: a new one cannot slip past a crew's scope. */
+    @Test
+    fun everyChangingToolDeclaresWhatItTouches() {
+        val changing = AiTools.all.filter { ToolTiers.tiersOf(it, null).any { t -> t == ToolTier.WRITE || t == ToolTier.DESTRUCTIVE } }.map { it.name }
+        assertTrue(changing.size > 50, "read ${changing.size} tools")
+        val missing = changing.filter { it !in ScopeTargets.DECLARED }
+        assertTrue(missing.isEmpty(), "changing tools with no scope declaration: $missing")
+        val stale = ScopeTargets.DECLARED.filter { n -> AiTools.all.none { it.name == n } }
+        assertTrue(stale.isEmpty(), "declared tools the catalogue no longer has: $stale")
     }
 
     @Test

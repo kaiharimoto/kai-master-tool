@@ -67,22 +67,14 @@ data class RunProfile(
     }
 
     /**
-     * Why a change may not be made under this profile's scope, or null when it may (O.2a's review, 6): its target is the
-     * [deck] or [web] it names — a change that names neither is about the deck open in the builder, [openDeck]. Anything
-     * outside the scope is refused; "*" is everything.
+     * Why a change may not be made under this profile's scope, or null when it may (O.2a's review): its [targets] are what
+     * the tool declares it touches (`ScopeTargets.of`); null — a tool with no declaration — touches what no scope names.
+     * Every target must be in the scope; "*" is everything. An empty target (no deck open, no web in view) is never in it.
      */
-    fun scopeRefusal(deck: String?, web: String?, openDeck: String?, other: String? = null): String? {
+    fun scopeRefusal(targets: List<String>?): String? {
         val sc = sanitised().scope
         if ("*" in sc) return null
-        val targets = when {
-            // A world, a presentation or an event named is never a deck's or a web's: outside any scope but "*".
-            !other.isNullOrBlank() -> listOf("other:$other")
-            !deck.isNullOrBlank() && deck != "open" -> listOf("deck:$deck")
-            !web.isNullOrBlank() -> listOf("web:$web")
-            !openDeck.isNullOrBlank() -> listOf("deck:$openDeck")
-            else -> emptyList()
-        }
-        if (targets.isNotEmpty() && targets.all { it in sc }) return null
+        if (targets != null && targets.isNotEmpty() && targets.all { t -> t in sc && !t.endsWith(":") }) return null
         val allowed = sc.joinToString { it.substringAfter(':') }.ifEmpty { "nothing" }
         return "This crew may change only what its profile names ($allowed): that change is outside it."
     }

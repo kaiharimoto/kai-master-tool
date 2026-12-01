@@ -32,6 +32,7 @@ import com.kaiharimoto.mastertool.core.ai.CardWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Resolved
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.ai.crew.ScopeTargets
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.avatar.MoodTracker
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
@@ -223,8 +224,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         val policy = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person
         // And only within its scope: a change to another deck or web than the profile names is refused (O.2a's review, 6).
         if (profile != null && ToolTiers.tiersOf(spec, i).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }) {
-            val other = listOf("world_id", "presentation_id", "event_id").firstNotNullOfOrNull { k -> ToolArgs.string(i, k)?.takeIf { it.isNotBlank() } }
-            profile.scopeRefusal(ToolArgs.string(i, "deck_id"), ToolArgs.string(i, "web_id"), h.builder.deckId, other)?.let { return fail(it) }
+            profile.scopeRefusal(scopeTargets(spec.name, i))?.let { return fail(it) }
         }
         if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
         if (policy == TierPrefs.ASK) {
@@ -391,6 +391,21 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (neue.page == Page.PREP) h.prep.active?.webId ?: webs.selected?.id else webs.selected?.id,
         webs.library,
     )
+
+    /**
+     * What a change touches, for a crew's scope (O.2a's review): the tool's declaration (`ScopeTargets`), with the memory
+     * tool's deck and web resolved as it resolves them — a deck in a web keeps its notes in the web's file, and the guide is
+     * the deck a deck session is pinned to.
+     */
+    private fun scopeTargets(name: String, i: JsonObject): List<String>? {
+        val pinned = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }?.deckId
+        val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id ?: webs.selected?.id
+        if (name == "memory") when (ToolArgs.string(i, "scope")?.trim()) {
+            "deck" -> return listOf(scope()?.let { (if (it.kind == MemoryKind.WEB) "web:" else "deck:") + it.id } ?: "deck:")
+            "guide" -> return listOf("deck:" + (pinned ?: state.deckId).orEmpty())
+        }
+        return ScopeTargets.of(name, i, pinned ?: state.deckId, web)
+    }
 
     private fun presentDeck() = if (neue.page == Page.PRESENT) h.present.open?.deck?.takeIf { it.deckId != null } else null
 

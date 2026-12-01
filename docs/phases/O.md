@@ -713,8 +713,9 @@ Questions tray, self-study as a crew and schedules.
   - The dialog only renders core's `CrewForm`. It refuses a plan's share, blanks and zeros, dollars the app cannot price,
     and dollars on a plan (whose figure is API-priced, not the plan's bill).
   - The dialog offers only what the engine keeps. Overnight waits for O.2b, card effects are said to be never a crew's,
-    and Study's scope is enforced (`RunProfile.scopeRefusal`: another deck, web, world, presentation or event is
-    refused). Depth and agents at once come from the profile on both lanes.
+    and Study's scope is enforced: every changing tool declares what it touches (`ScopeTargets`, a deck, a web or an
+    area such as user, settings, prep or world), the memory tool resolved as it writes, and a tool with no declaration is
+    outside every scope but "*" (`everyChangingToolDeclaresWhatItTouches`). Depth and agents at once come from the profile on both lanes.
   - The grace counts from the stop and cuts only past two calls, so the report written after a clock stop is kept.
   - A crew run ends when the root has answered and no agent works (`rootDone`, a `budget` entry `over`). Its clock stops
     and the conversation goes on as an ordinary one. `close()` stops a replaced crew's clock.
