@@ -1329,3 +1329,24 @@ The plan:
   (`OldDataTest.anAskAProfileAndACheckFromBeforeO4eReadAsThePersonsAndNone`).
 - Tests: `EffectsUnderProfileTest` (within the budget and kept as the asker, past it refused, the person's ask left theirs,
   the gate; a check through Ai's script shown; the form).
+
+### 14.29 Where the post-regional order stands (2026-12-01, for the next session)
+
+- **Done on `claude/deck-brain-design`** (each reviewed by the reviewing session, CI green unless said):
+  a Overnight (§14.23) · b the advisor tool (§14.25) · c W.2b decisions, rulings, the table's retrieval behind
+  `brainRetrieval` (W.md §12.22–12.24) · d Ai vs Ai seats as crew roles, seats' conversations device-only and never recalled
+  (§14.26) · e W.5c canonical ties, **gate not passed** (p 0.875; W.md §12.25) · f W.5d and W.4 `prior` as players, their
+  series on kai's deck, "Use it at the table" after a pass (W.md §12.26) · g O.4e card effects under a profile (§14.28;
+  pushed with this note, CI to be read).
+- **Left, in order**:
+  - **h.** The study side of claims (a study and an exam never together, on the board); self-study as a crew — its
+    flag-flip commit with the proof re-run on a principles script and a matchup script, the course-scope checklist, and
+    the profile's WAIT / ASSUME / PARENT holding for a study's `ask_user` (§14.17); cue cooling (`sleepCueCooling`, off).
+  - **i.** W.5a's promotion path (a supported hypothesis → a MEASURED principle), behind `brainInsights`.
+- **The rule for all of it** (kai, 2026-12-01): built on the branch; every change to table play, the search seat or the
+  matchup study is behind a switch whose default keeps today's behaviour; **no release, no change to `main`, no dispatch**
+  until after the regional (Dec 7) and kai's word. `main` stays at 86a52aac (neue-v1.2.10 / v1.4.87).
+- **How each slice ships to review**: push once per slice after the full core and neue suites pass, let CI finish before
+  the next push (a push cancels the run before it), report the head to the reviewing session, fix what it asks.
+- **kai's to do**: delete `claude/deck-brain-design-hold`; run the exam baseline after Dec 6; capture plan usage after Dec 7;
+  `NEUE_LIVE_ADVISOR=1` for the live advisor trial; start the playbook's series on a deck (Test scores) when wanted.
