@@ -85,6 +85,8 @@ class RemoteServerTest {
         val line = connect(p)
         line.send(RemotePairing.encode(RemotePairing.Request("Kai's phone", Base64.getEncoder().encodeToString(RemotePairing.proof(code.secret, p.tls.fingerprint)), Base64.getEncoder().encodeToString(p.approval.public.encoded))))
         assertEquals(true.toString(), line.read()!!["paired"]?.jsonPrimitive?.content)
+        // Closed as the phone's own client closes it: TLS 1.3's close waits for the other side's, holding a slot till then.
+        line.s.close()
         return devices.single { it.fingerprint == p.tls.fingerprint }
     }
 

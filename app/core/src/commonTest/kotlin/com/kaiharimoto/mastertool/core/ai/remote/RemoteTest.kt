@@ -202,6 +202,9 @@ class RemoteTest {
     @Test
     fun noncesAreBoundedOnAConnection() {
         val nonces = Nonces(ttlMs = 1_000)
+        // A random that never repeats (the shared one's bytes wrap after sixteen calls).
+        var k = 0
+        val random: (Int) -> ByteArray = { size -> ByteArray(size) { i -> if (i < 4) (k shr (8 * i)).toByte() else 0 }.also { k++ } }
         val all = (0 until Nonces.MOST * 3).map { nonces.issue("p1", 0, random) }
         assertTrue(all.dropLast(Nonces.MOST).none { nonces.consume("p1", it, 0) }, "the oldest went first")
         val newest = all.last()
