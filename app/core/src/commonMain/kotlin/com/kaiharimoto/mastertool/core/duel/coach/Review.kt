@@ -20,6 +20,7 @@ import com.kaiharimoto.mastertool.core.duel.search.Regret
 import com.kaiharimoto.mastertool.core.duel.search.Root
 import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
 import com.kaiharimoto.mastertool.core.duel.search.SearchVersion
+import com.kaiharimoto.mastertool.core.duel.search.SearchVersions
 import com.kaiharimoto.mastertool.core.duel.mapper.MovePrior
 import com.kaiharimoto.mastertool.core.duel.search.Seen
 import com.kaiharimoto.mastertool.core.duel.search.TurnValue
@@ -318,7 +319,7 @@ object Review {
         // handed no lines either.
         val r = Regret.decide(
             Seen.of(before, decider, kit, DuelBrief.SELF), prior, kit, strength.worlds, strength.moves, TurnValue(version.weights), cancelled,
-            chance = version.chance, hold = version.hold, order = MovePrior.NONE,
+            chance = version.chance, hold = version.hold, order = MovePrior.NONE, canonical = version.ties == SearchVersions.CANONICAL,
         )
         val choice = r.choice ?: return Judged(d.at, decider, d.by?.by, why = "the search could value no way here")
         val matching = r.all.filter { DecisionRoots.matches(d, it.root, s) }

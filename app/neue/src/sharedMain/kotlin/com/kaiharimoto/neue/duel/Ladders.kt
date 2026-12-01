@@ -140,6 +140,13 @@ class Ladders(private val dir: File) {
         job = scope.launch {
             progress = 0 to 0
             try {
+                // W.5c's candidate, kept once the person runs the ladder: the version in use with Regret's ties broken by a
+                // canonical key, judged against it like any candidate — never at the table unless its gate passes.
+                if (versions.none { it.ties == SearchVersions.CANONICAL }) {
+                    val made = SearchVersions.canonicalTies(inUse, SearchVersions.next(versions), System.currentTimeMillis())
+                    withContext(Dispatchers.IO) { writeVersion(made) }
+                    versions = SearchVersions.all(versions.filter { it.source != SearchVersions.BUILT_IN } + made)
+                }
                 var played = 0
                 while (true) {
                     val owed = withContext(Dispatchers.Default) { LadderRun.owed(book, roster) }

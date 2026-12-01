@@ -33,6 +33,12 @@ data class SearchVersion(
     val note: String = "",
     val verdict: GateRecord? = null,
     val at: Long = 0L,
+    /**
+     * W.5c: how [Regret] breaks a tie between ways of equal regret — "" in the order the ways were first met (every version
+     * before W.5c), [SearchVersions.CANONICAL] by a key of the way itself, so an ordering that only reorders cannot change
+     * which of equal ways is chosen. A version of its own, gated like any other.
+     */
+    val ties: String = "",
 ) {
     val name: String get() = SearchPlayer.name(n)
 }
@@ -74,6 +80,15 @@ object SearchVersions {
 
     /** The version that plays: the newest that passed its gate, else v0. */
     fun inUse(all: List<SearchVersion>): SearchVersion = all.filter { it.verdict?.pass == true }.maxByOrNull { it.n } ?: V0
+
+    /** W.5c: ties broken by a canonical key ([SearchVersion.ties]). */
+    const val CANONICAL = "canonical"
+
+    /** W.5c's candidate: [from] with Regret's ties broken by a canonical key, numbered [n], judged against [from]. */
+    fun canonicalTies(from: SearchVersion, n: Int, at: Long = 0L): SearchVersion = SearchVersion(
+        n, from.weights, from.hold, from.chance, parent = from.n, source = PROPOSED,
+        note = "Regret's ties broken by a canonical key (W.5c)", at = at, ties = CANONICAL,
+    )
 
     /** The number the next version takes. */
     fun next(all: List<SearchVersion>): Int = (all.maxOfOrNull { it.n } ?: 0) + 1

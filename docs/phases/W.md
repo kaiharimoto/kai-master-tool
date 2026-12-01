@@ -1294,3 +1294,24 @@ c2 (next push): **the table's retrieval by card id and state** (§7), behind a s
   - *A decision's print*: no code ever wrote a check onto a decision (the engine's run and the Mapper's Teach Ai stamp
     lines only), and a decision's check now needs its print (`Play.checked`): one with an older print, or none, reads as
     not checked (`OldDataTest.aDecisionWithACheckFromBeforeItsPrintHeldItsChoiceIsNotChecked`).
+
+### 12.25 Slice e: W.5c, Regret's ties by a canonical key (2026-12-01)
+
+- **`SearchVersion.ties`** ("" for every version before; `SearchVersions.CANONICAL`): with it, `Regret.choose` breaks a tie
+  between ways of equal regret by `Regret.key` — the way's kind, then its cards and choices, padded — so an ordering that
+  only reorders can never change which of equal ways is chosen. Without it the choice is exactly as before (the first met).
+  The search seat and the misplay finder pass it from the version; v0 and v1 are unchanged.
+- **The candidate is a version of its own** (`SearchVersions.canonicalTies(from, n)`): the version in use with canonical ties,
+  judged against it, a proposed file — never a built-in number, which would hide a file of that number on kai's device.
+  The app keeps it once the person runs the ladder (`Ladders.start`), and it plays at the table only if its gate passes
+  (`SearchVersions.inUse`).
+- **Its gate** (`LadderPlayTest.canonicalTiesGate`, `NEUE_W5C=1`): the candidate of v0 against v0 on the ladder's 24 fixed
+  deals from both seats, at pairing 2, judged once every deal is played — never a deal added after the verdict.
+- **Its verdict (run 2026-12-01, bench d9ee52917657, pairing 2): not passed** — 48 deals (24 seeds from both seats), 1 ahead,
+  2 behind, 21 even; p 0.875 against a bar of 0.025. So it is kept as a candidate and never plays: the version in use stays
+  v0. Most deals end the same either way (the two searches choose the same way when no tie decides). The seeds where they
+  differ, from either seat: 6 (v2 first: won turn 8; v0 first: won turn 10), 8 (v2 first won by the limit; v0 first lost on
+  life points turn 9), 9, 18, 19, 21 and 22 (the winner or the turn moves with who sits first). No deal was added after the
+  verdict. Every deal is in the run's log.
+- What it means for W.5d: the ordering's gate, a series on kai's deck, is still read with ties broken as before (v0), and
+  the canonical key is ready if a later version takes it.

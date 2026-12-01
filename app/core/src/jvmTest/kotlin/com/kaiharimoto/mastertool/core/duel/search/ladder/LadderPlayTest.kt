@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.search.ladder
 
+import com.kaiharimoto.mastertool.core.duel.match.MatchTable
 import com.kaiharimoto.mastertool.core.duel.search.SearchVersion
 import com.kaiharimoto.mastertool.core.duel.search.SearchVersions
 import com.kaiharimoto.mastertool.core.duel.search.ValueTuning
@@ -98,5 +99,30 @@ class LadderPlayTest {
         val r = LadderReading.of(book, LadderRoster(all))
         r.ratings.forEach { println("LadderPlayTest: ${it.player} ${it.elo.roundToInt()} (${it.low.roundToInt()}–${it.high.roundToInt()}) n ${it.games} score ${it.score}") }
         println("LadderPlayTest: in use at the end ${SearchVersions.inUse(all).name}")
+    }
+
+    /**
+     * W.5c's gate, run only with `NEUE_W5C=1`: the canonical-ties candidate of v0 against v0 on the ladder's fixed deals from
+     * both seats, at pairing 2, judged once every deal is played — never a deal added after the verdict. Its p and every
+     * deal are printed either way.
+     */
+    @Test
+    fun canonicalTiesGate() = runTest(timeout = 900.minutes) {
+        if (System.getenv("NEUE_W5C") != "1") return@runTest
+        val candidate = SearchVersions.canonicalTies(SearchVersions.V0, SearchVersions.next(SearchVersions.builtIn))
+        val all = SearchVersions.all(listOf(candidate))
+        val roster = LadderRoster(all)
+        val pair = roster.pairs.single { it.a == LadderPlayers.fast(candidate.n) }
+        var book = LadderBook()
+        val owed = LadderRun.owed(book, pair, roster)
+        println("LadderPlayTest W.5c: ${owed.size} deals fixed before any is played (${pair.a} against ${pair.b}, pairing ${MatchTable.PAIRING})")
+        for (m in owed) {
+            val g = LadderRun.play(m, roster = roster)
+            book = book.with(g)
+            println("LadderPlayTest W.5c deal: seed ${g.seed} seats ${g.players} winner ${g.winner} ${g.how} turn ${g.turns}")
+        }
+        val judged = LadderJudge.judge(book, all).single()
+        val r = judged.verdict!!
+        println("LadderPlayTest W.5c verdict: ${if (r.pass) "PASSED" else "not passed"} — ${r.wins} ahead, ${r.losses} behind, ${r.ties} even, p ${r.p}, bar ${r.bar}, bench ${r.bench}")
     }
 }

@@ -98,7 +98,7 @@ class SearchPlayer(
         }
         // Reading its playbook (wave 1, 2026-11): the lines its hand can start tried first, on its own turn only.
         val order = if (lines && v.active == seen.seat) PlaybookOrder.of(seen.lines, seen.seat, door.kit::canonical) else MovePrior.NONE
-        val d = Regret.decide(seen, prior(seen), door.kit, strength.worlds, strength.moves, value, stop, chance = version.chance, hold = version.hold, order = order)
+        val d = Regret.decide(seen, prior(seen), door.kit, strength.worlds, strength.moves, value, stop, chance = version.chance, hold = version.hold, order = order, canonical = version.ties == SearchVersions.CANONICAL)
         last = d
         decided(d, seen)
         val c = d.choice

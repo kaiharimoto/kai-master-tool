@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.search
 
+import com.kaiharimoto.mastertool.core.duel.effects.FxMove
 import com.kaiharimoto.mastertool.core.duel.effects.FxTable
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.mapper.MovePrior
@@ -64,6 +65,8 @@ object Regret {
          * never handed to the other seat's turn. Named apart from [prior], the guess at the other seat's hidden cards.
          */
         order: MovePrior = MovePrior.NONE,
+        /** W.5c ([SearchVersion.ties]): ties between ways of equal regret broken by [key], not by the order they were met. */
+        canonical: Boolean = false,
     ): Decision {
         val worlds = Worlds.deal(seen, prior, k, kit, hold)
         val turn = seen.view.active
@@ -109,8 +112,36 @@ object Regret {
             val wsum = weight.getValue(root).takeIf { it > 0 } ?: 1.0
             Weighed(root, regret.getValue(root) / wsum, mean.getValue(root) / wsum, count.getValue(root), values.getValue(root))
         }
-        val choice = all.filter { it.worlds * 2 >= searched }.minByOrNull { it.regret }
+        val choice = choose(all, searched, canonical)
         val lines = choice?.let { c -> per.mapNotNull { (w, opts) -> opts.firstOrNull { it.root == c.root }?.let { w.k to it } }.toMap() }.orEmpty()
         return Decision(choice, all, worlds, lines, complete, moves)
     }
+
+    /**
+     * The way chosen among [all]: the least regret of those valued in at least half the [searched] worlds. Ties go to the
+     * first met, as every version before W.5c chose; with [canonical], to the least [key], whatever the order.
+     */
+    fun choose(all: List<Weighed>, searched: Int, canonical: Boolean = false): Weighed? {
+        val valued = all.filter { it.worlds * 2 >= searched }
+        if (!canonical) return valued.minByOrNull { it.regret }
+        return valued.minWithOrNull(compareBy<Weighed> { it.regret }.thenBy { key(it.root) })
+    }
+
+    /** A way as a key that is the same whatever order it was met in: its kind, then its cards and choices. */
+    fun key(r: Root): String = when (r) {
+        is Root.Move -> when (val m = r.move) {
+            is FxMove.Activate -> "1a:" + pad(m.uid) + ":" + m.effect
+            is FxMove.NormalSummon -> "1n:" + pad(m.uid) + ":" + m.set
+            is FxMove.Procedure -> "1p:" + pad(m.uid) + ":" + m.proc
+            is FxMove.Phase -> "1f:" + m.to.name
+            FxMove.Pass -> "1x"
+            FxMove.Resolve -> "1r"
+        }
+        is Root.Attack -> "2:" + pad(r.attacker) + ":" + (r.target?.let(::pad) ?: "direct")
+        Root.Battle -> "3"
+        is Root.End -> "4:" + r.sets.sorted().joinToString(",", transform = ::pad)
+        Root.LetGo -> "5"
+    }
+
+    private fun pad(n: Int): String = n.toString().padStart(6, '0')
 }
