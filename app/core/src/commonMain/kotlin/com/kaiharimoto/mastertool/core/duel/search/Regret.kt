@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.duel.search
 
 import com.kaiharimoto.mastertool.core.duel.effects.FxTable
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
+import com.kaiharimoto.mastertool.core.duel.mapper.MovePrior
 
 /**
  * A decision by search across worlds (Phase E, E.3; `docs/phases/E.md` §4.4): every way on the deciding seat has, valued in
@@ -12,7 +13,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
  * - The budget is shared across the worlds, and a world the budget did not reach counts as unknown, never as zero: a way is
  *   weighed over the worlds it was valued in, and one valued in fewer than half of them is not chosen.
  * - Ties go to the first way in the fixed order the engine lists them ([MapMoves]), so the same table, worlds and budget
- *   give the same choice on any device.
+ *   give the same choice on any device — whatever order the ways were tried in ([TurnSearch.options] gives them back in it).
  */
 object Regret {
     /**
@@ -57,10 +58,17 @@ object Regret {
         chance: Boolean = false,
         /** The chance a player keeps a live answer: the worlds' weights by their passes, and the chance model's ([SearchVersion.hold]). */
         hold: Double = Worlds.HOLD_BACK,
+        /**
+         * The order the deciding seat's own moves are tried in when its turn is being decided (wave 1, 2026-11: its playbook's
+         * lines, [PlaybookOrder], for a player that reads them, [SearchPlayer.lines]); none by default. Only ever a reordering,
+         * never handed to the other seat's turn. Named apart from [prior], the guess at the other seat's hidden cards.
+         */
+        order: MovePrior = MovePrior.NONE,
     ): Decision {
         val worlds = Worlds.deal(seen, prior, k, kit, hold)
         val turn = seen.view.active
         val decider = seen.seat
+        val tried = if (decider == turn) order else MovePrior.NONE
         val share = (budget / k.coerceAtLeast(1)).coerceAtLeast(1)
         var moves = 0
         var complete = true
@@ -72,7 +80,7 @@ object Regret {
             }
             val t = FxTable(w.game.state, seen.fx, kit.book, kit.facts, seen.seed).current()
             val answering = if (chance && decider == turn) hold else null
-            val search = TurnSearch(kit, value, budget = share, cancelled = cancelled, answers = true, soft = true, hold = answering)
+            val search = TurnSearch(kit, value, budget = share, cancelled = cancelled, answers = true, soft = true, hold = answering, prior = tried)
             per += w to search.options(t, turn, decider)
             moves += search.spentMoves
             if (!search.complete) complete = false

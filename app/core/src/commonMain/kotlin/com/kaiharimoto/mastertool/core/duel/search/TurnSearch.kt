@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.Options
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.TableKey
 import com.kaiharimoto.mastertool.core.duel.mapper.MapMoves
+import com.kaiharimoto.mastertool.core.duel.mapper.MovePrior
 
 /** One step of a turn's line (E.2): a move of the engine's, the Sets before the End Phase, or an attack. */
 sealed interface TurnStep {
@@ -77,6 +78,12 @@ class TurnOption(val root: Root, val value: Double, val steps: List<TurnStep>)
  * - **Main Phase 2 sets the backrow and ends the turn**: its moves are not searched yet, and a line that needs them is not
  *   found (said in the docs, E.md §4.2).
  * - A table reached again is not searched again (keyed by [TableKey]); a search cut by [depth] or [budget] is incomplete.
+ * - **[prior] only reorders** (wave 1, 2026-11, the mapper's rule, M.md §4.1): the turn player's moves in a Main Phase are
+ *   tried in its order, the seat's own playbook lines first (`PlaybookOrder`). A complete search's value and every way's value
+ *   never depend on it (`TurnSearchPriorTest`); under a budget, what is tried first is what is searched deepest, which is why
+ *   a seat that reads it is a new player, off until a paired series passes it. An order that is not the same moves is not
+ *   used ([priorRefused]), and [options] gives its ways in the engine's order whatever was tried first, so ties go as they
+ *   always went.
  */
 class TurnSearch(
     private val kit: GoldfishKit,
@@ -99,6 +106,8 @@ class TurnSearch(
      * deciding its own answers).
      */
     private val hold: Double? = null,
+    /** The order the turn player's moves are tried in (wave 1, 2026-11): the engine's ([MovePrior.NONE]) unless one is given. */
+    private val prior: MovePrior = MovePrior.NONE,
 ) {
     private class Stop : RuntimeException()
 
@@ -117,8 +126,15 @@ class TurnSearch(
     private var seat = 0
     private var fodder: Set<Int> = emptySet()
 
+    /** [prior] as resolved for the call being made ([MovePrior.at]): read once from the table it starts from. */
+    private var active: MovePrior = MovePrior.NONE
+    private var refused = 0
+
     /** Engine moves spent so far, over every call. */
     val spentMoves: Int get() = spent
+
+    /** Tables where [prior]'s order was not the same moves, and the engine's was used instead (MapSearch's guard). */
+    val priorRefused: Int get() = refused
 
     /** Whether everything asked so far was searched to its end. */
     val complete: Boolean get() = !cut && !options.truncated
@@ -127,6 +143,7 @@ class TurnSearch(
     fun search(t: FxTable, seat: Int, fodder: Set<Int> = emptySet()): TurnResult {
         this.seat = seat
         this.fodder = fodder
+        active = prior.at(t, seat)
         val best = try {
             dfs(t, 0, false)
         } catch (_: Stop) {
@@ -148,11 +165,14 @@ class TurnSearch(
     fun options(t: FxTable, seat: Int, decider: Int, fodder: Set<Int> = emptySet()): List<TurnOption> {
         this.seat = seat
         this.fodder = fodder
+        active = prior.at(t, seat)
         val out = ArrayList<TurnOption>()
+        // The ways as the engine lists them: what the options are given back in, whatever order they were tried in.
+        var listed: List<Pair<Root, () -> Best?>> = emptyList()
         try {
             val open = FxRules.open(t)
             val ways: List<Pair<Root, () -> Best?>> = when {
-                decider == seat -> mine(t, 0, open)
+                decider == seat -> ways(t, 0, open).also { listed = it }.let { tried(t, it, 0) }
                 open -> theirQuick(t).map { m -> Root.Move(m) to { move(t, decider, m, 0) } } + (Root.LetGo to { dfs(t, 0, false) })
                 else -> theirChain(t, decider).map { m -> Root.Move(m) to { move(t, decider, m, 0) } }
             }
@@ -165,6 +185,12 @@ class TurnSearch(
             cut = true
         }
         limit = budget
+        // Tried in the prior's order, given back in the engine's: a decision's ties go to the first way the engine lists.
+        if (active !== MovePrior.NONE && listed.size > 1) {
+            val at = HashMap<Root, Int>(listed.size * 2)
+            listed.forEachIndexed { i, (root, _) -> at.getOrPut(root) { i } }
+            out.sortBy { at[it.root] ?: Int.MAX_VALUE }
+        }
         return out
     }
 
@@ -203,7 +229,7 @@ class TurnSearch(
                 }
                 else -> {
                     var best: Best? = null
-                    for ((_, b) in mine(t, d, open)) {
+                    for ((_, b) in tried(t, ways(t, d, open), d)) {
                         val got = b()
                         if (got != null && (best == null || got.value > best.value)) best = got
                     }
@@ -217,8 +243,36 @@ class TurnSearch(
         return best
     }
 
+    /**
+     * [ways] in the order [prior] tries their moves (wave 1, 2026-11): a Main Phase's moves only — never the Battle Phase's
+     * attacks — the End Phase's ways of Setting kept together, the Battle Phase after every move. [ways] itself, untouched, when
+     * there is no prior, nothing to order, or the prior's order is not the same moves (refused, and counted).
+     */
+    private fun tried(t: FxTable, ways: List<Pair<Root, () -> Best?>>, d: Int): List<Pair<Root, () -> Best?>> {
+        val p = active
+        if (p === MovePrior.NONE || ways.size < 2 || t.state.phase == DuelPhase.BATTLE) return ways
+        val listed = ways.mapNotNull { moveOf(it.first) }.distinct()
+        if (listed.size < 2) return ways
+        val o = p.order(t, seat, listed, d)
+        if (o === listed) return ways
+        if (o.size != listed.size || o.toSet() != listed.toSet()) {
+            refused++
+            return ways
+        }
+        val rank = HashMap<FxMove, Int>(o.size * 2)
+        o.forEachIndexed { i, m -> rank[m] = i }
+        return ways.sortedBy { (root, _) -> moveOf(root)?.let { rank[it] } ?: Int.MAX_VALUE }
+    }
+
+    /** The engine's move a way on is made by: its own, or the End Phase for a way of Setting; none for the Battle Phase whole. */
+    private fun moveOf(root: Root): FxMove? = when (root) {
+        is Root.Move -> root.move
+        is Root.End -> END
+        else -> null
+    }
+
     /** The seat's ways on from [t], each a way to value it: its moves, an End Phase per way of Setting, the Battle Phase. */
-    private fun mine(t: FxTable, d: Int, open: Boolean): List<Pair<Root, () -> Best?>> = buildList {
+    private fun ways(t: FxTable, d: Int, open: Boolean): List<Pair<Root, () -> Best?>> = buildList {
         // In the Battle Phase (a decision made there, E.3): Main 2 first, so an attack that changes nothing is not made; then
         // each attack the rules allow, the rest planned whole after it.
         if (open && t.state.phase == DuelPhase.BATTLE) {
@@ -391,6 +445,8 @@ class TurnSearch(
     }
 
     companion object {
+        private val END = FxMove.Phase(DuelPhase.END)
+
         /** Engine moves for one turn: about two seconds on the desk. */
         const val DEFAULT_BUDGET = 50_000
 
