@@ -1,0 +1,114 @@
+package com.kaiharimoto.mastertool.core.ai.remote
+
+import com.kaiharimoto.mastertool.core.sync.Sha256
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Phase O, O.3e: the remote's pairing, its signed yes, and the five things a phone may send (`O.md` §10.2). */
+@OptIn(ExperimentalEncodingApi::class)
+class RemoteTest {
+    private var counter = 0
+    private val random: (Int) -> ByteArray = { n -> ByteArray(n) { i -> (i * 31 + counter++).toByte() } }
+    private val desk = "a".repeat(64)
+    private val phone = "b".repeat(64)
+
+    /** A stand-in for ECDSA: a "signature" is SHA-256 of the key and the data, which only the key's holder makes here. */
+    private val check = SignatureCheck { pub, data, sig -> sig.contentEquals(Sha256.digest(pub + data)) }
+    private val key = "approval-key".encodeToByteArray()
+    private fun sign(kind: String, id: String, nonce: String, time: Long, with: ByteArray = key) =
+        Approval(nonce, time, Base64.encode(Sha256.digest(with + RemoteApproval.signed(kind, id, nonce, time))))
+
+    @Test
+    fun aPhonePairsOnceWithTheCodeShownAndFiveFailuresCloseTheWindow() {
+        val w = RemotePairing.open(now = 0, random)
+        assertEquals(600, w.secondsLeft(0))
+        val bad = RemotePairing.attempt(w, 1_000, phone, ByteArray(32))
+        assertIs<RemotePairing.Outcome.Refused>(bad)
+        assertEquals(1, w.failures)
+        assertEquals(RemotePairing.Outcome.Paired(phone), RemotePairing.attempt(w, 2_000, phone, RemotePairing.proof(w.secret, phone)))
+        // One phone a window.
+        assertIs<RemotePairing.Outcome.Refused>(RemotePairing.attempt(w, 3_000, "c".repeat(64), RemotePairing.proof(w.secret, "c".repeat(64))))
+        // Five failures close a window, even before its time; a closed one pairs no one.
+        val w2 = RemotePairing.open(0, random)
+        repeat(4) { assertTrue(!(RemotePairing.attempt(w2, 1, phone, ByteArray(32)) as RemotePairing.Outcome.Refused).closed) }
+        assertTrue((RemotePairing.attempt(w2, 1, phone, ByteArray(32)) as RemotePairing.Outcome.Refused).closed)
+        assertIs<RemotePairing.Outcome.Refused>(RemotePairing.attempt(w2, 2, phone, RemotePairing.proof(w2.secret, phone)))
+        // Past its ten minutes, or for a certificate already pinned, no.
+        val w3 = RemotePairing.open(0, random)
+        assertIs<RemotePairing.Outcome.Refused>(RemotePairing.attempt(w3, RemotePairing.WINDOW_MS, phone, RemotePairing.proof(w3.secret, phone)))
+        val w4 = RemotePairing.open(0, random)
+        assertIs<RemotePairing.Outcome.Refused>(RemotePairing.attempt(w4, 1, phone, RemotePairing.proof(w4.secret, phone), known = setOf(phone)))
+        assertIs<RemotePairing.Outcome.Refused>(RemotePairing.attempt(null, 1, phone, ByteArray(32)))
+    }
+
+    @Test
+    fun theQrCarriesTheAddressTheSecretAndTheDesksFingerprint() {
+        val w = RemotePairing.open(0, random)
+        val code = assertNotNull(RemotePairing.read(RemotePairing.qr("192.168.1.20", 48123, w.secret, desk)))
+        assertEquals("192.168.1.20", code.address)
+        assertEquals(48123, code.port)
+        assertTrue(code.secret.contentEquals(w.secret))
+        assertEquals(desk, code.deskFingerprint)
+        assertNull(RemotePairing.read("NMTR1:1.2.3.4:99999:00:" + desk))
+        assertNull(RemotePairing.read("NMT1:whatever"))
+    }
+
+    @Test
+    fun aYesIsTheOwnersSignatureOverExactlyWhatItApprovesOnce() {
+        val nonces = Nonces()
+        val now = 10_000_000L
+        val n = nonces.issue("p1", now, random)
+        fun refusal(a: Approval?, id: String = "s1/q1") = RemoteApproval.refusal(a, "answer", id, "p1", key, nonces, now, check)
+        assertNotNull(refusal(null), "no signature, no yes")
+        assertNull(refusal(sign("answer", "s1/q1", n, now)))
+        assertNotNull(refusal(sign("answer", "s1/q1", n, now)), "a nonce is used once: a replay is refused")
+        val n2 = nonces.issue("p1", now, random)
+        assertNotNull(refusal(sign("answer", "s1/q2", n2, now)), "signed over another question")
+        val n3 = nonces.issue("p1", now, random)
+        assertNotNull(refusal(sign("answer", "s1/q1", n3, now, with = "another-key".encodeToByteArray())), "another key")
+        val n4 = nonces.issue("p1", now, random)
+        assertNotNull(refusal(sign("answer", "s1/q1", n4, now - RemoteApproval.SKEW_MS - 1)), "its time two minutes off")
+        val n5 = nonces.issue("p2", now, random)
+        assertNotNull(refusal(sign("answer", "s1/q1", n5, now)), "a nonce issued to another phone")
+        // A nonce expires with its window, and goes when the connection ends.
+        val late = Nonces(ttlMs = 1_000)
+        val n6 = late.issue("p1", 0, random)
+        assertTrue(!late.consume("p1", n6, 1_000))
+        val n7 = nonces.issue("p1", now, random)
+        nonces.drop("p1")
+        assertNotNull(refusal(sign("answer", "s1/q1", n7, now)))
+    }
+
+    @Test
+    fun aPhoneSendsFiveThingsAndNeverAProfile() {
+        val nonces = Nonces()
+        val now = 5_000_000L
+        val saved = setOf("look-only", "study")
+        fun refusal(m: RemoteMessage) = RemoteMessages.refusal(m, "p1", key, saved, nonces, now, check)
+        // What grants nothing needs no signature.
+        assertNull(refusal(RemoteMessage.Stop("s1")))
+        assertNull(refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.NO)))
+        assertNull(refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.ASSUME)))
+        assertNotNull(refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES)))
+        assertNotNull(refusal(RemoteMessage.Answer("s1", "q1", "please")))
+        // A Start names a saved profile, signed; an unknown name is refused before anything is checked.
+        assertTrue("saved on the desk" in refusal(RemoteMessage.Start("free hand, my way", "go", sign("start", "free hand, my way", nonces.issue("p1", now, random), now)))!!)
+        assertNull(refusal(RemoteMessage.Start("study", "read the field", sign("start", "study", nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Start("study", "read the field")))
+        assertNull(refusal(RemoteMessage.Schedule("a1", "pause", sign("schedule", "a1/pause", nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Schedule("a1", "delete", sign("schedule", "a1/delete", nonces.issue("p1", now, random), now))))
+        assertNull(refusal(RemoteMessage.Review("s1", "c3", keep = false, approval = sign("review", "s1/c3/undo", nonces.issue("p1", now, random), now))))
+        // The wire: each kind round-trips; an unknown kind, a profile sent whole or a huge message is nothing.
+        val start = RemoteMessage.Start("study", "x", Approval("n", 1, "s"))
+        assertEquals(start, RemoteMessages.decode(RemoteMessages.encode(start)))
+        assertNull(RemoteMessages.decode("""{"type":"set_tiers","write":"allow"}"""))
+        assertEquals(RemoteMessage.Start("study", "x"), RemoteMessages.decode("""{"type":"start","profile":"study","brief":"x","tiers":{"write":"allow"}}"""), "extra keys are read past, never applied")
+        assertNull(RemoteMessages.decode("x".repeat(RemoteMessages.MOST + 1)))
+    }
+}

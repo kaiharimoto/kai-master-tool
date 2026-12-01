@@ -1,0 +1,92 @@
+package com.kaiharimoto.mastertool.core.ai.remote
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * What a paired phone may send the desk (O.3e; `O.md` §10.2, item 4): five kinds, never a permission. Tiers, profiles and
+ * safeguards are the desk's Settings alone; a Start names a profile saved on the desk, never carries one.
+ */
+@Serializable
+sealed interface RemoteMessage {
+    /** An answer to a question in the tray: yes grants, so it is signed; no and assume grant nothing. */
+    @Serializable
+    @SerialName("answer")
+    data class Answer(val conversation: String, val question: String, val reply: String, val approval: Approval? = null) : RemoteMessage
+
+    /** Stop a task, or a whole crew when [task] is empty: it only ever ends work. */
+    @Serializable
+    @SerialName("stop")
+    data class Stop(val conversation: String, val task: String = "") : RemoteMessage
+
+    /** Start a crew from a profile saved on the desk, by its name, with a brief. Always signed. */
+    @Serializable
+    @SerialName("start")
+    data class Start(val profile: String, val brief: String, val approval: Approval? = null) : RemoteMessage
+
+    /** Keep or undo one of a run's changes in its review. Always signed: an undo writes too. */
+    @Serializable
+    @SerialName("review")
+    data class Review(val conversation: String, val change: String, val keep: Boolean, val approval: Approval? = null) : RemoteMessage
+
+    /** Pause, resume or confirm a standing schedule. Always signed: a schedule acts unattended. */
+    @Serializable
+    @SerialName("schedule")
+    data class Schedule(val id: String, val op: String, val approval: Approval? = null) : RemoteMessage
+}
+
+object RemoteMessages {
+    const val YES = "yes"
+    const val NO = "no"
+    const val ASSUME = "assume"
+    val REPLIES = setOf(YES, NO, ASSUME)
+    val SCHEDULE_OPS = setOf("pause", "resume", "confirm")
+
+    /** The most a message may be, in characters: a brief is short; anything longer is refused unread. */
+    const val MOST = 8_000
+
+    private val JSON = Json { ignoreUnknownKeys = true; classDiscriminator = "type" }
+
+    fun encode(m: RemoteMessage): String = JSON.encodeToString(RemoteMessage.serializer(), m)
+
+    /** A message from the wire, or null: too long, unreadable, or a kind this build does not know. */
+    fun decode(text: String): RemoteMessage? = if (text.length > MOST) null else runCatching { JSON.decodeFromString(RemoteMessage.serializer(), text) }.getOrNull()
+
+    /** What a message's approval signs: its kind and the id it is about. Null for one that needs none. */
+    fun approves(m: RemoteMessage): Pair<String, String>? = when (m) {
+        is RemoteMessage.Answer -> if (m.reply == YES) "answer" to "${m.conversation}/${m.question}" else null
+        is RemoteMessage.Stop -> null
+        is RemoteMessage.Start -> "start" to m.profile
+        is RemoteMessage.Review -> "review" to "${m.conversation}/${m.change}/${if (m.keep) "keep" else "undo"}"
+        is RemoteMessage.Schedule -> "schedule" to "${m.id}/${m.op}"
+    }
+
+    /**
+     * Why the desk refuses [m] from [device] (its approval key [publicKey]) at [now]; null to apply it under the
+     * supervisor's own rules. [profiles] are the names of the profiles saved on the desk.
+     */
+    fun refusal(m: RemoteMessage, device: String, publicKey: ByteArray, profiles: Set<String>, nonces: Nonces, now: Long, check: SignatureCheck): String? {
+        val shape = when (m) {
+            is RemoteMessage.Answer -> if (m.reply !in REPLIES) "an answer is yes, no or assume" else null
+            is RemoteMessage.Stop -> null
+            is RemoteMessage.Start -> when {
+                m.profile !in profiles -> "no profile called '${m.profile}' is saved on the desk: a profile is chosen there, never sent"
+                m.brief.isBlank() -> "a crew needs a brief"
+                else -> null
+            }
+            is RemoteMessage.Review -> null
+            is RemoteMessage.Schedule -> if (m.op !in SCHEDULE_OPS) "a schedule is paused, resumed or confirmed from the phone" else null
+        }
+        if (shape != null) return shape
+        val (kind, id) = approves(m) ?: return null
+        val a = when (m) {
+            is RemoteMessage.Answer -> m.approval
+            is RemoteMessage.Start -> m.approval
+            is RemoteMessage.Review -> m.approval
+            is RemoteMessage.Schedule -> m.approval
+            is RemoteMessage.Stop -> null
+        }
+        return RemoteApproval.refusal(a, kind, id, device, publicKey, nonces, now, check)
+    }
+}
