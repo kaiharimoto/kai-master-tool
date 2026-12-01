@@ -1168,6 +1168,13 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     permission. A new role is a row of `Roles`.
   - The crew's tools stay out of `AiTools.readOnly`, so no helper spawns, and they are offered on the desk alone.
   - `AgentLoop`'s `together` runs an agent's reading calls of a round at once; the panel's keep their order.
+- **A deck's brain** (Phase W, `docs/phases/W.md`).
+  - **One list.** `core/ai/DeckLearning` is the one list of a deck's AI files. Deletion, copy, the Library and Forget
+    everything read it, and a new per-deck store joins it (`DeckLearningTest`).
+  - **Sync.** The playbook and the evidence ledger merge by entry (`ConflictRule.PLAYBOOK`/`LEDGER`,
+    `SyncMerges.playbook`/`ledger`), never newest-file-wins.
+  - **States.** An item's state is `BrainItems`', computed from the stores (wave 1's `Play.check`, the ledger) and never
+    typed or stored. `brain_state`/`brain_search`/`brain_read` read it.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's
   learning and real-world intelligence, its research and the roadmap: `docs/AI-INTELLIGENCE.md`.

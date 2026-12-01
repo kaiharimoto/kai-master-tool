@@ -466,6 +466,28 @@ fun AiState.keepReview() {
 }
 
 /**
+ * One entry of the review put back (Phase W, W.1b): an entry [added] taken out of [path], or a removed one returned, and
+ * nothing else in the file touched. The review lists it no longer, so Undo all never puts it back twice. Memory files only:
+ * a book or a skill is not made of entries.
+ */
+fun AiState.undoEntry(path: String, entry: String, added: Boolean) {
+    if (!entryWise(path)) return
+    val one = MemoryChange(path, if (added) listOf(entry) else emptyList(), if (added) emptyList() else listOf(entry))
+    val text = MemoryReview.revert(files.read(path), one)
+    if (text == null) files.delete(path) else files.write(path, text)
+    val left = review.orEmpty().map { c ->
+        if (c.path != path) c else c.copy(added = if (added) c.added - entry else c.added, removed = if (added) c.removed else c.removed - entry)
+    }.filterNot { it.isEmpty }
+    review = left.ifEmpty { null }
+}
+
+/**
+ * Whether a reviewed file is undone entry by entry: memory files — never a book or a skill, which are put back whole, nor the
+ * playbook's words, which are drawn from its data and would come back on the next save.
+ */
+fun entryWise(path: String): Boolean = !path.endsWith(".book.json") && !Skills.isPath(path) && !path.startsWith("playbooks/")
+
+/**
  * Everything the review lists put back as it was: a memory file entry by entry ([MemoryReview.revert]), so what anyone
  * else wrote to it meanwhile stays (1.1.52: the whole file was put back, and a study's review undid days of other edits);
  * a book or a skill whole, as they are not entries.

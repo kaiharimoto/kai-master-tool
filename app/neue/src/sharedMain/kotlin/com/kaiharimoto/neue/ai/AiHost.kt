@@ -254,6 +254,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             { n, i, s -> memoryTools.run(n, i, s) },
             { n, i, _ -> meta.run(n, i) },
             { n, i, _ -> crewTools.run(n, i) },
+            { n, i, _ -> brainTools.run(n, i) },
         )
     }
 
@@ -262,6 +263,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
 
     /** A proposal applied (the proposal card's Apply): the deck's tools do it. */
     suspend fun applyProposal(p: Proposal): String = deckTools.applyProposal(p)
+
+    /** The deck's brain read (Phase W, W.1b): what Ai knows of it, and how. */
+    private val brainTools = AiBrainTools(h, ai)
 
     /** Ai's crew (Phase O, O.1): agents started, waited for and talked with. */
     private val crewTools = AiCrewTools(ai)

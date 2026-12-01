@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
+import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
+import com.kaiharimoto.mastertool.core.ai.brain.BrainState
+
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryReview
@@ -14,6 +18,7 @@ import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
 import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Micro
+import com.kaiharimoto.neue.kit.MicroLink
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.memory.Persona
 import com.kaiharimoto.mastertool.core.input.CursorMode
@@ -157,9 +163,10 @@ fun MemoryDialog(ai: AiState) {
                             MuText(label(ai, path), style = MuType.h2(LocalMuFonts.current), color = c.ink, maxLines = 1)
                             Mono(path + (loaded?.let { fullness(path, it) }?.let { " · $it" } ?: ""), color = c.ink45)
                         }
-                        Segmented(editing, listOf(false, true), { if (it) "Edit" else "Read" }, { editing = it }, small = true)
+                        if (!path.startsWith("$BRAIN/")) Segmented(editing, listOf(false, true), { if (it) "Edit" else "Read" }, { editing = it }, small = true)
                     }
                     when {
+                        path.startsWith("$BRAIN/") -> BrainPane(ai, path.removePrefix("$BRAIN/"), pane)
                         loaded == null -> Box(Modifier.fillMaxWidth().height(pane).border(1.dp, c.ink12).padding(16.dp)) { Help("Reading…") }
                         editing -> {
                             if (loaded.paged) {
@@ -298,6 +305,8 @@ private fun brainGroups(ai: AiState): List<Pair<String, List<String>>> {
         "Who it is" to listOf(Persona.FILE),
         "You" to listOf("USER.md"),
         "Its own notes" to listOf("MEMORY.md"),
+        // What it knows of each deck and how (W.1b): computed from its playbook and guide, read-only.
+        "What it knows, checked" to byDeck(ai, (list("playbooks") { it.extension == "json" } + list("guides")).map { "$BRAIN/" + it.substringAfter('/').substringBefore('.') }.distinct()),
         "Deck guides" to byDeck(ai, list("guides")),
         "Deck notes" to byDeck(ai, list("decks")),
         "Webs" to list("webs"),
@@ -350,6 +359,47 @@ private fun byDeck(ai: AiState, paths: List<String>): List<String> {
     return paths.sortedWith(compareBy({ !known(ai, id(it)) }, { deckName(ai, id(it)).lowercase() }))
 }
 
+/** The pseudo-folder of the brain's computed view of a deck (W.1b): never a file on disk. */
+private const val BRAIN = "brain"
+
+/**
+ * What Ai knows of a deck, and how (Phase W, W.1b): every playbook and guide entry with its state in words — checked,
+ * stale, contradicted, shown, said, uncheckable — computed from the stores when it opens, off the frame thread; never
+ * edited here. Only checked is proven.
+ */
+@Composable
+private fun BrainPane(ai: AiState, deck: String, height: Dp) {
+    val c = Mu.colors
+    val items by androidx.compose.runtime.produceState<List<BrainItem>?>(null, deck) { value = ai.brainItems(deck) ?: emptyList() }
+    val list = items
+    Column(Modifier.fillMaxWidth().height(height).border(1.dp, c.ink12).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        when {
+            list == null -> Help("Reading…")
+            list.isEmpty() -> Help("Nothing learned about this deck yet.")
+            else -> {
+                val counts = BrainItems.count(list)
+                Small(
+                    BrainState.entries.filter { counts.of(it) > 0 }.joinToString(" · ") { "${counts.of(it)} ${it.word}" },
+                    color = c.ink,
+                )
+                Help("Only checked is proven: a run of the app proved it on the deck as it is. Said is ${ai.name}'s or a source's word.")
+                LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(list.size) { i ->
+                        val it = list[i]
+                        Column {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Mono(it.state.word, color = if (it.state == BrainState.CHECKED) c.ink else c.ink45)
+                                Small(it.title, Modifier.weight(1f), color = c.ink, maxLines = 2)
+                            }
+                            Micro("${it.layer} · ${it.kind}" + if (it.why.isNotBlank()) " · ${it.why}" else "", color = c.ink45)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** A memory file's name as a person reads it. */
 private fun label(ai: AiState, path: String): String = when {
     path == Persona.FILE -> "Voice"
@@ -358,6 +408,7 @@ private fun label(ai: AiState, path: String): String = when {
     path.startsWith("webs/") -> "Web: " + (ai.h.webs.library.byId(path.removePrefix("webs/").removeSuffix(".md"))?.name ?: path.removePrefix("webs/"))
     path.startsWith("decks/") -> deckName(ai, path.removePrefix("decks/").removeSuffix(".md"))
     path.startsWith("guides/") -> deckName(ai, path.removePrefix("guides/").removeSuffix(".md"))
+    path.startsWith("$BRAIN/") -> deckName(ai, path.removePrefix("$BRAIN/"))
     path.startsWith("skills/") -> path.removePrefix("skills/").substringBefore('/')
     path.endsWith(ShootoutPaths.RUBRIC) -> "Shootout rubric"
     else -> path
@@ -396,8 +447,22 @@ fun ReviewDialog(ai: AiState) {
             changes?.forEach { change ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Mono(label(ai, change.path), color = c.ink45)
-                    change.added.forEach { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Mono("+", color = c.ink); Small(it, color = c.ink) } }
-                    change.removed.forEach { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Mono("−", color = c.ink45); Small(it, color = c.ink45) } }
+                    // Keep or undo each change (W.1b): Undo on an entry puts that one back, nothing else in the file touched.
+                    val one = entryWise(change.path)
+                    change.added.forEach { e ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                            Mono("+", color = c.ink)
+                            Small(e, Modifier.weight(1f), color = c.ink)
+                            if (one) MicroLink("Undo", { ai.undoEntry(change.path, e, added = true) })
+                        }
+                    }
+                    change.removed.forEach { e ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                            Mono("−", color = c.ink45)
+                            Small(e, Modifier.weight(1f), color = c.ink45)
+                            if (one) MicroLink("Undo", { ai.undoEntry(change.path, e, added = false) })
+                        }
+                    }
                 }
             }
         }

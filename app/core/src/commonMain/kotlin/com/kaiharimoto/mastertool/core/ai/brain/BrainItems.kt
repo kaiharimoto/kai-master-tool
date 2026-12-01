@@ -1,0 +1,139 @@
+package com.kaiharimoto.mastertool.core.ai.brain
+
+import com.kaiharimoto.mastertool.core.ai.evidence.Proven
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.report.GuideDoc
+
+/**
+ * How Ai knows an item of what it learned about a deck (Phase W, W.1b; `docs/phases/W.md` §4.1), read from the stores as
+ * they stand — never a word the model typed, and never stored beside them. Only a run raises an item: wave 1's
+ * `Play.check` for a playbook entry, the evidence ledger's check for a guide entry's numbers.
+ */
+enum class BrainState(val word: String, val means: String) {
+    /** Someone said it: the author, the person or Ai. */
+    SAID("said", "said, not checked"),
+
+    /** A replay or the author shows it happening: sourced, not checked by the app. */
+    SHOWN("shown", "shown by a source, not checked"),
+
+    /** A run of the app's proved it on the deck as it is. */
+    CHECKED("checked", "checked by a run"),
+
+    /** A run proved it once, on a deck or words that have changed since. */
+    STALE("stale", "checked once; changed since"),
+
+    /** Checked again, and the number no longer holds. */
+    CONTRADICTED("contradicted", "a check says otherwise"),
+
+    /** No run can check it yet: it needs cards whose effects are not written. */
+    UNCHECKABLE("uncheckable", "needs cards not written yet"),
+}
+
+/** One item of a deck's brain: a playbook entry or a guide entry, with its state and why. */
+data class BrainItem(
+    /** `p:<id>` for a playbook entry, `g:<hash>` for a guide entry. */
+    val id: String,
+    /** "playbook" or "guide". */
+    val layer: String,
+    /** The playbook's kind ("line", "decision" …), or the guide's label ("Game plan" …). */
+    val kind: String,
+    val title: String,
+    val cards: List<String>,
+    val state: BrainState,
+    /** Why it stands so, in a few words: "engine, 2026-11-30", "needs Ash Blossom", "per the author". */
+    val why: String = "",
+)
+
+/** A deck's brain counted: by layer and state, for the panel and `brain_state`. */
+data class BrainCounts(val byLayer: Map<String, Map<BrainState, Int>>) {
+    val total: Int get() = byLayer.values.sumOf { it.values.sum() }
+
+    fun of(state: BrainState): Int = byLayer.values.sumOf { it[state] ?: 0 }
+}
+
+object BrainItems {
+    const val PLAYBOOK = "playbook"
+    const val GUIDE = "guide"
+
+    /**
+     * Every playbook entry as an item. [inert] says a card's effects are not written (`FxTrust`), which makes a line that
+     * needs it uncheckable — computed by the caller off the frame thread, since it reads the effects library.
+     */
+    fun of(book: Playbook, inert: (String) -> Boolean = { false }): List<BrainItem> = book.entries.map { p ->
+        val stuck = if (p.kind == Play.Kind.LINE) p.allCards.filter(inert) else emptyList()
+        val (state, why) = when {
+            p.checked -> BrainState.CHECKED to "${p.check!!.tool}, checked"
+            p.check != null -> BrainState.STALE to "its check was of other words or another deck"
+            stuck.isNotEmpty() -> BrainState.UNCHECKABLE to "needs " + stuck.take(3).joinToString(", ") + if (stuck.size > 3) " and ${stuck.size - 3} more" else ""
+            p.trust == Play.Confidence.SHOWN -> BrainState.SHOWN to (p.sources.firstOrNull()?.ref ?: "shown")
+            else -> BrainState.SAID to if (p.unchecked) "said verified; no run behind it" else p.trust.word
+        }
+        BrainItem("p:${p.id}", PLAYBOOK, p.kind.word, p.title, p.allCards.toList(), state, why)
+    }
+
+    /**
+     * Every guide entry as an item, its state from the evidence [ledger] (by the entry's words, as the ledger keys it).
+     * An entry the ledger holds nothing of is said; a quoted number is shown, never checked.
+     */
+    fun guide(entries: List<String>, ledger: List<Proven>): List<BrainItem> {
+        val proven = ledger.associateBy { it.entry }
+        return entries.map { e ->
+            val (label, body) = GuideDoc.split(e)
+            val p = proven[e]
+            val (state, why) = when (p?.status) {
+                null -> BrainState.SAID to "no number checked"
+                Proven.Status.CHECKED -> BrainState.CHECKED to (p.proofs.firstOrNull()?.tool?.let { "by $it" } ?: "checked")
+                Proven.Status.STALE -> BrainState.STALE to "the deck changed since its check"
+                Proven.Status.CONTRADICTED -> BrainState.CONTRADICTED to p.note.ifBlank { "a check says otherwise" }
+                Proven.Status.QUOTED -> BrainState.SHOWN to "someone else's number, quoted"
+                Proven.Status.ESTIMATE -> BrainState.SAID to "an estimate, said as one"
+            }
+            BrainItem(guideId(e), GUIDE, label, body.take(120), cardsIn(body), state, why)
+        }
+    }
+
+    /**
+     * A guide entry's id: `g:` and a hash of its words with the label taken off, lowercased and its spaces collapsed — so
+     * moving an entry between sections keeps its id. A reworded entry is a new id until W.3 carries ids across a rewording.
+     */
+    fun guideId(entry: String): String {
+        val body = GuideDoc.split(entry).second
+        val norm = body.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+        var h = -0x340d631b7bdddcdbL
+        for (c in norm) {
+            h = h xor c.code.toLong()
+            h *= 0x100000001b3L
+        }
+        return "g:" + (h ushr 1).toString(36)
+    }
+
+    /** The `[[Card]]` names in a guide entry's words. */
+    private fun cardsIn(text: String): List<String> =
+        Regex("\\[\\[([^\\]]+)\\]\\]").findAll(text).map { it.groupValues[1].trim() }.distinct().toList()
+
+    fun count(items: List<BrainItem>): BrainCounts =
+        BrainCounts(items.groupBy { it.layer }.mapValues { (_, xs) -> xs.groupingBy { it.state }.eachCount() })
+
+    /**
+     * Items matching [query] (words in the title, kind or cards; all when blank), of [layer], [state] and [card] when given,
+     * best first: every word found counts, a card named counts double, a checked item breaks ties.
+     */
+    fun search(items: List<BrainItem>, query: String = "", layer: String? = null, state: BrainState? = null, card: String? = null): List<BrainItem> {
+        val words = query.lowercase().split(Regex("\\W+")).filter { it.length > 1 }
+        return items.asSequence()
+            .filter { layer == null || it.layer == layer }
+            .filter { state == null || it.state == state }
+            .filter { card == null || it.cards.any { c -> c.equals(card, ignoreCase = true) } }
+            .map { item ->
+                val hay = (item.title + " " + item.kind).lowercase()
+                val cards = item.cards.joinToString(" ").lowercase()
+                val score = words.sumOf { w -> (if (w in hay) 1 else 0) + (if (w in cards) 2 else 0) }
+                item to score
+            }
+            .filter { words.isEmpty() || it.second > 0 }
+            .sortedWith(compareByDescending<Pair<BrainItem, Int>> { it.second }.thenByDescending { it.first.state == BrainState.CHECKED })
+            .map { it.first }
+            .toList()
+    }
+}

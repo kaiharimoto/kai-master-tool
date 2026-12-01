@@ -751,6 +751,27 @@ Each is one release on each track (desktop `neue-v*` and APK `v*`, since the wor
   - An unreadable side is never merged into.
 - **No stored shape changes.**
 
+### 12.2 W.1b as built (2026-12-01)
+
+- **The brain, read** (`core/ai/brain/BrainItems`): every playbook and guide entry with its state — said, shown,
+  checked, stale, contradicted or uncheckable — computed from the stores and never stored.
+  - A playbook entry's state comes from wave 1's `Play.check`/`checked`/`trust`/`unchecked`.
+  - A guide entry's state comes from the evidence ledger's status.
+  - A line is uncheckable when it needs cards whose effects are not written (`GoldfishKit.inert`, computed off the frame
+    thread).
+  - Guide ids are `g:` plus a hash of the words with the label taken off, so moving an entry between sections keeps its
+    id; carrying ids across a rewording is W.3's.
+- **Tools:** `brain_state`, `brain_search` and `brain_read` (`BrainTools`, READ, in `readOnly`, answered by
+  `AiBrainTools`). None is in `AiTools.DUEL` or a study step's list.
+- **The brain dialog shows it:** "What it knows, checked" lists a deck per row, and opens its items with their states in
+  words, read-only.
+- **Keep or undo each change in the review** (`undoEntry`, `entryWise`).
+  - Memory files are undone one entry at a time.
+  - A book or a skill is undone whole, as before.
+  - The playbook's `.md` view is never undone, because it is drawn from the playbook's data. Undo all has always reverted
+    only that view: a gap noted for W.3, where the changeset undoes the data.
+- **The exam baseline** waits for kai after the regional (Dec 7).
+
 **Before W.5 gates anything** (found by wave 1's session, 2026-12-01; not yet fixed):
 - **The flaw.** A seat's name is part of its `DuelView` (`SeatView.name`), and `Seen.fingerprint` seeds the search's
   worlds from that view.
