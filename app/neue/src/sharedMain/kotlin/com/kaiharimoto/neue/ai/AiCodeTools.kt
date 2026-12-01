@@ -1,5 +1,11 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.CardWords
+import com.kaiharimoto.mastertool.core.ai.Resolved
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.EndBoard
+import com.kaiharimoto.mastertool.core.duel.mapper.BoardPreset
+import com.kaiharimoto.mastertool.core.ai.MapperTools
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishCodec
 import kotlinx.coroutines.CancellationException
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
@@ -14,6 +20,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.code.Admission
 import com.kaiharimoto.mastertool.core.ai.code.Admit
 import com.kaiharimoto.mastertool.core.ai.code.CodeCodec
+import com.kaiharimoto.mastertool.core.ai.code.CodeReading
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.code.CodeCritic
@@ -100,22 +107,26 @@ internal class CodeLibrary(
         return MetaAnswer("$name@$version admitted and in use:\n$gates$mutants$flags", "$name@$version admitted")
     }
 
-    suspend fun run(deck: String, name: String, args: String): MetaAnswer {
-        val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return fail("The library's manifest could not be read.")
-        val version = manifest.inUse[name] ?: return fail("No package $name is in use for this deck: code_list lists them.")
-        val text = read(CodePaths.version(deck, name, version)) ?: return fail("$name@$version is named in use but its file is missing here (not synced yet?).")
-        val p = CodeCodec.read(text) ?: return fail("$name@$version could not be read.")
+    /** A package's run: what it is, its file's "name@v#hash", and its answer — or why not, in words. */
+    class Ran(val p: CodePackage, val code: String, val lines: List<String>, val answer: JsonElement?, val words: String)
+
+    /** Runs [name] in use for [deck] on [args] — admitted here first, else the gates and the critic run here — or why not. */
+    suspend fun ran(deck: String, name: String, args: String): Result<Ran> = runCatching {
+        val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: error("The library's manifest could not be read.")
+        val version = manifest.inUse[name] ?: error("No package $name is in use for this deck: code_list lists them.")
+        val text = read(CodePaths.version(deck, name, version)) ?: error("$name@$version is named in use but its file is missing here (not synced yet?).")
+        val p = CodeCodec.read(text) ?: error("$name@$version could not be read.")
         // Admitted here, for this exact file — else the gates run here first; a copy's record never counts.
         if (CodeTools.admittedHere(admissions(deck), text) == null) {
             val a = admit(deck, p, text)
             if (!a.passed) {
                 val failed = a.gates.firstOrNull { !it.ok }
-                return fail("$name@$version is not admitted on this device: ${failed?.name}${failed?.words?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}.")
+                error("$name@$version is not admitted on this device: ${failed?.name}${failed?.words?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}.")
             }
         }
         val out = runJs(PackageHarness.run(p.main, args.ifBlank { "{}" }), runMillis)
-        if (out.timedOut) return fail("$name@$version was stopped by the World's limits — ${out.err.removePrefix("Stopped: ").ifBlank { "past ${runMillis / 1000} seconds" }} Nothing it computed is kept.")
-        if (out.err.isNotEmpty()) return fail("$name@$version failed: ${out.err.take(800)}")
+        if (out.timedOut) error("$name@$version was stopped by the World's limits — ${out.err.removePrefix("Stopped: ").ifBlank { "past ${runMillis / 1000} seconds" }} Nothing it computed is kept.")
+        if (out.err.isNotEmpty()) error("$name@$version failed: ${out.err.take(800)}")
         val o = out.data as? JsonObject
         val lines = (o?.get("lines") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
         val answer = o?.get("answer")
@@ -127,7 +138,19 @@ internal class CodeLibrary(
             if (lines.size > MAX_LINES) append("\n(${lines.size - MAX_LINES} more lines)")
             append("\nAnswer: " + (answer?.let { show(it) } ?: "none"))
         }
-        return MetaAnswer(words, "Ran $name@$version")
+        Ran(p, "$name@$version#" + CodeTools.hash(text).take(12), lines, answer, words)
+    }
+
+    suspend fun run(deck: String, name: String, args: String): MetaAnswer =
+        ran(deck, name, args).fold({ MetaAnswer(it.words, "Ran ${it.p.name}@${it.p.version}") }, { fail(it.message ?: "It did not run.") })
+
+    /** A classifier's run kept as a reading of its own (W.4e), or why not. Never read by the event's odds. */
+    suspend fun reading(deck: String, name: String, args: String): MetaAnswer {
+        val r = ran(deck, name, args).getOrElse { return fail(it.message ?: "It did not run.") }
+        if (r.p.kind != "classifier") return fail("${r.p.name} is a ${r.p.kind}, not a classifier.")
+        val reading = (r.answer as? JsonObject)?.let { CodeReading.of(r.p, r.code, it, now()) } ?: return fail("${r.p.name}'s answer is not hands to class names.")
+        write(CodeReading.path(deck, r.p.name), CodeReading.write(reading))
+        return MetaAnswer("Kept as a reading of its own, shown on Prep: ${reading.words()} It is never part of the event's odds.", "Kept ${r.p.name}'s reading")
     }
 
     /** The packages in use and admitted here, as proofs name them ("name@v#hash12"): what may still vouch for a number. */
@@ -198,6 +221,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             when (name) {
                 "code_list" -> library(NO_APP).list(deck)
                 "code_run" -> library(h.world.hostForApps()).run(deck, ToolArgs.string(i, "name").orEmpty(), ToolArgs.string(i, "args").orEmpty())
+                "code_apply" -> apply(deck, ToolArgs.string(i, "name").orEmpty(), ToolArgs.string(i, "args").orEmpty())
                 "code_propose" -> {
                     val path = ToolArgs.string(i, "path").orEmpty()
                     val main = h.world.read(path) ?: return@withContext fail("No file $path in the open world: world_write it first.")
@@ -212,6 +236,44 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
                 else -> null
             }
         }
+    }
+
+    /**
+     * `code_apply` (W.4e): a classifier's answer kept as a reading of its own; a target's end board into the goldfish's
+     * targets and its preset into the Mapper's — Ai's, named after the package, beside the person's and never over them.
+     */
+    private suspend fun apply(deck: String, name: String, args: String): MetaAnswer {
+        val lib = library(h.world.hostForApps())
+        val r = lib.ran(deck, name, args).getOrElse { return fail(it.message ?: "It did not run.") }
+        if (r.p.kind == "classifier") return lib.reading(deck, name, args)
+        if (r.p.kind != "target") return fail("${r.p.name} is a ${r.p.kind}: code_apply puts a target or a classifier where it belongs; code_run runs the rest.")
+        val o = r.answer as? JsonObject ?: return fail("${r.p.name}'s answer is not a target.")
+        val label = (ToolArgs.string(o, "name") ?: r.p.name) + " (Ai's code ${r.p.name}@${r.p.version})"
+        val said = ArrayList<String>()
+        val now = System.currentTimeMillis()
+        o["goldfish"]?.let { all ->
+            val fx = h.effects
+            if (!fx.loaded) fx.reloadNow()
+            val doc = fx.goldfish(deck)
+            val same = doc.targets.firstOrNull { it.name.equals(label, ignoreCase = true) }
+            if (same != null && same.by != EndBoard.AI) return fail("“$label” is the person's target: name the package's differently.")
+            val t = runCatching { GoldfishCodec.target(same?.id ?: "ai-$now", label, deck, all, EndBoard.AI, now) }.getOrElse { return fail("Not kept: ${it.message}") }
+            fx.putTarget(deck, t)
+            said += "the goldfish's targets as “$label”"
+        }
+        (o["mapper"] as? JsonObject)?.let { fields ->
+            val m = h.mapper
+            withContext(Dispatchers.Main) { m.open(deck) }?.join()
+            if (m.deckId != deck || !m.loaded) return fail("The deck's boards could not be read for its Mapper preset.")
+            val same = m.presets.presets.firstOrNull { it.name.equals(label, ignoreCase = true) }
+            if (same != null && same.by != BoardPreset.AI) return fail("“$label” is the person's preset: name the package's differently.")
+            val (query, problems) = MapperTools.query(fields, BoardPreset()) { w -> (CardWords.resolve(w, h.builder.index) as? Resolved.Found)?.card?.id?.value }
+            if (problems.isNotEmpty()) return fail("Its Mapper preset does not read: " + problems.joinToString("; "))
+            m.putAiPreset(query.copy(id = same?.id ?: "", name = label, why = "Ai's code ${r.p.name}@${r.p.version}: ${r.p.summary}".take(200)))?.join()
+            said += "the Mapper's presets as “$label”"
+        }
+        if (said.isEmpty()) return fail("${r.p.name}'s answer names neither a goldfish end board nor a Mapper preset.")
+        return MetaAnswer("Put into ${said.joinToString(" and ")}, marked as Ai's code.", "Applied ${r.p.name}@${r.p.version}")
     }
 
     companion object {

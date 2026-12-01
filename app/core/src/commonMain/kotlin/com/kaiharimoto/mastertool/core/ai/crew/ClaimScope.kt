@@ -60,7 +60,7 @@ object ClaimScope {
         return when (name) {
             "deck_propose", "brain_propose", "value_propose" -> emptyList()
             "playbook_write", "playbook_check" -> on("playbook", deck)
-            "brain_check", "code_propose" -> on("brain", deck)
+            "brain_check", "code_propose", "code_apply" -> on("brain", deck)
             "memory" -> when (ToolArgs.string(input, "scope")?.trim()) {
                 "deck", "guide" -> on("guide", openDeck?.takeIf { it.isNotBlank() })
                 "web" -> on("web", webInView?.takeIf { it.isNotBlank() })

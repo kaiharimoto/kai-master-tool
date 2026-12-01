@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.code.Admission
 import com.kaiharimoto.mastertool.core.ai.code.CodeCodec
 import com.kaiharimoto.mastertool.core.ai.code.CodeCritic
+import com.kaiharimoto.mastertool.core.ai.code.CodeReading
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import kotlinx.coroutines.runBlocking
 import com.kaiharimoto.mastertool.core.ai.code.CodeManifest
@@ -147,5 +148,19 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         // Its file changed by a byte: no longer.
         files[CodePaths.version(deck, "odds", 1)] = text.replace("var none", "var  none")
         assertFalse(AiCodeTools.admittedSource(read, deck, ran.content))
+    }
+
+    @Test
+    fun aClassifierIsKeptAsAReadingOfItsOwnLabelledAiCode() = runBlocking {
+        val classify = """
+function main(args, ygo) { var out = {}; out['Ash, Maxx'] = 'hand trap'; out['Aluber, Fallen'] = 'engine'; out['Aluber, Ash'] = 'engine'; return { lines: [], answer: out }; }
+"""
+        val t = "ygo.test.case('engine', function () { ygo.test.eq(main({}, ygo).answer['Aluber, Fallen'], 'engine'); ygo.test.eq(ygo.comb(3, 1), 3); });"
+        assertFalse(lib.propose(deck, "opener", "classifier", "what a hand is", classify, t, "{}").isError)
+        val r = lib.reading(deck, "opener", "{}")
+        assertFalse(r.isError, r.content)
+        val kept = CodeReading.read(files[CodeReading.path(deck, "opener")])!!
+        assertEquals(listOf("engine" to 2, "hand trap" to 1), kept.counts)
+        assertTrue(kept.words().startsWith("Ai's code (opener@1)"), kept.words())
     }
 }

@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.prep
 
+import androidx.compose.runtime.getValue
+import java.io.File
+import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.mastertool.core.ai.code.CodeReading
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -188,5 +192,27 @@ private fun Cell(r: TestStats.Rate, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         RateDot(r, Modifier.fillMaxWidth().height(10.dp))
         Mono(if (r.games == 0) "--" else "${EventOdds.pct(r.pct)} · ${r.games}", color = if (r.games < FEW) c.ink45 else c.ink70)
+    }
+}
+
+/**
+ * Readings of Ai's code for the event's deck (W.4e): a classifier's classes, each labelled Ai's code, beside the odds and
+ * never part of them — `EventOdds` and `TestStats` never read these files.
+ */
+@Composable
+internal fun CodeReadingsBox(deckId: String?) {
+    val c = Mu.colors
+    val readings by produceState(emptyList<CodeReading>(), deckId) {
+        value = if (deckId == null) emptyList() else withContext(Dispatchers.IO) {
+            File(File(Platform.dataDir, "ai"), CodeReading.dir(deckId)).listFiles().orEmpty()
+                .filter { it.isFile && it.name.endsWith(".json") }
+                .mapNotNull { f -> runCatching { CodeReading.read(f.readText()) }.getOrNull() }
+                .sortedBy { it.name }
+        }
+    }
+    if (readings.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Micro("Readings of Ai's code · not part of your odds", color = c.ink70)
+        readings.forEach { r -> Small(r.words(), color = c.ink) }
     }
 }

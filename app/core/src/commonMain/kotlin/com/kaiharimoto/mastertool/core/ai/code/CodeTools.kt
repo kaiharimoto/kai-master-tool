@@ -59,7 +59,21 @@ object CodeTools {
         phase = 3,
     )
 
-    val all: List<ToolSpec> = listOf(propose, run, list)
+    val apply = ToolSpec(
+        "code_apply",
+        "Puts an admitted package's answer where it belongs (W.4e), marked as Ai's code: a target's end board into the " +
+            "goldfish's targets and its preset into the Mapper's (yours, beside the person's); a classifier's classes kept as a " +
+            "reading of its own, shown on Prep labelled Ai's code — never in the event's odds or the practice record.",
+        schema {
+            string("deck_id", DECK)
+            string("name", "The package: a target or a classifier", required = true)
+            string("args", "Its arguments as JSON; default {}")
+        },
+        ToolGroup.META,
+        phase = 3,
+    )
+
+    val all: List<ToolSpec> = listOf(propose, run, list, apply)
     val names: Set<String> = all.map { it.name }.toSet()
 
     /** The tools that only look: running an admitted package writes nothing. */

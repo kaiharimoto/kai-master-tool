@@ -1066,6 +1066,22 @@ Sleep's files.
   on each admission). Sleep's re-test of packages will call the same.
 - Tests: `CodeProofTest`, `CodeLibraryTest.aNumberFromCodeVouchesOnlyWhileAdmittedHereForItsExactFile`.
 
+### 12.15 W.4e, typed outputs put where they belong (2026-12-01)
+
+- **`code_apply`** (a change, in the deck's scope, under a `brain:<deck>` claim for a worker) runs an admitted package and
+  puts its answer where it belongs, always marked Ai's code and never over the person's own:
+  - **a target** answers `{name, goldfish: [conditions], mapper: {preset}}` (admission now checks the conditions read as
+    the goldfish's own, `Admit.decodes`); its end board joins the goldfish's targets and its preset the Mapper's, both
+    Ai's (`EndBoard.AI`, `BoardPreset.AI`), named "<name> (Ai's code pkg@v)";
+  - **a classifier** (hands → class names) is kept as **a reading of its own** (`CodeReading`,
+    `ai/code/<deck>/readings/<name>.json`) and shown on Prep's Plan tab under the odds: "Readings of Ai's code · not part
+    of your odds". `EventOdds` and `TestStats` never read it, held by `CodeReadingLawTest`.
+- **Not yet**: a classifier's classes as Shootout's patterns (S4.2's pooled fit reading them as one more grouping) — the
+  pattern read is a fit, and joins after its own test of a planted classifier. A `prior` waits for after Dec 7, gated as a
+  search version.
+- Tests: `AdmissionTest.aTargetAnswersAnEndBoardThatReadsAndAClassifierHandsToClasses`,
+  `CodeLibraryTest.aClassifierIsKeptAsAReadingOfItsOwnLabelledAiCode`, `CodeReadingLawTest`.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

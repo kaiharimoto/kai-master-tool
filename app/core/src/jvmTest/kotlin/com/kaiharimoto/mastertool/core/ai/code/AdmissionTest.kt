@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.code
 
+import kotlinx.serialization.json.Json
 import com.kaiharimoto.mastertool.core.model.DeckEntry
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.world.JsRuntime
@@ -96,5 +97,16 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         assertTrue(CodeCodec.refusal(p, { it == CodePaths.version("d1", "odds", 1) }, "d1")!!.contains("never written over"))
         assertFalse(CodePackage.validName("1odds") || CodePackage.validName("o d"))
         assertEquals(p, CodeCodec.read(CodeCodec.write(p)))
+    }
+
+    @Test
+    fun aTargetAnswersAnEndBoardThatReadsAndAClassifierHandsToClasses() {
+        fun out(answer: String) = Json.parseToJsonElement("{\"answer\": $answer}")
+        assertEquals(null, Admit.decodes("target", out("""{"name": "Two monsters", "goldfish": [{"t": "controls", "where": {"t": "name-has", "word": "Branded"}, "n": 2}]}""")))
+        assertEquals(null, Admit.decodes("target", out("""{"name": "Ash-proof", "mapper": {"why": "x"}}""")))
+        assertTrue(Admit.decodes("target", out("""["two monsters"]""")) != null, "words are not a board")
+        assertTrue(Admit.decodes("target", out("""{"name": "x"}""")) != null, "neither a board nor a preset")
+        assertTrue(Admit.decodes("target", out("""{"name": "x", "goldfish": [{"t": "nonsense"}]}""")) != null, "conditions that do not read")
+        assertEquals(null, Admit.decodes("classifier", out("""{"Ash, Maxx": "hand trap", "Aluber": "engine"}""")))
     }
 }

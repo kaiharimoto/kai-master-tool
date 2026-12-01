@@ -266,6 +266,8 @@ private fun PlanTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, min
             Column(m, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 // Your odds beside the countdown (Phase G, G.5): what the days left are for.
                 OddsBox(odds, event)
+                // W.4e: a classifier of Ai's code, as a reading of its own — labelled, never folded into the odds above.
+                CodeReadingsBox(mine?.entry?.id)
                 CountdownBox(event, prep.today())
                 PolicyBox(event)
                 ReadyBox(event, webs, mine, state, rulesOn)

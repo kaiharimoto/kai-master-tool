@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.code
 
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishCodec
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -135,7 +136,21 @@ object Admit {
     fun decodes(kind: String, data: JsonElement?): String? {
         val answer = (data as? JsonObject)?.get("answer") ?: return if (kind in setOf("instrument", "evaluator", "agent")) null else "it answers nothing"
         return when (kind) {
-            "target" -> if ((answer as? JsonArray)?.all { it is JsonPrimitive && it.jsonPrimitive.isString } == true && answer.isNotEmpty()) null else "a target answers a list of board conditions in words"
+            // W.4e: {name, goldfish: [conditions], mapper: {a preset}} — at least one of the two; the conditions the goldfish's own.
+            "target" -> {
+                val o = answer as? JsonObject
+                val name = (o?.get("name") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val goldfish = o?.get("goldfish")
+                val mapper = o?.get("mapper")
+                when {
+                    o == null || name.isNullOrBlank() -> "a target answers {name, goldfish: [conditions], mapper: {preset}}"
+                    goldfish == null && mapper == null -> "a target answers a goldfish end board, a Mapper preset, or both"
+                    goldfish != null && runCatching { GoldfishCodec.target("check", name, "", goldfish, "ai") }.isFailure ->
+                        "its goldfish conditions do not read: " + (runCatching { GoldfishCodec.target("check", name, "", goldfish, "ai") }.exceptionOrNull()?.message ?: "")
+                    mapper != null && mapper !is JsonObject -> "its Mapper preset is an object of the preset's fields"
+                    else -> null
+                }
+            }
             "classifier" -> if ((answer as? JsonObject)?.values?.all { it is JsonPrimitive && it.jsonPrimitive.isString } == true) null else "a classifier answers hands → class names"
             "prior" -> {
                 val o = answer as? JsonObject
