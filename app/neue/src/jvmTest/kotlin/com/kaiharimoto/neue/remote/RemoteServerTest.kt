@@ -1,0 +1,170 @@
+package com.kaiharimoto.neue.remote
+
+import com.kaiharimoto.mastertool.core.ai.remote.Approval
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteApproval
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.BufferedReader
+import java.io.Writer
+import java.net.InetAddress
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.Collections
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * O.3e: the desk's door on loopback with real phones — pairing over the session's own certificate, an unpaired phone held
+ * to the pairing exchange, every yes signed over the desk's nonce, a revoked phone cut off live, and the LAN alone.
+ */
+class RemoteServerTest {
+    private val desk = DeskCertificate.make("Kai's desk")
+    private var devices = listOf<RemoteDevice>()
+    private val applied = Collections.synchronizedList(mutableListOf<RemoteMessage>())
+    private val logged = Collections.synchronizedList(mutableListOf<String>())
+    private val server = RemoteServer(
+        desk, { devices }, { devices = it }, { setOf("look-only", "study") },
+        apply = { _, m -> applied += m; "done" },
+        log = { logged += it },
+    ).also { it.start(InetAddress.getLoopbackAddress()) }
+
+    @AfterTest
+    fun stop() = server.close()
+
+    /** A phone: its TLS identity, its approval key, and a connection pinned to the desk. */
+    private class Phone(desk: String, val tls: DeskCertificate.Made = DeskCertificate.make("Kai's phone")) {
+        val approval: KeyPair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        val ctx: SSLContext = run {
+            val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("me", tls.keys.private, CharArray(0), arrayOf(tls.certificate)) }
+            val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
+            SSLContext.getInstance("TLSv1.3").apply { init(kmf.keyManagers, arrayOf(Pinning({ setOf(desk) })), null) }
+        }
+
+        fun sign(kind: String, id: String, nonce: String, time: Long): Approval {
+            val sig = Signature.getInstance("SHA256withECDSA").apply { initSign(approval.private); update(RemoteApproval.signed(kind, id, nonce, time)) }.sign()
+            return Approval(nonce, time, Base64.getEncoder().encodeToString(sig))
+        }
+    }
+
+    private class Line(val s: SSLSocket) {
+        val r: BufferedReader = s.inputStream.bufferedReader()
+        val w: Writer = s.outputStream.bufferedWriter()
+        fun send(text: String) { w.write(text); w.write("\n"); w.flush() }
+        fun read(): JsonObject? = r.readLine()?.let { Json.parseToJsonElement(it) as JsonObject }
+    }
+
+    private fun connect(p: Phone): Line = Line((p.ctx.socketFactory.createSocket(InetAddress.getLoopbackAddress(), server.port) as SSLSocket).also { it.soTimeout = 5_000; it.startHandshake() })
+
+    private fun pair(p: Phone): RemoteDevice {
+        val code = RemotePairing.read(server.openWindow(InetAddress.getLoopbackAddress()))!!
+        val line = connect(p)
+        line.send(RemotePairing.encode(RemotePairing.Request("Kai's phone", Base64.getEncoder().encodeToString(RemotePairing.proof(code.secret, p.tls.fingerprint)), Base64.getEncoder().encodeToString(p.approval.public.encoded))))
+        assertEquals(true.toString(), line.read()!!["paired"]?.jsonPrimitive?.content)
+        return devices.single { it.fingerprint == p.tls.fingerprint }
+    }
+
+    @Test
+    fun aPhonePairsOverItsOwnCertificateAndThenTalksSigned() {
+        val p = Phone(desk.fingerprint)
+        val d = pair(p)
+        assertEquals("Kai's phone", d.name)
+        val line = connect(p)
+        val nonce = line.read()!!["nonce"]!!.jsonPrimitive.content
+        // Stop grants nothing: no signature.
+        line.send(RemoteMessages.encode(RemoteMessage.Stop("s1")))
+        assertEquals("done", line.read()!!["ok"]!!.jsonPrimitive.content)
+        val n2 = line.read()!!["nonce"]!!.jsonPrimitive.content
+        // A Start unsigned is refused; signed over the desk's nonce, applied; the same again, a replay, refused.
+        line.send(RemoteMessages.encode(RemoteMessage.Start("study", "read the field")))
+        assertTrue("unlock" in line.read()!!["refused"]!!.jsonPrimitive.content)
+        val n3 = line.read()!!["nonce"]!!.jsonPrimitive.content
+        val signed = RemoteMessage.Start("study", "read the field", p.sign("start", "study", n3, System.currentTimeMillis()))
+        line.send(RemoteMessages.encode(signed))
+        assertEquals("done", line.read()!!["ok"]!!.jsonPrimitive.content)
+        line.read()
+        line.send(RemoteMessages.encode(signed))
+        assertTrue(line.read()!!.containsKey("refused"), "a replay")
+        assertTrue(nonce != n2 && n2 != n3)
+        assertEquals(listOf("stop", "start"), applied.map { if (it is RemoteMessage.Stop) "stop" else "start" })
+        assertTrue(logged.none { d.approvalKey in it || p.tls.fingerprint in it }, "never a key in the log: $logged")
+    }
+
+    /** The review: a message signed over a nonce the desk never issued is refused, never treated as nonce-less. */
+    @Test
+    fun aSignatureOverANonceTheDeskNeverIssuedIsRefused() {
+        val p = Phone(desk.fingerprint)
+        pair(p)
+        val line = connect(p)
+        line.read()
+        line.send(RemoteMessages.encode(RemoteMessage.Start("study", "x", p.sign("start", "study", "made-up", System.currentTimeMillis()))))
+        assertTrue("nonce" in line.read()!!["refused"]!!.jsonPrimitive.content)
+        assertTrue(applied.isEmpty())
+    }
+
+    /** Rule 2: an unpaired phone in the window may only pair; anything else is a failure, and five close the window. */
+    @Test
+    fun anUnpairedPhoneInTheWindowMayOnlyPair() {
+        val code = RemotePairing.read(server.openWindow(InetAddress.getLoopbackAddress()))!!
+        val p = Phone(desk.fingerprint)
+        repeat(RemotePairing.MOST_FAILURES) {
+            val line = connect(p)
+            line.send(RemoteMessages.encode(RemoteMessage.Stop("s1")))
+            assertTrue(line.read()!!.containsKey("refused"))
+        }
+        assertTrue(applied.isEmpty(), "nothing an unpaired phone sends is applied")
+        assertEquals(0, server.windowLeft(), "five failures closed the window")
+        // Closed: even the right proof is refused now, and so is the handshake.
+        assertTrue(runCatching {
+            val line = connect(p)
+            line.send(RemotePairing.encode(RemotePairing.Request("x", Base64.getEncoder().encodeToString(RemotePairing.proof(code.secret, p.tls.fingerprint)), "a")))
+            line.read()!!.containsKey("paired")
+        }.getOrDefault(false).not())
+        assertTrue(devices.isEmpty())
+    }
+
+    @Test
+    fun aRevokedPhoneIsCutOffLive() {
+        val p = Phone(desk.fingerprint)
+        val d = pair(p)
+        val line = connect(p)
+        line.read()
+        server.revoke(d.fingerprint)
+        assertTrue(runCatching { line.read() }.getOrNull() == null, "its socket closed")
+        assertTrue(runCatching { connect(p).read() }.isFailure || runCatching { connect(p).read() }.getOrNull() == null, "and it cannot come back")
+        assertTrue(devices.isEmpty())
+    }
+
+    @Test
+    fun theDoorIsOnTheLanAlone() {
+        assertTrue(RemoteServer.lan(InetAddress.getByName("192.168.1.20")))
+        assertTrue(RemoteServer.lan(InetAddress.getByName("10.0.0.5")))
+        assertTrue(RemoteServer.lan(InetAddress.getLoopbackAddress()))
+        assertTrue(!RemoteServer.lan(InetAddress.getByName("0.0.0.0")))
+        assertTrue(!RemoteServer.lan(InetAddress.getByName("8.8.8.8")))
+        val other = RemoteServer(desk, { emptyList() }, {}, { emptySet() }, { _, _ -> "" }, {})
+        assertTrue(runCatching { other.start(InetAddress.getByName("0.0.0.0")) }.isFailure)
+    }
+
+    @Test
+    fun theDesksIdentityIsMadeOnceAndKept() {
+        val store = HashMap<String, String>()
+        val a = RemoteServer.identity({ store[it] }, { k, v -> store[k] = v }, "Kai's desk")
+        val b = RemoteServer.identity({ store[it] }, { k, v -> store[k] = v }, "Kai's desk")
+        assertEquals(a.fingerprint, b.fingerprint)
+        assertEquals(setOf(RemoteServer.KEY, RemoteServer.CERT), store.keys)
+    }
+}

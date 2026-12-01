@@ -1,0 +1,250 @@
+package com.kaiharimoto.neue.remote
+
+import com.kaiharimoto.mastertool.core.ai.remote.Nonces
+import com.kaiharimoto.mastertool.core.ai.remote.PairingWindow
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
+import com.kaiharimoto.mastertool.core.ai.remote.SignatureCheck
+import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.thread
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.BufferedReader
+import java.io.Closeable
+import java.io.Writer
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.SocketException
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyStore
+import java.security.SecureRandom
+import java.security.Signature
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
+import java.util.Collections
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
+
+/**
+ * The desk's door for its paired phones (O.3e; `docs/phases/O.md` §10.2): mutual TLS 1.3 pinned both ways on the LAN
+ * interface alone, one line of JSON a message.
+ *
+ * - **An unpinned phone** gets through the handshake only while the person's pairing window is open, and then may send one
+ *   thing: its pairing request. Its proof is checked over the certificate the TLS session presented — read here, never
+ *   taken from the request. Anything else it sends is a failure of the window's; it is then closed, paired or not, and
+ *   reconnects as pinned.
+ * - **A pinned phone** is issued a fresh nonce as it connects and after each message; a message is judged by core's
+ *   [RemoteMessages.refusal] (a yes signed by its approval key over that nonce) and only then handed to [apply], the
+ *   supervisor's own rules. Its nonces go when its connection does.
+ * - **Revoking** removes the pin and closes its live sockets at once.
+ *
+ * Every connection is logged by [log] — the phone's name, accepted or refused, and why — never a key.
+ */
+class RemoteServer(
+    private val identity: DeskCertificate.Made,
+    private val loadDevices: () -> List<RemoteDevice>,
+    private val saveDevices: (List<RemoteDevice>) -> Unit,
+    private val profiles: () -> Set<String>,
+    private val apply: suspend (RemoteDevice, RemoteMessage) -> String,
+    private val log: (String) -> Unit,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val random: SecureRandom = SecureRandom(),
+) : Closeable {
+    private val lock = Any()
+    private val nonces = Nonces()
+    private var window: PairingWindow? = null
+    private val live = Collections.synchronizedMap(HashMap<String, MutableList<SSLSocket>>())
+    private var server: SSLServerSocket? = null
+
+    /** The port it listens on, once started. */
+    val port: Int get() = server?.localPort ?: 0
+
+    /**
+     * Listens on [address], which must be this machine's loopback or a private LAN address — never the wildcard, never a
+     * public one (the review of §10.2): a phone at an event must not find the desk from the internet.
+     */
+    fun start(address: InetAddress, port: Int = 0) {
+        require(lan(address)) { "the remote listens on a private LAN address only, never ${address.hostAddress}" }
+        val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("desk", identity.keys.private, CharArray(0), arrayOf(identity.certificate)) }
+        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
+        val trust = Pinning({ synchronized(lock) { loadDevices().map { it.fingerprint }.toSet() } }, admitUnpinned = { synchronized(lock) { window?.open(now()) == true } })
+        val ctx = SSLContext.getInstance("TLSv1.3").apply { init(kmf.keyManagers, arrayOf(trust), random) }
+        val ss = ctx.serverSocketFactory.createServerSocket(port, 8, address) as SSLServerSocket
+        ss.needClientAuth = true
+        ss.enabledProtocols = arrayOf("TLSv1.3")
+        server = ss
+        Background.thread("the remote's door") {
+            while (!ss.isClosed) {
+                val s = runCatching { ss.accept() as SSLSocket }.getOrNull() ?: continue
+                Background.thread("a remote phone") { serve(s) }
+            }
+        }
+    }
+
+    /** The person's pairing window (Settings › Ai › Remote): its QR's words, good for ten minutes and one phone. */
+    fun openWindow(address: InetAddress): String = synchronized(lock) {
+        val w = RemotePairing.open(now()) { n -> ByteArray(n).also(random::nextBytes) }
+        window = w
+        RemotePairing.qr(address.hostAddress, port, w.secret, identity.fingerprint)
+    }
+
+    fun closeWindow() = synchronized(lock) { window = null }
+
+    /** Seconds the window has left, for its countdown; 0 when none is open. */
+    fun windowLeft(): Long = synchronized(lock) { window?.secondsLeft(now()) ?: 0 }
+
+    /** [fingerprint]'s phone unpaired: its pin gone, its nonces gone, its live connections closed now. */
+    fun revoke(fingerprint: String) {
+        val fp = fingerprint.lowercase()
+        synchronized(lock) {
+            saveDevices(RemoteDevices.revoke(loadDevices(), fp))
+            nonces.drop(fp)
+        }
+        live.remove(fp)?.forEach { runCatching { it.close() } }
+        log("Remote: a phone was unpaired; its connections were closed.")
+    }
+
+    override fun close() {
+        runCatching { server?.close() }
+        live.values.flatten().forEach { runCatching { it.close() } }
+        live.clear()
+    }
+
+    private fun serve(s: SSLSocket) {
+        var fp = ""
+        try {
+            s.soTimeout = READ_MS
+            s.startHandshake()
+            // The certificate the session presented: the one thing a pin or a proof is ever about (the review, rule 1).
+            fp = DeskCertificate.fingerprint(s.session.peerCertificates[0] as X509Certificate)
+            val reader = s.inputStream.bufferedReader()
+            val writer = s.outputStream.bufferedWriter()
+            val device = synchronized(lock) { RemoteDevices.of(loadDevices(), fp) }
+            if (device == null) pair(fp, reader, writer) else talk(device, s, reader, writer)
+        } catch (e: Exception) {
+            if (e !is SocketException) log(RemoteDevices.logLine(null, accepted = false, why = "the connection failed: ${e.javaClass.simpleName}"))
+        } finally {
+            if (fp.isNotEmpty()) {
+                live[fp]?.remove(s)
+                synchronized(lock) { nonces.drop(fp) }
+            }
+            runCatching { s.close() }
+        }
+    }
+
+    /** An unpinned phone in the window: its pairing request and nothing else, then closed either way. */
+    private fun pair(fp: String, reader: BufferedReader, writer: Writer) {
+        val line = reader.readLine()
+        val request = line?.let(RemotePairing::request)
+        val outcome = synchronized(lock) {
+            if (request == null) {
+                RemotePairing.fail(window)
+                RemotePairing.Outcome.Refused("only a pairing request may come from an unpaired phone", closed = window?.closed == true)
+            } else {
+                val proof = runCatching { Base64.getDecoder().decode(request.proof) }.getOrDefault(ByteArray(0))
+                RemotePairing.attempt(window, now(), fp, proof, loadDevices().map { it.fingerprint }.toSet()).also { o ->
+                    if (o is RemotePairing.Outcome.Paired) {
+                        val pinned = RemoteDevices.pin(loadDevices(), RemoteDevice(request.name, fp, request.approvalKey, now()))
+                        if (pinned != null) saveDevices(pinned)
+                        window = null
+                    }
+                }
+            }
+        }
+        when (outcome) {
+            is RemotePairing.Outcome.Paired -> {
+                log("Remote: ${request!!.name.take(40)}: paired")
+                send(writer, buildJsonObject { put("paired", true) }.toString())
+            }
+            is RemotePairing.Outcome.Refused -> {
+                log(RemoteDevices.logLine(null, accepted = false, why = outcome.why + if (outcome.closed) "; the pairing window closed" else ""))
+                send(writer, buildJsonObject { put("refused", outcome.why) }.toString())
+            }
+        }
+    }
+
+    /** A pinned phone: a nonce now and after each message; each message judged, then applied. */
+    private fun talk(device: RemoteDevice, s: SSLSocket, reader: BufferedReader, writer: Writer) {
+        live.getOrPut(device.fingerprint) { Collections.synchronizedList(ArrayList()) }.add(s)
+        synchronized(lock) { saveDevices(loadDevices().map { if (it.fingerprint == device.fingerprint) it.copy(lastSeen = now()) else it }) }
+        log(RemoteDevices.logLine(device, accepted = true))
+        s.soTimeout = 0
+        issue(device, writer)
+        while (true) {
+            val line = reader.readLine() ?: return
+            // Revoked while connected: nothing more is read from it.
+            if (synchronized(lock) { RemoteDevices.of(loadDevices(), device.fingerprint) } == null) return
+            val m = RemoteMessages.decode(line)
+            val refused = if (m == null) {
+                "not a message the desk reads"
+            } else {
+                synchronized(lock) { RemoteMessages.refusal(m, device.fingerprint, Base64.getDecoder().decode(device.approvalKey), profiles(), nonces, now(), ECDSA) }
+            }
+            if (refused != null || m == null) {
+                log(RemoteDevices.logLine(device, accepted = false, why = refused ?: ""))
+                send(writer, buildJsonObject { put("refused", refused ?: "") }.toString())
+            } else {
+                val said = runCatching { runBlocking { apply(device, m) } }.getOrElse { it.message ?: "it could not be done" }
+                send(writer, buildJsonObject { put("ok", said) }.toString())
+            }
+            issue(device, writer)
+        }
+    }
+
+    private fun issue(device: RemoteDevice, writer: Writer) {
+        val n = synchronized(lock) { nonces.issue(device.fingerprint, now()) { k -> ByteArray(k).also(random::nextBytes) } }
+        send(writer, buildJsonObject { put("nonce", n) }.toString())
+    }
+
+    private fun send(w: Writer, line: String) {
+        w.write(line)
+        w.write("\n")
+        w.flush()
+    }
+
+    companion object {
+        /** How long a connection may sit before its handshake and first word. */
+        const val READ_MS = 30_000
+
+        /** A private LAN or loopback address: never the wildcard, never a public one. */
+        fun lan(a: InetAddress): Boolean = !a.isAnyLocalAddress && (a.isLoopbackAddress || a.isSiteLocalAddress) && a is Inet4Address
+
+        /** The approval key's check: ECDSA P-256 over SHA-256, its public half as X.509 SubjectPublicKeyInfo. */
+        val ECDSA = SignatureCheck { pub, data, sig ->
+            runCatching {
+                val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(pub))
+                Signature.getInstance("SHA256withECDSA").apply { initVerify(key); update(data) }.verify(sig)
+            }.getOrDefault(false)
+        }
+
+        /** The desk's identity kept in [get]/[put] (the app's `SecretStore`): made once, never synced or backed up. */
+        fun identity(get: (String) -> String?, put: (String, String) -> Unit, name: String): DeskCertificate.Made {
+            val key = get(KEY)
+            val cert = get(CERT)
+            if (key != null && cert != null) {
+                runCatching {
+                    val priv = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(Base64.getDecoder().decode(key)))
+                    val c = CertificateFactory.getInstance("X.509").generateCertificate(Base64.getDecoder().decode(cert).inputStream()) as X509Certificate
+                    return DeskCertificate.Made(KeyPair(c.publicKey, priv), c)
+                }
+            }
+            val made = DeskCertificate.make(name)
+            put(KEY, Base64.getEncoder().encodeToString(made.keys.private.encoded))
+            put(CERT, Base64.getEncoder().encodeToString(made.certificate.encoded))
+            return made
+        }
+
+        const val KEY = "remote:desk-key"
+        const val CERT = "remote:desk-cert"
+    }
+}

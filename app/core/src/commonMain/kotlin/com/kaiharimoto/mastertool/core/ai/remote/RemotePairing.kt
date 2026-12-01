@@ -1,6 +1,8 @@
 package com.kaiharimoto.mastertool.core.ai.remote
 
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * Pairing a phone with the desk (Phase O, O.3e; `docs/phases/O.md` §10.2). The person opens a window from Settings › Ai ›
@@ -86,6 +88,28 @@ object RemotePairing {
         val secret = unhex(p[2])?.takeIf { it.size == SECRET_BYTES } ?: return null
         val fp = p[3].lowercase().takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } } ?: return null
         return Code(p[0], port, secret, fp)
+    }
+
+    /**
+     * What an unpinned phone sends in the window, and nothing else: its name, its proof (base64) and its approval key's
+     * public half (base64). The certificate it is about is never in it — the desk reads that from the TLS session.
+     */
+    @Serializable
+    data class Request(val name: String, val proof: String, val approvalKey: String)
+
+    private val JSON = Json { ignoreUnknownKeys = true }
+
+    fun encode(r: Request): String = JSON.encodeToString(Request.serializer(), r)
+
+    /** A pairing request, or null: anything else an unpinned connection sends is a failure. */
+    fun request(text: String): Request? = if (text.length > 2_000) null else runCatching { JSON.decodeFromString(Request.serializer(), text) }.getOrNull()
+        ?.takeIf { it.proof.isNotBlank() && it.approvalKey.isNotBlank() }
+
+    /** A failure that is no attempt at all (another kind of message in the window): counted, the fifth closes it. */
+    fun fail(window: PairingWindow?) {
+        if (window == null) return
+        window.failures++
+        if (window.failures >= MOST_FAILURES) window.closed = true
     }
 
     /** Equal in a time that does not depend on where they differ. */
