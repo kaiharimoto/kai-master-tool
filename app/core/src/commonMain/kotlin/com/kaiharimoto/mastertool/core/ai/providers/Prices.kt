@@ -31,7 +31,18 @@ object Prices {
     const val UNKNOWN = "see your provider's pricing"
 
     /** One model's list prices in US dollars per million tokens. */
-    data class Price(val input: Double, val output: Double, val cacheRead: Double = input * 0.1, val cacheWrite: Double = input * 1.25)
+    data class Price(
+        val input: Double,
+        val output: Double,
+        val cacheRead: Double = input * 0.1,
+        val cacheWrite: Double = input * 1.25,
+        /**
+         * A call whose prompt (input, cache reads and cache writes together) is over [above] tokens is billed at [beyond]
+         * instead (Haiku 5.5 above 100K). Chosen per call by [cost]; a sum of calls priced as one counts high, never low.
+         */
+        val above: Long? = null,
+        val beyond: Price? = null,
+    )
 
     /**
      * The share of an up-front estimate's tokens that are read rather than written: an agent's turns re-read the table,
@@ -58,8 +69,8 @@ object Prices {
         "claude-sonnet-5-5" to claude(2.0, 10.0, cacheRead = 0.10),
         "claude-sonnet-5" to claude(2.0, 10.0),
         "claude-sonnet-4-6" to claude(3.0, 15.0),
-        // Up to 100K tokens of prompt; $0.50 / $2.50 beyond, which the table does not model (an estimate, said as one).
-        "claude-haiku-5-5" to claude(0.10, 0.50),
+        // Up to 100K tokens of prompt; a call over it is billed at $0.50 / $2.50, chosen per call (the review of 7a1d6f6e).
+        "claude-haiku-5-5" to claude(0.10, 0.50).copy(above = 100_000, beyond = claude(0.50, 2.50)),
         "claude-haiku-4-5" to claude(1.0, 5.0),
     )
 
@@ -120,9 +131,16 @@ object Prices {
         }
     }
 
-    /** What [usage] cost at [price], each kind of token at its own rate, in dollars. */
-    fun cost(price: Price, usage: Usage): Double =
-        (usage.input * price.input + usage.output * price.output + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite) / 1_000_000.0
+    /**
+     * What [usage] cost at [price], each kind of token at its own rate, in dollars — at the price's higher tier when the
+     * call's prompt is over its threshold. Given a sum of several calls, the sum's prompt decides: it may count high, never
+     * low, so a dollar budget is never under-counted.
+     */
+    fun cost(price: Price, usage: Usage): Double {
+        val prompt = usage.input + usage.cacheRead + usage.cacheWrite
+        val p = if (price.above != null && price.beyond != null && prompt > price.above) price.beyond else price
+        return (usage.input * p.input + usage.output * p.output + usage.cacheRead * p.cacheRead + usage.cacheWrite * p.cacheWrite) / 1_000_000.0
+    }
 
     /** Tokens split as an estimate assumes ([ESTIMATE_READ_SHARE] read, uncached; the rest written). */
     fun assumed(tokens: Long): Usage {

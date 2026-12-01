@@ -96,4 +96,20 @@ class PricesTest {
         assertNull(AiMatch.dollars(cost, listOf(opus, null)))
         near(4.0 + 10.0, AiMatch.dollars(listOf(Usage(input = 1_000_000), Usage(output = 1_000_000)), listOf(opus, gpt)))
     }
+
+    /** The review of 7a1d6f6e: Haiku 5.5's tier above 100K tokens of prompt is chosen per call, so a budget never under-counts. */
+    @Test
+    fun aLongPromptIsPricedAtItsHigherTier() {
+        val haiku = Prices.of("anthropic", "claude-haiku-5-5")!!
+        val short = Prices.cost(haiku, Usage(input = 80_000, output = 1_000))
+        assertEquals((80_000 * 0.10 + 1_000 * 0.50) / 1_000_000.0, short, 1e-12)
+        val long = Prices.cost(haiku, Usage(input = 120_000, output = 1_000))
+        assertEquals((120_000 * 0.50 + 1_000 * 2.50) / 1_000_000.0, long, 1e-12)
+        // Cached prompt counts toward the threshold too.
+        val cached = Prices.cost(haiku, Usage(input = 10_000, cacheRead = 95_000, output = 0))
+        assertEquals((10_000 * 0.50 + 95_000 * 0.05) / 1_000_000.0, cached, 1e-12)
+        // A model with no tier is unchanged.
+        val opus = Prices.of("anthropic", "claude-opus-5-5")!!
+        assertEquals((200_000 * 4.0) / 1_000_000.0, Prices.cost(opus, Usage(input = 200_000)), 1e-12)
+    }
 }
