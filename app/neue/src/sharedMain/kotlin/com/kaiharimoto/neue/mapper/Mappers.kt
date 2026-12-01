@@ -751,6 +751,10 @@ class Mappers(private val effectsDir: File) {
         stopping = true
     }
 
+    /** [id]'s board library going [first] as kept on disk (W.2a: a line's corroboration, held to the print by the caller). */
+    fun storedLibrary(id: String, first: Boolean): BoardLibrary? =
+        File(effectsDir, MapperPaths.library(id, first)).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }?.let(BoardLibrary::decode)
+
     /**
      * [id]'s starter table going [first] as kept on disk, whatever deck is loaded (W.2a: the brain's role check reads it and
      * holds it to the deck's print itself). Null when there is none or it cannot be read.

@@ -12,6 +12,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDeck
 import com.kaiharimoto.mastertool.core.ai.playbook.LineReach
+import com.kaiharimoto.mastertool.core.ai.playbook.MapperCorroboration
 import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
@@ -161,9 +162,18 @@ internal class AiBrainTools(
                 p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), hands, cancelled = stop)
             }
         }
+        // The Mapper's library of this deck as it stands (W.2a): a board it reached from the line's own needs corroborates it.
+        val scripts = Mapper.scripts(cards, kit)
+        val libraries = listOf(true, false).associateWith { first -> h.mapper.storedLibrary(deck, first) }
+        val seen = read.associate { (p, _) ->
+            val lib = libraries[p.going != Play.Going.SECOND]
+            p.id to lib?.let { MapperCorroboration.find(p, cards.main, cards.extra, kit, { n -> index.byName(n)?.id?.value }, it, print, scripts) }
+        }
+        fun mapperWords(f: MapperCorroboration.Found) = "the Mapper reaches its board from " + f.starter.joinToString(" + ") { index.byId(CardId(it))?.name ?: "#$it" }
         val now = System.currentTimeMillis()
         var records = BrainChecks.read(ai.files.read(BrainChecks.path(deck)))
         for ((p, r) in read) {
+            val found = seen[p.id]
             val record = when (r) {
                 is LineReach.Reading.Uncheckable -> BrainCheck("p:${p.id}", "line", LinePrint.of(p), print, BrainState.UNCHECKABLE.word, r.why, now)
                 is LineReach.Reading.Ran -> {
@@ -171,10 +181,12 @@ internal class AiBrainTools(
                     val claimed = LineReach.claim(p)
                     // A claimed rate is judged against the run's range; else the line's own verdict.
                     val verdict = claimed?.let { LineReach.judgeClaim(r, it) } ?: LineReach.verdict(r, conditional)
-                    val words = (claimed?.let { "claims ${(it * 100).toInt()} %; " } ?: "") + LineReach.words(r, conditional)
+                    val words = (claimed?.let { "claims ${(it * 100).toInt()} %; " } ?: "") + LineReach.words(r, conditional) +
+                        (found?.let { "; " + mapperWords(it) } ?: "")
                     val state = when (verdict) {
                         LineReach.Verdict.CONTRADICTED -> BrainState.CONTRADICTED
-                        LineReach.Verdict.TOO_FEW -> null
+                        // Too few hands decided to say a rate: the Mapper's board from its needs still measures that it gets there.
+                        LineReach.Verdict.TOO_FEW -> if (found != null) BrainState.MEASURED else null
                         // Every hand: wave 1's run above verifies it, or it is measured all the same — never verified here.
                         else -> BrainState.MEASURED
                     }
@@ -184,7 +196,7 @@ internal class AiBrainTools(
             said += "${p.id}: " + when (r) {
                 is LineReach.Reading.Uncheckable -> "uncheckable — ${r.why}"
                 is LineReach.Reading.Ran -> LineReach.words(r, LineReach.conditional(p))
-            }
+            } + (found?.let { "; " + mapperWords(it) } ?: "")
             if (record != null) records = BrainChecks.put(records, record)
         }
         ai.files.write(BrainChecks.path(deck), BrainChecks.write(records))

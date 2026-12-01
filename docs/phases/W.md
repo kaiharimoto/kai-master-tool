@@ -818,7 +818,19 @@ kai's sleep. It is safe only once ids and checks exist, which is why it comes th
   SHOWN; a card the deck holds none of, CONTRADICTED; a name the pool does not know, UNCHECKABLE until fixed.
 - **After a sync** that brings Ai's files or Prep's games, the open deck's matchups are measured again (cheap, no engine);
   a line's run stays the person's or Sleep's.
-- Still to come in W.2a: "best starter" from `StarterTable`, and the Mapper's corroboration on the same deck print.
+- **A card's role** (`StarterRole`): "its best starter", "a starter", "an extender", "a brick" read off the Mapper's
+  starter table — what the card reaches alone and beside each partner. Only a table of this deck print with these scripts
+  is read (`StarterRun.stale`); another's is said ("map its starters again"). "Best" is the table's measure, said in words:
+  the most boards alone of any one card. A row cut short, or a table stopped before the card, is never held against it.
+- **The Mapper's corroboration** (`MapperCorroboration`): a live board in the library of this deck print and these scripts
+  holding everything a line's end board names, reached from a starter made only of the line's needs. It is said beside the
+  run, and raises a line whose run had too few hands decided to MEASURED; it never contradicts — the Mapper not finding a
+  board says nothing of a line.
+- **The end board** (the review): a line with none is UNCHECKABLE by both checks, "no end board to reach"; a run that
+  makes every step without its board is not followed (`LineReachTest`, `LineCheckTest`).
+- **Device-only, said**: every reading from the brain's own records ends "(checked on this device)" (`BrainItems.here`).
+- **Forget everything** stops every crew (nothing it writes after is kept), takes this desk's schedules out of the synced
+  list and keeps every other desk's — a deletion merges as gone everywhere — and the desk's id is new after.
 
 ## 13. kai's decisions (2026-11-30)
 
