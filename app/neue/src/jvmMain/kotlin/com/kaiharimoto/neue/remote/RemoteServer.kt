@@ -216,7 +216,10 @@ class RemoteServer(
         /** How long a connection may sit before its handshake and first word. */
         const val READ_MS = 30_000
 
-        /** A private LAN or loopback address: never the wildcard, never a public one. */
+        /**
+         * A private LAN (10/8, 172.16/12, 192.168/16) or loopback address: never the wildcard, never a public one, and never
+         * link-local (169.254/16, a network no one chose — the review of b68f50a8).
+         */
         fun lan(a: InetAddress): Boolean = !a.isAnyLocalAddress && (a.isLoopbackAddress || a.isSiteLocalAddress) && a is Inet4Address
 
         /** The approval key's check: ECDSA P-256 over SHA-256, its public half as X.509 SubjectPublicKeyInfo. */

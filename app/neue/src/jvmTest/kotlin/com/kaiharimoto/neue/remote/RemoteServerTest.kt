@@ -152,6 +152,9 @@ class RemoteServerTest {
     fun theDoorIsOnTheLanAlone() {
         assertTrue(RemoteServer.lan(InetAddress.getByName("192.168.1.20")))
         assertTrue(RemoteServer.lan(InetAddress.getByName("10.0.0.5")))
+        assertTrue(RemoteServer.lan(InetAddress.getByName("172.16.0.9")) && RemoteServer.lan(InetAddress.getByName("172.31.255.1")))
+        assertTrue(!RemoteServer.lan(InetAddress.getByName("172.32.0.1")), "outside 172.16/12")
+        assertTrue(!RemoteServer.lan(InetAddress.getByName("169.254.10.1")), "link-local refused on purpose: no LAN the person chose")
         assertTrue(RemoteServer.lan(InetAddress.getLoopbackAddress()))
         assertTrue(!RemoteServer.lan(InetAddress.getByName("0.0.0.0")))
         assertTrue(!RemoteServer.lan(InetAddress.getByName("8.8.8.8")))

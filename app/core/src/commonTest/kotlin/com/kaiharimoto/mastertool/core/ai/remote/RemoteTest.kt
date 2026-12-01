@@ -134,4 +134,15 @@ class RemoteTest {
         assertEquals("Remote: Kai's phone: refused (a certificate other than the pinned one)", line)
         assertTrue("cHVi" !in line && phone !in line, "never a key in the log")
     }
+
+    /** The review of b68f50a8: the approval key's guard by API level, and no key at all without a screen lock. */
+    @Test
+    fun theApprovalKeyIsGuardedByWhatThePhoneOffers() {
+        assertEquals(ApprovalKeyPlan.REFUSE, ApprovalKeyPlan.of(api = 34, screenLock = false, biometricEnrolled = true))
+        assertEquals(ApprovalKeyPlan.REFUSE, ApprovalKeyPlan.of(api = 26, screenLock = false, biometricEnrolled = false))
+        assertEquals(ApprovalKeyPlan.PER_USE_ANY, ApprovalKeyPlan.of(api = 30, screenLock = true, biometricEnrolled = false))
+        assertEquals(ApprovalKeyPlan.PER_USE_BIOMETRIC, ApprovalKeyPlan.of(api = 29, screenLock = true, biometricEnrolled = true))
+        assertEquals(ApprovalKeyPlan.CREDENTIAL_WINDOW, ApprovalKeyPlan.of(api = 26, screenLock = true, biometricEnrolled = false))
+        assertTrue(ApprovalKeyPlan.VALIDITY_SECONDS <= 60)
+    }
 }
