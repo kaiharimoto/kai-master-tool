@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.crew.Claim
+import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalScore
@@ -134,6 +136,12 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // A study running as a crew's task (O.2c, D) takes the study's path below, clamped there by its crew's profile.
         currentCoroutineContext()[CrewRun]?.takeIf { currentCoroutineContext()[StudyRun] == null }?.let { agent ->
             if (spec.name !in agent.role.tools) return result(call, fail("${spec.name} is not one of a ${agent.role.name}'s tools."))
+            // Headless (O.4b): the screen is the conversation's; a deck is read through the library.
+            if (spec.name in ClaimScope.HEADLESS) return result(call, fail("${spec.name} moves the screen, which is the conversation's alone: an agent works without it."))
+            // A worker writes only inside what it claimed at its start (and its starter's claim, one line of work).
+            if (!agent.role.looksOnly && ToolTiers.tiersOf(spec, call.input).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }) {
+                ClaimScope.writeRefusal(spec.name, claimNeeds(spec.name, call.input), claimsOf(agent))?.let { return result(call, fail(it)) }
+            }
             AiTools.barredWhy(AiSession.MODE_AGENT, spec.name)?.let { return result(call, fail(it)) }
             // And what the conversation that started its crew may not touch (O.1's review: first principles' bars).
             AiTools.barredWhy(agent.mode, spec.name)?.let { return result(call, fail(it)) }
@@ -243,6 +251,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             else -> null
         }
         val policy = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person
+        // Under a crew a change to a deck's cards is the person's to apply (O.4b, G.9): the conversation's own included.
+        if (profile != null && spec.name in ClaimScope.DECK_CARDS) return fail(ClaimScope.PROPOSE)
         // And only within its scope: a change to another deck or web than the profile names is refused (O.2a's review, 6).
         if (profile != null && ToolTiers.tiersOf(spec, i).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }) {
             profile.scopeRefusal(scopeTargets(spec.name, i))?.let { return fail(it) }
@@ -436,6 +446,25 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
      * tool's deck and web resolved as it resolves them — a deck in a web keeps its notes in the web's file, and the guide is
      * the deck a deck session is pinned to.
      */
+    /** What a write by [name] needs a write claim on (O.4b): the memory tool's "deck" is the web's notes for a deck in a web. */
+    private fun claimNeeds(name: String, i: JsonObject): List<String>? {
+        val pinned = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }?.deckId
+        val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id ?: webs.selected?.id
+        if (name == "memory" && ToolArgs.string(i, "scope")?.trim() == "deck") {
+            val sc = scope() ?: return null
+            return listOf(if (sc.kind == MemoryKind.WEB) "web:${sc.id}" else "guide:${sc.id}")
+        }
+        return ClaimScope.needed(name, i, pinned ?: state.deckId, web, if (h.worldStarted) h.world.open?.id else null)
+    }
+
+    /** [agent]'s write claims and its starter's, as granted at their spawns (the starter's is shared: one line of work). */
+    private fun claimsOf(agent: CrewRun): List<Claim> {
+        val crew = ai.crews.of(agent.crew).snapshot()
+        val me = crew.task(agent.task)
+        val starter = me?.parent?.let { crew.task(it) }
+        return (me?.claims.orEmpty() + starter?.claims.orEmpty()).mapNotNull { Claim.parse(it) }
+    }
+
     private fun scopeTargets(name: String, i: JsonObject): List<String>? {
         val pinned = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }?.deckId
         val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id ?: webs.selected?.id

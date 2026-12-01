@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.crew.Claim
+import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
 import java.util.Collections
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import androidx.compose.runtime.mutableStateMapOf
@@ -262,7 +264,11 @@ class Crews(private val ai: AiState) {
         steps: Int?,
         mode: String? = null,
         connection: AiConnection? = null,
+        /** O.4b: what a worker may write, inside the crew's scope ([ClaimScope.spawnRefusal]); never `ui`. */
+        claims: List<Claim> = emptyList(),
+        waitClaims: Boolean = true,
     ): CrewEngine.Spawned {
+        ClaimScope.spawnRefusal(claims, profileOf(conversation))?.let { return CrewEngine.Spawned(refused = it) }
         // A schedule's run names its own mode and connection: it is never the panel's conversation.
         val panel = connection ?: ai.runConnection ?: ai.prefs.connection ?: return CrewEngine.Spawned(refused = "No connection is set up.")
         // Its route (O.3c): the panel's by default; a preset or the person's own resolved now, said on its spawn.
@@ -271,7 +277,7 @@ class Crews(private val ai: AiState) {
         val on = if (to.model == to.connection.model) to.connection else to.connection.copy(model = to.model)
         val lane = (if (runsAsCli(on)) CLI else API) + on.id
         val runMode = mode ?: caller?.mode ?: ai.session?.mode ?: AiSession.MODE_CHAT
-        return of(conversation).spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, steps, lane, model = to.model) { w ->
+        return of(conversation).spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, steps, lane, model = to.model, claims = claims, waitClaims = waitClaims) { w ->
             run(w, conversation, on, runMode, effort = to.effort.ifBlank { null }, judgedOn = on.copy(ceiling = on.ceiling.with(panel.ceiling)))
         }
     }

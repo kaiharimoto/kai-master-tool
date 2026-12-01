@@ -1051,3 +1051,19 @@ is self-study as a crew and schedules (after Dec 7).
 2. **Writing card effects is the person's choice** in every profile, not a preset's (§8.1, §9).
 3. **The model is the person's choice**, read live so newer models appear without an update; Fable is in *Best* (§7.3).
 4. **Runs are the desk's alone**, and a phone controls them remotely (§7.1, §10.1).
+
+### 14.14 O.4b, the worker (2026-12-01)
+
+- **`Roles.WORKER`**: reads like a scout and writes the brain's knowledge — `playbook_write`, `playbook_check`, `memory`,
+  `brain_check`, `code_propose` — and proposes with `deck_propose`. Started by `agent_spawn` with `claims`
+  ("write playbook:<deck>") and `wait`; a scout claiming a write is refused.
+- **A claim only inside the crew's scope** (`ClaimScope.spawnRefusal`): each write claim's target (`deck:`, `web:`, the
+  World, effects, settings) must be in the profile's scope; `ui` is never a task's.
+- **A write only inside the task's claims** (`ClaimScope.needed`/`writeRefusal`, checked in `AiHost` on every changing call
+  of a role that writes): the task's own claims and its starter's; a write no claim can hold (the person's memory, a deck's
+  cards) is refused with why.
+- **Headless**: `ClaimScope.HEADLESS` (open, save, undo, run_action, navigate, the pool, the World's windows) is never a
+  task's — taken out of the worker's tools and refused at the host.
+- **A deck's cards under a crew are the person's**: `edit_deck` under any crew profile — a worker's or the conversation's
+  own — is refused with "propose it with deck_propose". Proposals queue as G.9's always have.
+- Tests: `ClaimScopeTest` (scope, claims, a worker holding nothing it can never use).

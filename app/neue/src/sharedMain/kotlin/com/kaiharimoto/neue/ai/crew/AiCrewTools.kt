@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
@@ -36,7 +37,13 @@ internal class AiCrewTools(private val ai: AiState) {
             )
             "agent_spawn" -> {
                 val role = Roles.named(ToolArgs.string(i, "role"))
-                val s = ai.crews.spawn(me, conversation, role, ToolArgs.string(i, "brief").orEmpty(), ToolArgs.int(i, "steps"))
+                val words = ToolArgs.strings(i, "claims")
+                val claims = words.map { w -> Claim.parse(w) ?: return fail("“$w” names nothing a task can claim: 'write playbook:<deck>', 'write guide:<deck>', 'write brain:<deck>', 'write web:<id>'.") }
+                if (claims.any { it.write } && role?.looksOnly == true) return fail("A ${role.name} only reads: start a worker to write.")
+                val s = ai.crews.spawn(
+                    me, conversation, role, ToolArgs.string(i, "brief").orEmpty(), ToolArgs.int(i, "steps"),
+                    claims = claims, waitClaims = ToolArgs.bool(i, "wait") ?: true,
+                )
                 s.task?.let { MetaAnswer("Started $it (${role!!.name}). It works while you go on; agent_wait for its report.", "Started $it, a ${role.name}") }
                     ?: fail(s.refused ?: "Not started.")
             }

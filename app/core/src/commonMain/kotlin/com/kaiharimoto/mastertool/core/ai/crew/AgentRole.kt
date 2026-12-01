@@ -32,6 +32,9 @@ object Roles {
     /** What every agent holds to hear its crew (O.1's review: the footer named agent_inbox, which no scout held). */
     val TALK: Set<String> = setOf("agent_inbox", "agent_send")
 
+    /** What a worker may write, each under a claim (`ClaimScope.needed`): the brain's knowledge, and proposals. */
+    val WRITES: Set<String> = setOf("playbook_write", "playbook_check", "memory", "brain_check", "code_propose", "deck_propose")
+
     /**
      * Reads and reports, changing nothing (O.1): research across lists, a web, an archetype, the rulings — handed out by
      * the dozen and joined. `delegate` is one scout, waited for.
@@ -92,7 +95,35 @@ object Roles {
         mostSteps = 12,
     )
 
-    val ALL: List<AgentRole> = listOf(SCOUT)
+    /**
+     * Works on the brain (O.4b): reads like a scout and writes **only what it claimed at its start** — a playbook, a guide,
+     * a brain, a web's notes — the host checking each write against its claims and its claims against the crew's scope. A
+     * change to a deck's cards is a proposal for the person. It never drives the screen.
+     */
+    val WORKER = AgentRole(
+        name = "worker",
+        summary = "Writes what it claimed at its start (a playbook, a guide, a brain); proposes deck changes; never the screen.",
+        instructions = """
+            ## Your role: worker
+            You are one of several agents working at once on a larger job; the one who sent you joins your report with the
+            others'. Do exactly the job in your brief. You may write only what you claimed when you were started — anything
+            else is refused, with why.
+            - Look things up with tools before you write; a number goes in only as a tool computed it, else "(estimate)".
+            - A change to a deck's cards is never yours to make: deck_propose it; the person applies it.
+            - You work without the screen: read decks with the tools, never by opening them.
+            - End with your report as your last message, nothing after it:
+              **Wrote** — each thing you wrote, where, and why.
+              **Proposed** — each deck change you proposed.
+              **Open** — what you could not settle, and why.
+        """.trimIndent(),
+        tools = AiTools.readOnly - NOT_A_SCOUTS - ClaimScope.HEADLESS + TALK + WRITES,
+        effort = "medium",
+        steps = 16,
+        mostSteps = 30,
+        looksOnly = false,
+    )
+
+    val ALL: List<AgentRole> = listOf(SCOUT, WORKER)
 
     fun named(name: String?): AgentRole? = ALL.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) }
 }
