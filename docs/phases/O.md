@@ -1108,7 +1108,27 @@ is self-study as a crew and schedules (after Dec 7).
     WAIT / ASSUME / PARENT answers hold for a study run as a crew's task exactly as for an agent's question (the review of
     7e31419e, f): a study's `ask_user` is a crew task's question, never the panel's;
   - cue cooling.
-- **kai's to decide**: "apply what passes" for Sleep (`W.md` §13.7), and a sleep on a rhythm (`W.md` §12.9).
+- **Decided (kai, 2026-12-01, relayed by the reviewing session after the release):**
+  1. **Build the post-Dec-7 work now, on `claude/deck-brain-design`; release only after the regional, on kai's word.**
+     `main` stays at 86a52aac, nothing is dispatched. Every change to table play, the search seat or the matchup study is
+     behind a switch whose default keeps today's behaviour, so the release after Dec 7 changes nothing at the table until a
+     gate passes or kai turns it on.
+  2. **Sleep: always the person's Keep** — no "apply what passes" (`W.md` §13.7).
+  3. **Sleep: suggestions only, no schedule kind** (`W.md` §13.8).
+  4. **Offer Overnight** in the crew dialog and `profile_propose`: asks ASSUME, resume on, destructive Off, a minutes
+     budget required; its words say plainly it runs unattended for hours, makes its own assumptions and says them in its
+     report, resumes after a restart, never deletes, and every write waits for the review.
+- **The build order** (each slice pushed once, CI finished, its head reviewed by the reviewing session):
+  a. Overnight. b. O.3b, the advisor tool on `AnthropicBackend`'s beta path (an opaque part older builds read, both ends
+  Anthropic and a valid pairing only; duel seats and the Lounge unchanged unless a seat opts in, none by default).
+  c. W.2b: DECISION checks by `Review.judge` at code-found moments, RULING by engine positions; the table's retrieval
+  behind a switch, off. d. O.5c, Ai vs Ai seats as crew roles (`MatchFairness`, `MatchCommunication` green, and a law test
+  that nothing of one seat's session reaches the other). e. W.5c, Regret's ties by a canonical key as a new search version,
+  gated on the ladder at pairing 2; replaces the one in use only if the gate passes. f. W.4 `prior` and W.5d (checked lines
+  as move order) as new versions and players, off; the runner of the paired series on kai's deck built, the run kai's.
+  g. O.4e, the engine's effects under the profile. h. The study side of claims; self-study as a crew (flag flip with the
+  proof re-run on a principles and a matchup script, and the course-scope checklist); cue cooling (`sleepCueCooling`, off).
+  i. W.5a's promotion path, behind `brainInsights`.
 - **Watch**: the phone walk's gestures (§14.11): one more failure of a gesture step and its steps wait for the app to be
   idle, retrying the observation only.
 - **The branch `claude/deck-brain-design-hold`** parked commits while CI ran; the proxy cannot delete it — kai deletes it.

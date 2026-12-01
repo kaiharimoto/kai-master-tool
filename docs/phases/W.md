@@ -974,9 +974,8 @@ Sleep's files.
 - **The exam beside each sleep**: the record keeps the deck's latest exam when it began (its first choices, when) — the
   measure across sleeps, never a probe; the next exam the person sits reads against it.
 - **Waiting, with why**:
-  - *A sleep on a rhythm* goes through O.2c's schedules, which start crews from a profile; a scheduled sleep needs a
-    schedule of its own kind and a runner for it. And what a scheduled sleep may apply alone is kai's open decision (§13,
-    7). It comes with that decision.
+  - *A sleep on a rhythm*: closed (kai, 2026-12-01, §13.8) — Sleep is suggested and started by the person, never
+    scheduled, and every op waits for the Keep (§13.7).
   - *Sleep's own files syncing* (marks, archive, records under `brain/<deck>/`, device-only now): the playbook's forwards
     already sync and are followed (addition 4); the marks and the archive need merge rules of their own — a pin on either
     device kept, an archive as a union — and a record is a device's own. Next, beside W.4's sync work.
@@ -1204,10 +1203,10 @@ Sleep's files.
    through a script Ai wrote unasked says so until the script is played or reviewed.
 6. **Ai has full control except what is destructive**, spawns agents and consults advisors: `O.md`, Phase O, the
    orchestration this phase now runs on (W's checks, Sleep and critic are crew tasks; its `agent` packages are roles).
-7. **Open, kai's to decide: "apply what passes".** Today every op of a sleep waits for the person's Keep — W.3a's code
-   ops, Ai's merges and distils (W.3c) and a scheduled sleep's (W.3e) alike. The proposal: on a *scheduled* sleep, code
-   ops that pass every gate (cool, link, archive) may apply on their own, Undo kept until the next sleep; and a per-deck
-   switch, **off by default**, that applies Ai's ops too when they pass. Nothing in the code decides this until kai does.
+7. **Decided (kai, 2026-12-01, relayed by the reviewing session): always the person's Keep.** No "apply what passes" —
+   code-only or otherwise, scheduled or not: every op of a sleep waits for the person's Keep, as it does today.
+8. **Decided (kai, 2026-12-01, relayed): Sleep is suggested, never scheduled.** No schedule kind for a sleep; the
+   suggestion and the person's own start stay the only ways one begins (§12.9's "sleep on a rhythm" is closed).
 
 ---
 
