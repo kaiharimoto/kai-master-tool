@@ -793,6 +793,11 @@ is self-study as a crew and schedules (after Dec 7).
   only while what it is now is what this desk said yes to. Changed elsewhere, it waits, listed "changed on another
   device: confirm again to run it", with Confirm showing its whole card again.
 - Settings › Ai › Schedules lists them (made on another computer said so), with Pause and Delete.
+- **Before the "Study a course" switch goes on** (after Dec 7, in its own commit): the entry point gets its own scope,
+  `deck:X` + `course:<id>` for that one course, never every course — ScopeTargets then gives the course tools a per-course
+  target (today they are the COURSE area, which the Study preset's `deck:X` + `notes:web:W` refuses); the "stopped equals
+  whole" proof re-run on a principles script and a matchup script; `MODE_PRINCIPLES` and `againstId` runs ported in
+  their own commit.
 - **D, self-study as a crew** (its entry point after Dec 7): a study running as a crew's task is clamped by the crew's
   profile, its own rule no exemption (the panel's course study, outside any crew, keeps its rule). The study's browser
   is a claim (`Claims`), one task driving it at a time and a second waiting its turn, released as each task ends.
