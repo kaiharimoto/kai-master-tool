@@ -1,0 +1,72 @@
+package com.kaiharimoto.mastertool.core.ai.crew
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Phase O, O.2c: standing schedules — due on the desk that confirmed them only, a missed run once, never two at once. */
+class SchedulesTest {
+    private val hour = 60 * 60_000L
+    private fun s(id: String, desk: String = "me", every: Int = Schedules.DAY, created: Long = 0, last: Long = 0, paused: Boolean = false) =
+        Schedule(id = id, brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = every, desk = desk, createdAt = created, lastRun = last, paused = paused)
+
+    @Test
+    fun aScheduleRunsOnlyOnTheDeskThatConfirmedIt() {
+        val list = listOf(s("a"), s("b", desk = "other"), s("c", desk = ""))
+        val due = Schedules.due(list, now = 25 * hour, desk = "me") { false }
+        assertEquals(listOf("a"), due.run.map { it.id })
+        // One that arrived by sync, made on another desk, never runs here — nor anywhere with no desk.
+        assertTrue(Schedules.due(list, 25 * hour, desk = "") { false }.run.isEmpty())
+    }
+
+    @Test
+    fun aRunMissedWhileClosedHappensOnceNotOncePerRhythm() {
+        val a = s("a", every = Schedules.HOUR, created = 0)
+        // Closed for ten hours: due once.
+        val due = Schedules.due(listOf(a), now = 10 * hour, desk = "me") { false }
+        assertEquals(1, due.run.size)
+        val ran = Schedules.ran(a, 10 * hour, "sched-a-1")
+        assertTrue(Schedules.due(listOf(ran), now = 10 * hour + 1, desk = "me") { false }.run.isEmpty(), "not again until its rhythm")
+        assertEquals(1, Schedules.due(listOf(ran), now = 11 * hour, desk = "me") { false }.run.size)
+    }
+
+    @Test
+    fun aRunIsSkippedWhileItsLastCrewStillWorksAndAPausedOneNeverRuns() {
+        val a = s("a", last = 1).copy(lastConversation = "sched-a-1")
+        val due = Schedules.due(listOf(a, s("p", paused = true)), now = 26 * hour, desk = "me") { it.lastConversation == "sched-a-1" }
+        assertTrue(due.run.isEmpty())
+        assertEquals(listOf("a"), due.skipped.map { it.id })
+    }
+
+    @Test
+    fun theFileIsReadForgivinglyAndKeepsItsShape() {
+        val list = listOf(s("a"), s("b", desk = "other"))
+        val text = Schedules.write(list)
+        assertTrue(text.trimStart().startsWith("["), "a bare array, for good")
+        assertEquals(list, Schedules.read(text))
+        assertEquals(emptyList(), Schedules.read("not json"))
+        assertEquals(emptyList(), Schedules.read(null))
+        // A newer build's keys are passed over; a profile from anywhere is made safe.
+        val odd = Schedules.read("""[{"id":"x","brief":"b","everyMinutes":60,"desk":"me","later":1,"profile":{"tiers":{"write":"please"}}}]""")
+        assertEquals("off", odd.single().profile.tiers.write)
+    }
+
+    @Test
+    fun rhythmsAreWordsThePersonSays() {
+        assertEquals(Schedules.DAY, Schedules.rhythm("daily"))
+        assertEquals(Schedules.WEEK, Schedules.rhythm("Weekly"))
+        assertEquals(6 * 60, Schedules.rhythm("every 6 hours"))
+        assertEquals(60, Schedules.rhythm("every 1 hour"))
+        assertNull(Schedules.rhythm("every 0 hours"))
+        assertNull(Schedules.rhythm("every 5 minutes"))
+        assertNull(Schedules.rhythm("whenever"))
+        assertEquals("every 6 hours", Schedules.rhythmWords(360))
+    }
+
+    @Test
+    fun theCardSaysEverythingTheYesIsTo() {
+        val card = Schedules.card(s("a").copy(deskName = "kai's desk"))
+        listOf("check the field", "every day", "kai's desk", "'look-only'", "minutes", "Settings › Ai").forEach { assertTrue(it in card, "$it in $card") }
+    }
+}

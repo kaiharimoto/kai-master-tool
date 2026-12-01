@@ -20,7 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import com.kaiharimoto.neue.ai.AiUsageTools
+import kotlinx.coroutines.launch
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -477,6 +480,30 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     }
     SettingRow("Usage", "What ${ai.name}'s runs used on this device, by connection: an API's dollars at list prices, and a plan's use as the app counted it — an estimate, since the plan's own meter cannot be read yet.", helpLines = 4) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { usage.forEach { Small(it.trim(), color = Mu.colors.ink70) } }
+    }
+    // Standing schedules (O.2c): listed on every device, run only by the desk that confirmed them; the person pauses or deletes.
+    if (ai.crews.here) {
+        val sched = ai.crews.schedules
+        LaunchedEffect(Unit) { sched.read() }
+        val scope = rememberCoroutineScope()
+        SettingRow("Schedules", "Crews ${ai.name} runs on a rhythm, each one a yes of yours. They run on the computer that said yes, while the app is open, each run a new conversation.", helpLines = 4) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (sched.list.isEmpty()) Small("None yet.", color = Mu.colors.ink70)
+                sched.list.forEach { s ->
+                    val here = s.desk == sched.desk
+                    Small(
+                        "${s.brief.take(80)} · ${Schedules.rhythmWords(s.everyMinutes)} · '${s.profile.name}', ${s.profile.budget.words}" +
+                            (if (here) "" else " · made on ${s.deskName.ifBlank { "another computer" }}, runs there") +
+                            (if (s.paused) " · paused" else ""),
+                        color = Mu.colors.ink70,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MuButton(if (s.paused) "Resume" else "Pause", { scope.launch { sched.pause(s.id, !s.paused) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        MuButton("Delete", { scope.launch { sched.delete(s.id) } }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                    }
+                }
+            }
+        }
     }
     SettingRow("What it knows", "Its voice, what it has learned about you, its own notes, and notes on your decks and webs: markdown files you can read and edit.") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

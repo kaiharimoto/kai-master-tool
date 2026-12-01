@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -119,6 +120,9 @@ enum class ConflictRule {
 
     /** A deck's evidence ledger (W.1a): by entry, every proof either side kept ([SyncMerges.ledger]). */
     LEDGER,
+
+    /** Ai's standing schedules (O.2c): schedule by schedule, by id ([SyncMerges.schedules]). */
+    SCHEDULES,
 }
 
 /** This device's side of a sync: what it holds, and how it takes in what others changed. */
@@ -154,6 +158,7 @@ object Sync {
         path == "ai/" + Predictions.PATH -> ConflictRule.PREDICTIONS
         path.startsWith("ai/playbooks/") && path.endsWith(".json") -> ConflictRule.PLAYBOOK
         path.startsWith("ai/evidence/") && path.endsWith(".json") -> ConflictRule.LEDGER
+        path == "ai/" + Schedules.PATH -> ConflictRule.SCHEDULES
         else -> ConflictRule.NEWER
     }
 

@@ -1702,7 +1702,7 @@ object AiTools {
         presentState, presentEdit, presentView,
         duelState, duelMoves, duelSolve, duelSearch, duelOpponent, duelAct, duelPeek, duelLog, duelSetup, duelCombo, duelRuling, duelWatch, duelRecords, duelLadder, duelReview, valuePropose, matchRequest, matchResults,
         worldState, worldNew, worldWrite, worldRead, worldRun, worldTool, worldShow, worldApp, worldOpen,
-    ) + ShootoutTools.all + FxTools.all + MapperTools.all + TrainTools.all + CourseTools.all + LearnTools.all + CrewTools.all + BrainTools.all + UsageTools.all
+    ) + ShootoutTools.all + FxTools.all + MapperTools.all + TrainTools.all + CourseTools.all + LearnTools.all + CrewTools.all + BrainTools.all + UsageTools.all + ScheduleTools.all
 
     /** The tools a build that has shipped up to [phase] offers. */
     fun offered(phase: Int): List<ToolSpec> = all.filter { it.phase <= phase }

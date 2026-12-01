@@ -1,0 +1,121 @@
+package com.kaiharimoto.neue.ai.crew
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.mastertool.core.ai.crew.Schedule
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
+import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+/**
+ * Standing schedules on this desk (Phase O, O.2c; `docs/phases/O.md` §8.4): kept in `<data>/ai/schedules.json`, synced so
+ * every device lists them, run only by the desk that confirmed them — its own id in `<data>/ai/run/desk-id`, which never
+ * syncs — only while the app is open, a run missed while it was closed once at the next open. Each run is a new
+ * conversation with its crew; a run is skipped, said in the diagnostics log, while the schedule's last crew still works.
+ */
+class CrewSchedules(private val ai: AiState, private val crews: Crews) {
+    private val scope = Background.scope("Ai's schedules", Dispatchers.Default)
+    private val lock = Mutex()
+
+    /** The schedules as last read, for Settings › Ai › Schedules. */
+    var list by mutableStateOf<List<Schedule>>(emptyList())
+        private set
+
+    /** This desk's own id: made once, never synced. */
+    val desk: String by lazy {
+        val f = ai.files.file(DESK_FILE)
+        f.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString().also { id ->
+            f.parentFile.mkdirs()
+            f.writeText(id)
+        }
+    }
+
+    private var started = false
+
+    /** Begins the desk's clock: once a minute while the app is open, what is due here runs. Desk only. */
+    fun start() {
+        if (started || !crews.here) return
+        started = true
+        scope.launch {
+            while (true) {
+                runCatching { tick(System.currentTimeMillis()) }.onFailure { DiagnosticLog.note("schedules", it.message) }
+                delay(TICK_MS)
+            }
+        }
+    }
+
+    suspend fun read(): List<Schedule> = withContext(Dispatchers.IO) { Schedules.read(ai.files.read(Schedules.PATH)) }.also { got ->
+        withContext(Dispatchers.Main) { list = got }
+    }
+
+    private suspend fun write(next: List<Schedule>) {
+        withContext(Dispatchers.IO) { ai.files.write(Schedules.PATH, Schedules.write(next)) }
+        withContext(Dispatchers.Main) { list = next }
+    }
+
+    /** A schedule the person said yes to, on its card: this desk's. */
+    suspend fun add(s: Schedule) = lock.withLock { write(read().filter { it.id != s.id } + s) }
+
+    suspend fun pause(id: String, paused: Boolean) = lock.withLock { write(read().map { if (it.id == id) it.copy(paused = paused) else it }) }
+
+    /** Deleting is the person's: Settings' Delete is the only caller. */
+    suspend fun delete(id: String) = lock.withLock { write(read().filter { it.id != id }) }
+
+    /** What is due here at [now] runs; what is due while its last crew still works is skipped, and said. */
+    internal suspend fun tick(now: Long) = lock.withLock {
+        // Ai turned off: nothing of it runs, schedules included (1.0.43's "every trace gone").
+        if (!ai.prefs.enabled) return@withLock
+        val all = read()
+        val due = Schedules.due(all, now, desk) { s -> s.lastConversation.isNotBlank() && crews.working(s.lastConversation) }
+        due.skipped.forEach { DiagnosticLog.event("Schedule ${it.id} skipped: its last crew (${it.lastConversation}) still works.") }
+        if (due.run.isEmpty()) return@withLock
+        var next = all
+        for (s in due.run) {
+            val conversation = "sched-${s.id}-$now"
+            next = next.map { if (it.id == s.id) Schedules.ran(it, now, conversation) else it }
+            runOne(s, conversation, now)
+        }
+        write(next)
+    }
+
+    /**
+     * One run: a new conversation, its crew under the schedule's profile — clamped at each call by the person's settings as
+     * they are now — and one agent with the brief; its report is kept in the conversation when it ends.
+     */
+    private suspend fun runOne(s: Schedule, conversation: String, now: Long) {
+        val title = "Scheduled: " + s.brief.take(60)
+        ai.files.saveSession(AiSession(conversation, title = title, createdAt = now, updatedAt = now, turns = listOf(ChatTurn.user(s.brief))))
+        crews.begin(conversation, s.profile)
+        val spawned = crews.spawn(null, conversation, Roles.SCOUT, s.brief, null, mode = AiSession.MODE_CHAT, connection = ai.prefs.connection)
+        val task = spawned.task ?: run {
+            DiagnosticLog.event("Schedule ${s.id} could not start: ${spawned.refused}")
+            return
+        }
+        // No conversation answers above it: its run is over when its agent ends.
+        crews.of(conversation).rootDone()
+        scope.launch {
+            val v = crews.of(conversation).wait(listOf(task), all = true, timeoutMs = WAIT_MS).firstOrNull()
+            val words = v?.report?.ifBlank { null } ?: v?.why?.ifBlank { null } ?: "The run ended without a report."
+            val kept = ai.files.loadSession(conversation) ?: return@launch
+            ai.files.saveSession(kept.copy(turns = kept.turns + ChatTurn.assistant(words), updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    companion object {
+        const val DESK_FILE = "run/desk-id"
+        const val TICK_MS = 60_000L
+        const val WAIT_MS = 24 * 60 * 60_000L
+    }
+}

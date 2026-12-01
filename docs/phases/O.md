@@ -771,6 +771,27 @@ is self-study as a crew and schedules (after Dec 7).
 - **The notes of a deck in a web** have their own target (`ScopeTargets.notes`): Study on such a deck writes them,
   never the web's entries.
 
+### 14.4 O.2c, schedules (2026-12-01)
+
+- **`Schedule`/`Schedules`** (core): a crew on a rhythm ("daily", "weekly", "every N hours"; at least an hour), under a
+  profile read through `CrewForm` (minutes only), stamped with the desk that confirmed it. `ai/schedules.json`: a bare
+  array, synced and merged schedule by schedule (`SyncMerges.schedules`), so no desk's schedule is lost to another's
+  write.
+- **`schedule_run`** (WRITE tier, desk only, never an agent's): its whole card shows every time, whatever the tiers
+  (the dispatcher's shorter card is skipped for it). The card states what, how often, on which computer, the profile,
+  the budget per run, and that a run the app closed under waits for Go on.
+- **`CrewSchedules`**: the desk's id in `ai/run/desk-id` (never synced), a clock once a minute while the app is open with
+  Ai on.
+  - It runs only what is due on this desk; one made on another desk, or arriving by sync, never runs here.
+  - A run missed while the app was closed happens once.
+  - Each run is a new conversation (`sched-<id>-<time>`) with a crew under the profile, clamped at each call by the
+    person's settings then. Its agent's report is kept in that conversation.
+  - A run is skipped, with a line in the diagnostics log, while the schedule's last crew still works.
+- Settings › Ai › Schedules lists them (made on another computer said so), with Pause and Delete.
+- Tests: `SchedulesTest`; `SyncMergesTest.schedulesMergeByIdAndNoneIsLost`; `OldDataTest.aScheduleFileFromO2cStillReads`;
+  `CrewsTest`'s card shown with writing allowed (No stores nothing) and the clock running this desk's schedule alone, a
+  new conversation each run.
+
 ## 15. kai's decisions (2026-11-30)
 
 1. **The budget is the person's**: a time, a share of a plan's limit, an amount of money, or none. Hence the usage

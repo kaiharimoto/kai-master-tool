@@ -13,6 +13,8 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
+import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.trace.RunTrace
 import com.kaiharimoto.neue.ai.AiUsageTools
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
@@ -407,6 +409,63 @@ class CrewsTest {
         assertEquals(TaskState.DONE, h.ai.crews.of("s-two").wait(listOf("t1"), all = true, timeoutMs = 30_000).single().state)
         // It went on writing the file it was read from.
         assertEquals(setOf("log-500.jsonl", "log-1000.jsonl"), dir.listFiles()!!.filter { it.name.startsWith("log-") }.map { it.name }.toSet())
+    }
+
+    /** O.2c: a schedule's card shows whatever the write tier — Allow included — and only the person's yes stores it. */
+    @Test
+    fun aSchedulesCardShowsEvenWithWritingAllowed() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-sch", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id, tiers = it.ai.tiers.copy(write = TierPrefs.ALLOW))) }
+        h.ai.session = AiSession("s-sch", turns = listOf(ChatTurn.user("check the field every day")))
+        h.ai.files.write(Schedules.PATH, "[]")
+        val cards = Collections.synchronizedList(mutableListOf<String>())
+        var yes = false
+        val person = scope.launch { while (true) { h.ai.confirm?.let { c -> cards += c.detail; c.reply(yes) }; delay(10) } }
+        val no = h.tool("schedule_run", "brief" to "check the field", "every" to "daily", "minutes" to 20)
+        assertTrue(no.isError, no.content)
+        assertEquals(1, cards.size, "the card, though writing is allowed")
+        assertTrue("every day" in cards.single() && "check the field" in cards.single(), cards.single())
+        assertTrue(h.ai.crews.schedules.read().isEmpty(), "a No stores nothing")
+        yes = true
+        val set = h.tool("schedule_run", "brief" to "check the field", "every" to "daily", "minutes" to 20)
+        person.cancel()
+        assertTrue(!set.isError, set.content)
+        val stored = h.ai.crews.schedules.read().single()
+        assertEquals(h.ai.crews.schedules.desk, stored.desk, "this desk's")
+        assertEquals(20, stored.profile.budget.minutes)
+    }
+
+    /**
+     * O.2c: the desk's clock runs what is due here — each run a new conversation with its crew — never a schedule made on
+     * another desk (or one that arrived by sync), and skips a run while the last crew still works.
+     */
+    @Test
+    fun theClockRunsOnlyThisDesksSchedulesEachANewConversation() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-sch", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = { Scout(Collections.synchronizedList(mutableListOf())) }
+        val sched = h.ai.crews.schedules
+        val profile = RunProfile.preset(RunProfile.LOOK_ONLY)
+        h.ai.files.write(Schedules.PATH, Schedules.write(listOf(
+            Schedule(id = "mine", brief = "check the field", profile = profile, everyMinutes = Schedules.HOUR, desk = sched.desk, createdAt = 0),
+            Schedule(id = "theirs", brief = "another desk's", profile = profile, everyMinutes = Schedules.HOUR, desk = "another-desk", deskName = "laptop", createdAt = 0),
+        )))
+        sched.tick(now = 10 * 60 * 60_000L)
+        val after = sched.read()
+        val mine = after.first { it.id == "mine" }
+        assertEquals("sched-mine-${10 * 60 * 60_000L}", mine.lastConversation)
+        assertEquals(0L, after.first { it.id == "theirs" }.lastRun, "never run here")
+        assertTrue(h.ai.files.loadSession(mine.lastConversation) != null, "its own conversation")
+        assertEquals(1, h.ai.crews.of(mine.lastConversation).snapshot().tasks.size)
+        // Due again while that crew still works: skipped (its scout is scripted to answer at once, so hold one open).
+        withTimeout(10_000) { while (h.ai.crews.working(mine.lastConversation)) delay(20) }
+        val conv = mine.lastConversation
+        val session = withTimeout(10_000) { var s = h.ai.files.loadSession(conv); while (s == null || s.turns.size < 2) { delay(20); s = h.ai.files.loadSession(conv) }; s }
+        assertTrue(session.turns.last().text.contains("report for"), session.turns.last().text)
+        sched.tick(now = 11 * 60 * 60_000L + 1)
+        assertTrue(sched.read().first { it.id == "mine" }.lastConversation != conv, "a new conversation for each run")
     }
 
     @Test

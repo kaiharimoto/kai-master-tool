@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
+import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
@@ -79,6 +81,46 @@ object SyncMerges {
         val merged = Playbook(m.deckId.ifBlank { t.deckId }, out, maxOf(m.next, t.next, b?.next ?: 0))
         return PlaybookCodec.write(merged).encodeToByteArray()
     }
+
+    /**
+     * Ai's standing schedules (O.2c), schedule by schedule against the version both started from. One deleted on either side
+     * is gone. Within one: the later run wins its time and conversation (only its own desk runs it); a pause changed on
+     * either side wins, and when both set it with no base, paused wins; anything else ties to the larger encoding, so
+     * every device lands on the same file. A side that cannot be read is never merged into.
+     */
+    fun schedules(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
+        fun parse(b: ByteArray) = runCatching { scheduleJson.decodeFromString(ListSerializer(Schedule.serializer()), b.decodeToString()) }.getOrNull()
+        val m = parse(mine) ?: return null
+        val t = parse(theirs) ?: return null
+        val b = base?.let(::parse).orEmpty().associateBy { it.id }
+        val mById = m.associateBy { it.id }
+        val tById = t.associateBy { it.id }
+        val gone = b.keys.filter { it !in mById || it !in tById }.toHashSet()
+        val out = ArrayList<Schedule>()
+        for (x in m) {
+            if (x.id in gone) continue
+            val y = tById[x.id]
+            out += if (y == null || y == x) x else oneSchedule(b[x.id], x, y)
+        }
+        t.filter { it.id !in mById && it.id !in gone }.forEach { out += it }
+        return Schedules.write(out).encodeToByteArray()
+    }
+
+    private fun oneSchedule(base: Schedule?, a: Schedule, b: Schedule): Schedule {
+        val ea = scheduleJson.encodeToString(Schedule.serializer(), a.copy(lastRun = 0, lastConversation = "", paused = false))
+        val eb = scheduleJson.encodeToString(Schedule.serializer(), b.copy(lastRun = 0, lastConversation = "", paused = false))
+        val body = if (ea >= eb) a else b
+        val ran = if (a.lastRun >= b.lastRun) a else b
+        val paused = when {
+            base == null -> a.paused || b.paused
+            a.paused != base.paused -> a.paused
+            b.paused != base.paused -> b.paused
+            else -> base.paused
+        }
+        return body.copy(lastRun = ran.lastRun, lastConversation = ran.lastConversation, paused = paused)
+    }
+
+    private val scheduleJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun pick(a: Play, b: Play): Play {
         // The newer edit wins: setting and removing a check both stamp the time (wave 1), so a check taken away because the

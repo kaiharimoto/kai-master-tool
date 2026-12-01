@@ -28,6 +28,7 @@ object ScopeTargets {
     const val SHOOTOUT = "shootout"
     const val COURSE = "course"
     const val FILES = "files"
+    const val SCHEDULES = "schedules"
 
     /**
      * The notes kept in web [webId]'s file — a deck in a web keeps its notes there (`MemoryScope`). Its own target, apart
@@ -49,6 +50,7 @@ object ScopeTargets {
     /** About an area of the app, whatever their input says. */
     private val AREA: Map<String, String> = mapOf(
         "export_deck" to FILES,
+        "schedule_run" to SCHEDULES,
         "new_deck" to DECKS_NEW,
         "import_deck" to DECKS_NEW,
         "create_web" to WEBS_NEW,

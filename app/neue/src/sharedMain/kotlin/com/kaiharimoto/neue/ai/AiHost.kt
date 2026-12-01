@@ -32,6 +32,8 @@ import com.kaiharimoto.mastertool.core.ai.CardWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Resolved
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.neue.ai.crew.AiScheduleTools
+import com.kaiharimoto.mastertool.core.ai.ScheduleTools
 import com.kaiharimoto.mastertool.core.ai.crew.ScopeTargets
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
@@ -229,7 +231,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             profile.scopeRefusal(scopeTargets(spec.name, i))?.let { return fail(it) }
         }
         if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
-        if (policy == TierPrefs.ASK) {
+        // A schedule shows its own whole card every time (O.2c): never a second, shorter one before it.
+        if (policy == TierPrefs.ASK && spec.name !in ScheduleTools.names) {
             val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on))
             // An agent never takes the panel's one card (O.1's review): under its crew's profile it waits in the Questions tray,
             // assumes no, or tells the agent that started it (O.2b). A yes comes from the person alone, never an agent's word.
@@ -280,6 +283,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             { n, i, _ -> crewTools.run(n, i) },
             { n, i, _ -> brainTools.run(n, i) },
             { n, i, _ -> usageTools.run(n, i) },
+            { n, i, _ -> scheduleTools.run(n, i) },
         )
     }
 
@@ -294,6 +298,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
 
     /** What the runs used (Phase O, O.2). */
     private val usageTools = AiUsageTools(ai)
+
+    /** Standing schedules (Phase O, O.2c): its card is its own, shown whatever the tier. */
+    private val scheduleTools = AiScheduleTools(ai)
 
     /** Ai's crew (Phase O, O.1): agents started, waited for and talked with. */
     private val crewTools = AiCrewTools(ai)

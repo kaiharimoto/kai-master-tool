@@ -1770,4 +1770,16 @@ class OldDataTest {
         // The root's last turn: from busy to its wait (1 ms); from its waking to the last sign of life, nothing; the night not.
         assertEquals(61_000L + 59_901L - 30_000L + 1L, worked)
     }
+
+    /** O.2c: `ai/schedules.json` as this release writes it — a bare array, read by every later build. */
+    @Test
+    fun aScheduleFileFromO2cStillReads() {
+        val text = """[{"version":1,"id":"a1b2c3d4","brief":"Check the field's new lists","profile":{"version":1,"name":"look-only","tiers":{"write":"off","outward":"off","destructive":"off"},"scope":[],"writeEffects":"ask","budget":{"kind":"clock","minutes":30,"planPercent":0,"dollars":0.0},"parallel":4,"depth":2,"asks":"wait","resume":false},"everyMinutes":1440,"desk":"5f0c-desk","deskName":"kai's desk","createdAt":1764720000000,"paused":false,"lastRun":1764806400000,"lastConversation":"sched-a1b2c3d4-1764806400000"}]"""
+        val s = com.kaiharimoto.mastertool.core.ai.crew.Schedules.read(text).single()
+        assertEquals("a1b2c3d4", s.id)
+        assertEquals(1440, s.everyMinutes)
+        assertEquals(30, s.profile.budget.minutes)
+        assertEquals("5f0c-desk", s.desk)
+        assertEquals(1764806400000L + 1440 * 60_000L, s.nextAt)
+    }
 }

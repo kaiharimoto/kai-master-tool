@@ -45,8 +45,6 @@ import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
 import com.kaiharimoto.neue.ai.tracedFor
 import java.io.File
-import java.nio.file.StandardCopyOption
-import java.nio.file.Files
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
@@ -220,14 +218,29 @@ class Crews(private val ai: AiState) {
      * Starts [role] for [caller] (an agent of a crew, or the panel's conversation when null) with [brief]; the conversation's
      * own connection, the one its run began on, is the agents' too, and its mode's bars are theirs.
      */
-    suspend fun spawn(caller: CrewRun?, conversation: String, role: AgentRole?, brief: String, steps: Int?): CrewEngine.Spawned {
-        val connection = ai.runConnection ?: ai.prefs.connection ?: return CrewEngine.Spawned(refused = "No connection is set up.")
-        val lane = (if (runsAsCli(connection)) CLI else API) + connection.id
-        val mode = caller?.mode ?: ai.session?.mode ?: AiSession.MODE_CHAT
+    suspend fun spawn(
+        caller: CrewRun?,
+        conversation: String,
+        role: AgentRole?,
+        brief: String,
+        steps: Int?,
+        mode: String? = null,
+        connection: AiConnection? = null,
+    ): CrewEngine.Spawned {
+        // A schedule's run names its own mode and connection: it is never the panel's conversation.
+        val on = connection ?: ai.runConnection ?: ai.prefs.connection ?: return CrewEngine.Spawned(refused = "No connection is set up.")
+        val lane = (if (runsAsCli(on)) CLI else API) + on.id
+        val runMode = mode ?: caller?.mode ?: ai.session?.mode ?: AiSession.MODE_CHAT
         return of(conversation).spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, steps, lane) { w ->
-            run(w, conversation, connection, mode)
+            run(w, conversation, on, runMode)
         }
     }
+
+    /** Whether any agent of [conversation]'s crew works now. */
+    fun working(conversation: String): Boolean = synchronized(engines) { engines[conversation] }?.snapshot()?.active?.isNotEmpty() == true
+
+    /** Standing schedules on this desk (O.2c). */
+    val schedules by lazy { CrewSchedules(ai, this) }
 
     /**
      * The Questions tray (O.2b): an agent's call that needs the person's yes, waiting for it. Its own list — never the one
@@ -424,13 +437,11 @@ class Crews(private val ai: AiState) {
         if (durable) withContext(files) { whole(file, text) } else writer.launch { whole(file, text) }
     }
 
-    /** Written whole or not at all: to a file beside it, then moved over it in one step, so a kill never leaves it torn. */
-    private fun whole(file: File, text: String) {
-        file.parentFile.mkdirs()
-        val next = File(file.parentFile, file.name + ".next")
-        next.writeText(text)
-        Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    }
+    /**
+     * Written whole or not at all, through the one helper the app's files use (`AiFiles.write`: a file beside it, moved
+     * over it in one step, falling back where a filesystem has no atomic move), so a kill never leaves it torn.
+     */
+    private fun whole(file: File, text: String) = ai.files.write(file.relativeTo(ai.files.root).path.replace(File.separatorChar, '/'), text)
 
     private fun readTranscript(file: File): List<ChatTurn>? =
         runCatching { TRANSCRIPT_JSON.decodeFromString(ListSerializer(ChatTurn.serializer()), file.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }

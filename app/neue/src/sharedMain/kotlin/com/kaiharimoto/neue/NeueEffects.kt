@@ -174,6 +174,10 @@ fun NeueEffects(h: NeueHolders) {
         LaunchedEffect(neue.ready, neue.prefs.ai.enabled) {
             if (neue.ready && neue.prefs.ai.enabled && com.kaiharimoto.neue.ai.AiState.PHASE >= 3) h.ai.courses.reopen()
         }
+        // Standing schedules (O.2c): this desk's clock, once the app is open with Ai on. A phone never runs them.
+        LaunchedEffect(neue.ready, neue.prefs.ai.enabled) {
+            if (neue.ready && neue.prefs.ai.enabled) h.ai.crews.schedules.start()
+        }
         LaunchedEffect(neue.inspected) { neue.inspected?.let(h.art::want) }
         // As the app opens (1.0.69): a backup first when this version is new here, then the setup still to do.
         LaunchedEffect(neue.ready) {

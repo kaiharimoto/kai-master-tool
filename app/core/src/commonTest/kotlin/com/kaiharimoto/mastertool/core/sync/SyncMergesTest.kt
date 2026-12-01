@@ -12,6 +12,9 @@ import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.ai.crew.Schedule
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -143,5 +146,27 @@ class SyncMergesTest {
     fun thePlaybookAndLedgerFilesMergeByEntry() {
         assertEquals(ConflictRule.PLAYBOOK, Sync.rule("ai/playbooks/deck-1.json"))
         assertEquals(ConflictRule.LEDGER, Sync.rule("ai/evidence/deck-1.json"))
+    }
+
+    /** O.2c: two desks' schedules merge schedule by schedule — none lost, a run's time kept, a deletion and a pause held. */
+    @Test
+    fun schedulesMergeByIdAndNoneIsLost() {
+        assertEquals(ConflictRule.SCHEDULES, Sync.rule("ai/" + Schedules.PATH))
+        val p = RunProfile.preset(RunProfile.LOOK_ONLY)
+        fun s(id: String, desk: String, last: Long = 0, paused: Boolean = false) =
+            Schedule(id = id, brief = "b $id", profile = p, everyMinutes = 60, desk = desk, lastRun = last, lastConversation = if (last > 0) "sched-$id-$last" else "", paused = paused)
+        val base = listOf(s("a", "A"), s("gone", "A"))
+        val mine = listOf(s("a", "A", last = 100), s("gone", "A"), s("mineNew", "A"))
+        val theirs = listOf(s("a", "A", paused = true), s("theirsNew", "B"))
+        val out = Schedules.read(SyncMerges.schedules(Schedules.write(base).encodeToByteArray(), Schedules.write(mine).encodeToByteArray(), Schedules.write(theirs).encodeToByteArray())!!.decodeToString())
+        assertEquals(setOf("a", "mineNew", "theirsNew"), out.map { it.id }.toSet(), "each desk's new one kept, the deleted one gone")
+        val a = out.first { it.id == "a" }
+        assertEquals(100L, a.lastRun, "the run's time")
+        assertEquals("sched-a-100", a.lastConversation)
+        assertTrue(a.paused, "the pause made on the other side")
+        // The same merge either way round.
+        val back = Schedules.read(SyncMerges.schedules(Schedules.write(base).encodeToByteArray(), Schedules.write(theirs).encodeToByteArray(), Schedules.write(mine).encodeToByteArray())!!.decodeToString())
+        assertEquals(out.sortedBy { it.id }, back.sortedBy { it.id })
+        assertNull(SyncMerges.schedules(null, "not json".encodeToByteArray(), Schedules.write(theirs).encodeToByteArray()))
     }
 }
