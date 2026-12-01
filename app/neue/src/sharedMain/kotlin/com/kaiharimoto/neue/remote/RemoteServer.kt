@@ -30,6 +30,7 @@ import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
@@ -69,6 +70,7 @@ class RemoteServer(
     private val nonces = Nonces()
     private var window: PairingWindow? = null
     private val live = Collections.synchronizedMap(HashMap<String, MutableList<SSLSocket>>())
+    private val connections = AtomicLong()
     private var server: SSLServerSocket? = null
 
     /** The port it listens on, once started. */
@@ -122,7 +124,7 @@ class RemoteServer(
         val fp = fingerprint.lowercase()
         synchronized(lock) {
             saveDevices(RemoteDevices.revoke(loadDevices(), fp))
-            nonces.drop(fp)
+            nonces.dropAll(fp)
         }
         live.remove(fp)?.forEach { runCatching { it.close() } }
         log("Remote: a phone was unpaired; its connections were closed.")
@@ -136,6 +138,8 @@ class RemoteServer(
 
     private fun serve(s: SSLSocket) {
         var fp = ""
+        // This connection's own nonces: another of the same phone's connections ending never spends them.
+        val n = connections.incrementAndGet()
         try {
             s.soTimeout = READ_MS
             s.startHandshake()
@@ -144,13 +148,13 @@ class RemoteServer(
             val reader = s.inputStream.bufferedReader()
             val writer = s.outputStream.bufferedWriter()
             val device = synchronized(lock) { RemoteDevices.of(loadDevices(), fp) }
-            if (device == null) pair(fp, reader, writer) else talk(device, s, reader, writer)
+            if (device == null) pair(fp, reader, writer) else talk(device, Nonces.connection(fp, n), s, reader, writer)
         } catch (e: Exception) {
             if (e !is SocketException) log(RemoteDevices.logLine(null, accepted = false, why = "the connection failed: ${e.javaClass.simpleName}"))
         } finally {
             if (fp.isNotEmpty()) {
                 live[fp]?.remove(s)
-                synchronized(lock) { nonces.drop(fp) }
+                synchronized(lock) { nonces.drop(Nonces.connection(fp, n)) }
             }
             runCatching { s.close() }
         }
@@ -188,12 +192,12 @@ class RemoteServer(
     }
 
     /** A pinned phone: a nonce now and after each message; each message judged, then applied. */
-    private fun talk(device: RemoteDevice, s: SSLSocket, reader: BufferedReader, writer: Writer) {
+    private fun talk(device: RemoteDevice, key: String, s: SSLSocket, reader: BufferedReader, writer: Writer) {
         live.getOrPut(device.fingerprint) { Collections.synchronizedList(ArrayList()) }.add(s)
         synchronized(lock) { saveDevices(loadDevices().map { if (it.fingerprint == device.fingerprint) it.copy(lastSeen = now()) else it }) }
         log(RemoteDevices.logLine(device, accepted = true))
         s.soTimeout = 0
-        issue(device, writer)
+        issue(key, writer)
         var shown = ""
         fun show() = synchronized(writer) {
             val f = runCatching(feed).getOrDefault("")
@@ -218,7 +222,7 @@ class RemoteServer(
             val refused = if (m == null) {
                 "not a message the desk reads"
             } else {
-                synchronized(lock) { RemoteMessages.refusal(m, device.fingerprint, Base64.getDecoder().decode(device.approvalKey), profiles(), nonces, now(), ECDSA) }
+                synchronized(lock) { RemoteMessages.refusal(m, key, Base64.getDecoder().decode(device.approvalKey), profiles(), nonces, now(), ECDSA) }
             }
             if (refused != null || m == null) {
                 log(RemoteDevices.logLine(device, accepted = false, why = refused ?: ""))
@@ -227,13 +231,13 @@ class RemoteServer(
                 val said = runCatching { runBlocking { apply(device, m) } }.getOrElse { it.message ?: "it could not be done" }
                 send(writer, buildJsonObject { put("ok", said) }.toString())
             }
-            issue(device, writer)
+            issue(key, writer)
             show()
         }
     }
 
-    private fun issue(device: RemoteDevice, writer: Writer) {
-        val n = synchronized(lock) { nonces.issue(device.fingerprint, now()) { k -> ByteArray(k).also(random::nextBytes) } }
+    private fun issue(key: String, writer: Writer) {
+        val n = synchronized(lock) { nonces.issue(key, now()) { k -> ByteArray(k).also(random::nextBytes) } }
         send(writer, buildJsonObject { put("nonce", n) }.toString())
     }
 

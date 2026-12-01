@@ -47,14 +47,26 @@ class Nonces(private val ttlMs: Long = TTL_MS) {
         return now < until
     }
 
-    /** Every nonce of [device] gone: its connection ended, or it was revoked. */
+    /** Every nonce of [device] gone: its connection ended. */
     fun drop(device: String) {
         issued.remove(device)
     }
 
+    /**
+     * Every nonce of a phone gone, on every one of its connections ([connection]'s keys): it was revoked. A connection's own
+     * end drops only its own ([drop]) — one socket closing never spends another's nonce (found by the emulator walk).
+     */
+    fun dropAll(phone: String) {
+        issued.keys.removeAll { it == phone || it.startsWith("$phone#") }
+    }
+
     companion object {
+        /** The key a connection's nonces are kept under: the phone's fingerprint and the connection's number. */
+        fun connection(phone: String, n: Long): String = "$phone#$n"
+
         const val TTL_MS = 5 * 60_000L
     }
+
 }
 
 object RemoteApproval {

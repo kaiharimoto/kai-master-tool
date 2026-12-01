@@ -221,4 +221,21 @@ class RemoteServerTest {
         // The desk's feed reached the phone as it came, between the replies.
         assertTrue(feeds.isNotEmpty() && feeds.last().profiles.map { it.name to it.minutes } == listOf("look-only" to 30, "study" to 45), "$feeds")
     }
+
+    /** The emulator walk's find (4ed0f577): a second connection of the same phone closing never spends the live line's nonce. */
+    @Test
+    fun anotherSocketClosingLeavesTheLiveLinesYesGood() {
+        val p = Phone(desk.fingerprint)
+        pair(p)
+        val sign: suspend (ByteArray) -> ByteArray = { data -> Signature.getInstance("SHA256withECDSA").apply { initSign(p.approval.private); update(data) }.sign() }
+        val code = RemotePairing.Code("127.0.0.1", server.port, ByteArray(16), desk.fingerprint)
+        PhoneLink.open(code, p.ctx).use { link -> runBlocking {
+            assertEquals("done", link.send(RemoteMessage.Stop("s1"), System.currentTimeMillis(), sign).ok)
+            // Another socket of the same phone, opened and closed.
+            connect(p).also { assertTrue(it.read()!!.containsKey("nonce")) }.s.close()
+            Thread.sleep(300)
+            val r = link.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis(), sign)
+            assertEquals("done", r.ok, r.refused)
+        } }
+    }
 }

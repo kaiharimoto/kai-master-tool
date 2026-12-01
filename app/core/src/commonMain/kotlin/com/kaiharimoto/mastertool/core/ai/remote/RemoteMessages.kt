@@ -90,7 +90,8 @@ object RemoteMessages {
     }
 
     /**
-     * Why the desk refuses [m] from [device] (its approval key [publicKey]) at [now]; null to apply it under the
+     * Why the desk refuses [m] on [device]'s connection (`Nonces.connection`: whose nonces it spends; its approval key
+     * [publicKey]) at [now]; null to apply it under the
      * supervisor's own rules. [profiles] are the names of the profiles saved on the desk.
      */
     fun refusal(m: RemoteMessage, device: String, publicKey: ByteArray, profiles: Set<String>, nonces: Nonces, now: Long, check: SignatureCheck): String? {

@@ -6,6 +6,7 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -168,6 +169,24 @@ class RemoteTest {
         assertEquals(ApprovalKeyPlan.Reading(ApprovalKeyPlan.PER_USE_ANY), ApprovalKeyPlan.read(34, { true }, boom))
         assertEquals(ApprovalKeyPlan.Reading(ApprovalKeyPlan.CREDENTIAL_WINDOW), ApprovalKeyPlan.read(29, { true }, boom), "biometrics unread: the credential's screen")
         assertEquals(ApprovalKeyPlan.Reading(ApprovalKeyPlan.PER_USE_BIOMETRIC), ApprovalKeyPlan.read(29, { true }, { true }))
+    }
+
+    /** The emulator walk's find: one of a phone's connections ending never spends another's nonce; unpairing spends them all. */
+    @Test
+    fun aConnectionsNoncesAreItsOwn() {
+        val nonces = Nonces()
+        val one = Nonces.connection("fp", 1)
+        val two = Nonces.connection("fp", 2)
+        val a = nonces.issue(one, 0) { ByteArray(it) { 1 } }
+        val b = nonces.issue(two, 0) { ByteArray(it) { 2 } }
+        nonces.drop(two)
+        assertTrue(nonces.consume(one, a, 1), "the live line's nonce outlives the other socket")
+        assertFalse(nonces.consume(two, b, 1))
+        val c = nonces.issue(one, 0) { ByteArray(it) { 3 } }
+        assertFalse(nonces.consume(two, c, 1), "a nonce is spent only on the connection it was issued to")
+        val d = nonces.issue(one, 0) { ByteArray(it) { 4 } }
+        nonces.dropAll("fp")
+        assertFalse(nonces.consume(one, d, 1), "unpaired: every connection's nonces gone")
     }
 
     /** The prompt says what the yes is for, in the message's own words; what grants nothing shows no prompt. */
