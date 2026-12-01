@@ -12,11 +12,13 @@ object SleepWords {
             append("With every one kept: recall at the table ${r.after.table} of ${r.probes.table.size} (before ${r.before.table}), ")
             append("in chat ${r.after.chat} of ${r.probes.chat.size} (before ${r.before.chat}); ")
             append("entries ${r.before.entries} → ${r.after.entries}, in view ${r.before.warm} → ${r.after.warm}.")
+            if (r.rechecked.isNotEmpty()) append(" Ran ${r.rechecked.size} stale item${if (r.rechecked.size == 1) "" else "s"} again" + (if (r.recheckLeft > 0) "; ${r.recheckLeft} lines wait for the next sleep." else "."))
         }
     }
 
     fun op(op: SleepOp): String = when (op.kind) {
         SleepOp.MERGE -> "One entry: ${op.ids.joinToString(", ") { it.removePrefix("p:") }} — ${op.why}"
+        SleepOp.RESTATE -> "Ran ${op.ids.joinToString { it.removePrefix("p:") }} (${op.before.firstOrNull()?.title ?: ""}) again — ${op.why}"
         SleepOp.COOL -> "Cool ${op.ids.joinToString { it.removePrefix("p:") }} (${op.before.firstOrNull()?.title ?: ""}) — ${op.why}"
         else -> op.why
     }

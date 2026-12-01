@@ -1,12 +1,14 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
+import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.BrainView
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOp
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOps
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecheck
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecord
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.Sleeper
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
@@ -23,10 +25,10 @@ internal suspend fun AiState.sleepView(deck: String): Pair<BrainView, (BrainView
     val marks = SleepCodec.marks(files.read(SleepPaths.marks(deck))) ?: return null
     val archive = SleepCodec.archive(files.read(SleepPaths.archive(deck))) ?: return null
     val read: (BrainView) -> Pair<BrainView, List<BrainItem>> = { v ->
-        val items = r.items(v.book, v.guide, v.ledger)
+        val items = r.items(v.book, v.guide, v.ledger, v.checks)
         v.copy(states = items.associate { it.id to it.state }, sources = v.book.entries.associate { "p:${it.id}" to BrainItems.sourceOf(it) }) to items
     }
-    return BrainView(r.book, r.guide, r.ledger, marks, archive) to read
+    return BrainView(r.book, r.guide, r.ledger, marks, archive, checks = r.checks) to read
 }
 
 /** [deck]'s sleeps, newest first. */
@@ -41,9 +43,13 @@ internal suspend fun AiState.sleepLight(deck: String): Result<SleepRecord> = run
     val n = (sleeps(deck).maxOfOrNull { it.n } ?: 0) + 1
     val b = h.builder
     val print = if (deck == b.deckId && !b.dirty && b.deck.main.isNotEmpty()) Ledger.fingerprint(b.deck, b.index::byId) else ""
+    val (v, items) = withContext(Dispatchers.Default) { read(view) }
+    // Part 1 (W.3b): the stale items run again by the app's own checks — cards, matchups, then lines within the budget —
+    // their records proposed, never written until the person keeps them. Never wave 1's verifying run.
+    val (stale, left) = SleepRecheck.plan(v)
+    val rechecked = if (stale.isEmpty()) emptyList() else AiBrainTools(h, this) { _, _ -> error("Sleep never verifies a line") }.measure(deck, stale).second
     val record = withContext(Dispatchers.Default) {
-        val (v, items) = read(view)
-        Sleeper.light(n, deck, v, items, System.currentTimeMillis(), print, read)
+        Sleeper.light(n, deck, v, items, System.currentTimeMillis(), print, rechecked, left, read)
     }
     files.write(SleepPaths.record(deck, n), SleepCodec.write(record))
     record
@@ -70,6 +76,7 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
     if (after.book != view.book) AiLearn(h, this).save(after.book)
     if (after.marks != view.marks) files.write(SleepPaths.marks(deck), SleepCodec.write(after.marks))
     if (after.archive != view.archive) files.write(SleepPaths.archive(deck), SleepCodec.writeArchive(after.archive))
+    if (after.checks != view.checks) files.write(BrainChecks.path(deck), BrainChecks.write(after.checks))
     val next = record.copy(ops = record.ops.map { if (it.n == op) it.copy(status = if (keep) SleepOp.KEPT else SleepOp.UNDONE, refused = "") else it })
     files.write(SleepPaths.record(deck, n), SleepCodec.write(next))
     next

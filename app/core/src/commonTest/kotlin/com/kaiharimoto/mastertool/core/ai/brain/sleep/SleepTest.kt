@@ -47,11 +47,11 @@ class SleepTest {
 
     /** A view's states and items, read as the app reads them. */
     private fun read(v: BrainView): Pair<BrainView, List<BrainItem>> {
-        val items = BrainItems.of(v.book, checks = checks) + BrainItems.guide(v.guide, v.ledger)
+        val items = BrainItems.of(v.book, checks = v.checks) + BrainItems.guide(v.guide, v.ledger)
         return v.copy(states = items.associate { it.id to it.state }, sources = v.book.entries.associate { "p:${it.id}" to BrainItems.sourceOf(it) }) to items
     }
 
-    private val start: Pair<BrainView, List<BrainItem>> = read(BrainView(book, guide, ledger, BrainMarks(pinned = setOf("p:card-9"))))
+    private val start: Pair<BrainView, List<BrainItem>> = read(BrainView(book, guide, ledger, BrainMarks(pinned = setOf("p:card-9")), checks = checks))
 
     @Test
     fun aLightSleepMergesWhatIsSaidTwiceAndCoolsOnlyWhatOthersCover() {

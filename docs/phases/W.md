@@ -894,6 +894,22 @@ Sleep's files.
 - **Tests**: `SleepTest` (the canary's twelve cases, the light sleep, refusal per op, idempotence, an edit meanwhile, undo),
   `SyncMergesTest` (forwards both ways), `SleepHolderTest` (through the app), `DeckLearningTest`, `OldDataTest`.
 
+### 12.5 W.3b, the re-check (2026-12-01)
+
+- **Part 1** (`SleepRecheck`): the stale items run again on the deck and the effects as they are, cheapest first — cards,
+  matchups, then at most eight lines a sleep (the rest said, for the next) — by the app's own checks (`AiBrainTools.measure`,
+  the same `brain_check` runs, split so a run's records can be held without being written; never wave 1's verifying run,
+  which alone writes a line as verified). Each item's new records are a **restate** op carrying the records it made and the
+  ones they replace: kept by the person like any op, undone whole.
+- **The rule of runs** (the gate's thirteenth): no check record is taken away, only put in place of by a newer one of its
+  item and kind, and no item's state rises without a new record or a new check behind it — not by a record removed, an
+  older one, or a word typed (`SleepRecheckTest.noStateRisesWithoutARun`).
+- **Missing effects on the way down** (the review): a run since a line's check that could not play it — a card whose effect
+  is no longer written — reads **uncheckable**, never contradicted and never still checked; a checked line whose card is
+  inert now reads so too, naming the card (`BrainItems`; `SleepRecheckTest` runs it through the real `LineReach` on the
+  goldfish's cards).
+- The record says what it ran and what waits.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

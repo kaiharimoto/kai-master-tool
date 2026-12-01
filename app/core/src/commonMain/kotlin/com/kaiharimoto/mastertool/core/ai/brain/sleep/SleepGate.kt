@@ -26,6 +26,8 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Play
  * 10. **Floors**: nothing checked or measured is cooled, and no cooling leaves a card, a matchup or a kind with no warm entry.
  * 11. **Guide**: every guide entry stays, or forwards to one that does.
  * 12. **Probes**: recall at the table and in chat never drops — any probe lost is named.
+ * 13. **Runs** (W.3b): no check record is taken away, only put in place of by a newer one of its item and kind; and no
+ *     item's state rises without a new record or a new check behind it.
  */
 object SleepGate {
     data class Breach(val rule: String, val id: String, val words: String) {
@@ -120,6 +122,20 @@ object SleepGate {
             val p = aById[SleepOps.raw(id)] ?: continue
             if (before.states[id] == BrainState.CHECKED || before.states[id] == BrainState.MEASURED) out += Breach("floor", id, "a ${before.states[id]?.word} entry was cooled")
             SleepFind.lastCovering(p, warm.filter { it.id != p.id })?.let { out += Breach("floor", id, "it was $it") }
+        }
+        // 13. Runs: records only ever replaced by newer ones, and a rise only with a run behind it.
+        for (c in before.checks) {
+            val now = after.checks.firstOrNull { it.item == c.item && it.kind == c.kind }
+            if (now == null) out += Breach("runs", c.item, "its ${c.kind} check record was taken away")
+            else if (now != c && now.at <= c.at) out += Breach("runs", c.item, "its ${c.kind} check record was replaced by one no newer")
+        }
+        for ((id, was) in before.states) {
+            if (!id.startsWith("p:")) continue
+            val raw = SleepOps.raw(id)
+            if (a.forward(raw) != raw) continue
+            if (SleepFind.weight(after.states[id]) <= SleepFind.weight(was)) continue
+            val ran = after.checks.any { it.item == id && it !in before.checks } || aById[raw]?.check != b.entry(raw)?.check
+            if (!ran) out += Breach("runs", id, "it rose from ${was.word} to ${after.states[id]?.word} with no run behind it")
         }
         // 12. The probes.
         if (probes.size > 0) {

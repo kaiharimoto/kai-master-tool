@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.brain.sleep
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainCheck
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
 
 /**
@@ -16,17 +17,24 @@ object Sleeper {
         itemsBefore: List<BrainItem>,
         now: Long,
         deckPrint: String = "",
+        /** Part 1's runs (W.3b): the records the caller made running [SleepRecheck.plan]'s items, and what it left. */
+        rechecked: List<BrainCheck> = emptyList(),
+        recheckLeft: Int = 0,
         read: (BrainView) -> Pair<BrainView, List<BrainItem>>,
     ): SleepRecord {
         // Part 0: the probes, drawn and scored before anything changes.
         val probes = SleepProbes.draw(before, itemsBefore)
         val scoresBefore = SleepProbes.score(before, itemsBefore, probes)
         // Parts 2 and 4: find, then hold.
-        val judged = SleepGate.judge(before, SleepFind.propose(before, now), probes, n, read)
+        val restates = SleepRecheck.ops(before, rechecked, 1)
+        val judged = SleepGate.judge(before, restates + SleepFind.propose(before, now, restates.size + 1), probes, n, read)
         // Part 6: the after, every passing op kept.
         val passing = judged.filter { it.status == SleepOp.PROPOSED }
         val (after, itemsAfter) = read(passing.fold(before) { v, op -> SleepOps.apply(v, op, n, now).getOrThrow() })
-        return SleepRecord(n, deck, now, SleepRecord.LIGHT, deckPrint, probes, scoresBefore, SleepProbes.score(after, itemsAfter, probes), judged)
+        return SleepRecord(
+            n, deck, now, SleepRecord.LIGHT, deckPrint, probes, scoresBefore, SleepProbes.score(after, itemsAfter, probes), judged,
+            rechecked = rechecked.map { it.item }.distinct(), recheckLeft = recheckLeft,
+        )
     }
 
     /**

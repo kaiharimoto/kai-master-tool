@@ -86,6 +86,10 @@ object BrainItems {
         val (state, why) = when {
             // A run that contradicts it outranks one that verified it on blanks: the real hands are what a game deals.
             record?.state == BrainState.CONTRADICTED.word -> BrainState.CONTRADICTED to here(record.why)
+            // A run since its check that could not play it (W.3b: an effect no longer written) leaves it uncheckable — never
+            // contradicted, and never still checked on a run no one can make again.
+            p.checked && record?.state == BrainState.UNCHECKABLE.word && record.at >= (p.check?.at ?: 0) -> BrainState.UNCHECKABLE to here(record.why)
+            p.checked && stuck.isNotEmpty() -> BrainState.UNCHECKABLE to "checked once; " + stuck.take(3).joinToString(", ") + if (stuck.size == 1) "'s effect isn't written now" else "'s effects aren't written now"
             p.check != null && !p.checked -> BrainState.STALE to "its words changed since its check"
             otherDeck -> BrainState.STALE to "checked on another version of the deck"
             p.checked -> BrainState.CHECKED to ("${p.check!!.tool}, checked" + (record?.takeIf { it.state == BrainState.MEASURED.word }?.let { "; " + here(it.why) } ?: ""))

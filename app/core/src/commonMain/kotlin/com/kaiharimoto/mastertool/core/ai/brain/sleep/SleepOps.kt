@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.brain.sleep
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 
 /**
@@ -16,6 +17,8 @@ object SleepOps {
         }
         when (op.kind) {
             SleepOp.COOL -> view.copy(marks = view.marks.copy(cold = view.marks.cold + op.ids))
+            // A run's records put in: each the latest of its item and kind, so the state reads from it.
+            SleepOp.RESTATE -> view.copy(checks = op.records.fold(view.checks) { all, r -> BrainChecks.put(all, r) })
             SleepOp.MERGE -> {
                 val into = raw(op.into)
                 val successor = book.entry(into) ?: error("its successor ${op.into} is gone")
@@ -40,6 +43,7 @@ object SleepOps {
     fun undo(view: BrainView, op: SleepOp): Result<BrainView> = runCatching {
         when (op.kind) {
             SleepOp.COOL -> view.copy(marks = view.marks.copy(cold = view.marks.cold - op.ids.toSet()))
+            SleepOp.RESTATE -> view.copy(checks = view.checks.filterNot { it in op.records } + op.recordsBefore.filterNot { it in view.checks })
             SleepOp.MERGE -> {
                 val into = raw(op.into)
                 val ids = op.ids.map(::raw)

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.brain.sleep
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainCheck
 import com.kaiharimoto.mastertool.core.ai.brain.BrainState
 import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
@@ -48,10 +49,16 @@ data class SleepOp(
     val before: List<Play> = emptyList(),
     val status: String = PROPOSED,
     val refused: String = "",
+    /** A restate's run (W.3b): the brain's records it made, and the ones they take the place of (an undo's whole content). */
+    val records: List<BrainCheck> = emptyList(),
+    val recordsBefore: List<BrainCheck> = emptyList(),
 ) {
     companion object {
         const val COOL = "cool"
         const val MERGE = "merge"
+
+        /** A state moved by a run of Sleep's part 1 (W.3b): only records a run made, never a state typed. */
+        const val RESTATE = "restate"
 
         const val PROPOSED = "proposed"
         const val KEPT = "kept"
@@ -89,7 +96,7 @@ data class SleepRecord(
     val n: Int,
     val deck: String,
     val at: Long,
-    /** "light" in W.3a: code only, no model. */
+    /** "light": code only, no model (W.3a; with W.3b's re-check, the app's runs but still no model). */
     val level: String = LIGHT,
     val deckPrint: String = "",
     val probes: Probes = Probes(),
@@ -98,6 +105,9 @@ data class SleepRecord(
     val ops: List<SleepOp> = emptyList(),
     /** What it spent, in dollars; 0 for a light sleep. */
     val spent: Double = 0.0,
+    /** Part 1 (W.3b): the stale items it ran again, and the ones left for the next sleep (its budget of runs). */
+    val rechecked: List<String> = emptyList(),
+    val recheckLeft: Int = 0,
 ) {
     companion object {
         const val LIGHT = "light"
@@ -118,6 +128,8 @@ data class BrainView(
     val states: Map<String, BrainState> = emptyMap(),
     /** Whose word each item is (`BrainItems.sourceOf`): person, author or ai. */
     val sources: Map<String, String> = emptyMap(),
+    /** The brain's own check records (W.2a): what states are read from, beside `Play.check`. */
+    val checks: List<BrainCheck> = emptyList(),
 )
 
 /** An entry's revision: a hash of all of it, so an edit made meanwhile (another device, a study) is seen. */
