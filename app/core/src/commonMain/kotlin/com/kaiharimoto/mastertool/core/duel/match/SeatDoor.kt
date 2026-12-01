@@ -63,7 +63,7 @@ interface SeatDoor {
 class MatchDoor internal constructor(private val table: MatchTable, override val seat: Int, override val kind: CueKind, override val kit: GoldfishKit) : SeatDoor {
     override val waitsOnOther: Boolean get() = table.state.window?.opener == seat
 
-    override fun seen(): Seen = Seen.of(table.game, seat, kit)
+    override fun seen(): Seen = Seen.of(table.game, seat, kit, lines = table.lines(seat))
 
     override suspend fun engine(move: FxMove, choose: SeatDoor.Choose): String? = table.engine(seat, move, kit, choose)
 

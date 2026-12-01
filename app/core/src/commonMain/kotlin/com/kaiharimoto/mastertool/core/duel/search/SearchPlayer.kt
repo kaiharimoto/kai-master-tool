@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.duel.match.CueKind
 import com.kaiharimoto.mastertool.core.duel.match.CueResult
 import com.kaiharimoto.mastertool.core.duel.match.DoorPlayer
 import com.kaiharimoto.mastertool.core.duel.match.SeatDoor
+import com.kaiharimoto.mastertool.core.duel.mapper.MovePrior
 import com.kaiharimoto.mastertool.core.duel.text.DuelNotation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -30,6 +31,12 @@ class SearchPlayer(
     val version: SearchVersion = SearchVersions.V0,
     /** Told each decision and the view it was made from (F.1: what the value of a turn's end comes to is fitted from these). */
     private val decided: (Regret.Decision, Seen) -> Unit = { _, _ -> },
+    /**
+     * It tries its own deck's playbook lines first on its own turn ([Seen.lines], [PlaybookOrder]; wave 1, 2026-11). Off
+     * everywhere: under a budget it changes which way a seat goes, so it is a player of its own, and nothing plays it until a
+     * gate that can measure it — a paired series on the person's own deck, against the same player without it — says so.
+     */
+    val lines: Boolean = false,
 ) : DoorPlayer {
     private val value = TurnValue(version.weights)
 
@@ -89,7 +96,9 @@ class SearchPlayer(
         if (door.kind == CueKind.PLAY && v.active == seen.seat && v.chain.isEmpty() && (v.phase == DuelPhase.DRAW || v.phase == DuelPhase.STANDBY)) {
             return !door.ops("m1").second
         }
-        val d = Regret.decide(seen, prior(seen), door.kit, strength.worlds, strength.moves, value, stop, chance = version.chance, hold = version.hold)
+        // Reading its playbook (wave 1, 2026-11): the lines its hand can start tried first, on its own turn only.
+        val order = if (lines && v.active == seen.seat) PlaybookOrder.of(seen.lines, seen.seat, door.kit::canonical) else MovePrior.NONE
+        val d = Regret.decide(seen, prior(seen), door.kit, strength.worlds, strength.moves, value, stop, chance = version.chance, hold = version.hold, order = order)
         last = d
         decided(d, seen)
         val c = d.choice
