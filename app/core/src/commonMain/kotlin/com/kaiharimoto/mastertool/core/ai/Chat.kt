@@ -234,6 +234,11 @@ data class AiSession(
      */
     val againstId: String? = null,
     val againstName: String? = null,
+    /**
+     * O.3b: the advisor model this conversation sent with its first request that offered one — set once, and the same on
+     * every later request (`Advisor.offer`): a pending advisor call needs the tool, and an edited tool is a 400.
+     */
+    val advisor: String? = null,
 ) {
     /**
      * What the model is sent: the summary in front of the turns after it, or every turn; the

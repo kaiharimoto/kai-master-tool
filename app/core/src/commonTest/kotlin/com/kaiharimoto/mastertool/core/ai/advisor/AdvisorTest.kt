@@ -1,0 +1,71 @@
+package com.kaiharimoto.mastertool.core.ai.advisor
+
+import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.providers.Prices
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** O.3b: Anthropic's advisor, offered only on a valid priced pair, set once a conversation, its cost counted whole. */
+class AdvisorTest {
+    private val priced: (String) -> Boolean = { Prices.of("anthropic", it) != null }
+
+    @Test
+    fun thePairsAreTheReferencesTable() {
+        assertTrue(Advisor.valid("claude-opus-5-5", "claude-fable-5-2"))
+        assertTrue(Advisor.valid("claude-opus-5-5", "claude-opus-5"))
+        assertFalse(Advisor.valid("claude-opus-5-5", "claude-opus-4-8"), "an Opus 5.5 executor takes only 5-family advisors")
+        // Fable and Mythos 5.2 executors take only Fable or Mythos 5.2.
+        assertTrue(Advisor.valid("claude-fable-5-2", "claude-mythos-5-2"))
+        assertFalse(Advisor.valid("claude-fable-5-2", "claude-fable-5-1"))
+        assertFalse(Advisor.valid("claude-mythos-5-2", "claude-opus-5-5"))
+        // Sonnet 5.5 refuses Opus 4.x and Sonnet 5 advisors.
+        assertFalse(Advisor.valid("claude-sonnet-5-5", "claude-opus-4-8"))
+        assertFalse(Advisor.valid("claude-sonnet-5-5", "claude-sonnet-5"))
+        assertTrue(Advisor.valid("claude-sonnet-5-5", "claude-sonnet-5-5"))
+        // Dated and windowed ids read as their model; a model the table lacks is never paired.
+        assertTrue(Advisor.valid("claude-haiku-4-5-20251001", "claude-sonnet-4-6"))
+        assertTrue(Advisor.valid("claude-opus-5-5[1m]", "claude-opus-5-5"))
+        assertFalse(Advisor.valid("gpt-5", "claude-opus-5-5"))
+    }
+
+    @Test
+    fun offeredOnlyOnAnthropicOnAValidPricedPair() {
+        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, priced))
+        assertNull(Advisor.offer("openai", "claude-opus-5-5", "claude-fable-5-2", null, priced))
+        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-opus-4-8", null, priced))
+        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "", null, priced))
+        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null) { it != "claude-fable-5-2" }, "an unpriced advisor would go uncounted")
+    }
+
+    /** The review of the plan, 3: a conversation that used one advisor is never offered another. */
+    @Test
+    fun aConversationKeepsTheAdvisorItFirstUsed() {
+        // The setting changed after the first request: the conversation keeps its own.
+        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-fable-5-2", "claude-mythos-5-2", "claude-fable-5-2", priced))
+        assertEquals("claude-opus-5-5", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", "claude-opus-5-5", priced))
+        // Turned off in Settings: still sent, since a pending call needs the tool and dropping it is an edit.
+        assertEquals("claude-opus-5-5", Advisor.offer("anthropic", "claude-opus-5-5", "", "claude-opus-5-5", priced))
+    }
+
+    /** The review of the plan, 1: an advisor iteration's tokens are priced at the advisor's model, beside the executor's. */
+    @Test
+    fun aRoundWithAnAdvisorCostsBothModelsParts() {
+        val own = Usage(input = 10_000, output = 2_000)
+        val advice = Usage(input = 20_000, output = 1_000)
+        val u = Advisor.fold("anthropic", "claude-sonnet-5-5", own, listOf(Advisor.Iteration("claude-opus-5-5", advice)))
+        assertEquals(30_000, u.input)
+        assertEquals(3_000, u.output)
+        val expected = Prices.cost(Prices.of("anthropic", "claude-sonnet-5-5")!!, own) + Prices.cost(Prices.of("anthropic", "claude-opus-5-5")!!, advice)
+        assertTrue(abs(u.costUsd!! - expected) < 1e-9, "${u.costUsd} vs $expected")
+        // Priced at the executor's rate alone it would be less: the advisor's own rate is what counts.
+        assertTrue(u.costUsd!! > Prices.cost(Prices.of("anthropic", "claude-sonnet-5-5")!!, u.copy(costUsd = null)))
+        // An advisor with no price: no cost at all, never an under-count.
+        assertNull(Advisor.fold("anthropic", "claude-sonnet-5-5", own, listOf(Advisor.Iteration("claude-unknown", advice))).costUsd)
+        // No advisor call: the round as it was.
+        assertEquals(own, Advisor.fold("anthropic", "claude-sonnet-5-5", own, emptyList()))
+    }
+}

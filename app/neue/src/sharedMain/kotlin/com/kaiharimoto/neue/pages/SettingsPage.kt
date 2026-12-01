@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.mastertool.core.ai.providers.Prices
+import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -481,6 +483,19 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                 val ceiling = TierCeiling.PRESETS.getValue(v)
                 neue.update { it.copy(ai = it.ai.copy(connections = it.ai.connections.map { c -> if (c.id == connection.id) c.copy(ceiling = ceiling) else c })) }
             }, small = true)
+        }
+        // Anthropic's advisor (O.3b): a stronger model the answering one may consult, on a pair Anthropic accepts.
+        val advisors = Advisor.choices(connection.provider, connection.model) { m -> Prices.of(connection.provider, m) != null }
+        if (advisors.isNotEmpty()) {
+            SettingRow(
+                "Advisor on $named",
+                "A stronger model ${ai.name} may consult while it answers, at that model's price, counted in what runs use. A " +
+                    "conversation keeps the advisor it started with. Off at the table and in matches.",
+            ) {
+                MuSelect(connection.advisor.takeIf { it in advisors }.orEmpty(), listOf("") + advisors, { m -> m.ifEmpty { "None" } }, { v ->
+                    neue.update { it.copy(ai = it.ai.copy(connections = it.ai.connections.map { c -> if (c.id == connection.id) c.copy(advisor = v) else c })) }
+                }, small = true)
+            }
         }
     }
     SettingRow("Test scores", "How ${ai.name} scores on questions with known answers — odds, rulings, decklists, card facts and duel puzzles — and on planted mistakes for the fact-checker, all graded by the app, each with a verdict and what a run costs.") {

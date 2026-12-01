@@ -1836,4 +1836,31 @@ class OldDataTest {
         val fold = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(spawned))
         assertEquals("", fold.tasks.single().model)
     }
+
+    /**
+     * O.3b: a conversation and a connection from before the advisor read as having none; a conversation that used one keeps
+     * its advisor's blocks in a part every build already reads (`opaque`, its provider "anthropic-beta"), which the plain
+     * wire never sends back, and its advisor in a key an older build ignores.
+     */
+    @Test
+    fun aConversationFromBeforeTheAdvisorHasNoneAndOneThatUsedItStillReads() {
+        val json = Json { ignoreUnknownKeys = true }
+        val old = json.decodeFromString(
+            com.kaiharimoto.mastertool.core.ai.AiSession.serializer(),
+            """{"id":"s1","title":"Branded","createdAt":1760000000000,"updatedAt":1760000000000,"connection":"c1","system":"You are Ai.","turns":[],"mode":"chat"}""",
+        )
+        assertEquals(null, old.advisor)
+        val connection = json.decodeFromString(com.kaiharimoto.mastertool.core.prefs.AiConnection.serializer(), """{"id":"c1","provider":"anthropic","model":"claude-opus-5-5"}""")
+        assertEquals("", connection.advisor)
+        val used = json.decodeFromString(
+            com.kaiharimoto.mastertool.core.ai.AiSession.serializer(),
+            """{"id":"s2","connection":"c1","system":"s","mode":"chat","advisor":"claude-fable-5-2","turns":[{"role":"ASSISTANT","parts":[
+              {"type":"text","text":"Planned."},
+              {"type":"opaque","provider":"anthropic-beta","json":"[{\"type\":\"advisor_tool_result\",\"tool_use_id\":\"srvtoolu_1\",\"content\":{\"type\":\"advisor_redacted_result\",\"encrypted_content\":\"ENC\"}}]"}
+            ],"at":0}]}""",
+        )
+        assertEquals("claude-fable-5-2", used.advisor)
+        assertEquals("Planned.", used.turns.single().text)
+        assertEquals("anthropic-beta", (used.turns.single().parts.last() as com.kaiharimoto.mastertool.core.ai.Part.Opaque).provider)
+    }
 }

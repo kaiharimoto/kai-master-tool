@@ -173,6 +173,21 @@ class AgentLoopTest {
         assertTrue(result.length < 17_000 && "characters cut" in result)
     }
 
+    /** O.3b's review, 2: a paused advisor call is carried on with the advisor still offered, the same model each request. */
+    @Test
+    fun aPausedTurnCarriesOnWithTheSameAdvisor() = runTest {
+        val backend = Scripted(
+            listOf(
+                listOf(BackendEvent.Finished(StopReason.PAUSED, ChatTurn.assistant("Asking my advisor…"))),
+                listOf(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(call("a", "get_deck"))))),
+                listOf(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Done."))),
+            ),
+        )
+        AgentLoop(backend, { c -> Part.ToolResult(c.id, c.name, "ok") }).run(request.copy(advisor = "claude-fable-5-2")).toList()
+        assertEquals(3, backend.sent.size)
+        assertEquals(listOf("claude-fable-5-2", "claude-fable-5-2", "claude-fable-5-2"), backend.sent.map { it.advisor })
+    }
+
     @Test
     fun anOverflowShortensOldResultsAndTriesOnce() = runTest {
         val long = ChatTurn(Role.USER, listOf(Part.ToolResult("old", "get_deck", "y".repeat(5_000))))

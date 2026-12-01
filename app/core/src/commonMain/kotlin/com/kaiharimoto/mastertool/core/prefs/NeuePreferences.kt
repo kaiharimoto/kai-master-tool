@@ -82,6 +82,11 @@ data class AiConnection(
      * connection (`AiSettings.INTERNAL`), and never switches to one with a higher ceiling (`TierCeiling.within`).
      */
     val ceiling: TierCeiling = TierCeiling(),
+    /**
+     * O.3b: the advisor model Anthropic's advisor tool consults for this connection ("" for none, the default) — offered
+     * only on a valid pair with both models priced (`Advisor.offer`), and then the same for the rest of a conversation.
+     */
+    val advisor: String = "",
 )
 
 /**

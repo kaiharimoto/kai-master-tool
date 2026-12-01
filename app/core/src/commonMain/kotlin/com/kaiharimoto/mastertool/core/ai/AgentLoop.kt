@@ -36,6 +36,11 @@ data class TurnRequest(
      * with no limit, the app's step cap applying only to loops it runs itself). Null: the app's own default for it.
      */
     val maxTurns: Int? = null,
+    /**
+     * O.3b: Anthropic's advisor model to offer as its server tool (`Advisor`), or null for none — the same on every request
+     * of a conversation once sent (set once). Only the Anthropic wire reads it.
+     */
+    val advisor: String? = null,
 )
 
 /** What a backend reports while it answers. */

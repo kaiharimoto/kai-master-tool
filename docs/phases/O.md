@@ -1241,3 +1241,33 @@ is self-study as a crew and schedules (after Dec 7).
   offers the advisor; every other request keeps today's `client.messages()` path byte for byte. The history's `Part.Opaque`
   (the whole content as it came) already replays a turn exactly; a beta turn's opaque is marked as the beta's, so a request
   on the plain path never replays a block it cannot read.
+- **The review of the plan added three** (2026-12-01):
+  1. *The advisor's usage counted*: its tokens arrive per iteration (`BetaAdvisorMessageIterationUsage`) and are billed at the
+     advisor model's rates; they fold into the round's `Usage`, priced with the advisor's model in `Prices`, so Spend, a
+     crew's dollar budget and the traces count them. Test: a scripted response with an advisor iteration costs both parts.
+  2. *A pending advisor call*: after `pause_turn` (or a `tool_use` in the same turn) a request without the tool is a 400, so
+     once offered the tool stays on every request of that conversation (set once); the pause_turn continuation is tested.
+  3. *Fable/Mythos 5.2 executors* take only Fable/Mythos 5.2 advisors and refuse an edited tool on every account: a test that
+     a conversation that used one advisor model is never offered another. The pairing table is copied exactly, its date in
+     a comment.
+
+### 14.25 Slice b: O.3b, Anthropic's advisor tool (2026-12-01)
+
+- **`Advisor`** (core): the pairing table copied exactly from the reference (dated in a comment), `valid`, `offer` and
+  `choices`. It is offered only on Anthropic, on a valid pair, with both models priced, so its cost is never uncounted.
+  **Set once**: the conversation's `AiSession.advisor` wins over the setting, so a conversation never sends another
+  advisor (Fable/Mythos 5.2 refuse an edited tool) and keeps the tool while a call may be pending.
+- **Where**: `AiConnection.advisor` ("" by default: nothing changes until the person picks one in Settings ›
+  "Advisor on …", which lists only valid, priced models). The panel's conversations only: never at the table
+  (`MODE_DUEL`, `MODE_MATCH`), and the Lounge, Ai vs Ai seats, crews, studies and helpers build their requests without it.
+- **The wire** (`AnthropicAdvisor.kt`): a request with `TurnRequest.advisor` goes through `client.beta().messages()` with
+  `advisor-tool-2026-03-01`. It is today's request exactly (`params`), read as JSON, with the advisor tool added. Its turns
+  are kept whole as `Part.Opaque("anthropic-beta", …)` and replayed as they came, encrypted advice included. The plain wire
+  never sends that opaque back. Every other request takes the plain path, unchanged.
+- **Its cost** (the review, 1): `advisor_message` iterations are folded into the round's `Usage` at the advisor's price
+  (`Advisor.fold`), so Spend, a crew's dollar budget and the traces count it; an unpriced part leaves no cost, never a
+  smaller one.
+- **The chat** shows "Consulted its advisor" as an activity line; the advice itself is the model's.
+- Tests: `AdvisorTest` (the table, the offer, set once, both prices), `AgentLoopTest.aPausedTurnCarriesOnWithTheSameAdvisor`,
+  `AnthropicAdvisorTest` (the tool and beta, blocks replayed whole, the plain wire never replays them, an advisor iteration
+  priced), `OldDataTest.aConversationFromBeforeTheAdvisorHasNoneAndOneThatUsedItStillReads`.

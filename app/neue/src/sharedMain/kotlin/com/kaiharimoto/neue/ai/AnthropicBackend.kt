@@ -64,11 +64,11 @@ import java.time.Duration
 class AnthropicBackend(
     apiKey: String,
     baseUrl: String? = null,
-    private val now: () -> Long = { System.currentTimeMillis() },
+    internal val now: () -> Long = { System.currentTimeMillis() },
 ) : ModelBackend {
     override val runsOwnLoop = false
 
-    private val client: AnthropicClient = AnthropicOkHttpClient.builder()
+    internal val client: AnthropicClient = AnthropicOkHttpClient.builder()
         .apiKey(apiKey)
         .apply { if (!baseUrl.isNullOrBlank()) baseUrl(baseUrl) }
         .timeout(Duration.ofMinutes(15))
@@ -77,17 +77,20 @@ class AnthropicBackend(
         .build()
 
     /** Only for reading JSON text into a tree; the SDK's own mapper turns trees into its types ([JsonValue.convert]). */
-    private val reader = com.fasterxml.jackson.databind.ObjectMapper()
-    private val json = Json { ignoreUnknownKeys = true }
+    internal val reader = com.fasterxml.jackson.databind.ObjectMapper()
+    internal val json = Json { ignoreUnknownKeys = true }
 
     /** JSON text as an SDK type, through the SDK's own mapper. */
-    private fun <T : Any> sdk(text: String, type: Class<T>): T =
+    internal fun <T : Any> sdk(text: String, type: Class<T>): T =
         JsonValue.fromJsonNode(reader.readTree(text)).convert(type) ?: error("Not a ${type.simpleName}: $text")
 
     /** An SDK value as JSON text. */
     internal fun text(value: Any): String = JsonValue.from(value).convert(com.fasterxml.jackson.databind.JsonNode::class.java)?.toString() ?: "null"
 
-    override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
+    /** O.3b: a request that offers Anthropic's advisor goes the beta way ([advisorTurn]); every other one as before. */
+    override fun turn(request: TurnRequest): Flow<BackendEvent> = if (request.advisor != null) advisorTurn(request) else plainTurn(request)
+
+    private fun plainTurn(request: TurnRequest): Flow<BackendEvent> = flow {
         val model = request.model.ifBlank { AnthropicModels.DEFAULT }
         val params = params(request, model)
         try {
@@ -147,13 +150,7 @@ class AnthropicBackend(
                 emit(BackendEvent.Failed("The conversation is over the model's context window."))
                 return@flow
             }
-            val stop = when (reason) {
-                "tool_use" -> StopReason.TOOL_USE
-                "pause_turn" -> StopReason.PAUSED
-                "max_tokens", "model_context_window_exceeded" -> StopReason.MAX_TOKENS
-                "refusal" -> StopReason.REFUSAL
-                else -> StopReason.END
-            }
+            val stop = stopOf(reason)
             if (stop == StopReason.REFUSAL && parts.none { it is Part.Text }) {
                 parts.add(0, Part.Text("I can't help with that one."))
             }
@@ -167,21 +164,29 @@ class AnthropicBackend(
             )
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
-        } catch (e: UnauthorizedException) {
-            emit(BackendEvent.Failed("Anthropic did not accept the key: ${e.message}", auth = true))
-        } catch (e: PermissionDeniedException) {
-            emit(BackendEvent.Failed("The key cannot use $model: ${e.message}", auth = true))
-        } catch (e: RateLimitException) {
-            emit(BackendEvent.Failed("Anthropic is rate-limiting this key; try again in a moment.", retryable = true))
-        } catch (e: AnthropicServiceException) {
-            emit(BackendEvent.Failed("Anthropic answered ${e.statusCode()}: ${e.message}", retryable = e.statusCode() >= 500))
         } catch (t: Throwable) {
-            emit(
-                if (Unreachable.isNetwork(t)) BackendEvent.Failed(Unreachable.say("https://api.anthropic.com", t.message ?: t::class.simpleName, t::class.simpleName), retryable = true)
-                else BackendEvent.Failed(Unreachable.unreadable("Anthropic", t)),
-            )
+            emit(failed(t, model))
         }
     }.flowOn(Dispatchers.IO)
+
+    /** A failed request in words, and whether to try again. */
+    internal fun failed(t: Throwable, model: String): BackendEvent.Failed = when (t) {
+        is UnauthorizedException -> BackendEvent.Failed("Anthropic did not accept the key: ${t.message}", auth = true)
+        is PermissionDeniedException -> BackendEvent.Failed("The key cannot use $model: ${t.message}", auth = true)
+        is RateLimitException -> BackendEvent.Failed("Anthropic is rate-limiting this key; try again in a moment.", retryable = true)
+        is AnthropicServiceException -> BackendEvent.Failed("Anthropic answered ${t.statusCode()}: ${t.message}", retryable = t.statusCode() >= 500)
+        else -> if (Unreachable.isNetwork(t)) BackendEvent.Failed(Unreachable.say("https://api.anthropic.com", t.message ?: t::class.simpleName, t::class.simpleName), retryable = true)
+        else BackendEvent.Failed(Unreachable.unreadable("Anthropic", t))
+    }
+
+    /** Why a turn stopped, from the API's word. */
+    internal fun stopOf(reason: String): StopReason = when (reason) {
+        "tool_use" -> StopReason.TOOL_USE
+        "pause_turn" -> StopReason.PAUSED
+        "max_tokens", "model_context_window_exceeded" -> StopReason.MAX_TOKENS
+        "refusal" -> StopReason.REFUSAL
+        else -> StopReason.END
+    }
 
     internal fun params(request: TurnRequest, model: String): MessageCreateParams {
         val b = MessageCreateParams.builder()
@@ -230,7 +235,7 @@ class AnthropicBackend(
         .build()
 
     /** The history as Anthropic messages; consecutive turns of one role are merged, as the API wants them alternating. */
-    private fun messages(history: List<ChatTurn>): List<MessageParam> {
+    internal fun messages(history: List<ChatTurn>): List<MessageParam> {
         val out = mutableListOf<Pair<Role, MutableList<ContentBlockParam>>>()
         history.forEach { turn ->
             val blocks = blocks(turn)
