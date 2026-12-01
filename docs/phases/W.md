@@ -1002,6 +1002,27 @@ Sleep's files.
   version.
 - **W.4f** agents as roles, after O.4b.
 
+### 12.11 W.4a and W.4b, the package and admission by code (2026-12-01)
+
+- **The package** (`core/ai/code`, `CodePackage`): `function main(args, ygo)` answering `{lines, answer, claims}`, its
+  tests, an example of its arguments; one immutable file a version (`code/<deck>/<name>@<n>.json`) and a manifest naming
+  the version in use; a version is never written over (`CodeCodec.refusal`).
+- **The harness** (`PackageHarness`): every run deterministic — `Math.random` seeded, `Date` fixed at the epoch — with
+  `ygo.test` (`case`, `eq`, `near`, `throws`, `seeded`); a test run's report is data the app reads.
+- **Admission by code** (`Admit`), each gate named and kept in its `Admission`, the first failure ending it:
+  0. deterministic (the harness); 1. its tests pass, twice, the same; 2. **real** — some test checks against the app's own
+  maths, instruments, simulation or engine (a test that only repeats main's answer proves nothing; a literal both in main
+  and expected is flagged for the critic); 3. **mutants** — the rewriter's six kinds (§12.10), up to 20 (10 on a phone) in
+  3 minutes (1 on a phone), a timeout survived, under half caught refused with the survivors named; 4. **a second way** —
+  a number it answers is held, in one assertion, against the app's own; 5. its output decodes for its kind (target,
+  classifier, prior).
+- **Tests** (`AdmissionTest`, in the World's real sandbox): a good package admitted through all six; no tests, a failing
+  test, a snapshot-only test, tests too weak for the mutants, a number never checked a second way and a classifier that
+  does not decode, each refused by its own gate; the rewriter's kinds, never inside strings or comments; a version never
+  written over.
+- **Next (W.4a in the app)**: the store under `<data>/ai/code/`, `code_propose` and `code_run`, the deck scope binding
+  and the read-only mount at `lib/deck/` in the deck's worlds.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

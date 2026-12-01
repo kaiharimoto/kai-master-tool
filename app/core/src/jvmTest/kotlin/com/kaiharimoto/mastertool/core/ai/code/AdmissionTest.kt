@@ -1,0 +1,100 @@
+package com.kaiharimoto.mastertool.core.ai.code
+
+import com.kaiharimoto.mastertool.core.model.DeckEntry
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.world.JsRuntime
+import com.kaiharimoto.mastertool.core.world.WorldApi
+import com.kaiharimoto.mastertool.core.world.WorldHost
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * W.4a/b, Ai's code admitted by code in the World's real sandbox: a good package passes every gate; planted bad ones are
+ * each refused by the gate that owns the fault — no tests, tests that fail, nondeterminism, tests that only repeat main,
+ * tests too weak to catch mutants, a number no test checks a second way, an output that does not decode.
+ */
+class AdmissionTest {
+    private val host = object : WorldHost {
+        override fun cardById(id: Int): Card? = null
+        override fun cardNamed(name: String): Card? = null
+        override fun search(query: String, limit: Int): List<Card> = emptyList()
+        override fun deck(id: String?): DeckEntry? = null
+        override fun decks(): List<DeckEntry> = emptyList()
+        override fun file(path: String): String? = null
+    }
+
+    private fun run(code: String): Admit.Ran {
+        val r = JsRuntime(JsRuntime.Limits(millis = 5_000)).run(code, "pkg.js", WorldApi(host), data = true)
+        return Admit.Ran(r.data, if (r.ok) "" else r.err, timedOut = r.err.startsWith("Stopped"))
+    }
+
+    /** The chance at least one of 3 copies is in a hand of 5 from 40, worked out by counting. */
+    private val main = """
+function choose(n, k) { if (k < 0 || k > n) return 0; var r = 1; for (var i = 1; i <= k; i++) { r = r * (n - k + i) / i; } return r; }
+function main(args, ygo) {
+  var none = choose(37, 5) / choose(40, 5);
+  if (none > 1) { return { answer: 0 }; }
+  return { lines: ['at least one: ' + (1 - none)], answer: 1 - none };
+}
+"""
+    private val realTests = """
+ygo.test.case('agrees with the app', function () { ygo.test.near(main({}, ygo).answer, ygo.atLeast(40, 3, 5, 1), 1e-9); });
+ygo.test.case('a share', function () { var a = main({}, ygo).answer; ygo.test.eq(a > 0 && a < 1, true); });
+ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2)); ygo.test.eq(choose(3, 5), 0); ygo.test.eq(choose(4, 0), 1); });
+"""
+
+    private fun pkg(main: String = this.main, tests: String = realTests, kind: String = "instrument") = CodePackage("odds", 1, kind, "the chance of a card", main, tests)
+
+    private fun failedAt(a: Admission) = a.gates.firstOrNull { !it.ok }?.name
+
+    @Test
+    fun aGoodPackageIsAdmittedThroughEveryGate() {
+        val a = Admit.admit(pkg(), ::run)
+        assertTrue(a.passed, "${a.gates}")
+        assertTrue(a.mutants >= 6 && a.killed * 2 >= a.mutants, "${a.killed} of ${a.mutants}: ${a.survivors}")
+        assertEquals(listOf("deterministic", "tests pass twice", "tests are real", "tests catch mutants", "checked a second way", "its output decodes"), a.gates.map { it.name })
+    }
+
+    @Test
+    fun eachPlantedFaultIsRefusedByItsOwnGate() {
+        assertEquals("tests pass twice", failedAt(Admit.admit(pkg(tests = ""), ::run)), "no tests")
+        assertEquals("tests pass twice", failedAt(Admit.admit(pkg(tests = "ygo.test.case('wrong', function () { ygo.test.eq(1, 2); });"), ::run)))
+        // Date is fixed and Math.random seeded: a package that reads the time gives the same twice; one that keeps state
+        // outside its run cannot, since each run is fresh — so nondeterminism is caught where it can arise.
+        val stable = Admit.admit(pkg(main = main + "\nvar t = new Date().getTime(); var r = Math.random();"), ::run)
+        assertTrue(stable.gates[1].ok, "the time and chance are the same twice: ${stable.gates}")
+        // Tests that only repeat main's answer: not real.
+        val snapshot = "ygo.test.case('snap', function () { ygo.test.near(main({}, ygo).answer, 0.33758, 1e-4); });"
+        assertEquals("tests are real", failedAt(Admit.admit(pkg(tests = snapshot), ::run)))
+        // Real in name, too weak to catch mutants: they never look at the answer.
+        val weak = "ygo.test.case('runs', function () { ygo.test.eq(typeof ygo.comb(5, 2), 'number'); main({}, ygo); });"
+        val w = Admit.admit(pkg(tests = weak), ::run)
+        assertEquals("tests catch mutants", failedAt(w))
+        assertTrue(w.survivors.isNotEmpty() && w.killed * 2 < w.mutants)
+        // A number checked against the app in no test: refused at the second way.
+        val noSecond = "ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2)); ygo.test.eq(choose(3, 5), 0); ygo.test.eq(choose(4, 0), 1); ygo.test.eq(choose(6, 3), 20); ygo.test.near(main({}, ygo).answer, 0.3376, 1e-3); });"
+        assertEquals("checked a second way", failedAt(Admit.admit(pkg(tests = noSecond), ::run)))
+        // A classifier whose answer is not hands to classes.
+        assertEquals("its output decodes", failedAt(Admit.admit(pkg(kind = "classifier"), ::run)))
+    }
+
+    @Test
+    fun theRewriterMakesEachKindAndNeverTouchesStringsOrComments() {
+        val src = "function f(a, b) { // a < b\n  if (a < b && b > 10) { return a + 1; }\n  return 'x < y';\n}"
+        val kinds = Mutants.all(src).map { it.kind }.toSet()
+        assertEquals(setOf(Mutants.COMPARISON, Mutants.LOGIC, Mutants.BOUND, Mutants.CONSTANT, Mutants.RETURN, Mutants.BRANCH), kinds)
+        assertTrue(Mutants.all(src).none { "// a >= b" in it.code || "'x >= y'" in it.code }, "strings and comments untouched")
+        assertTrue(Mutants.pick(src, 3).map { it.kind }.toSet().size == 3, "spread over the kinds")
+    }
+
+    @Test
+    fun aVersionIsNeverWrittenOver() {
+        val p = pkg()
+        assertEquals(null, CodeCodec.refusal(p, { false }, "d1"))
+        assertTrue(CodeCodec.refusal(p, { it == CodePaths.version("d1", "odds", 1) }, "d1")!!.contains("never written over"))
+        assertFalse(CodePackage.validName("1odds") || CodePackage.validName("o d"))
+        assertEquals(p, CodeCodec.read(CodeCodec.write(p)))
+    }
+}

@@ -1,0 +1,148 @@
+package com.kaiharimoto.mastertool.core.ai.code
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+/** Each gate's result, the mutants, and the words of why (W.4b; `W.md` §5.3). */
+@Serializable
+data class Admission(
+    val gates: List<Gate>,
+    val killed: Int = 0,
+    val mutants: Int = 0,
+    val survivors: List<String> = emptyList(),
+    /** For the critic (W.4c): what code saw but does not refuse alone — a literal both in `main` and as an expected value. */
+    val flags: List<String> = emptyList(),
+    val at: Long = 0,
+) {
+    val passed: Boolean get() = gates.all { it.ok }
+
+    @Serializable
+    data class Gate(val name: String, val ok: Boolean, val words: String)
+}
+
+/**
+ * Admission by code (W.4b): gates 0–5 in order, each named and kept, the first that fails ending it. The critic (W.4c)
+ * comes after and may only veto. [run] runs a script in the World's sandbox and gives its last value as data — the
+ * desk's `JsRuntime`; tests use the same. A mutant run past its share of [budgetMs] counts as survived.
+ */
+object Admit {
+    /** What a run returns: its last value as data, or why it failed; [timedOut] when it ran out of time. */
+    data class Ran(val data: JsonElement?, val err: String, val timedOut: Boolean = false)
+
+    /** The app's own references a real test checks against (gate 2): its maths, instruments, simulation and engine. */
+    val REFERENCES = listOf("ygo.comb", "ygo.hypergeo", "ygo.atLeast", "ygo.atMost", "ygo.handOdds", "ygo.simulate", "ygo.rate", "ygo.stats", "ygo.use", "ygo.duel", "ygo.deal")
+
+    const val MUTANTS_DESK = 20
+    const val MUTANTS_PHONE = 10
+    const val BUDGET_DESK_MS = 180_000L
+    const val BUDGET_PHONE_MS = 60_000L
+
+    fun admit(p: CodePackage, run: (String) -> Ran, phone: Boolean = false, now: Long = 0, clock: () -> Long = { 0 }): Admission {
+        val gates = ArrayList<Admission.Gate>()
+        fun done(extra: Admission.() -> Admission = { this }) = Admission(gates.toList(), at = now).extra()
+        // 0. Deterministic: the harness seeds Math.random and fixes Date (PackageHarness); said so.
+        gates += Admission.Gate("deterministic", true, "Math.random seeded and Date fixed for every run")
+        // 1. Its tests pass, twice, the same.
+        val first = run(PackageHarness.tests(p.main, p.tests))
+        val second = run(PackageHarness.tests(p.main, p.tests))
+        val report = cases(first)
+        val pass = when {
+            first.err.isNotEmpty() -> "its tests did not run: ${first.err.take(200)}"
+            report.isEmpty() -> "it has no tests (ygo.test.case)"
+            report.any { !it.second } -> "a test failed: ${report.first { !it.second }.first}"
+            first.data != second.data -> "its tests gave a different report the second time: it is not deterministic"
+            else -> null
+        }
+        gates += Admission.Gate("tests pass twice", pass == null, pass ?: "${report.size} tests passed, twice, the same")
+        if (pass != null) return done()
+        // 2. Its tests are real: at least one checks against the app's own maths, instruments or engine.
+        val refs = REFERENCES.filter { it in p.tests }
+        val flags = sharedLiterals(p)
+        gates += Admission.Gate(
+            "tests are real", refs.isNotEmpty(),
+            if (refs.isNotEmpty()) "checked against ${refs.joinToString()}" else "no test checks against the app's own maths, instruments or engine (${REFERENCES.take(5).joinToString()} …): a test that only repeats main's answer proves nothing",
+        )
+        if (refs.isEmpty()) return done { copy(flags = flags) }
+        // 3. Its tests catch mutants.
+        val most = if (phone) MUTANTS_PHONE else MUTANTS_DESK
+        val budget = if (phone) BUDGET_PHONE_MS else BUDGET_DESK_MS
+        val mutants = Mutants.pick(p.main, most)
+        val started = clock()
+        var killed = 0
+        val survivors = ArrayList<String>()
+        for (mu in mutants) {
+            val out = if (clock() - started > budget) Ran(null, "", timedOut = true) else run(PackageHarness.tests(mu.code, p.tests))
+            val caught = !out.timedOut && (out.err.isNotEmpty() || cases(out).any { !it.second })
+            if (caught) killed++ else survivors += "${mu.kind}: ${mu.words}" + if (out.timedOut) " (out of time)" else ""
+        }
+        val enough = mutants.isEmpty() || killed * 2 >= mutants.size
+        gates += Admission.Gate(
+            "tests catch mutants", enough,
+            if (mutants.isEmpty()) "main has nothing to mutate" else "$killed of ${mutants.size} mutants caught" + if (!enough) "; these lived: ${survivors.take(5).joinToString("; ")}" else "",
+        )
+        if (!enough) return done { copy(killed = killed, mutants = mutants.size, survivors = survivors, flags = flags) }
+        // 4. A number it answers is checked a second way: some test holds main's answer against an app reference.
+        val answer = run(PackageHarness.run(p.main, p.example))
+        val numeric = (answer.data as? JsonObject)?.get("answer")?.let { it is JsonPrimitive && it.jsonPrimitive.doubleOrNull != null } == true
+        val secondWay = !numeric || assertions(p.tests).any { a -> "main(" in a && REFERENCES.any { it in a } }
+        gates += Admission.Gate(
+            "checked a second way", secondWay,
+            if (!numeric) "its answer is not a number" else if (secondWay) "its number is held to the app's own" else "it answers a number no test works out a second way with the app's maths or instruments",
+        )
+        if (!secondWay) return done { copy(killed = killed, mutants = mutants.size, survivors = survivors, flags = flags) }
+        // 5. Typed outputs decode.
+        val typed = decodes(p.kind, answer.data)
+        gates += Admission.Gate("its output decodes", typed == null, typed ?: "its answer has the shape a ${p.kind} gives")
+        return done { copy(killed = killed, mutants = mutants.size, survivors = survivors, flags = flags) }
+    }
+
+    /** A test's report read as (name, passed). */
+    fun cases(r: Ran): List<Pair<String, Boolean>> = (r.data as? JsonArray).orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        (o["name"]?.jsonPrimitive?.contentOrNull ?: "") to (o["ok"]?.jsonPrimitive?.booleanOrNull == true)
+    }
+
+    /** Each `eq(…)`/`near(…)` assertion's own arguments: where main's answer must meet the app's own, in one assertion. */
+    fun assertions(tests: String): List<String> {
+        val out = ArrayList<String>()
+        for (m in Regex("\\b(?:eq|near)\\(").findAll(tests)) {
+            var depth = 0
+            val from = m.range.last
+            for (k in from until tests.length) {
+                if (tests[k] == '(') depth++
+                if (tests[k] == ')') { depth--; if (depth == 0) { out += tests.substring(from + 1, k); break } }
+            }
+        }
+        return out
+    }
+
+    /** Numbers written both in main and as an expected value: for the critic, never a refusal alone. */
+    private fun sharedLiterals(p: CodePackage): List<String> {
+        val num = Regex("(?<![\\w.])\\d+\\.\\d+|(?<![\\w.])\\d{2,}")
+        val inMain = num.findAll(p.main).map { it.value }.toSet()
+        return Regex("(?:eq|near)\\([^,]*,\\s*([0-9.]+)").findAll(p.tests).map { it.groupValues[1] }.filter { it in inMain }.distinct()
+            .map { "$it is in main and expected by a test: is the answer written in?" }.toList()
+    }
+
+    /** Why [data] is not the shape [kind] answers, or null. */
+    fun decodes(kind: String, data: JsonElement?): String? {
+        val answer = (data as? JsonObject)?.get("answer") ?: return if (kind in setOf("instrument", "evaluator", "agent")) null else "it answers nothing"
+        return when (kind) {
+            "target" -> if ((answer as? JsonArray)?.all { it is JsonPrimitive && it.jsonPrimitive.isString } == true && answer.isNotEmpty()) null else "a target answers a list of board conditions in words"
+            "classifier" -> if ((answer as? JsonObject)?.values?.all { it is JsonPrimitive && it.jsonPrimitive.isString } == true) null else "a classifier answers hands → class names"
+            "prior" -> {
+                val o = answer as? JsonObject
+                val ps = o?.values?.map { (it as? JsonPrimitive)?.doubleOrNull }
+                if (ps != null && ps.isNotEmpty() && ps.all { it != null && it in 0.0..1.0 }) null else "a prior answers each card's chance of being held, each between 0 and 1"
+            }
+            else -> null
+        }
+    }
+}
