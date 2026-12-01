@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.DeckLearning
+import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
+
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -110,11 +113,19 @@ class AiFiles(val root: File) {
         delete(PlaybookPaths.of(deckId).removeSuffix(".json") + ".md")
     }
 
+    /**
+     * Everything Ai learned about [deckId] gone with it (W.1a): one list, [DeckLearning.paths], the exam's unfinished
+     * sittings found in its folder — the two deletions each kept a copy of the list before, and exams stayed behind.
+     */
+    fun deleteLearning(deckId: String) {
+        DeckLearning.paths(deckId, file(ExamLog.DIR).list()?.toList().orEmpty()).forEach(::delete)
+    }
+
     /** Everything Ai remembers gone: memory, skills it wrote, conversations. The folder stays. */
     fun forgetEverything() {
         listOf(Persona.FILE, MemoryKind.USER.file, MemoryKind.AGENT.file).forEach(::delete)
-        // The playbooks and the guides' proofs are what Ai learned too (1.1.52: they stayed).
-        listOf("decks", "guides", "reports", "webs", "skills", "sessions", "images", "run", "cache", "playbooks", "evidence").forEach { file(it).deleteRecursively() }
+        // The playbooks and the guides' proofs are what Ai learned too (1.1.52: they stayed); exams and crews too (W.1a).
+        DeckLearning.FORGOTTEN.forEach { file(it).deleteRecursively() }
         listed.clear()
     }
 

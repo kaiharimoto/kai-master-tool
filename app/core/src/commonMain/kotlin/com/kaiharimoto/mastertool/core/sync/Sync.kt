@@ -113,6 +113,12 @@ enum class ConflictRule {
 
     /** Ai's predictions (Phase I, I.6): every one either side said, once each by id, a settled copy over an open one. */
     PREDICTIONS,
+
+    /** A deck's playbook (Phase W, W.1a): entry by entry against the version both started from, by id ([SyncMerges.playbook]). */
+    PLAYBOOK,
+
+    /** A deck's evidence ledger (W.1a): by entry, every proof either side kept ([SyncMerges.ledger]). */
+    LEDGER,
 }
 
 /** This device's side of a sync: what it holds, and how it takes in what others changed. */
@@ -146,6 +152,8 @@ object Sync {
         path.startsWith("ai/") && path.endsWith(".md") && !path.startsWith("ai/skills/") && path != "ai/SOUL.md" -> ConflictRule.ENTRIES
         path.startsWith("ai/reports/") && path.endsWith(".json") -> ConflictRule.REPORTS
         path == "ai/" + Predictions.PATH -> ConflictRule.PREDICTIONS
+        path.startsWith("ai/playbooks/") && path.endsWith(".json") -> ConflictRule.PLAYBOOK
+        path.startsWith("ai/evidence/") && path.endsWith(".json") -> ConflictRule.LEDGER
         else -> ConflictRule.NEWER
     }
 

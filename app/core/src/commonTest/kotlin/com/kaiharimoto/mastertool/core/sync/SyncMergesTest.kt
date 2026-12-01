@@ -4,8 +4,19 @@ import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
 import com.kaiharimoto.mastertool.core.ai.report.SessionReport
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.evidence.Proof
+import com.kaiharimoto.mastertool.core.ai.evidence.Proven
+import com.kaiharimoto.mastertool.core.ai.playbook.Check
+import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Learning on two devices is kept from both (1.0.98, the red team). */
 class SyncMergesTest {
@@ -43,5 +54,81 @@ class SyncMergesTest {
         val a = ReportLog.write(listOf(r(1), r(2))).encodeToByteArray()
         val b = ReportLog.write(listOf(r(1), r(3))).encodeToByteArray()
         assertEquals(listOf(1L, 2L, 3L), ReportLog.read(SyncMerges.reports(a, b).decodeToString()).map { it.at })
+    }
+
+    // ---- the playbook and the ledger, by entry (Phase W, W.1a) --------------------------------------------------------
+
+    private fun play(id: String, title: String, at: Long, body: String = "b") = Play(id, Play.Kind.PRINCIPLE, title, body = body, updatedAt = at)
+    private fun book(next: Int, vararg p: Play) = PlaybookCodec.write(Playbook("deck", p.toList(), next)).encodeToByteArray()
+    private fun read(b: ByteArray?) = PlaybookCodec.read(assertNotNull(b).decodeToString(), "deck")!!
+
+    @Test
+    fun aPlaybookKeepsWhatEachDeviceWroteAndDropsWhatEitherRemoved() {
+        val base = book(3, play("p-1", "Old", 1), play("p-2", "Keep", 1))
+        val desk = book(4, play("p-2", "Keep", 1), play("p-3", "Studied on the desk", 5)) // p-1 removed here
+        val phone = book(5, play("p-1", "Old", 1), play("p-2", "Keep", 1), play("p-4", "Noted on the phone", 6))
+        val merged = read(SyncMerges.playbook(base, desk, phone))
+        assertEquals(listOf("p-2", "p-3", "p-4"), merged.entries.map { it.id })
+        assertEquals(5, merged.next, "ids never reused")
+    }
+
+    @Test
+    fun anEntryBothChangedGoesToTheNewerAndATieLandsTheSameEverywhere() {
+        val base = book(2, play("p-1", "A", 1))
+        val a = book(2, play("p-1", "A", 5, body = "desk's words"))
+        val b = book(2, play("p-1", "A", 7, body = "phone's words"))
+        assertEquals("phone's words", read(SyncMerges.playbook(base, a, b)).entries.single().body)
+        assertEquals("phone's words", read(SyncMerges.playbook(base, b, a)).entries.single().body)
+        val c = book(2, play("p-1", "A", 9, body = "one"))
+        val d = book(2, play("p-1", "A", 9, body = "two"))
+        assertEquals(read(SyncMerges.playbook(base, c, d)), read(SyncMerges.playbook(base, d, c)), "a tie is decided the same on both devices")
+    }
+
+    @Test
+    fun aProofIsNeverLostToALaterClockWhenOnlyTheCheckDiffers() {
+        val line = play("p-1", "A line", 5)
+        val proven = line.copy(check = Check(Check.ENGINE, at = 6, entry = LinePrint.of(line)), updatedAt = 6)
+        val later = line.copy(updatedAt = 9) // the other device touched it later, holding no check
+        val merged = read(SyncMerges.playbook(book(2, line), book(2, later), book(2, proven))).entries.single()
+        assertNotNull(merged.check, "the side whose check proves what it holds keeps it")
+        assertTrue(merged.checked)
+        // A check of other words than the entry now holds proves nothing: the clock decides as for any edit.
+        val stale = line.copy(check = Check(Check.ENGINE, at = 6, entry = "another print"), updatedAt = 6)
+        assertNull(read(SyncMerges.playbook(book(2, line), book(2, later), book(2, stale))).entries.single().check)
+    }
+
+    @Test
+    fun anUnreadablePlaybookIsNeverMergedInto() {
+        assertNull(SyncMerges.playbook(null, "{not a playbook".encodeToByteArray(), book(1)))
+        assertNull(SyncMerges.playbook(null, book(1), "{".encodeToByteArray()))
+    }
+
+    @Test
+    fun theLedgerKeepsEveryProofOfAnEntryAndStaysABareArray() {
+        val p1 = Proof("hand_odds", "{\"a\":1}", at = 1)
+        val p2 = Proof("goldfish", "{\"b\":2}", at = 2)
+        val base = Ledger.write(listOf(Proven("gone entry", listOf(p1)), Proven("kept 41%", listOf(p1)))).encodeToByteArray()
+        val desk = Ledger.write(listOf(Proven("kept 41%", listOf(p1), checkedAt = 3))).encodeToByteArray()
+        val phone = Ledger.write(
+            listOf(
+                Proven("gone entry", listOf(p1)),
+                Proven("kept 41%", listOf(p1, p2), Proven.Status.STALE, checkedAt = 4, note = "deck changed"),
+                Proven("new 12%", listOf(p2)),
+            ),
+        ).encodeToByteArray()
+        val merged = SyncMerges.ledger(base, desk, phone)!!
+        assertTrue(merged.decodeToString().trimStart().startsWith("["), "a bare array, as every build reads it")
+        val l = Ledger.read(merged.decodeToString())
+        assertEquals(listOf("kept 41%", "new 12%"), l.map { it.entry }, "removed on the desk, gone")
+        val kept = l.first()
+        assertEquals(listOf(p1, p2), kept.proofs, "every proof, once")
+        assertEquals(Proven.Status.STALE, kept.status, "the status of the side checked last")
+        assertNull(SyncMerges.ledger(null, "[{".encodeToByteArray(), desk), "an unreadable side is never merged")
+    }
+
+    @Test
+    fun thePlaybookAndLedgerFilesMergeByEntry() {
+        assertEquals(ConflictRule.PLAYBOOK, Sync.rule("ai/playbooks/deck-1.json"))
+        assertEquals(ConflictRule.LEDGER, Sync.rule("ai/evidence/deck-1.json"))
     }
 }

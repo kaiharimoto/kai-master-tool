@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.library
 
+import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.course.CoursePaths
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.evidence.Proven
@@ -187,6 +188,7 @@ class LibraryCatalog(val docs: List<LibraryDoc>) {
             "$MEMORY/" + AiMemory.path(MemoryKind.DECK, deckId),
             "$MEMORY/" + ReportLog.path(deckId),
             "$MEMORY/" + Ledger.path(deckId),
+            "$MEMORY/" + DeckLearning.playbookWords(deckId),
         )
 
         /** "Guide · 41,200 words", "Evidence · 128 numbers": a document's count, from its text once it is read. */

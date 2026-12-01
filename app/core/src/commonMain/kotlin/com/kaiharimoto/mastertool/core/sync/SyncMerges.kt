@@ -3,6 +3,13 @@ package com.kaiharimoto.mastertool.core.sync
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.evidence.Proven
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 /**
  * How two devices' copies of what Ai learned become one (1.0.98, the red team: newest-file-wins erased one device's
@@ -45,5 +52,76 @@ object SyncMerges {
             .groupBy { it.id }.values.map { copies -> copies.firstOrNull { !it.open } ?: copies.first() }
             .sortedBy { it.at }
         return Predictions.write(all).encodeToByteArray()
+    }
+
+    /**
+     * A deck's playbook three ways, entry by entry (Phase W, W.1a; it was newest-file-wins, so a study on one device and a
+     * note on another lost one side's entries). An entry either side added stays; one either side removed since [base] goes;
+     * one both changed goes to the side whose check proves what it holds when that is all that differs (a proof is never
+     * lost to a later edit's clock), else to the newer `updatedAt`, a tie to the larger encoding — so every device lands on
+     * the same result. Ids are never reused: `next` is the largest. Null when a side cannot be read: never merged into.
+     */
+    fun playbook(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
+        val m = PlaybookCodec.read(mine.decodeToString(), "") ?: return null
+        val t = PlaybookCodec.read(theirs.decodeToString(), m.deckId) ?: return null
+        val b = base?.let { PlaybookCodec.read(it.decodeToString(), m.deckId) }
+        val baseIds = b?.entries?.map { it.id }?.toHashSet().orEmpty()
+        val mineById = m.entries.associateBy { it.id }
+        val theirsById = t.entries.associateBy { it.id }
+        val gone = baseIds.filter { it !in mineById || it !in theirsById }.toHashSet()
+        val out = ArrayList<Play>()
+        for (e in m.entries) {
+            if (e.id in gone) continue
+            val other = theirsById[e.id]
+            out += if (other == null || other == e) e else pick(e, other)
+        }
+        t.entries.filter { it.id !in mineById && it.id !in gone }.forEach { out += it }
+        val merged = Playbook(m.deckId.ifBlank { t.deckId }, out, maxOf(m.next, t.next, b?.next ?: 0))
+        return PlaybookCodec.write(merged).encodeToByteArray()
+    }
+
+    private fun pick(a: Play, b: Play): Play {
+        // Only the check differs (a check stamps the time, so the time is not counted): the side whose check is of what it
+        // holds keeps it, whatever the clocks say.
+        if (a.copy(check = null, updatedAt = 0) == b.copy(check = null, updatedAt = 0)) {
+            if (a.checked != b.checked) return if (a.checked) a else b
+        }
+        if (a.updatedAt != b.updatedAt) return if (a.updatedAt > b.updatedAt) a else b
+        val ea = entryJson.encodeToString(Play.serializer(), a)
+        val eb = entryJson.encodeToString(Play.serializer(), b)
+        return if (ea >= eb) a else b
+    }
+
+    private val entryJson = Json { encodeDefaults = true }
+    private val ledgerJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; isLenient = true; coerceInputValues = true }
+
+    /**
+     * A deck's evidence ledger three ways, by entry (W.1a): either side's proofs of an entry kept together (one copy of each
+     * by tool, input and time), its status and note from the side checked last; an entry either side dropped since [base]
+     * goes. It stays a bare array, as every build reads it. Null when a side cannot be read.
+     */
+    fun ledger(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
+        fun parse(b: ByteArray): List<Proven>? {
+            val text = b.decodeToString()
+            if (text.isBlank()) return emptyList()
+            return runCatching { ledgerJson.decodeFromString(ListSerializer(Proven.serializer()), text) }.getOrNull()
+        }
+        val m = parse(mine) ?: return null
+        val t = parse(theirs) ?: return null
+        val baseEntries = base?.let { parse(it) }?.map { it.entry }?.toHashSet().orEmpty()
+        val mineBy = m.associateBy { it.entry }
+        val theirsBy = t.associateBy { it.entry }
+        val gone = baseEntries.filter { it !in mineBy || it !in theirsBy }.toHashSet()
+        val out = ArrayList<Proven>()
+        for (e in m) {
+            if (e.entry in gone) continue
+            val o = theirsBy[e.entry]
+            out += if (o == null || o == e) e else {
+                val newer = if (o.checkedAt > e.checkedAt) o else e
+                newer.copy(proofs = (e.proofs + o.proofs).distinctBy { Triple(it.tool, it.input, it.at) })
+            }
+        }
+        t.filter { it.entry !in mineBy && it.entry !in gone }.forEach { out += it }
+        return Ledger.write(out).encodeToByteArray()
     }
 }

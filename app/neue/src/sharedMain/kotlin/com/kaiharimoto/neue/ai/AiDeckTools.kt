@@ -836,11 +836,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
             neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }
         }
-        ai.files.delete(AiMemory.path(MemoryKind.DECK, id))
-        ai.files.delete(AiMemory.path(MemoryKind.GUIDE, id))
-        ai.files.delete(GuideBook.path(id))
-        ai.files.delete(BookNotes.path(id))
-        ai.files.deleteReports(id)
+        // Everything Ai learned about the deck goes with it: one list (W.1a, DeckLearning).
+        ai.forgetDeckLearning(id)
         h.shootout.forgetDeck(id)
         h.effects.forgetDeck(id)
         if (h.mapperStarted) h.mapper.forgetDeck(id)

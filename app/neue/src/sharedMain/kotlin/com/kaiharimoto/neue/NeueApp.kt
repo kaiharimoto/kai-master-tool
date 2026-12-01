@@ -91,6 +91,7 @@ import com.kaiharimoto.neue.ai.avatar.AiFaceClock
 import com.kaiharimoto.neue.ai.TrustDialog
 import com.kaiharimoto.neue.ai.carryLearning
 import com.kaiharimoto.neue.ai.forgetEverything
+import com.kaiharimoto.neue.ai.forgetDeckLearning
 import com.kaiharimoto.neue.ai.reader.BookReader
 import com.kaiharimoto.neue.art.ArtCropDialog
 import com.kaiharimoto.neue.art.LocalArt
@@ -570,12 +571,8 @@ private fun Shell(h: NeueHolders) {
                             neue.confirmDelete = null
                             scope.launch {
                                 h.deps.deckRepository.delete(id)
-                                // Ai's notes on the deck go with it (1.0.43).
-                                h.ai.files.delete(AiMemory.path(MemoryKind.DECK, id))
-                                h.ai.files.delete(AiMemory.path(MemoryKind.GUIDE, id))
-                                h.ai.files.delete(GuideBook.path(id))
-                                h.ai.files.delete(BookNotes.path(id))
-                                h.ai.files.deleteReports(id)
+                                // Everything Ai learned about the deck goes with it: one list (W.1a, DeckLearning).
+                                h.ai.forgetDeckLearning(id)
                                 // Its Shootout trials too (1.1.2), and its goldfish's targets and results (Phase D step 4).
                                 h.shootout.forgetDeck(id)
                                 h.effects.forgetDeck(id)

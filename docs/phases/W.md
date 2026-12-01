@@ -733,6 +733,24 @@ Each is one release on each track (desktop `neue-v*` and APK `v*`, since the wor
 | **W.5 Insights, and the search reads the brain** | Miners, `brain_hypothesis`, experiments fixed in advance, Holm, supported → MEASURED principles. The search in use takes CHECKED lines as a move ordering: `TurnSearch` gets the `MovePrior` seam the Mapper already has, reordering only. **This does change answers**, by design: under a budget the ordering decides what is searched, and `Regret` breaks ties by the order ways are met. So, first: Regret's ties broken by a canonical key (a change of its own, gated on the ladder before the ordering); then the ordering, gated by series alone. | Series with against without the ordering on paired seeds on the person's deck. Hypotheses supported, refuted and inconclusive. |
 | **W.6 The brain measured** | The ablations together: exam, Ai vs Ai with against without the brain, predictions split by state, the report's self-scores beside them. Test scores' last section. `brain_measure`. | The answer to "does the brain make Ai play better", with ranges. |
 
+### 12.1 W.1a as built (2026-12-01)
+
+- **One list** (`core/ai/DeckLearning`) is now what both deck deletions, `carryLearning`, `LibraryCatalog.deckPaths`
+  and Forget everything read.
+  - It adds what was left behind: the exam log and every unfinished sitting (the course's, the control's, the old file),
+    and Ai's combos (`duel/combos/<deck>.json`).
+  - Forget everything also empties `exams` and `crews`.
+  - Courses stay when their deck is deleted (agreed in review). Showing them as orphaned with "Point at a deck" waits
+    until after Dec 7, because it touches the Fine Tuning launcher.
+  - `DeckLearningTest` holds every per-deck store to the list.
+- **Sync merges by entry.**
+  - `ConflictRule.PLAYBOOK` (`SyncMerges.playbook`): by id against the base. When only the check differs, the side whose
+    check proves what it holds wins. Otherwise the newer `updatedAt` wins, and a tie goes to the larger encoding. `next`
+    is the largest.
+  - `ConflictRule.LEDGER`: by entry, with the union of proofs; it stays a bare array.
+  - An unreadable side is never merged into.
+- **No stored shape changes.**
+
 **Before W.5 gates anything** (found by wave 1's session, 2026-12-01; not yet fixed):
 - **The flaw.** A seat's name is part of its `DuelView` (`SeatView.name`), and `Seen.fingerprint` seeds the search's
   worlds from that view.

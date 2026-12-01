@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.DeckLearning
+import com.kaiharimoto.neue.platform.Platform
+
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -575,13 +578,23 @@ fun AiState.carryLearning(from: String, to: String) {
         val text = files.read(fromPath) ?: return
         if (files.read(toPath) == null) files.write(toPath, change(text))
     }
-    copy(AiMemory.path(MemoryKind.GUIDE, from), AiMemory.path(MemoryKind.GUIDE, to))
-    copy(GuideBook.path(from), GuideBook.path(to))
-    copy(BookNotes.path(from), BookNotes.path(to))
-    copy(ReportLog.path(from), ReportLog.path(to)) { text -> ReportLog.write(ReportLog.read(text).map { it.copy(deckId = to) }) }
-    copy(Ledger.path(from), Ledger.path(to))
-    copy(PlaybookPaths.of(from), PlaybookPaths.of(to)) { text -> PlaybookCodec.read(text, to)?.let { PlaybookCodec.write(it.copy(deckId = to)) } ?: text }
-    copy(PlaybookPaths.of(from).removeSuffix(".json") + ".md", PlaybookPaths.of(to).removeSuffix(".json") + ".md")
+    // One list (W.1a, DeckLearning.carried); what names its deck is rewritten to the copy.
+    DeckLearning.carried(from, to).forEach { (f, t) ->
+        when (f) {
+            ReportLog.path(from) -> copy(f, t) { text -> ReportLog.write(ReportLog.read(text).map { it.copy(deckId = to) }) }
+            PlaybookPaths.of(from) -> copy(f, t) { text -> PlaybookCodec.read(text, to)?.let { PlaybookCodec.write(it.copy(deckId = to)) } ?: text }
+            else -> copy(f, t)
+        }
+    }
+}
+
+/**
+ * A deck deleted (W.1a): everything Ai learned about it goes — the one list, [DeckLearning] — and Ai's combos for it,
+ * which live with the duel's files. The Mapper's, the goldfish's, Shootout's and the versions are their holders' to forget.
+ */
+fun AiState.forgetDeckLearning(deckId: String) {
+    files.deleteLearning(deckId)
+    DeckLearning.outside(deckId).forEach { File(Platform.dataDir, it).delete() }
 }
 
 /** Memory, skills and conversations deleted; the connections stay. */
