@@ -48,7 +48,8 @@ class BrainItemsTest {
     fun whoseWordItIs() {
         assertEquals(BrainItems.AI, BrainItems.sourceOf(line.copy(confidence = Play.Confidence.INFERRED)))
         assertEquals(BrainItems.AUTHOR, BrainItems.sourceOf(line.copy(sources = listOf(Source("ch. 4 §2")))))
-        assertEquals(BrainItems.PERSON, BrainItems.sourceOf(line.copy(sources = listOf(Source("the person")))))
+        assertEquals(BrainItems.PERSON, BrainItems.sourceOf(line.copy(sources = listOf(Source("the person, 2026-11-30")))))
+        assertEquals(BrainItems.AUTHOR, BrainItems.sourceOf(line.copy(sources = listOf(Source("YouTube: Branded in 2026")))), "a video is its author's word")
     }
 
     @Test

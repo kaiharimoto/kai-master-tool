@@ -85,7 +85,8 @@ object BrainItems {
     /** Whose word an entry is: worked out by Ai, the person's own, or an author's (a course, a video, a replay). */
     fun sourceOf(p: Play): String = when {
         p.confidence == Play.Confidence.INFERRED || p.unchecked -> AI
-        p.sources.any { s -> s.ref.contains("person", ignoreCase = true) || s.ref.contains("you", ignoreCase = true) } -> PERSON
+        // The skills write the person's as "the person, <date>" (PLAYBOOK_STEP): a prefix, never a word inside ("YouTube: …").
+        p.sources.any { s -> s.ref.trim().startsWith("the person", ignoreCase = true) } -> PERSON
         p.sources.isEmpty() -> AI
         else -> AUTHOR
     }
