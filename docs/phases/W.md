@@ -1117,6 +1117,25 @@ Sleep's files.
 - Left as said: a cancelled admission's mutants run out their time (at most 3 minutes); Prep shows a synced reading
   without asking this device's admission — it is labelled Ai's code and never in the odds.
 
+### 12.18 W.5a, the miners and hypotheses fixed in advance — off (2026-12-01)
+
+- **Off by default** (`AiPrefs.brainInsights`, the person's, `INTERNAL`): the regional rule. With it off, both tools refuse.
+- **Miners** (`core/ai/brain/insight/Miners.kt`, pure): *losses by card* over the person's own games of the deck (people's
+  games, never one Ai logged, never a draw; the opening hand where kept, else the key cards; at least 5 games, 15 points
+  over the deck's rate), and *disagreements* (entries a run contradicts). The other miners (misplays, dead ends,
+  Shootout's lifts) are next. `InsightLawTest`: nothing in `insight/` names the exam, a held-out replay or the gate set.
+- **A candidate is "the app found this pattern"**: never a check, never an entry's state, never a guide number — nothing in
+  W.5a writes an entry, the ledger or the playbook (the review of the plan). `brain_candidates` lists them.
+- **Hypotheses, fixed first** (`Hypotheses`, `brain_hypothesis`, `brain/<deck>/hypotheses.json`, this device's): from a
+  candidate only (none blind), Ai's statement and what would show it; the experiment is the ledger's rate — loss rate with
+  the card against without — **on the person's games logged after registration only**, 20 a side. The family is every
+  hypothesis the deck will have: the k-th spends 5 % / 2^(k+1), so registering one at a time never escapes the correction.
+  Supported, refuted or inconclusive by code, and never judged again; a refuted one is never registered again.
+- **Not before Dec 7**: a supported hypothesis becoming a MEASURED principle in the playbook — the table's cue reads the
+  playbook. It waits as a hypothesis.
+- Tests: `InsightTest` (a planted pattern found and supported, a null supported in at most 2 of 40, nothing counted
+  before registration, Ai's games never counted, none blind or twice), `InsightLawTest`.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

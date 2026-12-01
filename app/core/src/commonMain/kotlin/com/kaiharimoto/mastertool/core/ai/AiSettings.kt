@@ -120,6 +120,8 @@ object AiSettings {
         "ai.courseBrowser", "ai.courseCap",
         // W.4d: whether Ai's own code may stand behind a number in the guide is the person's choice, never Ai's.
         "ai.codeProofs",
+        // W.5a: whether the brain mines and tests patterns is the person's, never Ai's.
+        "ai.brainInsights",
     )
 
     /**

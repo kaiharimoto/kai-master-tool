@@ -65,10 +65,37 @@ object BrainTools {
         phase = 3,
     )
 
-    val all: List<ToolSpec> = listOf(state, search, read, check)
+    /** W.5a: what the miners find by counting — patterns to look into, never checks; off unless the person turns insights on. */
+    val candidates = ToolSpec(
+        "brain_candidates",
+        "Patterns the app finds by counting the person's own games and the brain (W.5a): cards whose games are lost more often, " +
+            "entries a run contradicts — each with its counts. A pattern is the app's finding, not a check of any entry and never " +
+            "a number for the guide; and with brain_hypothesis, the hypotheses already registered and their verdicts. Off unless " +
+            "the person has turned the brain's insights on.",
+        schema { string("deck_id", "A deck's id, or 'open' for the builder's deck (the default)") },
+        ToolGroup.LOOK,
+        phase = 3,
+    )
+
+    val hypothesis = ToolSpec(
+        "brain_hypothesis",
+        "Registers a candidate as a hypothesis, fixed before it is tested (W.5a): your statement and what would show it. The app " +
+            "tests it on the person's games logged after now — never the ones that suggested it — and says supported, refuted or " +
+            "inconclusive by code, each hypothesis spending its share of the deck's 5 %. A refuted one is never tested again.",
+        schema {
+            string("deck_id", "A deck's id, or 'open' for the builder's deck (the default)")
+            string("candidate", "The candidate's id (brain_candidates)", required = true)
+            string("statement", "What you claim, in a sentence", required = true)
+            string("shows", "What would show it: the counts that would support it", required = true)
+        },
+        ToolGroup.META,
+        phase = 3,
+    )
+
+    val all: List<ToolSpec> = listOf(state, search, read, check, candidates, hypothesis)
 
     val names: Set<String> = all.map { it.name }.toSet()
 
     /** The reading tools: everything but the check, which writes a proof (the same tier as `playbook_check`). */
-    val reading: Set<String> = setOf(state.name, search.name, read.name)
+    val reading: Set<String> = setOf(state.name, search.name, read.name, candidates.name)
 }

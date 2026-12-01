@@ -216,6 +216,11 @@ data class AiPrefs(
      * "computed by Ai's code", apart from the app's. On by default; the person's alone (`AiSettings.INTERNAL`).
      */
     val codeProofs: Boolean = true,
+    /**
+     * W.5a: the brain's insights — the miners' patterns and hypotheses tested on later games. Off by default (the regional
+     * rule: additive or off until after Dec 7); the person's alone (`AiSettings.INTERNAL`).
+     */
+    val brainInsights: Boolean = false,
 ) {
     /** The connection in use, if any is set up. */
     val connection: AiConnection? get() = connections.firstOrNull { it.id == active } ?: connections.firstOrNull()

@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypotheses
+import com.kaiharimoto.mastertool.core.ai.brain.insight.Miners
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.mastertool.core.ai.brain.CardCheck
@@ -49,7 +51,7 @@ internal class AiBrainTools(
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
     suspend fun run(name: String, i: JsonObject): MetaAnswer? {
-        if (name !in setOf("brain_state", "brain_search", "brain_read", "brain_check")) return null
+        if (name !in setOf("brain_state", "brain_search", "brain_read", "brain_check", "brain_candidates", "brain_hypothesis")) return null
         val deck = ToolArgs.string(i, "deck_id")?.takeIf { it.isNotBlank() && it != "open" } ?: h.builder.deckId
             ?: return fail("The builder's deck is not saved yet: a brain belongs to a saved deck.")
         val items = items(deck) ?: return fail("The deck's playbook could not be read; nothing is shown rather than half of it.")
@@ -79,6 +81,7 @@ internal class AiBrainTools(
                 )
             }
             "brain_check" -> check(deck, ToolArgs.strings(i, "ids"))
+            "brain_candidates", "brain_hypothesis" -> insights(name, deck, items, i)
             "brain_read" -> {
                 val ids = ToolArgs.strings(i, "ids").take(20)
                 val byId = items.associateBy { it.id }
@@ -90,6 +93,45 @@ internal class AiBrainTools(
     }
 
     private suspend fun items(deck: String): List<BrainItem>? = ai.brainItems(deck)
+
+    /**
+     * W.5a, the brain's insights, off unless the person turned them on: the miners' candidates over the person's own games
+     * and the brain, and hypotheses registered and judged by code on the games logged after them. A pattern is "the app
+     * found this", never a check: nothing here touches an entry, its state or the guide's numbers.
+     */
+    private suspend fun insights(name: String, deck: String, items: List<BrainItem>, i: JsonObject): MetaAnswer {
+        if (!ai.prefs.brainInsights) return fail("The brain's insights are off: the person turns them on in Settings › Ai.")
+        val games = h.ledger(deck, null).all
+        val index = h.builder.index
+        val nameOf = { c: Int -> index.byId(CardId(c))?.name ?: c.toString() }
+        val candidates = withContext(Dispatchers.Default) { Miners.lossesByCard(games, deck, nameOf) + Miners.disagreements(items) }
+        val path = Hypotheses.path(deck)
+        val now = System.currentTimeMillis()
+        val judged = Hypotheses.judge(Hypotheses.read(ai.files.read(path)), games, deck, now)
+        if (name == "brain_hypothesis") {
+            val c = candidates.firstOrNull { it.id == ToolArgs.string(i, "candidate")?.trim() }
+            val next = Hypotheses.register(judged, c, ToolArgs.string(i, "statement").orEmpty(), ToolArgs.string(i, "shows").orEmpty(), now)
+                .getOrElse { return fail("Not registered: ${it.message}") }
+            ai.files.write(path, Hypotheses.write(next))
+            val h = next.last()
+            return MetaAnswer(
+                "Registered ${h.id}, fixed now: ${Hypotheses.words(h, nameOf)}. It spends ${"%.4f".format(h.alpha)} of the deck's 5 %, " +
+                    "and only games logged from now count.",
+                "Registered ${h.id}",
+            )
+        }
+        if (judged.isNotEmpty()) ai.files.write(path, Hypotheses.write(judged))
+        val lines = buildList {
+            add("Patterns the app found by counting (to look into; not checks):")
+            if (candidates.isEmpty()) add("none yet") else candidates.take(PAGE).forEach { add("${it.id} — ${it.words}") }
+            if (judged.isNotEmpty()) {
+                add("")
+                add("Hypotheses:")
+                judged.forEach { add(Hypotheses.words(it, nameOf)) }
+            }
+        }
+        return MetaAnswer(lines.joinToString("\n"), "${candidates.size} patterns, ${judged.size} hypotheses")
+    }
 
     /**
      * `brain_check` (W.2a): wave 1's verifying run, then the reach on real hands, its reading kept in the brain's own
