@@ -981,6 +981,16 @@ is self-study as a crew and schedules (after Dec 7).
   or preset changes default only on its numbers.
 - The trial is the panel's `consult` wire (O.3a). The API's own advisor tool (O.3b) is measured the same way once it lands.
 
+### 14.11 A slow wasm runner, read as a one-off (2026-12-01)
+
+- 5d93c206's Build (run 46628544651): `:core:wasmJsNodeTest` failed one test of 3,986,
+  `DuelScaleTest.theBriefOnAFullTableAndTheMenusSpeed` (the duel's menu read under 3,000 ms on Node). Nothing on this
+  branch touches `core/duel` (`git diff f9e6d604..5d93c206 -- app/core/src/*/kotlin/**/duel` is empty). The failed job,
+  rerun once, passed. Should it fail again it is recorded, and its budget raised for wasm alone only after Dec 7, on kai's
+  word — it is the duel's.
+- The same run's emulator walks passed on both devices, the remote's walk whole: pairing, the unsigned Stop, the raw
+  unsigned Start refused, the prompt's Cancel or its withdrawal sending nothing, and the PIN's yes signed and applied.
+
 ## 15. kai's decisions (2026-11-30)
 
 1. **The budget is the person's**: a time, a share of a plan's limit, an amount of money, or none. Hence the usage
