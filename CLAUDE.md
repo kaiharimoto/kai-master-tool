@@ -1097,7 +1097,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   check), and the Mapper's **Teach Ai** (`MapperLines`, the person's pick). What duels teach comes back only by the person's
   click: a review's **Teach Ai N** (`MisplayLessons`, Ai's own misplays as decisions, shown, never verified). Ai's misplays
   are read beside the person's by one judge (`AiBesideYou`): the app's search at Ai's seat is never Ai (`Judged.engine`,
-  `AiPlay.engine`). **1.1.44**: a chapter with a video is always watched (`settleVideo`;
+  `AiPlay.engine`). **The search reads the playbook as a move order** (`PlaybookOrder`, `LineHints`; `TurnSearch.prior`
+  under the Mapper's guard, its ways given back in the engine's order so `Regret`'s ties go as before): only ever a
+  reordering, so the Mapper's own runs read it; **a search seat that reads it (`SearchPlayer.lines`) is a new player, off
+  until a paired series on the person's own deck passes it** (W.5) — never a ladder gate, whose bench has no playbook. Its
+  lines reach it only through `Seen.lines`, its own deck's; the misplay finder never reads them. **1.1.44**: a chapter with a video is always watched (`settleVideo`;
   it was skipped beside 150+ words of text); `StudyMonitor`/`CourseMonitor` show what a study reads beside what it
   writes, live; **the exam** (`core/ai/exam`: `AuthorExam`, `ExamLog`; `CourseExams`) asks the author's turns from the
   held-out replays, as the author saw them, and grades Ai's plays against theirs. Unattended work runs through `studyStep`.
