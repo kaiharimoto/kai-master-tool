@@ -53,7 +53,13 @@ class ApprovalPrompt(private val activity: ComponentActivity, private val keys: 
                 executor,
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        val r = runCatching { result.cryptoObject.signature.apply { update(data) }.sign() }
+                        // No signature back from the prompt means none can be made: a refusal, never a crash or a yes.
+                        val signature = result.cryptoObject?.signature
+                        val r = if (signature == null) {
+                            Result.failure(IllegalStateException("The phone could not sign: try again."))
+                        } else {
+                            runCatching { signature.apply { update(data) }.sign() }
+                        }
                         if (cont.isActive) cont.resume(r)
                     }
 
