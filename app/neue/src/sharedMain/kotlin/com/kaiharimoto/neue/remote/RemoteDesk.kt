@@ -11,6 +11,9 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.neue.ai.AiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 /**
  * What a paired phone sees of the desk and what its messages do (O.3e; `O.md` §10.1), once the door has judged them: the
@@ -38,7 +41,7 @@ class RemoteDesk(private val ai: AiState) {
             schedules = crews.schedules.list.map { s ->
                 RemoteFeed.Sched(s.id, s.brief, Schedules.rhythmWords(s.everyMinutes), s.paused, crews.schedules.runsHere(s))
             },
-            profiles = profiles.toList(),
+            profiles = profiles.map { RemoteFeed.Profile(it, lastMinutes(ai)[it] ?: START_MINUTES) },
         )
     }
 
@@ -56,14 +59,19 @@ class RemoteDesk(private val ai: AiState) {
             "Stopping."
         }
         is RemoteMessage.Start -> {
-            require(m.profile in profiles) { "No such profile on the desk." }
-            // A Start from the phone runs the desk's preset with the start dialog's first budget: half an hour of clock.
-            val profile = RunProfile.preset(m.profile).copy(budget = RunBudget(RunBudget.CLOCK, minutes = START_MINUTES))
+            // The budget the person signed, read as the desk's own start dialog reads it: minutes, within its limits.
+            val deck = ai.h.builder.deckId
+            val read = CrewForm.read(
+                CrewForm.Fields(m.brief, m.profile, RunBudget.CLOCK, m.minutes.toString(), "", deck, deck?.let { ai.h.webs.library.webOf(it)?.id }),
+                priced = false,
+                plan = false,
+            )
+            val profile = read.profile ?: error(read.refusal ?: "That crew cannot start.")
             withContext(Dispatchers.Main) {
                 if (ai.running) error("The desk is answering something now; try again when it is done.")
                 ai.startCrew(m.brief, profile)
             }
-            "Started under '${m.profile}', for $START_MINUTES minutes."
+            "Started under '${m.profile}', for ${m.minutes} minutes."
         }
         is RemoteMessage.Review -> error("Reviewing a run's changes from the phone comes later: use the desk.")
         is RemoteMessage.Schedule -> {
@@ -77,6 +85,22 @@ class RemoteDesk(private val ai: AiState) {
     }
 
     companion object {
+        /** A preset's default on the phone when the desk never started it. */
         const val START_MINUTES = 30
+
+        /** The minutes the person last gave each preset at the desk: the phone's defaults. This desk's alone. */
+        const val LAST_MINUTES = "run/start-minutes.json"
+
+        private val JSON = Json { ignoreUnknownKeys = true }
+        private val MAP = MapSerializer(String.serializer(), Int.serializer())
+
+        fun lastMinutes(ai: AiState): Map<String, Int> =
+            ai.files.read(LAST_MINUTES)?.let { runCatching { JSON.decodeFromString(MAP, it) }.getOrNull() }.orEmpty()
+
+        /** [profile]'s minutes kept as the phone's next default, when its budget is a clock. */
+        fun remember(ai: AiState, profile: RunProfile) {
+            if (profile.budget.kind != RunBudget.CLOCK) return
+            ai.files.write(LAST_MINUTES, JSON.encodeToString(MAP, lastMinutes(ai) + (profile.name to profile.budget.minutes)))
+        }
     }
 }

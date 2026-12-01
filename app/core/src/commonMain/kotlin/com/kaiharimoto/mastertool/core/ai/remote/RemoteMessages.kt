@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.remote
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -20,10 +21,13 @@ sealed interface RemoteMessage {
     @SerialName("stop")
     data class Stop(val conversation: String, val task: String = "") : RemoteMessage
 
-    /** Start a crew from a profile saved on the desk, by its name, with a brief. Always signed. */
+    /**
+     * Start a crew from a profile on the desk, by its name, with a brief and a budget of [minutes] chosen on the phone.
+     * Always signed — over the profile and the minutes, so the budget the person approved is the one that runs.
+     */
     @Serializable
     @SerialName("start")
-    data class Start(val profile: String, val brief: String, val approval: Approval? = null) : RemoteMessage
+    data class Start(val profile: String, val brief: String, val minutes: Int = 0, val approval: Approval? = null) : RemoteMessage
 
     /** Keep or undo one of a run's changes in its review. Always signed: an undo writes too. */
     @Serializable
@@ -61,7 +65,7 @@ object RemoteMessages {
     fun words(m: RemoteMessage, name: String = "Ai", asked: String = ""): String? = when (m) {
         is RemoteMessage.Answer -> if (m.reply == YES) asked.ifBlank { "Say yes to $name's question" }.trim().take(200).let { if (it.endsWith("?")) it else "$it?" } else null
         is RemoteMessage.Stop -> null
-        is RemoteMessage.Start -> "Start a crew under '${m.profile}': ${m.brief.trim().take(120)}?"
+        is RemoteMessage.Start -> "Start a crew under '${m.profile}' for ${m.minutes} minutes: ${m.brief.trim().take(120)}?"
         is RemoteMessage.Review -> if (m.keep) "Keep this change of $name's?" else "Undo this change of $name's?"
         is RemoteMessage.Schedule -> when (m.op) {
             "pause" -> "Pause this schedule?"
@@ -74,7 +78,7 @@ object RemoteMessages {
     fun approves(m: RemoteMessage): Pair<String, String>? = when (m) {
         is RemoteMessage.Answer -> if (m.reply == YES) "answer" to "${m.conversation}/${m.question}" else null
         is RemoteMessage.Stop -> null
-        is RemoteMessage.Start -> "start" to m.profile
+        is RemoteMessage.Start -> "start" to "${m.profile}/${m.minutes}"
         is RemoteMessage.Review -> "review" to "${m.conversation}/${m.change}/${if (m.keep) "keep" else "undo"}"
         is RemoteMessage.Schedule -> "schedule" to "${m.id}/${m.op}"
     }
@@ -90,6 +94,7 @@ object RemoteMessages {
             is RemoteMessage.Start -> when {
                 m.profile !in profiles -> "no profile called '${m.profile}' is saved on the desk: a profile is chosen there, never sent"
                 m.brief.isBlank() -> "a crew needs a brief"
+                m.minutes !in 1..CrewForm.MAX_MINUTES -> "a crew from the phone runs for 1 to ${CrewForm.MAX_MINUTES} minutes"
                 else -> null
             }
             is RemoteMessage.Review -> null

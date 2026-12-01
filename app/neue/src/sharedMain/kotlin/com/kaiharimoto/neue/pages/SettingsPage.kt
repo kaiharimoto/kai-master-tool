@@ -508,6 +508,15 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         }
         SettingRow("Remote", "Your phone, paired with this computer, follows ${ai.name}'s crews, answers their questions and starts or stops them while you are away from the desk — on this network only, every yes signed after you unlock the phone. The door listens only while it is open here.", helpLines = 4) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Several networks (Wi-Fi and a cable, a VPN): the person picks the one the phone shares; one, said.
+                val addresses = remember(open) { RemoteDoor.addresses() }
+                var chosen by remember { mutableStateOf(RemoteDoor.chosen(ai)) }
+                when {
+                    addresses.size > 1 -> MuSelect(addresses.firstOrNull { it.second == chosen }, addresses, { it?.first ?: "Choose the network your phone is on" }, { a ->
+                        if (a != null) { RemoteDoor.choose(ai, a.second); chosen = a.second; if (open) { problem = RemoteDoor.open(ai); open = RemoteDoor.open } }
+                    })
+                    addresses.size == 1 -> Small("On ${addresses.single().first}", color = Mu.colors.ink70)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!open) {
                         MuButton("Open the door", { problem = RemoteDoor.open(ai); open = RemoteDoor.open }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)

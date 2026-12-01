@@ -7,6 +7,9 @@ import com.kaiharimoto.neue.ai.AiState
 actual object RemoteDoor {
     actual val available: Boolean = false
     actual val open: Boolean = false
+    actual fun addresses(): List<Pair<String, String>> = emptyList()
+    actual fun chosen(ai: AiState): String? = null
+    actual fun choose(ai: AiState, address: String) = Unit
     actual fun open(ai: AiState): String? = "The remote's door opens on a computer"
     actual fun close() = Unit
     actual fun pairingCode(): Result<String> = Result.failure(IllegalStateException("The remote's door opens on a computer"))

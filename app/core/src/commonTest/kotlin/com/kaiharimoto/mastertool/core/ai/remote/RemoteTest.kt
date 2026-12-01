@@ -103,17 +103,20 @@ class RemoteTest {
         assertNotNull(refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES)))
         assertNotNull(refusal(RemoteMessage.Answer("s1", "q1", "please")))
         // A Start names a saved profile, signed; an unknown name is refused before anything is checked.
-        assertTrue("saved on the desk" in refusal(RemoteMessage.Start("free hand, my way", "go", sign("start", "free hand, my way", nonces.issue("p1", now, random), now)))!!)
-        assertNull(refusal(RemoteMessage.Start("study", "read the field", sign("start", "study", nonces.issue("p1", now, random), now))))
-        assertNotNull(refusal(RemoteMessage.Start("study", "read the field")))
+        assertTrue("saved on the desk" in refusal(RemoteMessage.Start("free hand, my way", "go", 30, sign("start", "free hand, my way/30", nonces.issue("p1", now, random), now)))!!)
+        assertNull(refusal(RemoteMessage.Start("study", "read the field", 45, sign("start", "study/45", nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 45)))
+        // The review of eac64757: the budget is signed — minutes changed in transit, refused; none or too many, refused.
+        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 600, sign("start", "study/45", nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 0, sign("start", "study/0", nonces.issue("p1", now, random), now))))
         assertNull(refusal(RemoteMessage.Schedule("a1", "pause", sign("schedule", "a1/pause", nonces.issue("p1", now, random), now))))
         assertNotNull(refusal(RemoteMessage.Schedule("a1", "delete", sign("schedule", "a1/delete", nonces.issue("p1", now, random), now))))
         assertNull(refusal(RemoteMessage.Review("s1", "c3", keep = false, approval = sign("review", "s1/c3/undo", nonces.issue("p1", now, random), now))))
         // The wire: each kind round-trips; an unknown kind, a profile sent whole or a huge message is nothing.
-        val start = RemoteMessage.Start("study", "x", Approval("n", 1, "s"))
+        val start = RemoteMessage.Start("study", "x", 30, Approval("n", 1, "s"))
         assertEquals(start, RemoteMessages.decode(RemoteMessages.encode(start)))
         assertNull(RemoteMessages.decode("""{"type":"set_tiers","write":"allow"}"""))
-        assertEquals(RemoteMessage.Start("study", "x"), RemoteMessages.decode("""{"type":"start","profile":"study","brief":"x","tiers":{"write":"allow"}}"""), "extra keys are read past, never applied")
+        assertEquals(RemoteMessage.Start("study", "x", 30), RemoteMessages.decode("""{"type":"start","profile":"study","brief":"x","minutes":30,"tiers":{"write":"allow"}}"""), "extra keys are read past, never applied")
         assertNull(RemoteMessages.decode("x".repeat(RemoteMessages.MOST + 1)))
     }
 
@@ -152,7 +155,7 @@ class RemoteTest {
     @Test
     fun thePromptSaysWhatTheYesIsFor() {
         assertEquals("Allow Ai to write to Labrynth?", RemoteMessages.words(RemoteMessage.Answer("s", "q", RemoteMessages.YES), asked = "Allow Ai to write to Labrynth"))
-        assertEquals("Start a crew under 'study': read the field?", RemoteMessages.words(RemoteMessage.Start("study", "read the field")))
+        assertEquals("Start a crew under 'study' for 45 minutes: read the field?", RemoteMessages.words(RemoteMessage.Start("study", "read the field", 45)))
         assertNull(RemoteMessages.words(RemoteMessage.Stop("s")))
         assertNull(RemoteMessages.words(RemoteMessage.Answer("s", "q", RemoteMessages.NO)))
     }

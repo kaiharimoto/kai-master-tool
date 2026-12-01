@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.remote.RemoteDesk
 import com.kaiharimoto.neue.ai.crew.CrewProposal
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
@@ -619,6 +620,8 @@ class AiState(internal val h: NeueHolders) {
         newChat()
         val id = session?.id ?: return
         crews.begin(id, profile)
+        // The phone's next default for this preset (O.3e): the minutes the person just chose.
+        RemoteDesk.remember(this, profile)
         send(
             brief.trim() + "\n\n(A crew run the person started, under '${profile.name}' with a budget of ${profile.budget.words}: " +
                 "split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.)",

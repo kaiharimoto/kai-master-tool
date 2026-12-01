@@ -13,8 +13,12 @@ data class RemoteFeed(
     val crews: List<Crew> = emptyList(),
     val questions: List<Question> = emptyList(),
     val schedules: List<Sched> = emptyList(),
-    val profiles: List<String> = emptyList(),
+    val profiles: List<Profile> = emptyList(),
 ) {
+    /** A profile a Start may name, with the minutes the person last gave it at the desk: the phone's default. */
+    @Serializable
+    data class Profile(val name: String, val minutes: Int)
+
     @Serializable
     data class Crew(val conversation: String, val title: String, val tasks: List<Task>, val over: Boolean = false, val limit: String = "")
 

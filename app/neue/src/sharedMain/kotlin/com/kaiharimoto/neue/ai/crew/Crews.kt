@@ -107,6 +107,9 @@ class Crews(private val ai: AiState) {
      * transcript behind to be taken up again (the review of W.2a: Forget everything).
      */
     @Volatile private var era = 0
+
+    /** Held while the panel's crews are written or cleared, so Forget's clear is the last word. */
+    private val shownLock = Any()
     private val asking = Mutex()
     private val bounds = CrewBounds()
 
@@ -238,7 +241,8 @@ class Crews(private val ai: AiState) {
             profile = profile,
             history = history,
         )
-        ai.scope.launch { engine.entries.takeWhile { era == mine }.collect { shown[conversation] = CrewFold.fold(it) } }
+        // Checked and written under one lock with forget's clear: an old crew never writes the panel after Forget.
+        ai.scope.launch { engine.entries.takeWhile { era == mine }.collect { f -> synchronized(shownLock) { if (era == mine) shown[conversation] = CrewFold.fold(f) } } }
         return engine
     }
 
@@ -374,7 +378,10 @@ class Crews(private val ai: AiState) {
      * under way.
      */
     fun forget() {
-        era++
+        synchronized(shownLock) {
+            era++
+            shown.clear()
+        }
         val all = synchronized(engines) {
             engines.values.toList().also {
                 engines.clear()
@@ -385,10 +392,9 @@ class Crews(private val ai: AiState) {
             e.close()
             work.launch { e.cancelAll() }
         }
-        shown.clear()
         synchronized(full) { full.clear() }
         schedules.forgetHere()
-        writer.launch { File(ai.files.root, CrewLog.FOLDER).deleteRecursively() }
+        writer.launch { repeat(2) { runCatching { File(ai.files.root, CrewLog.FOLDER).deleteRecursively() } } }
     }
 
     fun stop(conversation: String?) {

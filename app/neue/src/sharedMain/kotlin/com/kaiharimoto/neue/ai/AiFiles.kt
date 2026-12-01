@@ -126,7 +126,8 @@ class AiFiles(val root: File) {
     fun forgetEverything() {
         listOf(Persona.FILE, MemoryKind.USER.file, MemoryKind.AGENT.file).forEach(::delete)
         // The playbooks and the guides' proofs are what Ai learned too (1.1.52: they stayed); exams and crews too (W.1a).
-        DeckLearning.FORGOTTEN.forEach { file(it).deleteRecursively() }
+        // A folder another thread is emptying too (the crews' writer, O.3's forget) can trip one walk: a second goes on.
+        DeckLearning.FORGOTTEN.forEach { f -> repeat(2) { runCatching { file(f).deleteRecursively() } } }
         listed.clear()
     }
 

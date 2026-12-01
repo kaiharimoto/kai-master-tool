@@ -13,7 +13,18 @@ expect object RemoteDoor {
     /** Listening now. */
     val open: Boolean
 
-    /** Opens the door on this computer's LAN address for [ai]'s crews; the problem in words, or null. */
+    /**
+     * This computer's private LAN addresses, each with its interface's name ("Wi-Fi · 192.168.1.20"): with several (Wi-Fi
+     * and a cable, a VPN's private range), the person picks the one the phone shares.
+     */
+    fun addresses(): List<Pair<String, String>>
+
+    /** The address the person picked, kept on this desk; null for the only one there is. */
+    fun chosen(ai: AiState): String?
+
+    fun choose(ai: AiState, address: String)
+
+    /** Opens the door on the chosen (or only) LAN address for [ai]'s crews; the problem in words, or null. */
     fun open(ai: AiState): String?
 
     fun close()

@@ -42,7 +42,7 @@ class RemoteServerTest {
         desk, { devices }, { devices = it }, { setOf("look-only", "study") },
         apply = { _, m -> applied += m; "done" },
         log = { logged += it },
-        feed = { RemoteFeed.encode(RemoteFeed(profiles = listOf("look-only", "study"))) },
+        feed = { RemoteFeed.encode(RemoteFeed(profiles = listOf(RemoteFeed.Profile("look-only", 30), RemoteFeed.Profile("study", 45)))) },
     ).also { it.start(InetAddress.getLoopbackAddress()) }
 
     @AfterTest
@@ -98,10 +98,10 @@ class RemoteServerTest {
         assertEquals("done", line.read()!!["ok"]!!.jsonPrimitive.content)
         val n2 = line.read()!!["nonce"]!!.jsonPrimitive.content
         // A Start unsigned is refused; signed over the desk's nonce, applied; the same again, a replay, refused.
-        line.send(RemoteMessages.encode(RemoteMessage.Start("study", "read the field")))
+        line.send(RemoteMessages.encode(RemoteMessage.Start("study", "read the field", 30)))
         assertTrue("unlock" in line.read()!!["refused"]!!.jsonPrimitive.content)
         val n3 = line.read()!!["nonce"]!!.jsonPrimitive.content
-        val signed = RemoteMessage.Start("study", "read the field", p.sign("start", "study", n3, System.currentTimeMillis()))
+        val signed = RemoteMessage.Start("study", "read the field", 30, p.sign("start", "study/30", n3, System.currentTimeMillis()))
         line.send(RemoteMessages.encode(signed))
         assertEquals("done", line.read()!!["ok"]!!.jsonPrimitive.content)
         line.read()
@@ -119,7 +119,7 @@ class RemoteServerTest {
         pair(p)
         val line = connect(p)
         line.read()
-        line.send(RemoteMessages.encode(RemoteMessage.Start("study", "x", p.sign("start", "study", "made-up", System.currentTimeMillis()))))
+        line.send(RemoteMessages.encode(RemoteMessage.Start("study", "x", 30, p.sign("start", "study/30", "made-up", System.currentTimeMillis()))))
         assertTrue("nonce" in line.read()!!["refused"]!!.jsonPrimitive.content)
         assertTrue(applied.isEmpty())
     }
@@ -211,13 +211,13 @@ class RemoteServerTest {
         val feeds = Collections.synchronizedList(mutableListOf<RemoteFeed>())
         PhoneLink.open(code, p.ctx) { feeds += it }.use { link -> runBlocking {
             assertEquals("done", link.send(RemoteMessage.Stop("s1"), System.currentTimeMillis(), sign).ok)
-            assertEquals("done", link.send(RemoteMessage.Start("study", "read the field"), System.currentTimeMillis(), sign).ok)
-            val forged = link.send(RemoteMessage.Start("study", "again"), System.currentTimeMillis()) { ByteArray(70) }
+            assertEquals("done", link.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis(), sign).ok)
+            val forged = link.send(RemoteMessage.Start("study", "again", 45), System.currentTimeMillis()) { ByteArray(70) }
             assertTrue(forged.refused != null, "a signature not of the approval key")
             assertEquals("done", link.send(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES), System.currentTimeMillis(), sign).ok)
         } }
         assertEquals(3, applied.size)
         // The desk's feed reached the phone as it came, between the replies.
-        assertTrue(feeds.isNotEmpty() && feeds.last().profiles == listOf("look-only", "study"), "$feeds")
+        assertTrue(feeds.isNotEmpty() && feeds.last().profiles.map { it.name to it.minutes } == listOf("look-only" to 30, "study" to 45), "$feeds")
     }
 }

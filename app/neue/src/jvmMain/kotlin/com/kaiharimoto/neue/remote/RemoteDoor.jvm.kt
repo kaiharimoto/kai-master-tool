@@ -17,9 +17,24 @@ actual object RemoteDoor {
     private var server: RemoteServer? = null
     private var address: InetAddress? = null
 
+    actual fun addresses(): List<Pair<String, String>> = runCatching {
+        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.isVirtual }.flatMap { ni ->
+            ni.inetAddresses.toList().filter { it is Inet4Address && RemoteServer.lan(it) }.map { a -> "${ni.displayName} · ${a.hostAddress}" to a.hostAddress }
+        }
+    }.getOrDefault(emptyList())
+
+    actual fun chosen(ai: AiState): String? = ai.files.read(CHOSEN)?.trim()?.takeIf { it.isNotEmpty() }
+
+    actual fun choose(ai: AiState, address: String) = ai.files.write(CHOSEN, address)
+
     actual fun open(ai: AiState): String? {
         close()
-        val lan = lanAddress() ?: return "This computer has no private network address (Wi-Fi or a cable at home) to listen on."
+        val all = addresses()
+        if (all.isEmpty()) return "This computer has no private network address (Wi-Fi or a cable at home) to listen on."
+        // One address: that one. Several: the person's choice, never a guess at which one the phone shares.
+        val pick = if (all.size == 1) all.single().second else chosen(ai)?.takeIf { c -> all.any { it.second == c } }
+            ?: return "This computer is on several networks: choose the one your phone is on, then open the door."
+        val lan = InetAddress.getByName(pick)
         val desk = RemoteDesk(ai)
         val identity = RemoteServer.identity(SecretStore::get, SecretStore::put, "Neue Master Tool")
         val s = RemoteServer(
@@ -53,9 +68,6 @@ actual object RemoteDoor {
         server?.revoke(fingerprint) ?: ai.files.write(RemoteDevices.PATH, RemoteDevices.write(RemoteDevices.revoke(devices(ai), fingerprint)))
     }
 
-    /** This computer's first private IPv4 address on an interface that is up: the LAN, never a public one. */
-    private fun lanAddress(): InetAddress? = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.isVirtual }
-            .flatMap { it.inetAddresses.toList() }.firstOrNull { it is Inet4Address && RemoteServer.lan(it) }
-    }.getOrNull()
+    /** Under `ai/remote/`: this desk's alone. */
+    private const val CHOSEN = "remote/interface"
 }
