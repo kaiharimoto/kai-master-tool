@@ -1371,3 +1371,42 @@ The plan:
 - **For the self-study flag** (h2): a study run as a crew's task must take these claims as that task's own (one holder), or
   its own crew's claim on the playbook would refuse it — the flag-flip commit settles it.
 - Test: `StudyClaimsTest`.
+
+### 14.31 Slice h2 planned: self-study as a crew, the flag flip — the reviewing session's checklist (2026-12-01)
+
+Each item needs a test or a line in the proof's record:
+1. **Scope**: a course study's crew profile is `deck:X` + `course:<id>`; course tools get that per-course target, never
+   COURSE-wide; a course tool naming another course is refused.
+2. **Claims as the task's own holder**: the study's `StudyClaims` are taken by that crew task (one holder), so its crew's own
+   playbook claim never refuses it; released with the task.
+3. **The clamp**: the study's own rule and the crew's profile, the stricter of the two (D, already in `AiHost`); a Look-only
+   study crew writes nothing.
+4. **BlindWork**: an exam inside a crew still refuses Codex, and `ReplayExam.heldFor` is still the one gate for any reader in
+   the crew, the advisor and `consult` included.
+5. **The browser claim**: one task drives the study's browser at a time.
+6. **asks**: a study's `ask_user` under WAIT goes to the tray, under ASSUME is answered by the stated assumption (logged),
+   under PARENT goes to the starter; the person's own Fine Tuning path unchanged.
+7. **The proof re-run** on a principles script and a matchup script: the crew path ends with the same guide, notes and
+   playbook files as the old path, byte for byte, on a scripted model with a fixed clock; MODE_PRINCIPLES' bars (no web, no
+   consult, no crew tools) hold inside the crew.
+8. **The old path stays**: TuneLauncher, MATCHUP_STEP and `againstId` runs start exactly as before; the crew entry point is
+   a second way in, never a replacement.
+Then cue cooling (`sleepCueCooling`, off), then i (W.5a's promotion path behind `brainInsights`).
+- **What exists for h2** (read 2026-12-01):
+  - No flag yet. Copy the pattern of `AiPrefs.brainInsights`: a pref, `AiSettings.INTERNAL`, `SyncedPrefs`, a Settings `MuSwitch`.
+  - Nothing spawns a study onto a crew. `CourseStudies.run` → `loop` → `step` → `AiState.studyStep(...)` (StudyStep.kt:38)
+    builds a `StudyRun` and its own `AgentLoop`, with no `CrewRun`. The only study-on-a-crew is a test
+    (`CrewsTest.aStudyAsACrewTaskIsHeldToTheCrewsProfile`, a hand-built `StudyRun` + `CrewRun`).
+  - The clamp already holds: `AiHost.dispatch` folds the study's rule with `profileOf(studyCrew.crew)` (the stricter), then
+    `scopeRefusal`.
+  - Gaps to close:
+    - On the study path, AiHost checks only `barredWhy(MODE_COURSE)`, never the crew's mode: the principles bars would not
+      hold inside a crew.
+    - A study's tier ASK goes to the panel's `Confirm`, not WAIT/ASSUME/PARENT (agents only, AiHost:310). Course steps are
+      not offered `ask_user` at all.
+    - `RunProfile.asks` defaults to WAIT, but dispatch's fallback is ASSUME.
+    - There is no per-course target (`course:<id>`): every course tool is area `COURSE`, so the STUDY preset refuses them.
+    - The browser claim is taken only in `Crews.run.answer` (agents), not for a study.
+    - `consult` and the advisor never call `heldFor`. `replay_library` filters with `held`. `readRefs` refuses `replay` refs.
+  - Old path: `AiState.startTuning(mode, intensity, against)` (AiTuning.kt:232), `matchupBrief`, `DeckSkills.MATCHUP_STEP`,
+    `TuneLauncher`. Keep it untouched.
