@@ -140,6 +140,20 @@ object Roles {
     )
 
     /**
+     * Shootout's requests (O.5b): a hand judged, the deck read — the app's own task, its model holding only that request's
+     * one tool, served by a server of its own on a plan. Not among [ALL]: only Shootout starts one; never on Codex where
+     * its test is held out (`BlindWork`).
+     */
+    val JUDGE = AgentRole(
+        name = "judge",
+        summary = "Ai judging one Shootout hand, or reading the deck, for the person's ratings.",
+        instructions = "",
+        tools = emptySet(),
+        steps = 1,
+        mostSteps = 1,
+    )
+
+    /**
      * The critic of Ai's code (W.4c): handed a package that passed the gates, it may only veto. Its one tool is its verdict,
      * served by a tool server of its own; it reads nothing else, writes nothing, starts no one. Not among [ALL]: only
      * `code_propose`, and the first `code_run` of a package not admitted here, start one. Never on Codex.

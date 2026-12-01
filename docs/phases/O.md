@@ -1125,3 +1125,14 @@ is self-study as a crew and schedules (after Dec 7).
 - Measured: the Sleep suites unchanged and green; `SleepSweepRunTest` also holds that the sweep ran as a sleeper's task
   and ended.
 
+### 14.19 O.5b, Shootout's requests as a role (2026-12-01)
+
+- **`Roles.JUDGE`** (not among the roles an agent may start): a hand judged, the deck read and the ablation's answers run as
+  the app's own task of Shootout's crew (`shootoutRequest` → `Crews.codeTask(…, Roles.JUDGE)`), in their own lane
+  (`SHOOTOUT`, as many at once as an API connection allows), seen and stoppable. The model still holds only that request's
+  one tool, on a server of its own on a plan; `BlindWork` still keeps the exam and the ablation off Codex.
+- A crew holds at most 400 tasks, so Shootout's crew is a new one every 300 requests (`shootout-<run>-<k>`).
+- Off the desk (no crews), the request runs as before.
+- Measured: Shootout's suites unchanged and green; `ShootoutJudgeTaskTest` — a hand judged as a judge's task, offered only
+  `shootout_judge`, ended.
+

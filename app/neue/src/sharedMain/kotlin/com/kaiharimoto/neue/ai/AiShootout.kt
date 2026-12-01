@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import java.util.concurrent.atomic.AtomicInteger
 import com.kaiharimoto.mastertool.core.ai.AgentEvent
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.AiSession
@@ -71,6 +73,35 @@ private fun AiState.shootoutProblem(what: String): String? {
  * request's own, stopped when it ends. Ends as soon as [done]. The failure in words, or null.
  */
 private suspend fun AiState.shootoutRequest(
+    kind: String,
+    system: String,
+    message: String,
+    offered: Set<String>,
+    maxSteps: Int,
+    effort: (AiConnection) -> String,
+    done: () -> Boolean,
+    answer: suspend (Part.ToolUse) -> Part.ToolResult,
+): String? {
+    if (!crews.here) return shootoutRequestNow(kind, system, message, offered, maxSteps, effort, done, answer)
+    // On the desk, the judge's own task of Shootout's crew (O.5b): seen in its block, stopped by its Stop, counted on its clock.
+    var failed: String? = null
+    val ran = crews.codeTask(shootoutCrew(), null, "Shootout: $kind", Roles.JUDGE) {
+        failed = shootoutRequestNow(kind, system, message, offered, maxSteps, effort, done, answer)
+        failed.orEmpty()
+    }
+    return ran.exceptionOrNull()?.let { it.message ?: "It did not run." } ?: failed
+}
+
+/** When this run of the app began, and how many of Shootout's requests it has made: a crew holds at most a few hundred tasks. */
+private val shootoutBegan = System.currentTimeMillis()
+private val shootoutAsked = AtomicInteger()
+
+/** The crew Shootout's next request is a task of: a new one every [SHOOTOUT_CREW] requests, so none reaches a crew's limit. */
+private fun shootoutCrew(): String = "shootout-$shootoutBegan-${shootoutAsked.getAndIncrement() / SHOOTOUT_CREW}"
+
+private const val SHOOTOUT_CREW = 300
+
+private suspend fun AiState.shootoutRequestNow(
     kind: String,
     system: String,
     message: String,

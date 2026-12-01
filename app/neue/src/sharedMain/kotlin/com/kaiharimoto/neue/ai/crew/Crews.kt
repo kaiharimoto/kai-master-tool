@@ -359,7 +359,11 @@ class Crews(private val ai: AiState) {
         work: suspend () -> String,
     ): Result<String> = runCatching {
         val crew = of(conversation)
-        val lane = if (role == Roles.SLEEPER) SLEEPS else CHECKS
+        val lane = when (role) {
+            Roles.SLEEPER -> SLEEPS
+            Roles.JUDGE -> SHOOTOUT
+            else -> CHECKS
+        }
         // The app's state is the main thread's, as for the host; the check sends its engine search off it itself.
         val s = crew.spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, 1, lane) { CrewEngine.Outcome(withContext(Dispatchers.Main) { work() }) }
         val id = s.task ?: error(s.refused ?: "It could not start.")
@@ -693,6 +697,9 @@ class Crews(private val ai: AiState) {
 
         /** The app's own checks: one at a time on this desk, whatever the connection. */
         const val CHECKS = "checks:local"
+
+        /** Shootout's requests' lane (O.5b): at once as an API connection allows, apart from checks and sleeps. */
+        const val SHOOTOUT = "shootout:local"
 
         /** A sleep's lane (O.5a): one at a time, apart from the checks. */
         const val SLEEPS = "sleeps:local"
