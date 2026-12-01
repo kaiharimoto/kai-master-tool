@@ -955,6 +955,13 @@ is self-study as a crew and schedules (after Dec 7).
   closed the app as Settings composed (the emulator caught it on 914b9d92). The lock is now read only when the Remote row
   is shown or a pairing begins, through core's `ApprovalKeyPlan.read`, where a platform that throws is a refusal in words
   (the lock) or none (biometrics, leaving the credential's own screen), never a throw into the screen (`RemoteTest`).
+- **The walk's first runs** (2026-12-01): the decline by a withdrawn prompt and the yes by the PIN typed into SystemUI's own
+  `lockPassword` (UiAutomator) both work; the yes found a real desk bug — nonces kept by phone, dropped when any of its
+  connections ended — fixed by keeping them per connection (5d93c206). `ApprovalPrompt` logs which callback answered and
+  its error code under `NeueRemote` (never a key), for the next run that fails.
+- **Open: the phone walk's gestures** (`aPhoneHeldUpright`, pixel_7): a double-tap and, later, a two-finger tap each failed
+  once and passed in between. If any gesture step there fails again, its steps wait until the app is idle between gestures
+  and the observation is retried — never the gesture's effect.
 - **Review from the phone** waits; the message is defined and refused nowhere yet, since the review's changes are read
   at the desk.
 

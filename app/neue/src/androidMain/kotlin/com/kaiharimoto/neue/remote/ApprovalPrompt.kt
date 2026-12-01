@@ -7,6 +7,7 @@ import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,6 +61,7 @@ class ApprovalPrompt(private val activity: ComponentActivity, private val keys: 
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                         // No signature back from the prompt means none can be made: a refusal, never a crash or a yes.
                         val signature = result.cryptoObject?.signature
+                        Log.i(TAG, "approval prompt: succeeded, signature ${if (signature == null) "absent" else "present"}")
                         val r = if (signature == null) {
                             Result.failure(IllegalStateException("The phone could not sign: try again."))
                         } else {
@@ -69,6 +71,7 @@ class ApprovalPrompt(private val activity: ComponentActivity, private val keys: 
                     }
 
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        Log.i(TAG, "approval prompt: error $errorCode")
                         if (cont.isActive) cont.resume(Result.failure(IllegalStateException("Not approved: $errString")))
                     }
                 },
@@ -91,11 +94,15 @@ class ApprovalPrompt(private val activity: ComponentActivity, private val keys: 
             cont.invokeOnCancellation { launcher?.unregister() }
             launcher?.launch(intent)
         }
+        Log.i(TAG, "credential screen: ${if (ok) "confirmed" else "not confirmed"}")
         if (!ok) return Result.failure(IllegalStateException("Not approved."))
         return keys.approvalSignature().mapCatching { it.apply { update(data) }.sign() }
     }
 
     companion object {
         const val TITLE = "Approve on the desk"
+
+        /** What the prompt answered, for a walk that fails: the callback and its code, never a key or a signature. */
+        private const val TAG = "NeueRemote"
     }
 }
