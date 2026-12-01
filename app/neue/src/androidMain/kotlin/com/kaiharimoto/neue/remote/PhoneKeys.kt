@@ -32,20 +32,22 @@ class PhoneKeys(private val context: Context) {
     private val store: KeyStore = KeyStore.getInstance(STORE).apply { load(null) }
 
     /** What guards the approval key on this phone. */
-    fun plan(): ApprovalKeyPlan {
-        val keyguard = context.getSystemService(KeyguardManager::class.java)
-        return ApprovalKeyPlan.of(Build.VERSION.SDK_INT, keyguard?.isDeviceSecure == true, biometricEnrolled())
-    }
+    fun plan(): ApprovalKeyPlan = reading().plan
 
-    /** Whether a strong fingerprint or face is enrolled; false when the system will not say (never a throw into a screen). */
-    private fun biometricEnrolled(): Boolean = runCatching {
-        when {
-            Build.VERSION.SDK_INT >= 30 ->
-                context.getSystemService(BiometricManager::class.java)?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
-            Build.VERSION.SDK_INT >= 29 -> @Suppress("DEPRECATION") (context.getSystemService(BiometricManager::class.java)?.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS)
-            else -> false
-        }
-    }.getOrDefault(false)
+    /** The plan, and why there is none; read only when the Remote is opened or a pairing begins, never at start. */
+    fun reading(): ApprovalKeyPlan.Reading = ApprovalKeyPlan.read(
+        Build.VERSION.SDK_INT,
+        { context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true },
+        ::biometricEnrolled,
+    )
+
+    /** Whether a strong fingerprint or face is enrolled; it may throw, and [ApprovalKeyPlan.read] reads a throw as none. */
+    private fun biometricEnrolled(): Boolean = when {
+        Build.VERSION.SDK_INT >= 30 ->
+            context.getSystemService(BiometricManager::class.java)?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+        Build.VERSION.SDK_INT >= 29 -> @Suppress("DEPRECATION") (context.getSystemService(BiometricManager::class.java)?.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS)
+        else -> false
+    }
 
     /**
      * Both keys made, if this phone may hold them; the words why not otherwise ([ApprovalKeyPlan.NO_LOCK]). Made afresh for

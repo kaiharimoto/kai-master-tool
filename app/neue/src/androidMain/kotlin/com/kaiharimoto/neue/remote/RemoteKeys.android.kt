@@ -12,6 +12,7 @@ private object AndroidRemoteKeys : RemoteKeys {
     private val keys by lazy { PhoneKeys(Platform.context) }
 
     override fun plan(): ApprovalKeyPlan = keys.plan()
+    override fun refusal(): String? = keys.reading().why
     override fun make(): String? = keys.make()
     override fun approvalPublic(): String? = keys.approvalPublic()
     override fun certFingerprint(): String? = keys.tlsCertificate()?.let { Pinning.fingerprint(it) }

@@ -102,8 +102,14 @@ class RemoteServer(
     /** The person's pairing window (Settings › Ai › Remote): its QR's words, good for ten minutes and one phone. */
     fun openWindow(address: InetAddress): String = synchronized(lock) {
         val w = RemotePairing.open(now()) { n -> ByteArray(n).also(random::nextBytes) }
+        // The platform may give no text for an address: refused and said, never a null written into the code.
+        val host = address.hostAddress ?: run {
+            window = null
+            log("pairing refused: this computer's address could not be read")
+            error("This computer's address could not be read: choose the network again, then open the door.")
+        }
         window = w
-        RemotePairing.qr(address.hostAddress, port, w.secret, identity.fingerprint)
+        RemotePairing.qr(host, port, w.secret, identity.fingerprint)
     }
 
     fun closeWindow() = synchronized(lock) { window = null }

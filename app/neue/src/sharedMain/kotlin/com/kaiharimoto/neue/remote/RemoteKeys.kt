@@ -12,6 +12,9 @@ interface RemoteKeys {
     /** What guards the approval key here; [ApprovalKeyPlan.REFUSE] when the phone has no screen lock. */
     fun plan(): ApprovalKeyPlan
 
+    /** Why this phone cannot be a remote, in words; null when it can. */
+    fun refusal(): String? = if (plan() == ApprovalKeyPlan.REFUSE) ApprovalKeyPlan.NO_LOCK else null
+
     /** Both keys made afresh for a pairing; the words why not, or null. */
     fun make(): String?
 

@@ -155,6 +155,21 @@ class RemoteTest {
         assertTrue(ApprovalKeyPlan.VALIDITY_SECONDS <= 60)
     }
 
+    /**
+     * a4b6f6fe's review: the platform asked how the phone locks may throw (a missing permission, a vendor's service). A lock
+     * that cannot be read refuses with words; biometrics that cannot be read count as none — the credential's own screen,
+     * still the owner's yes. Never a throw.
+     */
+    @Test
+    fun aPlatformThatThrowsIsARefusalOrTheCredentialNeverAThrow() {
+        val boom: () -> Boolean = { throw IllegalStateException("Must have USE_BIOMETRIC permission") }
+        assertEquals(ApprovalKeyPlan.Reading(ApprovalKeyPlan.REFUSE, ApprovalKeyPlan.UNREADABLE), ApprovalKeyPlan.read(34, boom, { true }))
+        assertEquals(ApprovalKeyPlan.Reading(ApprovalKeyPlan.REFUSE, ApprovalKeyPlan.NO_LOCK), ApprovalKeyPlan.read(34, { false }, boom))
+        assertEquals(ApprovalKeyPlan.Reading(ApprovalKeyPlan.PER_USE_ANY), ApprovalKeyPlan.read(34, { true }, boom))
+        assertEquals(ApprovalKeyPlan.Reading(ApprovalKeyPlan.CREDENTIAL_WINDOW), ApprovalKeyPlan.read(29, { true }, boom), "biometrics unread: the credential's screen")
+        assertEquals(ApprovalKeyPlan.Reading(ApprovalKeyPlan.PER_USE_BIOMETRIC), ApprovalKeyPlan.read(29, { true }, { true }))
+    }
+
     /** The prompt says what the yes is for, in the message's own words; what grants nothing shows no prompt. */
     @Test
     fun thePromptSaysWhatTheYesIsFor() {

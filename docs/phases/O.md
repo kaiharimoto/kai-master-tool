@@ -950,6 +950,11 @@ is self-study as a crew and schedules (after Dec 7).
   the app's own code on loopback (`RemoteServer` is shared code for this; only the desk's `RemoteDoor` opens one), a Stop
   done unsigned, a Start with no approval refused by the desk, a Start dismissed at the prompt sending nothing, and the PIN
   typed into the prompt signing one the desk applies. `PhoneRemoteTest` runs the same side against the door on the desk.
+- **A new Android permission, `USE_BIOMETRIC`** (a4b6f6fe; a normal permission, granted at install — say so in the release
+  notes): the phone's prompt before it signs, and reading whether a fingerprint is enrolled. Without it the read threw and
+  closed the app as Settings composed (the emulator caught it on 914b9d92). The lock is now read only when the Remote row
+  is shown or a pairing begins, through core's `ApprovalKeyPlan.read`, where a platform that throws is a refusal in words
+  (the lock) or none (biometrics, leaving the credential's own screen), never a throw into the screen (`RemoteTest`).
 - **Review from the phone** waits; the message is defined and refused nowhere yet, since the review's changes are read
   at the desk.
 

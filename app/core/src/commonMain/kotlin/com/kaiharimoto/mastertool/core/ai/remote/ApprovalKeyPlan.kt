@@ -17,10 +17,28 @@ package com.kaiharimoto.mastertool.core.ai.remote
 enum class ApprovalKeyPlan {
     PER_USE_ANY, PER_USE_BIOMETRIC, CREDENTIAL_WINDOW, REFUSE;
 
+    /** A plan, and the words why there is none when it is [REFUSE]. */
+    data class Reading(val plan: ApprovalKeyPlan, val why: String? = null)
+
     companion object {
         const val VALIDITY_SECONDS = 60
         const val NO_LOCK = "Set a screen lock on this phone first: approvals are signed only after you unlock it."
         const val INVALIDATED = "This phone's fingerprints or face changed, so its approval key was wiped. Pair it with the desk again."
+
+        const val UNREADABLE = "This phone could not say how it locks: approvals are not possible here."
+
+        /**
+         * The plan read off the phone (a4b6f6fe's review): [screenLock] and [biometricEnrolled] ask the platform, and either
+         * may throw (a missing permission, a vendor's service). A lock that cannot be read is [REFUSE] with [UNREADABLE];
+         * biometrics that cannot be read count as none, which leaves the credential's own screen — still the owner's yes.
+         * Never a throw into the screen that asked.
+         */
+        fun read(api: Int, screenLock: () -> Boolean, biometricEnrolled: () -> Boolean): Reading {
+            val lock = runCatching(screenLock).getOrElse { return Reading(REFUSE, UNREADABLE) }
+            if (!lock) return Reading(REFUSE, NO_LOCK)
+            val plan = of(api, true, runCatching(biometricEnrolled).getOrDefault(false))
+            return Reading(plan)
+        }
 
         fun of(api: Int, screenLock: Boolean, biometricEnrolled: Boolean): ApprovalKeyPlan = when {
             !screenLock -> REFUSE
