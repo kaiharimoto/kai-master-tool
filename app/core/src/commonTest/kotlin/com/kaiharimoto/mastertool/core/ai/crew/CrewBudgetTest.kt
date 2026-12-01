@@ -315,8 +315,15 @@ class CrewBudgetTest {
         assertNotNull(CrewForm.read(f(RunBudget.DOLLARS), priced = true, plan = true).refusal)
         assertEquals(2.0, CrewForm.read(f(RunBudget.DOLLARS), priced = true, plan = false).profile!!.budget.dollars)
         assertEquals(30, CrewForm.read(f(RunBudget.CLOCK), priced = false, plan = true).profile!!.budget.minutes)
-        // Overnight waits for O.2b; Study needs a deck to be about; a crew needs a brief.
-        assertNotNull(CrewForm.read(f(RunBudget.CLOCK, preset = RunProfile.OVERNIGHT), true, false).refusal)
+        // Overnight (kai, 2026-12-01): admitted with minutes, refused with money or without a time; it assumes, resumes and
+        // never deletes. Study needs a deck to be about; a crew needs a brief.
+        val night = CrewForm.read(f(RunBudget.CLOCK, minutes = "480", preset = RunProfile.OVERNIGHT), true, false).profile!!
+        assertEquals(480, night.budget.minutes)
+        assertEquals(RunProfile.ASSUME, night.asks)
+        assertTrue(night.resume)
+        assertEquals(TierPrefs.OFF, night.tiers.destructive)
+        assertNotNull(CrewForm.read(f(RunBudget.DOLLARS, preset = RunProfile.OVERNIGHT), true, false).refusal)
+        assertNotNull(CrewForm.read(f(RunBudget.CLOCK, minutes = "", preset = RunProfile.OVERNIGHT), true, false).refusal)
         assertNotNull(CrewForm.read(f(RunBudget.CLOCK, preset = RunProfile.STUDY, deck = null), true, false).refusal)
         assertNotNull(CrewForm.read(f(RunBudget.CLOCK, brief = " "), true, false).refusal)
         assertEquals(listOf("deck:d1"), CrewForm.read(f(RunBudget.CLOCK, preset = RunProfile.STUDY), true, false).profile!!.scope)

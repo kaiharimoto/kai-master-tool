@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
+import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
@@ -313,7 +314,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
                         ai.crews.of(agent.crew).send(agent.task, crewParentOf(agent), "${agent.label} would ${spec.name}: $title. It needs the person's yes, which no agent can give.")
                         return fail("Not done: ${spec.name} needs the person's yes. Your question went to the agent that started you; a yes from an agent does not count. Say in your report what you would do and why.")
                     }
-                    else -> return fail("Not done: ${spec.name} needs the person's yes, and this crew assumes no. Go on without it, and say in your report what you would have done and why.")
+                    else -> return fail(Assumptions.assumedNo(spec.name, title))
                 }
             } else if (!ai.ask(Confirm(title, detail, action = spec.name))) {
                 return fail(ToolTiers.DENIED)

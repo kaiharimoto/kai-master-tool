@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
 import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
@@ -653,9 +654,10 @@ class Crews(private val ai: AiState) {
             return when {
                 failed != null -> CrewEngine.Outcome(report, failed)
                 circled -> CrewEngine.Outcome(report, "Went round in circles: the same tool with the same input three times running.")
-                cut -> CrewEngine.Outcome("${PromptBuilder.HELPER_CUT_SHORT}\n\n${report.ifBlank { "(Nothing written yet.)" }}")
-                report.isBlank() -> CrewEngine.Outcome("", "It ended without a report.")
-                else -> CrewEngine.Outcome(report)
+                // What it went on without, counted by the app (Overnight): never left to the model to mention.
+                cut -> CrewEngine.Outcome(Assumptions.appended("${PromptBuilder.HELPER_CUT_SHORT}\n\n${report.ifBlank { "(Nothing written yet.)" }}", turns))
+                report.isBlank() -> CrewEngine.Outcome(Assumptions.appended("", turns).trim(), "It ended without a report.")
+                else -> CrewEngine.Outcome(Assumptions.appended(report, turns))
             }
         } finally {
             withContext(NonCancellable) { claims.releaseAll(claimant(conversation, w.task)) }

@@ -25,8 +25,8 @@ object CrewForm {
     /** What the form reads as: a [profile] to start, or a [refusal] in words. */
     data class Read(val profile: RunProfile? = null, val refusal: String? = null)
 
-    /** The presets the dialog offers now: Overnight waits for resuming and the Questions tray (O.2b). */
-    val OFFERED = listOf(RunProfile.LOOK_ONLY, RunProfile.STUDY, RunProfile.FREE_HAND)
+    /** The presets the dialog offers: Overnight since kai's word of 2026-12-01 (asks ASSUME, resumes, deletes nothing). */
+    val OFFERED = listOf(RunProfile.LOOK_ONLY, RunProfile.STUDY, RunProfile.FREE_HAND, RunProfile.OVERNIGHT)
 
     /**
      * [priced]: the connection's calls can be priced at list prices. [plan]: the connection is a plan's command-line app.
@@ -35,6 +35,8 @@ object CrewForm {
         if (f.brief.isBlank()) return Read(refusal = "Say what the crew should do.")
         if (f.preset !in OFFERED) return Read(refusal = "Choose where to start from.")
         if (f.preset == RunProfile.STUDY && f.deck.isNullOrBlank()) return Read(refusal = "Study this deck needs a saved deck open in the builder.")
+        // Overnight runs unattended for hours: it is held to a clock the person set, never money or an open end.
+        if (f.preset == RunProfile.OVERNIGHT && f.kind != RunBudget.CLOCK) return Read(refusal = "Overnight runs to a time you set: choose minutes.")
         val budget = when (f.kind) {
             RunBudget.CLOCK -> {
                 val m = f.minutes.trim().toIntOrNull()

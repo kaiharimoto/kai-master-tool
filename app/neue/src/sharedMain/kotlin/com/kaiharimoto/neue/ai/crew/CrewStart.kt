@@ -156,6 +156,8 @@ private fun presetName(id: String): String = when (id) {
 private fun presetWords(id: String): String = when (id) {
     RunProfile.STUDY -> "Writes about the open deck and reaches the web; a change to another deck or web is refused. Deletes nothing."
     RunProfile.FREE_HAND -> "Writes and reaches the web anywhere; asks before deleting."
+    RunProfile.OVERNIGHT -> "Runs unattended for hours. Where it would need you it makes its own assumption and says it in its " +
+        "report. It resumes after a restart, never deletes, and every write it makes waits in the review for your Keep or Undo. Minutes only."
     else -> "Reads the app and nothing else."
 } + " Never more than Settings › Ai allows."
 

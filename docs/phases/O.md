@@ -776,7 +776,7 @@ Questions tray, self-study as a crew and schedules.
 - **The review's fixes** (before the release):
   - The dialog only renders core's `CrewForm`. It refuses a plan's share, blanks and zeros, dollars the app cannot price,
     and dollars on a plan (whose figure is API-priced, not the plan's bill).
-  - The dialog offers only what the engine keeps. Overnight waits for O.2b, card effects are said to be never a crew's,
+  - The dialog offers only what the engine keeps. Overnight is offered since kai's word of 2026-12-01 (§14.23), card effects are said to be never a crew's,
     and Study's scope is enforced: every changing tool declares what it touches (`ScopeTargets`, a deck, a web or an
     area such as user, settings, prep or world), the memory tool resolved as it writes, and a tool with no declaration is
     outside every scope but "*" (`everyChangingToolDeclaresWhatItTouches`). Depth and agents at once come from the profile on both lanes.
@@ -1201,3 +1201,17 @@ is self-study as a crew and schedules (after Dec 7).
 - (e) **Admitting is its own call**: `code_run` only reads, and refuses a package not admitted here; `code_admit` (a write,
   under the brain's claim) runs the gates and the critic, on the calling agent's own connection.
 - (f) The self-study flag's checklist (§14.17) names the profile's WAIT / ASSUME / PARENT for a study as a crew's task.
+
+### 14.23 Slice a: Overnight offered (2026-12-01, kai's word)
+
+- **`CrewForm.OFFERED`** holds Overnight, and so do `profile_propose`'s enum, the remote's profiles and the schedules' presets.
+  The form admits it with minutes alone (`CrewForm.MAX_MINUTES`) and refuses money or a blank time. The preset asks ASSUME,
+  resumes, has destructive Off, and reaches what Free hand reaches.
+- **Its words** in the dialog say it runs unattended for hours, makes its own assumptions and says them in its report,
+  resumes after a restart, never deletes, and that every write waits in the review for Keep or Undo.
+- **Its assumptions are counted by the app** (`Assumptions`): each "assumes no" answer an agent got is read off its own
+  transcript, which a resume takes up, and listed under the report — never left to the model to mention.
+- **What it rests on**, unchanged: resume on opening (`Crews.restore`, `profile.resume`), the clock that skips the night
+  (`CrewResumeTest.aResumedCrewKeepsItsBudgetAndItsClockSkipsTheNight`), the review's Keep and taint's hold
+  (`CrewReviewTest`).
+- Tests: `CrewBudgetTest.theFormStartsOnlyWhatTheEngineCanHold` (admits with minutes, refuses without), `AssumptionsTest`.
