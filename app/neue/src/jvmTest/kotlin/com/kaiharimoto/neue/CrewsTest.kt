@@ -35,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.ai.course.StudyRun
 import kotlinx.coroutines.async
@@ -595,6 +596,44 @@ class CrewsTest {
         assertEquals(TaskState.DONE, tasks.last().state)
         assertTrue(tasks.all { it.role == "checker" })
         assertEquals(null, PlaybookCodec.read(h.ai.files.read(PlaybookPaths.of("d-chk")), "d-chk")!!.entries.single().check)
+    }
+
+    /** An advisor's model: it answers at once, and keeps what it was handed. */
+    private class Advisor(private val heard: MutableList<List<ChatTurn>>) : ModelBackend {
+        override val runsOwnLoop = false
+        override fun turn(request: TurnRequest) = flow {
+            heard += request.history
+            emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Play Ash first."), Usage(input = 50, output = 5)))
+        }
+    }
+
+    /**
+     * O.3a: `consult` on the desk is an advisor task of the conversation's crew — its brief the question and the refs read
+     * whole, never the conversation; its answer labelled an opinion; a few a task, the profile's cap held.
+     */
+    @Test
+    fun anAdvisorIsAskedTheQuestionAloneAndItsAnswerIsAnOpinion() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-adv", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val heard = Collections.synchronizedList(mutableListOf<List<ChatTurn>>())
+        h.ai.agentBackends = { Advisor(heard) }
+        h.ai.session = AiSession("s-adv", turns = listOf(ChatTurn.user("my private plan: side out Raigeki")))
+        h.ai.crews.begin("s-adv", RunProfile.preset(RunProfile.LOOK_ONLY).copy(consults = 1))
+        val r = h.tool("consult", "question" to "Ash or Imperm on turn 1?", "refs" to listOf("Raigeki", "replay:3"))
+        assertTrue(!r.isError && r.content.startsWith(ConsultBrief.OPINION) && "Play Ash first." in r.content, r.content)
+        val brief = heard.single().single()
+        assertTrue(brief.text.startsWith("## The question\nAsh or Imperm on turn 1?"), brief.text)
+        assertTrue("Raigeki" in brief.text && "<untrusted" in brief.text, "the card read whole, in the envelope")
+        assertTrue("replay:3: a replay is not given" in brief.text, brief.text)
+        assertTrue("private plan" !in brief.text, "never the conversation")
+        val task = h.ai.crews.of("s-adv").snapshot().tasks.single()
+        assertEquals("advisor", task.role)
+        assertEquals(CrewEntry.ROOT, task.parent)
+        // The profile allows one a task.
+        val again = h.tool("consult", "question" to "And on turn 2?")
+        assertTrue(again.isError && "No more consults" in again.content, again.content)
+        assertEquals(1, heard.size)
     }
 
     /** W.2a: after a sync brings games or Ai's files, the open deck's matchups are measured again — kept in the brain's records. */

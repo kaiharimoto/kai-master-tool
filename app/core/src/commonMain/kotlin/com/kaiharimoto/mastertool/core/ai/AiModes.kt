@@ -16,6 +16,11 @@ object AiModes {
         val opensOtherDecks: Boolean = true,
         /** From the card text and the rules alone: the web and the field closed ([AiTools.FIRST_PRINCIPLES_BARRED]). */
         val textAlone: Boolean = false,
+        /**
+         * It may ask an advisor (`consult`, O.3a): never where another model's word must not enter — a run from the card text
+         * alone, a seat at a table (which must never learn more than the seat sees), an Ai vs Ai seat.
+         */
+        val takesAdvice: Boolean = true,
     )
 
     val ALL: List<Mode> = listOf(
@@ -23,14 +28,14 @@ object AiModes {
         // Fine Tuning, its own study, from first principles, rewriting the guide and writing the book: the deck stays as it is.
         Mode(AiSession.MODE_TUNE, changesDecks = false, opensOtherDecks = false),
         Mode(AiSession.MODE_STUDY, changesDecks = false, opensOtherDecks = false),
-        Mode(AiSession.MODE_PRINCIPLES, changesDecks = false, opensOtherDecks = false, textAlone = true),
+        Mode(AiSession.MODE_PRINCIPLES, changesDecks = false, opensOtherDecks = false, textAlone = true, takesAdvice = false),
         Mode(AiSession.MODE_REFACTOR, changesDecks = false, opensOtherDecks = false),
         Mode(AiSession.MODE_WRITE, changesDecks = false, opensOtherDecks = false),
         // Learn About You: no deck changed, any deck read.
         Mode(AiSession.MODE_PROFILE, changesDecks = false),
         Mode(AiSession.MODE_PRESENT),
         Mode(AiSession.MODE_RESTYLE),
-        Mode(AiSession.MODE_DUEL, heading = "At the duel table"),
+        Mode(AiSession.MODE_DUEL, heading = "At the duel table", takesAdvice = false),
         Mode(AiSession.MODE_WORLD, heading = "In Ai World"),
         // Shootout (Phase S stage 3): a hand judged and the rubric's interview change no deck and stay on the matchup.
         Mode(AiSession.MODE_SHOOTOUT, changesDecks = false, opensOtherDecks = false),
@@ -39,7 +44,7 @@ object AiModes {
         Mode(AiSession.MODE_EFFECTS, heading = "Writing effects", changesDecks = false, opensOtherDecks = false),
         // A course study reads a guide and writes the deck's: it changes no deck and opens no other.
         Mode(AiSession.MODE_COURSE, changesDecks = false, opensOtherDecks = false),
-        Mode(AiSession.MODE_MATCH),
+        Mode(AiSession.MODE_MATCH, takesAdvice = false),
         // An agent of a crew (Phase O): its role's tools alone; a scout changes no deck and opens none on the screen.
         Mode(AiSession.MODE_AGENT, heading = "An agent", changesDecks = false, opensOtherDecks = false),
     )

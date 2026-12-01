@@ -34,6 +34,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     }
     running = true
     runConnection = connection
+    consultsInRun = 0
     clearWritten()
     reasoning = ""
     activity = emptyList()

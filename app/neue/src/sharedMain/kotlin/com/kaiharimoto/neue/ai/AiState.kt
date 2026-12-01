@@ -183,6 +183,9 @@ class AiState(internal val h: NeueHolders) {
      */
     internal var runConnection: AiConnection? = null
 
+    /** Consults the panel's run has made, outside any crew (O.3a): its cap, reset as each run begins. */
+    internal var consultsInRun = 0
+
     /** What went wrong last, and whether the connection is the problem (the wizard can fix it). */
     var problem by mutableStateOf<Pair<String, Boolean>?>(null)
         internal set

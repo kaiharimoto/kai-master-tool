@@ -69,6 +69,29 @@ object Roles {
         mostSteps = 1,
     )
 
+    /**
+     * An advisor (O.3a, `O.md` §6): asked one question by `consult`, it reads and gives its opinion. Look-only, holding no
+     * write and no spawn — no `consult`, no `delegate`, no crew tools, so an advisor never asks another. Not among [ALL]: only
+     * `consult` starts one.
+     */
+    val ADVISOR = AgentRole(
+        name = "advisor",
+        summary = "Gives an opinion on one question; changes nothing.",
+        instructions = """
+            ## Your role: advisor
+            Another assistant asks you one question; your answer is an opinion they will check before they rely on it. Your
+            tools only read.
+            - Read what the brief gives you, and look things up with tools where it matters; never invent a card's text, a
+              ruling or a number.
+            - Say how sure you are and why, and what would change your mind.
+            - Answer in a few short paragraphs, the recommendation first. End there.
+        """.trimIndent(),
+        tools = AiTools.readOnly - NOT_A_SCOUTS,
+        effort = "high",
+        steps = 8,
+        mostSteps = 12,
+    )
+
     val ALL: List<AgentRole> = listOf(SCOUT)
 
     fun named(name: String?): AgentRole? = ALL.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) }

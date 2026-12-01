@@ -20,7 +20,8 @@ class AiModesTest {
             // A crew's agent (Phase O, O.1): its role's tools alone, and none that changes or switches a deck.
             AiSession.MODE_AGENT to deckWork,
             AiSession.MODE_CHAT to emptySet(), AiSession.MODE_PRESENT to emptySet(), AiSession.MODE_RESTYLE to emptySet(),
-            AiSession.MODE_DUEL to emptySet(), AiSession.MODE_WORLD to emptySet(), AiSession.MODE_MATCH to emptySet(),
+            // O.3a: no advisor at a seat — the duel's or an Ai vs Ai match's.
+            AiSession.MODE_DUEL to setOf("consult"), AiSession.MODE_WORLD to emptySet(), AiSession.MODE_MATCH to setOf("consult"),
             "a newer build's mode" to emptySet(),
         )
         before.forEach { (mode, closed) ->

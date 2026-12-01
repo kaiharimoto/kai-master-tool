@@ -69,6 +69,7 @@ internal class AiHarness(private val h: NeueHolders, private val ai: AiState) {
         "rulings" -> rulings(ToolArgs.string(i, "card")!!, ToolArgs.string(i, "with"), ToolArgs.string(i, "source"))
         "archetype_guide" -> archetype(ToolArgs.string(i, "archetype")!!, ToolArgs.strings(i, "sections"))
         "delegate" -> delegate(ToolArgs.string(i, "task")!!, ToolArgs.int(i, "steps") ?: 12)
+        "consult" -> consult(ToolArgs.string(i, "question")!!, ToolArgs.strings(i, "refs"))
         "express" -> express(ToolArgs.string(i, "face")!!, ToolArgs.int(i, "seconds") ?: 3)
         "watch_video" -> video.watch(ToolArgs.string(i, "url")!!, ToolArgs.string(i, "focus"))
         else -> null
@@ -447,6 +448,11 @@ internal class AiHarness(private val h: NeueHolders, private val ai: AiState) {
     private suspend fun delegate(task: String, steps: Int): MetaAnswer {
         val report = ai.delegate(task, steps.coerceIn(2, 30)).getOrElse { return fail(it.message ?: "The helper could not start.") }
         return MetaAnswer(report, "A helper read it through: ${task.take(60)}${if (task.length > 60) "…" else ""}")
+    }
+
+    private suspend fun consult(question: String, refs: List<String>): MetaAnswer {
+        val said = ai.consult(question, refs).getOrElse { return fail(it.message ?: "The advisor could not start.") }
+        return MetaAnswer(said, "Asked an advisor: ${question.take(60)}${if (question.length > 60) "…" else ""}")
     }
 
     private companion object {

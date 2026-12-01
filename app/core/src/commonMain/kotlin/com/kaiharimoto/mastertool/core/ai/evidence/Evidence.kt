@@ -28,6 +28,9 @@ object Evidence {
         LINE_REACH,
     )
 
+    /** An advisor's answer (O.3a): an opinion, never a source of a number. */
+    const val CONSULT = "consult"
+
     /** A playbook line run on real hands by the brain's check (W.2a): it vouches for a line's rate as the goldfish does. */
     const val LINE_REACH = "line_reach"
 
@@ -146,7 +149,9 @@ object Evidence {
         if (claims.isEmpty()) return Verdict.Words
         // Only the goldfish can vouch for a line (Phase D step 4): a line's percentage is traced to its answers alone.
         val line = lineClaims(entry)
-        val pool = if (line) sources.filter(::simulated) else sources
+        // An advisor's word is an opinion (O.3a): never a source of a number, however it is worded.
+        val heard = sources.filterNot { it.tool == CONSULT }
+        val pool = if (line) heard.filter(::simulated) else heard
         val proofs = mutableListOf<Proof>()
         val missing = mutableListOf<Numbers.Claimed>()
         // A number one of our own checks computed outranks the same number read in someone's guide, or read back.

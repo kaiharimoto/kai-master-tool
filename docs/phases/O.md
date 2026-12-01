@@ -805,6 +805,23 @@ is self-study as a crew and schedules (after Dec 7).
   `CrewsTest`'s card shown with writing allowed (No stores nothing) and the clock running this desk's schedule alone, a
   new conversation each run.
 
+### 14.5 O.3a, consult (2026-12-01)
+
+- **`consult(question, refs)`**, the app's wire (§6). An `advisor` (`Roles.ADVISOR`): look-only (`AiTools.readOnly`), no
+  write, no `consult`, `delegate` or crew tool, starting no one, not among `Roles.ALL` — only `consult` starts one.
+- **Its brief is code's** (`ConsultBrief`): the question, the refs read whole by the tools that read them (`brain_read` for
+  `p:`/`g:` of the open deck, `card_info` for a card), each in `Untrusted.wrap`, and who asks. Never the conversation. A
+  replay is never a ref: `replay_library` reads it and keeps a held-out one back (`ReplayExam.heldFor`).
+- **On the desk** an advisor task of the conversation's crew (`Crews.consult`): in its lane, on its clock, its spend the
+  budget's; each asking task has `RunProfile.consults` (default 3, at most 10; never written at its default, so a
+  schedule's print is unchanged). **Elsewhere** a request in this loop on an API connection, three a run.
+- **Its answer is an opinion**: labelled `ConsultBrief.OPINION`, the words in the envelope. `Evidence.judge` never reads a
+  number from it (`Evidence.CONSULT`); the fact-check's look-ups (`FactCheck.LOOK`, `DUEL_LOOK`) never include it.
+- **Barred where another model's word must not enter** (`AiModes.takesAdvice`): from first principles
+  (`FIRST_PRINCIPLES_BARRED`), the duel table and an Ai vs Ai seat; the exam's own lists (`ExamBrief.toolsFor`) never hold it.
+- **Its tier is `delegate`'s** (CONVERSATION), held by `ConsultTest`.
+- Only the root asks today: a scout holds no `consult`, and no role's `spawns` names the advisor (workers, O.4, may).
+
 ## 15. kai's decisions (2026-11-30)
 
 1. **The budget is the person's**: a time, a share of a plan's limit, an amount of money, or none. Hence the usage

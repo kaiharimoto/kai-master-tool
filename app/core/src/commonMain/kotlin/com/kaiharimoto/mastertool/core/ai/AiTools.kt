@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai
 
+import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
 import com.kaiharimoto.mastertool.core.ai.predict.Prediction
 import com.kaiharimoto.mastertool.core.ai.proposals.Expect
 import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
@@ -825,6 +826,24 @@ object AiTools {
         phase = 2,
     )
 
+    /**
+     * An advisor's opinion (Phase O, O.3a; `O.md` §6): a fresh mind with the look-only tools, given the question and the
+     * refs read whole — never this conversation — whose answer comes back as an opinion to check, never a proof.
+     */
+    val consult = ToolSpec(
+        "consult",
+        "Asks an advisor — another mind with the look-only tools — for its opinion on a hard question: a choice of line, a " +
+            "reading of a matchup, a plan to check. Give the question in full and the refs it should read (brain ids p:… or " +
+            "g:…, or card names); it sees nothing else of this conversation. Its answer is an opinion: check it with tools " +
+            "before you write anything from it. A few a task.",
+        schema {
+            string("question", "The question, in full: what to weigh and what to answer", required = true)
+            strings("refs", "What it should read: brain ids (p:…, g:…) of the open deck, or card names; at most ${ConsultBrief.MOST_REFS}")
+        },
+        ToolGroup.META,
+        phase = 2,
+    )
+
     // ---- tournament prep (1.0.50) -----------------------------------------------------
 
     val prepState = ToolSpec(
@@ -1086,6 +1105,8 @@ object AiTools {
      */
     val FIRST_PRINCIPLES_BARRED: Set<String> = setOf(
         "web_search", "web_fetch", "archetype_guide", "delegate",
+        // An advisor brings what its training knows of the deck (O.3a): never in a run from the card text alone.
+        "consult",
         "ygopro_tournament_decks", "ygopro_deck", "import_ygopro_deck", "ygopro_field_snapshot", "ygopro_player", "field_profile", "field_compare",
         "watch_video",
         // Wave 1 (2026-12, the O.1 review): a scout is offered the web, and its calls are judged by its own mode, never the run
@@ -1126,6 +1147,7 @@ object AiTools {
             if (m.textAlone) addAll(FIRST_PRINCIPLES_BARRED)
             if (!m.changesDecks) addAll(DECK_CHANGING)
             if (!m.opensOtherDecks) addAll(SWITCHING_DECKS)
+            if (!m.takesAdvice) add("consult")
         }
     }
 
@@ -1134,6 +1156,7 @@ object AiTools {
         tool !in barredIn(mode) -> null
         mode == AiSession.MODE_PRINCIPLES && tool in FIRST_PRINCIPLES_BARRED ->
             "$tool is closed in this session: the deck is learned from its card text and the rules alone. Reason it out."
+        tool == "consult" -> "consult is closed in this session: what is measured or played here is yours alone, without an advisor's word."
         tool in CourseTools.names -> "$tool is the course study's own, and answers only while a course is studied."
         tool in SWITCHING_DECKS -> "$tool is closed in this session: it is about the deck open now, and its guide is written to that deck. Stay on it."
         else -> "$tool is closed in this session: the person's decks are not changed here. Propose the change with deck_propose instead: the person applies it when they choose."
@@ -1696,7 +1719,7 @@ object AiTools {
         memory, memoryRead, skillView, skillManage, sessionSearch,
         askUser,
         tournamentDecks, tournamentDeck, tournamentPlayer, importTournamentDeck, fieldSnapshot, fieldProfile, fieldCompare, pastFormat,
-        calculate, handOdds, todoWrite, webSearch, webFetch, rulings, banlist, archetypeGuide, delegate,
+        calculate, handOdds, todoWrite, webSearch, webFetch, rulings, banlist, archetypeGuide, delegate, consult,
         prepState, setEvent, logGame, matchupMatrix, expectedWinrate, drill, predict,
         express, sessionReport, resolveCards, watchVideo, contextStatus, compact, recall, readerGuide,
         presentState, presentEdit, presentView,

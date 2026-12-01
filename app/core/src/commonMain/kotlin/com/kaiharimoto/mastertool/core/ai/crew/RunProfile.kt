@@ -6,6 +6,8 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.prefs.TierCeiling
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -18,6 +20,7 @@ import kotlinx.serialization.json.Json
  * tier, the person's choice in Settings › Ai and the connection's ceiling ([policy]) — a profile of *Free hand* under a
  * person who turned writing off still writes nothing.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class RunProfile(
     val version: Int = VERSION,
@@ -37,6 +40,11 @@ data class RunProfile(
     val asks: String = WAIT,
     /** Go on by itself after the app restarts. */
     val resume: Boolean = false,
+    /**
+     * Consults each task may make (O.3a), within [ConsultBrief.MOST_CAP]; debited from the budget like any task. Never written
+     * at its default, so a schedule's print — what the desk said yes to — is the same as before it existed.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val consults: Int = ConsultBrief.DEFAULT_CAP,
 ) {
     /** Unknown words read as the strictest, numbers within the engine's bounds: a profile from anywhere is safe to run. */
     fun sanitised(bounds: CrewBounds = CrewBounds()): RunProfile = copy(
@@ -49,6 +57,7 @@ data class RunProfile(
         parallel = parallel.coerceIn(1, bounds.atOnceApi),
         depth = depth.coerceIn(1, bounds.depth),
         asks = asks.takeIf { it in ASKS } ?: WAIT,
+        consults = consults.coerceIn(0, ConsultBrief.MOST_CAP),
     )
 
     /**

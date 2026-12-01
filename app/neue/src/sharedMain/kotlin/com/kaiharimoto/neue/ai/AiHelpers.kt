@@ -20,6 +20,15 @@ import com.kaiharimoto.mastertool.core.ai.prompt.PromptBuilder
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import kotlinx.coroutines.launch
+import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.neue.ai.crew.CrewRun
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.UUID
 
 // Helpers with a fresh mind, on [AiState]: the fact-check pass after an answer (1.0.58) and `delegate` (1.0.47).
 
@@ -88,7 +97,7 @@ internal suspend fun AiState.runChecker(
         (index.byName(name) ?: (CardWords.resolve(name, index) as? Resolved.Found)?.card)
             ?.let { it.name to it.description }
     }
-    val look = if (table) FactCheck.DUEL_LOOK else setOf("card_info", "rulings", "calculate", "hand_odds", "search_cards")
+    val look = if (table) FactCheck.DUEL_LOOK else FactCheck.LOOK
     // What the checker's look-ups said: its "ok"s are held to these (FactCheck.ground), not taken on its word.
     val looked = mutableListOf<String>()
     // A calculation's answer is a bare number, read as one (Numbers.values); anything else's only as it is written.
@@ -178,4 +187,69 @@ private suspend fun AiState.delegateHere(task: String, steps: Int): Result<Strin
     } else {
         report.ifBlank { error("The helper came back without a report.") }
     }
+}
+
+// ---- an advisor (Phase O, O.3a) ------------------------------------------------
+
+/**
+ * `consult` (O.3a, `O.md` §6): an advisor's opinion on [question], given [refs] read whole — never this conversation. On the
+ * desk an advisor task of the conversation's crew (its cap per asking task from the crew's profile, debited from its budget);
+ * elsewhere a request of its own in this loop, a few a run. Its answer comes back labelled an opinion.
+ */
+suspend fun AiState.consult(question: String, refs: List<String>): Result<String> = runCatching {
+    if (question.isBlank()) error("Say the question in full.")
+    val caller = currentCoroutineContext()[CrewRun]
+    val brief = ConsultBrief.build(question, readRefs(refs.take(ConsultBrief.MOST_REFS)), caller?.let { "a ${it.role.name} of the person's crew" }.orEmpty())
+    val said = if (crews.here) {
+        crews.consult(caller?.crew ?: session?.id ?: "consult", caller, brief).getOrThrow()
+    } else {
+        if (consultsInRun >= ConsultBrief.DEFAULT_CAP) error("No more consults in this answer: ${ConsultBrief.DEFAULT_CAP} were asked. Decide with what you have.")
+        consultsInRun++
+        adviseHere(brief)
+    }
+    ConsultBrief.answer(said)
+}
+
+/**
+ * The refs, each read whole by the tools that read it: a brain entry of the open deck (`brain_read`), else a card
+ * (`card_info`). A replay is never a ref: its own tools read it, and they keep a held-out one back (`ReplayExam.heldFor`).
+ */
+private suspend fun AiState.readRefs(refs: List<String>): List<ConsultBrief.Ref> = refs.map { it.trim() }.filter { it.isNotEmpty() }.map { r ->
+    val deck = h.builder.deckId
+    when {
+        r.startsWith("replay", ignoreCase = true) -> ConsultBrief.Ref(r, null, "a replay is not given to an advisor; replay_library reads it, and keeps held-out ones back")
+        r.startsWith("p:") || r.startsWith("g:") -> if (deck == null) ConsultBrief.Ref(r, null, "no deck is open") else {
+            val got = host.run(Part.ToolUse("ref-" + UUID.randomUUID(), "brain_read", buildJsonObject { put("deck_id", deck); put("ids", JsonArray(listOf(JsonPrimitive(r)))) }))
+            if (got.isError || "no such entry" in got.content) ConsultBrief.Ref(r, null, "no such entry in the open deck's brain") else ConsultBrief.Ref(r, got.content)
+        }
+        else -> {
+            val got = host.run(Part.ToolUse("ref-" + UUID.randomUUID(), "card_info", buildJsonObject { put("cards", JsonArray(listOf(JsonPrimitive(r)))) }))
+            if (got.isError) ConsultBrief.Ref(r, null, "no card or entry by that name") else ConsultBrief.Ref(r, got.content)
+        }
+    }
+}
+
+/** An advisor in this loop, on an API connection: the phone's and tablet's, where agents do not run. */
+private suspend fun AiState.adviseHere(brief: String): String {
+    val connection = runConnection ?: prefs.connection ?: error("No connection is set up.")
+    val model = backendFor(connection)
+    if (model.runsOwnLoop) error("An advisor needs an API connection here; on a plan's command-line app, think it through yourself.")
+    val look = ToolTiers.offered(tools.filter { it.name in Roles.ADVISOR.tools }, prefs, connection)
+    val lookNames = look.map { it.name }.toSet()
+    val system = PromptBuilder.helper(name, files.soul(name)) + "\n\n" + Roles.ADVISOR.instructions
+    var said = ""
+    val runner = ToolRunner { call ->
+        if (call.name.removePrefix("mcp__neue__") !in lookNames) Part.ToolResult(call.id, call.name, "An advisor can only look; ${call.name} is not one of its tools.", isError = true)
+        else host.run(call)
+    }
+    AgentLoop(model, runner, maxSteps = Roles.ADVISOR.steps, now = System::currentTimeMillis, budget = budgetFor(connection))
+        .run(TurnRequest(system, listOf(ChatTurn.user(brief)), look, connection.model, Roles.ADVISOR.effort, serverWeb = ToolTiers.serverWeb(prefs, connection)))
+        .tracedFor(this, "consult", session?.id.orEmpty(), connection).collect { e ->
+            when (e) {
+                is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) said = e.turn.text
+                is AgentEvent.Failed -> error(e.message)
+                else -> Unit
+            }
+        }
+    return said.ifBlank { error("The advisor came back without an answer.") }
 }

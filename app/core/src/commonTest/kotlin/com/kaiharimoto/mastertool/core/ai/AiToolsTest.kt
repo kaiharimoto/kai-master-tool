@@ -111,11 +111,12 @@ class AiToolsTest {
         // A scout is offered the web and judged by its own mode: a run from the card text alone starts none (the O.1 review).
         assertTrue(AiTools.barredIn(AiSession.MODE_PRINCIPLES).containsAll(CrewTools.names))
         assertFalse("agent_spawn" in AiTools.barredIn(AiSession.MODE_STUDY), "a study may start scouts")
-        // An ordinary conversation, a presentation and the duel close nothing here — but the course study's own browser
-        // and record, which answer in a study alone.
-        listOf(AiSession.MODE_CHAT, AiSession.MODE_PRESENT, AiSession.MODE_RESTYLE, AiSession.MODE_DUEL).forEach { mode ->
+        // An ordinary conversation and a presentation close nothing here — but the course study's own browser and record,
+        // which answer in a study alone; the duel closes an advisor too (O.3a: a seat never learns more than it sees).
+        listOf(AiSession.MODE_CHAT, AiSession.MODE_PRESENT, AiSession.MODE_RESTYLE).forEach { mode ->
             assertEquals(CourseTools.names, AiTools.barredIn(mode), mode)
         }
+        assertEquals(CourseTools.names + "consult", AiTools.barredIn(AiSession.MODE_DUEL))
     }
 
     @Test

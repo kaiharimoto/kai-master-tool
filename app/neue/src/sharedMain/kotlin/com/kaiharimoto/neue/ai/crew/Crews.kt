@@ -33,6 +33,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewFold
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.CrewView
+import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
@@ -370,6 +371,31 @@ class Crews(private val ai: AiState) {
             else -> {
                 crew.cancel(listOf(id))
                 error("The helper took longer than ${DELEGATE_WAIT / 60_000} minutes and was stopped.")
+            }
+        }
+    }
+
+    /**
+     * `consult` on the desk (O.3a): an advisor task of [conversation]'s crew, started by [caller] (the root when null) and
+     * waited for. Each asking task has [RunProfile.consults] of them (the default without a profile), counted from the log;
+     * like any task, it runs in its lane and its spend is the crew's budget's.
+     */
+    suspend fun consult(conversation: String, caller: CrewRun?, brief: String): Result<String> = runCatching {
+        val asker = caller?.task ?: CrewEntry.ROOT
+        val cap = profileOf(conversation)?.consults ?: ConsultBrief.DEFAULT_CAP
+        val asked = of(conversation).snapshot().tasks.count { it.role == Roles.ADVISOR.name && it.parent == asker }
+        if (asked >= cap) error("No more consults for this task: $asked of $cap were asked. Decide with what you have.")
+        val s = spawn(caller, conversation, Roles.ADVISOR, brief, null)
+        val id = s.task ?: error(s.refused ?: "The advisor could not start.")
+        val crew = of(conversation)
+        val v = crew.wait(listOf(id), all = true, timeoutMs = DELEGATE_WAIT).single()
+        when (v.state) {
+            TaskState.DONE -> v.report.ifBlank { error("The advisor came back without an answer.") }
+            TaskState.FAILED -> error(v.why.ifBlank { "The advisor failed." })
+            TaskState.CANCELLED, TaskState.STOPPED -> error("The advisor was stopped.")
+            else -> {
+                crew.cancel(listOf(id))
+                error("The advisor took longer than ${DELEGATE_WAIT / 60_000} minutes and was stopped.")
             }
         }
     }
