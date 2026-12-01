@@ -1,7 +1,7 @@
-# Draft release notes — neue-v1.2.10 (desktop) and v1.4.87 (APK)
+# Release notes — neue-v1.2.10 (desktop) and v1.4.87 (APK)
 
-*A draft for kai to approve. Not released: `main` stays at f9e6d604 until kai says so.* Since neue-v1.2.9 / v1.4.86
-(74 commits on `claude/deck-brain-design`). Phases O (crews) and W (a deck's brain), up to Dec 7's regional rule: nothing
+*Released before the regional, by kai's choice.* Since neue-v1.2.9 / v1.4.86
+(78 commits on `claude/deck-brain-design`). Phases O (crews) and W (a deck's brain), up to Dec 7's regional rule: nothing
 here changes table play, the search seat or the matchup study path; new behaviour is additive or off.
 
 ## Ai's crews — a harness, not only a chat
