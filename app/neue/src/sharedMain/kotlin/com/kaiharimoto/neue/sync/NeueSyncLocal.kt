@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.course.CoursePaths
 import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
 import com.kaiharimoto.mastertool.core.prep.PrepCodec
@@ -80,7 +81,8 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         withContext(Dispatchers.IO) {
             // A course study (Study a course) is this device's: its browser and login are here, and another device that
             // took its record up would study it logged out. What it learned travels in the deck's guide; the study is backed up.
-            files(ai, "ai/") { rel -> !privateToDevice(rel) && !rel.startsWith(CoursePaths.ROOT + "/") }.forEach { (path, f) -> out[path] = seen.file(path, f) }
+            // A seat's conversation never travels (O.5c), by its mode as well as its path: one kept before `seat-` ids too.
+            files(ai, "ai/") { rel -> !privateToDevice(rel) && !rel.startsWith(CoursePaths.ROOT + "/") && !seatSession(rel) }.forEach { (path, f) -> out[path] = seen.file(path, f) }
             files(art, "art/") { true }.forEach { (path, f) -> out[path] = seen.file(path, f) }
             // Takes (1.1.13) are this device's own: minutes of camera, never synced (`TakePaths.syncs`).
             files(present, "present/") { rel -> !rel.endsWith(".tmp") && TakePaths.syncs(rel) }.forEach { (path, f) -> out[path] = seen.file(path, f) }
@@ -203,6 +205,19 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
     }
 
     /** Every file under [root] as `prefix + relative path`, hidden and half-written ones left out. */
+    /** Whether `ai/`[rel] is a seat's conversation, read by its stored mode; remembered by the file's time and size. */
+    private fun seatSession(rel: String): Boolean {
+        if (!rel.startsWith("sessions/") || !rel.endsWith(".json")) return false
+        val f = File(ai, rel)
+        val stamp = f.lastModified() to f.length()
+        seats[rel]?.takeIf { it.first == stamp }?.let { return it.second }
+        val seat = runCatching { AiSession.isSeatText(f.readText()) }.getOrDefault(false)
+        seats[rel] = stamp to seat
+        return seat
+    }
+
+    private val seats = java.util.concurrent.ConcurrentHashMap<String, Pair<Pair<Long, Long>, Boolean>>()
+
     private fun files(root: File, prefix: String, keep: (String) -> Boolean): List<Pair<String, File>> {
         if (!root.isDirectory) return emptyList()
         return root.walkTopDown()

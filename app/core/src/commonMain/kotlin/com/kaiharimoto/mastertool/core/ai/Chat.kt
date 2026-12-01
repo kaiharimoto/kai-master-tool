@@ -342,6 +342,14 @@ data class AiSession(
          */
         const val SEAT_PREFIX = "seat-"
 
+        private val MATCH_MODE = Regex("\"mode\"\\s*:\\s*\"" + "ai-vs-ai" + "\"")
+
+        /**
+         * Whether a stored conversation's [text] is a seat's (O.5c, the review of slice d): its mode, whatever its id — a
+         * seat kept before `seat-` ids existed is held back from sync by this, not by its path.
+         */
+        fun isSeatText(text: String): Boolean = MATCH_MODE.containsMatchIn(text)
+
         /**
          * One agent of a crew (Phase O, `docs/phases/O.md` §4): a task started by Ai's conversation to work beside it — its
          * role's tools alone, its report its last words.

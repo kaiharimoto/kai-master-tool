@@ -1284,6 +1284,8 @@ is self-study as a crew and schedules (after Dec 7).
   - a match's crew is never history (`CrewHistory`: a `match-` crew or any `match-seat` task, never written);
   - a seat's conversation is `seat-<id>` (Ai vs Ai and the Lounge's), device-only (`InboundPath.aiPrivate`), and
     `recall` never reads a conversation of `MODE_MATCH` — a seat's from before, synced under its old id, included.
+- **And by its mode** (the review of d): the sync sender reads a conversation's stored mode, so a seat's kept before
+  `seat-` ids, under a plain id, stops travelling too (`AiSession.isSeatText`, remembered by the file's time and size).
 - **`codeTask` stops its task when its waiter is stopped**: a seat's cue past the referee's time no longer leaves the
   task running unwatched (this held for checks and sleeps too).
 - Tests: `MatchFairnessTest` and `MatchCommunicationTest` green as they were; `CrewSeatTest` (each seat hears its own cue

@@ -82,4 +82,23 @@ class CrewSeatTest {
         }))
         assertFalse(word in r.content && "hand" in r.content, r.content)
     }
+
+    /**
+     * The review of slice d: a seat's conversation kept before `seat-` ids, under a plain id, is held back from sync by its
+     * mode; a person's conversation still goes.
+     */
+    @Test
+    fun anOldSeatsConversationIsNotInTheOutgoingSetAndAPersonsIs() = runBlocking {
+        val h = TestHolders.make(scope)
+        val seat = UUID.randomUUID().toString()
+        val person = UUID.randomUUID().toString()
+        h.ai.files.saveSession(AiSession(seat, mode = AiSession.MODE_MATCH, turns = listOf(ChatTurn.assistant("I hold Ash"))))
+        h.ai.files.saveSession(AiSession(person, turns = listOf(ChatTurn.user("Build me Branded"))))
+        val dir = java.nio.file.Files.createTempDirectory("seen").toFile()
+        val out = com.kaiharimoto.neue.sync.NeueSyncLocal(h, com.kaiharimoto.neue.sync.SeenTimes(java.io.File(dir, "seen.json")) { 0L }).snapshot()
+        assertFalse(out.keys.any { seat in it }, "the seat's conversation stays here: ${out.keys.filter { "sessions/" in it }}")
+        assertTrue(out.keys.any { person in it }, "a person's conversation goes")
+        assertTrue(AiSession.isSeatText("""{"id":"x","mode" : "ai-vs-ai"}"""))
+        assertFalse(AiSession.isSeatText("""{"id":"x","mode":"chat","turns":[{"text":"ai-vs-ai"}]}"""))
+    }
 }
