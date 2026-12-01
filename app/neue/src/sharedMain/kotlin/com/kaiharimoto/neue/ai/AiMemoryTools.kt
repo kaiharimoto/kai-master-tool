@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.neue.ai.crew.CrewRun
+import kotlinx.coroutines.currentCoroutineContext
+import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Recall
 import com.kaiharimoto.mastertool.core.ai.Role
@@ -58,8 +62,13 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 
     private suspend fun stored(id: String): StoredDeck? = h.deps.deckRepository.byId(id)
 
-    suspend fun run(name: String, i: JsonObject, study: StudyRun? = null): MetaAnswer? = when (name) {
-        "memory" -> memory(ToolArgs.string(i, "action")!!, ToolArgs.string(i, "scope")!!, ToolArgs.string(i, "text"), ToolArgs.string(i, "old_text"), study)
+    suspend fun run(name: String, i: JsonObject, study: StudyRun? = null): MetaAnswer? = runWith(name, i, study, currentCoroutineContext()[CrewRun]?.evidence?.invoke())
+
+    /** [agent]: an agent's own transcript, whose numbers are its own — never the panel's conversation (the review of 7e31419e). */
+    private fun said(study: StudyRun?, agent: List<ChatTurn>?): List<ChatTurn> = study?.evidence() ?: agent ?: ai.session?.turns.orEmpty()
+
+    private suspend fun runWith(name: String, i: JsonObject, study: StudyRun?, agent: List<ChatTurn>?): MetaAnswer? = when (name) {
+        "memory" -> memory(ToolArgs.string(i, "action")!!, ToolArgs.string(i, "scope")!!, ToolArgs.string(i, "text"), ToolArgs.string(i, "old_text"), study, ToolArgs.string(i, ClaimScope.PINNED), agent)
         "memory_read" -> memoryRead(
             ToolArgs.string(i, "scope")!!, ToolArgs.string(i, "id"), ToolArgs.string(i, "query"), ToolArgs.string(i, "label"),
             ToolArgs.int(i, "from"), ToolArgs.int(i, "count"), study,
@@ -68,7 +77,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         "skill_manage" -> skillManage(i)
         "session_search" -> sessionSearch(ToolArgs.string(i, "query")!!, ToolArgs.int(i, "limit") ?: 12)
         "session_report" -> sessionReport(i)
-        "reader_guide" -> readerGuide(i)
+        "reader_guide" -> readerGuide(i, agent)
         "resolve_cards" -> resolveCards(ToolArgs.objects(i, "cards"))
         "recall" -> recall(ToolArgs.string(i, "query").orEmpty(), ToolArgs.string(i, "scope") ?: "this", ToolArgs.int(i, "limit") ?: 8)
         else -> null
@@ -108,7 +117,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
      * the person said ([Evidence.judge]); an entry that kept a number from the one it replaces, or from the guide as it
      * was, keeps that number's proof. A failure is the refusal, in words for Ai.
      */
-    private fun proveGuide(deckId: String, before: List<String>, after: List<String>, replaced: String?, study: StudyRun? = null): Result<List<Proven>> = runCatching {
+    private fun proveGuide(deckId: String, before: List<String>, after: List<String>, replaced: String?, study: StudyRun? = null, agent: List<ChatTurn>? = null): Result<List<Proven>> = runCatching {
         val was = Ledger.read(ai.files.read(Ledger.path(deckId)))
         val deck = if (deckId == state.deckId) Ledger.fingerprint(state.deck, index::byId) else ""
         val now = System.currentTimeMillis()
@@ -116,7 +125,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         val carried = before.joinToString("\n")
         // The lines' rates the brain's checks measured on this deck as it stands (W.2a): proofs of their own, stale with the print.
         val measured = BrainChecks.sources(BrainChecks.read(ai.files.read(BrainChecks.path(deckId))), deck)
-        val sources = Evidence.sources(study?.evidence() ?: ai.session?.turns.orEmpty()) + measured + Evidence.Source(Evidence.CARRIED, "", carried)
+        val sources = Evidence.sources(said(study, agent)) + measured + Evidence.Source(Evidence.CARRIED, "", carried)
         var next = Ledger.prune(was, after)
         // A set: a guide of thousands of entries is compared in one pass (1.1.11).
         val held = before.toHashSet()
@@ -135,10 +144,20 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         next
     }
 
-    private fun memory(action: String, scope: String, text: String?, old: String?, study: StudyRun? = null): MetaAnswer {
+    private fun memory(action: String, scope: String, text: String?, old: String?, study: StudyRun? = null, pinned: String? = null, agent: List<ChatTurn>? = null): MetaAnswer {
         // A course study keeps to the deck's guide: no notes on the person, no lessons of Ai's from someone else's words.
         if (study != null && scope != "guide") return fail("A course study writes the deck's guide only.")
-        val (kind, id, name) = memoryTarget(scope, study = study) ?: return fail(
+        // An agent's write lands where its claim was judged (the review of 7e31419e), whatever is open now.
+        val pinnedTarget = pinned?.let { r ->
+            val id = r.substringAfter(':', "").takeIf { it.isNotBlank() } ?: return fail("Nothing to write to.")
+            when (r.substringBefore(':')) {
+                "guide" -> Triple(MemoryKind.GUIDE, id, if (id == state.deckId) state.deckName else "this deck")
+                "notes" -> Triple(MemoryKind.DECK, id, if (id == state.deckId) state.deckName else "this deck")
+                "web" -> Triple(MemoryKind.WEB, id, webs.library.byId(id)?.name ?: "this web")
+                else -> return fail("Nothing to write to.")
+            }
+        }
+        val (kind, id, name) = pinnedTarget ?: memoryTarget(scope, study = study) ?: return fail(
             if (scope == "web") "No web is in scope: the open deck is in no web, and none is on screen." else "Save the deck first; a deck never saved has no notes or guide yet.",
         )
         val doc = ai.files.memory(kind, id, name)
@@ -160,7 +179,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         // The guide's numbers carry their proof (1.0.98, the evidence ledger): a percentage or odds nobody computed is refused.
         var ledger: List<Proven>? = null
         if (write is MemoryWrite.Done && kind == MemoryKind.GUIDE && id != null) {
-            ledger = proveGuide(id, doc.entries, write.doc.entries, old, study).getOrElse { return fail(it.message ?: "Not written.") }
+            ledger = proveGuide(id, doc.entries, write.doc.entries, old, study, agent).getOrElse { return fail(it.message ?: "Not written.") }
         }
         // What one Fine Tuning run may add to the guide, by its intensity (1.0.66: Deep, 20,000 characters).
         if (write is MemoryWrite.Done && kind == MemoryKind.GUIDE && action != "rewrite") {
@@ -316,7 +335,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
     }
 
     /** The reader's guide (1.0.67): a book about the open deck, written a chapter at a time and checked as it goes. */
-    private suspend fun readerGuide(i: JsonObject): MetaAnswer {
+    private suspend fun readerGuide(i: JsonObject, agent: List<ChatTurn>? = null): MetaAnswer {
         val deckId = aboutId ?: return fail("Save the deck first: the guide belongs to a saved deck.")
         val path = GuideBook.path(deckId)
         val book = GuideBook.read(ai.files.read(path))
@@ -330,7 +349,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         // A chapter's percentages and odds are the deck's facts or a check's (1.0.98, the evidence ledger), like the guide's.
         if (ToolArgs.string(i, "action") == "write_chapter") {
             val facts = w.facts(book, ctx)
-            val said = Evidence.sources(ai.session?.turns.orEmpty())
+            val said = Evidence.sources(said(null, agent))
             val sources = said.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + facts + ai.files.entries(MemoryKind.GUIDE, deckId)
             val calculated = said.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content }
             val unsourced = textsOf(ToolArgs.element(i, "chapter")).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, sources, calculated) }

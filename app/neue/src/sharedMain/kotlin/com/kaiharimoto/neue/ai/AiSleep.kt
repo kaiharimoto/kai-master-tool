@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.AgentEvent
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
@@ -102,6 +105,14 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
             SleepOps.undo(v, o).getOrThrow()
         }
     }
+    // A distil's or reword's guide (the review of 7e31419e): written beside the marks and forwards it goes with, or a kept
+    // distil's forwards would point at entries the guide never held, and every later Keep would be refused.
+    if (after.guide != view.guide) {
+        val path = AiMemory.path(MemoryKind.GUIDE, deck)
+        val doc = files.read(path)?.let { AiMemory.parse(it) } ?: MemoryDoc(emptyList(), emptyList())
+        files.write(path, doc.copy(entries = after.guide).render())
+    }
+    if (after.ledger != view.ledger) files.write(Ledger.path(deck), Ledger.write(after.ledger))
     if (after.book != view.book) AiLearn(h, this).save(after.book)
     if (after.marks != view.marks) files.write(SleepPaths.marks(deck), SleepCodec.write(after.marks))
     if (after.archive != view.archive) files.write(SleepPaths.archive(deck), SleepCodec.writeArchive(after.archive))

@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOp
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
@@ -75,5 +79,36 @@ class SleepHolderTest {
         gate.complete(Unit)
         first.await()
         assertTrue(ai.sleepLight("a").isSuccess, "free again once it ends")
+    }
+
+    /**
+     * The review of 7e31419e: keeping a distil writes the guide with its forwards, so a later Keep and a later sleep are not
+     * refused for "a guide entry left", and Undo puts the guide back.
+     */
+    @Test
+    fun keepingADistilWritesTheGuideAndUndoPutsItBack(): Unit = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val ai = h.ai
+        val deck = "distil-deck"
+        ai.files.write(PlaybookPaths.of(deck), PlaybookCodec.write(Playbook(deck, emptyList(), 1)))
+        val old = listOf("Game plan: open with the engine first.", "Game plan: lead with the engine.", "Game plan: start with the engine when you can.")
+        val guide = AiMemory.path(MemoryKind.GUIDE, deck)
+        ai.files.write(guide, MemoryDoc(listOf("# Guide"), old).render())
+        val made = "Game plan: open with the engine."
+        val r = ai.sleepLight(deck).getOrThrow()
+        val distil = SleepOp(
+            (r.ops.maxOfOrNull { it.n } ?: 0) + 1, SleepOp.DISTIL, emptyList(), why = "one thing said three ways",
+            guideBefore = old, guideAfter = listOf(made), guideForwards = old.associate { BrainItems.guideId(it) to BrainItems.guideId(made) }, by = SleepOp.AI,
+        )
+        ai.files.write(SleepPaths.record(deck, r.n), SleepCodec.write(r.copy(ops = r.ops + distil)))
+        val kept = ai.sleepDecide(deck, r.n, distil.n, keep = true).getOrThrow()
+        assertEquals(SleepOp.KEPT, kept.ops.single { it.n == distil.n }.status, kept.ops.single { it.n == distil.n }.refused)
+        assertEquals(listOf(made), AiMemory.parse(ai.files.read(guide)!!).entries, "the guide holds the distilled entry")
+        // Undo puts the three back.
+        ai.sleepDecide(deck, r.n, distil.n, keep = false).getOrThrow()
+        assertEquals(old.toSet(), AiMemory.parse(ai.files.read(guide)!!).entries.toSet())
+        // Kept again, then a later sleep is not refused.
+        ai.sleepDecide(deck, r.n, distil.n, keep = true).getOrThrow()
+        assertTrue(ai.sleepLight(deck).isSuccess, "a later sleep is not refused")
     }
 }

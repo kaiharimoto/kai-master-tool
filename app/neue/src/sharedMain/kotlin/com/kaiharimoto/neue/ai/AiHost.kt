@@ -161,6 +161,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             AiTools.barredWhy(agent.mode, spec.name)?.let { return result(call, fail(it)) }
             if (OpenAiStream.BROKEN_ARGS in input) return result(call, fail("The input for ${spec.name} arrived cut short or was not JSON. Send it again, whole."))
             ToolArgs.problem(spec, input)?.let { return result(call, fail(it)) }
+            // The memory tool's file is pinned to what the claim and scope were judged on (the review of 7e31419e): a deck
+            // opened while the call waits in the tray never becomes the one written.
+            val pinned = if (writes && spec.name == "memory" && needs?.size == 1) JsonObject(input + (ClaimScope.PINNED to JsonPrimitive(needs.single()))) else input
             // Each write kept with its undo for the crew-wide review (O.4c): its files read just before the tool runs — after
             // any asking, so nothing the person did while it waited is put down to the agent (the red team).
             var before: Map<String, String?> = emptyMap()
@@ -168,7 +171,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
                 { before = withContext(Dispatchers.IO) { ai.crews.reviews.snapshot(spec.name, needs) } }
             } else null
             val answer = try {
-                dispatch(spec, input, agent = agent, beforeRun = reviewed)
+                dispatch(spec, pinned, agent = agent, beforeRun = reviewed)
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -332,7 +335,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private val handlers: List<suspend (String, JsonObject, StudyRun?) -> MetaAnswer?> by lazy {
         listOf(
             { n, i, _ -> deckTools.run(n, i) },
-            { n, i, s -> learn.run(n, i, learningDeck(s), { Evidence.sources(s?.evidence() ?: ai.session?.turns.orEmpty()) }) },
+            { n, i, s ->
+                // An agent's sources are its own transcript (the review of 7e31419e), never the panel's conversation.
+                val agent = currentCoroutineContext()[CrewRun]?.evidence?.invoke()
+                learn.run(n, i, learningDeck(s), { Evidence.sources(s?.evidence() ?: agent ?: ai.session?.turns.orEmpty()) })
+            },
             { n, i, s -> ai.courses.tool(n, i, s) },
             { n, i, _ -> harness.run(n, i) },
             { n, i, _ -> banTools.run(n, i) },
@@ -519,6 +526,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     }
 
     private fun scopeTargets(name: String, i: JsonObject): List<String>? {
+        // An agent's pinned memory write is judged on its pinned resource, never on what is open now.
+        ToolArgs.string(i, ClaimScope.PINNED)?.let { r -> return listOfNotNull(ClaimScope.target(r)) }
         val pinned = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }?.deckId
         val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id ?: webs.selected?.id
         if (name == "memory") when (ToolArgs.string(i, "scope")?.trim()) {

@@ -87,6 +87,11 @@ class CrewRun(
      * began on. Null for a run that is no agent's (a course study's step).
      */
     val connection: AiConnection? = null,
+    /**
+     * Its own conversation so far (the review of 7e31419e): what its numbers are judged against — never the panel's, which
+     * it never saw. Empty for a run that is no agent's.
+     */
+    val evidence: () -> List<ChatTurn> = { emptyList() },
 ) : AbstractCoroutineContextElement(Key) {
     /** How the person is told who asks: "t2, a scout". */
     val label: String get() = "$task, a ${role.name}"
@@ -542,7 +547,9 @@ class Crews(private val ai: AiState) {
         effort: String? = null,
         judgedOn: AiConnection = connection,
     ): CrewEngine.Outcome {
-        val crewRun = CrewRun(conversation, w.task, w.role, mode, judgedOn)
+        // What the agent has heard so far, its own transcript as it grows: the sources its numbers are judged against.
+        val heard = Collections.synchronizedList(mutableListOf<ChatTurn>())
+        val crewRun = CrewRun(conversation, w.task, w.role, mode, judgedOn, evidence = { synchronized(heard) { heard.toList() } })
         val barred = AiTools.barredIn(mode)
         val profile = profileOf(conversation)
         // Under a profile (O.2) a tool is offered only where every tier it needs is not Off under it: the profile is stricter
@@ -604,6 +611,7 @@ class Crews(private val ai: AiState) {
             listOf(ChatTurn.user(w.brief))
         }
         val turns = start.toMutableList()
+        heard.addAll(start)
         keep(w, transcript, turns, mine, durable = true)
         try {
             var report = ""
@@ -625,6 +633,7 @@ class Crews(private val ai: AiState) {
                     // The transcript, kept after every turn (O.2b): what a resume takes up.
                     if (e is AgentEvent.Appended) {
                         turns += e.turn
+                        heard += e.turn
                         // Write-ahead (the review of 81dc8074, 3): a turn that asks for calls is on disk before they run —
                         // the loop's emit waits for this collector — so a resume never decides a call again it already made.
                         keep(w, transcript, turns, mine, durable = e.turn.role == Role.ASSISTANT && e.turn.toolUses.isNotEmpty())

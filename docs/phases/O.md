@@ -1147,3 +1147,15 @@ is self-study as a crew and schedules (after Dec 7).
   the crews' writer, the panel and Forget's list name the folder, and a report carrying an instruction is only ever shown.
 - Forget everything empties `crewhistory/` (`DeckLearning.FORGOTTEN`).
 
+### 14.21 The independent review of 7e31419e, fixes 1–4 (2026-12-01)
+
+1. **A kept distil writes the guide** (and the ledger) beside its marks and forwards (`sleepDecide`); a later Keep and a
+   later sleep are not refused, and Undo puts the guide back (`SleepHolderTest.keepingADistilWritesTheGuideAndUndoPutsItBack`).
+2. **Agents' words are opinions** (`Evidence.OPINIONS`: every crew tool, `consult`, `delegate`): never the proof of a
+   number (`EvidenceOpinionsTest`).
+3. **An agent's memory write is pinned** to the resource its claim and scope were judged on (`ClaimScope.PINNED`, put on
+   after the input check so no model can send it; `scopeTargets` reads it): a deck opened while the call waits in the tray
+   is never the one written (`WorkerPinnedTest`).
+4. **An agent's numbers are judged on its own transcript** (`CrewRun.evidence`), in the guide, the playbook, the reader's
+   guide and proposals — never the panel's conversation (`AgentEvidenceTest`).
+

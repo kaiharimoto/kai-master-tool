@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.evidence
 
+import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Role
 
@@ -30,6 +31,13 @@ object Evidence {
 
     /** An advisor's answer (O.3a): an opinion, never a source of a number. */
     const val CONSULT = "consult"
+
+    /**
+     * What one model says to another (the review of 7e31419e): an advisor's opinion, a helper's or an agent's report, a note
+     * between agents — model words, never a source of a number, however it is worded. Every crew tool is here, so a new one
+     * joins by being a crew tool (`EvidenceOpinionsTest`).
+     */
+    val OPINIONS: Set<String> = CrewTools.names + setOf(CONSULT, "delegate")
 
     /** A playbook line run on real hands by the brain's check (W.2a): it vouches for a line's rate as the goldfish does. */
     const val LINE_REACH = "line_reach"
@@ -190,7 +198,7 @@ object Evidence {
         // Only the goldfish can vouch for a line (Phase D step 4): a line's percentage is traced to its answers alone.
         val line = lineClaims(entry)
         // An advisor's word is an opinion (O.3a): never a source of a number, however it is worded.
-        val heard = sources.filterNot { it.tool == CONSULT || (it.tool == CODE_RUN && !(codeOf(it.content).isNotEmpty() && admitted(it))) }
+        val heard = sources.filterNot { it.tool in OPINIONS || (it.tool == CODE_RUN && !(codeOf(it.content).isNotEmpty() && admitted(it))) }
         val pool = if (line) heard.filter(::simulated) else heard
         val proofs = mutableListOf<Proof>()
         val missing = mutableListOf<Numbers.Claimed>()

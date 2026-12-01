@@ -43,6 +43,13 @@ object ClaimScope {
     /** Tools a task never calls: they drive the screen, which is the conversation's (a deck is read through the library). */
     val HEADLESS: Set<String> = setOf("open_deck", "save_deck", "undo", "run_action", "navigate", "show_in_pool", "world_open", "world_show")
 
+    /**
+     * The input key the host puts on an agent's `memory` write (the review of 7e31419e): the resource its claim and scope
+     * were judged on (`guide:<deck>`, `notes:<deck>`, `web:<id>`), so the write lands there whatever deck is open by the time
+     * it runs. Never in a tool's schema, so a model cannot send it (`ToolArgs.problem` refuses unknown keys); put on after that check.
+     */
+    const val PINNED = "_target"
+
     /** Writes that take a `deck_id`: given none or "open", the host puts in the deck the claims are judged on (the red team). */
     val DECK_WRITES: Set<String> = setOf("playbook_write", "playbook_check", "brain_check", "code_propose", "code_apply", "deck_propose", "brain_hypothesis")
 
