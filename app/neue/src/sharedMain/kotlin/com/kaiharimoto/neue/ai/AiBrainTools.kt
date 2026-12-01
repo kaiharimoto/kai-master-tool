@@ -53,12 +53,13 @@ internal class AiBrainTools(private val h: NeueHolders, private val ai: AiState)
                     "Found ${found.size} entries",
                 )
             }
-            else -> {
+            "brain_read" -> {
                 val ids = ToolArgs.strings(i, "ids").take(20)
                 val byId = items.associateBy { it.id }
                 val got = ids.map { id -> byId[id.trim()]?.let(::whole) ?: "$id: no such entry" }
                 MetaAnswer(got.joinToString("\n\n"), "Read ${ids.size} entries")
             }
+            else -> null
         }
     }
 
