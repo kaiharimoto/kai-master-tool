@@ -1057,6 +1057,15 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
         }
         val used = crew.spent.read + crew.spent.output
         if (used > 0) Mono("%,d tokens".format(used), color = c.ink45)
+        // A crew the person started (O.2): its profile and budget, the question when asked, the stop and what the reports took.
+        crew.profile?.let { p ->
+            Small("'${p.name}' · " + AiUsageTools.budgetLine(p.budget, crew.budgetUsed(System.currentTimeMillis())), color = c.ink70)
+        }
+        crew.asking?.let { Small(it, color = c.ink) }
+        crew.limit?.let { limit ->
+            val after = crew.overrun.read + crew.overrun.output
+            Small(limit + if (after > 0) " The reports took %,d tokens more.".format(after) else "", color = c.ink)
+        }
     }
 }
 

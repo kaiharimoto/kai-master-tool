@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.TaskView
 import com.kaiharimoto.mastertool.core.ai.web.Untrusted
 import com.kaiharimoto.neue.ai.AiState
@@ -87,6 +88,24 @@ internal class AiCrewTools(private val ai: AiState) {
                 if (ids.isEmpty()) return fail("Name agents you started.")
                 val n = crew.cancel(ids)
                 MetaAnswer("Stopped $n agent${if (n == 1) "" else "s"}.", "Stopped $n agents")
+            }
+            "profile_propose" -> {
+                // The panel's conversation proposes to the person; an agent reports to its starter instead.
+                if (me != null) return fail("Only the conversation the person is in proposes a crew: say it in your report.")
+                val brief = ToolArgs.string(i, "brief").orEmpty().trim()
+                if (brief.isEmpty()) return fail("Say what the crew should do.")
+                ai.crewProposal = CrewProposal(
+                    brief = brief,
+                    preset = ToolArgs.string(i, "preset")?.takeIf { it in RunProfile.PRESETS } ?: RunProfile.LOOK_ONLY,
+                    minutes = ToolArgs.int(i, "minutes"),
+                    dollars = ToolArgs.double(i, "dollars"),
+                )
+                ai.crewStartOpen = true
+                MetaAnswer(
+                    "Shown to the person as the crew's start, filled in. They start it, edit it or close it; you cannot start it. " +
+                        "If they start it, a new conversation begins with it.",
+                    "Proposed a crew",
+                )
             }
             else -> null
         }

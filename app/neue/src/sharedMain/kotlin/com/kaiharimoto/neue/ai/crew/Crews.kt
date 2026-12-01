@@ -13,7 +13,13 @@ import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.AgentRole
+import com.kaiharimoto.mastertool.core.ai.crew.CrewBudget
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.ai.providers.Prices
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import com.kaiharimoto.neue.ai.Confirm
 import com.kaiharimoto.mastertool.core.ai.crew.CrewBounds
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEngine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
@@ -78,21 +84,56 @@ class Crews(private val ai: AiState) {
     val here: Boolean get() = AiDesk.canRunCli
 
     /** [conversation]'s crew, begun on first use: a log file of its own for this run of the app. */
-    fun of(conversation: String): CrewEngine = synchronized(engines) {
-        engines.getOrPut(conversation) {
-            val dir = File(File(ai.files.root, CrewLog.FOLDER), AiMemory.safeId(conversation))
-            val file = File(dir, CrewLog.file(System.currentTimeMillis()))
-            val engine = CrewEngine(
-                conversation,
-                work,
-                bounds,
-                now = System::currentTimeMillis,
-                persist = { e -> writer.launch { dir.mkdirs(); file.appendText(CrewLog.line(e) + "\n") } },
-                atOnce = { lane -> if (lane.startsWith(CLI)) bounds.atOnceCli else bounds.atOnceApi },
-            )
-            ai.scope.launch { engine.entries.collect { shown[conversation] = CrewFold.fold(it) } }
-            engine
-        }
+    fun of(conversation: String): CrewEngine = synchronized(engines) { engines.getOrPut(conversation) { engine(conversation, null) } }
+
+    /**
+     * A crew the person started (O.2): [conversation]'s, under [profile] and its budget, held by the engine. It replaces
+     * any crew the conversation had; the person's start dialog is the only caller.
+     */
+    fun begin(conversation: String, profile: RunProfile): CrewEngine {
+        stop(conversation)
+        val engine = engine(conversation, profile.sanitised())
+        synchronized(engines) { engines[conversation] = engine }
+        return engine
+    }
+
+    /** The profile [conversation]'s crew runs under, or null for the panel's own scouts (the person's tiers alone). */
+    fun profileOf(conversation: String?): RunProfile? = conversation?.let { synchronized(engines) { profiles[it] } }
+
+    private val profiles = HashMap<String, RunProfile>()
+
+    /** [conversation]'s crew when the person started it under a profile, else null. */
+    fun budgeted(conversation: String): CrewEngine? = synchronized(engines) { if (conversation in profiles) engines[conversation] else null }
+
+    /** The root's model call, counted against its crew's budget when it has one (O.2). */
+    fun rootSpent(conversation: String?, u: Usage, connection: AiConnection) {
+        val engine = conversation?.let { budgeted(it) } ?: return
+        work.launch { engine.rootSpent(priced(u, connection)) }
+    }
+
+    private fun engine(conversation: String, profile: RunProfile?): CrewEngine {
+        val dir = File(File(ai.files.root, CrewLog.FOLDER), AiMemory.safeId(conversation))
+        val file = File(dir, CrewLog.file(System.currentTimeMillis()))
+        synchronized(engines) { if (profile != null) profiles[conversation] = profile else profiles.remove(conversation) }
+        val engine = CrewEngine(
+            conversation,
+            work,
+            bounds,
+            now = System::currentTimeMillis,
+            persist = { e -> writer.launch { dir.mkdirs(); file.appendText(CrewLog.line(e) + "\n") } },
+            atOnce = { lane -> if (lane.startsWith(CLI)) bounds.atOnceCli else minOf(bounds.atOnceApi, profile?.parallel ?: bounds.atOnceApi) },
+            // No plan reader exists yet (PlanUsage): a plan budget cannot be started, and reads as spent if it were.
+            budget = profile?.let { CrewBudget(it.budget, System.currentTimeMillis(), planAtStart = null) },
+            planNow = { null },
+            ask = { q ->
+                asking {
+                    withContext(Dispatchers.Main) { ai.ask(Confirm("Go on with the crew?", q + "\n\nWhat a run used is never refunded.", action = BUDGET_ACTION)) }
+                }
+            },
+            profile = profile,
+        )
+        ai.scope.launch { engine.entries.collect { shown[conversation] = CrewFold.fold(it) } }
+        return engine
     }
 
     /**
@@ -148,7 +189,11 @@ class Crews(private val ai: AiState) {
     private suspend fun run(w: CrewEngine.Work, conversation: String, connection: AiConnection, mode: String): CrewEngine.Outcome {
         val crewRun = CrewRun(conversation, w.task, w.role, mode)
         val barred = AiTools.barredIn(mode)
+        val profile = profileOf(conversation)
+        // Under a profile (O.2) a tool is offered only where every tier it needs is not Off under it: the profile is stricter
+        // than the person's settings, never looser (RunProfile.policy).
         val offered: List<ToolSpec> = ToolTiers.offered(ai.tools.filter { it.name in w.role.tools && it.name !in barred }, ai.prefs, connection)
+            .filter { spec -> profile == null || ToolTiers.tiersOf(spec, null).none { t -> profile.policy(t, ai.prefs, connection) == TierPrefs.OFF } }
         val names = offered.map { it.name }.toSet()
         val system = PromptBuilder.helper(ai.name, ai.files.soul(ai.name)) + "\n\n" + w.role.instructions
         // The provider's own web only where the mode allows the web at all (first principles never).
@@ -160,6 +205,9 @@ class Crews(private val ai: AiState) {
         suspend fun answer(call: Part.ToolUse): Part.ToolResult {
             val name = call.name.removePrefix("mcp__neue__")
             if (circled) return Part.ToolResult(call.id, call.name, ENDED, isError = true)
+            // The crew's budget is spent (O.2): no more tools, the report now. The engine refuses the tool besides, and cuts
+            // the task off after its next call whatever it does.
+            w.limited?.let { return Part.ToolResult(call.id, call.name, "$it $REPORT_NOW", isError = true) }
             if (w.called(name + call.input)) {
                 circled = true
                 return Part.ToolResult(call.id, call.name, CIRCLING, isError = true)
@@ -204,8 +252,11 @@ class Crews(private val ai: AiState) {
                     TurnRequest(system, listOf(ChatTurn.user(w.brief)), offered, connection.model, w.role.effort, serverWeb = serverWeb, maxTurns = w.steps),
                 ).tracedFor(ai, "agent:${w.role.name}", conversation, connection).collect { e ->
                     when (e) {
-                        is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) report = e.turn.text
-                        is AgentEvent.Round -> w.spent(e.usage)
+                        is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) {
+                            report = e.turn.text
+                            w.draft(report)
+                        }
+                        is AgentEvent.Round -> w.spent(priced(e.usage, connection))
                         is AgentEvent.Failed -> failed = e.message
                         is AgentEvent.Done -> cut = e.outOfSteps
                         else -> Unit
@@ -226,6 +277,17 @@ class Crews(private val ai: AiState) {
     }
 
     companion object {
+        /**
+         * A call's use with its price at list prices where the provider gave none (a plan's app gives its own), so a dollar
+         * budget can count it; a model the table does not hold stays unpriced, and a dollar budget then stops (fails closed).
+         */
+        fun priced(u: Usage, connection: AiConnection): Usage =
+            if (u.costUsd != null) u else Prices.of(connection.provider, connection.model)?.let { u.copy(costUsd = Prices.cost(it, u)) } ?: u
+
+        const val BUDGET_ACTION = "crew_budget"
+
+        const val REPORT_NOW = "Write your report now, in a few lines, with what you found: no more tools."
+
         private const val CLI = "cli:"
         private const val API = "api:"
 

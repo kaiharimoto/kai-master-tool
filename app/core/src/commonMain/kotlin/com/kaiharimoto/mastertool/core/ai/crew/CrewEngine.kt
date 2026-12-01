@@ -5,7 +5,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +38,17 @@ class CrewEngine(
     private val persist: (CrewEntry) -> Unit = {},
     /** A lane's own limit at once; the engine asks once per lane. */
     private val atOnce: (lane: String) -> Int = { bounds.atOnceApi },
+    /** O.2: what the crew may spend, held here in code; null is none (the panel's own scouts, as in O.1). */
+    private val budget: CrewBudget? = null,
+    /** O.2: the plan's week used now, in percent, for a plan budget; null when it cannot be read. */
+    private val planNow: suspend () -> Double? = { null },
+    /**
+     * O.2: the one question at [CrewBudget.ASK_AT]: true to go on to the end of the budget. Every tool waits while it is
+     * asked — the run is parked between calls, never in the middle of one.
+     */
+    private val ask: suspend (String) -> Boolean = { false },
+    /** O.2: the profile it runs under, written as the log's first entry. */
+    private val profile: RunProfile? = null,
 ) {
     private val mutex = Mutex()
     private val log = MutableStateFlow<List<CrewEntry>>(emptyList())
@@ -48,6 +61,37 @@ class CrewEngine(
     private val why = HashMap<String, String>()
     private val busy = HashMap<String, Int>()
     private val ended = HashSet<String>()
+
+    // O.2, the budget: asked once, stopped once; rounds and time since the stop, per task, for the grace.
+    private var asked = false
+    private var stopped: String? = null
+    private var stoppedAt = 0L
+    private val roundsAfter = HashMap<String, Int>()
+    private val drafts = HashMap<String, String>()
+    private val cut = HashMap<String, String>()
+    private val parked = MutableStateFlow(false)
+    private val checking = Mutex()
+
+    init {
+        // Its first entry, written before anything can be spawned: nothing else touches the log yet.
+        if (profile != null) {
+            val first = CrewEntry(1, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.PROFILE, text = RunProfile.encode(profile))
+            log.value = listOf(first)
+            persist(first)
+        }
+        if (budget != null && budget.budget.sanitised().kind != RunBudget.NONE) scope.launch {
+            while (true) {
+                delay(CrewBudget.TICK_MS)
+                check()
+                graceDue()
+                // Spent, and every task ended: nothing is left to watch.
+                if (stopped != null && snapshot().active.isEmpty()) return@launch
+            }
+        }
+    }
+
+    /** The budget's words once it is spent, else null: a task told this writes its report and stops. */
+    val limited: String? get() = stopped
 
     /** The log so far, in order; every view is a fold or a filter of it. */
     val entries: StateFlow<List<CrewEntry>> = log.asStateFlow()
@@ -64,6 +108,7 @@ class CrewEngine(
     ) {
         /** A line of what it is doing; at most one every [CrewBounds.progressMs], so the log stays small. */
         suspend fun progress(text: String) {
+            currentCoroutineContext().ensureActive()
             active(task)
             val t = now()
             val last = mutex.withLock { lastProgress[task] }
@@ -72,11 +117,33 @@ class CrewEngine(
             append(CrewEntry(0, t, task, kind = CrewEntry.PROGRESS, text = text.take(200)))
         }
 
-        /** One model call's use. */
+        /** One model call's use. Past the budget's stop, the second call after it cuts the task, with its last words as its report. */
         suspend fun spent(u: Usage) {
+            // A task cut off or cancelled ends at its next word to the engine, whatever its own code catches (O.2).
+            currentCoroutineContext().ensureActive()
             active(task)
+            // The call that reaches the stop is not one after it: only calls made once it was spent count toward the grace.
+            val after = stopped != null
             append(CrewEntry(0, now(), task, kind = CrewEntry.SPENT, input = u.input, output = u.output, cacheRead = u.cacheRead, cacheWrite = u.cacheWrite, costUsd = u.costUsd))
+            check()
+            val over = mutex.withLock {
+                if (!after) false else {
+                    val n = (roundsAfter[task] ?: 0) + 1
+                    roundsAfter[task] = n
+                    n >= CrewBudget.GRACE_ROUNDS
+                }
+            }
+            if (over) cutOff(task)
         }
+
+        /** What it has written so far: its report if the budget cuts it off before it ends. */
+        suspend fun draft(text: String) {
+            currentCoroutineContext().ensureActive()
+            if (text.isNotBlank()) mutex.withLock { drafts[task] = text }
+        }
+
+        /** The budget's words once it is spent, else null. */
+        val limited: String? get() = stopped
 
         /**
          * A tool it called, by name and input: true when it has called the very same thing three times running — going round
@@ -97,6 +164,12 @@ class CrewEngine(
          * review: a long video or search went quiet for ten minutes and was ended mid-call). The tool's own limits bound it.
          */
         suspend fun <T> tool(block: suspend () -> T): T {
+            // Parked while the person is asked about the budget; refused once it is spent (O.2): held here, whatever the
+            // caller does with [limited].
+            currentCoroutineContext().ensureActive()
+            parked.first { !it }
+            check()
+            stopped?.let { throw IllegalStateException(it) }
             mutex.withLock { busy[task] = (busy[task] ?: 0) + 1 }
             active(task)
             try {
@@ -137,6 +210,7 @@ class CrewEngine(
         work: suspend (Work) -> Outcome,
     ): Spawned {
         val grant = mutex.withLock {
+            stopped?.let { return Spawned(refused = "$it Nothing more is started.") }
             val crew = CrewFold.fold(log.value)
             CrewRules.refusal(crew, parent, parentRole, role, bounds)?.let { return Spawned(refused = it) }
             if (brief.isBlank()) return Spawned(refused = "A brief is needed: what to find, and how to report it.")
@@ -167,7 +241,12 @@ class CrewEngine(
                 withContext(NonCancellable) {
                     val o = outcome
                     val stalled = mutex.withLock { why.remove(task) }
+                    val (budgetCut, draft) = mutex.withLock { cut.remove(task) to drafts.remove(task) }
                     when {
+                        budgetCut != null && o == null -> {
+                            if (!draft.isNullOrBlank()) append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.REPORT, text = draft))
+                            append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = if (draft.isNullOrBlank()) CrewEntry.CANCELLED else CrewEntry.DONE, text = budgetCut))
+                        }
                         o != null && o.failed == null -> {
                             if (o.report.isNotBlank()) append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.REPORT, text = o.report))
                             append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.DONE))
@@ -253,6 +332,86 @@ class CrewEngine(
 
     /** Cancels every running task of the crew. */
     suspend fun cancelAll(): Int = cancel(snapshot().active.map { it.id })
+
+    /**
+     * The panel's own conversation, the crew's root, spends from the same budget (O.2): each of its model calls is logged
+     * here and the budget read after it.
+     */
+    suspend fun rootSpent(u: Usage) {
+        append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.SPENT, input = u.input, output = u.output, cacheRead = u.cacheRead, cacheWrite = u.cacheWrite, costUsd = u.costUsd))
+        check()
+    }
+
+    /**
+     * Before one of the root's tools: waits while the person is asked about the budget, reads it, and answers the budget's
+     * words once it is spent (the root is told to write its answer), else null.
+     */
+    suspend fun beforeRootTool(): String? {
+        parked.first { !it }
+        check()
+        return stopped
+    }
+
+    /**
+     * Reads the budget (O.2): at [CrewBudget.ASK_AT] the person is asked once, the crew parked meanwhile; at 1, or when it
+     * cannot be read, it is spent — every task is told at its next tool, nothing more starts, and those still waiting their
+     * turn are cancelled.
+     */
+    private suspend fun check() {
+        val b = budget ?: return
+        if (stopped != null || b.budget.sanitised().kind == RunBudget.NONE) return
+        checking.withLock {
+            if (stopped != null) return
+            val m = b.measure(log.value, now(), if (b.budget.sanitised().kind == RunBudget.PLAN) planNow() else null)
+            val used = m.used
+            when {
+                used == null || used >= 1.0 -> stop(b.spentWords(m))
+                used >= CrewBudget.ASK_AT && !asked -> {
+                    asked = true
+                    val q = b.askWords(m)
+                    parked.value = true
+                    append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, to = CrewEntry.PERSON, kind = CrewEntry.BUDGET, text = q, state = CrewEntry.ASKED))
+                    val goOn = try {
+                        ask(q)
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (_: Throwable) {
+                        false
+                    } finally {
+                        parked.value = false
+                    }
+                    if (goOn) append(CrewEntry(0, now(), CrewEntry.PERSON, kind = CrewEntry.BUDGET, text = "Go on.", state = CrewEntry.GOING_ON))
+                    else stop("The person stopped it at ${(used * 100).toInt()} % of its budget of ${b.budget.words}.")
+                }
+            }
+        }
+    }
+
+    private suspend fun stop(words: String) {
+        val waiting = mutex.withLock {
+            stopped = words
+            stoppedAt = now()
+            CrewFold.fold(log.value).tasks.filter { it.state == TaskState.QUEUED }.mapNotNull { jobs[it.id] }
+        }
+        parked.value = false
+        append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = words, state = CrewEntry.STOPPED))
+        waiting.forEach { it.cancel() }
+    }
+
+    /** After a stop, a task that has not ended within [CrewBudget.GRACE_MS] is cut, with what it wrote. */
+    private suspend fun graceDue() {
+        if (stopped == null || now() - stoppedAt < CrewBudget.GRACE_MS) return
+        snapshot().active.forEach { cutOff(it.id) }
+    }
+
+    private suspend fun cutOff(task: String) {
+        val job = mutex.withLock {
+            if (task in cut) return
+            cut[task] = "Stopped: ${stopped ?: "its budget is spent."}"
+            jobs[task]
+        }
+        job?.cancel()
+    }
 
     private suspend fun append(e: CrewEntry) {
         mutex.withLock {

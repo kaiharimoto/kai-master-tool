@@ -676,6 +676,45 @@ How they interleave with W:
   - O.1's limits are counts, rounds, at once and the stall watch.
   - Task transcripts are not stored yet (O.2, with resume).
 
+### 14.2 O.2a as built (2026-12-01)
+
+O.2 is two releases, on the review of its plan: **O.2a**, the person's budget read and held; **O.2b**, resume, the
+Questions tray, self-study as a crew and schedules.
+
+- **Core**:
+  - `RunProfile` and `RunBudget` (`core/ai/crew`): the four presets, sanitised from anything (unknown words read as Off,
+    destructive never above Ask, numbers within `CrewBounds`). `policy` is the strictest of the profile, the person's
+    tiers and the connection's ceiling, and `narrows` is the only change a proposal may make. No preset decides card
+    effects: it carries the person's last choice.
+  - `CrewBudget` measures a clock, dollars or a plan's share from the log, and fails closed: an unpriced call under a
+    dollar budget, or a plan budget with no reading, is spent.
+  - `CrewEngine` holds it:
+    - it reads the budget after every model call, before every tool and every 15 s;
+    - at four fifths it asks once, and the crew is parked between calls (never inside one);
+    - at the end it refuses new spawns, cancels tasks still waiting their turn, refuses tools, and cuts a task off after
+      one more call or three minutes, with its last words as its report.
+  - The root's calls count too (`rootSpent`, `beforeRootTool`).
+  - The profile is the log's first entry. The question, the go-on and the stop are `budget` entries.
+  - `CrewSnapshot` folds `profile`, `limit`, `asking`, `overrun` (what the reports took after the stop, said beside
+    it), `begunAt` and `unpriced`.
+- **Usage** (`core/ai/usage`): `Spend` reads the traces into an API's dollars by day and week at dated list prices (a
+  model with no price in tokens only) and a plan's own tally by five hours and week, said as an estimate.
+  `PlanUsage` is the seam for a plan's own reading, with **no reader yet**: one lands with a real capture from kai's
+  plan as its test resource, ids scrubbed, never from documentation or another sign-in. `usage_status` is a READ tool.
+- **App**:
+  - `Crews.begin` starts an engine under a profile. A task's tools are filtered by it, its calls priced (`priced`), its
+    words kept (`draft`), and it is told the stop at its next tool.
+  - `AiHost.dispatch` clamps every call by the conversation's profile.
+  - `CrewStartDialog` (the panel's head, **Crew**, desk only) has the brief, the preset, minutes or dollars (a plan's
+    share is shown and refused until a reader exists), the effects line, and "never refunded: Undo takes back writes".
+  - `profile_propose` fills the dialog in; only the person's Start begins it.
+  - `CrewBlock` shows the profile, the budget's share, the question, the stop and the overrun.
+- **Tests**:
+  - `CrewBudgetTest` (11): each stop on a scripted task; the question parks tools; a stubborn task cut off with its
+    words; queued tasks cancelled; no preset wider than the person; a profile from anywhere safe.
+  - `SpendTest`; `OldDataTest.aCrewLogWithAProfileFromO2StillReads`; `CrewsTest`'s crew stopped at $3 through the real
+    host, and the usage lines.
+
 ## 15. kai's decisions (2026-11-30)
 
 1. **The budget is the person's**: a time, a share of a plan's limit, an amount of money, or none. Hence the usage

@@ -83,7 +83,27 @@ object CrewTools {
         phase = 3,
     )
 
-    val all: List<ToolSpec> = listOf(roles, spawn, wait, send, inbox, status, cancel)
+    /**
+     * O.2: a crew proposed to the person — what to do, a preset to start from and a budget — shown as the start dialog,
+     * filled in. Only the person's Start begins it; Ai never accepts, widens or starts a profile (`O.md` §8.1).
+     */
+    val propose = ToolSpec(
+        "profile_propose",
+        "Propose a crew for work too big for one conversation: what it should do, a preset (look-only reads the app; study " +
+            "writes the open deck's notes and reaches the web; free-hand writes and reaches anywhere, asks before deleting; " +
+            "overnight as free-hand, deleting nothing) and a budget in minutes or dollars. The person sees it filled in and " +
+            "starts it or not, editing anything — you cannot start one. Say why in your message.",
+        schema {
+            string("brief", "What the crew should do, in the person's terms", required = true)
+            enum("preset", "Where to start from", listOf("look-only", "study", "free-hand", "overnight"))
+            integer("minutes", "A time budget", min = 1)
+            number("dollars", "A money budget, for an API connection")
+        },
+        ToolGroup.META,
+        phase = 3,
+    )
+
+    val all: List<ToolSpec> = listOf(roles, spawn, wait, send, inbox, status, cancel, propose)
 
     val names: Set<String> = all.map { it.name }.toSet()
 }

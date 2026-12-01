@@ -1707,4 +1707,30 @@ class OldDataTest {
         assertEquals("**Found** three lists", t.report)
         assertEquals(120L, crew.spent.input)
     }
+
+    /** O.2 (neue-v1.2.10): a crew the person started — its profile first, a budget's question, its stop and a report after it. */
+    @Test
+    fun aCrewLogWithAProfileFromO2StillReads() {
+        val text = """
+            {"seq":1,"at":1764633600000,"from":"supervisor","kind":"profile","text":"{\"version\":1,\"name\":\"study\",\"tiers\":{\"write\":\"allow\",\"outward\":\"allow\",\"destructive\":\"off\"},\"scope\":[\"deck:d1\"],\"writeEffects\":\"ask\",\"budget\":{\"kind\":\"dollars\",\"minutes\":0,\"planPercent\":0,\"dollars\":2.0},\"parallel\":4,\"depth\":2,\"asks\":\"wait\",\"resume\":false}"}
+            {"seq":2,"at":1764633600100,"from":"t1","to":"root","kind":"spawned","text":"dig","role":"scout","parent":"root","steps":12}
+            {"seq":3,"at":1764633600200,"from":"t1","kind":"started"}
+            {"seq":4,"at":1764633601000,"from":"t1","kind":"spent","input":100,"output":10,"costUsd":1.7}
+            {"seq":5,"at":1764633601001,"from":"supervisor","to":"person","kind":"budget","text":"The crew has used 85 % of its budget of $2. Go on to the end of it?","state":"asked"}
+            {"seq":6,"at":1764633602000,"from":"person","kind":"budget","text":"Go on.","state":"going-on"}
+            {"seq":7,"at":1764633603000,"from":"t1","kind":"spent","input":100,"output":10,"costUsd":0.4}
+            {"seq":8,"at":1764633603001,"from":"supervisor","kind":"budget","text":"Its budget of $2 is spent.","state":"stopped"}
+            {"seq":9,"at":1764633604000,"from":"t1","kind":"spent","input":50,"output":40,"costUsd":0.01}
+            {"seq":10,"at":1764633604001,"from":"t1","to":"root","kind":"report","text":"Found two"}
+            {"seq":11,"at":1764633604002,"from":"t1","to":"root","kind":"ended","state":"done"}
+        """.trimIndent()
+        val crew = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(text), live = false)
+        assertEquals("study", crew.profile?.name)
+        assertEquals(2.0, crew.profile?.budget?.dollars)
+        assertEquals("Its budget of $2 is spent.", crew.limit)
+        assertEquals(null, crew.asking)
+        assertEquals(40L, crew.overrun.output)
+        assertEquals(1764633600000L, crew.begunAt)
+        assertEquals("Found two", crew.task("t1")!!.report)
+    }
 }

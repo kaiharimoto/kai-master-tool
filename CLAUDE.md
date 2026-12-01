@@ -1173,6 +1173,10 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     permission. A new role is a row of `Roles`.
   - The crew's tools stay out of `AiTools.readOnly`, so no helper spawns, and they are offered on the desk alone.
   - `AgentLoop`'s `together` runs an agent's reading calls of a round at once; the panel's keep their order.
+  - **A crew the person starts runs under a `RunProfile` and its budget, held by `CrewEngine` in code** (O.2a): never
+    looser than the person's tiers, failing closed when the budget cannot be measured. Only the person's Start begins
+    one (`profile_propose` fills the dialog). A plan's own meter (`PlanUsage`) gets a reader only from a real capture of
+    kai's plan.
 - **A deck's brain** (Phase W, `docs/phases/W.md`).
   - **One list.** `core/ai/DeckLearning` is the one list of a deck's AI files. Deletion, copy, the Library and Forget
     everything read it, and a new per-deck store joins it (`DeckLearningTest`).

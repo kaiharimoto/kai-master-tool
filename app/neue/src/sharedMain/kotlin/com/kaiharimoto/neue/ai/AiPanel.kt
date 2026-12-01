@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.kit.MicroLink
 import com.kaiharimoto.neue.kit.keepsPresses
 import com.kaiharimoto.neue.ai.chessy.chessySpot
 import androidx.compose.foundation.background
@@ -191,6 +192,12 @@ private fun Head(ai: AiState, phone: Boolean) {
             // Its brain lives here, with it (1.0.63, kai: "the Ai button to see his brain should be in the Ai panel").
             Tip("Look into ${ai.name}: read and edit what it knows and how it thinks") {
                 IconButton(Icons.Brain, { ai.memoryOpen = if (ai.memoryOpen != null) null else "USER.md" }, size = size, toggled = ai.memoryOpen != null, label = "Brain")
+            }
+            // A crew the person starts, under a profile and budget of theirs (O.2): the desk's alone.
+            if (ai.crews.here && ai.configured) {
+                Tip("Start a crew: agents working at once, within a budget you set") {
+                    MicroLink("Crew", { ai.crewStartOpen = true })
+                }
             }
             Tip("Past conversations") {
                 IconButton(Icons.History, { ai.historyOpen = !ai.historyOpen }, size = size, toggled = ai.historyOpen, label = "History")

@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.ai.crew.CrewProposal
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 
 import com.kaiharimoto.mastertool.core.ai.chessy.SlashCommand
@@ -597,6 +599,25 @@ class AiState(internal val h: NeueHolders) {
 
     /** Test scores (1.0.99; Trust in the code): its dialog, the run under way (set, done, of), a word when a run could not start, and a count of runs kept. */
     var trustOpen by mutableStateOf(false)
+
+    /** The person's crew start dialog (Phase O, O.2), and Ai's proposal filling it in (`profile_propose`). */
+    var crewStartOpen by mutableStateOf(false)
+    var crewProposal by mutableStateOf<CrewProposal?>(null)
+
+    /**
+     * Starts a crew the person set up (O.2): a new conversation whose agents run under [profile], held by the engine, and
+     * [brief] sent as its first message. Only the start dialog calls it.
+     */
+    fun startCrew(brief: String, profile: RunProfile) {
+        if (!crews.here || running) return
+        newChat()
+        val id = session?.id ?: return
+        crews.begin(id, profile)
+        send(
+            brief.trim() + "\n\n(A crew run the person started, under '${profile.name}' with a budget of ${profile.budget.words}: " +
+                "split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.)",
+        )
+    }
     /** The sets opened out to their details and misses in the Test scores table (the design review, finding 12); none at first. */
     var trustExpanded by mutableStateOf<Set<String>>(emptySet())
     /** The set whose Run is asking first what it will spend, in tokens and money (finding 4); null when none is. */

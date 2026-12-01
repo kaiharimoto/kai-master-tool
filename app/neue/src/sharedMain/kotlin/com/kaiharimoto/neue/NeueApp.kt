@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.ai.crew.CrewStartDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
@@ -504,6 +505,7 @@ private fun Shell(h: NeueHolders) {
                 ProfileLauncher(h.ai)
                 LivingDocDialog(h.ai)
                 TrustDialog(h.ai)
+                CrewStartDialog(h.ai)
                 PictureDialog(h.ai)
                 ContextPanel(h.ai)
                 VoiceDialog(h.ai)

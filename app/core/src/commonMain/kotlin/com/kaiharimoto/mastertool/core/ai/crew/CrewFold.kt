@@ -36,7 +36,26 @@ data class TaskView(
 )
 
 /** A crew's state at one moment: its tasks in the order they were spawned, and what all of them spent. */
-data class CrewSnapshot(val tasks: List<TaskView> = emptyList(), val spent: Usage = Usage(), val lastSeq: Int = 0) {
+data class CrewSnapshot(
+    val tasks: List<TaskView> = emptyList(),
+    val spent: Usage = Usage(),
+    val lastSeq: Int = 0,
+    /** O.2: the profile it runs under, when it was started with one. */
+    val profile: RunProfile? = null,
+    /** O.2: its budget's words when spent ("Its budget of 30 minutes is spent."), else null. */
+    val limit: String? = null,
+    /** O.2: the budget's question, while it waits for the person. */
+    val asking: String? = null,
+    /** O.2: what was spent after the budget's stop, while the tasks wrote their reports: said beside the stop, never hidden. */
+    val overrun: Usage = Usage(),
+    /** O.2: when the crew began under its profile, for a clock budget's share. */
+    val begunAt: Long = 0L,
+    /** O.2: a call spent with no price: a dollar budget cannot be counted. */
+    val unpriced: Boolean = false,
+) {
+    /** O.2: the share of its budget used at [now], from what the log holds (a plan budget cannot be read: null). */
+    fun budgetUsed(now: Long): Double? = profile?.let { p -> CrewBudget(p.budget, begunAt).measure(spent.costUsd ?: 0.0, unpriced, now).used }
+
     fun task(id: String): TaskView? = tasks.firstOrNull { it.id == id }
 
     val active: List<TaskView> get() = tasks.filter { !it.state.ended }
@@ -69,6 +88,12 @@ object CrewFold {
         val tasks = LinkedHashMap<String, TaskView>()
         var spent = Usage()
         var last = 0
+        var profile: RunProfile? = null
+        var limit: String? = null
+        var asking: String? = null
+        var overrun = Usage()
+        var begunAt = 0L
+        var unpriced = false
         for (e in entries) {
             last = maxOf(last, e.seq)
             when (e.kind) {
@@ -86,6 +111,8 @@ object CrewFold {
                 CrewEntry.SPENT -> {
                     val u = Usage(e.input, e.output, e.cacheRead, e.cacheWrite, e.costUsd)
                     spent += u
+                    if (limit != null) overrun += u
+                    if (e.costUsd == null && e.input + e.output + e.cacheRead + e.cacheWrite > 0) unpriced = true
                     tasks.update(e.from) { it.copy(spent = it.spent + u) }
                 }
                 CrewEntry.REPORT -> tasks.update(e.from) { it.copy(report = e.text) }
@@ -100,11 +127,23 @@ object CrewFold {
                         endedAt = e.at,
                     )
                 }
+                CrewEntry.PROFILE -> {
+                    profile = RunProfile.decode(e.text)
+                    begunAt = e.at
+                }
+                CrewEntry.BUDGET -> when (e.state) {
+                    CrewEntry.ASKED -> asking = e.text
+                    CrewEntry.STOPPED -> {
+                        asking = null
+                        limit = e.text
+                    }
+                    else -> asking = null
+                }
                 else -> Unit // a note, or a kind of a newer build's: nothing to fold
             }
         }
         val views = tasks.values.map { if (!live && !it.state.ended) it.copy(state = TaskState.STOPPED) else it }
-        return CrewSnapshot(views, spent, last)
+        return CrewSnapshot(views, spent, last, profile, limit, if (live) asking else null, overrun, begunAt, unpriced)
     }
 
     private inline fun LinkedHashMap<String, TaskView>.update(id: String, change: (TaskView) -> TaskView) {

@@ -10,6 +10,10 @@ import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
+import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.ai.trace.RunTrace
+import com.kaiharimoto.neue.ai.AiUsageTools
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
@@ -98,5 +103,56 @@ class CrewsTest {
         assertTrue(h.tool("agent_spawn", "role" to "wizard", "brief" to "x").isError)
         // The person's Stop stops the conversation's agents (nothing is running now: it is a no-op, never a crash).
         h.ai.stop()
+    }
+
+    /** A scout that never stops reaching for tools by itself: each round a read, and a dollar's use. */
+    private class Spender : ModelBackend {
+        override val runsOwnLoop = false
+        override fun turn(request: TurnRequest) = flow {
+            val last = request.history.last().toolResults.firstOrNull()
+            if (last != null && last.isError && "budget" in last.content) {
+                emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Report: stopped by the budget."), Usage(input = 10, output = 10, costUsd = 0.01)))
+            } else {
+                val read = Part.ToolUse("r" + request.history.size, "search_cards", JsonObject(mapOf("query" to JsonPrimitive("Ash " + request.history.size))))
+                emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(read)), Usage(input = 100, output = 10, costUsd = 1.0)))
+            }
+        }
+    }
+
+    @Test
+    fun aCrewThePersonStartedStopsAtItsBudgetWithItsReports() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-budget", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = { Spender() }
+        h.ai.session = AiSession("s-budget", turns = listOf(ChatTurn.user("Dig")))
+        // Asked at four fifths, the person says go on.
+        val profile = RunProfile.preset(RunProfile.LOOK_ONLY).copy(budget = RunBudget(RunBudget.DOLLARS, dollars = 3.0))
+        h.ai.crews.begin("s-budget", profile)
+        val answering = scope.launch { while (true) { h.ai.confirm?.reply(true); delay(20) } }
+        val started = h.tool("agent_spawn", "role" to "scout", "brief" to "dig", "steps" to 40)
+        assertTrue(!started.isError, started.content)
+        val joined = h.tool("agent_wait", "seconds" to 60)
+        answering.cancel()
+        assertTrue("report" in joined.content.lowercase(), joined.content)
+        val shown = h.ai.crews.shown["s-budget"]!!
+        assertEquals(profile.sanitised(), shown.profile)
+        assertTrue(shown.limit!!.startsWith("Its budget of \$3 is spent"), shown.limit)
+        assertTrue(shown.spent.costUsd!! < 3.0 + 1.0 + 0.5, "the stop held: ${shown.spent.costUsd}")
+        // Nothing more starts once it is spent.
+        assertTrue(h.tool("agent_spawn", "role" to "scout", "brief" to "more").isError)
+        h.ai.stop()
+    }
+
+    @Test
+    fun usageSaysWhatItCanReadAndWhatItCannot() {
+        val api = AiConnection("a", "anthropic", model = "claude-opus-5-5")
+        val plan = AiConnection("p", "claude-code")
+        val now = 10 * 86_400_000L
+        val traces = listOf(RunTrace(provider = "anthropic", model = "claude-opus-5-5", started = now - 1_000, costUsd = 0.42))
+        val lines = AiUsageTools.usageLines(traces, now, listOf(api, plan))
+        assertTrue(lines.any { "≈ \$0.42 this week" in it }, "$lines")
+        assertTrue(lines.any { "No reading from the plan yet" in it }, "$lines")
+        assertTrue(lines.last().startsWith("Spend is never refunded"), "$lines")
     }
 }

@@ -6341,12 +6341,25 @@ this app be a fully fledged harness". O.1 is the mechanism, with agents that onl
   tablet it is the old helper.
 - **The panel shows the crew** under the plan (`CrewBlock`): each agent's role, how it stands and its latest line, with
   Stop for one or all. The person's Stop and a new conversation stop the conversation's agents.
+- **O.2a, the person's budget** (`O.md` §14.2):
+  - **Crew** in the panel's head opens `CrewStartDialog`: what to do, a preset (Look only, Study this deck, Free hand,
+    Overnight), minutes or dollars, and the effects line. `profile_propose` fills it in for Ai, but only the person's
+    Start begins a crew.
+  - The crew runs under its `RunProfile`, never looser than Settings › Ai (`AiHost.dispatch` clamps each call). Its
+    budget is held by `CrewEngine`:
+    - asked once at four fifths, with the crew parked between calls;
+    - at the end, every agent is told at its next tool and cut off after one more call or three minutes, with its words
+      as its report; what the reports took is said beside the stop.
+  - A budget that cannot be measured (an unpriced model, a plan's share) is spent: it fails closed.
+  - Settings' usage words and `usage_status` read the traces (`Spend`): an API's dollars at dated list prices, and a
+    plan's own tally said as an estimate. A plan's own meter (`PlanUsage`) waits for a real capture from kai's plan.
+  - Spend is never refunded: Undo takes back writes.
 - **Not yet**:
-  - run profiles, budgets, the usage tracker, the Questions tray and resuming after a restart (O.2);
+  - the Questions tray, resuming after a restart, self-study as a crew and schedules (O.2b);
   - advisors, routes and the remote (O.3);
   - writing agents and claims (O.4).
 
-  A task's transcript is not kept in O.1; its report and progress are in the log.
+  A task's transcript is not kept yet; its report and progress are in the log.
 
 ## 5. Releases, updates and feedback — the permanent numbers
 

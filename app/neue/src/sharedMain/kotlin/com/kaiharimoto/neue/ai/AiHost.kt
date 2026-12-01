@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalOp
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposals
 import com.kaiharimoto.mastertool.core.deck.DeckDependents
+import com.kaiharimoto.mastertool.core.prefs.TierCeiling
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.WorldCodec
@@ -165,6 +166,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             }
             return result(call, answer)
         }
+        // The crew's root, under a budget (O.2): it waits while the person is asked, and stops reaching for tools once spent.
+        ai.session?.id?.let { ai.crews.budgeted(it) }?.beforeRootTool()?.let { return result(call, fail("$it Write your answer now, with what the crew found: no more tools.")) }
         val line = describe(spec, call.input)
         ai.working(line)
         ai.tool = spec.name
@@ -214,7 +217,10 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // a deck imported is a change too, an app of the World deleted is Deleting — the strictest tier winning.
         val on = ai.runConnection ?: ai.prefs.connection
         val deletes = ToolTiers.deletes(spec, i)
-        val policy = if (study == null) ToolTiers.policyFor(spec, i, ai.prefs, on) else if (deletes && !ai.prefs.alwaysAllow) TierPrefs.ASK else TierPrefs.ALLOW
+        val person = if (study == null) ToolTiers.policyFor(spec, i, ai.prefs, on) else if (deletes && !ai.prefs.alwaysAllow) TierPrefs.ASK else TierPrefs.ALLOW
+        // A crew the person started runs under its profile (O.2): stricter than the person's settings, never looser.
+        val profile = if (study == null) ai.crews.profileOf(agent?.crew ?: ai.session?.id) else null
+        val policy = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person
         if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
         if (policy == TierPrefs.ASK) {
             val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on))
@@ -258,6 +264,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             { n, i, _ -> meta.run(n, i) },
             { n, i, _ -> crewTools.run(n, i) },
             { n, i, _ -> brainTools.run(n, i) },
+            { n, i, _ -> usageTools.run(n, i) },
         )
     }
 
@@ -269,6 +276,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
 
     /** The deck's brain read (Phase W, W.1b): what Ai knows of it, and how. */
     private val brainTools = AiBrainTools(h, ai)
+
+    /** What the runs used (Phase O, O.2). */
+    private val usageTools = AiUsageTools(ai)
 
     /** Ai's crew (Phase O, O.1): agents started, waited for and talked with. */
     private val crewTools = AiCrewTools(ai)

@@ -137,6 +137,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                     is AgentEvent.Round -> {
                         // Every round's tokens, all told: what a written effect cost is read off this (Phase D step 2).
                         spent += event.usage
+                        // A crew's root spends from the crew's budget (O.2).
+                        crews.rootSpent(session?.id, event.usage, connection)
                         if (event.measured) session?.let { commit(it.copy(context = event.usage.read)) }
                     }
                     is AgentEvent.Done -> session?.let { commit(it.copy(usage = it.usage + event.usage)) }

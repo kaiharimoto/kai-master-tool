@@ -1,0 +1,184 @@
+package com.kaiharimoto.mastertool.core.ai.crew
+
+import com.kaiharimoto.mastertool.core.ai.ToolTier
+import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.prefs.AiPrefs
+import com.kaiharimoto.mastertool.core.prefs.TierCeiling
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * What a crew may do and spend (Phase O, O.2; `docs/phases/O.md` §8.1), the person's and only the person's: Ai may
+ * propose one (`profile_propose`, a card), never accept or widen it. It is kept in the crew's log as its first entry, so
+ * a restart reads the same limits.
+ *
+ * Its tiers only ever make the person's stricter: what a call may do under a profile is the stricter of the profile's
+ * tier, the person's choice in Settings › Ai and the connection's ceiling ([policy]) — a profile of *Free hand* under a
+ * person who turned writing off still writes nothing.
+ */
+@Serializable
+data class RunProfile(
+    val version: Int = VERSION,
+    /** A preset's id ([PRESETS]) or the person's own name for it. */
+    val name: String = LOOK_ONLY,
+    /** Write, outward and destructive as Allow, Ask or Off; reading is always allowed. */
+    val tiers: TierCeiling = TierCeiling(write = TierPrefs.OFF, outward = TierPrefs.OFF, destructive = TierPrefs.OFF),
+    /** What it may touch: "deck:<id>", "web:<id>", "world:*" … Empty is nothing named: reading only, by the tiers. */
+    val scope: List<String> = emptyList(),
+    /** Writing card effects (§9): never a preset's decision, the person's in every profile. Starts at Ask. */
+    val writeEffects: String = TierPrefs.ASK,
+    val budget: RunBudget = RunBudget(),
+    /** Agents at work at once, and how deep they may start others: never above [CrewBounds]. */
+    val parallel: Int = 4,
+    val depth: Int = 2,
+    /** When an agent needs the person: wait in the tray, assume and say so, or ask the agent that started it. */
+    val asks: String = WAIT,
+    /** Go on by itself after the app restarts. */
+    val resume: Boolean = false,
+) {
+    /** Unknown words read as the strictest, numbers within the engine's bounds: a profile from anywhere is safe to run. */
+    fun sanitised(bounds: CrewBounds = CrewBounds()): RunProfile = copy(
+        version = VERSION,
+        name = name.trim().take(60).ifBlank { LOOK_ONLY },
+        tiers = TierCeiling(strictest(tiers.write), strictest(tiers.outward), strictest(tiers.destructive).let { if (it == TierPrefs.ALLOW) TierPrefs.ASK else it }),
+        scope = scope.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(50),
+        writeEffects = strictest(writeEffects),
+        budget = budget.sanitised(),
+        parallel = parallel.coerceIn(1, bounds.atOnceApi),
+        depth = depth.coerceIn(1, bounds.depth),
+        asks = asks.takeIf { it in ASKS } ?: WAIT,
+    )
+
+    /**
+     * What a call of [tier] may do under this profile, for a person whose settings are [prefs], on [connection]: the
+     * strictest of the three. Destructive is never Allow unattended (§8.2): [sanitised] keeps it at Ask at most.
+     */
+    fun policy(tier: ToolTier, prefs: AiPrefs, connection: AiConnection?): String {
+        val person = ToolTiers.policy(tier, prefs, connection)
+        val mine = sanitised().tiers
+        return when (tier) {
+            ToolTier.READ -> person
+            ToolTier.WRITE -> TierCeiling.stricter(person, mine.write)
+            ToolTier.OUTWARD -> TierCeiling.stricter(person, mine.outward)
+            ToolTier.DESTRUCTIVE -> TierCeiling.stricter(person, mine.destructive)
+        }
+    }
+
+    /** True when [other] gives nothing this one does not: the only change Ai's proposals may make to one in use. */
+    fun narrows(other: RunProfile): Boolean {
+        val a = sanitised()
+        val b = other.sanitised()
+        return a.tiers.within(b.tiers) && strict(a.writeEffects) >= strict(b.writeEffects) && a.scope.toSet().let { s -> b.scope.containsAll(s) || "*" in b.scope } &&
+            a.parallel <= b.parallel && a.depth <= b.depth && a.budget.within(b.budget) && (!a.resume || b.resume)
+    }
+
+    companion object {
+        const val VERSION = 1
+
+        const val LOOK_ONLY = "look-only"
+        const val STUDY = "study"
+        const val FREE_HAND = "free-hand"
+        const val OVERNIGHT = "overnight"
+
+        const val WAIT = "wait"
+        const val ASSUME = "assume"
+        const val PARENT = "parent"
+        val ASKS = listOf(WAIT, ASSUME, PARENT)
+
+        private fun strictest(word: String): String = word.takeIf { it in TierPrefs.POLICIES } ?: TierPrefs.OFF
+        private fun strict(word: String): Int = when (word) {
+            TierPrefs.ALLOW -> 0
+            TierPrefs.ASK -> 1
+            else -> 2
+        }
+
+        /**
+         * The presets, each a starting point the person edits (§8.1). None decides the engine: [writeEffects] is the
+         * person's last choice, handed in.
+         */
+        fun preset(id: String, writeEffects: String = TierPrefs.ASK, deck: String? = null): RunProfile = when (id) {
+            STUDY -> RunProfile(
+                name = STUDY,
+                tiers = TierCeiling(write = TierPrefs.ALLOW, outward = TierPrefs.ALLOW, destructive = TierPrefs.OFF),
+                scope = listOfNotNull(deck?.let { "deck:$it" }),
+                writeEffects = writeEffects,
+                budget = RunBudget(RunBudget.CLOCK, minutes = 60),
+            )
+            FREE_HAND -> RunProfile(
+                name = FREE_HAND,
+                tiers = TierCeiling(write = TierPrefs.ALLOW, outward = TierPrefs.ALLOW, destructive = TierPrefs.ASK),
+                scope = listOf("*"),
+                writeEffects = writeEffects,
+                budget = RunBudget(RunBudget.CLOCK, minutes = 60),
+            )
+            OVERNIGHT -> RunProfile(
+                name = OVERNIGHT,
+                tiers = TierCeiling(write = TierPrefs.ALLOW, outward = TierPrefs.ALLOW, destructive = TierPrefs.OFF),
+                scope = listOf("*"),
+                writeEffects = writeEffects,
+                budget = RunBudget(RunBudget.CLOCK, minutes = 8 * 60),
+                asks = ASSUME,
+                resume = true,
+            )
+            else -> RunProfile(name = LOOK_ONLY, writeEffects = writeEffects, budget = RunBudget(RunBudget.CLOCK, minutes = 30))
+        }.sanitised()
+
+        val PRESETS = listOf(LOOK_ONLY, STUDY, FREE_HAND, OVERNIGHT)
+
+        private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+        fun encode(p: RunProfile): String = JSON.encodeToString(serializer(), p)
+
+        /** Forgiving: a profile that cannot be read is Look only, the strictest, never an error. */
+        fun decode(text: String?): RunProfile =
+            text?.let { runCatching { JSON.decodeFromString(serializer(), it) }.getOrNull() }?.sanitised() ?: preset(LOOK_ONLY)
+    }
+}
+
+/**
+ * What a crew may spend (kai: "a time, or a certain amount of usage … or … pricing"): nothing set, a wall clock, a share
+ * of a plan's limit, or dollars. Held by the engine in code ([CrewBudget]); never a word in a prompt.
+ */
+@Serializable
+data class RunBudget(
+    val kind: String = NONE,
+    val minutes: Int = 0,
+    /** Points of the plan's week, 1–100: "this run may use up to 20 % of your week". */
+    val planPercent: Int = 0,
+    val dollars: Double = 0.0,
+) {
+    fun sanitised(): RunBudget = when (kind) {
+        CLOCK -> RunBudget(CLOCK, minutes = minutes.coerceIn(1, 7 * 24 * 60))
+        PLAN -> RunBudget(PLAN, planPercent = planPercent.coerceIn(1, 100))
+        DOLLARS -> RunBudget(DOLLARS, dollars = dollars.takeIf { it.isFinite() }?.coerceIn(0.01, 10_000.0) ?: 1.0)
+        else -> RunBudget()
+    }
+
+    /** True when this budget allows no more than [other]: the same kind, no larger, or [other] is none. */
+    fun within(other: RunBudget): Boolean {
+        val a = sanitised()
+        val b = other.sanitised()
+        return when {
+            b.kind == NONE -> true
+            a.kind != b.kind -> false
+            else -> a.minutes <= b.minutes && a.planPercent <= b.planPercent && a.dollars <= b.dollars
+        }
+    }
+
+    /** In words, for the start dialog and the crew's line. */
+    val words: String get() = when (sanitised().kind) {
+        CLOCK -> "${sanitised().minutes} minutes"
+        PLAN -> "${sanitised().planPercent} % of the plan's week"
+        DOLLARS -> "$" + ((sanitised().dollars * 100).toLong() / 100.0).let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString() }
+        else -> "no limit set"
+    }
+
+    companion object {
+        const val NONE = "none"
+        const val CLOCK = "clock"
+        const val PLAN = "plan"
+        const val DOLLARS = "dollars"
+    }
+}

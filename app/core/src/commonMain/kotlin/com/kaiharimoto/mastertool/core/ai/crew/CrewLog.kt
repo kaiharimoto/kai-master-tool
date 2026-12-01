@@ -47,6 +47,15 @@ data class CrewEntry(
         const val REPORT = "report"
         const val ENDED = "ended"
 
+        /** O.2: the crew's [RunProfile], its first entry ([text] is the profile as JSON), so a restart reads the same limits. */
+        const val PROFILE = "profile"
+
+        /** O.2: its budget asked about ([state] [ASKED], then [GOING_ON]) or spent ([state] [STOPPED]); [text] says it in words. */
+        const val BUDGET = "budget"
+        const val ASKED = "asked"
+        const val GOING_ON = "going-on"
+        const val STOPPED = "stopped"
+
         const val DONE = "done"
         const val FAILED = "failed"
         const val CANCELLED = "cancelled"
