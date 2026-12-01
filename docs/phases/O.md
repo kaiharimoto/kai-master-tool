@@ -987,6 +987,28 @@ is self-study as a crew and schedules (after Dec 7).
   exam and ablation, Sleep with Ai and Deep (`W.md` §12.8): Codex's sandbox reads any file. Claude Code runs with no tool
   of its own beside its request's own tool server, and API connections read nothing.
 
+### 14.12 O.4 planned (approved 2026-12-01)
+
+- **O.4a, claims in the engine** (code only): `Claim(resource, read|write)` declared at spawn and granted by `CrewEngine`;
+  one write claim a resource, a second gets `Conflict` (queues, or is refused when the spawn said not to wait); reads
+  never block; Claimed/Released/Conflict in the log and the fold. Sleep's one-job-a-deck and "a study and an exam never
+  run together" become claims (the study's side after Dec 7). *Measure*: a canary of conflicts, queued tasks read as
+  waiting by the stall watch.
+- **O.4b, the worker**:
+  - `AiHost` answers a write only inside the task's claims, and **a claim only inside the crew's profile scope**
+    (`ScopeTargets`): a spawn claiming outside it is refused with why, and the host checks both (the review).
+  - `ui` is the root's alone; workers are headless (a deck through the library and its versions, never the builder).
+  - **A change to a deck's cards stays the person's** (G.9): workers' and the root's deck changes are `deck_propose`s,
+    queued for the person's Apply in order, de-duplicated, the root's summary beside them — the root never applies one.
+    Workers' knowledge writes (playbook, guide, brain) are what the claims hold and O.4c's review keeps or undoes.
+- **O.4c, the crew-wide review**: each `Wrote` with its undo; grouped by task, reports beside; keep or undo each; until
+  the next run of its kind; an unattended crew's review in the tray. *Measure*: keep-rate per crew and role.
+- **O.4d, injection between agents**: notes, reports and advice `Untrusted`; **a task that read outside is tainted, and its
+  knowledge writes always wait for the person's Keep**, marked "read from outside: <sources>" — never applied by "apply
+  what passes" or any automatic path; numbers still go through `Evidence.judge`; a proof lifts only the mark, never the
+  Keep (the review: a course study is tainted by nature). A report carrying a grant, claim or route changes nothing.
+- **O.4e**, the engine's effects under a profile: after Dec 7.
+
 ### 14.11 A slow wasm runner, read as a one-off (2026-12-01)
 
 - 5d93c206's Build (run 46628544651): `:core:wasmJsNodeTest` failed one test of 3,986,

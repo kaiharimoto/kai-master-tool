@@ -981,6 +981,27 @@ Sleep's files.
     already sync and are followed (addition 4); the marks and the archive need merge rules of their own — a pin on either
     device kept, an archive as a union — and a record is a device's own. Next, beside W.4's sync work.
 
+### 12.10 W.4 planned (approved 2026-12-01)
+
+- **W.4a** packages (one immutable file a version, a manifest), the deck scope binding, `ygo.test`, packages run
+  deterministic (seeded `Math.random`, `Date`), `code_run`.
+- **W.4b** admission gates 0–5 by code. **The mutation kinds** (the app's own rewriter, so "half killed" means these): a
+  comparison flipped (`<`↔`>=`, `>`↔`<=`, `==`↔`!=`); a bound moved by one (an integer literal ±1); `&&`↔`||`; a numeric
+  constant replaced (0, 1, its negation); a branch dropped (an `if` body emptied); a return replaced by its type's zero.
+  Up to 20 a package (10 on a phone), in 3 minutes on the desk (1 on a phone); a mutant that times out counts as
+  survived; under half killed refuses, naming the survivors.
+- **W.4c** the critic as a `critic` role (look-only through its own tool server; never on Codex), a veto only, failing
+  closed; `code_propose`.
+- **W.4d** a package's numbers: proof `code:<name>@v<n>`, **always shown apart from the app's own** wherever a number
+  shows its proof — "computed by Ai's code (pkg@v3)" against "computed by the app"; satisfies `Evidence.judge` while the
+  switch is on (on by default, `INTERNAL`); never raises CHECKED or MEASURED; a package Sleep's re-test unmounts makes its
+  proofs STALE.
+- **W.4e** typed outputs: a `target` into the goldfish's and the Mapper's presets marked `by: ai`; a `classifier` into
+  Shootout's patterns and **into Prep as a reading of its own, labelled Ai's code — never folded into `EventOdds` or
+  `TestStats`** (EventOdds byte-identical with or without one). A `prior` waits for after Dec 7 and is gated as a search
+  version.
+- **W.4f** agents as roles, after O.4b.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a
