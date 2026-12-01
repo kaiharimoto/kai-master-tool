@@ -809,9 +809,11 @@ kai's sleep. It is safe only once ids and checks exist, which is why it comes th
   `RunProfile.PROOF_TOOLS`, the person's tiers still do): wave 1's verifying run, then the reach. One check function, two
   hosts: on the desk a `checker` task on the conversation's crew (a lane of its own, one at a time, seen and stoppable;
   `Roles.CHECKER`, which no agent can start); elsewhere, inline off the frame thread, as `playbook_check` runs.
+- **MATCHUP** (`MatchupCheck`): measured by the person's own games against that deck (by id or name; never Ai's or
+  simulated), won k of n with its Wilson 95 % range. A claimed rate the range holds is MEASURED, one it excludes
+  CONTRADICTED, and under 8 games it is said ("4 games played"), never raised. `brain_check` runs it on matchup entries.
 - Still to come in W.2a: CARD (facts against `card_info`, `Legality`, `CardIdentity`; "best starter" from `StarterTable`),
-  MATCHUP (`MatchupLedger`, Wilson 95 %, under 8 games left said), cheap re-checks after a sync, and the Mapper's
-  corroboration.
+  cheap re-checks after a sync, and the Mapper's corroboration.
 
 ## 13. kai's decisions (2026-11-30)
 

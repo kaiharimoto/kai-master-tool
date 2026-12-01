@@ -91,6 +91,8 @@ object BrainItems {
             p.checked -> BrainState.CHECKED to ("${p.check!!.tool}, checked" + (record?.takeIf { it.state == BrainState.MEASURED.word }?.let { "; ${it.why}" } ?: ""))
             record?.state == BrainState.UNCHECKABLE.word -> BrainState.UNCHECKABLE to record.why
             record?.state == BrainState.MEASURED.word -> BrainState.MEASURED to record.why
+            // Run, and still only said: a matchup with too few games ("4 games played: too few to measure").
+            record?.state == BrainState.SAID.word -> BrainState.SAID to record.why
             stuck.isNotEmpty() -> BrainState.UNCHECKABLE to "needs " + stuck.take(3).joinToString(", ") + if (stuck.size > 3) " and ${stuck.size - 3} more" else ""
             p.trust == Play.Confidence.SHOWN -> BrainState.SHOWN to (p.sources.firstOrNull()?.ref ?: "shown")
             else -> BrainState.SAID to if (p.unchecked) "said verified; no run behind it" else p.trust.word

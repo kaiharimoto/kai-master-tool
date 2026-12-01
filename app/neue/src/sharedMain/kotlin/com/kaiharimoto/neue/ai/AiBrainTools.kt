@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.neue.prep.ledger
+import com.kaiharimoto.mastertool.core.ai.brain.MatchupCheck
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
 import com.kaiharimoto.neue.ai.crew.CrewRun
@@ -105,7 +107,21 @@ internal class AiBrainTools(
         val said = ArrayList<String>()
         val book = PlaybookCodec.read(ai.files.read(PlaybookPaths.of(deck)), deck) ?: return "The deck's playbook could not be read."
         val lines = asked.mapNotNull { id -> book.entry(id)?.takeIf { it.kind == Play.Kind.LINE } }
-        asked.filter { id -> lines.none { it.id == id } }.forEach { said += "$it: not a line — only lines are checked by running in this version." }
+        val matchups = asked.mapNotNull { id -> book.entry(id)?.takeIf { it.kind == Play.Kind.MATCHUP } }
+        asked.filter { id -> lines.none { it.id == id } && matchups.none { it.id == id } }
+            .forEach { said += "$it: not a line or a matchup — only lines are checked by running, and matchups by the games played, in this version." }
+        // A matchup, measured by the person's own games against that deck (W.2a): this deck's ledger, people's games only.
+        if (matchups.isNotEmpty()) {
+            val games = h.ledger(deck, null).all
+            var records = BrainChecks.read(ai.files.read(BrainChecks.path(deck)))
+            val now = System.currentTimeMillis()
+            for (p in matchups) {
+                val r = MatchupCheck.read(p, games) ?: continue
+                said += "${p.id}: ${r.state.word} — ${r.why}"
+                records = BrainChecks.put(records, BrainCheck("p:${p.id}", "matchup", LinePrint.of(p), "", r.state.word, r.why, now))
+            }
+            ai.files.write(BrainChecks.path(deck), BrainChecks.write(records))
+        }
         if (lines.isEmpty()) return said.joinToString("\n")
         // Wave 1's own verifying run first: it alone writes a line as verified.
         said += verify(deck, lines.map { it.id }).content
