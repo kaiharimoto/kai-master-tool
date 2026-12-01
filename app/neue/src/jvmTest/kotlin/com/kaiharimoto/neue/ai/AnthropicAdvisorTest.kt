@@ -81,4 +81,24 @@ class AnthropicAdvisorTest {
             Prices.cost(Prices.of("anthropic", "claude-opus-5-5")!!, Usage(20_000, 1_000))
         assertTrue(abs(used.costUsd!! - expected) < 1e-9, "${used.costUsd} vs $expected")
     }
+
+    /**
+     * The review of slice b: a round that stopped on `pause_turn` with an advisor call pending is carried on by the loop
+     * (`AgentLoopTest.aPausedTurnCarriesOnWithTheSameAdvisor`) on the beta wire — the tool still offered, the pending call
+     * sent back as it came. A request without the tool would be a 400.
+     */
+    @Test
+    fun aPausedAdvisorCallIsCarriedOnTheBetaWireWithTheToolStillOffered() {
+        val pending = """[{"type":"server_tool_use","id":"srvtoolu_9","name":"advisor","input":{}}]"""
+        val paused = request().copy(
+            history = listOf(ChatTurn.user("Plan my side deck"), ChatTurn(Role.ASSISTANT, listOf(Part.Opaque(Advisor.PROVIDER, pending)))),
+        )
+        // The loop sends the same request again with the paused turn last: the backend takes the beta way for it.
+        assertEquals("claude-opus-5-5", paused.advisor)
+        val body = backend.reader.readTree(backend.text(backend.advisorParams(paused, "claude-sonnet-5-5", paused.advisor!!)._body()))
+        assertEquals(Advisor.TYPE, body.get("tools").toList().last().get("type").asText(), "the tool is still offered")
+        val last = body.get("messages").toList().last()
+        assertEquals("assistant", last.get("role").asText())
+        assertEquals("srvtoolu_9", last.get("content").toList().single().get("id").asText(), "the pending call goes back as it came")
+    }
 }
