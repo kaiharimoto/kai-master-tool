@@ -733,6 +733,18 @@ Each is one release on each track (desktop `neue-v*` and APK `v*`, since the wor
 | **W.5 Insights, and the search reads the brain** | Miners, `brain_hypothesis`, experiments fixed in advance, Holm, supported → MEASURED principles. The search in use takes CHECKED lines as a move ordering: `TurnSearch` gets the `MovePrior` seam the Mapper already has, reordering only. **This does change answers**, by design: under a budget the ordering decides what is searched, and `Regret` breaks ties by the order ways are met. So, first: Regret's ties broken by a canonical key (a change of its own, gated on the ladder before the ordering); then the ordering, gated by series alone. | Series with against without the ordering on paired seeds on the person's deck. Hypotheses supported, refuted and inconclusive. |
 | **W.6 The brain measured** | The ablations together: exam, Ai vs Ai with against without the brain, predictions split by state, the report's self-scores beside them. Test scores' last section. `brain_measure`. | The answer to "does the brain make Ai play better", with ranges. |
 
+**Before W.5 gates anything** (found by wave 1's session, 2026-12-01; not yet fixed):
+- **The flaw.** A seat's name is part of its `DuelView` (`SeatView.name`), and `Seen.fingerprint` seeds the search's
+  worlds from that view.
+- **Where it bites.** `LadderRun` names seats by player, so a candidate and its parent are never dealt the same worlds,
+  and their "paired" games are not paired. `MatchSeries` has the same problem if it names seats per arm.
+- **What it puts in doubt.** v1's p 0.062 and the tuning sweep may be read through this, and so does any gate W.5 would
+  run.
+- **The fix**, gated on its own first: the same seat names in both arms, or names taken out of the fingerprint.
+- **Built since, waiting:** wave 1's playbook move order (`TurnSearch(prior)`, `PlaybookOrder`, `LineHints`), with ties
+  kept in engine order. Its gate is a paired `MatchSeries` on the person's deck, same seeds and seat names. W.5 starts
+  from it.
+
 W.1 and W.2 carry the most value: after them nothing Ai says about a line is "verified" unless the game said so. W.3 is
 kai's sleep. It is safe only once ids and checks exist, which is why it comes third, not first.
 
