@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.neue.prep.ledger
+import com.kaiharimoto.mastertool.core.ai.brain.CardCheck
 import com.kaiharimoto.mastertool.core.ai.brain.MatchupCheck
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
@@ -108,20 +109,25 @@ internal class AiBrainTools(
         val book = PlaybookCodec.read(ai.files.read(PlaybookPaths.of(deck)), deck) ?: return "The deck's playbook could not be read."
         val lines = asked.mapNotNull { id -> book.entry(id)?.takeIf { it.kind == Play.Kind.LINE } }
         val matchups = asked.mapNotNull { id -> book.entry(id)?.takeIf { it.kind == Play.Kind.MATCHUP } }
-        asked.filter { id -> lines.none { it.id == id } && matchups.none { it.id == id } }
-            .forEach { said += "$it: not a line or a matchup — only lines are checked by running, and matchups by the games played, in this version." }
-        // A matchup, measured by the person's own games against that deck (W.2a): this deck's ledger, people's games only.
-        if (matchups.isNotEmpty()) {
-            val games = h.ledger(deck, null).all
+        val cardEntries = asked.mapNotNull { id -> book.entry(id)?.takeIf { it.kind == Play.Kind.CARD } }
+        asked.filter { id -> lines.none { it.id == id } && matchups.none { it.id == id } && cardEntries.none { it.id == id } }
+            .forEach { said += "$it: not a line, a matchup or a card — those are what this version checks." }
+        // A card entry held to the card (W.2a): known by name, held by the deck (any artwork: the name is the card's).
+        if (cardEntries.isNotEmpty()) {
+            val idx = h.builder.index
+            val d = if (deck == h.builder.deckId) h.builder.deck else h.deps.deckRepository.byId(deck)?.entry?.deck
+            val held = d?.let { (it.main + it.extra + it.side).mapNotNull { c -> idx.byId(c)?.name?.lowercase() }.toSet() }.orEmpty()
             var records = BrainChecks.read(ai.files.read(BrainChecks.path(deck)))
             val now = System.currentTimeMillis()
-            for (p in matchups) {
-                val r = MatchupCheck.read(p, games) ?: continue
+            for (p in cardEntries) {
+                val r = CardCheck.read(p, { n -> idx.byName(n) != null }, { n -> idx.byName(n)?.name?.lowercase() in held }) ?: continue
                 said += "${p.id}: ${r.state.word} — ${r.why}"
-                records = BrainChecks.put(records, BrainCheck("p:${p.id}", "matchup", LinePrint.of(p), "", r.state.word, r.why, now))
+                records = BrainChecks.put(records, BrainCheck("p:${p.id}", "card", LinePrint.of(p), "", r.state.word, r.why, now))
             }
             ai.files.write(BrainChecks.path(deck), BrainChecks.write(records))
         }
+        // A matchup, measured by the person's own games against that deck (W.2a): this deck's ledger, people's games only.
+        if (matchups.isNotEmpty()) said += ai.measureMatchups(deck, matchups)
         if (lines.isEmpty()) return said.joinToString("\n")
         // Wave 1's own verifying run first: it alone writes a line as verified.
         said += verify(deck, lines.map { it.id }).content
@@ -136,7 +142,11 @@ internal class AiBrainTools(
         val read = withContext(Dispatchers.Default) {
             val ctx = currentCoroutineContext()
             val stop = { !ctx.isActive || System.currentTimeMillis() > deadline }
-            lines.map { p -> p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), cancelled = stop) }
+            // A line that claims a rate is run on enough hands for that number to be judged.
+            lines.map { p ->
+                val hands = if (LineReach.claim(p) != null) LineReach.CLAIMED else LineReach.HANDS
+                p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), hands, cancelled = stop)
+            }
         }
         val now = System.currentTimeMillis()
         var records = BrainChecks.read(ai.files.read(BrainChecks.path(deck)))
@@ -145,13 +155,17 @@ internal class AiBrainTools(
                 is LineReach.Reading.Uncheckable -> BrainCheck("p:${p.id}", "line", LinePrint.of(p), print, BrainState.UNCHECKABLE.word, r.why, now)
                 is LineReach.Reading.Ran -> {
                     val conditional = LineReach.conditional(p)
-                    val state = when (LineReach.verdict(r, conditional)) {
+                    val claimed = LineReach.claim(p)
+                    // A claimed rate is judged against the run's range; else the line's own verdict.
+                    val verdict = claimed?.let { LineReach.judgeClaim(r, it) } ?: LineReach.verdict(r, conditional)
+                    val words = (claimed?.let { "claims ${(it * 100).toInt()} %; " } ?: "") + LineReach.words(r, conditional)
+                    val state = when (verdict) {
                         LineReach.Verdict.CONTRADICTED -> BrainState.CONTRADICTED
                         LineReach.Verdict.TOO_FEW -> null
                         // Every hand: wave 1's run above verifies it, or it is measured all the same — never verified here.
                         else -> BrainState.MEASURED
                     }
-                    state?.let { BrainCheck("p:${p.id}", "line", LinePrint.of(p), print, it.word, LineReach.words(r, conditional), now, LineReach.seed(print, "p:${p.id}"), r.followed, r.decided) }
+                    state?.let { BrainCheck("p:${p.id}", "line", LinePrint.of(p), print, it.word, words, now, LineReach.seed(print, "p:${p.id}"), r.followed, r.decided) }
                 }
             }
             said += "${p.id}: " + when (r) {
@@ -198,4 +212,29 @@ internal suspend fun AiState.brainItems(deck: String): List<BrainItem>? {
         val guide = guideText?.let { AiMemory.parse(it).entries }.orEmpty()
         BrainItems.of(book, prints = prints, inert = inert, checks = BrainChecks.read(checksText)) + BrainItems.guide(guide, Ledger.read(ledgerText))
     }
+}
+
+/**
+ * [matchups] of [deck] measured by the person's own games against each (W.2a, `MatchupCheck`), kept in the brain's records;
+ * the lines said. Shared by `brain_check` and the re-check after a sync.
+ */
+internal suspend fun AiState.measureMatchups(deck: String, matchups: List<Play>): List<String> {
+    if (matchups.isEmpty()) return emptyList()
+    val games = h.ledger(deck, null).all
+    var records = BrainChecks.read(files.read(BrainChecks.path(deck)))
+    val now = System.currentTimeMillis()
+    val said = ArrayList<String>()
+    for (p in matchups) {
+        val r = MatchupCheck.read(p, games) ?: continue
+        said += "${p.id}: ${r.state.word} — ${r.why}"
+        records = BrainChecks.put(records, BrainCheck("p:${p.id}", "matchup", LinePrint.of(p), "", r.state.word, r.why, now))
+    }
+    files.write(BrainChecks.path(deck), BrainChecks.write(records))
+    return said
+}
+
+/** After a sync brings games or Ai's files (W.2a): [deck]'s matchup entries measured again. Cheap: no engine. */
+internal suspend fun AiState.recheckMatchups(deck: String) {
+    val book = PlaybookCodec.read(files.read(PlaybookPaths.of(deck)), deck) ?: return
+    measureMatchups(deck, book.entries.filter { it.kind == Play.Kind.MATCHUP })
 }

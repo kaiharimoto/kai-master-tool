@@ -812,8 +812,13 @@ kai's sleep. It is safe only once ids and checks exist, which is why it comes th
 - **MATCHUP** (`MatchupCheck`): measured by the person's own games against that deck (by id or name; never Ai's or
   simulated), won k of n with its Wilson 95 % range. A claimed rate the range holds is MEASURED, one it excludes
   CONTRADICTED, and under 8 games it is said ("4 games played"), never raised. `brain_check` runs it on matchup entries.
-- Still to come in W.2a: CARD (facts against `card_info`, `Legality`, `CardIdentity`; "best starter" from `StarterTable`),
-  cheap re-checks after a sync, and the Mapper's corroboration.
+- **A claimed rate** ("about 70 % of the time", read by `Numbers`): the line runs on 200 hands, and the claim inside the
+  run's 95 % range is MEASURED, outside it CONTRADICTED (`LineReach.judgeClaim`) — the app's count against the words.
+- **CARD** (`CardCheck`): every card the entry names known to the pool and held by the deck (any artwork, by its name):
+  SHOWN; a card the deck holds none of, CONTRADICTED; a name the pool does not know, UNCHECKABLE until fixed.
+- **After a sync** that brings Ai's files or Prep's games, the open deck's matchups are measured again (cheap, no engine);
+  a line's run stays the person's or Sleep's.
+- Still to come in W.2a: "best starter" from `StarterTable`, and the Mapper's corroboration on the same deck print.
 
 ## 13. kai's decisions (2026-11-30)
 

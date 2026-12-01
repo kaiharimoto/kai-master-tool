@@ -135,6 +135,8 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             }
             path == PREP -> if (bytes != null) {
                 withContext(Dispatchers.Main) { h.prep.commit(PrepCodec.decode(bytes.decodeToString())) }
+                // New games may move a matchup's measure (W.2a): the brain's cheap checks run again.
+                changed += "prep"
                 seen.agree(path, PrepCodec.encode(h.prep.doc).encodeToByteArray())
             }
             path.startsWith("ai/") -> {

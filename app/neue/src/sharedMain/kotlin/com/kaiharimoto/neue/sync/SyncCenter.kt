@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.kaiharimoto.neue.ai.recheckMatchups
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -174,6 +175,9 @@ class SyncCenter(private val h: NeueHolders) {
             if (open != null && "deck:$open" in changed && !h.builder.dirty) h.builder.load(open)
         }
         if ("ai" in changed) h.ai.bookChanged()
+        // What came in may move a check's reading (W.2a): the open deck's cheap checks — its matchups, by the games — run
+        // again. A line's run stays the person's (brain_check) or Sleep's: it costs the engine.
+        if (("ai" in changed || "prep" in changed) && h.neue.prefs.ai.enabled) h.builder.deckId?.let { deck -> h.ai.scope.launch { h.ai.recheckMatchups(deck) } }
         if ("art" in changed) h.customArt.reload()
         if ("present" in changed) h.present.reload()
         if ("replays" in changed) { h.duel.loadReplays(); h.duel.reloadRulings(); h.duel.reloadResults() }

@@ -10,6 +10,8 @@ import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
+import com.kaiharimoto.neue.ai.recheckMatchups
+import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
@@ -547,16 +549,30 @@ class CrewsTest {
         h.ai.files.write(PlaybookPaths.of("d-chk"), PlaybookCodec.write(Playbook("d-chk", listOf(decision))))
         h.ai.session = null
         val inline = h.tool("brain_check", "deck_id" to "d-chk", "ids" to listOf("p:dec-1"))
-        assertTrue("only lines are checked" in inline.content, inline.content)
+        assertTrue("those are what this version checks" in inline.content, inline.content)
         h.ai.session = AiSession("s-chk", turns = listOf(ChatTurn.user("check it")))
         val onCrew = h.tool("brain_check", "deck_id" to "d-chk", "ids" to listOf("p:dec-1"))
-        assertTrue("only lines are checked" in onCrew.content, onCrew.content)
+        assertTrue("those are what this version checks" in onCrew.content, onCrew.content)
         val tasks = h.ai.crews.of("s-chk").snapshot().tasks
         // The crew continues its log, which may hold an earlier run's checks: this call's is the newest.
         assertEquals("checker", tasks.last().role)
         assertEquals(TaskState.DONE, tasks.last().state)
         assertTrue(tasks.all { it.role == "checker" })
         assertEquals(null, PlaybookCodec.read(h.ai.files.read(PlaybookPaths.of("d-chk")), "d-chk")!!.entries.single().check)
+    }
+
+    /** W.2a: after a sync brings games or Ai's files, the open deck's matchups are measured again — kept in the brain's records. */
+    @Test
+    fun matchupsAreMeasuredAgainAfterASync() = runBlocking {
+        val h = TestHolders.make(scope)
+        val m = Play("m1", Play.Kind.MATCHUP, "Against Snake-Eye: favoured", against = "Snake-Eye", sources = listOf(Source("test")))
+        h.ai.files.write(PlaybookPaths.of("d-mu"), PlaybookCodec.write(Playbook("d-mu", listOf(m))))
+        h.ai.recheckMatchups("d-mu")
+        val kept = BrainChecks.read(h.ai.files.read(BrainChecks.path("d-mu")))
+        val r = kept.single { it.item == "p:m1" }
+        assertEquals("matchup", r.kind)
+        assertEquals("said", r.state)
+        assertTrue("too few" in r.why, r.why)
     }
 
     @Test

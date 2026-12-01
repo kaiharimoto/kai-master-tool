@@ -79,4 +79,21 @@ class LineReachTest {
         assertTrue(lo2 < 0.5 && hi2 > 0.5)
         assertEquals(0.0 to 1.0, LineReach.wilson(0, 0))
     }
+
+    /** W.2a: a line that claims a rate is run on 200 hands, and the claim judged against the run's range. */
+    @Test
+    fun aClaimedRateIsJudgedAgainstWhatTheRunMeasured() {
+        val rare = line(
+            listOf("Pond Caller"),
+            listOf("Pond Caller" to "activate: Special Summon Pond Sage", "Pond Net" to "activate: add Pond Wall"),
+            "Pond Sage on the field",
+        )
+        assertEquals(0.9, LineReach.claim(rare.copy(body = "It gets there about 90% of the time.")))
+        assertEquals(null, LineReach.claim(rare))
+        val r = assertIs<LineReach.Reading.Ran>(LineReach.run(rare, pond, kit, byName, 3L, LineReach.CLAIMED))
+        assertEquals(LineReach.CLAIMED, r.hands)
+        assertEquals(LineReach.Verdict.CONTRADICTED, LineReach.judgeClaim(r, 0.9), "${r.followed} of ${r.decided}")
+        val honest = r.followed.toDouble() / r.decided
+        assertEquals(LineReach.Verdict.MEASURED, LineReach.judgeClaim(r, honest))
+    }
 }

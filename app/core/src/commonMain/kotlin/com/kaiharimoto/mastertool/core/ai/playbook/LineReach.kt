@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.playbook
 
+import com.kaiharimoto.mastertool.core.ai.evidence.Numbers
 import com.kaiharimoto.mastertool.core.duel.DuelRandom
 import com.kaiharimoto.mastertool.core.duel.effects.Filter
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.BoardCond
@@ -63,6 +64,22 @@ object LineReach {
         r.failed == 0 -> Verdict.ALL
         r.followed * 2 >= r.decided -> Verdict.MEASURED
         conditional -> Verdict.MEASURED
+        else -> Verdict.CONTRADICTED
+    }
+
+    /**
+     * The rate [p] claims it follows at ("it gets there about 70 % of the time"), as a share: read by `Numbers`, the first
+     * a line's words claim; null when it claims none. A line that claims one is run on [CLAIMED] hands.
+     */
+    fun claim(p: Play): Double? = Numbers.claimed(p.title + " " + p.body).firstOrNull()?.value?.takeIf { it in 0.0..1.0 }
+
+    /**
+     * [r] against the rate [p] claims (W.2a): the claim inside the run's 95 % range is borne out, MEASURED; outside it,
+     * CONTRADICTED — the app's own count, never the model's. Null when it claims none, or too few hands decided.
+     */
+    fun judgeClaim(r: Reading.Ran, claimed: Double): Verdict? = when {
+        r.decided * 2 < r.hands -> null
+        claimed in r.range.first..r.range.second -> Verdict.MEASURED
         else -> Verdict.CONTRADICTED
     }
 
