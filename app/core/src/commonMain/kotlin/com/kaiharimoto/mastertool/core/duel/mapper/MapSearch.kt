@@ -35,10 +35,37 @@ fun interface MovePrior {
      */
     fun order(t: FxTable, seat: Int, moves: List<FxMove>, step: Int): List<FxMove> = order(t, seat, moves)
 
+    /**
+     * The prior for one search from [root], the turn [seat]'s (wave 1, 2026-11): a prior that reads the hand a turn starts
+     * from — the playbook's lines (`PlaybookOrder`) — reads it here, once, so no table deeper in the search asks again and the
+     * prior itself keeps nothing between searches (one serves every worker of a run). The rest are themselves.
+     */
+    fun at(root: FxTable, seat: Int): MovePrior = this
+
     companion object {
         /** The hand-written order: procedures, Normal Summons, activations, Sets, the End Phase last. */
         val NONE = MovePrior { _, _, moves -> moves }
+
+        /**
+         * [lead]'s order ahead of [rest]'s (wave 1, 2026-11): [rest] orders every move, then [lead] — a stable order, the
+         * playbook's — puts the moves it ranks first, [rest]'s order kept among the others. Still only a reordering.
+         */
+        fun ahead(lead: MovePrior, rest: MovePrior): MovePrior = when {
+            lead === NONE -> rest
+            rest === NONE -> lead
+            else -> Ahead(lead, rest)
+        }
     }
+}
+
+/** [MovePrior.ahead]: both orders, the step passed to each (the network reads it), resolved at a search's root together. */
+private class Ahead(private val lead: MovePrior, private val rest: MovePrior) : MovePrior {
+    override fun order(t: FxTable, seat: Int, moves: List<FxMove>): List<FxMove> = lead.order(t, seat, rest.order(t, seat, moves))
+
+    override fun order(t: FxTable, seat: Int, moves: List<FxMove>, step: Int): List<FxMove> =
+        lead.order(t, seat, rest.order(t, seat, moves, step), step)
+
+    override fun at(root: FxTable, seat: Int): MovePrior = MovePrior.ahead(lead.at(root, seat), rest.at(root, seat))
 }
 
 /**
@@ -132,12 +159,16 @@ class MapSearch(
     private var refused = 0
     private var fodder: Set<Int> = emptySet()
 
+    /** [prior] as resolved for the map being made ([MovePrior.at]): its root's hand read once. */
+    private var active: MovePrior = prior
+
     /** The Sets made before the End Phase on the way to the table being searched: what an end records. */
     private var sets: List<Int> = emptyList()
 
     /** Maps from [t] (seat 0's Main Phase 1). [fodder] is the deal's fodder ([MapDeal.fodderUids]), left out of every board. */
     fun map(t: FxTable, fodder: Set<Int> = emptySet()): Mapped {
         this.fodder = fodder
+        active = prior.at(t, 0)
         var stopped = false
         try {
             dfs(t, 0)
@@ -173,8 +204,8 @@ class MapSearch(
         cutKeys -= key
         val seat = FxEngine.next(t)
         val mine = distinct(t, seat, open)
-        val moves = prior.order(t, seat, mine, d).let { o ->
-            if (o.size == mine.size && o.toSet() == mine.toSet()) o else mine.also { refused++ }
+        val moves = if (active === MovePrior.NONE) mine else active.order(t, seat, mine, d).let { o ->
+            if (o === mine || (o.size == mine.size && o.toSet() == mine.toSet())) o else mine.also { refused++ }
         }
         // Kept in the order the search meets the tables: the slot is taken before the moves below are searched. A table
         // searched again from nearer the start keeps its slot, its record made again from the fuller search.

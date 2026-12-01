@@ -42,15 +42,18 @@ import kotlinx.serialization.json.contentOrNull
 
 /** [deckId]'s playbook as kept; an empty one when none is, null when its file cannot be read. */
 internal fun AiState.playbook(deckId: String): Playbook? {
-    val book = PlaybookCodec.read(files.read(PlaybookPaths.of(deckId)), deckId) ?: return null
-    // A run made on another version of the deck proves nothing now (wave 1): let go as the guide's proofs go stale, and kept so.
-    // Only the deck as saved: a card tried without saving must never cost the playbook its proofs.
+    val book = playbookStored(deckId) ?: return null
+    // A run made on another version of the deck proves nothing now (wave 1): read as unproven, never written so — computed, as
+    // the brain's states are. Stored, it would be a write a device makes from its own copy of the deck: one that had not yet
+    // received an edit would strip proofs another device just made, and sync would carry that everywhere. Only the deck as
+    // saved: a card tried without saving changes nothing.
     if (deckId != h.builder.deckId || h.builder.dirty || book.entries.none { it.check != null } || h.builder.deck.main.isEmpty()) return book
     val prints = setOf(Ledger.fingerprint(h.builder.deck, h.builder.index::byId), Ledger.fingerprintV1(h.builder.deck))
-    val swept = PlaybookEdits.unproveStale(book, prints)
-    if (swept !== book) files.write(PlaybookPaths.of(deckId), PlaybookCodec.write(swept))
-    return swept
+    return PlaybookEdits.unproveStale(book, prints)
 }
+
+/** [deckId]'s playbook as stored, every check as kept: what a write starts from (never the read view above). */
+internal fun AiState.playbookStored(deckId: String): Playbook? = PlaybookCodec.read(files.read(PlaybookPaths.of(deckId)), deckId)
 
 /**
  * The learning tools (mastery, 1.1.43, `LearnTools`): the deck's playbook searched, read and written, and every course
@@ -87,7 +90,11 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
 
     // ---- the playbook -------------------------------------------------------------------------------------------
 
-    fun book(deckId: String): Playbook? = ai.playbook(deckId)
+    /** The playbook as stored: what every write starts from. */
+    fun book(deckId: String): Playbook? = ai.playbookStored(deckId)
+
+    /** The playbook as read: a check on another version of the deck read as none (`AiState.playbook`). */
+    private fun view(deckId: String): Playbook? = ai.playbook(deckId)
 
     private fun save(book: Playbook) {
         files.write(PlaybookPaths.of(book.deckId), PlaybookCodec.write(book))
@@ -123,7 +130,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     }
 
     private fun search(deck: String, i: JsonObject): MetaAnswer {
-        val book = book(deck) ?: return fail(UNREADABLE)
+        val book = view(deck) ?: return fail(UNREADABLE)
         if (book.entries.isEmpty()) return ok("The playbook for ${deckName(deck)} is empty: nothing has been learned into it yet.", "Searched the playbook")
         val kind = ToolArgs.string(i, "kind")?.let { Play.Kind.of(it) }
         val page = PlaybookSearch.page(
@@ -147,7 +154,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     }
 
     private fun read(deck: String, ids: List<String>): MetaAnswer {
-        val book = book(deck) ?: return fail(UNREADABLE)
+        val book = view(deck) ?: return fail(UNREADABLE)
         if (ids.isEmpty()) return fail("Name the entries to read (ids from playbook_search).")
         val found = ids.take(20).map { id -> book.entry(id)?.let(PlaybookSearch::render) ?: "No entry $id." }
         return ok(Untrusted.wrap("the playbook for ${deckName(deck)}", found.joinToString("\n\n")), "Read ${ids.size} playbook ${if (ids.size == 1) "entry" else "entries"}")
@@ -241,7 +248,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             if (v is LineCheck.Verdict.Verified) verified++
             if (moved) continue
             val c = (v as? LineCheck.Verdict.Verified)?.let { LineCheck.check(p, it, print, now, kit::name) }
-            val out = LineCheck.apply(after, p.id, LinePrint.of(p), v, c)
+            val out = LineCheck.apply(after, p.id, LinePrint.of(p), v, c, now)
             if (out.words.isNotBlank()) said += out.words
             if (out.changed) after = out.book
         }
@@ -318,7 +325,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     private fun str2(o: JsonObject, k: String) = ToolArgs.string(o, k).orEmpty()
 
     private suspend fun gaps(deck: String): MetaAnswer {
-        val book = book(deck) ?: return fail(UNREADABLE)
+        val book = view(deck) ?: return fail(UNREADABLE)
         val cards = deckCards(deck)
         val known = book.entries.filter { it.kind == Play.Kind.CARD }.flatMap { it.cards + it.title }.map(PlaybookSearch::norm).toSet()
         val noEntry = cards.filter { PlaybookSearch.norm(it) !in known }

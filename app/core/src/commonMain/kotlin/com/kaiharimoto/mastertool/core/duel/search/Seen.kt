@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.search
 
+import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelFork
@@ -21,16 +22,30 @@ import com.kaiharimoto.mastertool.core.sync.Sha256
  *
  * [seed] is the view's own fingerprint, never the duel's seed (the duel's seed is its secret: it keys the veils and the
  * shuffles), so the same table deals the same worlds on any device and tells the search nothing it could not see.
+ *
+ * [lines] (wave 1, 2026-11): the lines of the seat's own deck's playbook its turn's hand can start ([PlaybookOrder.live]) —
+ * its own notes on its own cards, read against its own hand, never anything of the other seat's. Empty on the other seat's
+ * turn, and wherever the door hands none; only a player that reads them orders its moves by them ([SearchPlayer.lines]).
  */
-class Seen(val seat: Int, val source: DuelFork.Source, val fx: FxState, val passes: List<Moment>, val seed: Long) {
+class Seen(
+    val seat: Int,
+    val source: DuelFork.Source,
+    val fx: FxState,
+    val passes: List<Moment>,
+    val seed: Long,
+    val lines: List<LineHint> = emptyList(),
+) {
     /** The table as the seat saw it at one of the other seat's passes: its view and the engine's state, cut the same way. */
     class Moment(val view: DuelView, val fx: FxState)
 
     val view: DuelView get() = source.view
 
     companion object {
-        /** What [seat] has seen of [game], read with [knows] (the seat's own eyes by default). */
-        fun of(game: DuelGame, seat: Int, kit: GoldfishKit, knows: String = DuelBrief.SELF): Seen {
+        /**
+         * What [seat] has seen of [game], read with [knows] (the seat's own eyes by default); [lines] the seat's own deck's
+         * playbook lines (wave 1), kept when its turn's hand can start them.
+         */
+        fun of(game: DuelGame, seat: Int, kit: GoldfishKit, knows: String = DuelBrief.SELF, lines: List<LineHint> = emptyList()): Seen {
             val src = DuelFork.source(game, seat, knows)
             // The duel's seed is its secret: the fork's header keeps none of it.
             val source = src.copy(header = src.header.copy(seed = 0L, start = null))
@@ -45,7 +60,32 @@ class Seen(val seat: Int, val source: DuelFork.Source, val fx: FxState, val pass
                 val before = game.stateAt(i)
                 Moment(DuelView.of(before, viewer, game.header.seed), cut(FxFold.fold(game.header, played.subList(0, i), kit.book, kit.facts, before), before, viewer))
             }
-            return Seen(seat, source, fx, passes, fingerprint(source.view))
+            val live = if (lines.isEmpty() || game.state.active != seat) emptyList() else PlaybookOrder.live(lines, turnHand(game, seat, start), kit::canonical)
+            return Seen(seat, source, fx, passes, fingerprint(source.view), live)
+        }
+
+        /**
+         * The cards [seat] held this turn, for its lines (wave 1, 2026-11): its hand as its Main Phase 1 began (its draw made),
+         * with what its hand holds now beside it, each card as many times as either held it — so a line it began stays its line
+         * when its first card has left the hand, and one its search brought in counts too. Its own hand only, each card one it
+         * sees. [start] is the turn's first entry.
+         */
+        private fun turnHand(game: DuelGame, seat: Int, start: Int): List<Int> {
+            fun hand(s: DuelState): List<Int> = s.seats[seat].hand.mapNotNull { u -> s.cards[u]?.takeIf { DuelSight.sees(s, u, seat) }?.code }
+            val now = game.state
+            val played = game.played
+            var began: DuelState? = null
+            for (i in start..played.size) {
+                val s = if (i == played.size) now else game.stateAt(i)
+                if (s.active == seat && s.phase == DuelPhase.MAIN1) {
+                    began = s
+                    break
+                }
+            }
+            val counts = HashMap<Int, Int>()
+            began?.let { s -> hand(s).groupingBy { it }.eachCount().forEach { (c, n) -> counts[c] = n } }
+            hand(now).groupingBy { it }.eachCount().forEach { (c, n) -> if (n > (counts[c] ?: 0)) counts[c] = n }
+            return counts.flatMap { (c, n) -> List(n) { c } }
         }
 
         /**

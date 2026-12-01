@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxPlay
 import com.kaiharimoto.mastertool.core.duel.effects.FxTable
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.search.Deciders
+import com.kaiharimoto.mastertool.core.duel.search.LineHint
 import com.kaiharimoto.mastertool.core.ai.LearnTools
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.duel.ai.DuelGuide
@@ -82,6 +83,11 @@ class MatchTable(
      * keeps their own setting, as at any networked table (`docs/LOUNGE.md`).
      */
     private val seatWindows: ((Int) -> String)? = null,
+    /**
+     * [seat]'s own deck's playbook lines (wave 1, 2026-11), for a search seat that reads them (`SearchPlayer.lines`, off
+     * everywhere until a gate measures it): handed through its door ([SeatDoor.seen]), never the other seat's. None by default.
+     */
+    internal val lines: (seat: Int) -> List<LineHint> = { emptyList() },
 ) {
     var game: DuelGame = game
         private set

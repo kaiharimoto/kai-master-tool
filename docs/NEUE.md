@@ -5850,9 +5850,47 @@ follows a playbook line on the written effects.
   nothing. The playbook and the deck are read again before the check is kept: an entry or deck changed while it ran keeps
   nothing, and a line the Mapper taught keeps its own proof. Never while the Mapper runs. Nothing new is stored.
 
+**Wave 1: the search reads the playbook as a move order** (2026-11, the audit's item; `PlaybookOrder`, `LineHints`):
+- **The seam.** `TurnSearch` takes a `MovePrior` (the Mapper's) for the turn player's Main Phase moves, under the Mapper's
+  guard: an order that is not the same moves is refused and counted (`priorRefused`).
+  - `options` tries its ways in that order and gives them back in the engine's. So a decision's ties go as they always
+    went: the prior is kept out of `Regret`'s tie-breaking, and with no prior nothing changes at all.
+  - `MovePrior.at` reads the hand a search starts from once, so one order serves every worker; `MovePrior.ahead` puts one
+    order before another, the step passed on.
+- **The order.** A line is live when the hand holds its needs. `PlaybookOrder` tries a live line's step cards first: a
+  checked line's before an unchecked one's, then by step. It is stable and returns every move.
+  - `LineHints.of` reads the playbook's lines by their printed names.
+  - A line is *sure* only when a run proved it as it stands (`Play.checked`). `checkedOnly` leaves the rest out.
+- **Only a reordering.** A search that runs to its end finds the same value and the same ways, in the same order, whatever
+  order it tried them in (`TurnSearchPriorTest`):
+  - six tables in seven orders (reversed, five shuffles, the playbook's): 84 searches;
+  - the set's 17 puzzles in three orders: 51 solves;
+  - a decision across worlds, within a budget that reaches every end, chooses the same way with the same regrets.
+  Which of two equally good lines is kept may change (the first met), never its value. Under a budget, what is tried first
+  is what is searched deepest: that is the point, and why a seat that reads it is a new player.
+- **The Mapper's own runs** — built, then taken back until after kai's regional (Dec 5–6), so the Mapper kai prepares with
+  does not change the week of it; W.5 wires it again. When wired, the starter table and dealt hands try the deck's lines
+  ahead of the network's order (`Mappers.lines`, read once a run, again at each deal's hand).
+  - A complete map's boards and their traits are the same.
+  - As with the network's order, which of two equally short lines a board keeps, and how soon it was found, may differ.
+  - A map cut by its budget may find other boards, the line's first. Unlike the network's order, the playbook's has no gate
+    of its own, and it stands ahead of the network's.
+  - It never touches the training's maps or its gate, a comparison (whose maps and cache are its own), a stress test or the
+    ratios.
+- **The player, off.** `SearchPlayer.lines` tries its own turn's moves by `Seen.lines`: its **own** deck's lines that its
+  turn's hand can start (the hand as its Main Phase 1 began, beside the hand now), never on the other seat's turn. A match
+  table hands each seat its own through its door (`MatchTable.lines`).
+  - Nothing plays it: not kai's table, not Ai vs Ai, not the ladder.
+  - Its gate is a paired series on the person's own deck (W.5): the search in use against the same search with its lines,
+    on the same seeds, against the web's field. The ladder cannot gate it, because its bench decks have no playbook.
+  - The misplay finder never reads the lines (`Review.judge` passes no order).
+  - The series needs its table to hand the lines (`MatchTable.lines`) and the same seat names in both arms: a seat's name is
+    in its view, and the view's fingerprint seeds the worlds (`Seen.fingerprint`), so differently named arms are dealt
+    different worlds. Where a pass is kept is per deck, since the playbook is the deck's.
+
 Next (the audit's remaining items, after wave 1): a check let go when the effects it ran on change (`Check.library` is kept,
-not yet read); lines marked "either" checked going second too, and by the goldfish for how often; the search reading the
-playbook as a move order (a new player, through the ladder's gate); per-entry review; proofs that carry across sessions.
+not yet read); lines marked "either" checked going second too, and by the goldfish for how often; the lines-first player
+gated by a paired series on the person's deck (W.5); per-entry review; proofs that carry across sessions.
 
 ### 4x. The Lounge: friends at kai's tables, from a browser (1.1.44; `docs/LOUNGE.md`)
 
