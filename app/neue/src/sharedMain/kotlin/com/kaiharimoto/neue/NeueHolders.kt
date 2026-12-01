@@ -2,7 +2,6 @@ package com.kaiharimoto.neue
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import com.kaiharimoto.neue.ai.lineHints
 import com.kaiharimoto.neue.field.FieldCache
 import com.kaiharimoto.neue.versions.DeckVersionStore
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
@@ -173,12 +172,8 @@ class NeueHolders(
 
     /** Gameplay Mapper (Phase M): the open deck's board libraries, runs and starter tables in `<data>/effects/mapper/<deck>/`. */
     private val mapperHolder = lazy {
-        // Its own runs order their maps by the deck's promoted network, when there is one this computer runs (I.10), the deck's
-        // own playbook lines ahead of it (wave 1, 2026-11): both only reorder, so a complete map's boards are the same.
-        Mappers(java.io.File(Platform.dataDir, FxPaths.FOLDER)).also { m ->
-            m.priors = { deck, kit -> training.prior(deck, kit) }
-            m.lines = { deck, kit -> deck.id?.let { id -> ai.lineHints(id, deck.also + deck.fingerprint, kit::canonical) }.orEmpty() }
-        }
+        // Its own runs order their maps by the deck's promoted network, when there is one this computer runs (I.10).
+        Mappers(java.io.File(Platform.dataDir, FxPaths.FOLDER)).also { m -> m.priors = { deck, kit -> training.prior(deck, kit) } }
     }
     val mapper: Mappers by mapperHolder
 

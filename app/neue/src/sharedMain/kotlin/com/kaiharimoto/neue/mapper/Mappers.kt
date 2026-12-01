@@ -43,8 +43,6 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.VersionCompare
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressRun
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSet
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
-import com.kaiharimoto.mastertool.core.duel.search.LineHint
-import com.kaiharimoto.mastertool.core.duel.search.PlaybookOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -206,22 +204,6 @@ class Mappers(private val effectsDir: File) {
      * reorders: a complete map's boards never change.
      */
     var priors: (GoldfishDeck, GoldfishKit) -> Pair<MovePrior, String?> = { _, _ -> MovePrior.NONE to null }
-
-    /**
-     * The deck's own playbook lines (wave 1, 2026-11, `LineHints`), read on the frame thread as a run starts and tried first in
-     * its maps, ahead of [priors]' order (`PlaybookOrder`, read again at each deal's hand). Only a reordering: a complete map's
-     * boards are the same. Only the starter table and dealt hands: never the training's maps or its gate (their records name
-     * what ordered them), a comparison, a stress test or the ratios.
-     */
-    var lines: (GoldfishDeck, GoldfishKit) -> List<LineHint> = { _, _ -> emptyList() }
-
-    /** [net]'s order with [hints]' lines ahead of it, and the words for both. */
-    private fun withLines(hints: List<LineHint>, kit: GoldfishKit, net: Pair<MovePrior, String?>): Pair<MovePrior, String?> {
-        if (hints.isEmpty()) return net
-        val n = hints.size
-        val said = "The playbook's $n line${if (n == 1) "" else "s"} tried first."
-        return MovePrior.ahead(PlaybookOrder.lines(hints, 0, kit::canonical), net.first) to (net.second?.let { "$it $said" } ?: said)
-    }
 
     /** What is running: the starter table, dealt hands, or checking every line again; for [deckId] going [first]. */
     data class Running(val kind: Kind, val deckId: String, val first: Boolean, val total: Int)
@@ -664,11 +646,10 @@ class Mappers(private val effectsDir: File) {
         val id = deck.id!!
         val total = StarterTable.starters(deck.main.map(kit::canonical), kit, pairs).size
         val seed = seed
-        val hints = runCatching { lines(deck, kit) }.getOrDefault(emptyList())
         return launchRun(Running(Kind.STARTERS, id, first, total)) { posted ->
             val scripts = Mapper.scripts(deck, kit)
             val before = (sides[first] ?: MapperSide()).adopted(deck.also, deck.fingerprint).library.rebased(deck.fingerprint, scripts)
-            val (prior, how) = withLines(hints, kit, runCatching { priors(deck, kit) }.getOrElse { MovePrior.NONE to null })
+            val (prior, how) = runCatching { priors(deck, kit) }.getOrElse { MovePrior.NONE to null }
             val t0 = System.nanoTime()
             val r = StarterTable.runOn(
                 deck.main, deck.extra, kit, before.copy(deckId = id, first = first), first, seed, pairs = pairs,
@@ -704,11 +685,10 @@ class Mappers(private val effectsDir: File) {
         val id = deck.id!!
         val setup = MapperSetup(deck, first, hands.coerceIn(1, Mapper.MOST_HANDS), seed, budget)
         val plan = Mapper.Plan(setup, kit)
-        val hints = runCatching { lines(deck, kit) }.getOrDefault(emptyList())
         return launchRun(Running(Kind.HANDS, id, first, plan.deals.size)) { posted ->
             // Made on the deck as it is under its earlier print: kept, not staled, by the upgrade to print 2.
             val before = (sides[first] ?: MapperSide()).adopted(deck.also, deck.fingerprint).library
-            val (prior, how) = withLines(hints, kit, runCatching { priors(deck, kit) }.getOrElse { MovePrior.NONE to null })
+            val (prior, how) = runCatching { priors(deck, kit) }.getOrElse { MovePrior.NONE to null }
             val t0 = System.nanoTime()
             val (run, lib) = Mapper.run(setup.copy(prior = prior), kit, before, stop = { stopping }, progress = { p -> posted(p.done, p.total, t0) }, now = now)
             write(id, first, library = lib, run = run)
