@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.brain
 
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
@@ -127,7 +128,9 @@ object BrainItems {
             val p = proven[e]
             val (state, why) = when (p?.status) {
                 null -> BrainState.SAID to "no number checked"
-                Proven.Status.CHECKED -> BrainState.CHECKED to (p.proofs.firstOrNull()?.tool?.let { "by $it" } ?: "checked")
+                // Ai's own code never raises an entry to checked (W.4d): shown, said as its code's.
+                Proven.Status.CHECKED -> if (Evidence.byCode(p)) BrainState.SHOWN to Evidence.proofWords(p.proofs.first { it.code.isNotEmpty() })
+                else BrainState.CHECKED to (p.proofs.firstOrNull()?.tool?.let { "by $it" } ?: "checked")
                 Proven.Status.STALE -> BrainState.STALE to "the deck changed since its check"
                 Proven.Status.CONTRADICTED -> BrainState.CONTRADICTED to p.note.ifBlank { "a check says otherwise" }
                 Proven.Status.QUOTED -> BrainState.SHOWN to "someone else's number, quoted"

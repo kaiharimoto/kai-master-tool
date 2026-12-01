@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.code.Admission
 import com.kaiharimoto.mastertool.core.ai.code.CodeCodec
 import com.kaiharimoto.mastertool.core.ai.code.CodeCritic
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import kotlinx.coroutines.runBlocking
 import com.kaiharimoto.mastertool.core.ai.code.CodeManifest
 import com.kaiharimoto.mastertool.core.ai.code.CodePackage
@@ -126,5 +127,25 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         critic = { asked = true; Admission.Gate(CodeCritic.GATE, true, "") }
         assertTrue(lib.propose(deck, "bad", "instrument", "x", main, "", "{}").isError)
         assertFalse(asked)
+    }
+
+    @Test
+    fun aNumberFromCodeVouchesOnlyWhileAdmittedHereForItsExactFile() = runBlocking {
+        val read: (String) -> String? = { files[it] }
+        // Arrived with a record that says admitted, none of this device's: the answer's number vouches for nothing.
+        val passed = Admission(listOf(Admission.Gate("tests pass twice", true, "")))
+        val text = arrived(CodePackage("odds", 1, "instrument", "x", main, tests, admitted = passed))
+        val answer = Evidence.codeLine("odds", 1, CodeTools.hash(text)) + "\nodds@1\nAnswer: 0.3376"
+        assertFalse(AiCodeTools.admittedSource(read, deck, answer))
+        val src = Evidence.Source("code_run", "{}", answer)
+        assertTrue(Evidence.judge("Ash is in the opening hand 33.76% of the time.", listOf(src), "print", 0, admitted = { AiCodeTools.admittedSource(read, deck, it.content) }) is Evidence.Verdict.Refused)
+        // Admitted here: it vouches, and the proof names the package.
+        val ran = lib.run(deck, "odds", "{}")
+        assertTrue(AiCodeTools.admittedSource(read, deck, ran.content), ran.content)
+        val v = Evidence.judge("Ash is in the opening hand 33.76% of the time.", listOf(Evidence.Source("code_run", "{}", ran.content)), "print", 0, admitted = { AiCodeTools.admittedSource(read, deck, it.content) })
+        assertTrue(v is Evidence.Verdict.Proved && v.proven.proofs.single().code.startsWith("odds@1#"), "$v")
+        // Its file changed by a byte: no longer.
+        files[CodePaths.version(deck, "odds", 1)] = text.replace("var none", "var  none")
+        assertFalse(AiCodeTools.admittedSource(read, deck, ran.content))
     }
 }

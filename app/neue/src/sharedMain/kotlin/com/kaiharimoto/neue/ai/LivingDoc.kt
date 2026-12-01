@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import androidx.compose.foundation.Canvas
@@ -339,7 +340,8 @@ private class GuideRead(val doc: GuideDoc, val reports: List<SessionReport>, pri
 private fun ProofLine(p: Proven) {
     val c = Mu.colors
     val words = when (p.status) {
-        Proven.Status.CHECKED -> "Checked · " + p.proofs.joinToString(" · ") { proof -> proof.tool + proof.input.takeIf { it.length in 3..80 }?.let { " $it" }.orEmpty() }
+        // Ai's own code said apart from the app's (W.4d), wherever a number shows its proof.
+        Proven.Status.CHECKED -> (if (Evidence.byCode(p)) "Computed by Ai's code · " else "Checked · ") + p.proofs.joinToString(" · ") { proof -> Evidence.proofWords(proof) }
         else -> Ledger.mark(p).orEmpty().replaceFirstChar { it.uppercase() }
     }
     val style = MuType.small(LocalMuFonts.current).let { if (p.status == Proven.Status.CONTRADICTED) it.copy(fontWeight = FontWeight.Bold) else it }

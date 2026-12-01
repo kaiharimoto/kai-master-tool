@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.world.library
 
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.neue.world.type.readingMeasure
 import com.kaiharimoto.neue.world.type.WorldType
 import androidx.compose.foundation.background
@@ -459,7 +460,7 @@ private fun Evidence(text: String) {
             Row(Modifier.fillMaxWidth().drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }.padding(vertical = 6.dp)) {
                 Small(p.entry, Modifier.weight(3f).padding(horizontal = 8.dp), color = c.ink, maxLines = 4)
                 Small(
-                    p.proofs.firstOrNull()?.let { pr -> if (pr.tool == com.kaiharimoto.mastertool.core.ai.evidence.Evidence.PERSON) "the person said" else "${pr.tool} ${pr.input.take(80)}" } ?: if (p.status == Proven.Status.ESTIMATE) "an estimate" else "—",
+                    p.proofs.firstOrNull()?.let { pr -> if (pr.tool == Evidence.PERSON) "the person said" else if (pr.code.isNotEmpty()) Evidence.proofWords(pr) else "${pr.tool} ${pr.input.take(80)}" } ?: if (p.status == Proven.Status.ESTIMATE) "an estimate" else "—",
                     Modifier.weight(2f).padding(horizontal = 8.dp),
                     color = c.ink70,
                     maxLines = 3,

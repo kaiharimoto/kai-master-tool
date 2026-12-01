@@ -17,7 +17,7 @@ object Evidence {
 
     /** The tools whose answers depend on the deck: their numbers go stale when it changes. */
     val DECK_TOOLS = setOf(
-        "hand_odds", "world_tool", "world_run", "analyze_deck", "expected_winrate", "matchup_matrix", "validate_deck",
+        "hand_odds", "world_tool", "world_run", "code_run", "analyze_deck", "expected_winrate", "matchup_matrix", "validate_deck",
         // The Mapper's and Shootout's numbers are the deck's too (2026-10, the red team's finding 12): they go stale with it.
         "mapper_map", "mapper_starters", "mapper_library", "shootout_state", "shootout_results", "shootout_whatif", "field_profile", "field_compare", "deck_compare", "mapper_ablate", "deck_ratios",
         // A version comparison reads the deck's games by version (Phase G, G.8).
@@ -106,6 +106,35 @@ object Evidence {
 
     const val GOLDFISH = "goldfish"
 
+    /** W.4d: a number Ai's own admitted code computed. Never the app's: shown apart, never CHECKED in the brain. */
+    const val CODE_RUN = "code_run"
+
+    /** The package line `code_run` writes ("code odds@1 #1a2b3c4d5e6f"), as "odds@1#1a2b3c4d5e6f"; empty when none. */
+    fun codeOf(content: String): String =
+        Regex("""(?m)^code ([A-Za-z][A-Za-z0-9_]*@\d+) #([0-9a-f]{12})$""").find(content)?.let { it.groupValues[1] + "#" + it.groupValues[2] }.orEmpty()
+
+    /** The line `code_run` writes for [name]@[version] of the file with [hash]. */
+    fun codeLine(name: String, version: Int, hash: String) = "code $name@$version #${hash.take(12)}"
+
+    /** Whether [p] stands on Ai's own code: a proof by a package (shown apart from the app's own). */
+    fun byCode(p: Proven): Boolean = p.proofs.any { it.code.isNotEmpty() }
+
+    /** How a proof is said wherever it shows: "computed by Ai's code (odds@1)" apart from the app's own. */
+    fun proofWords(p: Proof): String =
+        if (p.code.isNotEmpty()) "computed by Ai's code (${p.code.substringBefore('#')})" else "computed by the app: " + p.tool + p.input.takeIf { it.length in 3..80 }?.let { " $it" }.orEmpty()
+
+    /**
+     * The ledger with every checked entry whose package is no longer [mounted] (its "name@v#hash" in use and admitted here)
+     * made STALE (W.4d): a package Sleep's re-test or a new version takes out of use stops vouching.
+     */
+    fun unmounted(ledger: List<Proven>, mounted: Set<String>): List<Proven> = ledger.map { p ->
+        if (p.status == Proven.Status.CHECKED && p.proofs.any { it.code.isNotEmpty() && it.code !in mounted }) {
+            p.copy(status = Proven.Status.STALE, note = "its package of Ai's code is no longer in use")
+        } else {
+            p
+        }
+    }
+
     /** The library fingerprint a goldfish answer names ("library 1a2b3c4d5e6f"), or empty. */
     fun libraryOf(content: String): String = Regex("""\blibrary ([0-9a-f]{12})\b""").find(content)?.groupValues?.get(1).orEmpty()
 
@@ -144,13 +173,24 @@ object Evidence {
      * them that was computed and holds the number lends it its proofs and its status (stale stays stale); else the number
      * is judged as a quoted one — never stronger than [Proven.Status.QUOTED].
      */
-    fun judge(entry: String, sources: List<Source>, deck: String, now: Long, carried: List<Proven> = emptyList()): Verdict {
+    fun judge(
+        entry: String,
+        sources: List<Source>,
+        deck: String,
+        now: Long,
+        carried: List<Proven> = emptyList(),
+        /**
+         * W.4d: whether a `code_run` answer may vouch — its package admitted on this device for the exact file it ran, and the
+         * person's switch on. By default none does: a caller that has not asked this device never counts Ai's code.
+         */
+        admitted: (Source) -> Boolean = { false },
+    ): Verdict {
         val claims = Numbers.claimed(entry)
         if (claims.isEmpty()) return Verdict.Words
         // Only the goldfish can vouch for a line (Phase D step 4): a line's percentage is traced to its answers alone.
         val line = lineClaims(entry)
         // An advisor's word is an opinion (O.3a): never a source of a number, however it is worded.
-        val heard = sources.filterNot { it.tool == CONSULT }
+        val heard = sources.filterNot { it.tool == CONSULT || (it.tool == CODE_RUN && !(codeOf(it.content).isNotEmpty() && admitted(it))) }
         val pool = if (line) heard.filter(::simulated) else heard
         val proofs = mutableListOf<Proof>()
         val missing = mutableListOf<Numbers.Claimed>()
@@ -163,6 +203,7 @@ object Evidence {
                 proofs += Proof(
                     s.tool, s.input, excerpt(s.content, c), now, if (s.tool in DECK_TOOLS || s.tool == GOLDFISH) deck else "",
                     library = if (simulated(s)) libraryOf(s.content) else "",
+                    code = if (s.tool == CODE_RUN) codeOf(s.content) else "",
                 )
             }
         }

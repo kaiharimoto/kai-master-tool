@@ -1050,6 +1050,22 @@ Sleep's files.
 - It runs wherever a package is admitted on this device: `code_propose`, and the first `code_run` of a package that arrived.
 - Tests: `CodeCriticTest`, and `CodeLibraryTest.theCriticOnlyVetoesAndFailsClosed`.
 
+### 12.14 W.4d, a package's numbers (2026-12-01)
+
+- **The proof**: `code_run` writes "code <name>@<v> #<hash>" atop its answer; a number written from it is proved by a
+  `Proof` whose `code` names the package and its file's hash (`Evidence.CODE_RUN`, `codeOf`). It is a deck tool, so it goes
+  stale with the deck.
+- **Only where admitted here**: `Evidence.judge` counts a `code_run` answer only through its caller's `admitted` — by
+  default none. The guide's writer passes `AiCodeTools.admittedSource`: the person's switch (`AiPrefs.codeProofs`, on,
+  `INTERNAL`) and the package admitted on this device for the exact file it ran. A record that came by sync, or a file
+  changed by a byte, vouches for nothing (`CodeLibraryTest`).
+- **Always apart**: wherever a number shows its proof — the living guide, the Library, the brain — it says "computed by
+  Ai's code (name@v)" against "computed by the app" (`Evidence.proofWords`). In the brain it is **shown**, never checked or
+  measured (`BrainItems.guide`).
+- **Unmounted, stale**: when a package's version leaves use, its numbers go STALE (`Evidence.unmounted`, run by the library
+  on each admission). Sleep's re-test of packages will call the same.
+- Tests: `CodeProofTest`, `CodeLibraryTest.aNumberFromCodeVouchesOnlyWhileAdmittedHereForItsExactFile`.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

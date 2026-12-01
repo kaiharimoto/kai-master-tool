@@ -31,6 +31,11 @@ data class Proof(
      * the deck's cards and the engine's version); empty for every other tool. A changed script makes the number stale.
      */
     val library: String = "",
+    /**
+     * The package of Ai's code that computed it (W.4d, `code_run`): "name@v#hash", the file it ran by its hash — empty for
+     * the app's own tools. Always shown apart from the app's: "computed by Ai's code (name@v)".
+     */
+    val code: String = "",
 )
 
 @Serializable

@@ -14,6 +14,8 @@ import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.code.Admission
 import com.kaiharimoto.mastertool.core.ai.code.Admit
 import com.kaiharimoto.mastertool.core.ai.code.CodeCodec
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.code.CodeCritic
 import com.kaiharimoto.mastertool.core.ai.code.CodePackage
 import com.kaiharimoto.mastertool.core.ai.code.CodePaths
@@ -94,6 +96,7 @@ internal class CodeLibrary(
         }
         val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return fail("The library's manifest could not be read; $name@$version was admitted but is not in use.")
         write(CodePaths.manifest(deck), CodeCodec.write(manifest.copy(inUse = manifest.inUse + (name to version))))
+        restale(deck)
         return MetaAnswer("$name@$version admitted and in use:\n$gates$mutants$flags", "$name@$version admitted")
     }
 
@@ -117,12 +120,31 @@ internal class CodeLibrary(
         val lines = (o?.get("lines") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
         val answer = o?.get("answer")
         val words = buildString {
+            // The package as it ran, by its file's hash (W.4d): what a number written from this answer is proved by.
+            append(Evidence.codeLine(name, version, CodeTools.hash(text)) + "\n")
             append("$name@$version")
             if (lines.isNotEmpty()) append(":\n" + lines.take(MAX_LINES).joinToString("\n"))
             if (lines.size > MAX_LINES) append("\n(${lines.size - MAX_LINES} more lines)")
             append("\nAnswer: " + (answer?.let { show(it) } ?: "none"))
         }
         return MetaAnswer(words, "Ran $name@$version")
+    }
+
+    /** The packages in use and admitted here, as proofs name them ("name@v#hash12"): what may still vouch for a number. */
+    fun mounted(deck: String): Set<String> {
+        val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return emptySet()
+        val here = admissions(deck)
+        return manifest.inUse.mapNotNull { (name, v) ->
+            read(CodePaths.version(deck, name, v))?.takeIf { CodeTools.admittedHere(here, it) != null }?.let { "$name@$v#" + CodeTools.hash(it).take(12) }
+        }.toSet()
+    }
+
+    /** The deck's ledger with the numbers of packages no longer in use made stale (W.4d). */
+    fun restale(deck: String) {
+        val path = Ledger.path(deck)
+        val was = Ledger.read(read(path))
+        val next = Evidence.unmounted(was, mounted(deck))
+        if (next != was) write(path, Ledger.write(next))
     }
 
     fun list(deck: String): MetaAnswer {
@@ -217,6 +239,19 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             override fun writable(rel: String): Boolean = false
             override fun refuse(rel: String, by: String): String = "lib/deck/ is the deck's admitted code, read-only: code_propose makes a new version."
             override fun listed(): List<String> = dir.listFiles().orEmpty().filter { it.isFile && readable(it.name) }.map { prefix + it.name }.sorted()
+        }
+
+        /**
+         * Whether a `code_run` answer's package — its "code name@v #hash" line — is admitted on this device for that exact
+         * file of [deck]'s library (W.4d): a record that arrived from elsewhere, or a file changed by a byte, is not.
+         */
+        fun admittedSource(read: (String) -> String?, deck: String, content: String): Boolean {
+            val code = Evidence.codeOf(content).ifEmpty { return false }
+            val name = code.substringBefore('@')
+            val version = code.substringAfter('@').substringBefore('#').toIntOrNull() ?: return false
+            val text = read(CodePaths.version(deck, name, version)) ?: return false
+            if (CodeTools.hash(text).take(12) != code.substringAfter('#')) return false
+            return CodeTools.admittedHere(CodeTools.readAdmitted(read(CodeTools.admittedPath(deck))), text) != null
         }
 
         /** Listing reads no cards. */

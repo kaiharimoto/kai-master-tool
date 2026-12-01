@@ -124,7 +124,9 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         // re-read from the guide came out checked, its "(per …)" dropped).
         val records = was.filter { it.entry == replaced || it.entry in held }
         after.filter { it !in held }.forEach { entry ->
-            when (val v = Evidence.judge(entry, sources, deck, now, carried = records)) {
+            // W.4d: a number Ai's own code computed vouches only while its package is admitted on this device for the file it ran.
+            val admitted: (Evidence.Source) -> Boolean = { src -> ai.prefs.codeProofs && AiCodeTools.admittedSource(ai.files::read, deckId, src.content) }
+            when (val v = Evidence.judge(entry, sources, deck, now, carried = records, admitted = admitted)) {
                 Evidence.Verdict.Words -> Unit
                 is Evidence.Verdict.Refused -> error(v.message)
                 is Evidence.Verdict.Proved -> next = Ledger.put(next, v.proven, replaced)

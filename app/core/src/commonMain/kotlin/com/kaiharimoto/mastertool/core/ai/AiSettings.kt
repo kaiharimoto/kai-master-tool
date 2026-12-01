@@ -118,6 +118,8 @@ object AiSettings {
         // Study a course: which program the study runs as its browser is the person's alone — a page the study read must
         // never be able to name a program to run. The spending cap is gone (1.1.46); its field stays internal.
         "ai.courseBrowser", "ai.courseCap",
+        // W.4d: whether Ai's own code may stand behind a number in the guide is the person's choice, never Ai's.
+        "ai.codeProofs",
     )
 
     /**

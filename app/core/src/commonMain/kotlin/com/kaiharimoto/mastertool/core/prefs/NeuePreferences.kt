@@ -211,6 +211,11 @@ data class AiPrefs(
      * A safeguard: the person's alone (`AiSettings.GUARDS`), since it chooses what agents spend.
      */
     val routes: RoutePrefs = RoutePrefs(),
+    /**
+     * Whether a number Ai's own admitted code computed (W.4d, `code_run`) may stand behind a guide entry — always shown as
+     * "computed by Ai's code", apart from the app's. On by default; the person's alone (`AiSettings.INTERNAL`).
+     */
+    val codeProofs: Boolean = true,
 ) {
     /** The connection in use, if any is set up. */
     val connection: AiConnection? get() = connections.firstOrNull { it.id == active } ?: connections.firstOrNull()
