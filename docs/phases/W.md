@@ -932,6 +932,26 @@ Sleep's files.
 - **Not yet**: a plan's command-line app (it needs a tool server of the sleep's own, as a course study's step has), and a
   profile of its own beyond the minutes. Both are W.3d's, with the batches.
 
+### 12.7 W.3d, Deep: the answer probes, batches, and a plan's app (2026-12-01)
+
+- **The answer probes** (`SleepAnswers`): up to 40 questions code can grade, drawn from the frozen brain — a line's needs
+  (as a set), a decision's card, a matchup's deck, a ruling's source — each asked twice on each side. Each ask is **one
+  message of its side's own brain**: its core block (the guide, the entries in view) and what `brain_search` returns on
+  that side for the question, run by the app — no tools, so every path asks the same way and a batch can carry it.
+  `SleepAnswersTest`: a difference planted between the two sides shows in a scripted model's answers.
+- **The reading**: paired by question; the drop's 90 % one-sided upper bound under 5 points passes; a drop shown worse
+  keeps Ai's ops for the person, offered as Undo; fewer than 20 answered pairs is **underpowered**, never passed. An ask
+  that errored or expired is asked once more inline, else counts neither way.
+- **Batches** (O.3d, Anthropic's API): every ask in one batch at half price; the record keeps the batch's id, says
+  "waiting for the batch", survives a restart, and is finished by `sleepResume` (whenever the brain opens) once the batch
+  has ended, its results read by `custom_id`. `SleepDeepTest`: a waiting batch, resumed by its id, results shuffled, one
+  errored ask answered again inline, one that fails twice not answered.
+- **The cost said first**: Deep… shows the questions, the answers and "≈ $x at list prices" (halved when batched) or
+  "about N calls of your plan"; the person starts it; the review shows what it said before beside what it spent.
+- **A plan's command-line app**: the sweep reaches `sleep_propose` through a tool server of its own serving it alone; the
+  probes through one serving nothing. No batches there; the cost is the plan's calls.
+- **Not yet**: Sleep's own profile beyond its minutes; the exam before and after a sleep is W.3e's.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

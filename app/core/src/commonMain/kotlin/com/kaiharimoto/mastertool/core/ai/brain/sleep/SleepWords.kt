@@ -18,6 +18,18 @@ object SleepWords {
                 append(" ${r.aiShown} shown to Ai" + (if (r.notReached > 0) ", ${r.notReached} not reached in its minutes" else "") + "; ")
                 append(if (r.costUnknown) "its cost is not known at list prices." else "Ai's part cost ≈ ${Prices.dollars(r.spent)} at list prices.")
             }
+            if (r.level == SleepRecord.DEEP) {
+                val a = r.answers
+                append(" ")
+                append(
+                    when {
+                        a != null -> SleepAnswers.words(a)
+                        r.batch.isNotEmpty() -> "Waiting for the batch of ${SleepAnswers.calls(r.questions.size)} answers (up to a day); Ai's ops wait with it."
+                        else -> "The answers did not come back."
+                    },
+                )
+                r.estimate?.let { append(" Said before it began: ≈ ${Prices.dollars(it)}.") }
+            }
             if (r.rechecked.isNotEmpty()) append(" Ran ${r.rechecked.size} stale item${if (r.rechecked.size == 1) "" else "s"} again" + (if (r.recheckLeft > 0) "; ${r.recheckLeft} lines wait for the next sleep." else "."))
         }
     }

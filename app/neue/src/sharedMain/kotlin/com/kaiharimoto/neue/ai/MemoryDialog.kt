@@ -383,8 +383,13 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
     var sleeping by remember(deck) { mutableStateOf(false) }
     var note by remember(deck) { mutableStateOf<String?>(null) }
     var aiMinutes by remember(deck) { mutableStateOf("10") }
+    var deepSaid by remember(deck) { mutableStateOf<String?>(null) }
     val items by androidx.compose.runtime.produceState<List<BrainItem>?>(null, deck, version) { value = ai.brainItems(deck) ?: emptyList() }
-    val sleep by androidx.compose.runtime.produceState<SleepRecord?>(null, deck, version) { value = withContext(Dispatchers.IO) { ai.sleeps(deck).firstOrNull() } }
+    // A Deep sleep waiting for its batch is looked at again each time this opens (W.3d): finished once the batch has ended.
+    val sleep by androidx.compose.runtime.produceState<SleepRecord?>(null, deck, version) {
+        value = withContext(Dispatchers.IO) { ai.sleeps(deck).firstOrNull() }
+        value = runCatching { ai.sleepResume(deck) }.getOrNull() ?: value
+    }
     val list = items
     Column(Modifier.fillMaxWidth().height(height).border(1.dp, c.ink12).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
@@ -418,11 +423,28 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                         }
                     }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !sleeping && ai.prefs.connection != null)
                     MuInput(aiMinutes, { aiMinutes = it.filter(Char::isDigit).take(3) }, Modifier.width(56.dp), placeholder = "min", mono = true, dense = true)
+                    // Deep (W.3d): its cost said first; the person starts it.
+                    MuButton(if (deepSaid == null) "Deep…" else "Start Deep sleep", {
+                        val said = deepSaid
+                        if (said == null) {
+                            scope.launch { deepSaid = ai.deepEstimate(deck) }
+                        } else {
+                            sleeping = true
+                            deepSaid = null
+                            scope.launch {
+                                note = ai.sleepDeep(deck, aiMinutes.toIntOrNull() ?: 10).fold({ r -> SleepWords.summary(r) }, { it.message })
+                                sleeping = false
+                                reviewing = true
+                                version++
+                            }
+                        }
+                    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !sleeping && ai.prefs.connection != null)
                     sleep?.let { r ->
                         MuButton(if (reviewing) "Back to what it knows" else "Review sleep ${r.n}", { reviewing = !reviewing }, variant = BtnVariant.GHOST, size = BtnSize.SM)
                     }
                 }
                 Help("Sleep tidies by code alone: what is said twice becomes one, and what others cover cools. It never loses a source, a number, a check, your own words or a refutation, and nothing changes until you keep it.")
+                deepSaid?.let { Small(it, color = c.ink) }
                 note?.let { Small(it, color = c.ink) }
                 val r = sleep
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

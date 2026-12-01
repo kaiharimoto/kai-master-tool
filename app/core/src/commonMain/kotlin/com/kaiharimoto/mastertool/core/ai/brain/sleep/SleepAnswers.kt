@@ -54,8 +54,20 @@ object SleepAnswers {
     const val BEFORE = "before"
     const val AFTER = "after"
 
-    const val SYSTEM = "You answer one question about a deck from what its brain holds: the core block below and brain_search. " +
-        "Answer from them alone; if they do not say, answer \"unknown\". End with one line: ANSWER: <answer>."
+    const val SYSTEM = "You answer one question about a deck from what its brain holds: the core block and what brain_search " +
+        "returned for the question, both below. Answer from them alone; if they do not say, answer \"unknown\". End with one " +
+        "line: ANSWER: <answer>."
+
+    /**
+     * One ask's message, the same on both sides and on every path (inline, a batch, a plan's app): the side's core block and
+     * what `brain_search` returns on that side for the question, run by the app — one message, no tools, so a batch can
+     * carry it and each side sees exactly its own brain.
+     */
+    fun message(view: BrainView, items: List<BrainItem>, q: Question): String =
+        core(view) + "\n\nbrain_search for the question returned:\n" + search(view, items, q.text) + "\n\nThe question: " + q.text
+
+    /** An ask's key, as a batch's `custom_id` takes it (letters, digits, - and _): the question's place, the side, the ask. */
+    fun key(index: Int, side: String, k: Int): String = "q$index-${side.first()}-$k"
 
     /** The questions, drawn from the frozen [view]: at most [MOST], spread over the kinds, every one's answer code-checkable. */
     fun draw(view: BrainView): List<Question> {

@@ -116,9 +116,11 @@ internal suspend fun AiState.sleepWithAi(deck: String, minutes: Int, make: (AiCo
 }
 
 private suspend fun AiState.sweep(deck: String, light: SleepRecord, connection: AiConnection, minutes: Int, make: (AiConnection) -> ModelBackend): SleepRecord {
-    val model = make(connection)
+    // A plan's command-line app (W.3d) reaches the proposal through a tool server of the sweep's own, serving it alone.
+    var take: (Part.ToolUse) -> Part.ToolResult = { c -> Part.ToolResult(c.id, c.name, "Not now.", isError = true) }
+    val served = if (runsAsCli(connection)) ownMcp(listOf(SleepBrief.SPEC)) { c -> take(c) } ?: error("The app could not open the sleep's tool to the command-line app.") else null
+    val model = if (served != null) newBackend(connection, served) else make(connection)
     try {
-        if (model.runsOwnLoop) error("Sleep's Ai part runs on an API connection for now; a plan's command-line app is next.")
         val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
         val (v, _) = withContext(Dispatchers.Default) { read(view) }
         val deadline = System.currentTimeMillis() + minutes.coerceIn(1, CrewForm.MAX_MINUTES) * 60_000L
@@ -131,12 +133,13 @@ private suspend fun AiState.sweep(deck: String, light: SleepRecord, connection: 
         var n = (light.ops.maxOfOrNull { it.n } ?: 0) + 1
         suspend fun ask(brief: String): JsonObject? {
             var got: JsonObject? = null
-            val runner = ToolRunner { call ->
+            take = { call ->
                 if (call.name.removePrefix("mcp__neue__") == SleepBrief.TOOL && got == null) {
                     got = call.input
                     Part.ToolResult(call.id, call.name, "Noted for the person's review.")
                 } else Part.ToolResult(call.id, call.name, "One proposal a call, with ${SleepBrief.TOOL} alone.", isError = true)
             }
+            val runner = ToolRunner { call -> take(call) }
             AgentLoop(model, runner, maxSteps = 3, now = System::currentTimeMillis, budget = budgetFor(connection))
                 .run(TurnRequest(SleepBrief.SYSTEM, listOf(ChatTurn.user(brief)), listOf(SleepBrief.SPEC), connection.model, "medium"))
                 .tracedFor(this, AiSession.MODE_SLEEP, "sleep-$deck-${light.n}", connection).collect { e ->
@@ -171,5 +174,6 @@ private suspend fun AiState.sweep(deck: String, light: SleepRecord, connection: 
         )
     } finally {
         closeBackend(model)
+        served?.stop()
     }
 }
