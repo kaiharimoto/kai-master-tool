@@ -35,6 +35,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.mastertool.core.prefs.TierCeiling
+import com.kaiharimoto.mastertool.core.ai.crew.Route
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
 import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
@@ -663,6 +665,39 @@ class CrewsTest {
         h.neue.update { it.copy(ai = it.ai.copy(routes = RoutePrefs(Routes.BEST))) }
         val best = h.tool("consult", "question" to "On the newest Fable?")
         assertTrue(best.isError && ("fable" in best.content || "Fable" in best.content), best.content)
+    }
+
+    /**
+     * O.3c's review, 1: a route's connection never loosens what an agent may do — its calls are judged on the stricter of
+     * that connection's ceiling and its run's, both ways round.
+     */
+    @Test
+    fun aRoutesConnectionNeverLoosensWhatAnAgentMayDo() = runBlocking {
+        suspend fun asked(panelCeiling: TierCeiling, routeCeiling: TierCeiling, id: String): Int {
+            val h = TestHolders.make(scope)
+            val panel = AiConnection("c-p-$id", "anthropic", model = "scripted", ceiling = panelCeiling)
+            val route = AiConnection("c-r-$id", "anthropic", model = "scripted", ceiling = routeCeiling)
+            val answers = Collections.synchronizedList(mutableListOf<String>())
+            h.neue.update {
+                it.copy(ai = it.ai.copy(connections = listOf(panel, route), active = panel.id, tiers = it.ai.tiers.copy(outward = TierPrefs.ALLOW),
+                    routes = RoutePrefs(Routes.CUSTOM, mapOf("scout" to Route(connection = route.id)))))
+            }
+            h.ai.agentBackends = { Outward(answers) }
+            h.ai.session = AiSession("s-ceil-$id", turns = listOf(ChatTurn.user("Find the tops")))
+            h.ai.crews.begin("s-ceil-$id", RunProfile.preset(RunProfile.FREE_HAND).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30), asks = RunProfile.WAIT))
+            var rows = 0
+            val person = scope.launch { while (true) { h.ai.crews.tray.toList().forEach { r -> rows++; r.reply(false) }; delay(20) } }
+            assertTrue(!h.tool("agent_spawn", "role" to "scout", "brief" to "tops").isError)
+            assertTrue(!h.tool("agent_wait", "seconds" to 60).isError)
+            person.cancel()
+            val v = h.ai.crews.of("s-ceil-$id").snapshot().tasks.single()
+            assertEquals(route.id, v.lane.substringAfter(':'), "it ran on its route's connection")
+            return rows
+        }
+        val askFirst = TierCeiling(outward = TierPrefs.ASK)
+        assertEquals(2, asked(TierCeiling(), askFirst, "a"), "the route's Ask holds though the panel allows")
+        assertEquals(2, asked(askFirst, TierCeiling(), "b"), "the panel's Ask holds though the route allows")
+        assertEquals(0, asked(TierCeiling(), TierCeiling(), "c"), "neither limits: nothing asked")
     }
 
     /** W.2a: after a sync brings games or Ai's files, the open deck's matchups are measured again — kept in the brain's records. */

@@ -69,7 +69,17 @@ import kotlinx.serialization.builtins.ListSerializer
  * the panel's status, face or Chessy's copies — and the crew's tools know who is asking. [mode] is the conversation's that
  * started the crew: its bars hold for its agents too (O.1's review: a scout of a first-principles run could reach the web).
  */
-class CrewRun(val crew: String, val task: String, val role: AgentRole, val mode: String) : AbstractCoroutineContextElement(Key) {
+class CrewRun(
+    val crew: String,
+    val task: String,
+    val role: AgentRole,
+    val mode: String,
+    /**
+     * The connection its calls are judged on (O.3c's review): its route's, with a ceiling no looser than the one its run
+     * began on. Null for a run that is no agent's (a course study's step).
+     */
+    val connection: AiConnection? = null,
+) : AbstractCoroutineContextElement(Key) {
     /** How the person is told who asks: "t2, a scout". */
     val label: String get() = "$task, a ${role.name}"
 
@@ -253,7 +263,7 @@ class Crews(private val ai: AiState) {
         val lane = (if (runsAsCli(on)) CLI else API) + on.id
         val runMode = mode ?: caller?.mode ?: ai.session?.mode ?: AiSession.MODE_CHAT
         return of(conversation).spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, steps, lane, model = to.model) { w ->
-            run(w, conversation, on, runMode, effort = to.effort.ifBlank { null })
+            run(w, conversation, on, runMode, effort = to.effort.ifBlank { null }, judgedOn = on.copy(ceiling = on.ceiling.with(panel.ceiling)))
         }
     }
 
@@ -435,18 +445,27 @@ class Crews(private val ai: AiState) {
     }
 
     /** One agent's work: its own backend, its role's tools as the person's tiers and its crew's mode allow them, the loop, its report. */
-    private suspend fun run(w: CrewEngine.Work, conversation: String, connection: AiConnection, mode: String, resumed: Boolean = false, effort: String? = null): CrewEngine.Outcome {
-        val crewRun = CrewRun(conversation, w.task, w.role, mode)
+    private suspend fun run(
+        w: CrewEngine.Work,
+        conversation: String,
+        connection: AiConnection,
+        mode: String,
+        resumed: Boolean = false,
+        effort: String? = null,
+        judgedOn: AiConnection = connection,
+    ): CrewEngine.Outcome {
+        val crewRun = CrewRun(conversation, w.task, w.role, mode, judgedOn)
         val barred = AiTools.barredIn(mode)
         val profile = profileOf(conversation)
         // Under a profile (O.2) a tool is offered only where every tier it needs is not Off under it: the profile is stricter
         // than the person's settings, never looser (RunProfile.policy).
-        val offered: List<ToolSpec> = ToolTiers.offered(ai.tools.filter { it.name in w.role.tools && it.name !in barred }, ai.prefs, connection)
-            .filter { spec -> profile == null || ToolTiers.tiersOf(spec, null).none { t -> profile.policy(t, ai.prefs, connection) == TierPrefs.OFF } }
+        // Judged on the stricter of its route's ceiling and its run's (O.3c's review): offered and answered alike.
+        val offered: List<ToolSpec> = ToolTiers.offered(ai.tools.filter { it.name in w.role.tools && it.name !in barred }, ai.prefs, judgedOn)
+            .filter { spec -> profile == null || ToolTiers.tiersOf(spec, null).none { t -> profile.policy(t, ai.prefs, judgedOn) == TierPrefs.OFF } }
         val names = offered.map { it.name }.toSet()
         val system = PromptBuilder.helper(ai.name, ai.files.soul(ai.name)) + "\n\n" + w.role.instructions
         // The provider's own web only where the mode allows the web at all (first principles never).
-        val serverWeb = ToolTiers.serverWeb(ai.prefs, connection) && "web_search" !in barred && "web_fetch" !in barred
+        val serverWeb = ToolTiers.serverWeb(ai.prefs, judgedOn) && "web_search" !in barred && "web_fetch" !in barred
         // Going round in circles ends the run, said as a tool's answer: a throw is caught by the loop as a tool's failure,
         // and becomes an error over MCP (O.1's review: the old throw could never end anything).
         var circled = false

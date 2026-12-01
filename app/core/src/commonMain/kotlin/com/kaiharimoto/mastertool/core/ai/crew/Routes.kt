@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
+import com.kaiharimoto.mastertool.core.ai.usage.Spend
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -130,6 +131,18 @@ object Routes {
         val f = family.lowercase()
         return models.filter { m -> m.lowercase().split('-', '.', '_', ':', '/').contains(f) }
             .maxWithOrNull(compareBy<String>({ version(it, f).getOrElse(0) { 0 } }, { version(it, f).getOrElse(1) { 0 } }, { version(it, f).getOrElse(2) { 0 } }, { if (dated(it)) 0 else 1 }))
+    }
+
+    /**
+     * What a dollar budget may be counted in for a crew on [panel] whose routes resolved to [routes] (O.3c's review):
+     * priced only when every model is, and a plan's app anywhere in it — the panel's or any route's — makes it a plan's,
+     * whose dollars the app cannot count. [CrewForm.read]'s `priced` and `plan`.
+     */
+    fun budgetable(panel: AiConnection, routes: List<Resolved>): Pair<Boolean, Boolean> {
+        val to = routes.filterIsInstance<Resolved.To>()
+        val priced = Prices.of(panel.provider, panel.model) != null && to.all { it.price != null }
+        val plan = Spend.isPlan(panel.provider) || to.any { Spend.isPlan(it.connection.provider) }
+        return priced to plan
     }
 
     /** The version numbers after the family's name in [id]; a date (eight digits) is not one. */

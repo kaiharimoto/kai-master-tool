@@ -15,8 +15,6 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
-import com.kaiharimoto.mastertool.core.ai.providers.Prices
-import com.kaiharimoto.mastertool.core.ai.usage.Spend
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.kit.BtnVariant
@@ -55,12 +53,12 @@ fun CrewStartDialog(ai: AiState) {
     LaunchedEffect(connection, ai.prefs.routes) {
         routes = connection?.let { panel -> Routes.ROLES.associateWith { role -> ai.crews.route(Routes.roleOf(role), panel) } }
     }
-    val resolved = routes.orEmpty().values.filterIsInstance<Routes.Resolved.To>()
+    // A budget in dollars needs every model priced, and no plan's app anywhere in the crew (O.3c's review).
+    val (priced, plan) = connection?.let { Routes.budgetable(it, routes.orEmpty().values.toList()) } ?: (false to false)
     val read = CrewForm.read(
         CrewForm.Fields(brief, preset, kind, minutes, dollars, ai.h.builder.deckId, ai.h.builder.deckId?.let { ai.h.webs.library.webOf(it)?.id }),
-        // A budget in dollars needs every model priced: the panel's and each route's.
-        priced = connection != null && Prices.of(connection.provider, connection.model) != null && resolved.all { it.price != null },
-        plan = connection != null && Spend.isPlan(connection.provider),
+        priced = priced,
+        plan = plan,
     )
     val unrouted = routes.orEmpty().entries.firstOrNull { it.value is Routes.Resolved.Not }
     val why = when {

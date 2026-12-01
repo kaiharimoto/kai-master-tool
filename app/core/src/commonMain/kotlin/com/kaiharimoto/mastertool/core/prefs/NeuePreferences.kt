@@ -106,6 +106,12 @@ data class TierCeiling(
         return strict(a.write) >= strict(b.write) && strict(a.outward) >= strict(b.outward) && strict(a.destructive) >= strict(b.destructive)
     }
 
+    /**
+     * Tier by tier the stricter of this ceiling and [other] (O.3c's review): an agent on a route's connection is held to both
+     * its own connection's ceiling and the one its run began on — neither loosens the other.
+     */
+    fun with(other: TierCeiling): TierCeiling = TierCeiling(stricter(write, other.write), stricter(outward, other.outward), stricter(destructive, other.destructive))
+
     /** Its preset's id in [PRESETS], or null for a mix no preset names. */
     val preset: String? get() = PRESETS.entries.firstOrNull { it.value == sanitised() }?.key
 

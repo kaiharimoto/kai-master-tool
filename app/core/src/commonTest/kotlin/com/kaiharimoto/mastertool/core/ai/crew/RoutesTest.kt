@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.ai.crew
 import com.kaiharimoto.mastertool.core.ai.AiSettings
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
+import com.kaiharimoto.mastertool.core.prefs.TierCeiling
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -79,5 +80,28 @@ class RoutesTest {
         assertEquals("", odd.roles.getValue("scout").effort)
         assertTrue("ai.routes" in AiSettings.GUARDS)
         assertEquals(null, Roles.named("advisor"), "a route never makes an advisor startable by name")
+    }
+
+    /** O.3c's review, 2: a dollar budget needs every model priced, and no plan's app anywhere in the crew. */
+    @Test
+    fun dollarsNeedEveryRoutePricedAndNoPlanAnywhere() {
+        val api = AiConnection("a", "anthropic", model = "claude-opus-5-5")
+        val plan = AiConnection("cc", "claude-code")
+        fun to(c: AiConnection, model: String) = Routes.resolve(Route(connection = c.id, model = model), listOf(api, plan), api) { null }
+        val dollars = CrewForm.Fields("brief", RunProfile.LOOK_ONLY, RunBudget.DOLLARS, "", "2", null, null)
+        fun read(routes: List<Routes.Resolved>) = Routes.budgetable(api, routes).let { (priced, isPlan) -> CrewForm.read(dollars, priced, isPlan) }
+        assertTrue(read(listOf(to(api, "claude-haiku-5-5"))).refusal == null, "every model priced, all on the API")
+        assertTrue(read(listOf(to(api, "claude-made-up-9"))).refusal != null, "a route with no price: no dollar budget")
+        val onPlan = read(listOf(to(api, "claude-haiku-5-5"), to(plan, "opus")))
+        assertEquals(CrewForm.read(dollars, priced = true, plan = true).refusal, onPlan.refusal, "a route on a plan's app: the plan's words")
+        assertTrue(onPlan.refusal!!.startsWith("A plan is not billed by the call"))
+    }
+
+    @Test
+    fun aCeilingIsHeldTierByTier() {
+        val panel = TierCeiling(write = "allow", outward = "ask", destructive = "off")
+        val route = TierCeiling(write = "ask", outward = "allow", destructive = "ask")
+        assertEquals(TierCeiling("ask", "ask", "off"), panel.with(route))
+        assertEquals(panel.with(route), route.with(panel))
     }
 }

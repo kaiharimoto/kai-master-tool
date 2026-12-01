@@ -221,7 +221,14 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // A connection's own ceiling only lowers it — the connection the run began on, whatever Ai has switched to since.
         // Judged per call where the reach depends on what is asked (the red team, 2026-10): a Python run reaches outside too,
         // a deck imported is a change too, an app of the World deleted is Deleting — the strictest tier winning.
-        val on = ai.runConnection ?: ai.prefs.connection
+        // An agent on a route's connection is judged on the stricter of that connection's ceiling and its run's (O.3c's review).
+        val runOn = ai.runConnection ?: ai.prefs.connection
+        val agentOn = (agent ?: currentCoroutineContext()[CrewRun])?.connection
+        val on = when {
+            agentOn == null -> runOn
+            runOn == null -> agentOn
+            else -> runOn.copy(ceiling = runOn.ceiling.with(agentOn.ceiling))
+        }
         val deletes = ToolTiers.deletes(spec, i)
         val person = if (study == null) ToolTiers.policyFor(spec, i, ai.prefs, on) else if (deletes && !ai.prefs.alwaysAllow) TierPrefs.ASK else TierPrefs.ALLOW
         // A crew the person started runs under its profile (O.2): stricter than the person's settings, never looser. A study

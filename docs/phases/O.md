@@ -574,27 +574,32 @@ address, a port and a **16-bit** secret. Anyone on the same Wi-Fi reads every me
 fine for a duel's moves; it is not for a crew log (deck notes, strategy) or for a yes to a write. The remote reuses the
 pairing's *idea* (a code and a QR on the desk), never its channel.
 
-**1. The channel: encrypted, authenticated, replay-proof.**
-- Pairing: the desk shows a QR holding its address and port, a **128-bit one-time pairing secret** (good for one pairing,
-  ten minutes) and the **fingerprint of the desk's long-term public key** (SHA-256). The phone pins that fingerprint.
-- Handshake: an authenticated key exchange in the shape of Noise XX — ephemeral ECDH on both sides, the desk's static key
-  checked against the pinned fingerprint, the phone's static key learned and bound at pairing, the pairing secret mixed in
-  as a pre-shared key the first time only. Primitives from the platform, never written by hand: ECDH P-256, HKDF-SHA256 and
-  AES-256-GCM (in the JDK and on every Android the APK supports; X25519/ChaCha20 are not on all of them). The handshake is
-  built and tested against fixed vectors in `:core` (pure Kotlin over a `Crypto` seam the desk and Android implement).
-- Every message after it is AES-GCM with a **per-direction counter as the nonce**: tampering fails the tag; a replayed,
-  reordered or skipped message fails the counter, and the connection is closed, never resynced.
-- The per-device key (the phone's static key pair, and the desk's record of its public half) lives in `SecretStore` on
-  both sides; it is never in a log, a sync item, a backup or the diagnostics bundle.
+**1. The channel: mutual TLS with pinned certificates** (the review of §10.2: no handshake of our own).
+- A hand-built handshake has to get transcript binding, key confirmation, identity hiding, nonce discipline and downgrade
+  right by itself, and vectors of our own only prove it agrees with itself. TLS 1.2+ (the JDK; Android's `SSLSocket` at API
+  26) with ECDHE and AES-GCM suites gives confidentiality, integrity and replay and reorder protection, audited.
+- **The desk** makes a self-signed P-256 certificate once, its key in `SecretStore`. **The phone** makes its own key pair and
+  self-signed certificate, the key in the Android Keystore.
+- **Pairing**: the desk shows a QR holding its address and port, a **128-bit one-time pairing secret** (one use, ten
+  minutes) and the **SHA-256 fingerprint of its certificate**. The phone connects over TLS with a trust manager that accepts
+  exactly that certificate and nothing else, presents its client certificate, and inside the channel sends
+  HMAC-SHA256(secret, its certificate's fingerprint). The desk accepts an unknown client certificate only inside the pairing
+  window and only with that HMAC, then pins it.
+- **After pairing** both sides accept only the pinned certificates — mutual TLS and nothing else. Revoking a device removes
+  its pin and closes its socket.
+- No crypto seam, no record layer and no vectors of our own: the platform's TLS carries the messages.
 
-**2. Every yes needs the phone unlocked by its owner.**
-- A tray yes to a write or an outward call, a destructive confirm, **Start(profile)** and **Schedule** are each sent only
-  after `BiometricPrompt` (biometric or the device's own credential) succeeded within the last minute. The phone's message
-  says it was unlocked (`unlockedAt`), and the desk refuses a yes without it — a phone in someone else's hand answers
-  nothing.
-- A Schedule from the remote writes the desk's local yes (`confirmed.json`) only on such an authenticated, unlocked
-  confirmation; the desk logs which device gave it (`by: person, via: remote:<device name>`).
-- Answers to questions (wait/assume) and Stop need no unlock: Stop only ever ends work.
+**2. Every yes is signed by a key the phone's unlock guards** (the review of §10.2: a fact, never a claim).
+- An `unlockedAt` sent by the phone would be the phone saying "trust me": the desk cannot tell a real unlock from a
+  changed app. So the phone holds a second Keystore key, **the approval key**, made with `setUserAuthenticationRequired(true)`
+  — per use through `BiometricPrompt`'s `CryptoObject`, or valid at most 60 seconds after the device credential.
+- Every yes to a write or an outward call, every destructive confirm, every **Start(profile)** and **Schedule** carries that
+  key's signature over (message kind, the task or profile id, a nonce the desk sent for it, the time). The desk verifies it
+  with the approval key's public half, pinned at pairing; no signature, another id, a used nonce or a stale time is refused.
+  The unlock is then enforced by the phone's secure hardware, not by the app's honesty.
+- A Schedule from the remote writes the desk's local yes (`confirmed.json`) only on such a signed confirmation; the desk logs
+  which device gave it (`by: person, via: remote:<device name>`).
+- Answers that grant nothing (wait, assume no) and Stop need no signature: Stop only ever ends work.
 
 **3. Devices are listed and revocable.** Settings › Ai › Remote lists each paired device with when it last connected.
 Revoking one **closes its live connection at once** and deletes its key; an unknown or revoked key gets nothing — not the
@@ -604,15 +609,15 @@ crew list, not the handshake's reply beyond a refusal.
 `Schedule(…)`. **Start takes only a profile id saved on the desk**; a profile is never sent from the phone. Tiers, profiles
 and safeguards are the desk's Settings alone. The supervisor applies each under its own rules, as if typed at the desk.
 
-**5. The door and sync (later slices).** Through kai's door, the same handshake inside the tunnel under a path of its own,
-throttled as the Lounge's (`LoungeGate`); never the Lounge's passcode. Through sync, the same messages sealed with the
-device key as files, applied at the desk's next sync, counters kept per device so a file replayed from an old folder is
-refused.
+**5. The door and sync (later slices).** Through kai's door, the same mutual TLS inside the tunnel under a path of its own,
+throttled as the Lounge's (`LoungeGate`); never the Lounge's passcode. Through sync, the same messages as files, each
+signed by the device (and every yes by its approval key), applied at the desk's next sync, a nonce kept per device so a file
+replayed from an old folder is refused.
 
-**Tests before it ships:** a tampered message refused; a replayed message refused; a message out of order refused; a
-revoked device cut off live; a yes without the unlock refused; a Start naming a profile the desk does not hold refused; the
-pairing secret refused the second time; the handshake against its vectors; and the walk on loopback on the emulator
-(pair, see the crew, answer, stop).
+**Tests before it ships:** a certificate other than the pinned one refused, both ways; a revoked device refused live; the
+pairing secret refused the second time and after its window; a yes with no signature, a signature over another task id, or
+a replayed nonce refused (desk side, in core); a Start naming a profile the desk does not hold refused; and the walk on
+loopback on the emulator (pair, see the crew, answer, stop).
 
 ## 11. Watching and measuring it
 
