@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai.course
 
+import kotlinx.coroutines.NonCancellable
+import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -198,6 +200,8 @@ class CourseStudies(private val ai: AiState) {
     fun refusal(): String? = when {
         ai.prefs.connection?.provider == "codex" -> "A course is not studied over Codex: its sandbox can read files on this computer beyond the study's tools (the exam's held-out replays among them). Use another connection."
         receiving -> "A replay is being added to the library in the study's browser: wait for it."
+        // The study side of claims (O.4, slice h): never beside an exam, which asks one state of knowledge.
+        ai.exams.running -> "An exam is being sat: the study waits until it is done, so the exam asks one state of knowledge."
         else -> null
     }
 
@@ -370,7 +374,14 @@ class CourseStudies(private val ai: AiState) {
         problem = null
         save(start)
         current = start
+        // On the crews' board (slice h): the study writes the deck's playbook and guide, so an exam, a sleep or a crew's
+        // worker on them waits, and the study waits for theirs — never two at once.
+        val holder = "study/${start.id}"
         job = ai.scope.launch {
+            ai.crews.board.take(holder, StudyClaims.study(start.deckId), wait = false)?.let { why ->
+                block(start, "The study waits: $why.")
+                return@launch
+            }
             try {
                 withContext(Dispatchers.IO) { loop(start.id) }
             } catch (c: CancellationException) {
@@ -380,6 +391,7 @@ class CourseStudies(private val ai: AiState) {
                 val c = load(start.id) ?: start
                 block(c, t.message ?: t::class.simpleName.orEmpty())
             } finally {
+                withContext(NonCancellable) { ai.crews.board.release(holder) }
                 DiagnosticLog.note("study", null)
                 DiagnosticLog.event("study ended: " + (load(start.id)?.let { "${it.state.name.lowercase()}${if (it.note.isNotBlank()) " — ${PathScrub.addresses(it.note)}" else ""}" } ?: "gone"))
                 // Paused, stopped, done or turned off: the browser goes with the study (the login stays in its profile).

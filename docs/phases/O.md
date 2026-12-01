@@ -1358,3 +1358,16 @@ The plan:
   the next push (a push cancels the run before it), report the head to the reviewing session, fix what it asks.
 - **kai's to do**: delete `claude/deck-brain-design-hold`; run the exam baseline after Dec 6; capture plan usage after Dec 7;
   `NEUE_LIVE_ADVISOR=1` for the live advisor trial; start the playbook's series on a deck (Test scores) when wanted.
+
+### 14.30 Slice h1: the study side of claims (2026-12-01)
+
+- **On the crews' board** (`StudyClaims`): a course study holds its deck's brain, playbook and guide as a writer
+  (`study/<course>`); an exam holds the deck's brain (`exam/<course>`) — the board stands between writers only, and the
+  brain is the hold Sleep takes (`oneJob`). So a study, an exam and a sleep of one deck are never together, and a crew's
+  worker writing the deck's playbook or guide waits for the study, as the study waits for it. A course with no deck claims
+  nothing. Released when the job ends, whatever way.
+- **Both ways in words**: an exam still refuses while a study goes; a study now refuses while an exam is sat
+  (`CourseStudies.refusal`), and either says on the board why it waits.
+- **For the self-study flag** (h2): a study run as a crew's task must take these claims as that task's own (one holder), or
+  its own crew's claim on the playbook would refuse it — the flag-flip commit settles it.
+- Test: `StudyClaimsTest`.

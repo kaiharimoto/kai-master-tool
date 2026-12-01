@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai.course
 
+import kotlinx.coroutines.NonCancellable
+import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
 import com.kaiharimoto.mastertool.core.ai.BlindWork
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,7 +106,15 @@ class CourseExams(private val ai: AiState) {
         refusal(course)?.let { line = it; return }
         running = true
         line = if (control) "Starting the control…" else "Starting the exam…"
+        // On the crews' board (slice h): the exam reads the deck's playbook and guide, so it never sits while a study, a
+        // sleep or a crew's worker writes them.
+        val holder = "exam/${course.id}"
         job = ai.scope.launch {
+            ai.crews.board.take(holder, StudyClaims.exam(course.deckId), wait = false)?.let { why ->
+                line = "The exam waits: $why."
+                running = false
+                return@launch
+            }
             try {
                 withContext(Dispatchers.IO) { sit(course, control) }
             } catch (c: CancellationException) {
@@ -113,6 +123,7 @@ class CourseExams(private val ai: AiState) {
             } catch (t: Throwable) {
                 line = "The exam stopped: ${t.message ?: t::class.simpleName}"
             } finally {
+                withContext(NonCancellable) { ai.crews.board.release(holder) }
                 running = false
             }
         }.also { j ->
