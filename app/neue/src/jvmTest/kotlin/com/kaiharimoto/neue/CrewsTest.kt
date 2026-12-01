@@ -87,8 +87,12 @@ class CrewsTest {
         val shown = withTimeout(5_000) { while (h.ai.crews.shown["s-crew"]?.tasks?.all { it.state == TaskState.DONE } != true) delay(20); h.ai.crews.shown["s-crew"]!! }
         assertEquals(3, shown.tasks.size)
         assertTrue(shown.spent.output >= 3 * 40, "every round's use counted: ${shown.spent}")
-        val file = File(File(File(h.ai.files.root, CrewLog.FOLDER), "s-crew"), CrewLog.FILE)
-        withTimeout(5_000) { while (!file.exists() || CrewLog.read(file.readText()).count { it.kind == "ended" } < 3) delay(20) }
+        val dir = File(File(h.ai.files.root, CrewLog.FOLDER), "s-crew")
+        fun ended() = dir.listFiles().orEmpty().filter { it.name.startsWith("log-") }.sumOf { f -> CrewLog.read(f.readText()).count { it.kind == "ended" } }
+        withTimeout(5_000) { while (ended() < 3) delay(20) }
+        // Deleting the conversation takes its crew's logs with it.
+        h.ai.files.deleteSession("s-crew")
+        assertTrue(!dir.exists(), "the crew's logs go with the conversation")
 
         // A role that does not exist is refused, with words.
         assertTrue(h.tool("agent_spawn", "role" to "wizard", "brief" to "x").isError)

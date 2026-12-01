@@ -117,6 +117,8 @@ object ClaudeCli {
         resume: String?,
         images: List<Part.Image> = emptyList(),
         web: CliWeb = CliWeb.NONE,
+        /** Its turns' limit ([TurnRequest.maxTurns]), passed as `--max-turns`; none when null. */
+        maxTurns: Int? = null,
     ): CliLaunch = CliLaunch(
         args = buildList {
             add(program)
@@ -141,6 +143,7 @@ object ClaudeCli {
             if (model.isNotBlank()) addAll(listOf("--model", model))
             if (effort.isNotBlank()) addAll(listOf("--effort", effort))
             if (!resume.isNullOrBlank()) addAll(listOf("--resume", resume))
+            if (maxTurns != null) addAll(listOf("--max-turns", maxTurns.toString()))
         },
         stdin = if (images.any { it.data != null }) userLine(prompt, images) else prompt,
         // A question to the person (ask_user) waits on them through MCP: half an hour, not a minute (1.0.63).

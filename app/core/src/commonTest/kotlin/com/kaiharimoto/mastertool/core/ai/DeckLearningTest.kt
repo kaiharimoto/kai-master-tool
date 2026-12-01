@@ -55,6 +55,7 @@ class DeckLearningTest {
         )
         assertFalse(ExamLog.path("a") in carried, "an exam measured the deck itself")
         assertTrue(ExamLog.DIR in DeckLearning.FORGOTTEN && "playbooks" in DeckLearning.FORGOTTEN && "evidence" in DeckLearning.FORGOTTEN)
+        assertTrue(ProposalPaths.FOLDER in DeckLearning.FORGOTTEN && "crews" in DeckLearning.FORGOTTEN)
         assertEquals(listOf("duel/" + ComboCodec.path(deck)), DeckLearning.outside(deck), "Ai's combos for the deck go with it")
     }
 }

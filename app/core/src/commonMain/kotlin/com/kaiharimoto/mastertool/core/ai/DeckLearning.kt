@@ -66,7 +66,7 @@ object DeckLearning {
     /** The folders under `<data>/ai/` that Forget everything empties, beside the memory files themselves. */
     val FORGOTTEN: List<String> = listOf(
         "decks", "guides", "reports", "webs", "skills", "sessions", "images", "run", "cache", "playbooks", "evidence",
-        ExamLog.DIR, "crews",
+        ExamLog.DIR, "crews", ProposalPaths.FOLDER,
     )
 
     /**

@@ -46,6 +46,8 @@ class CrewEngine(
     private val lastActive = HashMap<String, Long>()
     private val calls = HashMap<String, MutableList<String>>()
     private val why = HashMap<String, String>()
+    private val busy = HashMap<String, Int>()
+    private val ended = HashSet<String>()
 
     /** The log so far, in order; every view is a fold or a filter of it. */
     val entries: StateFlow<List<CrewEntry>> = log.asStateFlow()
@@ -87,6 +89,23 @@ class CrewEngine(
                 list += signature
                 if (list.size > 3) list.removeAt(0)
                 CrewRules.circling(list)
+            }
+        }
+
+        /**
+         * [block] run as one tool call: the watchdog never takes a task for stalled while a tool of it is working (O.1's
+         * review: a long video or search went quiet for ten minutes and was ended mid-call). The tool's own limits bound it.
+         */
+        suspend fun <T> tool(block: suspend () -> T): T {
+            mutex.withLock { busy[task] = (busy[task] ?: 0) + 1 }
+            active(task)
+            try {
+                return block()
+            } finally {
+                withContext(NonCancellable) {
+                    mutex.withLock { busy[task] = (busy[task] ?: 1) - 1 }
+                    active(task)
+                }
             }
         }
 
@@ -160,8 +179,19 @@ class CrewEngine(
                         stalled != null -> append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.FAILED, text = stalled))
                         else -> append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.CANCELLED, text = if (cancelled) "Cancelled." else "Ended."))
                     }
-                    mutex.withLock { jobs.remove(task) }
+                    mutex.withLock {
+                        jobs.remove(task)
+                        ended += task
+                    }
                 }
+            }
+        }
+        // A task cancelled before it ever began never reaches its finally: its end is said here, so it is never "waiting
+        // its turn" for ever (and never counted among those at work).
+        job.invokeOnCompletion {
+            scope.launch(NonCancellable) {
+                val unsaid = mutex.withLock { ended.add(task) }
+                if (unsaid) append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.CANCELLED, text = "Cancelled before it began."))
             }
         }
         mutex.withLock { if (!job.isCompleted) jobs[task] = job }
@@ -242,8 +272,9 @@ class CrewEngine(
     private suspend fun watchdog(task: String) {
         while (true) {
             delay(bounds.stallMs / 4)
-            val quiet = now() - (mutex.withLock { lastActive[task] } ?: now())
-            if (quiet >= bounds.stallMs) {
+            val (last, working) = mutex.withLock { lastActive[task] to ((busy[task] ?: 0) > 0) }
+            val quiet = now() - (last ?: now())
+            if (!working && quiet >= bounds.stallMs) {
                 mutex.withLock {
                     why[task] = "Stalled: nothing for ${bounds.stallMs / 60_000} minutes."
                     jobs[task]

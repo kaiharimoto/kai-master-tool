@@ -128,6 +128,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         currentCoroutineContext()[CrewRun]?.let { agent ->
             if (spec.name !in agent.role.tools) return result(call, fail("${spec.name} is not one of a ${agent.role.name}'s tools."))
             AiTools.barredWhy(AiSession.MODE_AGENT, spec.name)?.let { return result(call, fail(it)) }
+            // And what the conversation that started its crew may not touch (O.1's review: first principles' bars).
+            AiTools.barredWhy(agent.mode, spec.name)?.let { return result(call, fail(it)) }
             if (OpenAiStream.BROKEN_ARGS in call.input) return result(call, fail("The input for ${spec.name} arrived cut short or was not JSON. Send it again, whole."))
             ToolArgs.problem(spec, call.input)?.let { return result(call, fail(it)) }
             val answer = try {
@@ -216,9 +218,10 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
         if (policy == TierPrefs.ASK) {
             val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on))
-            // An agent asks through the crew, one at a time, and says who it is (O.1).
-            val yes = if (agent == null) ai.ask(Confirm(title, detail, action = spec.name)) else ai.crews.asking { ai.ask(Confirm("${agent.label}: $title", detail, action = spec.name)) }
-            if (!yes) {
+            // An agent never asks the person (O.1's review: one card, and the panel's run ending answered an agent's for it):
+            // it reports what it would do, and the conversation that started it asks. O.2's Questions tray asks for agents.
+            if (agent != null) return fail("${spec.name} needs the person's yes, and an agent cannot ask: say in your report what you would do and why.")
+            if (!ai.ask(Confirm(title, detail, action = spec.name))) {
                 return fail(ToolTiers.DENIED)
             }
         }

@@ -1687,4 +1687,24 @@ class OldDataTest {
         val written = ExamLog.write(listOf(run))
         assertFalse("\"version\"" in written || "\"control\"" in written, written)
     }
+
+    /**
+     * A crew's log as neue-v1.2.6 / v1.4.82 wrote it (Phase O, O.1): `crews/<conversation>/log.jsonl`, one entry a line. Later
+     * builds write a file a run (`log-<started>.jsonl`) and read this shape unchanged; a kind they do not know is passed over.
+     */
+    @Test
+    fun aCrewLogFromO1StillReads() {
+        val text = """
+            {"seq":1,"at":1764547200000,"from":"t1","to":"root","kind":"spawned","text":"Read list 1","role":"scout","parent":"root","steps":12}
+            {"seq":2,"at":1764547200100,"from":"t1","kind":"started"}
+            {"seq":3,"at":1764547201000,"from":"t1","kind":"spent","input":120,"output":30,"costUsd":0.002}
+            {"seq":4,"at":1764547202000,"from":"t1","to":"root","kind":"report","text":"**Found** three lists"}
+            {"seq":5,"at":1764547202001,"from":"t1","to":"root","kind":"ended","state":"done"}
+        """.trimIndent()
+        val crew = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(text), live = false)
+        val t = crew.task("t1")!!
+        assertEquals(com.kaiharimoto.mastertool.core.ai.crew.TaskState.DONE, t.state)
+        assertEquals("**Found** three lists", t.report)
+        assertEquals(120L, crew.spent.input)
+    }
 }

@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
+import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
@@ -165,6 +166,8 @@ class AiFiles(val root: File) {
         delete("sessions/${AiMemory.safeId(id)}.json")
         listed.remove("${AiMemory.safeId(id)}.json")
         file("images/${AiMemory.safeId(id)}").deleteRecursively()
+        // Its crew's logs go with it (O.1's review).
+        file("${CrewLog.FOLDER}/${AiMemory.safeId(id)}").deleteRecursively()
     }
 
     // ---- pictures (1.0.55) ----------------------------------------------------

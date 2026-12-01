@@ -7,8 +7,10 @@ package com.kaiharimoto.mastertool.core.ai.crew
 data class CrewBounds(
     /** The root is 0; a task it starts is 1. */
     val depth: Int = 3,
-    /** Tasks in one crew, ended ones included. */
+    /** Tasks of one crew not yet ended: past this many, a spawn waits for reports (O.1's review: a conversation's 25th `delegate` was refused for ever). */
     val tasks: Int = 24,
+    /** Tasks in one crew in all, ended ones included: a guard against a loop of spawning, far above any real run. */
+    val lifetime: Int = 400,
     /** At once on an API connection, and on a plan's command-line app (whose limits are unknown and low). */
     val atOnceApi: Int = 4,
     val atOnceCli: Int = 1,
@@ -29,7 +31,8 @@ object CrewRules {
         parentRole != null && role.name !in parentRole.spawns ->
             "A ${parentRole.name} may not start agents of its own${if (parentRole.spawns.isEmpty()) "" else " other than ${parentRole.spawns.joinToString()}"}."
         crew.depth(parent) + 1 > bounds.depth -> "That would be ${crew.depth(parent) + 1} agents deep; a crew goes at most ${bounds.depth}."
-        crew.tasks.size >= bounds.tasks -> "This crew has started ${crew.tasks.size} agents, its most. Wait for their reports and work with them."
+        crew.active.size >= bounds.tasks -> "${crew.active.size} agents are working, the most at once. Wait for their reports (agent_wait) and work with them."
+        crew.tasks.size >= bounds.lifetime -> "This conversation has started ${crew.tasks.size} agents, its most. Start a new conversation for more."
         else -> null
     }
 

@@ -22,7 +22,9 @@ object InboundPath {
 
     /** Under Ai's folder (`ai/`), what never travels: [rel] is the path inside it. */
     fun aiPrivate(rel: String): Boolean =
-        rel.startsWith("credentials.") || rel.startsWith("run/") || rel.startsWith("cache/") || rel.startsWith("traces/")
+        rel.startsWith("credentials.") || rel.startsWith("run/") || rel.startsWith("cache/") || rel.startsWith("traces/") ||
+            // A crew's log (Phase O): written while it runs, by this device alone; it never travels until O.2 says how.
+            rel.startsWith("crews/")
 
     /** [path] if it may be written, else null. */
     fun safe(path: String): String? {

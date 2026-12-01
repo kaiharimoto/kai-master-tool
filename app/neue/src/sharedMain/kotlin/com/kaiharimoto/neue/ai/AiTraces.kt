@@ -36,7 +36,8 @@ class AiTraces internal constructor(private val dir: () -> File) {
         private set
 
     fun keep(t: RunTrace) {
-        recent = (recent + t).takeLast(MAX)
+        // Runs end on several threads at once now (a crew's agents): one at a time, or one would lose another's.
+        synchronized(this) { recent = (recent + t).takeLast(MAX) }
         scope.launch { write(t) }
     }
 

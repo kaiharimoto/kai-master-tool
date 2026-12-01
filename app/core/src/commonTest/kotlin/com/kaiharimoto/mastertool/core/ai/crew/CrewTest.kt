@@ -84,12 +84,21 @@ class CrewTest {
 
     @Test
     fun theLimitsAreTheEnginesNotTheAgents() = runTest {
-        val e = engine(CrewBounds(tasks = 2))
-        e.spawn(CrewEntry.ROOT, null, scout, "a", null, "api") { CrewEngine.Outcome("a") }
-        e.spawn(CrewEntry.ROOT, null, scout, "b", null, "api") { CrewEngine.Outcome("b") }
+        val e = engine(CrewBounds(tasks = 2, lifetime = 3))
+        val a = e.spawn(CrewEntry.ROOT, null, scout, "a", null, "api") { awaitCancellation() }.task!!
+        e.spawn(CrewEntry.ROOT, null, scout, "b", null, "api") { awaitCancellation() }
         val third = e.spawn(CrewEntry.ROOT, null, scout, "c", null, "api") { CrewEngine.Outcome("c") }
         assertNull(third.task)
-        assertTrue(third.refused!!.contains("most"), third.refused)
+        assertTrue(third.refused!!.contains("at once"), third.refused)
+        // Ended agents free their place (O.1's review: a conversation's 25th delegate was refused for ever)…
+        e.cancel(listOf(a))
+        e.wait(listOf(a), all = true, timeoutMs = 10_000)
+        val c = assertNotNull(e.spawn(CrewEntry.ROOT, null, scout, "c", null, "api") { CrewEngine.Outcome("c") }.task)
+        e.wait(listOf(c), all = true, timeoutMs = 10_000)
+        // …within a lifetime far above any real run.
+        val past = e.spawn(CrewEntry.ROOT, null, scout, "d", null, "api") { CrewEngine.Outcome("d") }
+        assertTrue(past.refused!!.contains("its most"), past.refused)
+        e.cancelAll()
         // A scout starts no agents of its own, whatever it asks for.
         val e2 = engine()
         val t = e2.spawn(CrewEntry.ROOT, null, scout, "a", null, "api") { awaitCancellation() }.task!!
@@ -139,6 +148,17 @@ class CrewTest {
         val v = e.wait(listOf(t), all = true, timeoutMs = 10_000).single()
         assertEquals(TaskState.FAILED, v.state)
         assertEquals("the provider fell over", v.why)
+    }
+
+    @Test
+    fun aToolStillWorkingIsNeverTakenForAStall() = runTest {
+        val e = engine(CrewBounds(stallMs = 60_000))
+        val t = e.spawn(CrewEntry.ROOT, null, scout, "a long video", null, "api") { w ->
+            w.tool { delay(300_000) } // five quiet minutes inside one tool: working, not stalled
+            CrewEngine.Outcome("watched")
+        }.task!!
+        val v = e.wait(listOf(t), all = true, timeoutMs = 600_000).single()
+        assertEquals(TaskState.DONE, v.state, v.why)
     }
 
     @Test
@@ -224,7 +244,8 @@ class CrewTest {
 
     @Test
     fun aScoutOnlyLooksAndNoHelperCanStartAgents() {
-        assertTrue(scout.tools.all { it in AiTools.readOnly }, "a scout's tools only read")
+        assertTrue((scout.tools - Roles.TALK).all { it in AiTools.readOnly }, "a scout's tools only read")
+        assertTrue("agent_inbox" in scout.tools, "the footer's agent_inbox is one it holds")
         assertTrue(scout.spawns.isEmpty())
         assertTrue(CrewTools.names.none { it in AiTools.readOnly }, "no helper holds the crew's tools")
         CrewTools.all.forEach { assertEquals(ToolTier.READ, ToolTiers.of(it), it.name) }

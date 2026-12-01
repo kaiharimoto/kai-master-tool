@@ -57,8 +57,8 @@ object SyncMerges {
     /**
      * A deck's playbook three ways, entry by entry (Phase W, W.1a; it was newest-file-wins, so a study on one device and a
      * note on another lost one side's entries). An entry either side added stays; one either side removed since [base] goes;
-     * one both changed goes to the side whose check proves what it holds when that is all that differs (a proof is never
-     * lost to a later edit's clock), else to the newer `updatedAt`, a tie to the larger encoding — so every device lands on
+     * one both changed goes to the newer `updatedAt` (a check set or removed stamps it, so a refutation beats the proof it
+     * refuted), a tie to the side whose check proves what it holds, then to the larger encoding — so every device lands on
      * the same result. Ids are never reused: `next` is the largest. Null when a side cannot be read: never merged into.
      */
     fun playbook(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
@@ -81,12 +81,11 @@ object SyncMerges {
     }
 
     private fun pick(a: Play, b: Play): Play {
-        // Only the check differs (a check stamps the time, so the time is not counted): the side whose check is of what it
-        // holds keeps it, whatever the clocks say.
-        if (a.copy(check = null, updatedAt = 0) == b.copy(check = null, updatedAt = 0)) {
-            if (a.checked != b.checked) return if (a.checked) a else b
-        }
+        // The newer edit wins: setting and removing a check both stamp the time (wave 1), so a check taken away because the
+        // line no longer follows beats the older proof it refuted.
         if (a.updatedAt != b.updatedAt) return if (a.updatedAt > b.updatedAt) a else b
+        // A tie: the side whose check proves what it holds (a device of 1.2.5–1.2.7 stripped checks without stamping).
+        if (a.checked != b.checked) return if (a.checked) a else b
         val ea = entryJson.encodeToString(Play.serializer(), a)
         val eb = entryJson.encodeToString(Play.serializer(), b)
         return if (ea >= eb) a else b

@@ -61,7 +61,7 @@ class CliBackend(
                 val system = CliRun.turnFile(workDir, "system", "md", request.system).also { made += it }
                 // The token lives in memory for the app's lifetime; on disk only in this file, only while this turn runs.
                 val config = CliRun.turnFile(workDir, "mcp", "json", ClaudeCli.mcpConfig(mcp.url, mcp.token)).also { made += it }
-                ClaudeCli.launch(program, words, system.absolutePath, config.absolutePath, request.model, request.effort, resume, last?.images.orEmpty(), web)
+                ClaudeCli.launch(program, words, system.absolutePath, config.absolutePath, request.model, request.effort, resume, last?.images.orEmpty(), web, request.maxTurns)
             }
             else -> {
                 // Codex takes no system prompt from the command line: the first message of a

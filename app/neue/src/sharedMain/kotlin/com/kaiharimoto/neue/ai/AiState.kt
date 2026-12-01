@@ -765,6 +765,8 @@ class AiState(internal val h: NeueHolders) {
 
     fun open(id: String) {
         if (running) return
+        // Another conversation opened: the agents of the one left stop (O.1's review: they read the new one's scope).
+        if (session?.id != id) crews.stop(session?.id)
         if (session?.id != id) settleTuning()
         session?.takeIf { it.id != id }?.let(::reflect)
         stored(id)?.let {

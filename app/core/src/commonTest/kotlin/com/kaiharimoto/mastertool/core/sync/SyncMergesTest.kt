@@ -85,16 +85,29 @@ class SyncMergesTest {
     }
 
     @Test
-    fun aProofIsNeverLostToALaterClockWhenOnlyTheCheckDiffers() {
+    fun aRefutationLaterBeatsAProofEarlier() {
         val line = play("p-1", "A line", 5)
         val proven = line.copy(check = Check(Check.ENGINE, at = 6, entry = LinePrint.of(line)), updatedAt = 6)
-        val later = line.copy(updatedAt = 9) // the other device touched it later, holding no check
-        val merged = read(SyncMerges.playbook(book(2, line), book(2, later), book(2, proven))).entries.single()
-        assertNotNull(merged.check, "the side whose check proves what it holds keeps it")
+        // The other device checked it again and it no longer follows: its check was taken away, stamped later.
+        val refuted = line.copy(updatedAt = 9)
+        assertNull(read(SyncMerges.playbook(book(2, line), book(2, proven), book(2, refuted))).entries.single().check)
+        assertNull(read(SyncMerges.playbook(book(2, line), book(2, refuted), book(2, proven))).entries.single().check)
+    }
+
+    @Test
+    fun aCheckStrippedWithoutAStampLosesToTheProof() {
+        // A device of 1.2.5–1.2.7 swept a check away without stamping the time: a tie, and the proof stands.
+        val line = play("p-1", "A line", 6)
+        val proven = line.copy(check = Check(Check.ENGINE, at = 6, entry = LinePrint.of(line)))
+        val merged = read(SyncMerges.playbook(book(2, line), book(2, line), book(2, proven))).entries.single()
+        assertNotNull(merged.check)
         assertTrue(merged.checked)
-        // A check of other words than the entry now holds proves nothing: the clock decides as for any edit.
-        val stale = line.copy(check = Check(Check.ENGINE, at = 6, entry = "another print"), updatedAt = 6)
-        assertNull(read(SyncMerges.playbook(book(2, line), book(2, later), book(2, stale))).entries.single().check)
+        // A check of other words than the entry holds proves nothing: the larger encoding decides the tie, the same everywhere.
+        val stale = line.copy(check = Check(Check.ENGINE, at = 6, entry = "another print"))
+        assertEquals(
+            read(SyncMerges.playbook(book(2, line), book(2, line), book(2, stale))),
+            read(SyncMerges.playbook(book(2, line), book(2, stale), book(2, line))),
+        )
     }
 
     @Test
@@ -122,7 +135,7 @@ class SyncMergesTest {
         assertEquals(listOf("kept 41%", "new 12%"), l.map { it.entry }, "removed on the desk, gone")
         val kept = l.first()
         assertEquals(listOf(p1, p2), kept.proofs, "every proof, once")
-        assertEquals(Proven.Status.STALE, kept.status, "the status of the side checked last")
+        assertEquals(Proven.Status.STALE, kept.status, "the side checked last says stale: stale is the newer truth")
         assertNull(SyncMerges.ledger(null, "[{".encodeToByteArray(), desk), "an unreadable side is never merged")
     }
 

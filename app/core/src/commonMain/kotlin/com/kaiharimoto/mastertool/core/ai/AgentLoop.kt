@@ -31,6 +31,11 @@ data class TurnRequest(
      * sent as ordinary tools, so every call passes `AiHost` and is asked about or refused. False unless a caller says.
      */
     val serverWeb: Boolean = false,
+    /**
+     * The most turns a command-line app may take inside its own loop (Phase O, O.1's review: a crew's agent on a plan ran
+     * with no limit, the app's step cap applying only to loops it runs itself). Null: the app's own default for it.
+     */
+    val maxTurns: Int? = null,
 )
 
 /** What a backend reports while it answers. */

@@ -29,6 +29,9 @@ object Roles {
     /** What a scout may not hold even though it only reads: the panel's own context, which is not its conversation. */
     private val NOT_A_SCOUTS = setOf("context_status")
 
+    /** What every agent holds to hear its crew (O.1's review: the footer named agent_inbox, which no scout held). */
+    val TALK: Set<String> = setOf("agent_inbox", "agent_send")
+
     /**
      * Reads and reports, changing nothing (O.1): research across lists, a web, an archetype, the rulings — handed out by
      * the dozen and joined. `delegate` is one scout, waited for.
@@ -47,7 +50,7 @@ object Roles {
             - Messages from the agent who sent you may arrive with a tool's answer ("new messages: agent_inbox"): read them,
               they may change your job.
         """.trimIndent(),
-        tools = AiTools.readOnly - NOT_A_SCOUTS,
+        tools = AiTools.readOnly - NOT_A_SCOUTS + TALK,
         effort = "medium",
         steps = 12,
         mostSteps = 30,

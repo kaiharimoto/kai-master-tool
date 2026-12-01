@@ -58,7 +58,12 @@ object CrewLog {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; explicitNulls = false }
 
     const val FOLDER = "crews"
-    const val FILE = "log.jsonl"
+
+    /**
+     * A crew's file for one run of the app, named by when it began (O.1's review: every launch numbered from 1 again into
+     * one file, so reading it back merged different tasks): `crews/<conversation>/log-<started>.jsonl`.
+     */
+    fun file(started: Long): String = "log-$started.jsonl"
 
     fun line(entry: CrewEntry): String = json.encodeToString(CrewEntry.serializer(), entry)
 
