@@ -67,6 +67,11 @@ data class FxAsk(
     val tokens: Long = 0L,
     val usd: Double? = null,
     val model: String? = null,
+    /**
+     * O.4e: who asked — "" or [FxReviews.PERSON], the person's click; `profile:<crew>`, a crew allowed to by its profile
+     * ([FxAsks.goProfile]). A script written for a profile's ask is Ai's unasked script until the person plays it.
+     */
+    val asker: String = "",
 )
 
 /** One go: the cards it asked for, and what was said they would cost before it ([estimateTokens], ≈ [estimateUsd]). */
@@ -157,6 +162,32 @@ object FxAsks {
         }
         val requests = (doc.requests.filterNot { it.id == request.id } + request.copy(cards = cards)).takeLast(MOST_REQUESTS)
         return doc.copy(version = maxOf(doc.version, VERSION), asks = asks, requests = requests)
+    }
+
+    /** The asker a crew's profile asks as (O.4e). */
+    fun profileAsker(crew: String): String = PROFILE + crew
+
+    const val PROFILE = "profile:"
+
+    /** Whether [ask] was a crew's, not the person's. */
+    fun byProfile(ask: FxAsk?): Boolean = ask?.asker?.startsWith(PROFILE) == true
+
+    /** How many cards [crew]'s profile has asked for so far: what its effects budget has spent. */
+    fun spentBy(doc: FxAsked, crew: String): Int = doc.asks.count { it.asker == profileAsker(crew) }
+
+    /**
+     * O.4e: [request] added to the asked list by [crew]'s profile, which allows writing effects within [budget] cards over the
+     * crew's run — or why not, in words. Cards the person already asked for are left as theirs; a card already written is
+     * never asked again. Only [request]'s cards still to ask count against the budget.
+     */
+    fun goProfile(doc: FxAsked, request: FxRequest, crew: String, budget: Int): Pair<FxAsked?, String> {
+        val cards = request.cards.distinct().filter { c -> doc.of(c)?.let { it.state == WRITTEN || !byProfile(it) } != true }
+        if (cards.isEmpty()) return null to "Every card here is already asked for or written."
+        val left = budget - spentBy(doc, crew)
+        if (cards.size > left) return null to "The crew's profile allows ${maxOf(left, 0)} more card${if (left == 1) "" else "s"}' effects; this asks for ${cards.size}. Ask the person."
+        val asker = profileAsker(crew)
+        val made = go(doc, request.copy(cards = cards), FxReviews.PERSON) ?: return null to "It names no card."
+        return made.copy(asks = made.asks.map { if (it.card in cards) it.copy(asker = asker) else it }) to "Asked by the crew's profile: ${cards.size} card${if (cards.size == 1) "" else "s"}, ${budget - spentBy(doc, crew) - cards.size} left of its $budget."
     }
 
     /** [card] begun (its first write or check in a session). */

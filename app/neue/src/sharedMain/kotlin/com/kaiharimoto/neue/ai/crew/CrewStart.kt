@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +47,8 @@ fun CrewStartDialog(ai: AiState) {
     var kind by remember(p) { mutableStateOf(if (p?.dollars != null && p.minutes == null) RunBudget.DOLLARS else RunBudget.CLOCK) }
     var minutes by remember(p) { mutableStateOf((p?.minutes ?: 30).toString()) }
     var dollars by remember(p) { mutableStateOf(p?.dollars?.toString() ?: "2") }
+    var effects by remember(p) { mutableStateOf(TierPrefs.ASK) }
+    var effectCards by remember(p) { mutableStateOf("") }
     // The form read by core (CrewForm): a profile the engine can hold, or why not — never a quiet default.
     val connection = ai.prefs.connection
     // Each agent's model as its route resolves now (O.3c): said, priced or "price unknown", before the person starts.
@@ -56,7 +59,7 @@ fun CrewStartDialog(ai: AiState) {
     // A budget in dollars needs every model priced, and no plan's app anywhere in the crew (O.3c's review).
     val (priced, plan) = connection?.let { Routes.budgetable(it, routes.orEmpty().values.toList()) } ?: (false to false)
     val read = CrewForm.read(
-        CrewForm.Fields(brief, preset, kind, minutes, dollars, ai.h.builder.deckId, ai.h.builder.deckId?.let { ai.h.webs.library.webOf(it)?.id }),
+        CrewForm.Fields(brief, preset, kind, minutes, dollars, ai.h.builder.deckId, ai.h.builder.deckId?.let { ai.h.webs.library.webOf(it)?.id }, effects, effectCards),
         priced = priced,
         plan = plan,
     )
@@ -140,8 +143,16 @@ fun CrewStartDialog(ai: AiState) {
                     }
                 }
             }
-            // Card effects are written only on the person's own ask (`NeueHolders.go`): a crew never writes them.
-            Help("A crew never writes card effects: those are written only when you ask for them, from the card.")
+            // Card effects under this crew (O.4e): the person's choice in every preset, Ask by default.
+            Segmented(effects, TierPrefs.POLICIES, { w -> when (w) { TierPrefs.ALLOW -> "Write effects"; TierPrefs.OFF -> "No effects"; else -> "Ask me" } }, { effects = it }, small = true)
+            if (effects == TierPrefs.ALLOW) MuInput(effectCards, { effectCards = it.filter(Char::isDigit).take(3) }, Modifier.padding(top = 6.dp), placeholder = "cards", mono = true)
+            Help(
+                when (effects) {
+                    TierPrefs.ALLOW -> "It may have up to that many cards' effects written without asking, its cost said each time. What it writes is Ai's script until you play it: a line checked through one says so, never \"checked\"."
+                    TierPrefs.OFF -> "It writes no card effects: it says in its report which would help."
+                    else -> "It asks in the Questions tray before any card's effects are written, with what it would cost."
+                },
+            )
         }
     }
 }

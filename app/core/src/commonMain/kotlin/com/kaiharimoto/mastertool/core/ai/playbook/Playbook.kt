@@ -165,6 +165,8 @@ data class Check(
     val library: String = "",
     /** Whether it ran going first; null when it did not matter. */
     val first: Boolean? = null,
+    /** O.4e: the cards whose scripts the run used, so a check through Ai's unasked script is said as one. Empty: before. */
+    val cards: List<Int> = emptyList(),
 ) {
     companion object {
         /** The tools that may prove an entry. */

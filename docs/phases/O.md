@@ -1291,3 +1291,41 @@ is self-study as a crew and schedules (after Dec 7).
 - Tests: `MatchFairnessTest` and `MatchCommunicationTest` green as they were; `CrewSeatTest` (each seat hears its own cue
   and calls its own seat's tools alone, its cues are `match-seat` tasks of the match's crew under no profile, the crew is
   never history; a seat's conversation neither syncs nor is recalled); `CrewHistoryLawTest` holds `CrewSeat` to it.
+
+### 14.27 Slice g planned: O.4e, the engine's effects under a profile (2026-12-01)
+
+What exists (read for this slice): nothing reads `RunProfile.writeEffects`; there is no `effectsBudget`; a script is written
+with `world_write` to `lib/effects/<code>.js`, refused by `FxAsks.gate` unless the card is on the asked list, which only the
+person's click fills (`FxAsks.go(…, FxReviews.PERSON)`, `NeueHolders.go`); `FxAsk` keeps `from` (where the ask was made),
+not who asked; nothing records who wrote a script; a line's `Check` keeps its note and library hash, not its cards.
+
+The plan:
+- **`RunProfile.effectsBudget`** (cards, 0 by default): with `writeEffects` Allow, a crew's `fx_request` adds its cards to
+  the asked list itself — `FxAsks.goProfile`, the asker `profile:<crew>`, within the budget counted over the crew's run,
+  its cost said first in the result (`FxCost`). Ask: the request waits in the Questions tray with its cost, and only the
+  person's yes adds it. Off: refused. A panel's conversation is unchanged (the person's click alone).
+- **`FxAsk.asker`** ("" or `person`, or `profile:<crew>`): who asked, beside `from`.
+- **A check through Ai's unasked script is not CHECKED**: `Check.cards` keeps the cards a line's run used; `BrainItems`
+  reads a checked line whose cards include one a profile asked for and the person has not played (`FxTrust.playedByYou`) as
+  SHOWN, "checked on Ai's script for X".
+- **The dialog**: Card effects Off / Ask / Allow and a number of cards, the person's in every preset; its words say what
+  each means.
+
+### 14.28 Slice g: O.4e, card effects under a profile (2026-12-01)
+
+- **The person's choice in every preset**: the crew dialog's Card effects — *Ask me* (the default), *Write effects* with a
+  number of cards (`RunProfile.effectsBudget`, at most 60; Allow with no number is refused) or *No effects*
+  (`CrewForm.Fields.writeEffects`, `effectsCards`). A narrower profile has no more cards.
+- **A crew's `fx_request`** (`AiEffects.underProfile`): Off refuses it; Ask puts it in the Questions tray with its cost and
+  adds it only on the person's yes (as the person's ask); Allow adds its cards itself (`FxAsks.goProfile`, `Effects.goProfile`)
+  within the budget over the crew's run, the cost said in the answer. Outside a profiled crew `fx_request` only offers, as
+  before: the person's click alone asks.
+- **Who asked is kept** (`FxAsk.asker`: "" the person's, `profile:<crew>` a crew's); a card the person asked for stays the
+  person's and costs the crew nothing. The gate is unchanged: Ai writes only an asked card, whoever asked.
+- **Never CHECKED on Ai's own script**: a line's run keeps the cards it used (`Check.cards`); `BrainItems` reads a checked line
+  through a card a crew asked for and the person has not played (`FxTrust.playedByYou`) as SHOWN, "checked on Ai's script for
+  X" (`BrainRead.aiScripts`). Playing the card's script once makes the check stand.
+- Old data: an ask with no asker, a profile with no budget and a check with no cards read as the person's, none and none
+  (`OldDataTest.anAskAProfileAndACheckFromBeforeO4eReadAsThePersonsAndNone`).
+- Tests: `EffectsUnderProfileTest` (within the budget and kept as the asker, past it refused, the person's ask left theirs,
+  the gate; a check through Ai's script shown; the form).

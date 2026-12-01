@@ -397,6 +397,20 @@ class Effects(val dir: File, val cacheDir: File) {
         return r
     }
 
+    /**
+     * O.4e: [request]'s cards put on the asked list by [crew]'s profile within [budget] cards ([FxAsks.goProfile]), or why not.
+     * On the main thread.
+     */
+    fun goProfile(request: FxRequest, crew: String, budget: Int): Pair<Boolean, String> {
+        val r = request.copy(cards = canonicalAll(request.cards))
+        val (next, words) = FxAsks.goProfile(asked, r, crew, budget)
+        if (next == null) return false to words
+        asked = next
+        revision++
+        saveAsked()
+        return true to words
+    }
+
     /** A session begins writing [request]: its rounds from here are what the cards cost (measured from [spent]). */
     fun begin(session: String, request: FxRequest, spent: Usage, model: String?, price: Prices.Price?) {
         authoring?.let { ended(it.session) }

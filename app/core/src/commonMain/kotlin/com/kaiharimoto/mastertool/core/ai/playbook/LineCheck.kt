@@ -204,7 +204,7 @@ object LineCheck {
 
     /** The check a verified run sets on [play]: [deck] is the deck's print (`Ledger.fingerprint`), [at] when. */
     fun check(play: Play, v: Verdict.Verified, deck: String, at: Long, name: (Int) -> String): Check =
-        Check(Check.ENGINE, at, v.seeds.first(), note(v, name), LinePrint.of(play), deck, v.library, v.first)
+        Check(Check.ENGINE, at, v.seeds.first(), note(v, name), LinePrint.of(play), deck, v.library, v.first, cards = v.used.distinct())
 
     /** [v] for [play] in words, for the answer. */
     fun words(play: Play, v: Verdict, name: (Int) -> String): String {

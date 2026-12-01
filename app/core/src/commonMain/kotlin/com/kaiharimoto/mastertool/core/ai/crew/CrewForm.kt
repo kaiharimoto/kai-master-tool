@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+
 /**
  * The crew start dialog's form, read (Phase O, O.2a's review): a profile the engine can hold, or why not. The dialog only
  * renders this; nothing it shows may be a promise the engine does not keep.
@@ -20,6 +22,10 @@ object CrewForm {
         val deck: String?,
         /** The web the open deck belongs to, if any: its notes are kept in that web's file. */
         val deckWeb: String? = null,
+        /** O.4e: card effects under this crew — Off, Ask or Allow — the person's in every preset. */
+        val writeEffects: String = TierPrefs.ASK,
+        /** O.4e: with Allow, how many cards' effects the crew may have written, as typed. */
+        val effectsCards: String = "",
     )
 
     /** What the form reads as: a [profile] to start, or a [refusal] in words. */
@@ -55,9 +61,18 @@ object CrewForm {
             RunBudget.PLAN -> return Read(refusal = "A share of a plan's week needs the plan's own reading, which the app cannot make yet. Choose minutes.")
             else -> return Read(refusal = "Choose a budget.")
         }
-        return Read(profile = RunProfile.preset(f.preset, deck = f.deck, deckWeb = f.deckWeb).copy(budget = budget).sanitised())
+        // Card effects (O.4e): Allow needs a number of cards, never an open end; Ask and Off take none.
+        val effects = f.writeEffects.takeIf { it in TierPrefs.POLICIES } ?: TierPrefs.ASK
+        val cards = if (effects == TierPrefs.ALLOW) {
+            val n = f.effectsCards.trim().toIntOrNull()
+            if (n == null || n <= 0) return Read(refusal = "Say how many cards' effects it may write.")
+            if (n > MAX_EFFECT_CARDS) return Read(refusal = "At most $MAX_EFFECT_CARDS cards' effects a crew.")
+            n
+        } else 0
+        return Read(profile = RunProfile.preset(f.preset, writeEffects = effects, deck = f.deck, deckWeb = f.deckWeb).copy(budget = budget, effectsBudget = cards).sanitised())
     }
 
     const val MAX_MINUTES = 24 * 60
+    const val MAX_EFFECT_CARDS = 60
     const val MAX_DOLLARS = 500.0
 }

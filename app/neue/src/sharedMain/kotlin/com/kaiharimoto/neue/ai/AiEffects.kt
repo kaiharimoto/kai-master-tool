@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import com.kaiharimoto.mastertool.core.duel.effects.FxReviews
+import com.kaiharimoto.mastertool.core.duel.effects.FxCost
+import kotlinx.coroutines.currentCoroutineContext
+import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.mastertool.core.ai.CardWords
 import com.kaiharimoto.mastertool.core.ai.Resolved
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
@@ -47,9 +52,39 @@ internal class AiEffects(private val h: NeueHolders) {
     suspend fun run(name: String, i: JsonObject): MetaAnswer? = when (name) {
         "fx_state" -> state(ToolArgs.string(i, "card"), ToolArgs.string(i, "deck_id"))
         "fx_check" -> check(ToolArgs.string(i, "card"))
-        "fx_request" -> request(ToolArgs.strings(i, "cards"), ToolArgs.string(i, "deck_id"), ToolArgs.string(i, "scope"), ToolArgs.string(i, "name"))
+        "fx_request" -> underProfile(request(ToolArgs.strings(i, "cards"), ToolArgs.string(i, "deck_id"), ToolArgs.string(i, "scope"), ToolArgs.string(i, "name")))
         "fx_target" -> target(ToolArgs.string(i, "deck_id"), ToolArgs.string(i, "name"), i["all"], ToolArgs.string(i, "remove"))
         else -> null
+    }
+
+    /**
+     * O.4e: a crew's `fx_request` under its profile's `writeEffects`. Off: refused. Ask: the request waits in the Questions
+     * tray with its cost, and only the person's yes adds it (as the person's ask). Allow: added by the profile itself within
+     * its `effectsBudget` cards over the crew's run, the cost said with it. Outside a profiled crew, [offered] as it was —
+     * an offer the person's click turns into an ask.
+     */
+    private suspend fun underProfile(offered: MetaAnswer): MetaAnswer {
+        val agent = currentCoroutineContext()[CrewRun] ?: return offered
+        val profile = h.ai.crews.profileOf(agent.crew) ?: return offered
+        if (offered.isError) return offered
+        val offer = FxOffers.read(offered.content) ?: return offered
+        if (offer.toWrite.isEmpty()) return offered
+        val request = FxOffers.request(offer, System.currentTimeMillis())
+        val cost = FxCost.words(FxCost.estimate(offer.toWrite.size, FxCost.PerCard(offer.perCard, offer.measured, offer.measuredFrom), null))
+        return when (profile.writeEffects) {
+            TierPrefs.ALLOW -> {
+                val (asked, words) = withContext(Dispatchers.Main) { h.effects.goProfile(request, agent.crew, profile.effectsBudget) }
+                if (asked) ok("$words ($cost.) Write each card's script with world_write to lib/effects/<passcode>.js, then fx_check it.", words)
+                else fail(words)
+            }
+            TierPrefs.ASK -> {
+                val yes = h.ai.crews.askInTray(agent, "Write ${offer.what}", "${offer.toWrite.size} card${if (offer.toWrite.size == 1) "" else "s"}' effects, $cost. A crew asks; you decide.")
+                if (!yes) return fail("Not asked: the person did not say yes. Say in your report which cards' effects would help and why.")
+                withContext(Dispatchers.Main) { h.effects.go(request, FxReviews.PERSON) }
+                ok("The person said yes: ${offer.what} is asked for. Write each card's script with world_write to lib/effects/<passcode>.js, then fx_check it.", "Asked by the person")
+            }
+            else -> fail("This crew's profile writes no card effects (Off). Say in your report which cards' effects would help and why.")
+        }
     }
 
     /**

@@ -1880,4 +1880,17 @@ class OldDataTest {
         val states = com.kaiharimoto.mastertool.core.ai.brain.BrainItems.of(book).map { it.state }
         assertTrue(com.kaiharimoto.mastertool.core.ai.brain.BrainState.CHECKED !in states, "$states")
     }
+
+    /** O.4e: an ask, a profile and a check from before card effects under a profile read as the person's, none, and no cards. */
+    @Test
+    fun anAskAProfileAndACheckFromBeforeO4eReadAsThePersonsAndNone() {
+        val json = Json { ignoreUnknownKeys = true }
+        val ask = json.decodeFromString(com.kaiharimoto.mastertool.core.duel.effects.FxAsk.serializer(), """{"card":11,"at":1,"from":"chat","request":"r1"}""")
+        assertEquals("", ask.asker)
+        assertFalse(com.kaiharimoto.mastertool.core.duel.effects.FxAsks.byProfile(ask))
+        val profile = json.decodeFromString(com.kaiharimoto.mastertool.core.ai.crew.RunProfile.serializer(), """{"name":"free-hand","writeEffects":"allow"}""")
+        assertEquals(0, profile.effectsBudget)
+        val check = json.decodeFromString(com.kaiharimoto.mastertool.core.ai.playbook.Check.serializer(), """{"tool":"engine","at":1,"entry":"abc"}""")
+        assertTrue(check.cards.isEmpty())
+    }
 }

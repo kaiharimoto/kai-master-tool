@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.duel.effects.FxAsks
 import com.kaiharimoto.neue.effects.goldfishKit
 import com.kaiharimoto.neue.duel.searchPrior
 import com.kaiharimoto.mastertool.core.duel.search.SearchWords
@@ -402,9 +403,11 @@ internal class BrainRead(
     val checks: List<BrainCheck>,
     val prints: Set<String>,
     val inert: (String) -> Boolean,
+    /** O.4e: of a check's cards, those whose scripts a crew asked for and the person has not played. */
+    val aiScripts: (List<Int>) -> List<String> = { emptyList() },
 ) {
     fun items(book: Playbook = this.book, guide: List<String> = this.guide, ledger: List<Proven> = this.ledger, checks: List<BrainCheck> = this.checks): List<BrainItem> =
-        BrainItems.of(book, prints = prints, inert = inert, checks = checks) + BrainItems.guide(guide, ledger)
+        BrainItems.of(book, prints = prints, checks = checks, aiScripts = aiScripts, inert = inert) + BrainItems.guide(guide, ledger)
 }
 
 /**
@@ -428,7 +431,12 @@ internal suspend fun AiState.brainRead(deck: String): BrainRead? {
     return withContext(Dispatchers.Default) {
         val kit = GoldfishKit(trust) { code -> index.byId(CardId(code)) }
         val inert: (String) -> Boolean = { name -> index.byName(name)?.id?.value?.let(kit::inert) ?: false }
-        BrainRead(book, guideText?.let { AiMemory.parse(it).entries }.orEmpty(), Ledger.read(ledgerText), BrainChecks.read(checksText), prints, inert)
+        // A check through a script a crew asked for (O.4e), not yet played by the person: said as Ai's script, never checked.
+        val asked = fx.asked
+        val aiScripts: (List<Int>) -> List<String> = { cards ->
+            cards.filter { c -> FxAsks.byProfile(asked.of(kit.canonical(c))) && !trust.playedByYou(c) }.map { c -> index.byId(CardId(c))?.name ?: "#$c" }
+        }
+        BrainRead(book, guideText?.let { AiMemory.parse(it).entries }.orEmpty(), Ledger.read(ledgerText), BrainChecks.read(checksText), prints, inert, aiScripts)
     }
 }
 

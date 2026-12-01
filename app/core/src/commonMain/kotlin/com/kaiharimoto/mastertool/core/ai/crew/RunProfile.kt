@@ -32,6 +32,11 @@ data class RunProfile(
     val scope: List<String> = emptyList(),
     /** Writing card effects (§9): never a preset's decision, the person's in every profile. Starts at Ask. */
     val writeEffects: String = TierPrefs.ASK,
+    /**
+     * O.4e: with [writeEffects] Allow, the most cards' effects the crew may have written without asking, over its whole run
+     * (0: none). The person's, in every profile.
+     */
+    val effectsBudget: Int = 0,
     val budget: RunBudget = RunBudget(),
     /** Agents at work at once, and how deep they may start others: never above [CrewBounds]. */
     val parallel: Int = 4,
@@ -92,7 +97,7 @@ data class RunProfile(
     fun narrows(other: RunProfile): Boolean {
         val a = sanitised()
         val b = other.sanitised()
-        return a.tiers.within(b.tiers) && strict(a.writeEffects) >= strict(b.writeEffects) && a.scope.toSet().let { s -> b.scope.containsAll(s) || "*" in b.scope } &&
+        return a.tiers.within(b.tiers) && strict(a.writeEffects) >= strict(b.writeEffects) && a.effectsBudget <= b.effectsBudget && a.scope.toSet().let { s -> b.scope.containsAll(s) || "*" in b.scope } &&
             a.parallel <= b.parallel && a.depth <= b.depth && a.budget.within(b.budget) && (!a.resume || b.resume)
     }
 

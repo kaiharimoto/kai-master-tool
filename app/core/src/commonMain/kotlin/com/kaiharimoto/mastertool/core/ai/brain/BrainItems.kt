@@ -76,6 +76,11 @@ object BrainItems {
         prints: Set<String> = emptySet(),
         /** The brain's own check records (W.2a): a contradiction, a measured reach, a card no run can play yet. */
         checks: List<BrainCheck> = emptyList(),
+        /**
+         * O.4e: the names of cards among a check's cards whose scripts a crew asked for and the person has not played: a check
+         * through one is said, never CHECKED. Empty for none.
+         */
+        aiScripts: (List<Int>) -> List<String> = { emptyList() },
         // Last, so a call's trailing lambda is still the inert test.
         inert: (String) -> Boolean = { false },
     ): List<BrainItem> = book.entries.map { p ->
@@ -93,6 +98,8 @@ object BrainItems {
             p.checked && stuck.isNotEmpty() -> BrainState.UNCHECKABLE to "checked once; " + stuck.take(3).joinToString(", ") + if (stuck.size == 1) "'s effect isn't written now" else "'s effects aren't written now"
             p.check != null && !p.checked -> BrainState.STALE to "its words changed since its check"
             otherDeck -> BrainState.STALE to "checked on another version of the deck"
+            // A check through Ai's own unasked script (O.4e) is shown, never checked, until the person plays it.
+            p.checked && aiScripts(p.check!!.cards).isNotEmpty() -> BrainState.SHOWN to "checked on Ai's script for " + aiScripts(p.check.cards).take(3).joinToString(", ")
             p.checked -> BrainState.CHECKED to ("${p.check!!.tool}, checked" + (record?.takeIf { it.state == BrainState.MEASURED.word }?.let { "; " + here(it.why) } ?: ""))
             // A card entry about a card this version of the deck no longer holds: out of date, never refuted.
             record?.state == BrainState.STALE.word -> BrainState.STALE to here(record.why)
