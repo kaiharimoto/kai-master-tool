@@ -749,6 +749,13 @@ is self-study as a crew and schedules (after Dec 7).
   - Work may declare parts (`Work.part`), and a resume starts again at the last part begun (`Work.lastPart`).
 - **The proof** (`CrewResumeTest.aStoppedStudyEndsAsAWholeOne`): a three-part study killed at every boundary and in
   the middle of every part, then resumed, ends with every file and its report equal to an unstopped run's.
+- **The Questions tray** (`Crews.tray`, rows in the crew's block): an agent's call that needs the person's yes follows
+  its crew's `asks`.
+  - `wait` parks it in the tray (its own rows, never the panel's one card; the wait is in the log as `waiting` /
+    `answered`, and is not working time).
+  - `assume` leaves the call undone and tells the agent to assume no.
+  - `parent` sends the question to the agent that started it, and leaves the call undone: an agent's yes never grants.
+  - A crew without a profile assumes no, as O.1's agents did.
 - **The notes of a deck in a web** have their own target (`ScopeTargets.notes`): Study on such a deck writes them,
   never the web's entries.
 

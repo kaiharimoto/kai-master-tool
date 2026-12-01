@@ -39,6 +39,8 @@ data class TaskView(
     val part: String = "",
     /** O.2b: false once its transcript passed its cap. */
     val resumable: Boolean = true,
+    /** O.2b: the question it waits on in the Questions tray, or null. */
+    val waitingOn: String? = null,
 )
 
 /** A crew's state at one moment: its tasks in the order they were spawned, and what all of them spent. */
@@ -122,6 +124,8 @@ object CrewFold {
                 CrewEntry.RESUMED -> tasks.update(e.from) { it.copy(state = TaskState.RUNNING, why = "", endedAt = null) }
                 CrewEntry.PART -> tasks.update(e.from) { it.copy(part = e.text) }
                 CrewEntry.TRANSCRIPT_FULL -> tasks.update(e.from) { it.copy(resumable = false) }
+                CrewEntry.WAITING -> tasks.update(e.from) { it.copy(waitingOn = e.text) }
+                CrewEntry.ANSWERED -> tasks.update(e.to) { it.copy(waitingOn = null) }
                 CrewEntry.PROGRESS -> tasks.update(e.from) { it.copy(progress = e.text) }
                 CrewEntry.SPENT -> {
                     val u = Usage(e.input, e.output, e.cacheRead, e.cacheWrite, e.costUsd)
@@ -141,6 +145,7 @@ object CrewFold {
                         },
                         why = if (e.state == CrewEntry.DONE) "" else e.text,
                         endedAt = e.at,
+                        waitingOn = null,
                     )
                 }
                 CrewEntry.PROFILE -> {

@@ -1067,6 +1067,17 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
             Small("'${p.name}' · " + AiUsageTools.budgetLine(p.budget, conversation?.let { ai.crews.budgeted(it)?.shownUsed() }), color = c.ink70)
         }
         crew.asking?.let { Small(it, color = c.ink) }
+        // The Questions tray (O.2b): an agent's call waiting for the person's yes, its own rows, never the panel's card.
+        ai.crews.tray.filter { it.conversation == conversation }.forEach { row ->
+            Column(Modifier.fillMaxWidth().border(1.dp, c.ink25).padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Small("${row.who} asks: ${row.title}", color = c.ink)
+                if (row.detail.isNotBlank()) Small(row.detail, color = c.ink70, maxLines = 4)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MicroLink("Yes", { row.reply(true) })
+                    MicroLink("No", { row.reply(false) })
+                }
+            }
+        }
         crew.limit?.let { limit ->
             val after = crew.overrun.read + crew.overrun.output
             Small(limit + if (after > 0) " The reports took %,d tokens more.".format(after) else "", color = c.ink)

@@ -473,6 +473,19 @@ class CrewEngine(
     suspend fun cancelAll(): Int = cancel(snapshot().active.map { it.id })
 
     /**
+     * O.2b: [task] waits on the person in the Questions tray for [question]: its waiting is not working time ([CrewClock]),
+     * and the stall watch leaves it (it waits inside its tool call). [answered] ends the wait.
+     */
+    suspend fun waiting(task: String, question: String) {
+        append(CrewEntry(0, now(), task, to = CrewEntry.PERSON, kind = CrewEntry.WAITING, text = question.take(500)))
+    }
+
+    /** O.2b: the person answered [task]'s question in the tray — yes or no, said in the log. */
+    suspend fun answered(task: String, yes: Boolean) {
+        append(CrewEntry(0, now(), CrewEntry.PERSON, to = task, kind = CrewEntry.ANSWERED, text = if (yes) "yes" else "no"))
+    }
+
+    /**
      * The panel's own conversation, the crew's root, spends from the same budget (O.2): each of its model calls is logged
      * here and the budget read after it.
      */

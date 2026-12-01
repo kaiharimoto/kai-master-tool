@@ -1,6 +1,9 @@
 package com.kaiharimoto.neue.ai.crew
 
 import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CompletableDeferred
+import androidx.compose.runtime.mutableStateListOf
 import com.kaiharimoto.mastertool.core.ai.AgentEvent
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.AiSession
@@ -206,6 +209,36 @@ class Crews(private val ai: AiState) {
         return of(conversation).spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, steps, lane) { w ->
             run(w, conversation, connection, mode)
         }
+    }
+
+    /**
+     * The Questions tray (O.2b): an agent's call that needs the person's yes, waiting for it. Its own list — never the one
+     * card slot the panel's Confirm uses, so a row and a card never take each other's place.
+     */
+    class TrayRow(val conversation: String, val task: String, val who: String, val title: String, val detail: String) {
+        internal val answer = CompletableDeferred<Boolean>()
+        fun reply(yes: Boolean) = answer.complete(yes)
+    }
+
+    val tray = mutableStateListOf<TrayRow>()
+
+    /**
+     * Asks the person in the tray for [agent]'s call, the task parked meanwhile (its wait not working time): true for yes.
+     * A task stopped while it waits leaves the tray.
+     */
+    suspend fun askInTray(agent: CrewRun, title: String, detail: String): Boolean {
+        val engine = synchronized(engines) { engines[agent.crew] } ?: return false
+        val row = TrayRow(agent.crew, agent.task, agent.label, title, detail)
+        engine.waiting(agent.task, title)
+        withContext(Dispatchers.Main) { tray += row }
+        var yes = false
+        try {
+            yes = row.answer.await()
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) { tray.remove(row) }
+            withContext(NonCancellable) { engine.answered(agent.task, yes) }
+        }
+        return yes
     }
 
     /** A Confirm from an agent: one at a time, so two agents never write over each other's question. */

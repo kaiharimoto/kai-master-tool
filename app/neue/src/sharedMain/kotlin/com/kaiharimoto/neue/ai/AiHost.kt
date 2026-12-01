@@ -33,6 +33,8 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Resolved
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.crew.ScopeTargets
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.avatar.MoodTracker
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
@@ -229,10 +231,18 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
         if (policy == TierPrefs.ASK) {
             val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on))
-            // An agent never asks the person (O.1's review: one card, and the panel's run ending answered an agent's for it):
-            // it reports what it would do, and the conversation that started it asks. O.2's Questions tray asks for agents.
-            if (agent != null) return fail("${spec.name} needs the person's yes, and an agent cannot ask: say in your report what you would do and why.")
-            if (!ai.ask(Confirm(title, detail, action = spec.name))) {
+            // An agent never takes the panel's one card (O.1's review): under its crew's profile it waits in the Questions tray,
+            // assumes no, or tells the agent that started it (O.2b). A yes comes from the person alone, never an agent's word.
+            if (agent != null) {
+                when (ai.crews.profileOf(agent.crew)?.asks ?: RunProfile.ASSUME) {
+                    RunProfile.WAIT -> if (!ai.crews.askInTray(agent, title, detail)) return fail(ToolTiers.DENIED)
+                    RunProfile.PARENT -> {
+                        ai.crews.of(agent.crew).send(agent.task, crewParentOf(agent), "${agent.label} would ${spec.name}: $title. It needs the person's yes, which no agent can give.")
+                        return fail("Not done: ${spec.name} needs the person's yes. Your question went to the agent that started you; a yes from an agent does not count. Say in your report what you would do and why.")
+                    }
+                    else -> return fail("Not done: ${spec.name} needs the person's yes, and this crew assumes no. Go on without it, and say in your report what you would have done and why.")
+                }
+            } else if (!ai.ask(Confirm(title, detail, action = spec.name))) {
                 return fail(ToolTiers.DENIED)
             }
         }
@@ -391,6 +401,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (neue.page == Page.PREP) h.prep.active?.webId ?: webs.selected?.id else webs.selected?.id,
         webs.library,
     )
+
+    /** Whom an agent's question goes to under `parent`: the agent that started it, or the root. */
+    private fun crewParentOf(agent: CrewRun): String = ai.crews.of(agent.crew).snapshot().task(agent.task)?.parent ?: CrewEntry.ROOT
 
     /**
      * What a change touches, for a crew's scope (O.2a's review): the tool's declaration (`ScopeTargets`), with the memory

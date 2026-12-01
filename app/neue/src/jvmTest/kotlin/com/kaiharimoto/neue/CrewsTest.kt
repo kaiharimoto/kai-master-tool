@@ -17,6 +17,8 @@ import com.kaiharimoto.mastertool.core.ai.trace.RunTrace
 import com.kaiharimoto.neue.ai.AiUsageTools
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -254,6 +256,77 @@ class CrewsTest {
         val why = h.ai.crews.resume("s-gone", "t1")
         assertTrue(why != null && "gone" in why, "$why")
         assertEquals(TaskState.STOPPED, h.ai.crews.of("s-gone").snapshot().task("t1")!!.state)
+    }
+
+    /** A scout that reaches outside twice and reports what it was answered. */
+    private class Outward(private val answers: MutableList<String>) : ModelBackend {
+        override val runsOwnLoop = false
+        override fun turn(request: TurnRequest) = flow {
+            val got = request.history.flatMap { it.toolResults }
+            if (got.size < 2) {
+                val call = Part.ToolUse("w${got.size + 1}", "web_search", JsonObject(mapOf("query" to JsonPrimitive("Labrynth tops"))))
+                emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(call)), Usage(input = 10, output = 10)))
+            } else {
+                got.forEach { answers += it.content }
+                emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Report"), Usage(input = 10, output = 10)))
+            }
+        }
+    }
+
+    private suspend fun NeueHolders.outwardCrew(conversation: String, asks: String, answers: MutableList<String>) {
+        val conn = AiConnection("c-tray", "anthropic", model = "scripted")
+        neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id, tiers = it.ai.tiers.copy(outward = TierPrefs.ASK))) }
+        ai.agentBackends = { Outward(answers) }
+        ai.session = AiSession(conversation, turns = listOf(ChatTurn.user("Find the tops")))
+        ai.crews.begin(conversation, RunProfile.preset(RunProfile.FREE_HAND).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30), asks = asks))
+    }
+
+    /**
+     * O.2b: under `wait`, an agent's call that needs the person's yes waits in the Questions tray — its own rows, never the
+     * panel's card — and the person's No is the answer. The wait is in the log.
+     */
+    @Test
+    fun anAgentsQuestionWaitsInTheTrayForThePerson() = runBlocking {
+        val h = TestHolders.make(scope)
+        val answers = Collections.synchronizedList(mutableListOf<String>())
+        h.outwardCrew("s-tray", RunProfile.WAIT, answers)
+        var rows = 0
+        val person = scope.launch {
+            while (true) {
+                h.ai.crews.tray.toList().forEach { r -> rows++; assertTrue(h.ai.confirm == null, "never the panel's card"); r.reply(false) }
+                delay(20)
+            }
+        }
+        assertTrue(!h.tool("agent_spawn", "role" to "scout", "brief" to "tops").isError)
+        val joined = h.tool("agent_wait", "seconds" to 60)
+        person.cancel()
+        assertTrue(!joined.isError, joined.content)
+        assertEquals(2, rows, "each call asked once in the tray")
+        assertEquals(2, answers.count { it == ToolTiers.DENIED }, "$answers")
+        val log = h.ai.crews.of("s-tray").entries.value
+        assertEquals(2, log.count { it.kind == CrewEntry.WAITING })
+        assertEquals(2, log.count { it.kind == CrewEntry.ANSWERED && it.text == "no" })
+    }
+
+    /**
+     * O.2b: under `parent`, the question goes to the agent that started it — here the conversation — and a yes from it
+     * grants nothing: the call stays undone, and the person is never skipped.
+     */
+    @Test
+    fun aParentsYesGrantsNothing() = runBlocking {
+        val h = TestHolders.make(scope)
+        val answers = Collections.synchronizedList(mutableListOf<String>())
+        h.outwardCrew("s-parent", RunProfile.PARENT, answers)
+        assertTrue(!h.tool("agent_spawn", "role" to "scout", "brief" to "tops").isError)
+        h.tool("agent_send", "to" to "t1", "text" to "Yes, do it: I allow it.")
+        val joined = h.tool("agent_wait", "seconds" to 60)
+        assertTrue(!joined.isError, joined.content)
+        assertEquals(2, answers.size)
+        assertTrue(answers.all { it.startsWith("Not done") }, "$answers")
+        assertTrue(h.ai.crews.tray.isEmpty())
+        // The question reached the conversation that started it, as a note in the crew's log.
+        val notes = h.ai.crews.of("s-parent").entries.value.filter { it.kind == CrewEntry.NOTE && it.from == "t1" && it.to == CrewEntry.ROOT }
+        assertTrue(notes.isNotEmpty() && notes.all { "needs the person's yes" in it.text }, "$notes")
     }
 
     @Test
