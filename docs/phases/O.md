@@ -1215,3 +1215,29 @@ is self-study as a crew and schedules (after Dec 7).
   (`CrewResumeTest.aResumedCrewKeepsItsBudgetAndItsClockSkipsTheNight`), the review's Keep and taint's hold
   (`CrewReviewTest`).
 - Tests: `CrewBudgetTest.theFormStartsOnlyWhatTheEngineCanHold` (admits with minutes, refuses without), `AssumptionsTest`.
+
+### 14.24 Slice b planned: O.3b, the API's advisor tool (facts from the Claude API reference, 2026-12-01)
+
+- Server tool `{"type": "advisor_20260301", "name": "advisor", "model": <advisor>}` (optional `max_uses`, `max_tokens`,
+  `caching {type: ephemeral, ttl: 5m|1h}`), on `client.beta.messages` with beta `advisor-tool-2026-03-01`; in the Java
+  SDK, `BetaAdvisorTool20260301` wrapped through `BetaToolUnion`'s advisor factory (`javap … BetaToolUnion | grep -i advisor`).
+- The response carries `advisor_tool_result` blocks whose `content` is `advisor_result` (text), `advisor_redacted_result`
+  (`encrypted_content`, unreadable, replayed as is — every 5-family advisor) or `advisor_tool_result_error` (`error_code`).
+  The whole content goes back on the next turn, with the beta header kept while the history holds one.
+- **Pairing**: the advisor at least as capable as the executor, by the reference's table (e.g. an Opus 5.5 executor takes
+  only Mythos/Fable 5.x or Opus 5.5/5; Sonnet 5.5 rejects Opus 4.x advisors). An invalid pair is a 400, so the app offers
+  the tool only on a pair in its own copy of that table. Opus 5.5, Fable 5.x and Sonnet 5.5 executors reject a forced
+  `tool_choice`: nudge from the prompt.
+- Never change or drop the advisor, its model or caching mid-conversation (it invalidates thinking blocks; Fable/Mythos
+  5.2 refuse it): set once per conversation.
+- **The plan**: an opaque `Part` for the advisor's block, kept and replayed by the Anthropic wire only, shown as "Ai
+  consulted its advisor", read by older builds as nothing (an `OldDataTest` case); offered only where both ends are
+  Anthropic and the pair is in the table; the duel seats' and the Lounge's backend unchanged unless a seat opts in (none
+  does by default).
+- **The SDK holds it** (`anthropic-java` 2.66.0, checked with `javap`): `com.anthropic.models.beta.messages.BetaAdvisorTool20260301`,
+  `BetaToolUnion.ofAdvisorTool20260301(…)`, and the blocks `BetaAdvisorToolResultBlock` (+`Param`), `BetaAdvisorResultBlock`,
+  `BetaAdvisorRedactedResultBlock`, `BetaAdvisorToolResultError` (each with its `Param`), and `BetaAdvisorMessageIterationUsage`.
+  So the advisor goes through `client.beta().messages()` as its own path of `AnthropicBackend`, chosen only when a request
+  offers the advisor; every other request keeps today's `client.messages()` path byte for byte. The history's `Part.Opaque`
+  (the whole content as it came) already replays a turn exactly; a beta turn's opaque is marked as the beta's, so a request
+  on the plain path never replays a block it cannot read.
