@@ -19,6 +19,9 @@ class ClaimBoardTest {
     private val scout = Roles.SCOUT
     private val w = Claim("playbook:d1", write = true)
 
+    /** A role that may start its own kind: the line of work the starter-and-child rule is about (O.4b's workers). */
+    private val helper = AgentRole("helper", "helps", "help", emptySet(), spawns = setOf("helper"), looksOnly = false)
+
     @Test
     fun theBoardHoldsOneWriterAThingAndReadsNeverBlock() = runTest {
         assertNull(board.take("a", listOf(w), wait = false))
@@ -52,6 +55,7 @@ class ClaimBoardTest {
         // Told not to wait: refused at once, with why.
         val refused = b.spawn(CrewEntry.ROOT, null, scout, "write now or not", null, "api", claims = listOf(w), waitClaims = false) { CrewEngine.Outcome("x") }
         assertTrue(refused.refused!!.startsWith("playbook:d1 is being written by crewA/"), refused.refused)
+        assertTrue(refused.refused!!.endsWith("this was not to wait."), refused.refused)
         gate.complete(Unit)
         assertEquals(TaskState.DONE, b.wait(listOf(second), all = true, timeoutMs = 60_000).single().state)
         assertTrue(ran)
@@ -64,5 +68,62 @@ class ClaimBoardTest {
         assertTrue(r.refused!!.contains("is not a thing a task can claim"), r.refused)
         val none = CrewEngine("crewE", this.backgroundScope, CrewBounds(), now = { 0 }).spawn(CrewEntry.ROOT, null, scout, "x", null, "api", claims = listOf(w)) { CrewEngine.Outcome("x") }
         assertTrue(none.refused!!.contains("holds no claims"), none.refused)
+    }
+
+    /** All or nothing: two tasks asking for {A, B} and {B, A} never each hold one and wait on the other. */
+    @Test
+    fun claimsAreTakenAllOrNothingSoCrossedAsksBothFinish() = runTest {
+        val e = engine("crewX")
+        val a = Claim("playbook:A", write = true)
+        val b = Claim("playbook:B", write = true)
+        val ids = listOf(listOf(a, b), listOf(b, a)).map { cs ->
+            e.spawn(CrewEntry.ROOT, null, scout, "both", null, "api", claims = cs) { delay(1_000); CrewEngine.Outcome("ok") }.task!!
+        }
+        assertEquals(listOf(TaskState.DONE, TaskState.DONE), e.wait(ids, all = true, timeoutMs = 60_000).map { it.state })
+        assertEquals(emptyMap(), board.holders())
+    }
+
+    /**
+     * A starter's claim is shared with the task it started (one line of work), and both finish; a task in another line
+     * waits as usual; a claim held further up the line is refused at spawn, never queued.
+     */
+    @Test
+    fun aChildSharesItsStartersClaimAndAnotherLineWaits() = runTest {
+        val e = engine("crewY")
+        val done = CompletableDeferred<Unit>()
+        var child: String? = null
+        var grandchildRefusal: String? = null
+        val parent = e.spawn(CrewEntry.ROOT, null, helper, "write and delegate", null, "api", claims = listOf(w)) { work ->
+            val c = e.spawn(work.task, helper, helper, "help write", null, "api", claims = listOf(w)) { inner ->
+                grandchildRefusal = e.spawn(inner.task, helper, helper, "help more", null, "api", claims = listOf(w)) { CrewEngine.Outcome("x") }.refused
+                CrewEngine.Outcome("helped")
+            }.task!!
+            child = c
+            e.wait(listOf(c), all = true, timeoutMs = 60_000)
+            done.await()
+            CrewEngine.Outcome("written")
+        }.task!!
+        delay(100)
+        assertEquals(TaskState.DONE, e.snapshot().task(child!!)!!.state, "the child ran under its starter's claim")
+        // The grandchild may share its own starter's claim, but its starter's starter holds it too: refused at spawn,
+        // never queued behind a task that waits on it.
+        assertTrue(grandchildRefusal.orEmpty().contains("held by a task that started this one"), grandchildRefusal)
+        // Another line in the crew waits for the line holding it.
+        val other = e.spawn(CrewEntry.ROOT, null, scout, "another line", null, "api", claims = listOf(w)) { CrewEngine.Outcome("later") }.task!!
+        delay(100)
+        assertEquals(TaskState.QUEUED, e.snapshot().task(other)!!.state)
+        done.complete(Unit)
+        assertEquals(TaskState.DONE, e.wait(listOf(parent, other), all = true, timeoutMs = 60_000).last().state)
+    }
+
+    /** A holder that ended without letting go is released when someone waits on it, and said. */
+    @Test
+    fun aLeakedClaimIsLetGoAndSaid() = runTest {
+        val leaked = mutableListOf<String>()
+        val board = ClaimBoard(alive = { it != "gone/t1" }, onLeak = { leaked += it })
+        assertNull(board.take("gone/t1", listOf(w), wait = false))
+        assertNull(board.take("live/t1", listOf(w), wait = true))
+        assertEquals(listOf("gone/t1"), leaked)
+        assertEquals(setOf("live/t1"), board.holders().keys)
     }
 }

@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai.crew
 
+import java.util.Collections
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CompletableDeferred
@@ -306,7 +308,24 @@ class Crews(private val ai: AiState) {
      * Who writes what now (O.4a, `O.md` §8.5): one write claim a resource across every crew and the app's own learning jobs
      * (a sleep holds `brain:<deck>`); reads never block.
      */
-    val board = ClaimBoard()
+    val board = ClaimBoard(
+        alive = { holder -> holderAlive(holder) },
+        // A leaked claim (its holder ended without letting go) is released by the board and said in the diagnostic log.
+        onLeak = { holder -> DiagnosticLog.note("crews", "a claim held by $holder was let go: its holder had ended") },
+    )
+
+    /** The app's own learning jobs on the board now (Sleep's `sleep/<deck>#n`): alive while their job runs. */
+    val jobsAlive: MutableSet<String> = Collections.synchronizedSet(HashSet())
+
+    /** Whether [holder] is still at work: a crew's task not yet ended, or a learning job running. */
+    private fun holderAlive(holder: String): Boolean {
+        if (holder.startsWith("sleep/")) return holder in jobsAlive
+        val crew = holder.substringBeforeLast('/')
+        val task = holder.substringAfterLast('/')
+        val engine = synchronized(engines) { engines[crew] } ?: return false
+        val v = engine.snapshot().task(task) ?: return false
+        return v.state == TaskState.QUEUED || v.state == TaskState.RUNNING
+    }
 
     /** A task's name as a claim holder: unique across crews, since t1 is in every crew. */
     private fun claimant(conversation: String, task: String) = "$conversation/$task"

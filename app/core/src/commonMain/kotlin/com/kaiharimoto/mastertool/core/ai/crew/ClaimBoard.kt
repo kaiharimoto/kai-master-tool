@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.ai.crew
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -41,42 +42,62 @@ data class Claim(val resource: String, val write: Boolean = false) {
 /**
  * Who holds which claims now, across every crew and the app's own learning jobs (O.4a): **one write claim a resource**;
  * a read never blocks and is never blocked. A second writer waits its turn or is refused, as its asker said. Holders are
- * named by the asker (`<crew>/<task>`, `sleep/<deck>`). Pure and shared; the app keeps one.
+ * named by the asker (`<crew>/<task>`, `sleep/<deck>#n`). Pure and shared; the app keeps one.
+ *
+ * Deadlocks closed (the review of deba05f8):
+ * - **all or nothing**: a holder's claims are granted together or not at all, so two asking for {A, B} and {B, A} never
+ *   each hold one and wait on the other;
+ * - **a starter's claim is shared** with the task it started ([take]'s `shares`): one line of work, and the starter's
+ *   report carries the child's writes — never a child waiting on the task that waits on it;
+ * - **a leaked claim is let go**: a waiter looks again every [RECHECK_MS], and a holder no longer [alive] (ended, or in no
+ *   crew) is released and said ([onLeak]).
  */
-class ClaimBoard {
+class ClaimBoard(
+    private val alive: suspend (String) -> Boolean = { true },
+    private val onLeak: suspend (String) -> Unit = {},
+) {
     private val mutex = Mutex()
     private val held = LinkedHashMap<String, List<Claim>>()
     private val changed = MutableStateFlow(0)
 
-    /** What stands in the way of [holder] taking [claims], in words; null when nothing does. Under the lock. */
-    private fun conflict(holder: String, claims: List<Claim>): String? {
+    /** The first write in the way of [holder] taking [claims] — its resource and holder — ignoring [shares]. Under the lock. */
+    private fun conflict(holder: String, claims: List<Claim>, shares: Set<String>): Pair<String, String>? {
         for (c in claims.filter { it.write }) {
-            val other = held.entries.firstOrNull { (h, cs) -> h != holder && cs.any { it.write && it.resource == c.resource } }
-            if (other != null) return "${c.resource} is being written by ${other.key}"
+            val other = held.entries.firstOrNull { (h, cs) -> h != holder && h !in shares && cs.any { it.write && it.resource == c.resource } }
+            if (other != null) return c.resource to other.key
         }
         return null
     }
 
-    /** What would stand in the way now, without taking anything. */
-    suspend fun blocker(holder: String, claims: List<Claim>): String? = mutex.withLock { conflict(holder, claims) }
+    /** What would stand in the way now — the resource and its holder — without taking anything. */
+    suspend fun blocker(holder: String, claims: List<Claim>, shares: Set<String> = emptySet()): Pair<String, String>? =
+        mutex.withLock { conflict(holder, claims, shares) }
 
     /**
-     * Takes [claims] for [holder]: at once when free; else, when [wait], after [onWait] is told why, once the way is clear;
-     * else refused with why. Null when taken.
+     * Takes [claims] for [holder], all together: at once when free (a writer in [shares] is no obstacle); else, when [wait],
+     * after [onWait] is told why, once the way is clear; else refused with why. Null when taken.
      */
-    suspend fun take(holder: String, claims: List<Claim>, wait: Boolean, onWait: suspend (String) -> Unit = {}): String? {
+    suspend fun take(holder: String, claims: List<Claim>, wait: Boolean, shares: Set<String> = emptySet(), onWait: suspend (String) -> Unit = {}): String? {
         var said = false
         while (true) {
             val seen = changed.value
-            val why = mutex.withLock {
-                conflict(holder, claims).also { if (it == null) held[holder] = claims }
+            val (resource, by) = mutex.withLock {
+                conflict(holder, claims, shares).also { if (it == null) held[holder] = claims }
             } ?: return null
+            if (!alive(by)) {
+                // Its holder ended without letting go, or belongs to no crew: released, and said.
+                mutex.withLock { held.remove(by) }
+                onLeak(by)
+                changed.update { it + 1 }
+                continue
+            }
+            val why = "$resource is being written by $by"
             if (!wait) return why
             if (!said) {
                 onWait(why)
                 said = true
             }
-            changed.first { it != seen }
+            withTimeoutOrNull(RECHECK_MS) { changed.first { it != seen } }
         }
     }
 
@@ -86,4 +107,8 @@ class ClaimBoard {
     }
 
     suspend fun holders(): Map<String, List<Claim>> = mutex.withLock { LinkedHashMap(held) }
+
+    companion object {
+        const val RECHECK_MS = 5_000L
+    }
 }

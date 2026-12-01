@@ -1021,8 +1021,18 @@ is self-study as a crew and schedules (after Dec 7).
 - **Sleep's one job a deck is a claim** now: a write on `brain:<deck>`, so a second sleep is refused and a crew's worker
   claiming that brain waits for it — one mechanism, as §8.5 asked. The study's side joins after Dec 7. The study's browser
   keeps its own one-holder lock (`Claims`, O.2c) until it folds into the board.
-- **Tests**: `ClaimBoardTest` (one writer, reads free, a second crew's writer waiting with why, a no-wait spawn refused,
-  every claim gone with its task, an unknown resource refused); `SleepHolderTest`; the crew suites unchanged.
+- **Deadlocks closed** (the review of deba05f8):
+  - *all or nothing*: a holder's claims are granted together or not at all, so two tasks asking for {A, B} and {B, A}
+    never each hold one and wait on the other;
+  - *starter and child*: a child shares its starter's write claim (one line of work; the starter's report carries the
+    child's writes); a conflict with a task further up its line is refused at spawn ("held by a task that started this
+    one"), never queued;
+  - *leaks*: a waiter looks again every 5 s; a holder no longer alive — a crew task ended or in no crew, a learning job
+    that ended — is released and said in the diagnostic log.
+- **Tests**: `ClaimBoardTest` (6: one writer, reads free, a second crew's writer waiting with why, a no-wait spawn refused,
+  claims gone with their task, an unknown resource refused, crossed asks both finishing, a child under its starter's claim
+  and the line above it refused while another line waits, a leaked claim let go and said); `SleepHolderTest`; the crew
+  suites unchanged.
 
 ### 14.11 A slow wasm runner, read as a one-off (2026-12-01)
 

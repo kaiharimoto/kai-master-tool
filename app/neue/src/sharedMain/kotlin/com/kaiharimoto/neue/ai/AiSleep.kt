@@ -154,7 +154,9 @@ internal suspend fun <T> AiState.oneJob(deck: String, awake: Boolean, body: susp
     learningBusy(deck)?.let { error(it) }
     // Each job its own name on the board: two sleeps of one deck are two holders, so the second is refused.
     val holder = "sleep/$deck#${jobs.incrementAndGet()}"
+    crews.jobsAlive += holder
     crews.board.take(holder, listOf(Claim("brain:$deck", write = true)), wait = false)?.let { why ->
+        crews.jobsAlive -= holder
         error(if (why.contains("by sleep/")) "A sleep is already working on this deck." else "Sleep waits: $why.")
     }
     if (awake) Platform.keepAwake("sleep", true, "$name is sleeping on a deck", "Tidying what it learned, for your review")
@@ -162,6 +164,7 @@ internal suspend fun <T> AiState.oneJob(deck: String, awake: Boolean, body: susp
         return body()
     } finally {
         crews.board.release(holder)
+        crews.jobsAlive -= holder
         if (awake) Platform.keepAwake("sleep", false, "", "")
     }
 }

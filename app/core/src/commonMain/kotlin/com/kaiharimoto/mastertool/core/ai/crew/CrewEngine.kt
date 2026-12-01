@@ -337,7 +337,17 @@ class CrewEngine(
             Triple("t${crew.tasks.size + 1}", role!!, CrewRules.steps(role, steps))
         }
         val (task, r, s) = grant
-        if (!waitClaims && claims.isNotEmpty()) board?.blocker(holder(task), claims)?.let { return Spawned(refused = "$it, and this was not to wait.") }
+        if (claims.isNotEmpty() && board != null) {
+            // Its starter's claim is shared (one line of work); a task further up its line holding one is refused here —
+            // queued, it would wait on a task that waits on it.
+            val line = ancestors(parent)
+            val shares = if (parent == CrewEntry.ROOT) emptySet() else setOf(holder(parent))
+            val blocked = board.blocker(holder(task), claims, shares)
+            if (blocked != null && blocked.second in line.map(::holder)) {
+                return Spawned(refused = "${blocked.first} is held by a task that started this one: it would wait on itself. Claim it from that task's own work instead.")
+            }
+            if (blocked != null && !waitClaims) return Spawned(refused = "${blocked.first} is being written by ${blocked.second}, and this was not to wait.")
+        }
         append(
             CrewEntry(
                 0, now(), task, to = parent, kind = CrewEntry.SPAWNED, text = brief.trim(), role = r.name, parent = parent, steps = s, lane = lane,
@@ -350,6 +360,18 @@ class CrewEngine(
 
     /** A task's name on the claim board: this crew's and its own. */
     private fun holder(task: String) = "$id/$task"
+
+    /** [task] and every task above it in its line, up to the root (whose claims are none). */
+    private fun ancestors(task: String): List<String> {
+        val crew = CrewFold.fold(log.value)
+        val out = ArrayList<String>()
+        var at = task
+        while (at != CrewEntry.ROOT && at.isNotEmpty() && at !in out) {
+            out += at
+            at = crew.task(at)?.parent ?: break
+        }
+        return out
+    }
 
     /**
      * Takes up again a task the app closed under (O.2b): one the log shows stopped, resumable, of a [role] this build
@@ -391,7 +413,8 @@ class CrewEngine(
             try {
                 // O.4a: its claims before its lane — a task waiting for a writer to finish holds no lane meanwhile.
                 if (claims.isNotEmpty() && board != null) {
-                    board.take(holder(task), claims, wait = true) { why -> append(CrewEntry(0, now(), task, kind = CrewEntry.CONFLICT, text = why)) }
+                    val shares = if (parent == CrewEntry.ROOT) emptySet() else setOf(holder(parent))
+                    board.take(holder(task), claims, wait = true, shares = shares) { why -> append(CrewEntry(0, now(), task, kind = CrewEntry.CONFLICT, text = why)) }
                     claimed = true
                     append(CrewEntry(0, now(), task, kind = CrewEntry.CLAIMED, text = claims.joinToString(", ")))
                 }
