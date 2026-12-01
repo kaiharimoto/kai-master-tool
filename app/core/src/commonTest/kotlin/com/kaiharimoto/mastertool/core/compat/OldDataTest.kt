@@ -1863,4 +1863,21 @@ class OldDataTest {
         assertEquals("Planned.", used.turns.single().text)
         assertEquals("anthropic-beta", (used.turns.single().parts.last() as com.kaiharimoto.mastertool.core.ai.Part.Opaque).provider)
     }
+
+    /**
+     * W.2b (the review of c1): a decision's print holds its situation and choice since c1. Nothing ever checked a decision
+     * before; one carrying a check from an older print, or none, reads as not checked — never as checked.
+     */
+    @Test
+    fun aDecisionWithACheckFromBeforeItsPrintHeldItsChoiceIsNotChecked() {
+        val text = """{"deckId":"d1","entries":[
+          {"id":"x1","kind":"DECISION","title":"Ash on their Fusion","situation":"they activate Branded Fusion","choice":"Ash Blossom",
+           "check":{"tool":"engine","at":1764000000000,"entry":"0123456789abcdef"}},
+          {"id":"x2","kind":"DECISION","title":"Hold Ash","situation":"s","choice":"c","check":{"tool":"engine","at":1764000000000}}
+        ]}"""
+        val book = assertNotNull(com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec.read(text, "d1"))
+        assertTrue(book.entries.none { it.checked }, "${book.entries.map { it.id to it.checked }}")
+        val states = com.kaiharimoto.mastertool.core.ai.brain.BrainItems.of(book).map { it.state }
+        assertTrue(com.kaiharimoto.mastertool.core.ai.brain.BrainState.CHECKED !in states, "$states")
+    }
 }

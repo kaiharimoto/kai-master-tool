@@ -1287,3 +1287,10 @@ c2 (next push): **the table's retrieval by card id and state** (§7), behind a s
   (`MatchTable`) and Sleep's probes never pass one.
 - Tests: `PlaybookByStateTest` (off reads as it did, contradicted hidden, checked first and tagged, a card by id whatever
   its name).
+- **The review of c1**, answered:
+  - *The judge's prior is not the playbook*: `Review.judge` searches with `order = MovePrior.NONE`, and its prior is
+    `searchPrior(h)` — the field's interaction cards as a chance of being in the other seat's hidden hand, else blank —
+    so a decision entry never steers its own verdict (`DecisionJudgeLawTest`).
+  - *A decision's print*: no code ever wrote a check onto a decision (the engine's run and the Mapper's Teach Ai stamp
+    lines only), and a decision's check now needs its print (`Play.checked`): one with an older print, or none, reads as
+    not checked (`OldDataTest.aDecisionWithACheckFromBeforeItsPrintHeldItsChoiceIsNotChecked`).

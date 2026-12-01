@@ -99,7 +99,9 @@ data class Play(
      * Whether [check] proves the entry as it stands (wave 1, step 0): a run proves the words it ran — the needs, steps, end
      * board and going ([LinePrint]) — so an entry changed since, or given another entry's run in a merge, is not proven.
      */
-    val checked: Boolean get() = check != null && (check.entry.isBlank() || check.entry == LinePrint.of(this))
+    // A decision's check needs its print (W.2b's review): a decision's print holds its situation and choice since c1, and no
+    // decision was ever checked before, so one with no print proves nothing.
+    val checked: Boolean get() = check != null && ((check.entry.isBlank() && kind != Kind.DECISION) || check.entry == LinePrint.of(this))
 
     /** Whether the entry claims verified without the run behind it. */
     val unchecked: Boolean get() = confidence == Confidence.VERIFIED && !checked
