@@ -1067,3 +1067,19 @@ is self-study as a crew and schedules (after Dec 7).
 - **A deck's cards under a crew are the person's**: `edit_deck` under any crew profile — a worker's or the conversation's
   own — is refused with "propose it with deck_propose". Proposals queue as G.9's always have.
 - Tests: `ClaimScopeTest` (scope, claims, a worker holding nothing it can never use).
+
+### 14.15 O.4c, the crew-wide review (2026-12-01)
+
+- **Each write kept with its undo** (`CrewReview`, `CrewWrite`; the app's `CrewReviews`): when an agent that writes calls a
+  changing tool, `AiHost` reads the files its claims name before, and after a success keeps what changed in
+  `ai/crews/<conversation>/wrote.json` (this device's) — a guide or web's notes as entries added and removed, a playbook
+  entry by entry (JSON before and after), the code library's manifest whole. Brain checks are the app's own computation
+  and are not reviewed.
+- **Keep or Undo each**, grouped by task in the crew's panel. An undo takes back only that write: a memory file's own
+  entries (`MemoryReview.revert`, the person's since left alone); a playbook's entries only while each still reads as the
+  write left it, all or nothing; a whole file only while unchanged. A later write to the same place is decided first.
+- **Until the next run of its kind**: when the conversation's next crew begins, what still waits is kept as it stands,
+  marked "kept: the next run began". A scheduled crew's review waits in its own conversation's panel.
+- **Measured**: kept of decided, per role, under the review (`CrewReview.keepRate`).
+- Tests: `CrewReviewTest`.
+

@@ -139,9 +139,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             // Headless (O.4b): the screen is the conversation's; a deck is read through the library.
             if (spec.name in ClaimScope.HEADLESS) return result(call, fail("${spec.name} moves the screen, which is the conversation's alone: an agent works without it."))
             // A worker writes only inside what it claimed at its start (and its starter's claim, one line of work).
-            if (!agent.role.looksOnly && ToolTiers.tiersOf(spec, call.input).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }) {
-                ClaimScope.writeRefusal(spec.name, claimNeeds(spec.name, call.input), claimsOf(agent))?.let { return result(call, fail(it)) }
-            }
+            val writes = !agent.role.looksOnly && ToolTiers.tiersOf(spec, call.input).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }
+            val needs = if (writes) claimNeeds(spec.name, call.input) else null
+            if (writes) ClaimScope.writeRefusal(spec.name, needs, claimsOf(agent))?.let { return result(call, fail(it)) }
+            // Each write kept with its undo for the crew-wide review (O.4c): what its files were, compared after.
+            val before = if (writes && !needs.isNullOrEmpty()) ai.crews.reviews.snapshot(spec.name, needs) else emptyMap()
             AiTools.barredWhy(AiSession.MODE_AGENT, spec.name)?.let { return result(call, fail(it)) }
             // And what the conversation that started its crew may not touch (O.1's review: first principles' bars).
             AiTools.barredWhy(agent.mode, spec.name)?.let { return result(call, fail(it)) }
@@ -154,6 +156,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             } catch (t: Throwable) {
                 fail("${spec.name} failed: ${t.message ?: t::class.simpleName}")
             }
+            if (before.isNotEmpty() && !answer.isError) ai.crews.reviews.wrote(agent, spec.name, answer.summary, before)
             return result(call, answer)
         }
         // At the duel table only the table's tools answer — over a CLI too, whose MCP list is the whole catalogue (1.0.85).

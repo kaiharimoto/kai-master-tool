@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
+import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposals
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.update.DesktopOs
@@ -1078,9 +1080,46 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
                 }
             }
         }
+        // The crew-wide review (O.4c): what the agents wrote, by task, each with Keep and Undo.
+        if (conversation != null) CrewReviewRows(ai, conversation)
         crew.limit?.let { limit ->
             val after = crew.overrun.read + crew.overrun.output
             Small(limit + if (after > 0) " The reports took %,d tokens more.".format(after) else "", color = c.ink)
+        }
+    }
+}
+
+/**
+ * What a crew's agents wrote (O.4c), waiting for the person: grouped by task, each write with its own Keep and Undo. An
+ * undo takes back only that write, and never what changed since. Left undecided, it is kept when the next crew begins.
+ */
+@Composable
+private fun CrewReviewRows(ai: AiState, conversation: String) {
+    val c = Mu.colors
+    val rev = ai.crews.reviews.revision
+    val all = remember(rev, conversation) { ai.crews.reviews.of(conversation) }
+    val waiting = all.filter { it.pending }
+    val rates = remember(all) { CrewReview.keepRate(all) }
+    if (waiting.isEmpty() && rates.isEmpty()) return
+    Column(Modifier.fillMaxWidth().border(1.dp, c.ink25).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Micro("What the agents wrote · ${waiting.size} to review", color = c.ink45)
+        CrewReview.byTask(waiting).forEach { (task, writes) ->
+            Small(task + " · " + writes.first().role, color = c.ink70)
+            writes.forEach { w ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val what = when (w.kind) {
+                        CrewWrite.MEMORY -> "${w.added.size} added, ${w.removed.size} removed"
+                        CrewWrite.PLAYBOOK -> "${w.entries.size} entr${if (w.entries.size == 1) "y" else "ies"}: " + w.entries.joinToString { it.id }
+                        else -> "changed"
+                    }
+                    Small("${w.resource} — $what. ${w.words}", Modifier.weight(1f), color = c.ink, maxLines = 3)
+                    MicroLink("Keep", { ai.scope.launch { ai.crews.reviews.keep(conversation, w.n) } })
+                    MicroLink("Undo", { ai.scope.launch { ai.crews.reviews.undo(conversation, w.n)?.let { ai.notice = it } } })
+                }
+            }
+        }
+        if (rates.isNotEmpty()) {
+            Small("Kept: " + rates.entries.joinToString { (role, r) -> "${role}s ${r.first} of ${r.second}" }, color = c.ink45)
         }
     }
 }

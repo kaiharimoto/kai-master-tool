@@ -148,12 +148,17 @@ class Crews(private val ai: AiState) {
      */
     fun begin(conversation: String, profile: RunProfile): CrewEngine {
         stop(conversation)
+        // What the last crew wrote and the person left undecided is kept as it stands (O.4c), and said so in the review.
+        reviews.settle(conversation)
         // The crew it replaces stops its clock too, or it would run to its budget and stop in the old log.
         synchronized(engines) { engines[conversation] }?.close()
         val engine = engine(conversation, profile.sanitised())
         synchronized(engines) { engines[conversation] = engine }
         return engine
     }
+
+    /** The crew-wide review (O.4c): each write an agent made, with its undo. */
+    val reviews = CrewReviews(ai)
 
     private fun dirOf(conversation: String) = File(File(ai.files.root, CrewLog.FOLDER), AiMemory.safeId(conversation))
 
