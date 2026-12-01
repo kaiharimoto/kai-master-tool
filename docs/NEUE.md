@@ -5868,8 +5868,9 @@ follows a playbook line on the written effects.
   - a decision across worlds, within a budget that reaches every end, chooses the same way with the same regrets.
   Which of two equally good lines is kept may change (the first met), never its value. Under a budget, what is tried first
   is what is searched deepest: that is the point, and why a seat that reads it is a new player.
-- **The Mapper's own runs** (the starter table and dealt hands) try the deck's lines ahead of the network's order
-  (`Mappers.lines`, read once a run, again at each deal's hand).
+- **The Mapper's own runs** — built, then taken back until after kai's regional (Dec 5–6), so the Mapper kai prepares with
+  does not change the week of it; W.5 wires it again. When wired, the starter table and dealt hands try the deck's lines
+  ahead of the network's order (`Mappers.lines`, read once a run, again at each deal's hand).
   - A complete map's boards and their traits are the same.
   - As with the network's order, which of two equally short lines a board keeps, and how soon it was found, may differ.
   - A map cut by its budget may find other boards, the line's first. Unlike the network's order, the playbook's has no gate
