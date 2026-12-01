@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.match.series
 
+import com.kaiharimoto.mastertool.core.duel.match.MatchTable
 import com.kaiharimoto.mastertool.core.ai.proposals.Expect
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.mapper.compare.Paired
@@ -83,6 +84,8 @@ data class SeriesRun(
     val coverage: List<SeriesCoverage> = emptyList(),
     val at: Long = 0L,
     val complete: Boolean = false,
+    /** How its seats were named (W.5b): 1, absent, for a run played under deck-named seats; never pooled with another pairing. */
+    val pairing: Int = 1,
 ) {
     /** Matches played, of all the run sets out to play. */
     val played: Int get() = opponents.sumOf { it.a.size + it.b.size }
@@ -245,6 +248,8 @@ object SeriesWords {
     fun of(run: SeriesRun, r: SeriesReading = SeriesReading.of(run), playing: Boolean = false): String = buildString {
         appendLine("${run.label.ifBlank { "${run.nameA} against ${run.nameB}" }}: ${run.nameA} (A) against ${run.nameB} (B), best of three, each against the same opponents on the same seeds.")
         appendLine(headline(r, playing))
+        // W.5b: a run played before seats were named by place — its arms were not dealt the same worlds. Kept, said, never pooled.
+        if (run.pairing < MatchTable.PAIRING) appendLine("Played before seats were named by place: its two versions were not dealt quite the same games, so read it as unpaired.")
         if (r.opponents.size > 1 && r.pairs > 0) appendLine("Weighted by the field's shares (a normal approximation over the opponents).")
         r.opponents.forEach { o ->
             append("- ${o.name}")

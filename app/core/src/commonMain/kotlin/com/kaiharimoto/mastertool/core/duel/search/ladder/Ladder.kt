@@ -162,6 +162,11 @@ data class LadderGame(
     val turns: Int = 0,
     val bench: String = "",
     val at: Long = 0L,
+    /**
+     * How its seats were named (W.5b): 1, absent, for a game dealt under player-named seats, whose worlds differ from a game
+     * on the same seed now; [MatchTable.PAIRING] for one named by place. Games of two pairings are never paired or pooled.
+     */
+    val pairing: Int = 1,
 ) {
     /** [player]'s points: 1 a win, ½ a draw, 0 a loss; null when it did not play. */
     fun score(player: String): Double? {
@@ -181,11 +186,15 @@ data class LadderBook(val version: Int = 1, val games: List<LadderGame> = emptyL
      * The games on [bench] and the ladder's deals: the only ones a rating or a verdict reads, so the ladder reads the same
      * wherever it was played. Others stay kept.
      */
-    fun on(bench: String = Bench.print): List<LadderGame> = games.filter { it.bench == bench && it.seed in 1..LadderSeeds.COUNT }
+    fun on(bench: String = Bench.print): List<LadderGame> =
+        games.filter { it.bench == bench && it.seed in 1..LadderSeeds.COUNT && it.pairing == MatchTable.PAIRING }
+
+    /** Games kept from before seats were named by place (W.5b): shown as kept, never paired with or pooled into the rest. */
+    fun earlierPairing(): List<LadderGame> = games.filter { it.pairing != MatchTable.PAIRING }
 
     /** [g] kept, replacing a game of the same seed, players and bench. */
     fun with(g: LadderGame): LadderBook =
-        copy(games = games.filterNot { it.seed == g.seed && it.players == g.players && it.bench == g.bench } + g)
+        copy(games = games.filterNot { it.seed == g.seed && it.players == g.players && it.bench == g.bench && it.pairing == g.pairing } + g)
 }
 
 object LadderCodec {
@@ -242,7 +251,7 @@ object LadderRun {
         val engines = seats.map { DuelResults.Engine(it.connection, it.model) }
         val end = AiMatch(table, players, engines, kit = Bench.kit).run()
         val r = end.result
-        return LadderGame(m.seed.n, m.players, r?.winner, r?.how.orEmpty(), r?.turns ?: table.state.turn, Bench.print, now())
+        return LadderGame(m.seed.n, m.players, r?.winner, r?.how.orEmpty(), r?.turns ?: table.state.turn, Bench.print, now(), pairing = MatchTable.PAIRING)
     }
 
     /** A cue's time limit on the ladder: none that a search could reach, so a slow device never loses a game by its clock. */

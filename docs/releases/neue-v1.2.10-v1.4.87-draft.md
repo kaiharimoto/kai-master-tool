@@ -38,7 +38,8 @@ here changes table play, the search seat or the matchup study path; new behaviou
 - New, device-only: `ai/brain/<deck>/` (checks, sleeps, admissions, hypotheses), `ai/crews/`, `ai/remote/`.
 - New, synced: `ai/code/<deck>/` (Ai's code library), `ai/crewhistory/` (finished crews).
 - New fields with defaults (older builds read them unchanged): `AiPrefs.codeProofs`, `AiPrefs.brainInsights`, `AiPrefs.routes`,
-  `Prediction.brainChecked`, duel records' `ResultSeat.noBrain`, the evidence ledger's `Proof.code`.
+  `Prediction.brainChecked`, duel records' `ResultSeat.noBrain`, the evidence ledger's `Proof.code`, ladder games' and
+  series runs' `pairing` (older ones are kept, shown apart, and never counted with new ones).
 - No SQLite schema change (still 4); no deck-file payload change.
 
 ## After Dec 7 (not in this release)

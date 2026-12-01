@@ -456,6 +456,9 @@ class MatchTable(
          */
         fun seatName(i: Int): String = "Seat ${i + 1}"
 
+        /** The pairing seats are named under (W.5b): 2 since they are named by place. Records carry it; 1 when absent. */
+        const val PAIRING = 2
+
         fun header(id: String, seed: Long, seats: List<MatchSeat>, created: Long): DuelHeader = DuelHeader(
             id = id,
             seed = seed,

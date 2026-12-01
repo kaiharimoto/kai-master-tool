@@ -28,3 +28,18 @@ class PairedSeatsTest {
         assertEquals(listOf("Seat 1", "Seat 2"), LadderRun.seats(LadderMatch(seed, listOf(LadderPlayers.FAST, LadderPlayers.GREEDY))).map { it.name })
     }
 }
+
+/** W.5b: a game of the old pairing and one of the new on the same seed are never a pair, and never pooled. */
+class PairingVersionTest {
+    @Test
+    fun anOldGameAndANewGameOnOneSeedAreNotAPair() {
+        val new = LadderGame(3, listOf("cand", "parent"), 0, bench = Bench.print, pairing = MatchTable.PAIRING)
+        val old = LadderGame(3, listOf("parent", "cand"), 0, bench = Bench.print)
+        val book = LadderBook(games = listOf(new, old))
+        assertEquals(listOf(new), book.on())
+        assertEquals(listOf(old), book.earlierPairing())
+        // The gate reads what the book counts: one game on the seed, not a pair.
+        val verdict = LadderGate.judge(book.on(), "cand", "parent")
+        assertEquals(0, verdict.seeds)
+    }
+}

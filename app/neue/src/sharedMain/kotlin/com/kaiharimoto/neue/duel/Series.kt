@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.match.MatchTable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -151,6 +152,7 @@ class Series internal constructor(private val h: NeueHolders) {
             "s${System.currentTimeMillis()}", deckId, label, a.name, b.name,
             Ledger.fingerprint(a.deck, index::byId), Ledger.fingerprint(b.deck, index::byId), pairs, version.name, SearchPlayer.Strength.FAST.label,
             field.opponents.map { OpponentRun(it.deck.id, it.deck.name, it.share) }, field.coverage, System.currentTimeMillis(),
+            pairing = MatchTable.PAIRING,
         )
         running = run.id
         runs = runs + (run.id to run)

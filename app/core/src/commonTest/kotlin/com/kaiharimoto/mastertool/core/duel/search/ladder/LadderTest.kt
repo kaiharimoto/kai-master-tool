@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.search.ladder
 
+import com.kaiharimoto.mastertool.core.duel.match.MatchTable
 import com.kaiharimoto.mastertool.core.duel.mapper.train.Elo
 import kotlin.math.abs
 import kotlin.math.ln
@@ -90,7 +91,7 @@ class LadderTest {
 
     @Test
     fun theBookKeepsEveryGameAndReadsOnlyTheBenchAsItIs() {
-        val g = LadderGame(1, listOf(LadderPlayers.FAST, LadderPlayers.GREEDY), 0, "lp", 7, Bench.print, 11L)
+        val g = LadderGame(1, listOf(LadderPlayers.FAST, LadderPlayers.GREEDY), 0, "lp", 7, Bench.print, 11L, pairing = MatchTable.PAIRING)
         val old = g.copy(bench = "older", winner = 1)
         val book = LadderBook().with(old).with(g).with(g.copy(at = 12L))
         assertEquals(2, book.games.size, "a game of the same seed, players and bench replaces")
@@ -127,7 +128,7 @@ class LadderTest {
         assertTrue(LadderPlayers.pairs.flatMap { listOf(it.a, it.b) }.toSet() == LadderPlayers.all.map { it.id }.toSet())
         // The verdicts' pairs play every deal; a game past the ladder's deals is kept and never counted.
         assertTrue(LadderPlayers.pairs.filter { LadderPlayers.STRONG !in listOf(it.a, it.b) }.all { it.seeds == LadderSeeds.COUNT })
-        val past = LadderBook().with(LadderGame(LadderSeeds.COUNT + 1, listOf(LadderPlayers.FAST, LadderPlayers.GREEDY), 0, bench = Bench.print))
+        val past = LadderBook().with(LadderGame(LadderSeeds.COUNT + 1, listOf(LadderPlayers.FAST, LadderPlayers.GREEDY), 0, bench = Bench.print, pairing = MatchTable.PAIRING))
         assertTrue(past.on().isEmpty())
         assertEquals(null, LadderPlayers.make("search-v9/field/fast"))
     }
@@ -136,8 +137,8 @@ class LadderTest {
     fun theReadingRatesThePlayersOnTheBenchAndSaysWhatIsOwed() {
         val g = (1..LadderSeeds.COUNT).flatMap { i ->
             listOf(
-                LadderGame(i, listOf(LadderPlayers.FAST, LadderPlayers.GREEDY), if (i % 5 == 0) 1 else 0, bench = Bench.print),
-                LadderGame(i, listOf(LadderPlayers.GREEDY, LadderPlayers.FAST), 1, bench = Bench.print),
+                LadderGame(i, listOf(LadderPlayers.FAST, LadderPlayers.GREEDY), if (i % 5 == 0) 1 else 0, bench = Bench.print, pairing = MatchTable.PAIRING),
+                LadderGame(i, listOf(LadderPlayers.GREEDY, LadderPlayers.FAST), 1, bench = Bench.print, pairing = MatchTable.PAIRING),
             )
         }
         val r = LadderReading.of(LadderBook(games = g))

@@ -1247,6 +1247,23 @@ class OldDataTest {
     }
 
     @Test
+    fun aLadderGameAndASeriesRunFromBeforeSeatsWereNamedByPlaceAreTheirOwnPairing() {
+        // W.5b: a game written before seats were named by place carries no pairing — read as 1, kept and shown, never paired
+        // or pooled with one dealt now on the same seed.
+        val print = com.kaiharimoto.mastertool.core.duel.search.ladder.Bench.print
+        val text = """{"version":1,"games":[{"seed":3,"players":["a","b"],"winner":0,"bench":"$print"}]}"""
+        val book = com.kaiharimoto.mastertool.core.duel.search.ladder.LadderCodec.decode(text)
+        assertEquals(1, book.games.single().pairing)
+        assertTrue(book.on().isEmpty(), "never counted beside the games dealt now")
+        assertEquals(1, book.earlierPairing().size, "kept, and shown")
+        val now = book.with(book.games.single().copy(pairing = com.kaiharimoto.mastertool.core.duel.match.MatchTable.PAIRING))
+        assertEquals(2, now.games.size, "the same seed and players in a new pairing is a game of its own")
+        assertEquals(1, now.on().size)
+        val run = com.kaiharimoto.mastertool.core.duel.match.series.SeriesCodec.decode("""{"id":"s1","deck":"d","pairs":4}""")!!
+        assertEquals(1, run.pairing)
+    }
+
+    @Test
     fun theLaddersBookAsE4WroteItReads() {
         // Phase E, E.4: `<data>/duel/ladder.json`, every game the ladder played; a later build's keys pass by, a broken file is empty.
         val text = """{"version":1,"games":[{"seed":3,"players":["search-v0/field/fast","greedy"],"winner":0,"how":"lp","turns":7,""" +

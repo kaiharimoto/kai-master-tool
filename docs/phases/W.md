@@ -1146,6 +1146,11 @@ Sleep's files.
   its fingerprint and its play are untouched (the regional rule).
 - **Not yet**: reading v1's p 0.062 and the tuning sweep again through it is a ladder run — after Dec 7, with W.5c.
 - Test: `PairedSeatsTest` — two arms with different players on one seed see the same table from either seat.
+- **Never paired or pooled across the change** (the review): ladder games and series runs carry `pairing`
+  (`MatchTable.PAIRING`, 2; absent reads as 1). The ladder's ratings and gate read only the current pairing
+  (`LadderBook.on`); older games are kept and listed apart (`earlierPairing`); an older series run says it was played before
+  seats were named by place, and is read as unpaired. Ai vs Ai's own seats (`BrainSeries`) were never renamed — the dialog
+  names them by player in both arms alike — so its pairs cross no such change. Tests: `PairingVersionTest`, `OldDataTest`.
 
 ### 12.20 W.6a, the brain measured (2026-12-01)
 
