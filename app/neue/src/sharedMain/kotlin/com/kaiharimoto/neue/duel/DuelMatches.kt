@@ -136,7 +136,7 @@ class DuelMatches internal constructor(private val d: Duels) : LiveMatch {
             withContext(Dispatchers.Main) { live = g }
             if (choice.rules.paceMs > 0) delay(choice.rules.paceMs)
         }
-        val engineList = choice.seats.map { DuelResults.Engine(it.connection, it.model) }
+        val engineList = choice.seats.map { DuelResults.Engine(it.connection, it.model, it.noBrain) }
         live = table.game
         running = true
         ended = null
@@ -276,7 +276,8 @@ internal fun startAiVsAi(h: NeueHolders, choice: MatchChoice): String? {
         val c = choice.connections[seat]
         val backend = backends[seat] ?: return@mapIndexed SearchPlayer({ searchPrior(h) }, strength, version = version)
         // Its own deck's guide and combos, and never the other's: a player knows their own deck.
-        val guide = s.deckId?.let { id -> DuelGuide.block(s.deckName, tableGuide(h.ai.guideForPrompt(id)), duels.combosNow(id).combos) }.orEmpty()
+        // A seat without its brain (W.6b, the person's choice in More options): no guide, no combos, no playbook, no study.
+        val guide = if (s.noBrain) "" else s.deckId?.let { id -> DuelGuide.block(s.deckName, tableGuide(h.ai.guideForPrompt(id)), duels.combosNow(id).combos) }.orEmpty()
         val system = MatchPrompt.system(h.ai.name, seat, s.name, s.deckName, choice.rules, guide)
         val provider = Providers.byId(c.provider)
         // A seat plays at the table's strength (mastery, 1.1.43: strong by default).
@@ -305,9 +306,9 @@ internal fun startAiVsAi(h: NeueHolders, choice: MatchChoice): String? {
         cardText = { name -> index.byName(name)?.let { c -> "${c.type}\n${c.description}" } },
         // What each seat studied about its own deck, and only its own (mastery, 1.1.43): the deck is the seat's, whatever it asks.
         knowledge = { seat, tool, input ->
-            choice.seats.getOrNull(seat)?.deckId?.let { id -> learn.run(tool, JsonObject(input - "deck_id"), id, { emptyList() })?.content }
+            choice.seats.getOrNull(seat)?.takeIf { !it.noBrain }?.deckId?.let { id -> learn.run(tool, JsonObject(input - "deck_id"), id, { emptyList() })?.content }
         },
-        playbook = { seat -> choice.seats.getOrNull(seat)?.deckId?.let { id -> h.ai.playbook(id) } },
+        playbook = { seat -> choice.seats.getOrNull(seat)?.takeIf { !it.noBrain }?.deckId?.let { id -> h.ai.playbook(id) } },
         backends = backends.filterNotNull(),
         done = { end -> h.neue.note = Note("Ai vs Ai: ${end.words}") },
         kit = kit,

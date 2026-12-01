@@ -1162,6 +1162,20 @@ Sleep's files.
 - Ai vs Ai with against without the brain is W.6b.
 - Tests: `BrainMeasureTest` (empty reads as not measured, never 0; split and scored; the report its own estimate).
 
+### 12.21 W.6b's code, Ai vs Ai with the brain against without — off (2026-12-01)
+
+- **A seat without its brain** (`MatchSeat.noBrain`, the Ai vs Ai dialog's More options › Without its brain, *Both with it*
+  by default): that seat plays with no guide, no combos, no playbook and no study tools. Recorded on the result
+  (`ResultSeat.noBrain`, a default of false: older records read unchanged).
+- **Paired by deal** (`BrainSeries`): the deck's seat with its brain and without, on the same seed, seat and opponent deck;
+  the difference in wins with Newcombe's 95 % range and McNemar's p; unpaired games said and never counted. It stands in
+  `brain_measure` and Test scores' last section.
+- **Run by the person only**: a pair is two matches the person starts with the same seed, one each way — nothing plays
+  by itself. It is a match-table option, so it ships off and is run after the regional (Dec 7). An automatic series runner
+  waits with it.
+- **Stored**: duel records' seats gain `noBrain` (release notes).
+- Tests: `BrainSeriesTest`.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

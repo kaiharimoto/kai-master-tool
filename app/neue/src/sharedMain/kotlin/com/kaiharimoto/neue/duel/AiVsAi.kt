@@ -114,6 +114,8 @@ internal fun AiVsAiDialog(h: NeueHolders) {
     var chosenBudget by remember { mutableStateOf<Long?>(null) }
     val budget = chosenBudget ?: AiMatch.budgetFor(turns)
     var more by remember { mutableStateOf(false) }
+    // W.6b: a seat that plays without its brain, for a paired comparison — none unless the person picks one.
+    var blank by remember { mutableStateOf<Int?>(null) }
     val rules = MatchRules(turnCap = turns, windows = windows, tokenCap = budget)
     val cost = AiMatch.cost(rules)
     val names = List(2) { i -> playerName(conn[i].value) }.let { n -> if (n[0] == n[1]) listOf("${n[0]} A", "${n[1]} B") else n }
@@ -130,6 +132,7 @@ internal fun AiVsAiDialog(h: NeueHolders) {
             connection = k?.let { it.label.ifBlank { Providers.byId(it.provider)?.label ?: it.provider } }.orEmpty(),
             // A search seat's record names its version and its strength (E.md §4.4).
             model = if (search) "${h.ladder.inUse.name} · ${SearchPlayer.Strength.of(h.neue.prefs.duel.aiStrength).label}" else k?.model.orEmpty(),
+            noBrain = blank == i && !search,
         )
     }
     val choice = MatchChoice(
@@ -241,6 +244,14 @@ internal fun AiVsAiDialog(h: NeueHolders) {
                         if (phone) Modifier.fillMaxWidth() else Modifier, small = true, fill = phone,
                     )
                     Help("When the other player is asked whether it responds.")
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FieldLabel("Without its brain")
+                    Segmented(
+                        blank ?: -1, listOf(-1, 0, 1), { if (it < 0) "Both with it" else "${names[it]} without" }, { blank = it.takeIf { s -> s >= 0 } },
+                        if (phone) Modifier.fillMaxWidth() else Modifier, small = true, fill = phone,
+                    )
+                    Help("A seat without its brain plays with no guide, playbook or study. Played on the same seed both ways, Test scores pairs the two: does the brain help.")
                 }
             }
             Help("Each turn costs both players a few requests. The budget is a hard stop: past it the player ahead on life points wins, or it is a draw when they are level. Stop ends both at once.")

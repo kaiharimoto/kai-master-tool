@@ -116,6 +116,8 @@ data class ResultSeat(
     val model: String? = null,
     /** The seat's deck's print as dealt (`Ledger.fingerprint` by passcode; 2026-10); null before, or with no deck. */
     val deckPrint: String? = null,
+    /** W.6b: this seat played without its brain — no guide, no playbook, no study tools — the arm a paired series compares. */
+    val noBrain: Boolean = false,
 ) {
     /** What an Ai vs Ai summary calls the seat's player: its model, else its connection, else Ai. */
     val engine: String get() = model?.takeIf { it.isNotBlank() } ?: connection?.takeIf { it.isNotBlank() } ?: "Ai"
@@ -249,7 +251,7 @@ object DuelResults {
     }
 
     /** One seat of an Ai vs Ai match as its record names it: the connection's label and the model. */
-    data class Engine(val connection: String, val model: String)
+    data class Engine(val connection: String, val model: String, val noBrain: Boolean = false)
 
     /**
      * An Ai vs Ai match's game as a result (`docs/phases/C.md` §6): two Ai sessions, one a seat, each named by its
@@ -263,7 +265,7 @@ object DuelResults {
                 ai = null,
                 seed = game.header.seed,
                 said = said,
-                seats = r.seats.mapIndexed { i, seat -> engines.getOrNull(i)?.let { seat.copy(connection = it.connection, model = it.model) } ?: seat },
+                seats = r.seats.mapIndexed { i, seat -> engines.getOrNull(i)?.let { seat.copy(connection = it.connection, model = it.model, noBrain = it.noBrain) } ?: seat },
             )
         }
 

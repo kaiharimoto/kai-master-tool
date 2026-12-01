@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainSeries
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 import com.kaiharimoto.mastertool.core.ai.brain.BrainMeasure
@@ -404,4 +405,6 @@ internal suspend fun AiState.brainMeasure(deck: String): BrainMeasure.Reading = 
     ExamLog.read(files.read(ExamLog.path(deck))),
     predictions(),
     ReportLog.read(files.read(ReportLog.path(deck))).maxByOrNull { it.at },
+    // W.6b: Ai vs Ai with its brain against without, paired by deal, from the duel records.
+    BrainSeries.read(h.duel.readResults(), deck),
 )

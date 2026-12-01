@@ -51,6 +51,8 @@ data class MatchSeat(
     /** The connection playing it, by the person's label for it, and the model. */
     val connection: String = "",
     val model: String = "",
+    /** W.6b: this seat plays without its brain — no guide, playbook or study tools; recorded on the result, off by default. */
+    val noBrain: Boolean = false,
 )
 
 /**

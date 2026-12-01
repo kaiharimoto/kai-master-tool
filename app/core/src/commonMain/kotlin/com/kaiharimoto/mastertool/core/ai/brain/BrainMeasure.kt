@@ -17,12 +17,13 @@ import kotlin.math.round
  * (W.6b) joins once it is run.
  */
 object BrainMeasure {
-    data class Reading(val exam: String, val predictions: List<String>, val report: String?) {
-        fun lines(): List<String> = listOf("The exam: $exam") + predictions.map { "Predictions: $it" } + listOfNotNull(report?.let { "Its own report: $it" })
+    data class Reading(val exam: String, val predictions: List<String>, val report: String?, val series: String = "") {
+        fun lines(): List<String> = listOf("The exam: $exam") + predictions.map { "Predictions: $it" } +
+            listOfNotNull(series.takeIf { it.isNotBlank() }?.let { "Ai vs Ai: $it" }, report?.let { "Its own report: $it" })
     }
 
-    fun read(runs: List<ExamRun>, predictions: List<Prediction>, report: SessionReport?): Reading =
-        Reading(exam(runs), predictions(predictions), report?.let(::report))
+    fun read(runs: List<ExamRun>, predictions: List<Prediction>, report: SessionReport?, series: BrainSeries.Reading? = null): Reading =
+        Reading(exam(runs), predictions(predictions), report?.let(::report), series?.words().orEmpty())
 
     /** The newest learned sitting against the newest control of the same version, on the positions both asked. */
     fun exam(runs: List<ExamRun>): String {
