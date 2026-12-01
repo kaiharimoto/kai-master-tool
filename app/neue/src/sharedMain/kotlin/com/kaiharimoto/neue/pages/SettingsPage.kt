@@ -549,7 +549,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Ai › Remote and choose Pair a phone.", helpLines = 4) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val desk = remote.desk
-                val locked = remote.refusal()
+                val locked = remember(desk) { remote.refusal() }
                 when {
                     desk != null -> {
                         Small("Paired with ${desk.address}" + if (desk.pairedAt > 0) " since ${DateFormat.getDateInstance().format(Date(desk.pairedAt))}" else "", color = Mu.colors.ink70)

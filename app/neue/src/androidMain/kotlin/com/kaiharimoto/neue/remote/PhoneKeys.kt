@@ -37,12 +37,15 @@ class PhoneKeys(private val context: Context) {
         return ApprovalKeyPlan.of(Build.VERSION.SDK_INT, keyguard?.isDeviceSecure == true, biometricEnrolled())
     }
 
-    private fun biometricEnrolled(): Boolean = when {
-        Build.VERSION.SDK_INT >= 30 ->
-            context.getSystemService(BiometricManager::class.java)?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
-        Build.VERSION.SDK_INT >= 29 -> @Suppress("DEPRECATION") (context.getSystemService(BiometricManager::class.java)?.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS)
-        else -> false
-    }
+    /** Whether a strong fingerprint or face is enrolled; false when the system will not say (never a throw into a screen). */
+    private fun biometricEnrolled(): Boolean = runCatching {
+        when {
+            Build.VERSION.SDK_INT >= 30 ->
+                context.getSystemService(BiometricManager::class.java)?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+            Build.VERSION.SDK_INT >= 29 -> @Suppress("DEPRECATION") (context.getSystemService(BiometricManager::class.java)?.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS)
+            else -> false
+        }
+    }.getOrDefault(false)
 
     /**
      * Both keys made, if this phone may hold them; the words why not otherwise ([ApprovalKeyPlan.NO_LOCK]). Made afresh for

@@ -55,7 +55,11 @@ class PhoneRemote(
     private fun readDesk(): Desk? = read(PATH)?.let { runCatching { JSON.decodeFromString(Desk.serializer(), it) }.getOrNull() }
 
     /** This phone's lock allows a remote at all; the words why not otherwise. */
-    fun refusal(): String? = if (keys.plan() == ApprovalKeyPlan.REFUSE) ApprovalKeyPlan.NO_LOCK else null
+    fun refusal(): String? = when (runCatching { keys.plan() }.getOrNull()) {
+        null -> "This phone would not say whether it has a screen lock, so it cannot be a remote."
+        ApprovalKeyPlan.REFUSE -> ApprovalKeyPlan.NO_LOCK
+        else -> null
+    }
 
     /**
      * Pairs with the desk whose QR read [text]: new keys, the proof over this phone's own certificate, and the desk kept.
