@@ -565,6 +565,55 @@ make it easier for the user." The phone (or any browser) is a remote for the des
 
 ---
 
+### 10.2 The remote's security (O.3e, written before any code; the review of the O.3 plan)
+
+The remote can approve actions that write, reach outside and spend, so the channel is held to more than the duel's.
+
+**What exists, and why it is not enough.** The two-player duel's link (`DuelLink`) is plain TCP, paired by `PairCode`: a LAN
+address, a port and a **16-bit** secret. Anyone on the same Wi-Fi reads every message, and 65,536 guesses open it. It is
+fine for a duel's moves; it is not for a crew log (deck notes, strategy) or for a yes to a write. The remote reuses the
+pairing's *idea* (a code and a QR on the desk), never its channel.
+
+**1. The channel: encrypted, authenticated, replay-proof.**
+- Pairing: the desk shows a QR holding its address and port, a **128-bit one-time pairing secret** (good for one pairing,
+  ten minutes) and the **fingerprint of the desk's long-term public key** (SHA-256). The phone pins that fingerprint.
+- Handshake: an authenticated key exchange in the shape of Noise XX — ephemeral ECDH on both sides, the desk's static key
+  checked against the pinned fingerprint, the phone's static key learned and bound at pairing, the pairing secret mixed in
+  as a pre-shared key the first time only. Primitives from the platform, never written by hand: ECDH P-256, HKDF-SHA256 and
+  AES-256-GCM (in the JDK and on every Android the APK supports; X25519/ChaCha20 are not on all of them). The handshake is
+  built and tested against fixed vectors in `:core` (pure Kotlin over a `Crypto` seam the desk and Android implement).
+- Every message after it is AES-GCM with a **per-direction counter as the nonce**: tampering fails the tag; a replayed,
+  reordered or skipped message fails the counter, and the connection is closed, never resynced.
+- The per-device key (the phone's static key pair, and the desk's record of its public half) lives in `SecretStore` on
+  both sides; it is never in a log, a sync item, a backup or the diagnostics bundle.
+
+**2. Every yes needs the phone unlocked by its owner.**
+- A tray yes to a write or an outward call, a destructive confirm, **Start(profile)** and **Schedule** are each sent only
+  after `BiometricPrompt` (biometric or the device's own credential) succeeded within the last minute. The phone's message
+  says it was unlocked (`unlockedAt`), and the desk refuses a yes without it — a phone in someone else's hand answers
+  nothing.
+- A Schedule from the remote writes the desk's local yes (`confirmed.json`) only on such an authenticated, unlocked
+  confirmation; the desk logs which device gave it (`by: person, via: remote:<device name>`).
+- Answers to questions (wait/assume) and Stop need no unlock: Stop only ever ends work.
+
+**3. Devices are listed and revocable.** Settings › Ai › Remote lists each paired device with when it last connected.
+Revoking one **closes its live connection at once** and deletes its key; an unknown or revoked key gets nothing — not the
+crew list, not the handshake's reply beyond a refusal.
+
+**4. The remote widens nothing.** It sends only `Answer`, `Stop`, `Start(profile id)`, `Review(op, keep|undo)` and
+`Schedule(…)`. **Start takes only a profile id saved on the desk**; a profile is never sent from the phone. Tiers, profiles
+and safeguards are the desk's Settings alone. The supervisor applies each under its own rules, as if typed at the desk.
+
+**5. The door and sync (later slices).** Through kai's door, the same handshake inside the tunnel under a path of its own,
+throttled as the Lounge's (`LoungeGate`); never the Lounge's passcode. Through sync, the same messages sealed with the
+device key as files, applied at the desk's next sync, counters kept per device so a file replayed from an old folder is
+refused.
+
+**Tests before it ships:** a tampered message refused; a replayed message refused; a message out of order refused; a
+revoked device cut off live; a yes without the unlock refused; a Start naming a profile the desk does not hold refused; the
+pairing secret refused the second time; the handshake against its vectors; and the walk on loopback on the emulator
+(pair, see the crew, answer, stop).
+
 ## 11. Watching and measuring it
 
 - **The traces** gain a crew id and task id. Each task is a `RunTrace`, so the context panel's costs and the diagnostics
