@@ -1734,7 +1734,7 @@ class OldDataTest {
         assertEquals("Found two", crew.task("t1")!!.report)
     }
 
-    /** O.2b: a crew the app closed under, opened again and resumed — its lane, parts, signs of life and the root's turns. */
+    /** O.2b: a crew the app closed under, opened again and resumed — its lane, parts, signs of life, the root's turns and a wait in the Questions tray. */
     @Test
     fun aResumedCrewLogFromO2bStillReads() {
         val text = """
@@ -1747,8 +1747,15 @@ class OldDataTest {
             {"seq":7,"at":1764750000000,"from":"t1","to":"root","kind":"ended","state":"stopped","text":"The app closed while it worked."}
             {"seq":8,"at":1764750000100,"from":"t1","kind":"resumed"}
             {"seq":9,"at":1764750000200,"from":"t1","kind":"part","text":"two"}
-            {"seq":10,"at":1764750060000,"from":"t1","to":"root","kind":"report","text":"done"}
-            {"seq":11,"at":1764750060001,"from":"t1","to":"root","kind":"ended","state":"done"}
+            {"seq":10,"at":1764750010000,"from":"t1","to":"person","kind":"waiting","text":"Search the web for Labrynth tops?"}
+            {"seq":11,"at":1764750040000,"from":"person","to":"t1","kind":"answered","text":"no"}
+            {"seq":12,"at":1764750060000,"from":"t1","to":"root","kind":"report","text":"done"}
+            {"seq":13,"at":1764750060001,"from":"t1","to":"root","kind":"ended","state":"done"}
+            {"seq":14,"at":1764750060002,"from":"root","kind":"root-busy"}
+            {"seq":15,"at":1764750060003,"from":"root","kind":"root-waiting"}
+            {"seq":16,"at":1764750060004,"from":"root","kind":"root-woke"}
+            {"seq":17,"at":1764790000000,"from":"root","kind":"root-idle","text":"The app closed here."}
+            {"seq":18,"at":1764790000001,"from":"supervisor","kind":"budget","state":"closed","text":"The app closed here."}
         """.trimIndent()
         val entries = com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(text)
         val crew = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(entries, live = false)
@@ -1757,8 +1764,10 @@ class OldDataTest {
         assertEquals("api:c1", t.lane)
         assertEquals("two", t.part)
         assertEquals("done", t.report)
-        // The night between the stop and the resume is not working time.
+        assertEquals(null, t.waitingOn, "answered, and ended")
+        // The night between the stop and the resume is not working time, and nor is the thirty seconds in the tray.
         val worked = com.kaiharimoto.mastertool.core.ai.crew.CrewClock.worked(entries, now = 1764760000000, live = false)
-        assertEquals(61_000L + 59_901L, worked)
+        // The root's last turn: from busy to its wait (1 ms); from its waking to the last sign of life, nothing; the night not.
+        assertEquals(61_000L + 59_901L - 30_000L + 1L, worked)
     }
 }

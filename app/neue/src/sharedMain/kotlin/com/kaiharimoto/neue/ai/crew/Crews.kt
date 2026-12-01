@@ -45,6 +45,8 @@ import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
 import com.kaiharimoto.neue.ai.tracedFor
 import java.io.File
+import java.nio.file.StandardCopyOption
+import java.nio.file.Files
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +79,10 @@ class CrewRun(val crew: String, val task: String, val role: AgentRole, val mode:
  */
 class Crews(private val ai: AiState) {
     private val work = Background.scope("Ai's crews", Dispatchers.Default)
-    private val writer = Background.scope("Ai's crew logs", Dispatchers.IO.limitedParallelism(1))
+    // One thread for every file a crew writes, so writes land in the order they were made — a write waited for (a call's
+    // turn, before the call runs) included.
+    private val files = Dispatchers.IO.limitedParallelism(1)
+    private val writer = Background.scope("Ai's crew logs", files)
     private val engines = HashMap<String, CrewEngine>()
     private val asking = Mutex()
     private val bounds = CrewBounds()
@@ -89,7 +94,22 @@ class Crews(private val ai: AiState) {
     val here: Boolean get() = AiDesk.canRunCli
 
     /** [conversation]'s crew, begun on first use: a log file of its own for this run of the app. */
-    fun of(conversation: String): CrewEngine = synchronized(engines) { engines.getOrPut(conversation) { engine(conversation, null) } }
+    fun of(conversation: String): CrewEngine = synchronized(engines) { engines.getOrPut(conversation) { opened(conversation) } }
+
+    /**
+     * [conversation]'s crew as its latest log leaves it, continued in that same file — or a new crew in a new file when there
+     * is none or its run is over (O.2b; the review of 81dc8074, 4). A crew only ever writes the file it was opened with, so
+     * every task's spawn is in the file its later entries are: an earlier file is an earlier crew (an older build began one
+     * a run of the app), never a part of this one, and is read as its own.
+     */
+    private fun opened(conversation: String): CrewEngine {
+        // The latest by the time in its name, as a number: a name is not ordered as text once its digits differ in count.
+        val file = dirOf(conversation).listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
+            .maxByOrNull { it.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: -1L }
+        val history = file?.let { f -> runCatching { CrewLog.read(f.readText()) }.getOrNull() }.orEmpty()
+        val was = CrewFold.fold(history, live = true)
+        return if (file == null || history.isEmpty() || was.over) engine(conversation, null) else engine(conversation, was.profile, history, file)
+    }
 
     /**
      * A crew the person started (O.2): [conversation]'s, under [profile] and its budget, held by the engine. It replaces
@@ -115,16 +135,9 @@ class Crews(private val ai: AiState) {
      * says so, they go on by themselves. Its budget and its question, stop or end hold as the log says.
      */
     fun restore(conversation: String) {
-        if (!here || synchronized(engines) { conversation in engines }) return
-        val file = dirOf(conversation).listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }.maxByOrNull { it.name } ?: return
-        val history = runCatching { CrewLog.read(file.readText()) }.getOrNull().orEmpty()
-        val was = CrewFold.fold(history, live = true)
-        if (was.over || was.tasks.none { it.state == TaskState.RUNNING || it.state == TaskState.STOPPED }) return
-        val profile = was.profile
-        val engine = synchronized(engines) {
-            engines[conversation] ?: engine(conversation, profile, history, file).also { engines[conversation] = it }
-        }
-        if (profile?.resume == true) work.launch {
+        if (!here) return
+        val engine = of(conversation)
+        if (profileOf(conversation)?.resume == true) work.launch {
             engine.snapshot().tasks.filter { it.state == TaskState.STOPPED && it.resumable }.forEach { resume(conversation, it.id) }
         }
     }
@@ -139,6 +152,11 @@ class Crews(private val ai: AiState) {
         val id = v.lane.substringAfter(':', "")
         val connection = ai.prefs.connections.firstOrNull { it.id == id }
             ?: return "$task began on a connection that is gone: it stays stopped. Start a new crew to do the work again."
+        // Its transcript must be read whole, or it would start again from its brief and run its calls again: refused, for good.
+        if (v.state == TaskState.STOPPED && v.resumable && withContext(files) { readTranscript(transcriptOf(conversation, task)) } == null) {
+            engine.unresumable(task, "Its transcript could not be read: start it again as a new task.")
+            return "$task's transcript could not be read: it cannot be taken up again. Start it again as a new task."
+        }
         val mode = (if (ai.session?.id == conversation) ai.session?.mode else ai.stored(conversation)?.mode) ?: AiSession.MODE_CHAT
         return engine.resume(task, Roles.named(v.role)) { w -> run(w, conversation, connection, mode, resumed = true) }
     }
@@ -305,6 +323,7 @@ class Crews(private val ai: AiState) {
                 return Part.ToolResult(call.id, call.name, CIRCLING, isError = true)
             }
             w.progress(name.replace('_', ' ').replaceFirstChar { it.uppercase() })
+            beforeTool?.invoke(conversation, w.task, call)
             val r = if (name !in names) {
                 Part.ToolResult(call.id, call.name, "$name is not one of a ${w.role.name}'s tools here.", isError = true)
             } else {
@@ -328,8 +347,13 @@ class Crews(private val ai: AiState) {
         }
         // Its conversation: taken up from its transcript when resumed, a call cut off mid-way answered as interrupted.
         val transcript = transcriptOf(conversation, w.task)
-        val start = (if (resumed) readTranscript(transcript) else null)?.let(::interrupted) ?: listOf(ChatTurn.user(w.brief))
+        val start = if (resumed) {
+            interrupted(withContext(files) { readTranscript(transcript) } ?: error("Its transcript could not be read."))
+        } else {
+            listOf(ChatTurn.user(w.brief))
+        }
         val turns = start.toMutableList()
+        keep(w, transcript, turns, durable = true)
         try {
             var report = ""
             var failed: String? = null
@@ -350,7 +374,9 @@ class Crews(private val ai: AiState) {
                     // The transcript, kept after every turn (O.2b): what a resume takes up.
                     if (e is AgentEvent.Appended) {
                         turns += e.turn
-                        keep(w, transcript, turns)
+                        // Write-ahead (the review of 81dc8074, 3): a turn that asks for calls is on disk before they run —
+                        // the loop's emit waits for this collector — so a resume never decides a call again it already made.
+                        keep(w, transcript, turns, durable = e.turn.role == Role.ASSISTANT && e.turn.toolUses.isNotEmpty())
                     }
                     when (e) {
                         is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) {
@@ -379,11 +405,14 @@ class Crews(private val ai: AiState) {
 
     private val full = HashSet<String>()
 
+    /** A test's look at the moment a tool is about to run (what is on disk then); never set in the app. */
+    internal var beforeTool: (suspend (conversation: String, task: String, call: Part.ToolUse) -> Unit)? = null
+
     /**
      * Its transcript written after each turn, on one thread so turns land in order; past [TRANSCRIPT_CAP] it is written no
      * more and the task is said to be no longer resumable (the review of O.2b's plan: never truncated).
      */
-    private suspend fun keep(w: CrewEngine.Work, file: File, turns: List<ChatTurn>) {
+    private suspend fun keep(w: CrewEngine.Work, file: File, turns: List<ChatTurn>, durable: Boolean = false) {
         if (synchronized(full) { file.path in full }) return
         val text = TRANSCRIPT_JSON.encodeToString(ListSerializer(ChatTurn.serializer()), turns)
         if (text.length > TRANSCRIPT_CAP) {
@@ -392,7 +421,15 @@ class Crews(private val ai: AiState) {
             writer.launch { file.delete() }
             return
         }
-        writer.launch { file.parentFile.mkdirs(); file.writeText(text) }
+        if (durable) withContext(files) { whole(file, text) } else writer.launch { whole(file, text) }
+    }
+
+    /** Written whole or not at all: to a file beside it, then moved over it in one step, so a kill never leaves it torn. */
+    private fun whole(file: File, text: String) {
+        file.parentFile.mkdirs()
+        val next = File(file.parentFile, file.name + ".next")
+        next.writeText(text)
+        Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
     private fun readTranscript(file: File): List<ChatTurn>? =

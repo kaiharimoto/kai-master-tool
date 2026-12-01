@@ -20,54 +20,73 @@ object CrewClock {
         val open = HashMap<String, Long>()
         val waitOpen = HashMap<String, Long>()
         val waits = HashMap<String, MutableList<LongRange>>()
-        var rootOpen: Long? = null
         var parkOpen: Long? = null
-        val taskSpans = HashMap<String, MutableList<LongRange>>()
-        fun close(id: String, from: Long, to: Long) {
-            if (to > from) taskSpans.getOrPut(id) { mutableListOf() } += from until to
+        val spans = HashMap<String, MutableList<LongRange>>()
+        fun span(id: String, from: Long, to: Long) {
+            if (to > from) spans.getOrPut(id) { mutableListOf() } += from until to
         }
-        // The log's last sign of life so far: a resume or a stop mark with a span still open means the app closed after it.
+        fun waited(id: String, from: Long, to: Long) {
+            if (to > from) waits.getOrPut(id) { mutableListOf() } += from until to
+        }
+        // The log's last sign of life so far: a mark made on reopening, with a span still open, means the app closed after it.
         var alive = 0L
+        val root = CrewEntry.ROOT
         for (e in entries) {
+            val closing = closes(e)
             when (e.kind) {
-            CrewEntry.STARTED -> if (e.from !in open) open[e.from] = e.at
-            CrewEntry.RESUMED -> {
-                open.remove(e.from)?.let { close(e.from, it, maxOf(it, alive)) }
-                waitOpen.remove(e.from)?.let { from -> maxOf(from, alive).let { to -> if (to > from) waits.getOrPut(e.from) { mutableListOf() } += from until to } }
-                open[e.from] = e.at
+                CrewEntry.STARTED -> if (e.from !in open) open[e.from] = e.at
+                CrewEntry.RESUMED -> {
+                    open.remove(e.from)?.let { span(e.from, it, maxOf(it, alive)) }
+                    waitOpen.remove(e.from)?.let { waited(e.from, it, maxOf(it, alive)) }
+                    open[e.from] = e.at
+                }
+                // A stop mark made as the crew was opened again: the app closed after the last sign of life, not at the mark.
+                CrewEntry.ENDED -> {
+                    open.remove(e.from)?.let { span(e.from, it, if (closing) maxOf(it, alive) else e.at) }
+                    waitOpen.remove(e.from)?.let { waited(e.from, it, if (closing) maxOf(it, alive) else e.at) }
+                }
+                CrewEntry.WAITING -> if (e.from !in waitOpen) waitOpen[e.from] = e.at
+                CrewEntry.ANSWERED -> {
+                    // The answer is written by the person or the app for the task named in [to].
+                    val id = e.to.ifEmpty { e.from }
+                    waitOpen.remove(id)?.let { waited(id, it, e.at) }
+                }
+                // The root counts as a task does: its turns, less the time it waits on its agents (agent_wait), whose own
+                // time already counts — and whose waits on the person do not (the review of 81dc8074, 2).
+                CrewEntry.ROOT_BUSY -> {
+                    open.remove(root)?.let { span(root, it, maxOf(it, alive)) }
+                    waitOpen.remove(root)?.let { waited(root, it, maxOf(it, alive)) }
+                    open[root] = e.at
+                }
+                CrewEntry.ROOT_IDLE -> {
+                    open.remove(root)?.let { span(root, it, if (closing) maxOf(it, alive) else e.at) }
+                    waitOpen.remove(root)?.let { waited(root, it, if (closing) maxOf(it, alive) else e.at) }
+                }
+                CrewEntry.ROOT_WAITING -> if (root !in waitOpen) waitOpen[root] = e.at
+                CrewEntry.ROOT_WOKE -> waitOpen.remove(root)?.let { waited(root, it, e.at) }
+                CrewEntry.BUDGET -> when (e.state) {
+                    CrewEntry.ASKED -> if (parkOpen == null) parkOpen = e.at
+                    else -> parkOpen?.let { if (e.at > it) parked += it until (if (closing) maxOf(it, alive) else e.at); parkOpen = null }
+                }
+                else -> Unit
             }
-            // Marked stopped as the crew was opened again: the app closed after the task's last word, not at the marking.
-            CrewEntry.ENDED -> open.remove(e.from)?.let { close(e.from, it, if (e.state == CrewEntry.STOPPED) maxOf(it, alive) else e.at) }
-            CrewEntry.WAITING -> if (e.from !in waitOpen) waitOpen[e.from] = e.at
-            CrewEntry.ANSWERED -> {
-                // The answer is written by the person or the app for the task named in [to].
-                val id = e.to.ifEmpty { e.from }
-                waitOpen.remove(id)?.let { from -> if (e.at > from) waits.getOrPut(id) { mutableListOf() } += from until e.at }
-            }
-            CrewEntry.ROOT_BUSY -> {
-                // Busy again with no idle between: the app closed while it answered, after its last word.
-                rootOpen?.let { from -> maxOf(from, alive).let { to -> if (to > from) working += from until to } }
-                rootOpen = e.at
-            }
-            CrewEntry.ROOT_IDLE -> rootOpen?.let { if (e.at > it) working += it until e.at; rootOpen = null }
-            CrewEntry.BUDGET -> when (e.state) {
-                CrewEntry.ASKED -> if (parkOpen == null) parkOpen = e.at
-                else -> parkOpen?.let { if (e.at > it) parked += it until e.at; parkOpen = null }
-            }
-            else -> Unit
-            }
-            val mark = e.kind == CrewEntry.RESUMED || (e.kind == CrewEntry.ENDED && (e.state == CrewEntry.STOPPED || e.text == CLOSED_BEFORE))
-            if (!mark) alive = maxOf(alive, e.at)
+            if (!closing && e.kind != CrewEntry.RESUMED) alive = maxOf(alive, e.at)
         }
-        fun endOf(@Suppress("UNUSED_PARAMETER") id: String): Long = if (live) now else alive
-        open.forEach { (id, from) -> close(id, from, endOf(id)) }
-        rootOpen?.let { from -> endOf(CrewEntry.ROOT).let { to -> if (to > from) working += from until to } }
-        parkOpen?.let { from -> endOf(CrewEntry.SUPERVISOR).let { to -> if (to > from) parked += from until to } }
-        waitOpen.forEach { (id, from) -> endOf(id).let { to -> if (to > from) waits.getOrPut(id) { mutableListOf() } += from until to } }
-        // A task works in its spans less its waits on the person.
-        taskSpans.forEach { (id, spans) -> spans.forEach { s -> working += minus(listOf(s), waits[id].orEmpty()) } }
+        val end = if (live) now else alive
+        open.forEach { (id, from) -> span(id, from, end) }
+        parkOpen?.let { from -> if (end > from) parked += from until end }
+        waitOpen.forEach { (id, from) -> waited(id, from, end) }
+        // Each works in its spans less its waits — a task's on the person, the root's on its agents.
+        spans.forEach { (id, xs) -> xs.forEach { s -> working += minus(listOf(s), waits[id].orEmpty()) } }
         return length(minus(union(working), union(parked)))
     }
+
+    /** A mark written when the crew was opened again: it closes what the app left open, and is no sign of life. */
+    fun closes(e: CrewEntry): Boolean = e.text == CLOSED || e.text == CLOSED_BEFORE ||
+        (e.kind == CrewEntry.ENDED && e.state == CrewEntry.STOPPED)
+
+    /** The words of a mark closing what the app left open: the root's turn, the budget's question. */
+    const val CLOSED = "The app closed here."
 
     /** The words of a task cancelled as the crew was opened again, never begun: a mark, not a sign of life. */
     const val CLOSED_BEFORE = "The app closed before it began."

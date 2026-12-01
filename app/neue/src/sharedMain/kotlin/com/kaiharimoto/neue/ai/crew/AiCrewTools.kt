@@ -46,7 +46,7 @@ internal class AiCrewTools(private val ai: AiState) {
                 if (ids.isEmpty()) return fail("You have no agents to wait for.")
                 val all = ToolArgs.string(i, "until") != "any"
                 val seconds = (ToolArgs.int(i, "seconds") ?: 600).coerceIn(5, 1800)
-                val got = crew.wait(ids, all, seconds * 1000L)
+                val got = crew.wait(ids, all, seconds * 1000L, waiter = self)
                 crew.inbox(self) // what the reports say is in this answer: read
                 MetaAnswer(got.joinToString("\n\n") { report(it) }, "${got.count { it.state.ended }} of ${got.size} agents ended")
             }

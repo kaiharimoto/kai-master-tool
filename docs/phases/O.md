@@ -747,6 +747,18 @@ is self-study as a crew and schedules (after Dec 7).
     resumable) is taken up as it stood. A call cut off mid-way is answered "interrupted … check before repeating it",
     never run again.
   - Work may declare parts (`Work.part`), and a resume starts again at the last part begun (`Work.lastPart`).
+  - **Write-ahead**: a turn that asks for calls is written (whole: a file beside it, then an atomic move) before they
+    run. A round's results land as one turn, so a round cut off has no answer for any of its calls, and every one, a
+    read among them, is answered "interrupted" on purpose: never guessed done.
+  - A transcript missing or torn is never a restart from the brief: the resume is refused and the task marked
+    unresumable.
+  - **One crew, one log**: a crew writes only the file it was opened with, and `Crews.of` continues the latest (by the
+    time in its name) unless its run is over. Every task's spawn is in the file its later entries are. An earlier file
+    (an older build began one a run of the app) is an earlier crew, read as its own.
+  - On reopening, what the app left open is closed where it was last alive: a task (stopped), the root's turn
+    (`root-idle`, "The app closed here."), and the budget's question (`closed`, asked again if it still stands).
+  - The root waiting on its agents (`root-waiting`/`root-woke` around `agent_wait`) is not working time: the clock
+    follows its agents, whose own waits on the person do not count.
 - **The proof** (`CrewResumeTest.aStoppedStudyEndsAsAWholeOne`): a three-part study killed at every boundary and in
   the middle of every part, then resumed, ends with every file and its report equal to an unstopped run's.
 - **The Questions tray** (`Crews.tray`, rows in the crew's block): an agent's call that needs the person's yes follows

@@ -57,6 +57,9 @@ data class CrewEntry(
         const val ASKED = "asked"
         const val GOING_ON = "going-on"
         const val STOPPED = "stopped"
+        /** O.2b: a budget's question the app closed under, never answered: asked again if it still stands. */
+        const val CLOSED = "closed"
+
         /** The crew's run is over: its root answered and no task works; the conversation goes on as an ordinary one. */
         const val OVER = "over"
 
@@ -75,6 +78,10 @@ data class CrewEntry(
         /** O.2b: the root (the panel's conversation) answering, and done: its share of the working clock. */
         const val ROOT_BUSY = "root-busy"
         const val ROOT_IDLE = "root-idle"
+
+        /** O.2b: the root waiting on its agents (agent_wait), and awake again: their time counts, its own wait does not. */
+        const val ROOT_WAITING = "root-waiting"
+        const val ROOT_WOKE = "root-woke"
 
         /** O.2b: a task waiting on the person in the Questions tray ([text] the question), and its answer ([to] the task). */
         const val WAITING = "waiting"

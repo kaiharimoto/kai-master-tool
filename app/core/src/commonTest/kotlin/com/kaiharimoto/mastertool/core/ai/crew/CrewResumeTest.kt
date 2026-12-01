@@ -102,6 +102,47 @@ class CrewResumeTest {
         assertTrue(e2.resume(t, Roles.SCOUT) { CrewEngine.Outcome("x") }!!.contains("cap"))
     }
 
+    /** The review of 81dc8074, 1, at the engine: the root answering and a task working when the app closed. */
+    @Test
+    fun aRootBusyWhenTheAppClosedIsClosedOnReopening() = runTest {
+        val life = Job()
+        val b = CrewBudget(RunBudget(RunBudget.CLOCK, minutes = 30), started = 0)
+        val e1 = CrewEngine("c1", CoroutineScope(backgroundScope.coroutineContext + life), CrewBounds(), now = { testScheduler.currentTime }, budget = b, ask = { true })
+        e1.rootBusy()
+        e1.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "dig", null, "api") { w -> repeat(100) { w.tool { delay(60_000) } }; CrewEngine.Outcome("x") }
+        delay(10 * 60_000)
+        val left = e1.entries.value
+        life.cancel()
+        delay(8 * 60 * 60_000L)
+        val e2 = CrewEngine("c1", backgroundScope, CrewBounds(), now = { testScheduler.currentTime }, budget = b, ask = { true }, history = left)
+        assertTrue(e2.entries.value.any { it.kind == CrewEntry.ROOT_IDLE && it.text == CrewClock.CLOSED }, "the root's turn closed")
+        delay(30_000)
+        val used = e2.shownUsed()!!
+        assertTrue(used in 0.30..0.36, "the ten minutes before the close, not the night: $used")
+        assertNull(e2.snapshot().limit)
+    }
+
+    /** A budget's question the app closed under is closed in the log and asked again if it still stands. */
+    @Test
+    fun aQuestionTheAppClosedUnderIsAskedAgain() = runTest {
+        val life = Job()
+        val b = CrewBudget(RunBudget(RunBudget.CLOCK, minutes = 10), started = 0)
+        var asked = 0
+        val e1 = CrewEngine("c1", CoroutineScope(backgroundScope.coroutineContext + life), CrewBounds(), now = { testScheduler.currentTime }, budget = b, ask = { asked++; delay(Long.MAX_VALUE / 4); true })
+        e1.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "dig", null, "api") { w -> repeat(100) { w.tool { delay(30_000) } }; CrewEngine.Outcome("x") }
+        delay(9 * 60_000)
+        assertEquals(1, asked)
+        val left = e1.entries.value
+        life.cancel()
+        val e2 = CrewEngine("c1", backgroundScope, CrewBounds(), now = { testScheduler.currentTime }, budget = b, ask = { asked++; false }, history = left)
+        assertTrue(e2.entries.value.any { it.kind == CrewEntry.BUDGET && it.state == CrewEntry.CLOSED })
+        val t = e2.snapshot().tasks.single().id
+        assertNull(e2.resume(t, Roles.SCOUT) { w -> repeat(100) { w.tool { delay(30_000) } }; CrewEngine.Outcome("x") })
+        e2.wait(listOf(t), all = true, timeoutMs = 60 * 60_000)
+        assertEquals(2, asked, "asked again, and the No stopped it")
+        assertTrue(e2.snapshot().limit!!.startsWith("The person stopped it"))
+    }
+
     @Test
     fun aResumedCrewKeepsItsBudgetAndItsClockSkipsTheNight() = runTest {
         val life = Job()

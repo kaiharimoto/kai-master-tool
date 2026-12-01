@@ -88,7 +88,8 @@ class CrewEngine(
             log.value = history.sortedBy { it.seq }
             // Folded as if live: what was working had no end written, and the app closed under it.
             val was = CrewFold.fold(log.value, live = true)
-            asked = log.value.any { it.kind == CrewEntry.BUDGET && it.state == CrewEntry.ASKED }
+            // A question answered stays answered; one the app closed under is asked again if it still stands.
+            asked = log.value.any { it.kind == CrewEntry.BUDGET && it.state == CrewEntry.GOING_ON }
             stopped = was.limit
             over = was.over
             rootSeen = log.value.any { it.kind == CrewEntry.ROOT_BUSY }
@@ -99,9 +100,17 @@ class CrewEngine(
             // Tasks waiting their turn were never begun: cancelled, never resumed.
             val queued = was.tasks.filter { it.state == TaskState.QUEUED }
                 .mapIndexed { k, t -> CrewEntry(seq0 + marks.size + k + 1, now(), t.id, to = t.parent, kind = CrewEntry.ENDED, state = CrewEntry.CANCELLED, text = CrewClock.CLOSED_BEFORE) }
+            // What else the app left open is closed where it was last alive (CrewClock): the root's turn, the budget's question.
+            var seq = seq0 + marks.size + queued.size
+            val rootOpen = log.value.lastOrNull { it.kind == CrewEntry.ROOT_BUSY || it.kind == CrewEntry.ROOT_IDLE }?.kind == CrewEntry.ROOT_BUSY
+            val askOpen = log.value.lastOrNull { it.kind == CrewEntry.BUDGET }?.state == CrewEntry.ASKED
+            val closes = listOfNotNull(
+                if (rootOpen) CrewEntry(++seq, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_IDLE, text = CrewClock.CLOSED) else null,
+                if (askOpen) CrewEntry(++seq, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, state = CrewEntry.CLOSED, text = CrewClock.CLOSED) else null,
+            )
             (marks + queued).forEach { endSaid += it.from }
-            log.value = log.value + marks + queued
-            (marks + queued).forEach(persist)
+            log.value = log.value + marks + queued + closes
+            (marks + queued + closes).forEach(persist)
         } else if (profile != null) {
             // Its first entry, written before anything can be spawned: nothing else touches the log yet.
             val first = CrewEntry(1, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.PROFILE, text = RunProfile.encode(profile))
@@ -420,15 +429,22 @@ class CrewEngine(
      * Waits until [ids] have ended — [all] of them, or any one — or [timeoutMs] passes; their views as they stand then.
      * Ids not of this crew are left out.
      */
-    suspend fun wait(ids: List<String>, all: Boolean, timeoutMs: Long): List<TaskView> {
+    suspend fun wait(ids: List<String>, all: Boolean, timeoutMs: Long, waiter: String? = null): List<TaskView> {
         val known = ids.filter { snapshot().task(it) != null }
         if (known.isEmpty()) return emptyList()
-        withTimeoutOrNull(timeoutMs) {
-            log.first { entries ->
-                val s = CrewFold.fold(entries)
-                val ended = known.map { s.task(it)?.state?.ended == true }
-                if (all) ended.all { it } else ended.any { it }
+        // The root waiting on its agents is not working on its own (O.2b): its wait is marked, and the clock follows them.
+        val marks = waiter == CrewEntry.ROOT && budget != null && !over
+        if (marks) append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_WAITING))
+        try {
+            withTimeoutOrNull(timeoutMs) {
+                log.first { entries ->
+                    val s = CrewFold.fold(entries)
+                    val ended = known.map { s.task(it)?.state?.ended == true }
+                    if (all) ended.all { it } else ended.any { it }
+                }
             }
+        } finally {
+            if (marks) withContext(NonCancellable) { append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_WOKE)) }
         }
         val s = snapshot()
         return known.mapNotNull { s.task(it) }
@@ -471,6 +487,11 @@ class CrewEngine(
 
     /** Cancels every running task of the crew. */
     suspend fun cancelAll(): Int = cancel(snapshot().active.map { it.id })
+
+    /** O.2b: [task] can never be taken up again — its transcript is gone or torn — said in the log, with [why]. */
+    suspend fun unresumable(task: String, why: String) {
+        append(CrewEntry(0, now(), task, kind = CrewEntry.TRANSCRIPT_FULL, text = why))
+    }
 
     /**
      * O.2b: [task] waits on the person in the Questions tray for [question]: its waiting is not working time ([CrewClock]),

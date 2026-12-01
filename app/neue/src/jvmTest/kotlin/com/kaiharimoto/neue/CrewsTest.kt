@@ -194,7 +194,7 @@ class CrewsTest {
     private fun TRANSCRIPT_TURNS(text: String): List<ChatTurn> = Json { ignoreUnknownKeys = true }.decodeFromString(ListSerializer(ChatTurn.serializer()), text)
 
     /** What a killed run leaves: its log, with the task begun and never ended, and its transcript up to [turns]. */
-    private fun killed(h: NeueHolders, conversation: String, turns: List<ChatTurn>, lane: String) {
+    private fun killed(h: NeueHolders, conversation: String, turns: List<ChatTurn>, lane: String, raw: String? = null) {
         val dir = File(File(h.ai.files.root, CrewLog.FOLDER), conversation)
         dir.mkdirs()
         val log = listOf(
@@ -204,7 +204,7 @@ class CrewsTest {
         )
         File(dir, "log-1000.jsonl").writeText(log.joinToString("\n", postfix = "\n") { CrewLog.line(it) })
         File(File(dir, "t1").also { it.mkdirs() }, Crews.TRANSCRIPT).writeText(
-            Json.encodeToString(ListSerializer(ChatTurn.serializer()), turns),
+            raw ?: Json.encodeToString(ListSerializer(ChatTurn.serializer()), turns),
         )
     }
 
@@ -327,6 +327,86 @@ class CrewsTest {
         // The question reached the conversation that started it, as a note in the crew's log.
         val notes = h.ai.crews.of("s-parent").entries.value.filter { it.kind == CrewEntry.NOTE && it.from == "t1" && it.to == CrewEntry.ROOT }
         assertTrue(notes.isNotEmpty() && notes.all { "needs the person's yes" in it.text }, "$notes")
+    }
+
+    /**
+     * The review of 81dc8074, 3: write-ahead. At the moment each call is about to run, the turn that asks for it is already
+     * the transcript's last on disk — so an app closing during the call leaves it to be answered "interrupted", never decided
+     * again.
+     */
+    @Test
+    fun aCallIsOnDiskBeforeItRuns() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-wal", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = { Three(mutableListOf()) }
+        h.ai.session = AiSession("s-wal", turns = listOf(ChatTurn.user("go")))
+        val wrong = Collections.synchronizedList(mutableListOf<String>())
+        var looked = 0
+        h.ai.crews.beforeTool = { conversation, task, call ->
+            looked++
+            val file = File(File(File(File(h.ai.files.root, CrewLog.FOLDER), conversation), task), Crews.TRANSCRIPT)
+            val last = runCatching { TRANSCRIPT_TURNS(file.readText()).last() }.getOrNull()
+            if (last == null || last.toolUses.none { it.id == call.id }) wrong += "${call.id}: ${last?.toolUses?.map { it.id }}"
+        }
+        assertTrue(!h.tool("agent_spawn", "role" to "scout", "brief" to "read three").isError)
+        h.tool("agent_wait", "seconds" to 30)
+        assertEquals(3, looked)
+        assertTrue(wrong.isEmpty(), "$wrong")
+    }
+
+    /** The review of 81dc8074, 3: a torn or missing transcript is never a restart from the brief. Refused, nothing run. */
+    @Test
+    fun aTranscriptThatCannotBeReadIsRefusedNeverRestarted() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-res", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val handed = Collections.synchronizedList(mutableListOf<String>())
+        var calls = 0
+        h.ai.agentBackends = { calls++; Three(handed) }
+        killed(h, "s-torn", emptyList(), lane = "api:c-res", raw = "[{\"role\":\"user\",\"par")
+        h.ai.crews.restore("s-torn")
+        val why = h.ai.crews.resume("s-torn", "t1")
+        assertTrue(why != null && "could not be read" in why, "$why")
+        assertEquals(false, h.ai.crews.of("s-torn").snapshot().task("t1")!!.resumable)
+        assertTrue(h.ai.crews.resume("s-torn", "t1") != null, "and stays refused")
+
+        killed(h, "s-missing", listOf(ChatTurn.user("read three")), lane = "api:c-res")
+        File(File(File(File(h.ai.files.root, CrewLog.FOLDER), "s-missing"), "t1"), Crews.TRANSCRIPT).delete()
+        h.ai.crews.restore("s-missing")
+        assertTrue(h.ai.crews.resume("s-missing", "t1")?.contains("could not be read") == true)
+        assertEquals(0, calls, "no model was ever asked")
+    }
+
+    /**
+     * The review of 81dc8074, 4: an older build left one log a run of the app. The crew is the latest file's — its tasks'
+     * spawns are in it — and an earlier file is an earlier crew, read as its own.
+     */
+    @Test
+    fun aCrewIsItsLatestLogAndAnEarlierFileIsAnEarlierCrew() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-res", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val handed = Collections.synchronizedList(mutableListOf<String>())
+        h.ai.agentBackends = { Three(handed) }
+        killed(h, "s-two", listOf(ChatTurn.user("read three")), lane = "api:c-res")
+        val dir = File(File(h.ai.files.root, CrewLog.FOLDER), "s-two")
+        // The earlier run's crew: its own t1, done.
+        File(dir, "log-500.jsonl").writeText(
+            listOf(
+                CrewEntry(1, 500, "t1", to = CrewEntry.ROOT, kind = CrewEntry.SPAWNED, text = "an older job", role = "scout", parent = CrewEntry.ROOT, steps = 4),
+                CrewEntry(2, 501, "t1", kind = CrewEntry.STARTED),
+                CrewEntry(3, 600, "t1", to = CrewEntry.ROOT, kind = CrewEntry.ENDED, state = CrewEntry.DONE),
+            ).joinToString("\n", postfix = "\n") { CrewLog.line(it) },
+        )
+        h.ai.crews.restore("s-two")
+        val t = h.ai.crews.of("s-two").snapshot().task("t1")!!
+        assertEquals("read three", t.brief, "the latest file's t1")
+        assertEquals(TaskState.STOPPED, t.state)
+        assertEquals(null, h.ai.crews.resume("s-two", "t1"))
+        assertEquals(TaskState.DONE, h.ai.crews.of("s-two").wait(listOf("t1"), all = true, timeoutMs = 30_000).single().state)
+        // It went on writing the file it was read from.
+        assertEquals(setOf("log-500.jsonl", "log-1000.jsonl"), dir.listFiles()!!.filter { it.name.startsWith("log-") }.map { it.name }.toSet())
     }
 
     @Test

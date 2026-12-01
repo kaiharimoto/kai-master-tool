@@ -55,6 +55,37 @@ class CrewClockTest {
         assertEquals(12 * min, CrewClock.worked(log, now = 200 * min, live = true))
     }
 
+    /** The review of 81dc8074, 2: the root waiting on an agent that waits on the person for an hour counts none of it. */
+    @Test
+    fun theRootWaitingOnAnAgentInTheTrayCountsNothing() {
+        val log = listOf(
+            e(0, CrewEntry.ROOT, CrewEntry.ROOT_BUSY),
+            e(1 * min, "t1", CrewEntry.STARTED),
+            e(1 * min, CrewEntry.ROOT, CrewEntry.ROOT_WAITING),
+            e(2 * min, "t1", CrewEntry.WAITING),
+            e(62 * min, CrewEntry.PERSON, CrewEntry.ANSWERED, to = "t1"),
+            e(63 * min, "t1", CrewEntry.ENDED, state = CrewEntry.DONE),
+            e(63 * min, CrewEntry.ROOT, CrewEntry.ROOT_WOKE),
+            e(64 * min, CrewEntry.ROOT, CrewEntry.ROOT_IDLE),
+        )
+        assertEquals(4 * min, CrewClock.worked(log, now = 100 * min, live = true))
+    }
+
+    /** The review of 81dc8074, 1: the root busy when the app closed — its span ends where the app was last alive. */
+    @Test
+    fun aRootBusyAtTheCloseEndsWhereTheAppWasLastAlive() {
+        val night = 8 * 60 * min
+        val log = listOf(
+            e(0, CrewEntry.ROOT, CrewEntry.ROOT_BUSY),
+            e(0, "t1", CrewEntry.STARTED),
+            e(10 * min, CrewEntry.SUPERVISOR, CrewEntry.ALIVE),
+            // Opened again: the marks.
+            e(10 * min + night, "t1", CrewEntry.ENDED, state = CrewEntry.STOPPED),
+            CrewEntry(++seq, 10 * min + night, CrewEntry.ROOT, kind = CrewEntry.ROOT_IDLE, text = CrewClock.CLOSED),
+        )
+        assertEquals(10 * min, CrewClock.worked(log, now = 10 * min + night + 1, live = true))
+    }
+
     @Test
     fun anOpenSpanRunsToNowOnlyWhileLive() {
         val log = listOf(e(0, "t1", CrewEntry.STARTED), e(3 * min, "t1", CrewEntry.PROGRESS))
