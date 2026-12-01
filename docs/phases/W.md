@@ -1313,5 +1313,53 @@ c2 (next push): **the table's retrieval by card id and state** (§7), behind a s
   differ, from either seat: 6 (v2 first: won turn 8; v0 first: won turn 10), 8 (v2 first won by the limit; v0 first lost on
   life points turn 9), 9, 18, 19, 21 and 22 (the winner or the turn moves with who sits first). No deal was added after the
   verdict. Every deal is in the run's log.
+- **The deals** (winner by seat, how, turn; seat 0 sits first):
+
+  | Seed | v2 first, v0 second | v0 first, v2 second |
+  |---|---|---|
+  | 1 | 0 limit 11 | 0 limit 11 |
+  | 2 | 0 lp 8 | 0 lp 8 |
+  | 3 | 1 limit 11 | 1 limit 11 |
+  | 4 | 1 limit 11 | 1 limit 11 |
+  | 5 | 0 lp 7 | 0 lp 7 |
+  | 6 | 0 lp 8 | 0 lp 10 |
+  | 7 | 1 lp 7 | 1 lp 7 |
+  | 8 | 0 limit 11 | 1 lp 9 |
+  | 9 | 1 limit 11 | 1 lp 10 |
+  | 10 | 0 lp 8 | 0 lp 10 |
+  | 11 | 0 lp 10 | 0 limit 11 |
+  | 12 | 1 limit 11 | 1 limit 11 |
+  | 13 | 1 lp 10 | 1 lp 10 |
+  | 14 | 1 limit 11 | 1 limit 11 |
+  | 15 | 0 limit 11 | 0 limit 11 |
+  | 16 | 1 lp 7 | 1 lp 7 |
+  | 17 | 0 lp 9 | 0 lp 9 |
+  | 18 | 1 limit 11 | 1 lp 7 |
+  | 19 | 1 limit 11 | 0 limit 11 |
+  | 20 | 0 lp 10 | 0 lp 10 |
+  | 21 | 1 limit 11 | 1 lp 7 |
+  | 22 | 1 limit 11 | 0 limit 11 |
+  | 23 | 1 limit 11 | 1 limit 11 |
+  | 24 | 1 limit 11 | 1 limit 11 |
+
 - What it means for W.5d: the ordering's gate, a series on kai's deck, is still read with ties broken as before (v0), and
   the canonical key is ready if a later version takes it.
+
+### 12.26 Slice f: W.5d and W.4's `prior` as players, off, and their series on kai's deck (2026-12-01)
+
+- **The players** are the search in use with one thing changed, never a new version at the table:
+  - **W.5d**: it reads the deck's checked playbook lines as a move order (`SearchPlayer(lines = true)`, wave 1's
+    `PlaybookOrder`), handed only its own deck's lines (`MatchSeries.play(lines)` → `MatchTable.lines`, seat 0 only).
+  - **W.4's `prior`**: it guesses the other seat's hand by a `prior` package's answer (`PriorPackage`: each card's chance in
+    0…1, every card known, at most 300). The package is run through the code library, which refuses one not admitted on
+    this device for its exact file, so a package not admitted here never feeds a search seat.
+- **Their gate is a series on kai's deck** (`PlayerSeries`, core; `PlaybookSeries`, the app's): the search in use and the
+  candidate each play the deck on the same deals against the web's field (seeds by share, each from both openers, best of
+  three). The plan — deals, seeds, both openers, the opponents and the bar — is said before the first deal. It is judged
+  once, by the sign test, only when every deal is played: a stopped run has no verdict, and a deal not in the plan is never
+  counted. The verdict is kept on this device (`brain/<deck>/playbook-series.txt`).
+- **Kai's to start**: Test scores › "Does the search play better reading the playbook" — Prepare says the plan and its time
+  on this desk (both arms, about 2.5 games a match at the ladder's pace on Fast; no model, nothing spent), then Start.
+  Nothing at the table changes, whatever the verdict, until kai says so.
+- Tests: `PlayerSeriesTest` (the plan fixed and said, judged once on every deal and never on a stopped run or an added deal;
+  a prior only from an admitted package, bounded), `PlaybookSeriesTest` (a prior package not admitted here is refused).

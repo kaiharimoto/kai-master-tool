@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.match.series
 
+import com.kaiharimoto.mastertool.core.duel.search.LineHint
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.mapper.compare.DeckChange
@@ -119,6 +120,8 @@ object MatchSeries {
         players: (seat: Int, against: Deck) -> DoorPlayer,
         isExtra: (CardId) -> Boolean,
         turns: Int = TURNS,
+        /** W.5d: a seat's own deck's playbook lines, for a search seat that reads them; none by default (as before). */
+        lines: (seat: Int) -> List<LineHint> = { emptyList() },
     ): SeriesMatch {
         val decks = listOf(a, b)
         val games = ArrayList<SeriesGame>()
@@ -131,7 +134,7 @@ object MatchSeries {
                 MatchSeat(MatchTable.seatName(i), d.id, d.name, lists[i].main.map(CardId::value), lists[i].extra.map(CardId::value), connection = "Series")
             }
             val header = MatchTable.header("series-$seed-$opener-$n", gameSeed(seed, n), seats, 0L).copy(openingRoll = false, first = first)
-            val table = MatchTable(DuelGame.start(header), kit.catalog, MatchRules(turnCap = turns, paceMs = 0, cueMillis = UNTIMED))
+            val table = MatchTable(DuelGame.start(header), kit.catalog, MatchRules(turnCap = turns, paceMs = 0, cueMillis = UNTIMED), lines = lines)
             // Each seat is handed the other's registered lists, never the ones it sided into for this game (R7).
             val seatPlayers = (0..1).map { seat -> players(seat, known(decks[1 - seat].deck, n, isExtra)) }
             val engines = seatPlayers.map { DuelResults.Engine("Series", it.engine) }

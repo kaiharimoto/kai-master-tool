@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.kaiharimoto.mastertool.core.ai.brain.BrainMeasure
@@ -186,6 +188,49 @@ fun TrustDialog(ai: AiState) {
         PredictionsSection(ai, EvalSets.all.size + 4)
         // Does the brain make Ai play better (W.6a): the measures that exist, for the builder's deck. Needs no connection.
         BrainMeasureSection(ai, EvalSets.all.size + 5)
+        // The search with the deck's checked lines against without (W.5d): kai's to start, its cost said first.
+        PlaybookSeriesSection(ai, EvalSets.all.size + 6)
+    }
+}
+
+/**
+ * W.5d's gate on the builder's deck (`W.md` §9): the plan and its time on this desk said first, then the person's Start;
+ * judged once, when every deal is played.
+ */
+@Composable
+private fun PlaybookSeriesSection(ai: AiState, n: Int) {
+    val c = Mu.colors
+    val f = LocalMuFonts.current
+    val s = ai.h.playbookSeries
+    val deck = ai.h.builder.deckId
+    var said by remember(deck) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.padding(top = 24.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HRule(strong = true)
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Numeral(n)
+            MuText("Does the search play better reading the playbook", Modifier.weight(1f), style = MuType.h2(f), color = c.ink, maxLines = 2)
+        }
+        val plan = s.plan
+        when {
+            deck == null -> Small("Open a saved deck in the builder.", color = c.ink45)
+            s.running -> {
+                Small("Playing: ${s.played} of ${plan?.deals?.size ?: 0} deals.", color = c.ink70)
+                MuButton("Stop", { s.stop() }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            }
+            plan == null -> {
+                said?.let { Small(it, color = c.ink70) }
+                MuButton("Prepare a run", { scope.launch { said = s.prepare(deck) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            }
+            else -> {
+                Small(plan.words, color = c.ink70)
+                Small(s.cost(plan), color = c.ink70)
+                MuButton("Start", { s.start(deck) }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
+            }
+        }
+        s.verdict?.let { Small((if (it.pass) "Passed: " else "Not passed: ") + it.words, color = c.ink) }
+        s.problem?.let { Small(it, color = c.ink70) }
+        Help("The only gate for the search reading your playbook: your deck, the web's field, the same deals both ways. Until a run passes, and you say so, the seat at the table plays as it does now.")
     }
 }
 

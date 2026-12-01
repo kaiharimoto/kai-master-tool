@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.ai.PlaybookSeries
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.neue.field.FieldCache
@@ -276,6 +277,9 @@ class NeueHolders(
 
     /** Whether series were ever read this run (sync reads them again only then). */
     val seriesStarted: Boolean get() = seriesHolder.isInitialized()
+
+    /** W.5d's gate on the person's own deck (`W.md` §9): the search with its checked lines against without, kai's to run. */
+    val playbookSeries: PlaybookSeries by lazy { PlaybookSeries(this) }
 
     /** The field as last read (Phase G, G.5): `<data>/field/`, this device's cache of tournament lists. */
     val field: FieldCache by lazy { FieldCache(java.io.File(Platform.dataDir, "field"), this) }
