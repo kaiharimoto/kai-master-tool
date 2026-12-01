@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * What a task may write, or read, declared at its spawn (Phase O, O.4a; `O.md` §8.5): one writer a thing. A resource is
- * `deck:<id>`, `playbook:<deck>`, `guide:<deck>`, `brain:<deck>`, `web:<id>`, `world:<id>/<path>`, `effects:<card>`,
+ * `deck:<id>`, `playbook:<deck>`, `guide:<deck>`, `notes:<deck>` (its notes file, O.4b), `brain:<deck>`, `web:<id>`, `world:<id>/<path>`, `effects:<card>`,
  * `prefs` or `ui`.
  */
 @Serializable
@@ -18,7 +18,7 @@ data class Claim(val resource: String, val write: Boolean = false) {
     override fun toString(): String = (if (write) "write " else "read ") + resource
 
     companion object {
-        private val KINDS = setOf("deck", "playbook", "guide", "brain", "web", "world", "effects")
+        private val KINDS = setOf("deck", "playbook", "guide", "notes", "brain", "web", "world", "effects")
         private val WHOLE = setOf("prefs", "ui")
 
         /** Whether [resource] names a thing a claim can hold. */

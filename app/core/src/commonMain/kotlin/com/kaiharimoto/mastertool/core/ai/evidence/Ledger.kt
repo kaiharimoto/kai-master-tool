@@ -144,7 +144,9 @@ object Ledger {
     /** The mark an entry wears where the guide is read — by Ai in its prompt, by the person in the guide. */
     fun mark(p: Proven?): String? = when (p?.status) {
         null -> null
-        Proven.Status.CHECKED -> "checked by ${p.proofs.map { it.tool }.distinct().joinToString()}"
+        // Ai's own code is said apart, never "checked" (W.4d; the red team): a device that never admitted it reads it so too.
+        Proven.Status.CHECKED -> if (p.proofs.any { it.code.isNotEmpty() }) "computed by Ai's code (" + p.proofs.filter { it.code.isNotEmpty() }.joinToString { it.code.substringBefore('#') } + "), not checked by the app"
+        else "checked by ${p.proofs.map { it.tool }.distinct().joinToString()}"
         Proven.Status.STALE -> if (p.note == LIBRARY_MOVED) "stale: $LIBRARY_MOVED — run the goldfish again before relying on it"
         else "stale: the deck changed since this was computed — check it again before relying on it"
         Proven.Status.CONTRADICTED -> "contradicted: checked again, it no longer holds${p.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"

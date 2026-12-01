@@ -73,6 +73,8 @@ internal class AiCrewTools(private val ai: AiState) {
                 // The one who started you (the root has none), or an agent you started.
                 val allowed = to == now.task(self)?.parent || now.task(to)?.parent == self
                 if (!allowed) return fail("You may write to the agents you started and to the one who started you.")
+                // A note carries its sender's taint (the red team of O.4d): whoever reads it took in what the sender read.
+                if (self != CrewEntry.ROOT && to != CrewEntry.ROOT) ai.crews.reviews.inherit(conversation, to, listOf(self))
                 crew.send(self, to, ToolArgs.string(i, "text").orEmpty())?.let { fail(it) } ?: MetaAnswer("Sent to $to.", "Note to $to")
             }
             "agent_inbox" -> {

@@ -16,6 +16,15 @@ object Taint {
     fun readsOutside(tool: String): Boolean =
         tool in ToolTiers.OUTWARD || tool.startsWith("course_") || tool == "replay_library"
 
+    /**
+     * Reads of a deck's knowledge (the red team): while a tainted write waits for the person's Keep, a task that reads the
+     * knowledge it went into takes on its sources — so a tainted write is never laundered through a clean reader.
+     */
+    val KNOWLEDGE_READS: Set<String> = setOf("playbook_read", "playbook_search", "memory_read", "brain_read", "brain_search", "recall")
+
+    /** What the provider's own web search is said as: a task offered it is tainted from its start (it never reaches the app). */
+    const val PROVIDER_WEB = "the provider's own web search"
+
     /** The source as the review says it: the tool and what it was asked. */
     fun source(tool: String, input: JsonObject): String {
         val what = listOf("url", "query", "q", "name", "player", "card", "course_id", "id").firstNotNullOfOrNull { ToolArgs.string(input, it)?.trim()?.takeIf { s -> s.isNotEmpty() } }

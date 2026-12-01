@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
@@ -1115,8 +1117,8 @@ private fun CrewReviewRows(ai: AiState, conversation: String) {
                     }
                     val mark = if (w.tainted) " " + Taint.words(w.outside).replaceFirstChar { it.uppercase() } + " — it waits for your Keep." else ""
                     Small("${w.resource} — $what. ${w.words}$mark", Modifier.weight(1f), color = c.ink, maxLines = 4)
-                    MicroLink("Keep", { ai.scope.launch { ai.crews.reviews.keep(conversation, w.n) } })
-                    MicroLink("Undo", { ai.scope.launch { ai.crews.reviews.undo(conversation, w.n)?.let { ai.notice = it } } })
+                    MicroLink("Keep", { ai.scope.launch(Dispatchers.IO) { ai.crews.reviews.keep(conversation, w.n) } })
+                    MicroLink("Undo", { ai.scope.launch(Dispatchers.IO) { ai.crews.reviews.undo(conversation, w.n)?.let { withContext(Dispatchers.Main) { ai.notice = it } } } })
                 }
             }
         }

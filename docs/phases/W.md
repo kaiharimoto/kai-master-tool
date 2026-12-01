@@ -1096,6 +1096,27 @@ Sleep's files.
   at spawn): it stays stopped, as a task of a role no longer listed does.
 - Tests: `AgentRecipeTest`.
 
+### 12.17 The red team of W.4 and O.4 (2026-12-01)
+
+- **Arguments are data**: `PackageHarness.run` parses them as JSON and hands them over as a string literal the script
+  parses — before, Ai could paste code beside `main` and have a package "compute" any number (`argumentsAreDataNeverCode`).
+- **A package reads cards, decks, groups and banlists only** (`cardsAndDecks`): never a world's files or Ai's knowledge,
+  which change after admission.
+- **The critic reads it whole or not at all**: a main or tests past 12,000 characters is refused, never cut.
+- **The models are recorded** (the review of W.4c): the author's model (the `code_propose` call's connection) and the
+  critic's are kept in the `Admission`; when they are one model the answer, its summary (so the crew's review) and the
+  library's line say "checked by the same model that wrote it".
+- **Said apart everywhere**: the ledger's marks in prompts read "computed by Ai's code (…), not checked by the app", and
+  the review's undo of the manifest makes a package's numbers stale.
+- **Taint on every path**: a task offered the provider's own web is tainted from its start; a note carries its sender's
+  taint; reading a deck's knowledge while a tainted write waits takes on its sources.
+- **The review**: files are read for it after any asking, just before the tool runs; one deck for the checks and the tool
+  (a write naming none or "open" is given it); `memory` "deck" is the `notes:<deck>` resource (the deck's notes file);
+  the review's files under one lock, off the frame thread.
+- **Under a crew** `undo` and `run_action` are the person's, as `edit_deck` is.
+- Left as said: a cancelled admission's mutants run out their time (at most 3 minutes); Prep shows a synced reading
+  without asking this device's admission — it is labelled Ai's code and never in the odds.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

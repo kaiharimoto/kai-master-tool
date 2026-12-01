@@ -138,37 +138,52 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // A study running as a crew's task (O.2c, D) takes the study's path below, clamped there by its crew's profile.
         currentCoroutineContext()[CrewRun]?.takeIf { currentCoroutineContext()[StudyRun] == null }?.let { agent ->
             if (spec.name !in agent.role.tools) return result(call, fail("${spec.name} is not one of a ${agent.role.name}'s tools."))
-            // An agent of Ai's code (W.4f) runs only the packages its recipe names.
-            if (agent.role.name.startsWith(AgentRecipe.PREFIX) && spec.name == "code_run" && ToolArgs.string(call.input, "name")?.trim() !in agent.role.packages) {
-                return result(call, fail("This agent runs only the packages its recipe names: ${agent.role.packages.sorted().joinToString().ifEmpty { "none" }}."))
+            // One deck for the checks and the tool alike (the red team): a write naming none, or "open", is given the deck the
+            // claims are judged on, so a pinned session and the builder's deck can never part them.
+            val input = withDeck(spec.name, call.input)
+            // An agent of Ai's code (W.4f) runs only the packages its recipe names, of the open deck.
+            if (agent.role.name.startsWith(AgentRecipe.PREFIX) && spec.name == "code_run") {
+                if (ToolArgs.string(input, "name")?.trim() !in agent.role.packages) {
+                    return result(call, fail("This agent runs only the packages its recipe names: ${agent.role.packages.sorted().joinToString().ifEmpty { "none" }}."))
+                }
+                if (ToolArgs.string(input, "deck_id")?.trim()?.takeIf { it.isNotEmpty() && it != "open" }?.let { it != state.deckId } == true) {
+                    return result(call, fail("This agent runs the open deck's packages only."))
+                }
             }
             // Headless (O.4b): the screen is the conversation's; a deck is read through the library.
             if (spec.name in ClaimScope.HEADLESS) return result(call, fail("${spec.name} moves the screen, which is the conversation's alone: an agent works without it."))
             // A worker writes only inside what it claimed at its start (and its starter's claim, one line of work).
-            val writes = !agent.role.looksOnly && ToolTiers.tiersOf(spec, call.input).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }
-            val needs = if (writes) claimNeeds(spec.name, call.input) else null
+            val writes = !agent.role.looksOnly && ToolTiers.tiersOf(spec, input).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }
+            val needs = if (writes) claimNeeds(spec.name, input) else null
             if (writes) ClaimScope.writeRefusal(spec.name, needs, claimsOf(agent))?.let { return result(call, fail(it)) }
-            // Each write kept with its undo for the crew-wide review (O.4c): what its files were, compared after.
-            val before = if (writes && !needs.isNullOrEmpty()) ai.crews.reviews.snapshot(spec.name, needs) else emptyMap()
             AiTools.barredWhy(AiSession.MODE_AGENT, spec.name)?.let { return result(call, fail(it)) }
             // And what the conversation that started its crew may not touch (O.1's review: first principles' bars).
             AiTools.barredWhy(agent.mode, spec.name)?.let { return result(call, fail(it)) }
-            if (OpenAiStream.BROKEN_ARGS in call.input) return result(call, fail("The input for ${spec.name} arrived cut short or was not JSON. Send it again, whole."))
-            ToolArgs.problem(spec, call.input)?.let { return result(call, fail(it)) }
+            if (OpenAiStream.BROKEN_ARGS in input) return result(call, fail("The input for ${spec.name} arrived cut short or was not JSON. Send it again, whole."))
+            ToolArgs.problem(spec, input)?.let { return result(call, fail(it)) }
+            // Each write kept with its undo for the crew-wide review (O.4c): its files read just before the tool runs — after
+            // any asking, so nothing the person did while it waited is put down to the agent (the red team).
+            var before: Map<String, String?> = emptyMap()
+            val reviewed: (suspend () -> Unit)? = if (writes && !needs.isNullOrEmpty()) {
+                { before = withContext(Dispatchers.IO) { ai.crews.reviews.snapshot(spec.name, needs) } }
+            } else null
             val answer = try {
-                dispatch(spec, call.input, agent = agent)
+                dispatch(spec, input, agent = agent, beforeRun = reviewed)
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
                 fail("${spec.name} failed: ${t.message ?: t::class.simpleName}")
             }
-            if (!answer.isError) {
-                // O.4d: what it read from outside, and the reports it read of agents that did, taint what it writes after.
-                if (Taint.readsOutside(spec.name)) ai.crews.reviews.taint(agent.crew, agent.task, listOf(Taint.source(spec.name, call.input)))
+            if (!answer.isError) withContext(Dispatchers.IO) {
+                val reviews = ai.crews.reviews
+                // O.4d: what it read from outside, the reports it read of agents that did, and knowledge a tainted write left
+                // waiting — each taints what it writes after.
+                if (Taint.readsOutside(spec.name)) reviews.taint(agent.crew, agent.task, listOf(Taint.source(spec.name, input)))
                 if (spec.name == "agent_wait" || spec.name == "agent_inbox" || spec.name == "consult") {
-                    ai.crews.reviews.inherit(agent.crew, agent.task, ai.crews.of(agent.crew).snapshot().children(agent.task).map { it.id })
+                    reviews.inherit(agent.crew, agent.task, ai.crews.of(agent.crew).snapshot().children(agent.task).map { it.id })
                 }
-                if (before.isNotEmpty()) ai.crews.reviews.wrote(agent, spec.name, answer.summary, before)
+                if (spec.name in Taint.KNOWLEDGE_READS) reviews.launder(agent.crew, agent.task)
+                if (before.isNotEmpty()) reviews.wrote(agent, spec.name, answer.summary, before)
             }
             return result(call, answer)
         }
@@ -239,7 +254,14 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         else -> spec.name.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
-    private suspend fun dispatch(spec: ToolSpec, i: JsonObject, study: StudyRun? = null, agent: CrewRun? = null): Answer {
+    private suspend fun dispatch(
+        spec: ToolSpec,
+        i: JsonObject,
+        study: StudyRun? = null,
+        agent: CrewRun? = null,
+        /** Run once every check and question has passed, right before the tool itself: the review's snapshot (O.4c). */
+        beforeRun: (suspend () -> Unit)? = null,
+    ): Answer {
         // What Ai may do, by tier (H.4): the person's conversations. A course study is the person's own start, under its
         // own guards, and keeps asking before it deletes as it always has.
         // A connection's own ceiling only lowers it — the connection the run began on, whatever Ai has switched to since.
@@ -269,6 +291,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         val policy = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person
         // Under a crew a change to a deck's cards is the person's to apply (O.4b, G.9): the conversation's own included.
         if (profile != null && spec.name in ClaimScope.DECK_CARDS) return fail(ClaimScope.PROPOSE)
+        // Undo, redo and the app's own actions move cards too: under a crew they are the person's (the red team).
+        if (profile != null && spec.name in ClaimScope.PERSONS_UNDER_A_CREW) return fail("Under a crew, ${spec.name} is the person's: say in your report what you would do.")
         // And only within its scope: a change to another deck or web than the profile names is refused (O.2a's review, 6).
         if (profile != null && ToolTiers.tiersOf(spec, i).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }) {
             profile.scopeRefusal(scopeTargets(spec.name, i))?.let { return fail(it) }
@@ -293,6 +317,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             }
         }
         // Every handler in turn, the deck's and the app's own first: one list, so a new group is one more line (I.5).
+        beforeRun?.invoke()
         for (handler in handlers) handler(spec.name, i, study)?.let { return Answer(it.content, it.summary, it.isError, it.pictures) }
         return fail("${spec.name} is not in this version of the app yet.")
     }
@@ -464,13 +489,25 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
      */
     /** What a write by [name] needs a write claim on (O.4b): the memory tool's "deck" is the web's notes for a deck in a web. */
     private fun claimNeeds(name: String, i: JsonObject): List<String>? {
-        val pinned = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }?.deckId
         val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id ?: webs.selected?.id
         if (name == "memory" && ToolArgs.string(i, "scope")?.trim() == "deck") {
+            // The deck's own notes file, or its web's for a deck in a web (`MemoryScope`): what the memory tool writes.
             val sc = scope() ?: return null
-            return listOf(if (sc.kind == MemoryKind.WEB) "web:${sc.id}" else "guide:${sc.id}")
+            return listOf(if (sc.kind == MemoryKind.WEB) "web:${sc.id}" else "notes:${sc.id}")
         }
-        return ClaimScope.needed(name, i, pinned ?: state.deckId, web, if (h.worldStarted) h.world.open?.id else null)
+        return ClaimScope.needed(name, i, claimDeck(), web, if (h.worldStarted) h.world.open?.id else null)
+    }
+
+    /** The deck a write naming none is about: a Fine Tuning run's own to its end, else the builder's — the memory tool's own rule. */
+    private fun claimDeck(): String? = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }?.deckId ?: state.deckId
+
+    /** [i] with the deck the claims are judged on put in as `deck_id`, for a tool that takes one and was given none or "open". */
+    private fun withDeck(name: String, i: JsonObject): JsonObject {
+        if (name !in ClaimScope.DECK_WRITES) return i
+        val given = ToolArgs.string(i, "deck_id")?.trim()
+        if (!given.isNullOrEmpty() && given != "open") return i
+        val deck = claimDeck() ?: return i
+        return JsonObject(i + ("deck_id" to JsonPrimitive(deck)))
     }
 
     /** [agent]'s write claims and its starter's, as granted at their spawns (the starter's is shared: one line of work). */

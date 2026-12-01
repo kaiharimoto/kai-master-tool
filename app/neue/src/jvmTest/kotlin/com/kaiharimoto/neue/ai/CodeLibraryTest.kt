@@ -40,9 +40,10 @@ class CodeLibraryTest {
     private val lib = CodeLibrary(
         read = { files[it] }, write = { p, t -> files[p] = t },
         runJs = { code, ms -> AiCodeTools.sandboxed(host, code, ms) },
-        phone = { false }, now = System::currentTimeMillis, critic = { _, _ -> critic() }, runMillis = 1_500, gateMillis = 1_500,
+        phone = { false }, now = System::currentTimeMillis, critic = { _, _ -> CodeCritic.Verdict(critic(), criticModel) }, runMillis = 1_500, gateMillis = 1_500,
     )
     private var critic: () -> Admission.Gate = { Admission.Gate(CodeCritic.GATE, true, "") }
+    private var criticModel = "scripted-critic"
     private val deck = "deck1"
 
     private val main = """
@@ -162,5 +163,21 @@ function main(args, ygo) { var out = {}; out['Ash, Maxx'] = 'hand trap'; out['Al
         val kept = CodeReading.read(files[CodeReading.path(deck, "opener")])!!
         assertEquals(listOf("engine" to 2, "hand trap" to 1), kept.counts)
         assertTrue(kept.words().startsWith("Ai's code (opener@1)"), kept.words())
+    }
+
+    @Test
+    fun theAuthorsAndTheCriticsModelsAreRecordedAndTheSameOneIsSaid() = runBlocking {
+        criticModel = "scripted-a"
+        val apart = lib.propose(deck, "odds", "instrument", "the chance of a card", main, tests, "{}", author = "scripted-b")
+        val a1 = lib.admittedHere(deck, "odds", 1)!!
+        assertEquals("scripted-b", a1.author)
+        assertEquals("scripted-a", a1.critic)
+        assertFalse(a1.sameModel)
+        assertTrue(Admission.SAME_MODEL !in apart.content && Admission.SAME_MODEL !in lib.list(deck).content)
+        // The same model wrote it and judged it: said in the answer, its summary (the crew's review) and the library's line.
+        val same = lib.propose(deck, "odds", "instrument", "the chance of a card", main, tests, "{}", author = "scripted-a")
+        assertTrue(lib.admittedHere(deck, "odds", 2)!!.sameModel)
+        assertTrue(Admission.SAME_MODEL in same.content && Admission.SAME_MODEL in same.summary, same.content)
+        assertTrue(Admission.SAME_MODEL in lib.list(deck).content)
     }
 }

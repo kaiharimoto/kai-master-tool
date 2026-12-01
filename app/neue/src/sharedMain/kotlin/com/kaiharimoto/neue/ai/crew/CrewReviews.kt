@@ -16,10 +16,9 @@ import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
+import com.kaiharimoto.neue.ai.AiCodeTools
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.AiState
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * The crew-wide review in the app (O.4c): each write an agent made to what it claimed, recorded with its undo as it was
@@ -27,7 +26,8 @@ import kotlinx.coroutines.sync.withLock
  * when the conversation's next crew begins.
  */
 class CrewReviews(private val ai: AiState) {
-    private val lock = Mutex()
+    /** One lock for the review's files: their reads and writes are short, and settle takes it from a plain call. */
+    private val lock = Any()
 
     /** Bumped on every change: the review's dialog and the tray read it. */
     var revision by mutableIntStateOf(0)
@@ -39,6 +39,7 @@ class CrewReviews(private val ai: AiState) {
         val id = resource.substringAfter(':', "")
         return when {
             kind == "guide" -> AiMemory.path(MemoryKind.GUIDE, id) to CrewWrite.MEMORY
+            kind == "notes" -> AiMemory.path(MemoryKind.DECK, id) to CrewWrite.MEMORY
             kind == "web" -> AiMemory.path(MemoryKind.WEB, id) to CrewWrite.MEMORY
             kind == "playbook" -> PlaybookPaths.of(id) to CrewWrite.PLAYBOOK
             kind == "brain" && tool == "code_propose" -> CodePaths.manifest(id) to CrewWrite.FILE
@@ -51,7 +52,7 @@ class CrewReviews(private val ai: AiState) {
         resources.mapNotNull { r -> target(tool, r)?.first?.let { r to ai.files.read(it) } }.toMap()
 
     /** After [tool] by [agent] wrote: each of [before]'s files compared, and what changed kept for the review. */
-    suspend fun wrote(agent: CrewRun, tool: String, words: String, before: Map<String, String?>) = lock.withLock {
+    fun wrote(agent: CrewRun, tool: String, words: String, before: Map<String, String?>) = synchronized(lock) {
         val path = CrewReview.path(agent.crew)
         var all = CrewReview.read(ai.files.read(path))
         before.forEach { (resource, was) ->
@@ -89,30 +90,36 @@ class CrewReviews(private val ai: AiState) {
     fun outsideOf(conversation: String, task: String): List<String> = taints(conversation)[task].orEmpty()
 
     /** [task] read [sources] from outside: every write it makes from now waits for the person's Keep. */
-    suspend fun taint(conversation: String, task: String, sources: List<String>) = lock.withLock {
-        if (sources.isEmpty()) return@withLock
+    fun taint(conversation: String, task: String, sources: List<String>) = synchronized(lock) {
+        if (sources.isEmpty()) return@synchronized
         val all = taints(conversation)
         ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (task to Taint.add(all[task].orEmpty(), sources))))
     }
 
     /** [task] read the reports of [read] (its own agents): their outside sources are its too. */
-    suspend fun inherit(conversation: String, task: String, read: List<String>) {
+    fun inherit(conversation: String, task: String, read: List<String>) {
         val all = taints(conversation)
         taint(conversation, task, read.flatMap { all[it].orEmpty() })
+    }
+
+    /** [task] read a deck's knowledge: the sources of every tainted write still waiting in this conversation are its too. */
+    fun launder(conversation: String, task: String) {
+        val waiting = of(conversation).filter { it.pending && it.tainted && it.task != task }
+        taint(conversation, task, waiting.flatMap { it.outside })
     }
 
     fun of(conversation: String): List<CrewWrite> = CrewReview.read(ai.files.read(CrewReview.path(conversation)))
 
     fun waiting(conversation: String): Int = of(conversation).count { it.pending }
 
-    suspend fun keep(conversation: String, n: Int) = decide(conversation, n, CrewWrite.KEPT, "")
+    fun keep(conversation: String, n: Int) = decide(conversation, n, CrewWrite.KEPT, "")
 
     /** Undoes write [n]: its own change taken back, or why not (what changed since is never written over). */
-    suspend fun undo(conversation: String, n: Int): String? = lock.withLock {
+    fun undo(conversation: String, n: Int): String? = synchronized(lock) {
         val all = CrewReview.read(ai.files.read(CrewReview.path(conversation)))
-        val w = all.firstOrNull { it.n == n && it.pending } ?: return@withLock "That write is decided already."
+        val w = all.firstOrNull { it.n == n && it.pending } ?: return@synchronized "That write is decided already."
         // Later writes to the same file go first: an undo takes back one write, as it was made.
-        if (all.any { it.pending && it.path == w.path && it.n > n }) return@withLock "A later write to the same place waits: decide it first."
+        if (all.any { it.pending && it.path == w.path && it.n > n }) return@synchronized "A later write to the same place waits: decide it first."
         val now = ai.files.read(w.path)
         val refused: String? = when (w.kind) {
             CrewWrite.MEMORY -> {
@@ -122,10 +129,15 @@ class CrewReviews(private val ai: AiState) {
             }
             CrewWrite.PLAYBOOK -> {
                 val deck = w.resource.substringAfter(':')
-                val book = PlaybookCodec.read(now, deck) ?: return@withLock "The playbook could not be read; nothing was undone."
+                val book = PlaybookCodec.read(now, deck) ?: return@synchronized "The playbook could not be read; nothing was undone."
                 CrewReview.undoPlaybook(w, book).fold({ AiLearn(ai.h, ai).save(it); null }, { it.message })
             }
-            else -> CrewReview.undoFile(w, now).fold({ t -> if (t == null) ai.files.file(w.path).delete() else ai.files.write(w.path, t); null }, { it.message })
+            else -> CrewReview.undoFile(w, now).fold({ t ->
+                if (t == null) ai.files.file(w.path).delete() else ai.files.write(w.path, t)
+                // The code library's manifest put back: numbers of a package no longer in use go stale (W.4d; the red team).
+                if (w.resource.startsWith("brain:")) AiCodeTools.restale(ai, w.resource.substringAfter(':'))
+                null
+            }, { it.message })
         }
         if (refused == null) {
             ai.files.write(CrewReview.path(conversation), CrewReview.write(CrewReview.decide(all, n, CrewWrite.UNDONE)))
@@ -134,14 +146,14 @@ class CrewReviews(private val ai: AiState) {
         refused
     }
 
-    private suspend fun decide(conversation: String, n: Int, state: String, why: String) = lock.withLock {
+    private fun decide(conversation: String, n: Int, state: String, why: String) = synchronized(lock) {
         val path = CrewReview.path(conversation)
         ai.files.write(path, CrewReview.write(CrewReview.decide(CrewReview.read(ai.files.read(path)), n, state, why)))
         revision++
     }
 
     /** The conversation's next crew begins: what still waits is kept as it stands, and said so. */
-    fun settle(conversation: String) {
+    fun settle(conversation: String) = synchronized(lock) {
         val path = CrewReview.path(conversation)
         val all = CrewReview.read(ai.files.read(path))
         if (all.any { it.pending }) {

@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.neue.ai.crew.CrewRun
+import kotlinx.coroutines.currentCoroutineContext
 import com.kaiharimoto.mastertool.core.ai.crew.AgentRole
 import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
 import com.kaiharimoto.mastertool.core.ai.CardWords
@@ -61,7 +64,7 @@ internal class CodeLibrary(
     private val phone: () -> Boolean,
     private val now: () -> Long,
     /** The critic (W.4c): its gate after the gates pass — a veto only, failing closed. */
-    private val critic: suspend (CodePackage, Admission) -> Admission.Gate,
+    private val critic: suspend (CodePackage, Admission) -> CodeCritic.Verdict,
     private val runMillis: Long = RUN_MS,
     private val gateMillis: Long = GATE_MS,
 ) {
@@ -84,15 +87,18 @@ internal class CodeLibrary(
     private suspend fun admit(deck: String, p: CodePackage, text: String): Admission {
         val started = now()
         val gates = Admit.admit(p, { code -> runJs(code, gateMillis) }, phone = phone(), now = started, clock = now)
-        val a = if (gates.passed) CodeCritic.withVerdict(gates, critic(p, gates)) else gates
-        write(CodeTools.admittedPath(deck), CodeTools.writeAdmitted(admissions(deck) + (CodeTools.hash(text) to a)))
+        val a = if (gates.passed) CodeCritic.judged(gates, critic(p, gates), p.model) else gates.copy(author = p.model)
+        // One writer of the admissions at a time (the red team): two admissions at once never lose one another's record.
+        synchronized(ADMITTING) { write(CodeTools.admittedPath(deck), CodeTools.writeAdmitted(admissions(deck) + (CodeTools.hash(text) to a))) }
         return a
     }
 
-    suspend fun propose(deck: String, name: String, kind: String, summary: String, main: String, tests: String, example: String): MetaAnswer {
+    suspend fun propose(deck: String, name: String, kind: String, summary: String, main: String, tests: String, example: String, author: String = ""): MetaAnswer {
         if (main.isBlank()) return fail("The file is empty: main(args, ygo) is what a package is.")
+        // Never admitted past a critic that read only part of it (the red team).
+        CodeCritic.tooLong(CodePackage(name, 0, kind, summary, main, tests))?.let { return fail("Not written: $it. Split it into packages.") }
         val version = newest(deck, name) + 1
-        val p = CodePackage(name, version, kind, summary, main, tests, example = example.ifBlank { "{}" }, parent = (version - 1).takeIf { it > 0 }, at = now())
+        val p = CodePackage(name, version, kind, summary, main, tests, example = example.ifBlank { "{}" }, parent = (version - 1).takeIf { it > 0 }, at = now(), model = author)
         CodeCodec.refusal(p, { read(it) != null }, deck)?.let { return fail(it) }
         val text = CodeCodec.write(p)
         write(CodePaths.version(deck, name, version), text)
@@ -106,7 +112,7 @@ internal class CodeLibrary(
         val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return fail("The library's manifest could not be read; $name@$version was admitted but is not in use.")
         write(CodePaths.manifest(deck), CodeCodec.write(manifest.copy(inUse = manifest.inUse + (name to version))))
         restale(deck)
-        return MetaAnswer("$name@$version admitted and in use:\n$gates$mutants$flags", "$name@$version admitted")
+        return MetaAnswer("$name@$version admitted and in use${a.sameModelWords}:\n$gates$mutants$flags", "$name@$version admitted${a.sameModelWords}")
     }
 
     /** A package's run: what it is, its file's "name@v#hash", and its answer — or why not, in words. */
@@ -181,7 +187,7 @@ internal class CodeLibrary(
             val p = text?.let { CodeCodec.read(it) }
             val state = when {
                 text == null -> "file not here yet"
-                CodeTools.admittedHere(here, text) != null -> "admitted here"
+                CodeTools.admittedHere(here, text) != null -> "admitted here" + CodeTools.admittedHere(here, text)!!.sameModelWords
                 else -> "not admitted here yet (code_run admits it first)"
             }
             "$name@$v — ${p?.kind ?: "?"}: ${p?.summary.orEmpty()} ($state)"
@@ -192,6 +198,9 @@ internal class CodeLibrary(
     private fun show(e: JsonElement): String = e.toString().let { if (it.length > 2_000) it.take(2_000) + "…" else it }
 
     companion object {
+        /** The admissions' one writer. */
+        private val ADMITTING = Any()
+
         /** One run of a package: the World's own default limit. */
         const val RUN_MS = 30_000L
 
@@ -208,6 +217,12 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
 
     private fun library(host: WorldHost) = libraryFor(h, ai, host)
 
+    /**
+     * What a package reads of the app (the red team of W.4): cards, decks, their groups and the banlists — never a world's
+     * files or what Ai knows, which can change after admission and would make a pinned file prove any number.
+     */
+    private suspend fun packageHost(): WorldHost = cardsAndDecks(h.world.host())
+
     suspend fun run(name: String, i: JsonObject): MetaAnswer? {
         if (name !in CodeTools.names) return null
         val deck = ToolArgs.string(i, "deck_id")?.takeIf { it.isNotBlank() && it != "open" } ?: h.builder.deckId
@@ -215,7 +230,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
         return withContext(Dispatchers.IO) {
             when (name) {
                 "code_list" -> library(NO_APP).list(deck)
-                "code_run" -> library(h.world.hostForApps()).run(deck, ToolArgs.string(i, "name").orEmpty(), ToolArgs.string(i, "args").orEmpty())
+                "code_run" -> library(packageHost()).run(deck, ToolArgs.string(i, "name").orEmpty(), ToolArgs.string(i, "args").orEmpty())
                 "code_apply" -> apply(deck, ToolArgs.string(i, "name").orEmpty(), ToolArgs.string(i, "args").orEmpty())
                 "code_propose" -> {
                     val path = ToolArgs.string(i, "path").orEmpty()
@@ -223,9 +238,11 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
                     val tests = h.world.read(path.removeSuffix(".js") + ".test.js").orEmpty()
                     val pkgName = ToolArgs.string(i, "name").orEmpty()
                     if (!CodePackage.validName(pkgName)) return@withContext fail("A package's name is letters, digits and _, starting with a letter.")
-                    library(h.world.hostForApps()).propose(
+                    library(packageHost()).propose(
                         deck, pkgName, ToolArgs.string(i, "kind").orEmpty(), ToolArgs.string(i, "summary").orEmpty(), main, tests,
                         ToolArgs.string(i, "example").orEmpty(),
+                        // Who wrote it (the review of W.4c): the model of the connection this call came on — an agent's own.
+                        author = (currentCoroutineContext()[CrewRun]?.connection ?: ai.runConnection ?: ai.prefs.connection)?.model.orEmpty(),
                     )
                 }
                 else -> null
@@ -238,7 +255,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
      * targets and its preset into the Mapper's — Ai's, named after the package, beside the person's and never over them.
      */
     private suspend fun apply(deck: String, name: String, args: String): MetaAnswer {
-        val lib = library(h.world.hostForApps())
+        val lib = library(packageHost())
         val r = lib.ran(deck, name, args).getOrElse { return fail(it.message ?: "It did not run.") }
         if (r.p.kind == "classifier") return lib.reading(deck, name, args)
         if (r.p.kind != "target") return fail("${r.p.name} is a ${r.p.kind}: code_apply puts a target or a classifier where it belongs; code_run runs the rest.")
@@ -326,10 +343,26 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
          */
         internal suspend fun agentRole(h: NeueHolders, ai: AiState, deck: String, role: String): Result<AgentRole> = runCatching {
             val name = role.removePrefix(AgentRecipe.PREFIX).trim()
-            val r = libraryFor(h, ai, h.world.hostForApps()).ran(deck, name, "{}").getOrThrow()
+            val r = libraryFor(h, ai, cardsAndDecks(h.world.host())).ran(deck, name, "{}").getOrThrow()
             require(r.p.kind == "agent") { "${r.p.name} is a ${r.p.kind}, not an agent." }
             AgentRecipe.read(r.answer).getOrThrow().role(r.p.name, r.p.summary)
         }
+
+        /** [base] cut to cards, decks, groups and banlists: no files, games, combos, field or knowledge. */
+        internal fun cardsAndDecks(base: WorldHost): WorldHost = object : WorldHost {
+            override fun cardById(id: Int) = base.cardById(id)
+            override fun cardNamed(name: String) = base.cardNamed(name)
+            override fun search(query: String, limit: Int) = base.search(query, limit)
+            override fun deck(id: String?) = base.deck(id)
+            override fun decks() = base.decks()
+            override fun groups(deckId: String) = base.groups(deckId)
+            override fun banlists(region: Format) = base.banlists(region)
+        }
+
+        /** [deck]'s ledger made stale where a package left use (W.4d): after the review puts a manifest back. */
+        internal fun restale(ai: AiState, deck: String) =
+            CodeLibrary(ai.files::read, ai.files::write, { _, _ -> Admit.Ran(null, "not run") }, { false }, System::currentTimeMillis, { _, _ -> CodeCritic.Verdict(CodeCritic.closed("not asked")) })
+                .restale(deck)
 
         /** Listing reads no cards. */
         private val NO_APP = object : WorldHost {
@@ -353,9 +386,10 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
  * The critic's reading of [p] (W.4c): on the run's connection, with one tool — its verdict — served by a tool server of
  * its own on a plan's app. Fails closed: no connection, Codex, an error or no verdict is a veto.
  */
-internal suspend fun AiState.critique(p: CodePackage, a: Admission): Admission.Gate {
-    val connection = runConnection ?: prefs.connection ?: return CodeCritic.closed("no connection is set up")
-    if (Providers.byId(connection.provider)?.wire == Wire.CODEX_CLI) return CodeCritic.closed("the critic never runs on Codex, which can run what it reads")
+internal suspend fun AiState.critique(p: CodePackage, a: Admission): CodeCritic.Verdict {
+    val connection = runConnection ?: prefs.connection ?: return CodeCritic.Verdict(CodeCritic.closed("no connection is set up"))
+    if (Providers.byId(connection.provider)?.wire == Wire.CODEX_CLI) return CodeCritic.Verdict(CodeCritic.closed("the critic never runs on Codex, which can run what it reads"))
+    CodeCritic.tooLong(p)?.let { return CodeCritic.Verdict(CodeCritic.closed(it)) }
     var got: JsonObject? = null
     val take: suspend (Part.ToolUse) -> Part.ToolResult = { call ->
         if (call.name.removePrefix("mcp__neue__") == CodeCritic.TOOL && got == null) {
@@ -363,7 +397,7 @@ internal suspend fun AiState.critique(p: CodePackage, a: Admission): Admission.G
             Part.ToolResult(call.id, call.name, "Noted.")
         } else Part.ToolResult(call.id, call.name, "One verdict, with ${CodeCritic.TOOL} alone.", isError = true)
     }
-    val served = if (runsAsCli(connection)) ownMcp(listOf(CodeCritic.SPEC), take) ?: return CodeCritic.closed("the critic's tool could not be opened") else null
+    val served = if (runsAsCli(connection)) ownMcp(listOf(CodeCritic.SPEC), take) ?: return CodeCritic.Verdict(CodeCritic.closed("the critic's tool could not be opened")) else null
     val model = if (served != null) newBackend(connection, served) else newBackend(connection)
     return try {
         AgentLoop(model, ToolRunner { call -> take(call) }, maxSteps = Roles.CRITIC.steps, now = System::currentTimeMillis, budget = budgetFor(connection))
@@ -371,11 +405,11 @@ internal suspend fun AiState.critique(p: CodePackage, a: Admission): Admission.G
             .tracedFor(this, Roles.CRITIC.name, "critic-${p.name}@${p.version}", connection).collect { e ->
                 if (e is AgentEvent.Failed) error(e.message)
             }
-        CodeCritic.read(got)
+        CodeCritic.Verdict(CodeCritic.read(got), connection.model)
     } catch (c: CancellationException) {
         throw c
     } catch (t: Throwable) {
-        CodeCritic.closed(t.message ?: "the critic failed")
+        CodeCritic.Verdict(CodeCritic.closed(t.message ?: "the critic failed"), connection.model)
     } finally {
         closeBackend(model)
         served?.stop()

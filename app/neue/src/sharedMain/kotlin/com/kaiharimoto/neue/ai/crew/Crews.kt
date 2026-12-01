@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
 import java.util.Collections
@@ -516,6 +517,8 @@ class Crews(private val ai: AiState) {
         val system = PromptBuilder.helper(ai.name, ai.files.soul(ai.name)) + "\n\n" + w.role.instructions
         // The provider's own web only where the mode allows the web at all (first principles never).
         val serverWeb = ToolTiers.serverWeb(ai.prefs, judgedOn) && "web_search" !in barred && "web_fetch" !in barred
+        // The provider's own web never passes through the app (the red team of O.4d): a task offered it is tainted from its start.
+        if (serverWeb) reviews.taint(conversation, w.task, listOf(Taint.PROVIDER_WEB))
         // Going round in circles ends the run, said as a tool's answer: a throw is caught by the loop as a tool's failure,
         // and becomes an error over MCP (O.1's review: the old throw could never end anything).
         var circled = false

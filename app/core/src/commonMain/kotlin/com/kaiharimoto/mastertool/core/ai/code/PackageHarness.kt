@@ -1,5 +1,8 @@
 package com.kaiharimoto.mastertool.core.ai.code
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+
 /**
  * How a package runs (W.4a; `W.md` §5.2–5.3, gate 0): deterministic — `Math.random` seeded and `Date` fixed at the epoch,
  * so two equal runs mean something — with `ygo.test` (`case`, `eq`, `near`, `throws`, `seeded`) beside the World's own
@@ -36,5 +39,12 @@ ygo.test = {
 """
 
     /** [main] run once on [args] (JSON), deterministic: its answer as data. */
-    fun run(main: String, args: String, seed: Long = SEED): String = shim(seed) + "\n" + main + "\n(function () { return main($args, ygo); })();"
+    fun run(main: String, args: String, seed: Long = SEED): String {
+        // Never pasted in as code (the red team of W.4): arguments are JSON, checked here and handed over as a string literal
+        // the script parses — so no argument can return an answer of its own beside main's.
+        val parsed = runCatching { Json.parseToJsonElement(args.ifBlank { "{}" }) }.getOrNull()
+        val call = if (parsed == null) "throw new Error('its arguments are not JSON');"
+        else "return main(JSON.parse(${JsonPrimitive(parsed.toString())}), ygo);"
+        return shim(seed) + "\n" + main + "\n(function () { $call })();"
+    }
 }

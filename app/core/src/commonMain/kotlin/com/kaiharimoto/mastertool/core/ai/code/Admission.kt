@@ -21,8 +21,21 @@ data class Admission(
     /** For the critic (W.4c): what code saw but does not refuse alone — a literal both in `main` and as an expected value. */
     val flags: List<String> = emptyList(),
     val at: Long = 0,
+    /** The model that wrote the package, and the critic's (the review of W.4c): recorded, never assumed independent. */
+    val author: String = "",
+    val critic: String = "",
 ) {
     val passed: Boolean get() = gates.all { it.ok }
+
+    /** The critic ran on the very model that wrote it: said wherever the package is, never treated as independent. */
+    val sameModel: Boolean get() = author.isNotBlank() && author == critic
+
+    /** " — checked by the same model that wrote it" when [sameModel], else nothing. */
+    val sameModelWords: String get() = if (sameModel) " — $SAME_MODEL" else ""
+
+    companion object {
+        const val SAME_MODEL = "checked by the same model that wrote it"
+    }
 
     @Serializable
     data class Gate(val name: String, val ok: Boolean, val words: String)

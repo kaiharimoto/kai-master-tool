@@ -27,6 +27,8 @@ data class CodePackage(
     val parent: Int? = null,
     val why: String = "",
     val by: String = "ai",
+    /** The model that wrote it (the review of W.4c): from the `code_propose` call's connection; empty when not known. */
+    val model: String = "",
     val at: Long = 0,
 ) {
     companion object {

@@ -41,8 +41,8 @@ object CodeCritic {
 
     fun brief(p: CodePackage, a: Admission): String = buildString {
         append("Package ${p.name}@${p.version}, a ${p.kind}: ${p.summary}\n\n")
-        append("## main\n```js\n${p.main.take(MAX)}\n```\n\n")
-        append("## tests\n```js\n${p.tests.take(MAX)}\n```\n\n")
+        append("## main\n```js\n${p.main}\n```\n\n")
+        append("## tests\n```js\n${p.tests}\n```\n\n")
         append("## the app's gates\n")
         a.gates.forEach { append("- ${it.name}: ${if (it.ok) "passed" else "failed"}${if (it.words.isNotBlank()) " — " + it.words else ""}\n") }
         if (a.mutants > 0) append("- mutants caught: ${a.killed} of ${a.mutants}${if (a.survivors.isNotEmpty()) "; missed: " + a.survivors.take(8).joinToString() else ""}\n")
@@ -64,8 +64,22 @@ object CodeCritic {
     /** The critic could not judge it: refused, never let through. */
     fun closed(why: String) = Admission.Gate(GATE, false, "not judged ($why): a package goes in only past the critic")
 
+    /** The critic's gate and the model it ran on ("" when none ran: no connection, Codex). */
+    data class Verdict(val gate: Admission.Gate, val model: String = "")
+
+    /** [a] with [v]'s gate and both models recorded — the package's author's and the critic's. */
+    fun judged(a: Admission, v: Verdict, author: String): Admission = withVerdict(a, v.gate).copy(author = author, critic = v.model)
+
     /** [a] with the critic's gate — and only ever made stricter by it. */
     fun withVerdict(a: Admission, gate: Admission.Gate): Admission = a.copy(gates = a.gates.filter { it.name != GATE } + gate)
 
-    private const val MAX = 12_000
+    /** The most of main and of its tests a critic reads: a longer package is refused, never read in part (the red team). */
+    const val MAX = 12_000
+
+    /** Why [p] is too long for the critic to read whole, or null. */
+    fun tooLong(p: CodePackage): String? = when {
+        p.main.length > MAX -> "main is ${p.main.length} characters; the critic reads at most $MAX whole"
+        p.tests.length > MAX -> "the tests are ${p.tests.length} characters; the critic reads at most $MAX whole"
+        else -> null
+    }
 }

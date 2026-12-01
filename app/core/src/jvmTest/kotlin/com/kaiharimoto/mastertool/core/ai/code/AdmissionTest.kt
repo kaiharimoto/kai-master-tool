@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.code
 
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.Json
 import com.kaiharimoto.mastertool.core.model.DeckEntry
 import com.kaiharimoto.mastertool.core.model.Card
@@ -108,5 +110,23 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         assertTrue(Admit.decodes("target", out("""{"name": "x"}""")) != null, "neither a board nor a preset")
         assertTrue(Admit.decodes("target", out("""{"name": "x", "goldfish": [{"t": "nonsense"}]}""")) != null, "conditions that do not read")
         assertEquals(null, Admit.decodes("classifier", out("""{"Ash, Maxx": "hand trap", "Aluber": "engine"}""")))
+    }
+
+    @Test
+    fun argumentsAreDataNeverCode() {
+        // The red team: arguments pasted in as code could return an answer of their own beside main's.
+        val forged = "{}, ygo) && 0 || ({answer: 0.731, lines: []}) || main({}"
+        val r = run(PackageHarness.run(main, forged))
+        assertTrue(r.err.isNotEmpty() && "not JSON" in r.err, "${r.data} ${r.err}")
+        // A string that looks like code stays a string.
+        val echo = "function main(args, ygo) { return { answer: args.x }; }"
+        val got = run(PackageHarness.run(echo, "{\"x\": \"'); throw 1; ('\"}"))
+        assertEquals("'); throw 1; ('", (got.data as JsonObject)["answer"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun theCriticNeverReadsAPackageInPart() {
+        assertTrue(CodeCritic.tooLong(pkg(main = main + "\n//" + "x".repeat(CodeCritic.MAX))) != null)
+        assertEquals(null, CodeCritic.tooLong(pkg()))
     }
 }

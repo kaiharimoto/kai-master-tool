@@ -17,7 +17,7 @@ object ClaimScope {
         return when {
             resource == "ui" -> null
             resource == "prefs" -> ScopeTargets.SETTINGS
-            kind in setOf("deck", "playbook", "guide", "brain") -> "deck:$rest"
+            kind in setOf("deck", "playbook", "guide", "notes", "brain") -> "deck:$rest"
             kind == "web" -> "web:$rest"
             kind == "world" -> ScopeTargets.WORLD
             kind == "effects" -> ScopeTargets.EFFECTS
@@ -43,8 +43,14 @@ object ClaimScope {
     /** Tools a task never calls: they drive the screen, which is the conversation's (a deck is read through the library). */
     val HEADLESS: Set<String> = setOf("open_deck", "save_deck", "undo", "run_action", "navigate", "show_in_pool", "world_open", "world_show")
 
+    /** Writes that take a `deck_id`: given none or "open", the host puts in the deck the claims are judged on (the red team). */
+    val DECK_WRITES: Set<String> = setOf("playbook_write", "playbook_check", "brain_check", "code_propose", "code_apply", "deck_propose")
+
     /** Changes to a deck's cards: under a crew they are the person's to apply, proposed with `deck_propose` (G.9). */
     val DECK_CARDS: Set<String> = setOf("edit_deck")
+
+    /** What under a crew stays the person's whole (the red team): undo and redo, and the app's actions, which move cards too. */
+    val PERSONS_UNDER_A_CREW: Set<String> = setOf("undo", "run_action")
 
     const val PROPOSE = "Under a crew a change to a deck's cards is the person's: propose it with deck_propose, and say it in your report. " +
         "The person applies proposals in order."
@@ -62,7 +68,8 @@ object ClaimScope {
             "playbook_write", "playbook_check" -> on("playbook", deck)
             "brain_check", "code_propose", "code_apply" -> on("brain", deck)
             "memory" -> when (ToolArgs.string(input, "scope")?.trim()) {
-                "deck", "guide" -> on("guide", openDeck?.takeIf { it.isNotBlank() })
+                "deck" -> on("notes", openDeck?.takeIf { it.isNotBlank() })
+                "guide" -> on("guide", openDeck?.takeIf { it.isNotBlank() })
                 "web" -> on("web", webInView?.takeIf { it.isNotBlank() })
                 else -> null
             }
