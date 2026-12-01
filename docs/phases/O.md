@@ -1097,3 +1097,20 @@ is self-study as a crew and schedules (after Dec 7).
   words.
 - Tests: `CrewReviewTest.aWriteFromATaskThatReadOutsideWaitsForThePersonsKeepAlone`.
 
+### 14.17 Open, and the one release (2026-12-01)
+
+- **After Dec 7** (the regional rule: nothing that touches table play, the search seat or the matchup study path):
+  - O.3b, the API's own advisor tool;
+  - O.4e, the engine's effects under a profile;
+  - W.4's `prior` packages, gated as a search version;
+  - the study side of claims (a study and an exam never together, on the board);
+  - self-study as a crew (the Study-a-course flag) and its proof re-run;
+  - cue cooling.
+- **kai's to decide**: "apply what passes" for Sleep (`W.md` §13.7), and a sleep on a rhythm (`W.md` §12.9).
+- **Watch**: the phone walk's gestures (§14.11): one more failure of a gesture step and its steps wait for the app to be
+  idle, retrying the observation only.
+- **The branch `claude/deck-brain-design-hold`** parked commits while CI ran; the proxy cannot delete it — kai deletes it.
+- **One release at the end** (kai: "wait until everything is done"): neue-v1.2.10 and v1.4.87, notes counted since
+  neue-v1.2.9 / v1.4.86. The APK asks a new permission, `USE_BIOMETRIC` (the remote's approvals), said in the notes.
+  `main` stays at f9e6d604 until then.
+
