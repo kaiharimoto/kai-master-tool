@@ -1,0 +1,151 @@
+package com.kaiharimoto.neue.remote
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
+import com.kaiharimoto.mastertool.core.ai.crew.TaskState
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.kit.Body
+import com.kaiharimoto.neue.kit.BtnSize
+import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.kit.FieldLabel
+import com.kaiharimoto.neue.kit.MuButton
+import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.MuInput
+import com.kaiharimoto.neue.kit.MuSelect
+import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.theme.Mu
+import kotlinx.coroutines.launch
+
+/**
+ * The phone's view of the desk (O.3e; `O.md` §10.1): the crews as the desk's panel folds them, each task's Stop and the
+ * crew's; the questions waiting, answered yes, no or assume; a Start under a profile saved on the desk, with its minutes;
+ * the schedules' pause, resume and confirm. Every yes goes through the phone's own prompt first ([PhoneRemote.send]).
+ * Open while [AiState.remoteOpen]; the line is held only while it is.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RemotePanel(ai: AiState) {
+    if (!ai.remoteOpen) return
+    val remote = ai.phoneRemote ?: return
+    val c = Mu.colors
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { remote.connect() }
+    DisposableEffect(Unit) { onDispose { remote.disconnect() } }
+    val send: (RemoteMessage, String) -> Unit = { m, asked -> scope.launch { remote.send(m, System.currentTimeMillis(), asked) } }
+    MuDialog(
+        title = "Your desk",
+        onDismiss = { ai.remoteOpen = false },
+        width = 560.dp,
+        description = if (remote.connected) "${ai.name}'s crews on your computer, live. Every yes asks you to unlock this phone first." else null,
+        footer = {
+            if (!remote.connected) MuButton("Try again", { scope.launch { remote.connect() } }, variant = BtnVariant.SUBTLE)
+            MuButton("Close", { ai.remoteOpen = false }, variant = BtnVariant.PRIMARY)
+        },
+    ) {
+        remote.note?.let { Small(it, color = c.ink) }
+        val feed = remote.feed
+        if (remote.connected && feed == null) Small("Waiting for the desk…")
+        if (feed != null) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Questions(feed, remote.busy, send)
+            Crews(feed, remote.busy, send)
+            StartCrew(feed, remote.busy, send)
+            Schedules(feed, remote.busy, send)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Questions(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
+    if (feed.questions.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel("Waiting for you")
+        feed.questions.forEach { q ->
+            Body(q.title)
+            if (q.detail.isNotBlank()) Small(q.detail, maxLines = 4)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MuButton("Yes", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.YES), q.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+                MuButton("No", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.NO), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+                MuButton("Assume", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.ASSUME), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Crews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel("Crews")
+        if (feed.crews.isEmpty()) Small("None running.")
+        feed.crews.forEach { crew ->
+            Body(crew.title + if (crew.over) " · over" else "")
+            if (crew.limit.isNotBlank()) Small(crew.limit)
+            crew.tasks.forEach { t ->
+                val state = TaskState.entries.firstOrNull { it.name.lowercase() == t.state }
+                Small("${t.role} · ${state?.word ?: t.state}" + if (t.progress.isNotBlank()) " · ${t.progress}" else "", maxLines = 2)
+                if (t.report.isNotBlank()) Small(t.report, maxLines = 6)
+                if (!crew.over && (state == TaskState.RUNNING || state == TaskState.QUEUED)) {
+                    MuButton("Stop this ${t.role}", { send(RemoteMessage.Stop(crew.conversation, t.id), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+                }
+            }
+            if (!crew.over) MuButton("Stop the crew", { send(RemoteMessage.Stop(crew.conversation), "") }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+        }
+    }
+}
+
+@Composable
+private fun StartCrew(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
+    if (feed.profiles.isEmpty()) return
+    var profile by remember { mutableStateOf(feed.profiles.first()) }
+    var minutes by remember(profile) { mutableStateOf(profile.minutes.toString()) }
+    var brief by remember { mutableStateOf("") }
+    val m = minutes.toIntOrNull()
+    val why = when {
+        brief.isBlank() -> "Say what to do."
+        m == null || m !in 1..CrewForm.MAX_MINUTES -> "Between 1 and ${CrewForm.MAX_MINUTES} minutes."
+        else -> null
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel("Start a crew", hint = "Under a profile saved on your desk; what it may do is set there.")
+        MuSelect(profile, feed.profiles, { it.name }, { profile = it }, Modifier.fillMaxWidth())
+        MuInput(brief, { brief = it.take(RemoteMessages.MOST / 2) }, Modifier.fillMaxWidth(), placeholder = "What to do")
+        MuInput(minutes, { minutes = it.filter(Char::isDigit).take(4) }, placeholder = "minutes", mono = true)
+        why?.let { Small(it) }
+        MuButton("Start", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0), ""); brief = "" }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy && why == null)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Schedules(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
+    if (feed.schedules.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel("Schedules")
+        feed.schedules.forEach { s ->
+            Body(s.brief)
+            Small(s.rhythm + (if (s.paused) " · paused" else "") + if (s.runsHere) "" else " · not confirmed on the desk")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val op = if (s.paused) "resume" else "pause"
+                MuButton(op.replaceFirstChar(Char::uppercase), { send(RemoteMessage.Schedule(s.id, op, s.print), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+                if (!s.runsHere) MuButton("Confirm", { send(RemoteMessage.Schedule(s.id, "confirm", s.print), "") }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+            }
+        }
+    }
+}

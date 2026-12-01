@@ -94,6 +94,8 @@ import com.kaiharimoto.neue.lounge.LoungeCenter
 import com.kaiharimoto.neue.lounge.LoungeSection
 import com.kaiharimoto.neue.platform.Diagnostics
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.QrScan
+import com.kaiharimoto.neue.platform.QrSource
 import com.kaiharimoto.neue.sync.SyncCenter
 import com.kaiharimoto.neue.sync.SyncSection
 import com.kaiharimoto.neue.theme.Inverted
@@ -537,6 +539,44 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                         MuButton("Unpair", { RemoteDoor.revoke(ai, d.fingerprint); devices = RemoteDoor.devices(ai) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
                     }
                 }
+            }
+        }
+    }
+    // The remote, the phone's side (O.3e): pair with the desk by its code, then follow its crews from here.
+    ai.phoneRemote?.let { remote ->
+        val scope = rememberCoroutineScope()
+        var said by remember { mutableStateOf<String?>(null) }
+        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Ai › Remote and choose Pair a phone.", helpLines = 4) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val desk = remote.desk
+                val locked = remote.refusal()
+                when {
+                    desk != null -> {
+                        Small("Paired with ${desk.address}" + if (desk.pairedAt > 0) " since ${DateFormat.getDateInstance().format(Date(desk.pairedAt))}" else "", color = Mu.colors.ink70)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MuButton("Open the desk", { ai.remoteOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                            MuButton("Unpair", { remote.unpair(); said = "Unpaired. Unpair it on the computer too, under Remote." }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                        }
+                    }
+                    locked != null -> Small(locked, color = Mu.colors.ink)
+                    else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Platform.scanSources.sortedBy { it.ordinal }.forEach { source ->
+                            MuButton(if (source == QrSource.CAMERA) "Scan its code" else "Code from a picture", {
+                                scope.launch {
+                                    said = when (val r = Platform.scanQr(source)) {
+                                        is QrScan.Read -> r.texts.firstOrNull { it.startsWith("NMTR1:") }
+                                            ?.let { remote.pair(it, Platform.systemLine().substringAfterLast(" · "), System.currentTimeMillis()) ?: "Paired." }
+                                            ?: "That is not a code from Neue's Remote on a computer."
+                                        QrScan.Cancelled -> null
+                                        QrScan.NotFound -> "No code was found."
+                                        QrScan.NoCamera -> "No camera here."
+                                    }
+                                }
+                            }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        }
+                    }
+                }
+                said?.let { Small(it, color = Mu.colors.ink) }
             }
         }
     }

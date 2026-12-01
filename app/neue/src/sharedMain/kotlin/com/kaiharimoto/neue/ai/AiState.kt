@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.remote.PhoneRemote
+import com.kaiharimoto.neue.remote.remoteKeys
 import com.kaiharimoto.neue.remote.RemoteDesk
 import com.kaiharimoto.neue.ai.crew.CrewProposal
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
@@ -610,6 +612,15 @@ class AiState(internal val h: NeueHolders) {
     /** The person's crew start dialog (Phase O, O.2), and Ai's proposal filling it in (`profile_propose`). */
     var crewStartOpen by mutableStateOf(false)
     var crewProposal by mutableStateOf<CrewProposal?>(null)
+
+    /**
+     * The remote (O.3e): this device's side of it where it can be one (a phone or a tablet; null on the desk, which opens
+     * the door), and its view of the desk, open while [remoteOpen].
+     */
+    val phoneRemote: PhoneRemote? by lazy {
+        remoteKeys()?.let { k -> PhoneRemote(k, { files.read(it) }, { p, t -> if (t == null) files.delete(p) else files.write(p, t) }, { name }) }
+    }
+    var remoteOpen by mutableStateOf(false)
 
     /**
      * Starts a crew the person set up (O.2): a new conversation whose agents run under [profile], held by the engine, and

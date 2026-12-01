@@ -1,0 +1,139 @@
+package com.kaiharimoto.neue.remote
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.ai.remote.ApprovalKeyPlan
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * The phone's side of the remote (O.3e; `O.md` §10.2): the desk it paired with, kept on this phone (`ai/remote/desk.json`,
+ * device-only — an address, a port and the desk's fingerprint, never the pairing secret), the line while the remote is open,
+ * and the desk's feed as it comes. Every grant goes through [keys]' prompt with the message's own words
+ * ([RemoteMessages.words]) and is signed only on the owner's yes; a Stop, a no or an assume grant nothing and are sent
+ * unsigned. Compose state, so the screen reads it as it changes.
+ *
+ * [read]/[write] are the phone's own files (`AiFiles`).
+ */
+class PhoneRemote(
+    private val keys: RemoteKeys,
+    private val read: (String) -> String?,
+    private val write: (String, String?) -> Unit,
+    private val name: () -> String = { "Ai" },
+) {
+    /** A desk this phone paired with. */
+    @Serializable
+    data class Desk(val address: String, val port: Int, val fingerprint: String, val pairedAt: Long = 0)
+
+    var desk by mutableStateOf(readDesk())
+        private set
+
+    /** The desk's latest feed; null until it first says. */
+    var feed by mutableStateOf<RemoteFeed?>(null)
+        private set
+
+    /** Connected now. */
+    var connected by mutableStateOf(false)
+        private set
+
+    /** What went wrong last, in words; or what the desk said it did. */
+    var note by mutableStateOf<String?>(null)
+
+    /** A message is on its way (the prompt, the desk's answer). */
+    var busy by mutableStateOf(false)
+        private set
+
+    private var link: PhoneLink? = null
+
+    private fun readDesk(): Desk? = read(PATH)?.let { runCatching { JSON.decodeFromString(Desk.serializer(), it) }.getOrNull() }
+
+    /** This phone's lock allows a remote at all; the words why not otherwise. */
+    fun refusal(): String? = if (keys.plan() == ApprovalKeyPlan.REFUSE) ApprovalKeyPlan.NO_LOCK else null
+
+    /**
+     * Pairs with the desk whose QR read [text]: new keys, the proof over this phone's own certificate, and the desk kept.
+     * Null when paired, else why not.
+     */
+    suspend fun pair(text: String, phoneName: String, now: Long): String? = withContext(Dispatchers.IO) {
+        val code = RemotePairing.read(text) ?: return@withContext "That is not a code from Neue's Remote on a computer."
+        keys.make()?.let { return@withContext it }
+        val fp = keys.certFingerprint() ?: return@withContext "This phone could not make its keys."
+        val public = keys.approvalPublic() ?: return@withContext "This phone could not make its keys."
+        val said = runCatching { PhoneLink.pair(code, keys.tls(code.deskFingerprint), phoneName, fp, public) }.getOrElse { unreachable(it) }
+        if (said != null) {
+            keys.forget()
+            return@withContext said
+        }
+        val d = Desk(code.address, code.port, code.deskFingerprint, now)
+        write(PATH, JSON.encodeToString(Desk.serializer(), d))
+        desk = d
+        null
+    }
+
+    /** Opens the line to the paired desk; the feed follows as it comes. */
+    suspend fun connect(): String? = withContext(Dispatchers.IO) {
+        val d = desk ?: return@withContext "This phone is not paired with a desk."
+        disconnect()
+        runCatching { PhoneLink.open(d.address, d.port, keys.tls(d.fingerprint)) { f -> feed = f } }
+            .onSuccess { link = it; connected = true; note = null }
+            .exceptionOrNull()?.let { unreachable(it).also { w -> note = w } }
+    }
+
+    fun disconnect() {
+        link?.close()
+        link = null
+        connected = false
+    }
+
+    /**
+     * Sends [m]: when it grants something, the owner's prompt shows [RemoteMessages.words] (a question's own [asked] words)
+     * and the approval key signs only on their yes. The desk's reply goes to [note]; true when it did it.
+     */
+    suspend fun send(m: RemoteMessage, now: Long, asked: String = ""): Boolean {
+        val l = link ?: run { note = "Not connected to the desk."; return false }
+        busy = true
+        return try {
+            val words = RemoteMessages.words(m, name(), asked)
+            val reply = l.send(m, now) { data ->
+                keys.sign(words ?: error("nothing to approve"), data).getOrElse { throw Declined(it.message ?: "Not approved.") }
+            }
+            note = reply.refused?.let { "The desk refused: $it" } ?: reply.ok
+            reply.refused == null
+        } catch (e: Declined) {
+            note = e.message
+            false
+        } catch (e: Exception) {
+            disconnect()
+            note = unreachable(e)
+            false
+        } finally {
+            busy = false
+        }
+    }
+
+    /** Unpaired on this phone: the keys and the desk forgotten (the desk forgets it from its own Settings). */
+    fun unpair() {
+        disconnect()
+        keys.forget()
+        write(PATH, null)
+        desk = null
+        feed = null
+    }
+
+    private class Declined(message: String) : Exception(message)
+
+    private fun unreachable(e: Throwable): String =
+        "The desk did not answer (${e.message ?: e::class.simpleName}). Is its door open in Settings › Ai › Remote, and is this phone on the same network?"
+
+    companion object {
+        const val PATH = "remote/desk.json"
+        private val JSON = Json { ignoreUnknownKeys = true }
+    }
+}

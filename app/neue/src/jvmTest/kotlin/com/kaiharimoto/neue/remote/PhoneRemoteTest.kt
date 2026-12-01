@@ -1,0 +1,136 @@
+package com.kaiharimoto.neue.remote
+
+import com.kaiharimoto.mastertool.core.ai.remote.ApprovalKeyPlan
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import java.net.InetAddress
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.Collections
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * O.3e, the phone's side: [PhoneRemote] against the real door on loopback, with software keys standing in for the
+ * Keystore — pairing keeps the desk and never the secret, a grant is signed only after the owner's prompt showed its own
+ * words, a no at the prompt sends nothing, and a Stop asks no prompt at all.
+ */
+class PhoneRemoteTest {
+    private val desk = DeskCertificate.make("Kai's desk")
+    private var devices = listOf<RemoteDevice>()
+    private val applied = Collections.synchronizedList(mutableListOf<RemoteMessage>())
+    private val server = RemoteServer(
+        desk, { devices }, { devices = it }, { setOf("study") },
+        apply = { _, m -> applied += m; "done" },
+        log = {},
+        feed = { RemoteFeed.encode(RemoteFeed(profiles = listOf(RemoteFeed.Profile("study", 45)))) },
+    ).also { it.start(InetAddress.getLoopbackAddress()) }
+
+    @AfterTest
+    fun stop() = server.close()
+
+    /** Software keys, and a prompt that records what it showed and answers [yes]. */
+    private class Keys : RemoteKeys {
+        var yes = true
+        val shown = mutableListOf<String>()
+        var tlsId: DeskCertificate.Made? = null
+        var approval: KeyPair? = null
+
+        override fun plan() = ApprovalKeyPlan.PER_USE_ANY
+        override fun make(): String? {
+            tlsId = DeskCertificate.make("Kai's phone")
+            approval = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+            return null
+        }
+        override fun approvalPublic() = approval?.public?.encoded?.let { Base64.getEncoder().encodeToString(it) }
+        override fun certFingerprint() = tlsId?.fingerprint
+        override fun tls(deskFingerprint: String): SSLContext {
+            val id = tlsId!!
+            val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("me", id.keys.private, CharArray(0), arrayOf(id.certificate)) }
+            val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
+            return SSLContext.getInstance("TLSv1.3").apply { init(kmf.keyManagers, arrayOf(Pinning({ setOf(deskFingerprint) })), null) }
+        }
+        override suspend fun sign(words: String, data: ByteArray): Result<ByteArray> {
+            shown += words
+            if (!yes) return Result.failure(IllegalStateException("Not approved."))
+            return Result.success(Signature.getInstance("SHA256withECDSA").apply { initSign(approval!!.private); update(data) }.sign())
+        }
+        override fun forget() { tlsId = null; approval = null }
+    }
+
+    private val files = mutableMapOf<String, String>()
+    private val keys = Keys()
+    private val phone = PhoneRemote(keys, { files[it] }, { p, t -> if (t == null) files.remove(p) else files[p] = t })
+
+    private fun code() = server.openWindow(InetAddress.getLoopbackAddress())
+
+    @Test
+    fun aPhonePairsKeepsTheDeskAndApprovesWhatItWasShown(): Unit = runBlocking {
+        val qr = code()
+        assertNull(phone.pair(qr, "Kai's phone", 1L))
+        val kept = files[PhoneRemote.PATH]!!
+        assertTrue(RemotePairing.read(qr)!!.deskFingerprint in kept, kept)
+        assertTrue(qr.split(':')[3] !in kept, "the pairing secret is never kept")
+        assertEquals(desk.fingerprint, phone.desk?.fingerprint)
+
+        assertNull(phone.connect())
+        // Stop grants nothing: no prompt, sent as it is.
+        assertTrue(phone.send(RemoteMessage.Stop("s1"), System.currentTimeMillis()))
+        assertEquals(emptyList(), keys.shown)
+        // A Start asks the owner with its own words, then is signed and applied.
+        assertTrue(phone.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis()), phone.note)
+        assertEquals(listOf(RemoteMessages.words(RemoteMessage.Start("study", "read the field", 45))), keys.shown)
+        // A yes to a question shows the question.
+        assertTrue(phone.send(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES), System.currentTimeMillis(), asked = "Allow Ai to write to Labrynth"))
+        assertEquals("Allow Ai to write to Labrynth?", keys.shown.last())
+        assertEquals(3, applied.size)
+        // The feed came over the line.
+        repeat(50) { if (phone.feed == null) delay(100) }
+        assertEquals(listOf("study"), phone.feed?.profiles?.map { it.name })
+        phone.disconnect()
+    }
+
+    @Test
+    fun aNoAtThePromptSendsNothing(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "Kai's phone", 1L))
+        assertNull(phone.connect())
+        keys.yes = false
+        assertEquals(false, phone.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis()))
+        assertEquals("Not approved.", phone.note)
+        assertEquals(emptyList(), applied)
+        // The line is still good for the next.
+        keys.yes = true
+        assertTrue(phone.send(RemoteMessage.Schedule("w1", "pause", "p"), System.currentTimeMillis()), phone.note)
+        phone.disconnect()
+    }
+
+    @Test
+    fun aWrongCodeOrAnUnpairedPhoneKeepsNothing(): Unit = runBlocking {
+        assertNotNull(phone.pair("NMT1:not ours", "Kai's phone", 1L))
+        // A code whose secret is not the window's: refused by the desk, and the new keys forgotten.
+        val forged = code().split(':').toMutableList().also { it[3] = "00".repeat(16) }.joinToString(":")
+        assertNotNull(phone.pair(forged, "Kai's phone", 1L))
+        assertNull(keys.tlsId)
+        assertNull(files[PhoneRemote.PATH])
+        assertNull(phone.pair(code(), "Kai's phone", 1L))
+        phone.unpair()
+        assertNull(files[PhoneRemote.PATH])
+        assertNull(phone.desk)
+        assertNotNull(phone.connect())
+    }
+}

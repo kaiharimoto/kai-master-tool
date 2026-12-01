@@ -94,9 +94,12 @@ class PhoneLink private constructor(private val socket: SSLSocket, private val o
 
     companion object {
         /** Connects to the desk at [code]'s address, pinned to its certificate; the feed goes to [onFeed]. Blocking. */
-        fun open(code: RemotePairing.Code, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink {
+        fun open(code: RemotePairing.Code, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink = open(code.address, code.port, tls, onFeed)
+
+        /** Connects to the paired desk at [address]:[port]; [tls] pins its certificate. Blocking. */
+        fun open(address: String, port: Int, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink {
             val s = tls.socketFactory.createSocket() as SSLSocket
-            s.connect(InetSocketAddress(code.address, code.port), TIMEOUT_MS)
+            s.connect(InetSocketAddress(address, port), TIMEOUT_MS)
             s.startHandshake()
             return PhoneLink(s, onFeed)
         }

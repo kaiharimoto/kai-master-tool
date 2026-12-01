@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.remote.RemotePanel
 import com.kaiharimoto.neue.ai.crew.CrewStartDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -506,6 +507,7 @@ private fun Shell(h: NeueHolders) {
                 LivingDocDialog(h.ai)
                 TrustDialog(h.ai)
                 CrewStartDialog(h.ai)
+                RemotePanel(h.ai)
                 PictureDialog(h.ai)
                 ContextPanel(h.ai)
                 VoiceDialog(h.ai)

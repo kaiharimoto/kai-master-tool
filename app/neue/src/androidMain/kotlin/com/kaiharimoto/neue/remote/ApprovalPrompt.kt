@@ -11,7 +11,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import com.kaiharimoto.mastertool.core.ai.remote.ApprovalKeyPlan
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.coroutines.resume
 
@@ -27,10 +29,13 @@ import kotlin.coroutines.resume
  */
 class ApprovalPrompt(private val activity: ComponentActivity, private val keys: PhoneKeys) {
     /** [data] signed after the owner's yes to [words], or why not (cancelled, no key, a key wiped by a new enrolment). */
-    suspend fun sign(words: String, data: ByteArray): Result<ByteArray> = when (keys.plan()) {
-        ApprovalKeyPlan.REFUSE -> Result.failure(IllegalStateException(ApprovalKeyPlan.NO_LOCK))
-        ApprovalKeyPlan.CREDENTIAL_WINDOW -> confirmThenSign(words, data)
-        else -> biometric(words, data)
+    suspend fun sign(words: String, data: ByteArray): Result<ByteArray> = withContext(Dispatchers.Main) {
+        // The system's prompts are the activity's: asked for on its own thread, whoever sends the message.
+        when (keys.plan()) {
+            ApprovalKeyPlan.REFUSE -> Result.failure(IllegalStateException(ApprovalKeyPlan.NO_LOCK))
+            ApprovalKeyPlan.CREDENTIAL_WINDOW -> confirmThenSign(words, data)
+            else -> biometric(words, data)
+        }
     }
 
     private suspend fun biometric(words: String, data: ByteArray): Result<ByteArray> {

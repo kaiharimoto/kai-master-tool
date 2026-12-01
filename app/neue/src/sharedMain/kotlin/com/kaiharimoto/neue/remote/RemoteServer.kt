@@ -49,6 +49,9 @@ import javax.net.ssl.SSLSocket
  * - **Revoking** removes the pin and closes its live sockets at once.
  *
  * Every connection is logged by [log] — the phone's name, accepted or refused, and why — never a key.
+ *
+ * Shared code so the emulator walk stands a real door on the device for the phone to talk to; only the desk's
+ * [RemoteDoor] ever opens one in the app.
  */
 class RemoteServer(
     private val identity: DeskCertificate.Made,

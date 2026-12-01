@@ -27,6 +27,16 @@ import com.kaiharimoto.neue.present.record.Recording
 import com.kaiharimoto.neue.present.record.record
 import com.kaiharimoto.neue.present.record.stopRecording
 import com.kaiharimoto.neue.run
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.neue.remote.DeskCertificate
+import com.kaiharimoto.neue.remote.PhoneRemote
+import com.kaiharimoto.neue.remote.RemoteServer
+import com.kaiharimoto.neue.remote.remoteKeys
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -760,6 +770,99 @@ class NeueSmokeTest {
           }
         }
     }
+
+    /**
+     * The remote (O.3e; `docs/phases/O.md` §10.2) on the device's own Keystore: a PIN set for the walk (a phone with no lock
+     * may not pair), a real door from the app's own code on loopback standing for the desk, and the phone's own side
+     * (`PhoneRemote`) pairing with it. A Stop goes unsigned and is done; a Start written straight to the socket with no
+     * approval is refused by the desk; a Start through the app shows the system's prompt, a Back there sends nothing, and
+     * only the PIN typed into it signs one the desk then applies. Nothing in the APK signs without that prompt.
+     */
+    @Test(timeout = 600_000)
+    fun theRemoteSignsOnlyAfterItsOwnerSaysYes() {
+        val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
+        skipStart(app)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        fun shell(command: String): String = instrumentation.uiAutomation.executeShellCommand(command)
+            .let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().use { r -> r.readText() } }
+        shell("settings put global hide_error_dialogs 1")
+        shell("locksettings set-pin $PIN")
+        // Android's own loopback is ::1; the door is IPv4 and the QR splits on colons.
+        val loopback = java.net.InetAddress.getByName("127.0.0.1")
+        val applied = java.util.Collections.synchronizedList(mutableListOf<RemoteMessage>())
+        var devices = listOf<com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice>()
+        val desk = DeskCertificate.make("Smoke desk")
+        val server = RemoteServer(
+            desk, { devices }, { devices = it }, { setOf("study") },
+            apply = { _, m -> applied += m; "done" },
+            log = { Log.i("NeueSmoke", "remote: $it") },
+            feed = { RemoteFeed.encode(RemoteFeed(profiles = listOf(RemoteFeed.Profile("study", 30)))) },
+        )
+        server.start(loopback)
+        ActivityScenario.launch(MainActivity::class.java).let { _ ->
+          var remote: PhoneRemote? = null
+          try {
+            remote = onNeue(app, { it.neue!!.ai.phoneRemote })
+            assertNotNull("a phone has a remote", remote)
+            val phone = remote!!
+            assertEquals(null, phone.refusal())
+            runBlocking {
+                assertEquals(null, phone.pair(server.openWindow(loopback), "Smoke phone", System.currentTimeMillis()))
+                assertEquals(desk.fingerprint, phone.desk?.fingerprint)
+                assertEquals(null, phone.connect())
+                // A Stop grants nothing: sent unsigned, no prompt, done.
+                assertTrue(phone.note ?: "stop", phone.send(RemoteMessage.Stop("s1"), System.currentTimeMillis()))
+            }
+            assertEquals(1, applied.size)
+
+            // A Start with no approval, written straight onto a pinned line: the desk refuses it.
+            val keys = remoteKeys()!!
+            (keys.tls(desk.fingerprint).socketFactory.createSocket(loopback, server.port) as javax.net.ssl.SSLSocket).use { s ->
+                s.soTimeout = 10_000
+                val r = s.inputStream.bufferedReader()
+                val w = s.outputStream.bufferedWriter()
+                fun next(): String {
+                    while (true) {
+                        val l = r.readLine() ?: return ""
+                        if (!l.startsWith("{\"feed\"")) return l
+                    }
+                }
+                assertTrue(next().contains("nonce"))
+                w.write(RemoteMessages.encode(RemoteMessage.Start("study", "unsigned", 30)) + "\n")
+                w.flush()
+                val said = next()
+                assertTrue("an unsigned Start was not refused: $said", said.contains("refused"))
+            }
+            assertEquals(1, applied.size)
+
+            runBlocking {
+                // Through the app, a Start asks the system first; Back there signs and sends nothing.
+                val declined = async(Dispatchers.IO) { phone.send(RemoteMessage.Start("study", "read the field", 30), System.currentTimeMillis()) }
+                Thread.sleep(3_000)
+                instrumentation.uiAutomation.takeScreenshot()?.let { shot ->
+                    File(app.getExternalFilesDir(null), "remote-prompt.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+                shell("input keyevent KEYCODE_BACK")
+                assertFalse("a Start went through with the prompt dismissed", withTimeout(30_000) { declined.await() })
+                assertEquals(1, applied.size)
+                // The owner's PIN in that prompt is the yes: signed in the Keystore, and the desk applies it.
+                val approved = async(Dispatchers.IO) { phone.send(RemoteMessage.Start("study", "read the field", 30), System.currentTimeMillis()) }
+                Thread.sleep(3_000)
+                shell("input text $PIN")
+                shell("input keyevent KEYCODE_ENTER")
+                assertTrue("the approved Start: ${phone.note}", withTimeout(60_000) { approved.await() })
+            }
+            assertEquals(listOf("stop", "start"), applied.map { if (it is RemoteMessage.Stop) "stop" else "start" })
+            assertEquals("read the field", (applied.last() as RemoteMessage.Start).brief)
+            assertFalse("the activity recorded a crash", File(app.filesDir, "last-crash.txt").exists())
+          } finally {
+            remote?.unpair()
+            server.close()
+            shell("locksettings clear --old $PIN")
+            readActivity { it.finish() }
+          }
+        }
+    }
 }
 
 /** The synthetic camera's name, as Capture lists it with `neue.camera=synthetic` (I.9). */
@@ -818,6 +921,9 @@ private fun <T> readActivity(read: (MainActivity) -> T): T? {
  * The setup offered on opening (1.0.69) marked as seen, so the walk starts on the app itself: it would
  * otherwise cover the page, since a seeded deck reads as someone updating.
  */
+/** The PIN the remote walk sets for its own length, and clears. */
+private const val PIN = "1234"
+
 private fun skipStart(app: MasterToolApplication) = runBlocking {
     val prefs = app.preferencesRepository.loadNeue()
     app.preferencesRepository.saveNeue(prefs.copy(start = com.kaiharimoto.mastertool.core.start.StartPrefs(seen = "999.0.0")))
