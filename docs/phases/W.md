@@ -1363,3 +1363,10 @@ c2 (next push): **the table's retrieval by card id and state** (§7), behind a s
   Nothing at the table changes, whatever the verdict, until kai says so.
 - Tests: `PlayerSeriesTest` (the plan fixed and said, judged once on every deal and never on a stopped run or an added deal;
   a prior only from an admitted package, bounded), `PlaybookSeriesTest` (a prior package not admitted here is refused).
+- **After a pass** (the review of f): `PlaybookSeriesRecord` (`brain/<deck>/playbook-series.json`, device-only) keeps the
+  verdict with the deck's print. Test scores offers **"Use it at the table"** — the person's switch, off by default — only
+  beside a pass on the deck as it is now. A deck changed since, or a newer run that did not pass (`after`), withdraws the
+  offer and turns the switch off, said in words (`withdrawn`, shown there and as a note when the table finds it). With it on,
+  the table's search seat for that deck reads its checked lines (`PlaybookSeries.tableLines` → `SearchPlayer(lines)`,
+  `TableDoor` → `Seen.lines`); off, the seat is exactly what it was. A prior's run is kept in words and never offered.
+  Test: `PlayerSeriesTest.useAtTheTableIsOfferedOnlyOnAPassOnThisPrintAndWithdrawnInWords`.

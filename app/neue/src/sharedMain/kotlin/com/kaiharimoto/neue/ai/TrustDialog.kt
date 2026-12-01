@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.kit.MuSwitch
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.withContext
@@ -230,6 +231,34 @@ private fun PlaybookSeriesSection(ai: AiState, n: Int) {
         }
         s.verdict?.let { Small((if (it.pass) "Passed: " else "Not passed: ") + it.words, color = c.ink) }
         s.problem?.let { Small(it, color = c.ink70) }
+        // After a pass (the review of slice f): the person's switch, offered only beside a pass on the deck as it is.
+        if (deck != null && !s.running) {
+            var tick by remember(deck) { mutableStateOf(0) }
+            val state by produceState<Triple<Boolean, Boolean, String>?>(null, deck, tick, s.verdict) {
+                val r = s.record(deck)
+                val now = s.printNow(deck)
+                value = r?.let { rec ->
+                    val withdrawn = rec.withdrawn(now)
+                    if (withdrawn != null) {
+                        s.atTable(deck)
+                        Triple(false, false, withdrawn.second)
+                    } else {
+                        val (ok, why) = rec.offer(now)
+                        Triple(ok, rec.use, why)
+                    }
+                }
+            }
+            state?.let { (offered, on, why) ->
+                if (offered) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MuSwitch(on, { v -> scope.launch { s.setUse(deck, v); tick++ } })
+                        Small("Use it at the table: Ai's search seat reads this deck's checked lines. $why", color = c.ink70)
+                    }
+                } else if (why.isNotBlank()) {
+                    Small(why, color = c.ink45)
+                }
+            }
+        }
         Help("The only gate for the search reading your playbook: your deck, the web's field, the same deals both ways. Until a run passes, and you say so, the seat at the table plays as it does now.")
     }
 }

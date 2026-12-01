@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.Note
+import com.kaiharimoto.mastertool.core.duel.search.LineHint
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.duel.match.series.PlaybookSeriesRecord
 import com.kaiharimoto.mastertool.core.ai.code.PriorPackage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,7 +134,15 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
                 }
                 verdict = v
                 if (v == null) problem = "Stopped before every deal was played: no verdict, and none is ever made from part of a run."
-                else withContext(Dispatchers.IO + NonCancellable) { h.ai.files.write(path(deck), "${v.words}\n${p.words}\n") }
+                else withContext(Dispatchers.IO + NonCancellable) {
+                    // Kept with the deck's print: a pass offers "Use it at the table" for this version alone (the review of f).
+                    val print = Ledger.fingerprint(d, index::byId)
+                    val was = record(deck)
+                    // Only the lines' arm feeds the table's seat; a prior's run is kept as words, never offered.
+                    val kept = if (pkgPrior != null) was else PlaybookSeriesRecord.after(was, deck, print, v.pass, v.words, System.currentTimeMillis())
+                    kept?.let { h.ai.files.write(PlaybookSeriesRecord.path(deck), PlaybookSeriesRecord.write(it)) }
+                    h.ai.files.write(path(deck), "${v.words}\n${p.words}\n")
+                }
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -142,6 +155,52 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
 
     fun stop() {
         stopping = true
+    }
+
+    /**
+     * The checked lines the table's search seat for [deck] reads, or null when it reads none: only with the person's switch
+     * on beside a pass on the deck as it is. A switch left on past its offer is turned off, and the person told why.
+     */
+    suspend fun tableLines(deck: String, kit: GoldfishKit): List<LineHint>? {
+        if (!atTable(deck) { why -> h.neue.note = Note(why) }) return null
+        val index = h.builder.index
+        return h.ai.playbook(deck)?.let { LineHints.of(it, { n -> index.byName(n)?.id?.value }, kit::canonical, checkedOnly = true) }.orEmpty()
+    }
+
+    /** The deck's last series record on this device, or null. */
+    fun record(deck: String): PlaybookSeriesRecord? = PlaybookSeriesRecord.read(h.ai.files.read(PlaybookSeriesRecord.path(deck)))
+
+    /** [deck]'s print as it stands, or null when it cannot be read. */
+    suspend fun printNow(deck: String): String? {
+        val index = h.builder.index
+        val d = h.webs.stored(deck)?.let { h.webs.deckOf(it, h.builder) } ?: return null
+        return Ledger.fingerprint(d, index::byId)
+    }
+
+    /**
+     * The person's "Use it at the table" for [deck]: set only where it is offered (a pass on the deck as it is); otherwise
+     * refused with why.
+     */
+    suspend fun setUse(deck: String, on: Boolean): String? {
+        val r = record(deck) ?: return "No run has been judged for this deck."
+        if (on) r.offer(printNow(deck)).let { (ok, why) -> if (!ok) return why }
+        h.ai.files.write(PlaybookSeriesRecord.path(deck), PlaybookSeriesRecord.write(r.copy(use = on)))
+        return null
+    }
+
+    /**
+     * Whether the table's search seat for [deck] reads its checked lines now; a switch left on past its offer is turned off
+     * here, and [said] hears why.
+     */
+    suspend fun atTable(deck: String, said: (String) -> Unit = {}): Boolean {
+        val r = record(deck) ?: return false
+        val now = printNow(deck)
+        r.withdrawn(now)?.let { (off, why) ->
+            h.ai.files.write(PlaybookSeriesRecord.path(deck), PlaybookSeriesRecord.write(off))
+            said(why)
+            return false
+        }
+        return r.inUse(now)
     }
 
     companion object {

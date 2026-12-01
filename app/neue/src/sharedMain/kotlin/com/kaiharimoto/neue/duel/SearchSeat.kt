@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.search.LineHint
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -97,11 +98,15 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
         val prior = prior(g, seat, knows)
         // The version in use (E.5b): the newest that passed the ladder's gate.
         h.ladder.versionsNow()
-        val player = SearchPlayer({ prior }, SearchPlayer.Strength.of(prefs.aiStrength), version = h.ladder.inUse)
+        val version = h.ladder.inUse
         job = scope.launch {
             thinking = true
             try {
-                withContext(Dispatchers.Default) { player.cue(TableDoor(h, seat, kind, kit, knows, player.engine)) }
+                // W.5d (the review of slice f): its deck's checked lines only with the person's "Use it at the table" on, beside
+                // a passed series on the deck as it is; otherwise exactly the seat it was.
+                val lines = g.header.seats.getOrNull(seat)?.deckId?.let { h.playbookSeries.tableLines(it, kit) }
+                val player = SearchPlayer({ prior }, SearchPlayer.Strength.of(prefs.aiStrength), version = version, lines = lines != null)
+                withContext(Dispatchers.Default) { player.cue(TableDoor(h, seat, kind, kit, knows, player.engine, lines.orEmpty())) }
             } finally {
                 // Nothing made: the same table is not cued again until it moves (the person's move, or undo).
                 still = if (d.game?.cursor == g.cursor && d.game?.header?.id == g.header.id) at else null
@@ -132,13 +137,15 @@ internal class TableDoor(
     private val knows: String,
     /** The search's version, stamped on its moves. */
     private val engine: String,
+    /** Its own deck's checked lines, when the person turned them on at the table (W.5d); none otherwise. */
+    private val lines: List<LineHint> = emptyList(),
 ) : SeatDoor {
     private val duels get() = h.duel
     private val pace: Long get() = h.neue.prefs.duel.aiPace.toLong()
 
     override val waitsOnOther: Boolean get() = duels.game?.state?.window?.opener == seat
 
-    override fun seen(): Seen = Seen.of(duels.game ?: error("no duel"), seat, kit, knows)
+    override fun seen(): Seen = Seen.of(duels.game ?: error("no duel"), seat, kit, knows, lines)
 
     override suspend fun engine(move: FxMove, choose: SeatDoor.Choose): String? = withContext(Dispatchers.Main) { make(move, choose) }
 

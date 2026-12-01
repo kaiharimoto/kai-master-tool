@@ -53,4 +53,26 @@ class PlayerSeriesTest {
         assertNull(PriorPackage.read(buildJsonObject { put("Ash Blossom", 1.5) }, true, cards::get).prior)
         assertNull(PriorPackage.read(buildJsonObject { put("Nobody", 0.5) }, true, cards::get).prior)
     }
+
+    /** The review of slice f: "Use it at the table" only beside a pass on the deck as it is; a change or a later failure withdraws it. */
+    @Test
+    fun useAtTheTableIsOfferedOnlyOnAPassOnThisPrintAndWithdrawnInWords() {
+        val passed = PlaybookSeriesRecord("d1", "print-a", pass = true, words = "ahead on 9")
+        assertTrue(passed.offer("print-a").first)
+        assertFalse(passed.inUse("print-a"), "off by default")
+        val on = passed.copy(use = true)
+        assertTrue(on.inUse("print-a"))
+        // The deck changed: offer gone, switch withdrawn with words.
+        assertFalse(on.inUse("print-b"))
+        val (off, why) = assertNotNull(on.withdrawn("print-b"))
+        assertFalse(off.use)
+        assertTrue("changed" in why, why)
+        // A newer run that did not pass turns it off; another pass on the same print keeps it.
+        assertFalse(PlaybookSeriesRecord.after(on, "d1", "print-a", pass = false, words = "even", at = 2).use)
+        assertTrue(PlaybookSeriesRecord.after(on, "d1", "print-a", pass = true, words = "ahead", at = 2).use)
+        assertFalse(PlaybookSeriesRecord.after(on, "d1", "print-b", pass = true, words = "ahead", at = 2).use, "a pass on another print starts off")
+        // Never offered without a pass.
+        assertFalse(PlaybookSeriesRecord("d1", "print-a", pass = false, words = "").offer("print-a").first)
+        assertNull(passed.withdrawn("print-b"), "nothing on, nothing to withdraw")
+    }
 }
