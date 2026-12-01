@@ -1,9 +1,20 @@
 package com.kaiharimoto.neue.ai
 
+import kotlinx.coroutines.CancellationException
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.mastertool.core.ai.providers.Wire
+import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.ToolRunner
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.AgentLoop
+import com.kaiharimoto.mastertool.core.ai.AgentEvent
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.code.Admission
 import com.kaiharimoto.mastertool.core.ai.code.Admit
 import com.kaiharimoto.mastertool.core.ai.code.CodeCodec
+import com.kaiharimoto.mastertool.core.ai.code.CodeCritic
 import com.kaiharimoto.mastertool.core.ai.code.CodePackage
 import com.kaiharimoto.mastertool.core.ai.code.CodePaths
 import com.kaiharimoto.mastertool.core.ai.code.CodeTools
@@ -38,6 +49,8 @@ internal class CodeLibrary(
     private val runJs: (code: String, millis: Long) -> Admit.Ran,
     private val phone: () -> Boolean,
     private val now: () -> Long,
+    /** The critic (W.4c): its gate after the gates pass — a veto only, failing closed. */
+    private val critic: suspend (CodePackage, Admission) -> Admission.Gate,
     private val runMillis: Long = RUN_MS,
     private val gateMillis: Long = GATE_MS,
 ) {
@@ -56,15 +69,16 @@ internal class CodeLibrary(
     fun admittedHere(deck: String, name: String, version: Int): Admission? =
         read(CodePaths.version(deck, name, version))?.let { CodeTools.admittedHere(admissions(deck), it) }
 
-    /** Runs the gates on [text] here and keeps the record by its hash. */
-    private fun admit(deck: String, p: CodePackage, text: String): Admission {
+    /** Runs the gates on [text] here, then the critic when they passed, and keeps the record by its hash. */
+    private suspend fun admit(deck: String, p: CodePackage, text: String): Admission {
         val started = now()
-        val a = Admit.admit(p, { code -> runJs(code, gateMillis) }, phone = phone(), now = started, clock = now)
+        val gates = Admit.admit(p, { code -> runJs(code, gateMillis) }, phone = phone(), now = started, clock = now)
+        val a = if (gates.passed) CodeCritic.withVerdict(gates, critic(p, gates)) else gates
         write(CodeTools.admittedPath(deck), CodeTools.writeAdmitted(admissions(deck) + (CodeTools.hash(text) to a)))
         return a
     }
 
-    fun propose(deck: String, name: String, kind: String, summary: String, main: String, tests: String, example: String): MetaAnswer {
+    suspend fun propose(deck: String, name: String, kind: String, summary: String, main: String, tests: String, example: String): MetaAnswer {
         if (main.isBlank()) return fail("The file is empty: main(args, ygo) is what a package is.")
         val version = newest(deck, name) + 1
         val p = CodePackage(name, version, kind, summary, main, tests, example = example.ifBlank { "{}" }, parent = (version - 1).takeIf { it > 0 }, at = now())
@@ -83,7 +97,7 @@ internal class CodeLibrary(
         return MetaAnswer("$name@$version admitted and in use:\n$gates$mutants$flags", "$name@$version admitted")
     }
 
-    fun run(deck: String, name: String, args: String): MetaAnswer {
+    suspend fun run(deck: String, name: String, args: String): MetaAnswer {
         val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return fail("The library's manifest could not be read.")
         val version = manifest.inUse[name] ?: return fail("No package $name is in use for this deck: code_list lists them.")
         val text = read(CodePaths.version(deck, name, version)) ?: return fail("$name@$version is named in use but its file is missing here (not synced yet?).")
@@ -151,6 +165,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
         runJs = { code, millis -> sandboxed(host, code, millis) },
         phone = { h.neue.form == FormFactor.PHONE },
         now = System::currentTimeMillis,
+        critic = { p, a -> ai.critique(p, a) },
     )
 
     suspend fun run(name: String, i: JsonObject): MetaAnswer? {
@@ -219,5 +234,38 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             val r = JsRuntime(JsRuntime.Limits(millis = millis)).run(code, "package.js", WorldApi(host), data = true)
             return Admit.Ran(r.data, if (r.ok) "" else r.err, timedOut = !r.ok && r.err.startsWith("Stopped"))
         }
+    }
+}
+
+/**
+ * The critic's reading of [p] (W.4c): on the run's connection, with one tool — its verdict — served by a tool server of
+ * its own on a plan's app. Fails closed: no connection, Codex, an error or no verdict is a veto.
+ */
+internal suspend fun AiState.critique(p: CodePackage, a: Admission): Admission.Gate {
+    val connection = runConnection ?: prefs.connection ?: return CodeCritic.closed("no connection is set up")
+    if (Providers.byId(connection.provider)?.wire == Wire.CODEX_CLI) return CodeCritic.closed("the critic never runs on Codex, which can run what it reads")
+    var got: JsonObject? = null
+    val take: suspend (Part.ToolUse) -> Part.ToolResult = { call ->
+        if (call.name.removePrefix("mcp__neue__") == CodeCritic.TOOL && got == null) {
+            got = call.input
+            Part.ToolResult(call.id, call.name, "Noted.")
+        } else Part.ToolResult(call.id, call.name, "One verdict, with ${CodeCritic.TOOL} alone.", isError = true)
+    }
+    val served = if (runsAsCli(connection)) ownMcp(listOf(CodeCritic.SPEC), take) ?: return CodeCritic.closed("the critic's tool could not be opened") else null
+    val model = if (served != null) newBackend(connection, served) else newBackend(connection)
+    return try {
+        AgentLoop(model, ToolRunner { call -> take(call) }, maxSteps = Roles.CRITIC.steps, now = System::currentTimeMillis, budget = budgetFor(connection))
+            .run(TurnRequest(CodeCritic.SYSTEM, listOf(ChatTurn.user(CodeCritic.brief(p, a))), listOf(CodeCritic.SPEC), connection.model, Roles.CRITIC.effort))
+            .tracedFor(this, Roles.CRITIC.name, "critic-${p.name}@${p.version}", connection).collect { e ->
+                if (e is AgentEvent.Failed) error(e.message)
+            }
+        CodeCritic.read(got)
+    } catch (c: CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        CodeCritic.closed(t.message ?: "the critic failed")
+    } finally {
+        closeBackend(model)
+        served?.stop()
     }
 }

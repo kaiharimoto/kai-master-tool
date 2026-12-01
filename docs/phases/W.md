@@ -1038,6 +1038,18 @@ Sleep's files.
 - **Not yet**: a `code:` proof in `Evidence.judge` is W.4d — its test (a synced record without a local one does not satisfy
   it) lands with it, on `admittedHere`.
 
+### 12.13 W.4c, the critic (2026-12-01)
+
+- **`CodeCritic`** (core) and `Roles.CRITIC` (not among the roles an agent may start): after the gates pass, a model is
+  handed the package and the gates' record and **one tool, its verdict** (`critic_verdict`), served by a tool server of its
+  own on a plan's app — it reads nothing else and writes nothing.
+- **A veto only**: its gate is appended to the admission (`withVerdict`), so a pass never admits what the gates refused,
+  and the critic is not asked when they did.
+- **Fails closed**: no connection, Codex (which runs what it reads), an error, or anything but a clear pass or veto is a
+  veto — "not judged (…): a package goes in only past the critic".
+- It runs wherever a package is admitted on this device: `code_propose`, and the first `code_run` of a package that arrived.
+- Tests: `CodeCriticTest`, and `CodeLibraryTest.theCriticOnlyVetoesAndFailsClosed`.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

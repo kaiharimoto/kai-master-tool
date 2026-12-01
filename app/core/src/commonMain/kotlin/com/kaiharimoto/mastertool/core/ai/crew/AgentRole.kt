@@ -123,6 +123,21 @@ object Roles {
         looksOnly = false,
     )
 
+    /**
+     * The critic of Ai's code (W.4c): handed a package that passed the gates, it may only veto. Its one tool is its verdict,
+     * served by a tool server of its own; it reads nothing else, writes nothing, starts no one. Not among [ALL]: only
+     * `code_propose`, and the first `code_run` of a package not admitted here, start one. Never on Codex.
+     */
+    val CRITIC = AgentRole(
+        name = "critic",
+        summary = "Reads a package of Ai's code that passed the tests, and may only veto it.",
+        instructions = "",
+        tools = emptySet(),
+        effort = "high",
+        steps = 3,
+        mostSteps = 3,
+    )
+
     val ALL: List<AgentRole> = listOf(SCOUT, WORKER)
 
     fun named(name: String?): AgentRole? = ALL.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) }

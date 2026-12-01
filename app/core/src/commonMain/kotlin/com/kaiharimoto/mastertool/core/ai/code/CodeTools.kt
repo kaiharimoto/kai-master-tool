@@ -23,7 +23,8 @@ object CodeTools {
         "Asks the app to admit a workbench file of the open world as a package of the deck's code library: `path` holds " +
             "`function main(args, ygo)` answering {lines, answer, claims}, and `<path without .js>.test.js` its tests " +
             "(ygo.test.case / eq / near / throws / seeded). The app runs the gates itself — the tests twice, real tests " +
-            "against the app's own maths, mutants, a number checked a second way, the output's shape — and says which passed. " +
+            "against the app's own maths, mutants, a number checked a second way, the output's shape — then a critic reads it and may " +
+            "veto it; the app says which passed. " +
             "A new version each time; an admitted one is used by code_run and mounted in the deck's worlds.",
         schema {
             string("deck_id", DECK)

@@ -2,6 +2,8 @@ package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.code.Admission
 import com.kaiharimoto.mastertool.core.ai.code.CodeCodec
+import com.kaiharimoto.mastertool.core.ai.code.CodeCritic
+import kotlinx.coroutines.runBlocking
 import com.kaiharimoto.mastertool.core.ai.code.CodeManifest
 import com.kaiharimoto.mastertool.core.ai.code.CodePackage
 import com.kaiharimoto.mastertool.core.ai.code.CodePaths
@@ -36,8 +38,9 @@ class CodeLibraryTest {
     private val lib = CodeLibrary(
         read = { files[it] }, write = { p, t -> files[p] = t },
         runJs = { code, ms -> AiCodeTools.sandboxed(host, code, ms) },
-        phone = { false }, now = System::currentTimeMillis, runMillis = 1_500, gateMillis = 1_500,
+        phone = { false }, now = System::currentTimeMillis, critic = { _, _ -> critic() }, runMillis = 1_500, gateMillis = 1_500,
     )
+    private var critic: () -> Admission.Gate = { Admission.Gate(CodeCritic.GATE, true, "") }
     private val deck = "deck1"
 
     private val main = """
@@ -63,7 +66,7 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
     }
 
     @Test
-    fun aProposedPackageIsAdmittedHereAndRuns() {
+    fun aProposedPackageIsAdmittedHereAndRuns() = runBlocking {
         val r = lib.propose(deck, "odds", "instrument", "the chance of a card", main, tests, "{}")
         assertFalse(r.isError, r.content)
         assertNotNull(lib.admittedHere(deck, "odds", 1))
@@ -77,7 +80,7 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
     }
 
     @Test
-    fun admissionIsThisDevicesOwnByTheFilesHash() {
+    fun admissionIsThisDevicesOwnByTheFilesHash() = runBlocking {
         // Where the record lives: never synced.
         assertNull(InboundPath.safe("ai/" + CodeTools.admittedPath(deck)))
         assertNotNull(InboundPath.safe("ai/" + CodePaths.version(deck, "odds", 1)))
@@ -96,7 +99,7 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
     }
 
     @Test
-    fun aMainThatNeverEndsIsStoppedAndSaidBeforeAndAfterAdmission() {
+    fun aMainThatNeverEndsIsStoppedAndSaidBeforeAndAfterAdmission() = runBlocking {
         // Before: it arrived, never admitted here, and loops on every call — the gates are stopped, and code_run says so.
         arrived(CodePackage("spin", 1, "instrument", "x", "function main(args, ygo) { while (true) {} }", "ygo.test.case('t', function () { main({}, ygo); });"))
         val before = lib.run(deck, "spin", "{}")
@@ -106,5 +109,22 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         assertFalse(lib.propose(deck, "odds", "instrument", "the chance of a card", main, tests, "{}").isError)
         val after = lib.run(deck, "odds", "{\"forever\": true}")
         assertTrue(after.isError && "stopped" in after.content, after.content)
+    }
+
+    @Test
+    fun theCriticOnlyVetoesAndFailsClosed() = runBlocking {
+        critic = { CodeCritic.closed("no connection") }
+        val r = lib.propose(deck, "odds", "instrument", "the chance of a card", main, tests, "{}")
+        assertTrue(r.isError && "critic" in r.content, r.content)
+        assertNull(lib.admittedHere(deck, "odds", 1))
+        assertTrue(lib.run(deck, "odds", "{}").isError, "never in use")
+        // The same file, the critic now content: admitted on its next run here.
+        critic = { Admission.Gate(CodeCritic.GATE, true, "fine") }
+        assertFalse(lib.propose(deck, "odds", "instrument", "the chance of a card", main, tests, "{}").isError)
+        // A package the gates refuse: the critic is never asked, and never lets it through.
+        var asked = false
+        critic = { asked = true; Admission.Gate(CodeCritic.GATE, true, "") }
+        assertTrue(lib.propose(deck, "bad", "instrument", "x", main, "", "{}").isError)
+        assertFalse(asked)
     }
 }
