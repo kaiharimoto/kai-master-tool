@@ -3,6 +3,9 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.mastertool.core.ai.brain.CardCheck
+import com.kaiharimoto.mastertool.core.ai.brain.StarterRole
+import com.kaiharimoto.mastertool.core.search.CardIndex
+import com.kaiharimoto.mastertool.core.duel.mapper.Mapper
 import com.kaiharimoto.mastertool.core.ai.brain.MatchupCheck
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
@@ -119,10 +122,20 @@ internal class AiBrainTools(
             val held = d?.let { (it.main + it.extra + it.side).mapNotNull { c -> idx.byId(c)?.name?.lowercase() }.toSet() }.orEmpty()
             var records = BrainChecks.read(ai.files.read(BrainChecks.path(deck)))
             val now = System.currentTimeMillis()
+            // A role it claims ("our best starter") measured by the Mapper's starter table — only one made on this deck as it
+            // stands, with the scripts as they are.
+            val roles = cardEntries.any { StarterRole.claimed(it) != null }
+            val fx = h.effects
+            if (roles && !fx.loaded) fx.reloadNow()
+            val kit = if (roles) GoldfishKit(fx.trust()) { code -> idx.byId(CardId(code)) } else null
+            val goldfish = d?.takeIf { roles }?.let { GoldfishDeck(it.main.map { c -> c.value }, it.extra.map { c -> c.value }, deck, Ledger.fingerprint(it, idx::byId)) }
             for (p in cardEntries) {
-                val r = CardCheck.read(p, { n -> idx.byName(n) != null }, { n -> idx.byName(n)?.name?.lowercase() in held }) ?: continue
+                val shown = CardCheck.read(p, { n -> idx.byName(n) != null }, { n -> idx.byName(n)?.name?.lowercase() in held }) ?: continue
+                val r = shown.takeIf { it.state == BrainState.SHOWN }?.let { roleOf(p, deck, idx, kit, goldfish) } ?: shown
                 said += "${p.id}: ${r.state.word} — ${r.why}"
-                records = BrainChecks.put(records, BrainCheck("p:${p.id}", "card", LinePrint.of(p), "", r.state.word, r.why, now))
+                // A role read off the starter table holds for this version of the deck only; the card's facts for any.
+                val on = if (r !== shown) goldfish?.fingerprint.orEmpty() else ""
+                records = BrainChecks.put(records, BrainCheck("p:${p.id}", "card", LinePrint.of(p), on, r.state.word, r.why, now))
             }
             ai.files.write(BrainChecks.path(deck), BrainChecks.write(records))
         }
@@ -176,6 +189,24 @@ internal class AiBrainTools(
         }
         ai.files.write(BrainChecks.path(deck), BrainChecks.write(records))
         return said.joinToString("\n")
+    }
+
+    /**
+     * [p]'s claimed role read off [deck]'s starter table (W.2a), going as [p] says (first unless it says second). Null when
+     * it claims none or nothing stands to measure it by; a table made on another version of the deck or other scripts is
+     * said, never read.
+     */
+    private fun roleOf(p: Play, deck: String, idx: CardIndex, kit: GoldfishKit?, d: GoldfishDeck?): CardCheck.Reading? {
+        val role = StarterRole.claimed(p) ?: return null
+        if (kit == null || d == null) return null
+        val card = p.cards.firstOrNull()?.let { idx.byName(it) }?.id?.value?.let(kit::canonical) ?: return null
+        val first = p.going != Play.Going.SECOND
+        val table = h.mapper.storedStarters(deck, first)
+            ?: return CardCheck.Reading(BrainState.SHOWN, "the deck holds it; map its starters (the Mapper) to measure it as ${role.word}")
+        if (table.adopted(d.also, d.fingerprint).stale(d.fingerprint, Mapper.scripts(d, kit))) {
+            return CardCheck.Reading(BrainState.SHOWN, "the deck holds it; its starter table is of another version of the deck or its effects — map its starters again to measure it as ${role.word}")
+        }
+        return StarterRole.measure(card, role, table) { c -> idx.byId(CardId(c))?.name ?: "#$c" }
     }
 
     private fun line(it: BrainItem) = "${it.id} · ${it.layer} ${it.kind} · ${it.state.word}${if (it.why.isNotBlank()) " (${it.why})" else ""}" +

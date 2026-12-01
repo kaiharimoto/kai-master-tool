@@ -751,6 +751,13 @@ class Mappers(private val effectsDir: File) {
         stopping = true
     }
 
+    /**
+     * [id]'s starter table going [first] as kept on disk, whatever deck is loaded (W.2a: the brain's role check reads it and
+     * holds it to the deck's print itself). Null when there is none or it cannot be read.
+     */
+    fun storedStarters(id: String, first: Boolean): StarterRun? =
+        File(effectsDir, MapperPaths.starters(id, first)).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }?.let(StarterRun::decode)
+
     /** [library], [run] and [starters] of [id] going [first] written, then put on screen if [id] is still the deck loaded. */
     private suspend fun write(id: String, first: Boolean, library: BoardLibrary? = null, run: MapperRun? = null, starters: StarterRun? = null) {
         work.withLock {

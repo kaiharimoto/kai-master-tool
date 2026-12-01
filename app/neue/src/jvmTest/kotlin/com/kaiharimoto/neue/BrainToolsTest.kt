@@ -10,6 +10,19 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.playbook.Step
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
+import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDeck
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
+import com.kaiharimoto.mastertool.core.duel.mapper.Mapper
+import com.kaiharimoto.mastertool.core.duel.mapper.MapperPaths
+import com.kaiharimoto.mastertool.core.duel.mapper.StarterRun
+import com.kaiharimoto.mastertool.core.duel.mapper.StarterTable
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.neue.platform.Platform
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,5 +70,42 @@ class BrainToolsTest {
         val read = h.tool("brain_read", mapOf("deck_id" to deck, "ids" to listOf("p:line-1", "nope")))
         assertTrue("p:line-1 · playbook line · checked" in read.content && "nope: no such entry" in read.content, read.content)
         assertEquals(false, read.isError)
+    }
+    /**
+     * W.2a: a card entry's role ("our best starter") measured by the Mapper's starter table — one made on this version of
+     * the deck and its effects only; another version's table is said, never read.
+     */
+    @Test
+    fun aCardsRoleIsMeasuredByAStarterTableOfThisDeckOnly(): Unit = runBlocking {
+        val h = TestHolders.make(scope)
+        val deck = "role-deck-" + UUID.randomUUID()
+        val raigeki = 12580477
+        val impermanence = 10045474
+        val cards = Deck(List(3) { CardId(raigeki) } + List(3) { CardId(impermanence) }, emptyList(), emptyList())
+        h.deps.deckRepository.save(deck, "Role deck", cards)
+        val claim = Play("c1", Play.Kind.CARD, "Raigeki is our best starter", cards = listOf("Raigeki"), sources = listOf(Source("test")))
+        h.ai.files.write(PlaybookPaths.of(deck), PlaybookCodec.write(Playbook(deck, listOf(claim), 2)))
+        if (!h.effects.loaded) h.effects.reloadNow()
+        val idx = h.builder.index
+        val kit = GoldfishKit(h.effects.trust()) { code -> idx.byId(CardId(code)) }
+        val print = Ledger.fingerprint(cards, idx::byId)
+        val goldfish = GoldfishDeck(cards.main.map { it.value }, emptyList(), deck, print)
+        fun table(on: String) = StarterRun(
+            deckId = deck, deck = on, library = Mapper.scripts(goldfish, kit),
+            rows = listOf(StarterTable.Row(listOf(kit.canonical(raigeki)), listOf("a", "b", "c")), StarterTable.Row(listOf(kit.canonical(impermanence)), listOf("a"))),
+        )
+        val file = File(File(Platform.dataDir, FxPaths.FOLDER), MapperPaths.starters(deck, true))
+        file.parentFile.mkdirs()
+
+        file.writeText(table("another-version").encode())
+        val stale = h.tool("brain_check", mapOf("deck_id" to deck, "ids" to listOf("p:c1")))
+        assertTrue("c1: shown" in stale.content && "another version" in stale.content, stale.content)
+
+        file.writeText(table(print).encode())
+        val fresh = h.tool("brain_check", mapOf("deck_id" to deck, "ids" to listOf("p:c1")))
+        assertTrue("c1: measured" in fresh.content && "the most of any one card" in fresh.content, fresh.content)
+        val item = h.tool("brain_read", mapOf("deck_id" to deck, "ids" to listOf("p:c1")))
+        assertTrue("measured" in item.content && "checked on this device" in item.content, item.content)
+        file.delete()
     }
 }
