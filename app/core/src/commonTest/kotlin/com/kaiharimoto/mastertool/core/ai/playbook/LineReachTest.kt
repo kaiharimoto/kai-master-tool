@@ -96,4 +96,24 @@ class LineReachTest {
         val honest = r.followed.toDouble() / r.decided
         assertEquals(LineReach.Verdict.MEASURED, LineReach.judgeClaim(r, honest))
     }
+    /** The review of W.2a, 5(a): every step made is not enough — the board the line names must be the board it ends on. */
+    @Test
+    fun theStepsMadeWithoutItsBoardIsNotFollowed() {
+        val more = line(listOf("Pond Caller"), listOf("Pond Caller" to "activate: Special Summon"), "Pond Sage and Pond Frog on the field")
+        val r = assertIs<LineReach.Reading.Ran>(LineReach.run(more, pond, kit, byName, 5L))
+        assertEquals(0, r.followed, "Pond Caller is made on every hand; Pond Frog beside the Sage on none")
+        assertEquals(LineReach.Verdict.CONTRADICTED, LineReach.verdict(r, LineReach.conditional(more)))
+    }
+
+    /** The review of W.2a, 5(b): a line with no end board is never followed, nor measured — by either check. */
+    @Test
+    fun aLineWithNoEndBoardIsUncheckableByBothChecks() {
+        listOf("", "   ").forEach { board ->
+            val bare = netCaller.copy(endBoard = board)
+            val u = assertIs<LineReach.Reading.Uncheckable>(LineReach.run(bare, pond, kit, byName, 1L))
+            assertTrue("no end board to reach" in u.why, u.why)
+            val v = assertIs<LineCheck.Verdict.Unread>(LineCheck.run(bare, pond, kit, byName))
+            assertTrue("no end board to reach" in v.words, "${v.words}")
+        }
+    }
 }

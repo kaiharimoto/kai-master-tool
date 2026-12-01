@@ -115,6 +115,12 @@ object Schedules {
         return Due(run, skip)
     }
 
+    /**
+     * [list] once Forget everything has run on the desk [desk]: its own schedules gone, every other desk's kept (the review of
+     * W.2a). A deletion merges as gone on every device, so this desk's go everywhere and the others' nowhere.
+     */
+    fun forget(list: List<Schedule>, desk: String): List<Schedule> = if (desk.isBlank()) list else list.filter { it.desk != desk }
+
     /** [s] as begun at [now] in [conversation]: a missed run happens once, never once per rhythm missed. */
     fun ran(s: Schedule, now: Long, conversation: String): Schedule = s.copy(lastRun = now, lastConversation = conversation)
 

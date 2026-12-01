@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.sync.SyncMerges
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -103,5 +104,29 @@ class SchedulesTest {
         assertTrue(text.trimStart().startsWith("{"))
         assertEquals(yes, Schedules.readConfirmed(text))
         assertEquals(emptyMap(), Schedules.readConfirmed("[1,2]"))
+    }
+    /**
+     * The review of W.2a: Forget everything on one desk takes its own schedules out and keeps every other desk's — on this
+     * device and, once the lists merge, on every other.
+     */
+    @Test
+    fun forgettingOneDeskKeepsTheOtherDesksSchedulesAfterASyncToo() {
+        val mine = listOf(s("a", desk = "me"), s("b", desk = "me"))
+        val theirs = listOf(s("c", desk = "other"), s("d", desk = "other"))
+        val both = mine + theirs
+        val after = Schedules.forget(both, "me")
+        assertEquals(listOf("c", "d"), after.map { it.id })
+        assertEquals(both, Schedules.forget(both, ""), "no desk, nothing taken")
+        // The other device still holds the whole list, and has run one of its own since.
+        val there = both.map { if (it.id == "c") Schedules.ran(it, 5 * hour, "sched-c-5") else it }
+        val bytes = { l: List<Schedule> -> Schedules.write(l).encodeToByteArray() }
+        listOf(
+            SyncMerges.schedules(bytes(both), bytes(after), bytes(there)),
+            SyncMerges.schedules(bytes(both), bytes(there), bytes(after)),
+        ).forEach { merged ->
+            val got = Schedules.read(merged!!.decodeToString())
+            assertEquals(setOf("c", "d"), got.map { it.id }.toSet(), "the forgotten desk's gone, the other's kept, either way round")
+            assertEquals(5 * hour, got.first { it.id == "c" }.lastRun)
+        }
     }
 }

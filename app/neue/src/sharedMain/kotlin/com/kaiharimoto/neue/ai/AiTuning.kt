@@ -626,6 +626,8 @@ fun AiState.forgetEverything() {
     courses.letGo(forget = true)
     cancelBackground()
     forgetSaves()
+    // Every crew stopped and let go, this desk's schedules out of the synced list, before the folders are emptied.
+    if (crews.here) crews.forget()
     files.forgetEverything()
     session = null
 }

@@ -51,6 +51,7 @@ import java.io.File
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -85,6 +86,12 @@ class Crews(private val ai: AiState) {
     private val files = Dispatchers.IO.limitedParallelism(1)
     private val writer = Background.scope("Ai's crew logs", files)
     private val engines = HashMap<String, CrewEngine>()
+
+    /**
+     * Raised by [forget]: a crew or a task begun before it writes nothing after it, so a forgotten Ai leaves no log or
+     * transcript behind to be taken up again (the review of W.2a: Forget everything).
+     */
+    @Volatile private var era = 0
     private val asking = Mutex()
     private val bounds = CrewBounds()
 
@@ -192,6 +199,7 @@ class Crews(private val ai: AiState) {
         val dir = dirOf(conversation)
         // A crew taken up again keeps writing the log it was read from: one log, one crew.
         val file = into ?: File(dir, CrewLog.file(System.currentTimeMillis()))
+        val mine = era
         synchronized(engines) { if (profile != null) profiles[conversation] = profile else profiles.remove(conversation) }
         // The profile's depth and agents at once, within the engine's own bounds (O.2a's review, 6).
         val held = if (profile == null) bounds else bounds.copy(depth = minOf(bounds.depth, profile.depth))
@@ -200,7 +208,7 @@ class Crews(private val ai: AiState) {
             work,
             held,
             now = System::currentTimeMillis,
-            persist = { e -> writer.launch { dir.mkdirs(); file.appendText(CrewLog.line(e) + "\n") } },
+            persist = { e -> writer.launch { if (era == mine) { dir.mkdirs(); file.appendText(CrewLog.line(e) + "\n") } } },
             atOnce = { lane -> if (lane == CHECKS) 1 else minOf(if (lane.startsWith(CLI)) bounds.atOnceCli else bounds.atOnceApi, profile?.parallel ?: Int.MAX_VALUE) },
             // No plan reader exists yet (PlanUsage): a plan budget cannot be started, and reads as spent if it were.
             budget = profile?.let { CrewBudget(it.budget, System.currentTimeMillis(), planAtStart = null) },
@@ -213,7 +221,7 @@ class Crews(private val ai: AiState) {
             profile = profile,
             history = history,
         )
-        ai.scope.launch { engine.entries.collect { shown[conversation] = CrewFold.fold(it) } }
+        ai.scope.launch { engine.entries.takeWhile { era == mine }.collect { shown[conversation] = CrewFold.fold(it) } }
         return engine
     }
 
@@ -310,6 +318,30 @@ class Crews(private val ai: AiState) {
     suspend fun asking(question: suspend () -> Boolean): Boolean = asking.withLock { question() }
 
     /** Stops every agent of [conversation]'s crew: the person's Stop, a new conversation, another opened. */
+    /**
+     * Forget everything (the review of W.2a): every crew stopped and let go, nothing they write after this kept, and this
+     * desk's schedules taken out of the synced list — the other desks' stay, or a sync would delete them everywhere. The
+     * caller empties the folders after; the crews' folder is emptied again on the writing thread, behind any write already
+     * under way.
+     */
+    fun forget() {
+        era++
+        val all = synchronized(engines) {
+            engines.values.toList().also {
+                engines.clear()
+                profiles.clear()
+            }
+        }
+        all.forEach { e ->
+            e.close()
+            work.launch { e.cancelAll() }
+        }
+        shown.clear()
+        synchronized(full) { full.clear() }
+        schedules.forgetHere()
+        writer.launch { File(ai.files.root, CrewLog.FOLDER).deleteRecursively() }
+    }
+
     fun stop(conversation: String?) {
         val engine = conversation?.let { synchronized(engines) { engines[it] } } ?: return
         work.launch { engine.cancelAll() }
@@ -396,13 +428,14 @@ class Crews(private val ai: AiState) {
         }
         // Its conversation: taken up from its transcript when resumed, a call cut off mid-way answered as interrupted.
         val transcript = transcriptOf(conversation, w.task)
+        val mine = era
         val start = if (resumed) {
             interrupted(withContext(files) { readTranscript(transcript) } ?: error("Its transcript could not be read."))
         } else {
             listOf(ChatTurn.user(w.brief))
         }
         val turns = start.toMutableList()
-        keep(w, transcript, turns, durable = true)
+        keep(w, transcript, turns, mine, durable = true)
         try {
             var report = ""
             var failed: String? = null
@@ -425,7 +458,7 @@ class Crews(private val ai: AiState) {
                         turns += e.turn
                         // Write-ahead (the review of 81dc8074, 3): a turn that asks for calls is on disk before they run —
                         // the loop's emit waits for this collector — so a resume never decides a call again it already made.
-                        keep(w, transcript, turns, durable = e.turn.role == Role.ASSISTANT && e.turn.toolUses.isNotEmpty())
+                        keep(w, transcript, turns, mine, durable = e.turn.role == Role.ASSISTANT && e.turn.toolUses.isNotEmpty())
                     }
                     when (e) {
                         is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) {
@@ -462,8 +495,8 @@ class Crews(private val ai: AiState) {
      * Its transcript written after each turn, on one thread so turns land in order; past [TRANSCRIPT_CAP] it is written no
      * more and the task is said to be no longer resumable (the review of O.2b's plan: never truncated).
      */
-    private suspend fun keep(w: CrewEngine.Work, file: File, turns: List<ChatTurn>, durable: Boolean = false) {
-        if (synchronized(full) { file.path in full }) return
+    private suspend fun keep(w: CrewEngine.Work, file: File, turns: List<ChatTurn>, mine: Int, durable: Boolean = false) {
+        if (era != mine || synchronized(full) { file.path in full }) return
         val text = TRANSCRIPT_JSON.encodeToString(ListSerializer(ChatTurn.serializer()), turns)
         if (text.length > TRANSCRIPT_CAP) {
             synchronized(full) { full += file.path }
@@ -471,7 +504,7 @@ class Crews(private val ai: AiState) {
             writer.launch { file.delete() }
             return
         }
-        if (durable) withContext(files) { whole(file, text) } else writer.launch { whole(file, text) }
+        if (durable) withContext(files) { if (era == mine) whole(file, text) } else writer.launch { if (era == mine) whole(file, text) }
     }
 
     /**

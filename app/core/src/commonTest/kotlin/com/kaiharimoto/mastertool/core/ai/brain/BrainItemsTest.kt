@@ -93,7 +93,9 @@ class BrainItemsTest {
         val book = Playbook("d", listOf(line))
         assertEquals(BrainState.MEASURED, BrainItems.of(book, checks = listOf(rec(BrainState.MEASURED, "followed in 31 of 40"))).single().state)
         assertEquals(BrainState.CONTRADICTED, BrainItems.of(book, checks = listOf(rec(BrainState.CONTRADICTED, "followed in 6 of 40"))).single().state)
-        assertEquals("Pond Caller's effect isn't written", BrainItems.of(book, checks = listOf(rec(BrainState.UNCHECKABLE, "Pond Caller's effect isn't written"))).single().why)
+        // The records never sync: a reading says it was made here, never taken for one on another device.
+        assertEquals("followed in 6 of 40 (checked on this device)", BrainItems.of(book, checks = listOf(rec(BrainState.CONTRADICTED, "followed in 6 of 40"))).single().why)
+        assertEquals("Pond Caller's effect isn't written (checked on this device)", BrainItems.of(book, checks = listOf(rec(BrainState.UNCHECKABLE, "Pond Caller's effect isn't written"))).single().why)
         // A record of the words before an edit, or of another deck version, no longer stands.
         assertTrue(BrainItems.of(book, checks = listOf(rec(BrainState.CONTRADICTED, "x", p = "old"))).single().state != BrainState.CONTRADICTED)
         assertTrue(BrainItems.of(book, prints = setOf("deck-2"), checks = listOf(rec(BrainState.CONTRADICTED, "x"))).single().state != BrainState.CONTRADICTED)

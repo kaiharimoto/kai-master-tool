@@ -85,15 +85,15 @@ object BrainItems {
         val otherDeck = p.check?.deck?.let { it.isNotBlank() && prints.isNotEmpty() && it !in prints } == true
         val (state, why) = when {
             // A run that contradicts it outranks one that verified it on blanks: the real hands are what a game deals.
-            record?.state == BrainState.CONTRADICTED.word -> BrainState.CONTRADICTED to record.why
+            record?.state == BrainState.CONTRADICTED.word -> BrainState.CONTRADICTED to here(record.why)
             p.check != null && !p.checked -> BrainState.STALE to "its words changed since its check"
             otherDeck -> BrainState.STALE to "checked on another version of the deck"
-            p.checked -> BrainState.CHECKED to ("${p.check!!.tool}, checked" + (record?.takeIf { it.state == BrainState.MEASURED.word }?.let { "; ${it.why}" } ?: ""))
-            record?.state == BrainState.UNCHECKABLE.word -> BrainState.UNCHECKABLE to record.why
-            record?.state == BrainState.MEASURED.word -> BrainState.MEASURED to record.why
+            p.checked -> BrainState.CHECKED to ("${p.check!!.tool}, checked" + (record?.takeIf { it.state == BrainState.MEASURED.word }?.let { "; " + here(it.why) } ?: ""))
+            record?.state == BrainState.UNCHECKABLE.word -> BrainState.UNCHECKABLE to here(record.why)
+            record?.state == BrainState.MEASURED.word -> BrainState.MEASURED to here(record.why)
             // Run, and still only said: a matchup with too few games ("4 games played: too few to measure").
-            record?.state == BrainState.SAID.word -> BrainState.SAID to record.why
-            record?.state == BrainState.SHOWN.word -> BrainState.SHOWN to record.why
+            record?.state == BrainState.SAID.word -> BrainState.SAID to here(record.why)
+            record?.state == BrainState.SHOWN.word -> BrainState.SHOWN to here(record.why)
             stuck.isNotEmpty() -> BrainState.UNCHECKABLE to "needs " + stuck.take(3).joinToString(", ") + if (stuck.size > 3) " and ${stuck.size - 3} more" else ""
             p.trust == Play.Confidence.SHOWN -> BrainState.SHOWN to (p.sources.firstOrNull()?.ref ?: "shown")
             else -> BrainState.SAID to if (p.unchecked) "said verified; no run behind it" else p.trust.word
@@ -174,4 +174,13 @@ object BrainItems {
             .map { it.first }
             .toList()
     }
+
+    /**
+     * A run's words as the brain shows them (the review of W.2a): the brain's own checks are kept on the device that ran
+     * them and never sync — each device runs its own — so a reading says where it was made, and a contradiction on the
+     * desk is never taken for one on the tablet.
+     */
+    const val HERE = "checked on this device"
+
+    fun here(why: String): String = if (why.isBlank()) HERE else "$why ($HERE)"
 }

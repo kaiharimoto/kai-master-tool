@@ -40,6 +40,7 @@ import com.kaiharimoto.neue.ai.course.StudyRun
 import kotlinx.coroutines.async
 import com.kaiharimoto.neue.ai.crew.Crews
 import com.kaiharimoto.neue.ai.Confirm
+import com.kaiharimoto.neue.ai.forgetEverything
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -489,6 +490,41 @@ class CrewsTest {
         assertTrue(session.turns.last().text.contains("report for"), session.turns.last().text)
         sched.tick(now = 11 * 60 * 60_000L + 1)
         assertTrue(sched.read().first { it.id == "mine" }.lastConversation != conv, "a new conversation for each run")
+    }
+
+    /**
+     * The review of W.2a: Forget everything takes this desk's schedules out and keeps the other desks', stops every crew and
+     * leaves no log or transcript to be taken up again, and this desk is a new desk after.
+     */
+    @Test
+    fun forgettingEverythingTakesThisDesksSchedulesAndItsCrewsOnly() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-forget", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = { Scout(Collections.synchronizedList(mutableListOf())) }
+        val sched = h.ai.crews.schedules
+        val profile = RunProfile.preset(RunProfile.LOOK_ONLY)
+        val was = sched.desk
+        val mine = Schedule(id = "f-mine", brief = "check the field", profile = profile, everyMinutes = Schedules.HOUR, desk = was, createdAt = 0)
+        val theirs = Schedule(id = "f-theirs", brief = "another desk's", profile = profile, everyMinutes = Schedules.HOUR, desk = "f-other-desk", createdAt = 0)
+        h.ai.files.write(Schedules.PATH, Schedules.write(listOf(mine, theirs)))
+        h.ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(mapOf(mine.id to Schedules.print(mine))))
+        sched.tick(now = 10 * 60 * 60_000L)
+        val conv = sched.read().first { it.id == mine.id }.lastConversation
+        assertTrue(conv.isNotBlank(), "it ran")
+        val crews = File(h.ai.files.root, CrewLog.FOLDER)
+        withTimeout(5_000) { while (crews.walkTopDown().none { it.name.startsWith("log-") }) delay(20) }
+
+        h.ai.forgetEverything()
+
+        assertEquals(listOf("f-theirs"), Schedules.read(h.ai.files.read(Schedules.PATH)).map { it.id }, "the other desk's kept")
+        delay(300)
+        assertTrue(!crews.exists() || crews.walkTopDown().none { it.isFile }, "no crew log or transcript left: ${crews.walkTopDown().toList()}")
+        assertTrue(h.ai.crews.shown.isEmpty())
+        assertTrue(sched.desk != was, "a new desk after")
+        // A crew begun after it writes again.
+        h.ai.crews.begin("f-after", profile)
+        withTimeout(5_000) { while (File(crews, "f-after").listFiles().orEmpty().none { it.name.startsWith("log-") }) delay(20) }
     }
 
     /**

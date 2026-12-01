@@ -107,7 +107,7 @@ object LineCheck {
         }
         val unread = read.unread + listOfNotNull(
             "no steps".takeIf { play.steps.isEmpty() },
-            "no end board".takeIf { read.board.isEmpty() && read.unread.isEmpty() },
+            "no end board to reach".takeIf { read.board.isEmpty() && read.unread.isEmpty() },
         )
         if (unread.isNotEmpty()) return Verdict.Unread(unread)
         val inert = (read.needs + read.steps.map { it.card } + read.board.map { it.card }).distinct().filter(kit::inert)

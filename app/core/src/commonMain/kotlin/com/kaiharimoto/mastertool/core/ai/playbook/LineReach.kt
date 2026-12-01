@@ -121,7 +121,7 @@ object LineReach {
         val names = (main + extra).distinct().associateWith { kit.name(it) }
         val read = LineRead.read(play, names, { n -> byName(n)?.let(kit::canonical) }, { kit.facts[it]?.monster == true })
         if (read.outside.isNotEmpty()) return Reading.Uncheckable("this deck holds no " + read.outside.joinToString("; ") { (n, at) -> "$n ($at)" })
-        val unread = read.unread + listOfNotNull("no steps".takeIf { play.steps.isEmpty() }, "no end board".takeIf { read.board.isEmpty() && read.unread.isEmpty() })
+        val unread = read.unread + listOfNotNull("no steps".takeIf { play.steps.isEmpty() }, "no end board to reach".takeIf { read.board.isEmpty() && read.unread.isEmpty() })
         if (unread.isNotEmpty()) return Reading.Uncheckable("its words could not be read: " + unread.joinToString("; "))
         // A card no trusted script plays: never counted against the line — it waits for the card's effect to be written.
         val inert = (read.needs + read.steps.map { it.card } + read.board.map { it.card }).distinct().filter(kit::inert)

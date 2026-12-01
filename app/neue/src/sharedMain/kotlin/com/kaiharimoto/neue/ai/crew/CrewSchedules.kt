@@ -34,13 +34,33 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
     var list by mutableStateOf<List<Schedule>>(emptyList())
         private set
 
-    /** This desk's own id: made once, never synced. */
-    val desk: String by lazy {
-        val f = ai.files.file(DESK_FILE)
-        f.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString().also { id ->
-            f.parentFile.mkdirs()
-            f.writeText(id)
+    /** This desk's own id: made once, never synced — and made anew after Forget everything. */
+    val desk: String
+        get() = synchronized(this) {
+            deskId ?: run {
+                val f = ai.files.file(DESK_FILE)
+                f.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString().also { id ->
+                    f.parentFile.mkdirs()
+                    f.writeText(id)
+                }
+            }.also { deskId = it }
         }
+
+    private var deskId: String? = null
+
+    /**
+     * Forget everything (the review of W.2a): this desk's schedules out of the synced list, every other desk's kept — the
+     * list merges a deletion as gone everywhere, so emptying the file would delete them on every device. Read and written
+     * now, before the caller empties `ai/run/` and with it the desk's id; the next id is a new one.
+     */
+    fun forgetHere() {
+        val here = desk
+        synchronized(this) { deskId = null }
+        val all = Schedules.read(ai.files.read(Schedules.PATH))
+        val kept = Schedules.forget(all, here)
+        if (kept != all) ai.files.write(Schedules.PATH, Schedules.write(kept))
+        list = kept
+        confirmed = emptyMap()
     }
 
     private var started = false
