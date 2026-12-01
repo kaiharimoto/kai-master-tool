@@ -338,6 +338,8 @@ class Crews(private val ai: AiState) {
      * The Questions tray (O.2b): an agent's call that needs the person's yes, waiting for it. Its own list — never the one
      * card slot the panel's Confirm uses, so a row and a card never take each other's place.
      */
+    // A row's words are vals, fixed when it is made: a phone's signed yes to its id is a yes to exactly these words
+    // (the review of 4759b373). A changed question is a new row with a new id, never an edit of this one.
     class TrayRow(val conversation: String, val task: String, val who: String, val title: String, val detail: String) {
         /** How a paired phone names this question when it answers (O.3e). */
         val id: String = UUID.randomUUID().toString()

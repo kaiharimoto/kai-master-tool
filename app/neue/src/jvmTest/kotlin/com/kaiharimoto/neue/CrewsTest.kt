@@ -700,6 +700,22 @@ class CrewsTest {
         assertEquals(0, asked(TierCeiling(), TierCeiling(), "c"), "neither limits: nothing asked")
     }
 
+    /** O.3e (the review of 4759b373): a phone's yes to a schedule is to the one it was shown; one changed since is not confirmed. */
+    @Test
+    fun aPhoneConfirmsOnlyTheScheduleItWasShown() = runBlocking {
+        val h = TestHolders.make(scope)
+        val sched = h.ai.crews.schedules
+        val shown = Schedule(id = "r1", brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = Schedules.DAY, desk = sched.desk, createdAt = 0)
+        val changed = shown.copy(profile = RunProfile.preset(RunProfile.FREE_HAND))
+        h.ai.files.write(Schedules.PATH, Schedules.write(listOf(changed)))
+        h.ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(emptyMap()))
+        val refused = sched.confirmFromRemote("r1", Schedules.print(shown), "Kai's phone")
+        assertTrue(refused != null && "changed since" in refused, "$refused")
+        assertTrue(!sched.runsHere(sched.read().single()))
+        assertEquals(null, sched.confirmFromRemote("r1", Schedules.print(changed), "Kai's phone"))
+        assertTrue(sched.runsHere(sched.read().single()))
+    }
+
     /** W.2a: after a sync brings games or Ai's files, the open deck's matchups are measured again — kept in the brain's records. */
     @Test
     fun matchupsAreMeasuredAgainAfterASync() = runBlocking {

@@ -29,7 +29,7 @@ data class RemoteFeed(
     data class Question(val conversation: String, val id: String, val who: String, val title: String, val detail: String)
 
     @Serializable
-    data class Sched(val id: String, val brief: String, val rhythm: String, val paused: Boolean, val runsHere: Boolean)
+    data class Sched(val id: String, val brief: String, val rhythm: String, val paused: Boolean, val runsHere: Boolean, val print: String = "")
 
     /** Every text cut to a glance. */
     fun clipped(): RemoteFeed = copy(

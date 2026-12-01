@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.remote
 
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -34,10 +35,14 @@ sealed interface RemoteMessage {
     @SerialName("review")
     data class Review(val conversation: String, val change: String, val keep: Boolean, val approval: Approval? = null) : RemoteMessage
 
-    /** Pause, resume or confirm a standing schedule. Always signed: a schedule acts unattended. */
+    /**
+     * Pause, resume or confirm a standing schedule. Always signed: a schedule acts unattended. [print] is the schedule's
+     * fingerprint as the phone was shown it (`Schedules.print`): signed, and a confirm is refused when the schedule has
+     * changed since — a yes is to what the person saw.
+     */
     @Serializable
     @SerialName("schedule")
-    data class Schedule(val id: String, val op: String, val approval: Approval? = null) : RemoteMessage
+    data class Schedule(val id: String, val op: String, val print: String = "", val approval: Approval? = null) : RemoteMessage
 }
 
 object RemoteMessages {
@@ -78,9 +83,10 @@ object RemoteMessages {
     fun approves(m: RemoteMessage): Pair<String, String>? = when (m) {
         is RemoteMessage.Answer -> if (m.reply == YES) "answer" to "${m.conversation}/${m.question}" else null
         is RemoteMessage.Stop -> null
-        is RemoteMessage.Start -> "start" to "${m.profile}/${m.minutes}"
+        // What the prompt shows is what is signed (the review of 4759b373): the brief too, by its hash.
+        is RemoteMessage.Start -> "start" to "${m.profile}/${m.minutes}/${Sha256.hex(m.brief)}"
         is RemoteMessage.Review -> "review" to "${m.conversation}/${m.change}/${if (m.keep) "keep" else "undo"}"
-        is RemoteMessage.Schedule -> "schedule" to "${m.id}/${m.op}"
+        is RemoteMessage.Schedule -> "schedule" to "${m.id}/${m.op}/${m.print}"
     }
 
     /**

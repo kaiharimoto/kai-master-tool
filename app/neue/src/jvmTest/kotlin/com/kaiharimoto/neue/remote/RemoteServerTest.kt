@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -101,7 +102,7 @@ class RemoteServerTest {
         line.send(RemoteMessages.encode(RemoteMessage.Start("study", "read the field", 30)))
         assertTrue("unlock" in line.read()!!["refused"]!!.jsonPrimitive.content)
         val n3 = line.read()!!["nonce"]!!.jsonPrimitive.content
-        val signed = RemoteMessage.Start("study", "read the field", 30, p.sign("start", "study/30", n3, System.currentTimeMillis()))
+        val signed = RemoteMessage.Start("study", "read the field", 30, p.sign("start", "study/30/" + Sha256.hex("read the field"), n3, System.currentTimeMillis()))
         line.send(RemoteMessages.encode(signed))
         assertEquals("done", line.read()!!["ok"]!!.jsonPrimitive.content)
         line.read()
@@ -119,7 +120,7 @@ class RemoteServerTest {
         pair(p)
         val line = connect(p)
         line.read()
-        line.send(RemoteMessages.encode(RemoteMessage.Start("study", "x", 30, p.sign("start", "study/30", "made-up", System.currentTimeMillis()))))
+        line.send(RemoteMessages.encode(RemoteMessage.Start("study", "x", 30, p.sign("start", "study/30/" + Sha256.hex("x"), "made-up", System.currentTimeMillis()))))
         assertTrue("nonce" in line.read()!!["refused"]!!.jsonPrimitive.content)
         assertTrue(applied.isEmpty())
     }

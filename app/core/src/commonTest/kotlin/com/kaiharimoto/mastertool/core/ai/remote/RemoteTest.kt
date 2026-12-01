@@ -103,14 +103,18 @@ class RemoteTest {
         assertNotNull(refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES)))
         assertNotNull(refusal(RemoteMessage.Answer("s1", "q1", "please")))
         // A Start names a saved profile, signed; an unknown name is refused before anything is checked.
-        assertTrue("saved on the desk" in refusal(RemoteMessage.Start("free hand, my way", "go", 30, sign("start", "free hand, my way/30", nonces.issue("p1", now, random), now)))!!)
-        assertNull(refusal(RemoteMessage.Start("study", "read the field", 45, sign("start", "study/45", nonces.issue("p1", now, random), now))))
+        assertTrue("saved on the desk" in refusal(RemoteMessage.Start("free hand, my way", "go", 30, sign("start", "free hand, my way/30/" + Sha256.hex("go"), nonces.issue("p1", now, random), now)))!!)
+        assertNull(refusal(RemoteMessage.Start("study", "read the field", 45, sign("start", "study/45/" + Sha256.hex("read the field"), nonces.issue("p1", now, random), now))))
+        // The review of 4759b373: the brief is signed too — changed after the prompt, refused.
+        assertNotNull(refusal(RemoteMessage.Start("study", "delete every deck", 45, sign("start", "study/45/" + Sha256.hex("read the field"), nonces.issue("p1", now, random), now))))
         assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 45)))
         // The review of eac64757: the budget is signed — minutes changed in transit, refused; none or too many, refused.
-        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 600, sign("start", "study/45", nonces.issue("p1", now, random), now))))
-        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 0, sign("start", "study/0", nonces.issue("p1", now, random), now))))
-        assertNull(refusal(RemoteMessage.Schedule("a1", "pause", sign("schedule", "a1/pause", nonces.issue("p1", now, random), now))))
-        assertNotNull(refusal(RemoteMessage.Schedule("a1", "delete", sign("schedule", "a1/delete", nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 600, sign("start", "study/45/" + Sha256.hex("read the field"), nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 0, sign("start", "study/0/" + Sha256.hex("read the field"), nonces.issue("p1", now, random), now))))
+        assertNull(refusal(RemoteMessage.Schedule("a1", "pause", "pr1", sign("schedule", "a1/pause/pr1", nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Schedule("a1", "delete", "pr1", sign("schedule", "a1/delete/pr1", nonces.issue("p1", now, random), now))))
+        // The print shown is the print signed: another one in transit, refused.
+        assertNotNull(refusal(RemoteMessage.Schedule("a1", "confirm", "pr2", sign("schedule", "a1/confirm/pr1", nonces.issue("p1", now, random), now))))
         assertNull(refusal(RemoteMessage.Review("s1", "c3", keep = false, approval = sign("review", "s1/c3/undo", nonces.issue("p1", now, random), now))))
         // The wire: each kind round-trips; an unknown kind, a profile sent whole or a huge message is nothing.
         val start = RemoteMessage.Start("study", "x", 30, Approval("n", 1, "s"))

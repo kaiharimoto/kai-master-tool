@@ -39,7 +39,7 @@ class RemoteDesk(private val ai: AiState) {
             },
             questions = crews.tray.toList().map { r -> RemoteFeed.Question(r.conversation, r.id, r.who, r.title, r.detail) },
             schedules = crews.schedules.list.map { s ->
-                RemoteFeed.Sched(s.id, s.brief, Schedules.rhythmWords(s.everyMinutes), s.paused, crews.schedules.runsHere(s))
+                RemoteFeed.Sched(s.id, s.brief, Schedules.rhythmWords(s.everyMinutes), s.paused, crews.schedules.runsHere(s), Schedules.print(s))
             },
             profiles = profiles.map { RemoteFeed.Profile(it, lastMinutes(ai)[it] ?: START_MINUTES) },
         )
@@ -79,7 +79,7 @@ class RemoteDesk(private val ai: AiState) {
             when (m.op) {
                 "pause" -> s.pause(m.id, true).let { "Paused." }
                 "resume" -> s.pause(m.id, false).let { "Resumed." }
-                else -> if (s.confirmFromRemote(m.id, device.name)) "Confirmed to run on this desk." else error("That schedule is not this desk's.")
+                else -> s.confirmFromRemote(m.id, m.print, device.name)?.let { error(it) } ?: "Confirmed to run on this desk."
             }
         }
     }
