@@ -1091,8 +1091,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   that deck is known (`Position.against`; a startable line stays first); card names are read as printed (`PlaybookNames`,
   never a refusal); **"verified" is set only by a run** (`Play.check`; read through `Play.trust`, never `confidence`); the
   report's scores are *its own estimate*, shown beside what measured them (`ReportMeasures`). A check proves what it ran:
-  `Check.entry` is the entry's `LinePrint`, an edit or merge lets it go, and a check on another version of the deck is let go
-  as the playbook is read (`PlaybookEdits.unproveStale`). Only a run sets one: `playbook_check` (`LineCheck`/`LineFollow`,
+  `Check.entry` is the entry's `LinePrint`, an edit or merge lets it go, and a check on another version of the deck is read
+  as none — computed, never written (`AiState.playbook` is the read view, `playbookStored` what writes start from); a
+  proof set or removed stamps `updatedAt`, which sync merges by. Only a run sets one: `playbook_check` (`LineCheck`/`LineFollow`,
   the line followed card by card from a hand of its needs and blanks; anything short of every step and the board is no
   check), and the Mapper's **Teach Ai** (`MapperLines`, the person's pick). What duels teach comes back only by the person's
   click: a review's **Teach Ai N** (`MisplayLessons`, Ai's own misplays as decisions, shown, never verified). Ai's misplays
