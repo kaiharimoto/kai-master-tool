@@ -316,6 +316,12 @@ data class AiSession(
          */
         const val MODE_COURSE = "course"
 
+        /**
+         * Sleep's Ai part (Phase W, W.3c): one cluster of a deck's entries or one label of its guide a call, offered
+         * `sleep_propose` alone — it proposes ops for the person's Keep and writes nothing, checks nothing, asks no advisor.
+         */
+        const val MODE_SLEEP = "sleep"
+
         /** The modes that work in Ai World, shown in its Thoughts. */
         val WORLD_MODES = setOf(MODE_WORLD, MODE_EFFECTS)
 

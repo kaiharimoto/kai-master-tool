@@ -125,9 +125,16 @@ data class SleepRecord(
     /** Part 1 (W.3b): the stale items it ran again, and the ones left for the next sleep (its budget of runs). */
     val rechecked: List<String> = emptyList(),
     val recheckLeft: Int = 0,
+    /** Ai's part (W.3c): the clusters and labels it was shown, those the budget did not reach, and whether its cost is a plan's. */
+    val aiShown: Int = 0,
+    val notReached: Int = 0,
+    val costUnknown: Boolean = false,
 ) {
     companion object {
         const val LIGHT = "light"
+
+        /** With Ai's merge and distil (W.3c). */
+        const val STANDARD = "standard"
     }
 }
 

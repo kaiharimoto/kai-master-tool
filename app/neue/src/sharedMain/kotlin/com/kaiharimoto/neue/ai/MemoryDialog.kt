@@ -63,6 +63,7 @@ import com.kaiharimoto.neue.kit.Help
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuButton
+import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Small
@@ -381,6 +382,7 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
     var reviewing by remember(deck) { mutableStateOf(false) }
     var sleeping by remember(deck) { mutableStateOf(false) }
     var note by remember(deck) { mutableStateOf<String?>(null) }
+    var aiMinutes by remember(deck) { mutableStateOf("10") }
     val items by androidx.compose.runtime.produceState<List<BrainItem>?>(null, deck, version) { value = ai.brainItems(deck) ?: emptyList() }
     val sleep by androidx.compose.runtime.produceState<SleepRecord?>(null, deck, version) { value = withContext(Dispatchers.IO) { ai.sleeps(deck).firstOrNull() } }
     val list = items
@@ -405,6 +407,17 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                             version++
                         }
                     }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !sleeping)
+                    // With Ai (W.3c): its merges and distils for your review, within the minutes you give it, priced in the review.
+                    MuButton("Sleep with Ai", {
+                        sleeping = true
+                        scope.launch {
+                            note = ai.sleepWithAi(deck, aiMinutes.toIntOrNull() ?: 10).fold({ r -> SleepWords.summary(r) }, { it.message })
+                            sleeping = false
+                            reviewing = true
+                            version++
+                        }
+                    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !sleeping && ai.prefs.connection != null)
+                    MuInput(aiMinutes, { aiMinutes = it.filter(Char::isDigit).take(3) }, Modifier.width(56.dp), placeholder = "min", mono = true, dense = true)
                     sleep?.let { r ->
                         MuButton(if (reviewing) "Back to what it knows" else "Review sleep ${r.n}", { reviewing = !reviewing }, variant = BtnVariant.GHOST, size = BtnSize.SM)
                     }

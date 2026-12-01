@@ -910,6 +910,28 @@ Sleep's files.
   goldfish's cards).
 - The record says what it ran and what waits.
 
+### 12.6 W.3c, merge and distil by Ai (2026-12-01)
+
+- **It proposes, never writes** (`AiSession.MODE_SLEEP`, its `AiModes` row: no deck, no other deck, no advisor). Each call
+  shows the model one cluster of near-duplicates (same kind, cards alike at 0.8, titles at 0.6; never a checked,
+  contradicted or pinned entry, never a word-for-word pair, which code merges) or one label of the guide (three entries or
+  more, none holding a proven number), and offers **`sleep_propose` alone** — nothing that writes, no `brain_check` or
+  `playbook_check`, no `consult` (`SleepSweepRunTest` holds the offered tools to that one). Its answer becomes an op with its
+  before (`SleepBrief.read`), held to the same gate on the same frozen probes; only the person's Keep, gated again, writes.
+- **Ai writes only words.** A merge keeps the oldest entry's id and its structure — a line's needs, steps, end board and
+  going — and every card of the group, so a line's check and records still stand for what they ran; the successor's old
+  words are archived. A reword keeps its id. A distil writes a label's entries as fewer, each old id forwarded to the new
+  entry that carries it, never to "the label"; a label never falls under a tenth of its words.
+- **Outside words in their envelope**: an author's entry reaches the model inside `Untrusted.wrap`; the person's is marked
+  to be carried word for word. `SleepSweepTest`: a planted instruction stays inside its envelope, a paraphrase of kai's
+  note and a reword of it are refused by the rule of the person's words, a distil that drops a "(per …)" or leaves an entry
+  unforwarded is refused, and a merge carrying everything passes and undoes exactly.
+- **Its minutes and its cost**: the person gives Sleep with Ai its minutes; what they did not reach is said ("N not
+  reached"), never half-done; the review says what Ai's part cost at list prices, or that it is not known for that model.
+  On the desk it runs as a task of its own crew, seen and stoppable. When ops clash, cools give way first.
+- **Not yet**: a plan's command-line app (it needs a tool server of the sleep's own, as a course study's step has), and a
+  profile of its own beyond the minutes. Both are W.3d's, with the batches.
+
 ## 13. kai's decisions (2026-11-30)
 
 1. **Sleep is suggested and started by hand**, or, when the person tells Ai to, **on a regular basis**: Ai creates a

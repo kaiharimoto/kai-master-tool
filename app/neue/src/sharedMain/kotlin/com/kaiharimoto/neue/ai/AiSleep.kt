@@ -1,5 +1,21 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.AgentEvent
+import com.kaiharimoto.mastertool.core.ai.AgentLoop
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.ModelBackend
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.ToolRunner
+import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepBrief
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepGate
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProbes
+import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
+import com.kaiharimoto.mastertool.core.ai.providers.Prices
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
@@ -80,4 +96,80 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
     val next = record.copy(ops = record.ops.map { if (it.n == op) it.copy(status = if (keep) SleepOp.KEPT else SleepOp.UNDONE, refused = "") else it })
     files.write(SleepPaths.record(deck, n), SleepCodec.write(next))
     next
+}
+
+/**
+ * Sleep with Ai (W.3c; `W.md` §8.1, parts 3 and 5): a light sleep first (the code parts and the frozen probes), then the
+ * sweep's model shown one cluster of near-duplicates or one label of the guide a call, offered `sleep_propose` alone —
+ * no tool that writes, no check, no advisor — within [minutes]. Its proposals become ops held to the same gate on the same
+ * frozen probes; what the minutes did not reach is said, never half-done. Nothing is written but the record: the person
+ * keeps each op. On the desk it runs as a task of its own crew, seen and stoppable. API connections only for now.
+ */
+internal suspend fun AiState.sleepWithAi(deck: String, minutes: Int, make: (AiConnection) -> ModelBackend = { newBackend(it) }): Result<SleepRecord> = runCatching {
+    val connection = prefs.connection ?: error("Set up a connection first.")
+    val light = sleepLight(deck).getOrThrow()
+    val work: suspend () -> String = { SleepCodec.write(sweep(deck, light, connection, minutes, make)) }
+    val text = if (crews.here) crews.codeTask("sleep-$deck-${light.n}", null, "Sleep ${light.n}: Ai tidies this deck's brain for your review", work).getOrThrow() else work()
+    val record = SleepCodec.record(text) ?: error("The sleep's record could not be read.")
+    files.write(SleepPaths.record(deck, record.n), SleepCodec.write(record))
+    record
+}
+
+private suspend fun AiState.sweep(deck: String, light: SleepRecord, connection: AiConnection, minutes: Int, make: (AiConnection) -> ModelBackend): SleepRecord {
+    val model = make(connection)
+    try {
+        if (model.runsOwnLoop) error("Sleep's Ai part runs on an API connection for now; a plan's command-line app is next.")
+        val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
+        val (v, _) = withContext(Dispatchers.Default) { read(view) }
+        val deadline = System.currentTimeMillis() + minutes.coerceIn(1, CrewForm.MAX_MINUTES) * 60_000L
+        val clusters = SleepBrief.clusters(v)
+        val labels = SleepBrief.labels(v)
+        val total = clusters.size + labels.size
+        var shown = 0
+        var usage = Usage()
+        val proposed = ArrayList<SleepOp>()
+        var n = (light.ops.maxOfOrNull { it.n } ?: 0) + 1
+        suspend fun ask(brief: String): JsonObject? {
+            var got: JsonObject? = null
+            val runner = ToolRunner { call ->
+                if (call.name.removePrefix("mcp__neue__") == SleepBrief.TOOL && got == null) {
+                    got = call.input
+                    Part.ToolResult(call.id, call.name, "Noted for the person's review.")
+                } else Part.ToolResult(call.id, call.name, "One proposal a call, with ${SleepBrief.TOOL} alone.", isError = true)
+            }
+            AgentLoop(model, runner, maxSteps = 3, now = System::currentTimeMillis, budget = budgetFor(connection))
+                .run(TurnRequest(SleepBrief.SYSTEM, listOf(ChatTurn.user(brief)), listOf(SleepBrief.SPEC), connection.model, "medium"))
+                .tracedFor(this, AiSession.MODE_SLEEP, "sleep-$deck-${light.n}", connection).collect { e ->
+                    if (e is AgentEvent.Done) usage += e.usage
+                }
+            return got
+        }
+        for (group in clusters) {
+            if (System.currentTimeMillis() > deadline) break
+            shown++
+            ask(SleepBrief.cluster(v, group))?.let { SleepBrief.read(it, v, group, n) }?.let { proposed += it; n++ }
+        }
+        for ((label, entries) in labels) {
+            if (System.currentTimeMillis() > deadline) break
+            shown++
+            ask(SleepBrief.label(label, entries))?.let { SleepBrief.readDistil(it, entries, n) }?.let { proposed += it; n++ }
+        }
+        // Held to the gate on the probes frozen before any of it, beside the code's passing ops.
+        val passingCode = light.ops.filter { it.status == SleepOp.PROPOSED }
+        // Cools last: when ops clash the gate refuses last first, and cooling is worth least.
+        val ordered = (passingCode + proposed).sortedBy { if (it.kind == SleepOp.COOL) 1 else 0 }
+        val judged = withContext(Dispatchers.Default) { SleepGate.judge(v, ordered, light.probes, light.n, read) }
+        val ops = light.ops.filter { it.status != SleepOp.PROPOSED } + judged
+        val (after, itemsAfter) = withContext(Dispatchers.Default) {
+            read(judged.filter { it.status == SleepOp.PROPOSED }.fold(v) { acc, op -> SleepOps.apply(acc, op, light.n).getOrThrow() })
+        }
+        val price = Prices.of(connection.provider, connection.model)
+        return light.copy(
+            level = SleepRecord.STANDARD, ops = ops.sortedBy { it.n }, after = SleepProbes.score(after, itemsAfter, light.probes),
+            spent = price?.let { Prices.cost(it, usage) } ?: 0.0, costUnknown = price == null,
+            aiShown = shown, notReached = total - shown,
+        )
+    } finally {
+        closeBackend(model)
+    }
 }

@@ -47,6 +47,8 @@ object AiModes {
         Mode(AiSession.MODE_MATCH, takesAdvice = false),
         // An agent of a crew (Phase O): its role's tools alone; a scout changes no deck and opens none on the screen.
         Mode(AiSession.MODE_AGENT, heading = "An agent", changesDecks = false, opensOtherDecks = false),
+        // Sleep's Ai part (W.3c): proposes changes to one deck's brain for the person's Keep; no deck, no other deck, no advisor.
+        Mode(AiSession.MODE_SLEEP, heading = "Sleep", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
     )
 
     private val byId: Map<String, Mode> = ALL.associateBy { it.id }
