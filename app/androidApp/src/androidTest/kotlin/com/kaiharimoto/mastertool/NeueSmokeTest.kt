@@ -8,7 +8,6 @@ import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
-import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -74,7 +73,8 @@ class NeueSmokeTest {
         )
         runBlocking { app.deckRepository.save("smoke-deck", "Smoke deck", deck, null) }
 
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        launchByClock(app).let { _ ->
+          try {
             var opened: String? = null
             repeat(120) {
                 if (opened == "Smoke deck") return@repeat
@@ -90,6 +90,9 @@ class NeueSmokeTest {
 
             assertFalse("the activity recorded a crash", File(app.filesDir, "last-crash.txt").exists())
             assertEquals("Neue did not open the deck the tablet app saved", "Smoke deck", opened)
+          } finally {
+            readActivity { it.finish() }
+          }
         }
     }
 
@@ -129,7 +132,7 @@ class NeueSmokeTest {
         // Not `use`: closing a scenario waits for the app to fall idle, which it never does on
         // the CI emulator, and a failure inside the walk became a ten-minute timeout. The
         // walk finishes the activity itself, in `finally`, so its own failure is the one reported.
-        ActivityScenario.launch(MainActivity::class.java).let { scenario ->
+        launchByClock(app).let { _ ->
           try {
             fun <T> on(read: (MainActivity) -> T): T = onNeue(app, read)
             // A slow emulator's frames run to 250 ms and more: what the app should come to,
@@ -373,7 +376,7 @@ class NeueSmokeTest {
         seedPool(app, listOf(14558127, 23434538, 27204311, 81497285))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.uiAutomation.executeShellCommand("settings put global hide_error_dialogs 1").close()
-        ActivityScenario.launch(MainActivity::class.java).let { scenario ->
+        launchByClock(app).let { _ ->
           try {
             fun <T> on(read: (MainActivity) -> T): T = onNeue(app, read)
             var opened: String? = null
@@ -447,7 +450,7 @@ class NeueSmokeTest {
                 Slide("s2", title = "The second", elements = listOf(text("t2", "The second"))),
             ),
         )
-        ActivityScenario.launch(MainActivity::class.java).let { scenario ->
+        launchByClock(app).let { _ ->
           try {
             fun <T> on(read: (MainActivity) -> T): T = onNeue(app, read)
             fun until(seconds: Int, cond: () -> Boolean): Boolean {
@@ -577,7 +580,7 @@ class NeueSmokeTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.uiAutomation.executeShellCommand("settings put global hide_error_dialogs 1").close()
 
-        ActivityScenario.launch(MainActivity::class.java).let { scenario ->
+        launchByClock(app).let { _ ->
           try {
             fun <T> on(read: (MainActivity) -> T): T = onNeue(app, read)
             fun until(tries: Int = 40, cond: () -> Boolean): Boolean {
@@ -804,10 +807,7 @@ class NeueSmokeTest {
         server.start(loopback)
         // Started by an intent and waited for by the clock (2026-12, the tablet walk's third failure): ActivityScenario.launch
         // waits for the main thread to fall idle, and an app still drawing never does — it hung here for its whole 600 s.
-        app.startActivity(
-            android.content.Intent(app, MainActivity::class.java)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        )
+        launchByClock(app)
         run {
           var remote: PhoneRemote? = null
           try {
@@ -936,6 +936,17 @@ private fun <T> onNeue(app: MasterToolApplication, read: (MainActivity) -> T, ms
  * waits for the app to fall idle, which a blinking caret on a slow emulator never
  * lets happen; this runs between frames instead. Null before the activity resumes.
  */
+/**
+ * Starts Neue by an intent; the caller waits for it by the clock (2026-12: the tablet walk hung three times inside
+ * `ActivityScenario.launch`, which waits for the main thread to fall idle — and an app still drawing never does).
+ */
+private fun launchByClock(app: android.content.Context) {
+    app.startActivity(
+        android.content.Intent(app, MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP),
+    )
+}
+
 private fun <T> readActivity(read: (MainActivity) -> T): T? {
     var out: T? = null
     InstrumentationRegistry.getInstrumentation().runOnMainSync {
