@@ -126,7 +126,9 @@ private suspend fun AiState.shootoutRequestNow(
     }
     var failed: String? = null
     try {
-        AgentLoop(model, ToolRunner { answer(it) }, maxSteps = maxSteps, now = System::currentTimeMillis, budget = budgetFor(connection))
+        // The answer touches Shootout's state, which lives on the main thread, as the command-line path's does; the loop
+        // itself stays off it (the review of 46658159).
+        AgentLoop(model, ToolRunner { withContext(Dispatchers.Main) { answer(it) } }, maxSteps = maxSteps, now = System::currentTimeMillis, budget = budgetFor(connection))
             .run(TurnRequest(system, listOf(ChatTurn.user(message)), specs, connection.model, effort(connection)))
             // The answer is all that is wanted: the loop stops as soon as it lands, without another round.
             .transformWhile { e -> emit(e); !(e is AgentEvent.ToolDone && done()) }

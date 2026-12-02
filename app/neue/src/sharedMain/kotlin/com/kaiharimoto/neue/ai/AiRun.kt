@@ -86,7 +86,9 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     runningCall = null
     // A self-study run as a crew (h2c, behind `studyAsCrew`): its conversation's crew holds it to Study's profile for its deck,
     // and each run holds the study's claims on the board, so a sleep, an exam or a worker on the deck never writes beside it.
-    val studyHolder = tuneCrew(start)
+    // A holder of this run's own (the review of 46658159): Stop and a quick resend overlap, and the old run's cleanup must
+    // let go of its claims only, never the new run's.
+    val studyHolder = tuneCrew(start)?.let { "$it#$token" }
     job = scope.launch {
         try {
             if (studyHolder != null) {
@@ -117,7 +119,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
             // The provider's own web search and fetch only when the outside is allowed without asking (the red team, 2026-10).
             // Anthropic's advisor (O.3b): the connection's choice on a valid, priced pair — never at the table, where a seat's
             // backend stays as it was — and once sent, the same on every later request of the conversation (set once).
-            val advisor = Advisor.offer(connection.provider, connection.model, connection.advisor, start.advisor, mode = start.mode) { m -> Prices.of(connection.provider, m) != null }
+            val advisor = Advisor.offer(connection.provider, connection.model, connection.advisor, start.advisor, mode = start.mode, answered = start.turns.any { it.role == Role.ASSISTANT }) { m -> Prices.of(connection.provider, m) != null }
             if (advisor != null && start.advisor != advisor) session?.takeIf { it.id == start.id }?.let { commit(it.copy(advisor = advisor)) }
             val request = TurnRequest(
                 ready.system, files.hydrate(ready.sent), offered, connection.model, effort, ready.resume,
@@ -163,7 +165,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                         spent += event.usage
                         // A crew's root spends from the crew's budget (O.2), read before its next tool (inline, never launched).
                         crews.rootSpent(start.id, event.usage, connection)
-                        if (event.measured) session?.let { commit(it.copy(context = event.usage.read)) }
+                        if (event.measured) session?.let { commit(it.copy(context = event.usage.window)) }
                     }
                     is AgentEvent.Done -> session?.let { commit(it.copy(usage = it.usage + event.usage)) }
                     is AgentEvent.Failed -> problem = (

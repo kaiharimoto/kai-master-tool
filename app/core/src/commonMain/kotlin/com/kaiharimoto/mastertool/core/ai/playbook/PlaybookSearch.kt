@@ -65,10 +65,12 @@ object PlaybookSearch {
     fun relevant(book: Playbook, at: Position, budget: Int, by: ByState? = null): Pair<String, Int> {
         if (book.entries.isEmpty()) return "" to 0
         // W.2b (`W.md` §7), behind its switch: cards keyed by card id, not by name, and each entry weighed by its state.
-        val norm: (String) -> String = by?.key ?: ::norm
-        val hand = at.hand.map(norm).toSet()
-        val mine = at.mine.map(norm).toSet() + hand
-        val theirs = at.theirs.map(norm).toSet()
+        // One key for both sides (the review of 46658159: a local named `norm` was shadowed by `::norm`, the member, where the
+        // entries' cards were read, so the table's id keys never met them).
+        val keyOf: (String) -> String = by?.key ?: ::norm
+        val hand = at.hand.map(keyOf).toSet()
+        val mine = at.mine.map(keyOf).toSet() + hand
+        val theirs = at.theirs.map(keyOf).toSet()
         val vs = at.against?.takeIf { it.isNotBlank() }
         /** This matchup's entry, another deck's, or about no deck in particular. */
         fun facing(p: Play): Int = when {
@@ -77,7 +79,7 @@ object PlaybookSearch {
             else -> -1
         }
         fun fit(p: Play): Double {
-            val cards = p.allCards.map(::norm).toSet()
+            val cards = p.allCards.map(keyOf).toSet()
             val going = when {
                 at.first == null || p.going == Play.Going.EITHER -> 0.0
                 (p.going == Play.Going.FIRST) == at.first -> 2.0
@@ -86,7 +88,7 @@ object PlaybookSearch {
             val evidence = minOf(p.sources.size, 5) * 0.2
             val base = when (p.kind) {
                 Play.Kind.LINE -> {
-                    val needs = p.needs.map(::norm)
+                    val needs = p.needs.map(keyOf)
                     // The hand starts a line; what is elsewhere (the GY, the Extra Deck, the field) may carry it on, and counts for
                     // less (1.1.47: a card in the GY made a line look startable).
                     when {
@@ -118,7 +120,7 @@ object PlaybookSearch {
             return if (by == null) fit else fit * ByState.weight(by.states["p:${p.id}"])
         }
         // A line the hand can start comes first, whatever else scores (wave 1: a matchup's notes never push it down).
-        fun startable(p: Play): Boolean = p.kind == Play.Kind.LINE && p.needs.isNotEmpty() && p.needs.all { norm(it) in hand }
+        fun startable(p: Play): Boolean = p.kind == Play.Kind.LINE && p.needs.isNotEmpty() && p.needs.all { keyOf(it) in hand }
         // A contradicted entry is never shown at the table (W.2b); with the switch off nothing is filtered.
         val ranked = book.entries.filter { by == null || by.states["p:${it.id}"] != ByState.CONTRADICTED }
             .map { it to fit(it) }.filter { it.second > 0.6 }

@@ -75,4 +75,20 @@ class PlayerSeriesTest {
         assertFalse(PlaybookSeriesRecord("d1", "print-a", pass = false, words = "").offer("print-a").first)
         assertNull(passed.withdrawn("print-b"), "nothing on, nothing to withdraw")
     }
+
+    /** The review of 46658159: every run on a print counted, each candidate's, and the next one's bar split among them. */
+    @Test
+    fun eachRunOnAPrintIsCountedAndTheNextBarSplitAmongThem() {
+        assertEquals(1, PlaybookSeriesRecord.next(null, "p1"))
+        val one = PlaybookSeriesRecord.after(null, "d", "p1", false, "behind", 1)
+        val two = PlaybookSeriesRecord.tried(one, "d", "p1")
+        assertEquals(3, PlaybookSeriesRecord.next(two, "p1"), "a prior's run counts too")
+        assertEquals(1, PlaybookSeriesRecord.next(two, "p2"), "a new version of the deck starts again")
+        assertEquals("p1", two.print, "a prior's run leaves the lines' verdict as it was")
+        val plan = PlayerSeries.plan(listOf(opp("Branded", 1.0)), attempts = PlaybookSeriesRecord.next(two, "p1"))
+        assertEquals(0.05 / 3, plan.bar, 1e-12)
+        assertTrue("attempt 3" in plan.words, plan.words)
+        assertEquals(two, PlaybookSeriesRecord.read(PlaybookSeriesRecord.write(two)))
+        assertEquals(emptyMap(), PlaybookSeriesRecord.read("""{"deck":"d","print":"p1","pass":true,"words":"w"}""")!!.attempts, "an older record reads")
+    }
 }

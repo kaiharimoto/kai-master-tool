@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
-import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
@@ -40,7 +39,6 @@ import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.neue.ai.crew.AiScheduleTools
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
 import com.kaiharimoto.mastertool.core.ai.crew.ScopeTargets
-import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.avatar.MoodTracker
@@ -312,15 +310,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             // A study run as a crew's task (h2) asks as its crew says, as an agent does — never the panel's card.
             val asker = agent ?: studyCrew
             if (asker != null) {
-                val agent = asker
-                when (ai.crews.profileOf(agent.crew)?.asks ?: RunProfile.ASSUME) {
-                    RunProfile.WAIT -> if (!ai.crews.askInTray(agent, title, detail)) return fail(ToolTiers.DENIED)
-                    RunProfile.PARENT -> {
-                        ai.crews.of(agent.crew).send(agent.task, crewParentOf(agent), "${agent.label} would ${spec.name}: $title. It needs the person's yes, which no agent can give.")
-                        return fail("Not done: ${spec.name} needs the person's yes. Your question went to the agent that started you; a yes from an agent does not count. Say in your report what you would do and why.")
-                    }
-                    else -> return fail(Assumptions.assumedNo(spec.name, title))
-                }
+                ai.crews.ask(asker, spec.name, title, detail)?.let { return fail(it) }
             } else if (!ai.ask(Confirm(title, detail, action = spec.name))) {
                 return fail(ToolTiers.DENIED)
             }
@@ -493,7 +483,6 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     )
 
     /** Whom an agent's question goes to under `parent`: the agent that started it, or the root. */
-    private fun crewParentOf(agent: CrewRun): String = ai.crews.of(agent.crew).snapshot().task(agent.task)?.parent ?: CrewEntry.ROOT
 
     /**
      * What a change touches, for a crew's scope (O.2a's review): the tool's declaration (`ScopeTargets`), with the memory

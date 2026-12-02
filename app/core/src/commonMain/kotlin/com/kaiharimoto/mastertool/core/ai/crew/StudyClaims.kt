@@ -25,7 +25,7 @@ object StudyClaims {
     fun tuneProfile(deck: String): RunProfile =
         RunProfile.preset(RunProfile.STUDY, deck = deck).copy(scope = listOf("deck:$deck"), budget = RunBudget())
 
-    /** A self-study run's holder on the board: one of the app's own jobs, alive while its run is. */
+    /** A self-study conversation's holder on the board, each run its own beside it (`#<run>`): one of the app's own jobs. */
     fun tuneHolder(session: String): String = "study/tune-$session"
 
     fun exam(deck: String): List<Claim> = if (deck.isBlank()) emptyList() else listOf(Claim("brain:$deck", write = true))

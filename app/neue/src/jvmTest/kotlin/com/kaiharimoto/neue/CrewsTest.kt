@@ -730,6 +730,65 @@ class CrewsTest {
         assertEquals("logged out", e?.message)
     }
 
+    /**
+     * The review of 46658159: a study waits between its steps, and the stall watch ended every crew study at ten minutes,
+     * read as one that ran. The whole study is its task's one long call now; and a task the crew stops is never success.
+     */
+    @Test
+    fun aStudyAsACrewRunsPastTheStallWatchAndAStopIsNeverSuccess() = runBlocking {
+        val h = TestHolders.make(scope)
+        val crews = h.ai.crews
+        crews.bounds = com.kaiharimoto.mastertool.core.ai.crew.CrewBounds(stallMs = 200)
+        val profile = com.kaiharimoto.mastertool.core.ai.crew.StudyClaims.profile("d-long", "course-L")
+        val claims = com.kaiharimoto.mastertool.core.ai.crew.StudyClaims.study("d-long")
+        var ended = false
+        val why = crews.studyTask("course-L", profile, claims, "Study L") {
+            delay(1_500)
+            ended = true
+        }
+        assertEquals(null, why)
+        assertTrue(ended, "it ran past the stall watch to its end")
+        // Stopped from its crew while it works: a cancellation, never read as a study that ran.
+        val stopped = scope.async {
+            runCatching { crews.studyTask("course-L", profile, claims, "Study L again") { delay(60_000) } }
+        }
+        delay(500)
+        crews.of(Crews.studyCrew("course-L")).cancelAll()
+        val r = stopped.await()
+        assertTrue(r.exceptionOrNull() is kotlinx.coroutines.CancellationException, r.toString())
+    }
+
+    /**
+     * The review of 46658159: a crew's question is asked as its profile's `asks` says — on every path, the effects request's
+     * included (it always waited in the tray): ASSUME answers no and says so for the outcome, PARENT tells the starter.
+     */
+    @Test
+    fun aCrewsQuestionIsAskedAsItsProfileSaysOnEveryPath() = runBlocking {
+        val h = TestHolders.make(scope)
+        val crews = h.ai.crews
+        crews.begin("s-assume", RunProfile.preset(RunProfile.FREE_HAND).copy(asks = RunProfile.ASSUME))
+        val assumed = crews.ask(CrewRun("s-assume", "t1", Roles.WORKER, AiSession.MODE_CHAT), "fx_request", "Write Raigeki", "1 card")
+        assertTrue(assumed != null && com.kaiharimoto.mastertool.core.ai.crew.Assumptions.of(listOf(ChatTurn(Role.USER, listOf(Part.ToolResult("x", "fx_request", assumed, isError = true))))).isNotEmpty(), assumed.toString())
+        crews.begin("s-parent", RunProfile.preset(RunProfile.FREE_HAND).copy(asks = RunProfile.PARENT))
+        val told = crews.ask(CrewRun("s-parent", "t1", Roles.WORKER, AiSession.MODE_CHAT), "fx_request", "Write Raigeki", "1 card")
+        assertTrue(told != null && "started you" in told, told.toString())
+        // The effects request goes through it, never the tray alone.
+        val effects = File("src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiEffects.kt").readText()
+        assertTrue("crews.ask(" in effects && "askInTray" !in effects)
+    }
+
+    /** The review of 46658159: the app's own tasks (a seat's cue, a sleep, a Shootout request) never run on the main thread. */
+    @Test
+    fun theAppsOwnTasksNeverRunOnTheMainThread() = runBlocking {
+        val h = TestHolders.make(scope)
+        val main = withContext(Dispatchers.Main) { Thread.currentThread() }
+        val seen = h.ai.crews.codeTask("match-off-main", null, "Seat 1: its move", Roles.SEAT) { Thread.currentThread().name }.getOrThrow()
+        assertTrue(seen != main.name, "a seat's cue ran on $seen")
+        // Only a check asks for the main thread, at its own call.
+        val calls = File("src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/CrewSeat.kt").readText()
+        assertTrue("Dispatchers.Main" !in calls, "a seat's cue never asks for the main thread")
+    }
+
     /** h2b's review: whatever a held-out replay is called in a consult's refs, its text never reaches the advisor's brief. */
     @Test
     fun aConsultsBriefNeverCarriesAHeldOutReplay() = runBlocking {

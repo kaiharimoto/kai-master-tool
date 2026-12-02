@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.neue.ai.playbook
+import com.kaiharimoto.neue.ai.printsNow
+import com.kaiharimoto.neue.ai.aiScriptsOf
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryBudget
 import com.kaiharimoto.mastertool.core.duel.ai.DuelPosition
@@ -43,6 +45,7 @@ import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.prep.TestGame
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
@@ -517,7 +520,11 @@ internal fun brainByState(h: NeueHolders, book: Playbook): PlaybookSearch.ByStat
         index.byName(name)?.let { c -> "#" + CardIdentity.canonical(c.id, index::byId).value } ?: name.trim().lowercase()
     }
     val checks = BrainChecks.read(h.ai.files.read(BrainChecks.path(book.deckId)))
-    val states = BrainItems.of(book, checks = checks).associate { it.id to it.state.word }
+    // As the brain dialog reads them (the review of 46658159): the deck's prints, and a check through Ai's own unasked script
+    // shown, never checked. With the effects not loaded here, no check through a written script is taken as checked.
+    val fx = h.effects
+    val aiScripts: (List<Int>) -> List<String> = if (fx.loaded) h.ai.aiScriptsOf(GoldfishKit(fx.trust()) { code -> index.byId(CardId(code)) }) else { cards -> cards.map { "#$it" } }
+    val states = BrainItems.of(book, prints = h.ai.printsNow(book.deckId), checks = checks, aiScripts = aiScripts).associate { it.id to it.state.word }
     // Sleep's cooled items, only once the person turned cue cooling on (after Dec 7): otherwise the table reads no mark.
     val cold = if (h.ai.prefs.sleepCueCooling) SleepCodec.marks(h.ai.files.read(SleepPaths.marks(book.deckId)))?.cold.orEmpty() else emptySet()
     return PlaybookSearch.ByState(key, states, cold)

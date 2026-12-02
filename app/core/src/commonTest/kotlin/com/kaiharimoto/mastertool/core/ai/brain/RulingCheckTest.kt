@@ -30,4 +30,16 @@ class RulingCheckTest {
         assertTrue("may not encode" in r.why, r.why)
         assertEquals(BrainState.SHOWN, RulingCheck.read(ruling, LineReach.Reading.Uncheckable("Ash's effect isn't written")).state)
     }
+
+    /** The review of 46658159: a ruling's position played through Ai's own unasked script is shown, never checked. */
+    @Test
+    fun aRulingCheckedThroughAisOwnScriptIsShown() {
+        val book = com.kaiharimoto.mastertool.core.ai.playbook.Playbook("d1", listOf(ruling))
+        val record = BrainCheck("p:r1", "ruling", com.kaiharimoto.mastertool.core.ai.playbook.LinePrint.of(ruling), "", BrainState.CHECKED.word, "an engine position plays it", 1, cards = listOf(14558127, 44362883))
+        assertEquals(BrainState.CHECKED, BrainItems.of(book, checks = listOf(record)).single().state)
+        val item = BrainItems.of(book, checks = listOf(record), aiScripts = { cards -> if (44362883 in cards) listOf("Branded Fusion") else emptyList() }).single()
+        assertEquals(BrainState.SHOWN, item.state)
+        assertTrue("Ai's script for Branded Fusion" in item.why, item.why)
+        assertEquals(emptyList(), BrainChecks.read("""[{"item":"p:r1","kind":"ruling","print":"x","state":"checked","why":"w","at":1}]""").single().cards, "an older record reads")
+    }
 }

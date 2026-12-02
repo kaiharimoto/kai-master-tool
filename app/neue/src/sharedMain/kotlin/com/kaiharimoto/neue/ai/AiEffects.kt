@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.duel.effects.FxAsks
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.duel.effects.FxReviews
@@ -79,8 +80,9 @@ internal class AiEffects(private val h: NeueHolders) {
                 else fail(words)
             }
             TierPrefs.ASK -> {
-                val yes = h.ai.crews.askInTray(agent, "Write ${offer.what}", "${offer.toWrite.size} card${if (offer.toWrite.size == 1) "" else "s"}' effects, $cost. A crew asks; you decide.")
-                if (!yes) return fail("Not asked: the person did not say yes. Say in your report which cards' effects would help and why.")
+                // As the profile's `asks` says (the review of 46658159): the tray, the starter, or assumed no and said.
+                h.ai.crews.ask(agent, "fx_request", "Write ${offer.what}", "${offer.toWrite.size} card${if (offer.toWrite.size == 1) "" else "s"}' effects, $cost. A crew asks; you decide.")
+                    ?.let { why -> return fail(if (why == ToolTiers.DENIED) "Not asked: the person did not say yes. Say in your report which cards' effects would help and why." else why) }
                 withContext(Dispatchers.Main) { h.effects.go(request, FxReviews.PERSON) }
                 ok("The person said yes: ${offer.what} is asked for. ${FxAsks.WRITING_STARTS}", "Asked by the person")
             }

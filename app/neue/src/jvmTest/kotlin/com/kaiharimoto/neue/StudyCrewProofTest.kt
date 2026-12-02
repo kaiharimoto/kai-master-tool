@@ -139,4 +139,32 @@ class StudyCrewProofTest {
         h.neue.update { it.copy(ai = it.ai.copy(studyAsCrew = false)) }
         assertEquals(null, h.ai.tuneCrew(start.copy(id = "s-off-$own")), "off, the old path")
     }
+
+    /** The review of 46658159: Stop and a resend at once — the old run's cleanup never lets go of the new run's claims. */
+    @Test
+    fun aStoppedRunsCleanupNeverReleasesTheNextRunsClaims() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-again", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id, studyAsCrew = true)) }
+        h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
+            override val runsOwnLoop = false
+            override fun turn(request: TurnRequest) = flow<BackendEvent> { delay(60_000) }
+        }
+        val deck = "again-" + UUID.randomUUID().toString().take(8)
+        val start = AiSession("s-$deck", turns = listOf(ChatTurn.user("Learn it.")), mode = AiSession.MODE_STUDY, deckId = deck, deckName = "Again")
+        h.ai.session = start
+        assertTrue(h.ai.respond(start, conn))
+        delay(300)
+        val first = h.ai.job
+        h.ai.stop()
+        assertTrue(h.ai.respond(start, conn))
+        first?.join()
+        delay(300)
+        val blocked = h.ai.crews.board.take("check/$deck", StudyClaims.study(deck), wait = false)
+        assertTrue(blocked != null && "#" in blocked, "the new run still holds its claims: $blocked")
+        val second = h.ai.job
+        h.ai.stop()
+        second?.join()
+        assertEquals(null, h.ai.crews.board.take("check/$deck", StudyClaims.study(deck), wait = false), "and lets them go as it ends")
+    }
 }

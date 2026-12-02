@@ -50,7 +50,7 @@ object PlayerSeries {
         val words = "${deals.size / 2} seeds from both openers (${deals.size} deals, each a best of three), against " +
             opponents.mapIndexed { i, o -> "${o.deck.name} ×${counts[i]}" }.joinToString(", ") +
             "; the search in use and $candidate each play your deck on every deal. Judged once, when every deal is played: " +
-            "it passes only below p ${bar}."
+            "it passes only below p ${bar}" + (if (attempts > 1) " — attempt $attempts on this version of the deck, the 5 % split among them." else ".")
         return Plan(deals, bar, words)
     }
 

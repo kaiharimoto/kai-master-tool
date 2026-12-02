@@ -248,6 +248,12 @@ class AiFiles(val root: File) {
     /** By file name; null for a file that did not read. Written from the save thread and read from the main one. */
     private val listed = ConcurrentHashMap<String, Listed>()
 
+    /**
+     * The saved conversations Ai may read back (the review of 46658159): every reader of stored conversations on Ai's behalf
+     * goes through this one filter, never [sessions] (`SessionReadersLawTest`).
+     */
+    fun sessionsForAi(): List<AiSession> = sessions().filter { AiSession.readableByAi(it) }
+
     /** The saved conversations, newest first: id, title, when. Read lazily, turns and all, only when opened. */
     fun sessions(): List<AiSession> = file("sessions").listFiles { f -> f.extension == "json" }
         ?.mapNotNull { f -> runCatching { json.decodeFromString(AiSession.serializer(), f.readText()) }.getOrNull() }

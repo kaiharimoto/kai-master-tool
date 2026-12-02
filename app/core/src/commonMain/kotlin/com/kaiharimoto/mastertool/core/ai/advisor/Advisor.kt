@@ -83,12 +83,24 @@ object Advisor {
      * advisor the conversation already sent (set once: never another, never dropped while it is valid — a pending call
      * needs the tool). [priced] says whether a model's calls can be priced.
      */
-    fun offer(provider: String, executor: String, chosen: String, used: String?, mode: String, priced: (String) -> Boolean): String? {
+    fun offer(
+        provider: String,
+        executor: String,
+        chosen: String,
+        used: String?,
+        mode: String,
+        /** Whether the model has answered in this conversation yet. */
+        answered: Boolean = false,
+        priced: (String) -> Boolean,
+    ): String? {
         // The advisor reads the executor's whole transcript (h2b's review): never where something is held out or a seat is
         // alone — a course study, first principles, a match or the table, a crew's task.
         if (mode in NEVER) return null
         if (provider != "anthropic") return null
-        val advisor = used?.takeIf { it.isNotBlank() } ?: chosen.trim().takeIf { it.isNotEmpty() } ?: return null
+        // Set once, from the start (the review of 46658159): a tool added to a conversation the model has already answered in
+        // changes its tools mid-way — its thinking blocks no longer stand, and some models refuse the request. A conversation
+        // begun without it carries on without it; the next one begins with it.
+        val advisor = used?.takeIf { it.isNotBlank() } ?: (if (answered) null else chosen.trim().takeIf { it.isNotEmpty() }) ?: return null
         if (!valid(executor, advisor)) return null
         if (!priced(executor) || !priced(advisor)) return null
         return advisor
@@ -123,10 +135,15 @@ object Advisor {
      * executor's at its price plus each advisor call's at the advisor's. Null cost when any part has no price.
      */
     fun fold(provider: String, executor: String, own: Usage, advisors: List<Iteration>): Usage {
-        if (advisors.isEmpty()) return own
+        // Every round priced, the advisor called in it or not (the review of 46658159): a round left unpriced beside priced
+        // ones counted as nothing in every total the rounds are added into.
         val tokens = advisors.fold(own.copy(costUsd = null)) { acc, it -> acc + it.usage.copy(costUsd = null) }
         val parts = listOf(executor to own) + advisors.map { it.model to it.usage }
         val costs = parts.map { (m, u) -> u.costUsd ?: Prices.of(provider, m)?.let { Prices.cost(it, u) } }
-        return tokens.copy(costUsd = if (costs.any { it == null }) null else costs.sumOf { it!! })
+        return tokens.copy(
+            costUsd = if (costs.any { it == null }) null else costs.sumOf { it!! },
+            // The advisor's reading is its own, never the executor's window.
+            advisorRead = advisors.sumOf { it.usage.read },
+        )
     }
 }

@@ -33,9 +33,18 @@ class PlaybookByStateTest {
 
     @Test
     fun aCardIsFoundByIdWhateverItsNameAtTheTable() {
-        val at = PlaybookSearch.Position(hand = listOf("Ash Blossom & Joyous Spring"))
-        // By name the table's spelling misses the entry's; by id it is the same card.
-        assertTrue(PlaybookSearch.relevant(book, at, 6_000).first.length < PlaybookSearch.relevant(book, at, 6_000, PlaybookSearch.ByState(key, emptyMap())).first.length)
+        // Two names no reading of words joins — only the card's id does (an alternate name, a translation). Beside it, an entry
+        // about another card with more sources: by name it ranks first, since nothing in the hand meets either; by id the
+        // entry the hand holds ranks first (the review of 46658159: compared by length, the tags alone made the old test pass).
+        val other = decision("z", "Raigeki").copy(sources = (1..5).map { Source("s$it") })
+        val book = Playbook("d1", listOf(other, decision("a", "Kaiser Colosseum")))
+        val at = PlaybookSearch.Position(hand = listOf("Coliseum of the Emperor"))
+        val key: (String) -> String = { n -> if ("colosseum" in n.lowercase() || "coliseum" in n.lowercase()) "#35059553" else n.lowercase() }
+        fun first(text: String) = text.lines().first { it.startsWith("[") }
+        val byName = PlaybookSearch.relevant(book, at, 6_000).first
+        val byId = PlaybookSearch.relevant(book, at, 6_000, PlaybookSearch.ByState(key, emptyMap())).first
+        assertTrue(first(byName).startsWith("[z]"), "by name: $byName")
+        assertTrue(first(byId).startsWith("[said] [a]"), "by id: $byId")
     }
 
     /**

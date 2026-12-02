@@ -94,7 +94,11 @@ internal suspend fun AiState.studyStep(
                         is AgentEvent.Appended -> turns = turns + e.turn
                         is AgentEvent.Text -> monitor?.thought(e.delta)
                         is AgentEvent.Reasoning -> monitor?.thought(e.delta)
-                        is AgentEvent.Round -> spent += e.usage
+                        is AgentEvent.Round -> {
+                            spent += e.usage
+                            // As a crew's task (h2b): the round is the task's too, on the crew's log and clock.
+                            currentCoroutineContext()[CrewRun]?.spent?.invoke(e.usage)
+                        }
                         is AgentEvent.Failed -> throw StepFailed(e.message, e.auth, e.retryable)
                         is AgentEvent.Done -> cut = e.outOfSteps || e.stop == StopReason.MAX_TOKENS
                         else -> Unit

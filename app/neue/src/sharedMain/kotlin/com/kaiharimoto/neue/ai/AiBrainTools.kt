@@ -163,7 +163,10 @@ internal class AiBrainTools(
         if (asked.size > LineCheck.MOST) return fail("At most ${LineCheck.MOST} entries a call.")
         val conversation = ai.session?.id
         val words = if (ai.crews.here && conversation != null) {
-            ai.crews.codeTask(conversation, currentCoroutineContext()[CrewRun], "Check ${asked.joinToString()} by running them") { checkNow(deck, asked) }
+            ai.crews.codeTask(conversation, currentCoroutineContext()[CrewRun], "Check ${asked.joinToString()} by running them") {
+                // The check reads the app's state where it lives, as the host does; its engine search goes off it inside.
+                withContext(Dispatchers.Main) { checkNow(deck, asked) }
+            }
                 .getOrElse { return fail(it.message ?: "The check could not run.") }
         } else {
             checkNow(deck, asked)
@@ -279,7 +282,9 @@ internal class AiBrainTools(
         for ((p, ran) in positions) {
             val r = RulingCheck.read(p, ran)
             said += "${p.id}: ${r.state.word} — ${r.why}"
-            out += BrainCheck("p:${p.id}", "ruling", LinePrint.of(p), print, r.state.word, r.why, System.currentTimeMillis(), LineReach.seed(print, "p:${p.id}"))
+            // The cards its position played, so a check through Ai's own script reads as shown (the review of 46658159).
+            val played = p.allCards.mapNotNull { n -> index.byName(n)?.id?.value }.distinct()
+            out += BrainCheck("p:${p.id}", "ruling", LinePrint.of(p), print, r.state.word, r.why, System.currentTimeMillis(), LineReach.seed(print, "p:${p.id}"), cards = played)
         }
         // The Mapper's library of this deck as it stands (W.2a): a board it reached from the line's own needs corroborates it.
         val scripts = Mapper.scripts(cards, kit)
@@ -430,16 +435,32 @@ internal suspend fun AiState.brainRead(deck: String): BrainRead? {
     val guideText = files.read(AiMemory.path(MemoryKind.GUIDE, deck))
     val ledgerText = files.read(Ledger.path(deck))
     val checksText = files.read(BrainChecks.path(deck))
+    val kit = GoldfishKit(trust) { code -> index.byId(CardId(code)) }
+    // A check through a script a crew asked for (O.4e), not yet played by the person: said as Ai's script, never checked. The
+    // effects' state read here, where it lives.
+    val aiScripts = aiScriptsOf(kit)
     return withContext(Dispatchers.Default) {
-        val kit = GoldfishKit(trust) { code -> index.byId(CardId(code)) }
         val inert: (String) -> Boolean = { name -> index.byName(name)?.id?.value?.let(kit::inert) ?: false }
-        // A check through a script a crew asked for (O.4e), not yet played by the person: said as Ai's script, never checked.
-        val asked = fx.asked
-        val aiScripts: (List<Int>) -> List<String> = { cards ->
-            cards.filter { c -> FxAsks.byProfile(asked.of(kit.canonical(c))) && !trust.playedByYou(c) }.map { c -> index.byId(CardId(c))?.name ?: "#$c" }
-        }
         BrainRead(book, guideText?.let { AiMemory.parse(it).entries }.orEmpty(), Ledger.read(ledgerText), BrainChecks.read(checksText), prints, inert, aiScripts)
     }
+}
+
+/**
+ * O.4e: of a check's cards, those whose scripts a crew asked for and the person has not played, by name — what makes a check
+ * shown, never checked. The table's reading too (the review of 46658159).
+ */
+internal fun AiState.aiScriptsOf(kit: GoldfishKit): (List<Int>) -> List<String> {
+    val fx = h.effects
+    val trust = fx.trust()
+    val asked = fx.asked
+    val index = h.builder.index
+    return { cards -> cards.filter { c -> FxAsks.byProfile(asked.of(kit.canonical(c))) && !trust.playedByYou(c) }.map { c -> index.byId(CardId(c))?.name ?: "#$c" } }
+}
+
+/** The deck's prints as it stands (the builder's, saved), or none when that cannot be said: what a check's print is read against. */
+internal fun AiState.printsNow(deck: String): Set<String> {
+    val b = h.builder
+    return if (deck == b.deckId && !b.dirty && b.deck.main.isNotEmpty()) setOf(Ledger.fingerprint(b.deck, b.index::byId), Ledger.fingerprintV1(b.deck)) else emptySet()
 }
 
 /** [deck]'s brain (W.1b): its playbook and guide entries with how each is known. Null when the playbook cannot be read. */

@@ -1466,3 +1466,32 @@ Then cue cooling (`sleepCueCooling`, off), then i (W.5a's promotion path behind 
     on the old path and as a crew — the guide, notes, playbook (`.json` and `.md`) and evidence files the same byte for
     byte, and the same refusals; first principles' web bar holds inside the crew. The crew's own log and the conversation's
     file are no part of what a study writes about the deck, so they are left out of the comparison.
+
+### 14.32 The independent review of 86a52aac..46658159, fixed (2026-12-02)
+
+The reviewing session's independent review found eight bugs and three suspicions; each is fixed with its test.
+1. **The stall watch ended every crew study at ten minutes, read as success**: the whole study is now its task's one long call
+   (`w.tool`), its rounds reported to the task (`CrewRun.spent`), and a task the crew failed or stopped throws with its words
+   (`aStudyAsACrewRunsPastTheStallWatchAndAStopIsNeverSuccess`).
+2. **The table's by-id match never matched**: a local `norm` was shadowed by `::norm` where the entries' cards were read; one
+   `keyOf` now serves both sides (`aCardIsFoundByIdWhateverItsNameAtTheTable` asserts by rank, never text length).
+3. **Advisor usage**: every round on the advisor's path priced, the advisor called in it or not; the advisor's reading kept
+   in `Usage.advisorRead`, out of the executor's `window` (`everyRoundIsPricedAndTheAdvisorsReadingIsNotTheWindow`).
+4. **`session_search` read seat conversations**: one filter, `AiSession.readableByAi` through `AiFiles.sessionsForAi`, for
+   every reader on Ai's behalf (`SessionReadersLawTest`, with its law that nothing reads `files.sessions()` around it).
+5. **A self-study's claims lost on Stop and a quick resend**: a holder per run (`study/tune-<session>#<run>`), released only
+   by its own run (`aStoppedRunsCleanupNeverReleasesTheNextRunsClaims`).
+6. **Effects' Ask ignored the profile's `asks`**: one `Crews.ask` for the host and `fx_request` alike — WAIT the tray, PARENT
+   the starter, ASSUME answered no and said (`aCrewsQuestionIsAskedAsItsProfileSaysOnEveryPath`).
+7. **The playbook series' attempts**: counted per print in its record, every candidate's (`PlaybookSeriesRecord.attempts`,
+   `tried`, `next`), the bar split among them and "attempt N" said (`eachRunOnAPrintIsCountedAndTheNextBarSplitAmongThem`).
+8. **A ruling checked through Ai's unasked script read CHECKED**: a ruling's record carries its run's cards
+   (`BrainCheck.cards`), and the table reads states with the deck's prints and the Ai-script test as the brain dialog does
+   (`aRulingCheckedThroughAisOwnScriptIsShown`).
+- (a) **A pool cut short**: the splitter requires the document to close and caps one element at 4 MB; a cut body fails
+  before anything is written (`aDocumentCutShortFailsAndOneElementIsBounded`, `aPoolCutShortIsAnErrorAndThePoolStoredIsUntouched`).
+  The same commit is on `claude/pool-stream-fix` (a1cfbd9d).
+- (b) **The advisor first offered mid-conversation**: offered only to a conversation the model has not yet answered in;
+  one that began with it keeps it (`theAdvisorIsOfferedOnlyFromAConversationsStart`).
+- (c) **`codeTask` ran its work on the main thread**: it runs on Default; a check asks for the main thread at its own call,
+  and Shootout's answers are handed to it as its command-line path's were (`theAppsOwnTasksNeverRunOnTheMainThread`).

@@ -104,7 +104,10 @@ object BrainItems {
             // A card entry about a card this version of the deck no longer holds: out of date, never refuted.
             record?.state == BrainState.STALE.word -> BrainState.STALE to here(record.why)
             record?.state == BrainState.UNCHECKABLE.word -> BrainState.UNCHECKABLE to here(record.why)
-            // A ruling an engine position plays (W.2b): checked by the app's own run, never by words.
+            // A ruling an engine position plays (W.2b): checked by the app's own run, never by words — unless the run went
+            // through Ai's own unasked script (O.4e, the review of 46658159): then shown, as a line's check would be.
+            record?.state == BrainState.CHECKED.word && aiScripts(record.cards).isNotEmpty() ->
+                BrainState.SHOWN to "checked on Ai's script for " + aiScripts(record.cards).take(3).joinToString(", ")
             record?.state == BrainState.CHECKED.word -> BrainState.CHECKED to here(record.why)
             record?.state == BrainState.MEASURED.word -> BrainState.MEASURED to here(record.why)
             // Run, and still only said: a matchup with too few games ("4 games played: too few to measure").

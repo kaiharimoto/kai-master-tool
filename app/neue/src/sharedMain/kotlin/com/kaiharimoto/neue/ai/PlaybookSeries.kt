@@ -67,7 +67,9 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
             if (lines == 0) return "No line of this deck's playbook is checked yet: there is nothing to order the search by."
             "the same search reading the deck's $lines checked lines"
         }
-        plan = PlayerSeries.plan(field, candidate = candidate)
+        // The attempt this would be on the deck as it stands: alpha split honestly among every run tried on this print.
+        val attempt = PlaybookSeriesRecord.next(record(deck), printNow(deck))
+        plan = PlayerSeries.plan(field, attempts = attempt, candidate = candidate)
         return null
     }
 
@@ -139,8 +141,8 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
                     val print = Ledger.fingerprint(d, index::byId)
                     val was = record(deck)
                     // Only the lines' arm feeds the table's seat; a prior's run is kept as words, never offered.
-                    val kept = if (pkgPrior != null) was else PlaybookSeriesRecord.after(was, deck, print, v.pass, v.words, System.currentTimeMillis())
-                    kept?.let { h.ai.files.write(PlaybookSeriesRecord.path(deck), PlaybookSeriesRecord.write(it)) }
+                    val kept = if (pkgPrior != null) PlaybookSeriesRecord.tried(was, deck, print) else PlaybookSeriesRecord.after(was, deck, print, v.pass, v.words, System.currentTimeMillis())
+                    h.ai.files.write(PlaybookSeriesRecord.path(deck), PlaybookSeriesRecord.write(kept))
                     h.ai.files.write(path(deck), "${v.words}\n${p.words}\n")
                 }
             } catch (c: CancellationException) {

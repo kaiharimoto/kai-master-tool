@@ -152,9 +152,17 @@ data class Usage(
     val cacheWrite: Long = 0,
     /** What it cost, when the provider says (the CLIs do). */
     val costUsd: Double? = null,
+    /**
+     * Of [read], what Anthropic's advisor read (O.3b, the review of 46658159): its calls re-read the executor's transcript,
+     * which is the executor's window once, not twice. Counted in [read] and in the cost; never in [window].
+     */
+    val advisorRead: Long = 0,
 ) {
     /** What the model read, all told: the new tokens and the cached ones (1.0.56). */
     val read: Long get() = input + cacheRead + cacheWrite
+
+    /** How full the executor's own window is: what it read, the advisor's reading left out. */
+    val window: Long get() = read - advisorRead
 
     operator fun plus(other: Usage) = Usage(
         input + other.input,
@@ -162,6 +170,7 @@ data class Usage(
         cacheRead + other.cacheRead,
         cacheWrite + other.cacheWrite,
         if (costUsd == null && other.costUsd == null) null else (costUsd ?: 0.0) + (other.costUsd ?: 0.0),
+        advisorRead + other.advisorRead,
     )
 }
 
@@ -349,6 +358,12 @@ data class AiSession(
          * seat kept before `seat-` ids existed is held back from sync by this, not by its path.
          */
         fun isSeatText(text: String): Boolean = MATCH_MODE.containsMatchIn(text)
+
+        /**
+         * Whether Ai may read [s] back — `recall`, `session_search`, any reader of stored conversations (the review of
+         * 46658159: `session_search` read every seat's): never a seat's, by its mode or by its id.
+         */
+        fun readableByAi(s: AiSession): Boolean = s.mode != MODE_MATCH && !s.id.startsWith(SEAT_PREFIX)
 
         /**
          * One agent of a crew (Phase O, `docs/phases/O.md` §4): a task started by Ai's conversation to work beside it — its

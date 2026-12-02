@@ -35,6 +35,11 @@ data class BrainCheck(
     val decided: Int? = null,
     /** The effects library it ran on (`FxTrust.library`): written effects that changed since are a re-check. */
     val library: String = "",
+    /**
+     * The cards its run played, by code (the review of 46658159): a ruling's position played through a script a crew asked for
+     * and the person has not played is shown, never checked — as a line's check is, by its own cards.
+     */
+    val cards: List<Int> = emptyList(),
 )
 
 object BrainChecks {

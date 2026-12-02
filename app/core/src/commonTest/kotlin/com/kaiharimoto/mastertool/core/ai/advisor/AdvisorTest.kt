@@ -35,10 +35,10 @@ class AdvisorTest {
 
     @Test
     fun offeredOnlyOnAnthropicOnAValidPricedPair() {
-        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, CHAT, priced))
-        assertNull(Advisor.offer("openai", "claude-opus-5-5", "claude-fable-5-2", null, CHAT, priced))
-        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-opus-4-8", null, CHAT, priced))
-        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "", null, CHAT, priced))
+        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, CHAT, priced = priced))
+        assertNull(Advisor.offer("openai", "claude-opus-5-5", "claude-fable-5-2", null, CHAT, priced = priced))
+        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-opus-4-8", null, CHAT, priced = priced))
+        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "", null, CHAT, priced = priced))
         assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, CHAT) { it != "claude-fable-5-2" }, "an unpriced advisor would go uncounted")
     }
 
@@ -46,10 +46,10 @@ class AdvisorTest {
     @Test
     fun aConversationKeepsTheAdvisorItFirstUsed() {
         // The setting changed after the first request: the conversation keeps its own.
-        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-fable-5-2", "claude-mythos-5-2", "claude-fable-5-2", CHAT, priced))
-        assertEquals("claude-opus-5-5", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", "claude-opus-5-5", CHAT, priced))
+        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-fable-5-2", "claude-mythos-5-2", "claude-fable-5-2", CHAT, priced = priced))
+        assertEquals("claude-opus-5-5", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", "claude-opus-5-5", CHAT, priced = priced))
         // Turned off in Settings: still sent, since a pending call needs the tool and dropping it is an edit.
-        assertEquals("claude-opus-5-5", Advisor.offer("anthropic", "claude-opus-5-5", "", "claude-opus-5-5", CHAT, priced))
+        assertEquals("claude-opus-5-5", Advisor.offer("anthropic", "claude-opus-5-5", "", "claude-opus-5-5", CHAT, priced = priced))
     }
 
     /** The review of the plan, 1: an advisor iteration's tokens are priced at the advisor's model, beside the executor's. */
@@ -66,8 +66,8 @@ class AdvisorTest {
         assertTrue(u.costUsd!! > Prices.cost(Prices.of("anthropic", "claude-sonnet-5-5")!!, u.copy(costUsd = null)))
         // An advisor with no price: no cost at all, never an under-count.
         assertNull(Advisor.fold("anthropic", "claude-sonnet-5-5", own, listOf(Advisor.Iteration("claude-unknown", advice))).costUsd)
-        // No advisor call: the round as it was.
-        assertEquals(own, Advisor.fold("anthropic", "claude-sonnet-5-5", own, emptyList()))
+        // No advisor call: the round's tokens as they were, priced at the executor's rate (the review of 46658159).
+        assertEquals(own.copy(costUsd = Prices.cost(Prices.of("anthropic", "claude-sonnet-5-5")!!, own)), Advisor.fold("anthropic", "claude-sonnet-5-5", own, emptyList()))
     }
 
     /** h2b's review: the advisor reads the whole transcript, so it is never offered where something is held out or a seat is alone. */
@@ -79,5 +79,28 @@ class AdvisorTest {
             com.kaiharimoto.mastertool.core.ai.AiSession.MODE_AGENT,
         ).forEach { m -> assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", "claude-fable-5-2", mode = m, priced = priced), m) }
         assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, mode = com.kaiharimoto.mastertool.core.ai.AiSession.MODE_CHAT, priced = priced))
+    }
+
+    /** The review of 46658159: every round on the advisor's path priced, and the advisor's reading never the executor's window. */
+    @Test
+    fun everyRoundIsPricedAndTheAdvisorsReadingIsNotTheWindow() {
+        val own = Usage(input = 10_000, output = 500, cacheRead = 40_000)
+        val plain = Advisor.fold("anthropic", "claude-opus-5-5", own, emptyList())
+        assertTrue((plain.costUsd ?: 0.0) > 0.0, "a round without an advisor call still has its price")
+        assertEquals(own.read, plain.window)
+        val advised = Advisor.fold("anthropic", "claude-opus-5-5", own, listOf(Advisor.Iteration("claude-fable-5-2", Usage(input = 50_000, output = 800))))
+        assertEquals(own.read + 50_000, advised.read, "its reading is in what the run read")
+        assertEquals(own.read, advised.window, "and never in the executor's window")
+        val total = plain + advised
+        assertEquals(plain.costUsd!! + advised.costUsd!!, total.costUsd!!, 1e-12)
+        assertEquals(50_000, total.advisorRead)
+    }
+
+    /** The review of 46658159: never first offered mid-way; a conversation that began with it keeps it. */
+    @Test
+    fun theAdvisorIsOfferedOnlyFromAConversationsStart() {
+        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, CHAT, answered = false, priced = priced))
+        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, CHAT, answered = true, priced = priced), "never added mid-way")
+        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-opus-5-5", "", "claude-fable-5-2", CHAT, answered = true, priced = priced), "kept once set")
     }
 }

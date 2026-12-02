@@ -282,7 +282,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 
     private suspend fun sessionSearch(query: String, limit: Int): MetaAnswer {
         val words = query.lowercase().split(' ').filter { it.isNotBlank() }
-        val hits = withContext(Dispatchers.IO) { ai.files.sessions() }.flatMap { s ->
+        val hits = withContext(Dispatchers.IO) { ai.files.sessionsForAi() }.flatMap { s ->
             s.turns.filter { !it.isToolResults }.mapNotNull { t ->
                 val text = t.text
                 if (words.all { text.lowercase().contains(it) }) {
@@ -313,7 +313,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         }
         val current = ai.session
         // A seat's conversation (Ai vs Ai, the Lounge) is never recalled (O.5c): its reasoning about a hidden hand is its own.
-        val pool = if (scope == "all") (withContext(Dispatchers.IO) { ai.files.sessions() }.filter { it.id != current?.id && it.mode != AiSession.MODE_MATCH } + listOfNotNull(current)) else listOfNotNull(current)
+        val pool = if (scope == "all") (withContext(Dispatchers.IO) { ai.files.sessionsForAi() }.filter { it.id != current?.id } + listOfNotNull(current)) else listOfNotNull(current)
         val hits = Recall.search(pool, query, limit.coerceIn(1, 30))
         val day = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.withZone(java.time.ZoneId.systemDefault())
         val said = hits.joinToString("\n") { h ->

@@ -93,6 +93,8 @@ class CrewRun(
      * it never saw. Empty for a run that is no agent's.
      */
     val evidence: () -> List<ChatTurn> = { emptyList() },
+    /** A run that is the app's own task (a study as a crew): each model round's use reported to its task. */
+    val spent: (suspend (Usage) -> Unit)? = null,
 ) : AbstractCoroutineContextElement(Key) {
     /** How the person is told who asks: "t2, a scout". */
     val label: String get() = "$task, a ${role.name}"
@@ -124,7 +126,8 @@ class Crews(private val ai: AiState) {
     /** Held while the panel's crews are written or cleared, so Forget's clear is the last word. */
     private val shownLock = Any()
     private val asking = Mutex()
-    private val bounds = CrewBounds()
+    /** The engines' bounds; a test shortens the stall watch. */
+    internal var bounds = CrewBounds()
 
     /** Each conversation's crew as it stands, for the panel; written on the main thread as the log grows. */
     val shown = mutableStateMapOf<String, CrewSnapshot>()
@@ -399,8 +402,9 @@ class Crews(private val ai: AiState) {
             Roles.SEAT -> MATCHES
             else -> CHECKS
         }
-        // The app's state is the main thread's, as for the host; the check sends its engine search off it itself.
-        val s = crew.spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, 1, lane) { CrewEngine.Outcome(withContext(Dispatchers.Main) { work() }) }
+        // Off the main thread (the review of 46658159: a seat's whole model loop ran there, the window's own thread). Work
+        // that reads the app's state where it lives says so at its call: the check asks for the main thread itself.
+        val s = crew.spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, 1, lane) { CrewEngine.Outcome(withContext(Dispatchers.Default) { work() }) }
         val id = s.task ?: error(s.refused ?: "It could not start.")
         // Stopped from outside (a seat's cue past its time, O.5c): the task stops with it, never left running unwatched.
         val v = try {
@@ -435,7 +439,12 @@ class Crews(private val ai: AiState) {
             val me = claimant(conversation, w.task)
             try {
                 this.claims.take(Claims.BROWSER, me)
-                withContext(CrewRun(conversation, w.task, Roles.STUDENT, AiSession.MODE_COURSE)) { body() }
+                // The whole study is the task's one long call (the review of 46658159): a study waits between its steps — its
+                // pace, a limit waited out — and the stall watch, which never ends a task while a call of it works, ended
+                // every one at ten minutes. Its own Stop and limits bound it; each round's use is the task's (`spent`).
+                w.tool {
+                    withContext(CrewRun(conversation, w.task, Roles.STUDENT, AiSession.MODE_COURSE, spent = { u -> w.spent(u) })) { body() }
+                }
                 CrewEngine.Outcome("The study's run ended.")
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
@@ -455,6 +464,9 @@ class Crews(private val ai: AiState) {
         }
         thrown?.let { throw it }
         if (v.state == TaskState.CANCELLED || v.state == TaskState.STOPPED) throw kotlinx.coroutines.CancellationException("The study was stopped from its crew.")
+        // Ended by the crew itself (stalled, its budget, its limits): said, never read as a study that ran.
+        if (v.state == TaskState.FAILED) error("The study's crew ended it: ${v.why.ifBlank { "it failed" }}")
+        if (v.state != TaskState.DONE) error("The study's crew task ended as ${v.state.name.lowercase()}.")
         return null
     }
 
@@ -484,6 +496,23 @@ class Crews(private val ai: AiState) {
      * Asks the person in the tray for [agent]'s call, the task parked meanwhile (its wait not working time): true for yes.
      * A task stopped while it waits leaves the tray.
      */
+    /**
+     * A crew's agent's question that needs the person's yes, asked as its profile says (O.2b): WAIT, in the Questions tray;
+     * PARENT, to the agent that started it (a yes from an agent never counts); ASSUME, answered no and said (`Assumptions`,
+     * the crew's outcome lists it). Null when the person said yes; else what the agent is told. Every path that asks for a
+     * crew goes through this — the host and the effects request alike (the review of 46658159).
+     */
+    suspend fun ask(agent: CrewRun, tool: String, title: String, detail: String): String? =
+        when (profileOf(agent.crew)?.asks ?: RunProfile.ASSUME) {
+            RunProfile.WAIT -> if (askInTray(agent, title, detail)) null else ToolTiers.DENIED
+            RunProfile.PARENT -> {
+                val parent = of(agent.crew).snapshot().task(agent.task)?.parent ?: CrewEntry.ROOT
+                of(agent.crew).send(agent.task, parent, "${agent.label} would $tool: $title. It needs the person's yes, which no agent can give.")
+                "Not done: $tool needs the person's yes. Your question went to the agent that started you; a yes from an agent does not count. Say in your report what you would do and why."
+            }
+            else -> Assumptions.assumedNo(tool, title)
+        }
+
     suspend fun askInTray(agent: CrewRun, title: String, detail: String): Boolean {
         val engine = synchronized(engines) { engines[agent.crew] } ?: return false
         val row = TrayRow(agent.crew, agent.task, agent.label, title, detail)

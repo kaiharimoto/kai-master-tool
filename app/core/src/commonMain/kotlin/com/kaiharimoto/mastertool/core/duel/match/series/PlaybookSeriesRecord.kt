@@ -19,6 +19,11 @@ data class PlaybookSeriesRecord(
     val at: Long = 0L,
     /** The person's "Use it at the table": off by default, and only ever on beside a passed run on this print. */
     val use: Boolean = false,
+    /**
+     * Runs made on each print of the deck, every candidate's (the review of 46658159): the next run's bar is the gate's alpha
+     * split among them all, so trying again until one passes is paid for. Kept here, the record a lines' run writes.
+     */
+    val attempts: Map<String, Int> = emptyMap(),
 ) {
     /** Whether "Use it at the table" may be offered for the deck as it is now ([printNow]); and if not, why. */
     fun offer(printNow: String?): Pair<Boolean, String> = when {
@@ -46,6 +51,16 @@ data class PlaybookSeriesRecord(
 
         /** A new run's verdict: a pass keeps the switch as it was on this print; anything else turns it off. */
         fun after(was: PlaybookSeriesRecord?, deck: String, print: String, pass: Boolean, words: String, at: Long): PlaybookSeriesRecord =
-            PlaybookSeriesRecord(deck, print, pass, words, at, use = pass && was?.use == true && was.print == print)
+            PlaybookSeriesRecord(deck, print, pass, words, at, use = pass && was?.use == true && was.print == print, attempts = counted(was, print))
+
+        /** A run that is no lines' run (a prior's): counted among [print]'s attempts, the lines' verdict left as it was. */
+        fun tried(was: PlaybookSeriesRecord?, deck: String, print: String): PlaybookSeriesRecord =
+            (was ?: PlaybookSeriesRecord(deck, "", false, "")).copy(attempts = counted(was, print))
+
+        /** The attempt a run on [print] would be: one more than those made on it. */
+        fun next(was: PlaybookSeriesRecord?, print: String?): Int = (print?.let { was?.attempts?.get(it) } ?: 0) + 1
+
+        private fun counted(was: PlaybookSeriesRecord?, print: String): Map<String, Int> =
+            (was?.attempts.orEmpty()) + (print to ((was?.attempts?.get(print) ?: 0) + 1))
     }
 }
