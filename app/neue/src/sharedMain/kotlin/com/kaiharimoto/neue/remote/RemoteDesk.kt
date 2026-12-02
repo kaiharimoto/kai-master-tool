@@ -42,6 +42,16 @@ class RemoteDesk(private val ai: AiState) {
                 RemoteFeed.Sched(s.id, s.brief, Schedules.rhythmWords(s.everyMinutes), s.paused, crews.schedules.runsHere(s), Schedules.print(s))
             },
             profiles = profiles.map { RemoteFeed.Profile(it, lastMinutes(ai)[it] ?: START_MINUTES) },
+            reviews = crews.shown.keys.flatMap { conversation ->
+                crews.reviews.of(conversation).filter { it.pending }.map { w ->
+                    val what = when {
+                        w.entries.isNotEmpty() -> "${w.entries.size} playbook entries"
+                        w.added.isNotEmpty() || w.removed.isNotEmpty() -> "+${w.added.size} −${w.removed.size} entries"
+                        else -> "the file changed"
+                    }
+                    RemoteFeed.Change(conversation, w.n.toString(), "${w.role} (${w.task})", "${w.tool} · ${w.resource}", w.words, what, outside = w.tainted)
+                }
+            },
         )
     }
 
@@ -73,7 +83,20 @@ class RemoteDesk(private val ai: AiState) {
             }
             "Started under '${m.profile}', for ${m.minutes} minutes."
         }
-        is RemoteMessage.Review -> error("Reviewing a run's changes from the phone comes later: use the desk.")
+        // Review from the phone (2026-12): one change, signed on the phone after its owner read it, kept or undone by the
+        // review's own means — an undo never writes over what changed since, and said in words when it cannot.
+        is RemoteMessage.Review -> {
+            val n = m.change.toIntOrNull() ?: error("A change is named by its number.")
+            val reviews = ai.crews.reviews
+            val w = reviews.of(m.conversation).firstOrNull { it.n == n } ?: error("That change is not in this crew's review.")
+            if (!w.pending) error("That change is decided already.")
+            if (m.keep) {
+                reviews.keep(m.conversation, n)
+                "Kept."
+            } else {
+                reviews.undo(m.conversation, n)?.let { error(it) } ?: "Undone."
+            }
+        }
         is RemoteMessage.Schedule -> {
             val s = ai.crews.schedules
             when (m.op) {

@@ -116,7 +116,12 @@ class RemoteTest {
         assertNotNull(refusal(RemoteMessage.Schedule("a1", "delete", "pr1", sign("schedule", "a1/delete/pr1", nonces.issue("p1", now, random), now))))
         // The print shown is the print signed: another one in transit, refused.
         assertNotNull(refusal(RemoteMessage.Schedule("a1", "confirm", "pr2", sign("schedule", "a1/confirm/pr1", nonces.issue("p1", now, random), now))))
-        assertNull(refusal(RemoteMessage.Review("s1", "c3", keep = false, approval = sign("review", "s1/c3/undo", nonces.issue("p1", now, random), now))))
+        assertNull(refusal(RemoteMessage.Review("s1", "3", keep = false, approval = sign("review", "s1/3/undo", nonces.issue("p1", now, random), now))))
+        // Review from the phone (2026-12): a change is named by its number in its crew's review, nothing else.
+        assertNotNull(refusal(RemoteMessage.Review("s1", "c3", keep = false, approval = sign("review", "s1/c3/undo", nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Review("s1", "0", keep = true, approval = sign("review", "s1/0/keep", nonces.issue("p1", now, random), now))))
+        // Unsigned, a Keep is refused like any grant.
+        assertNotNull(refusal(RemoteMessage.Review("s1", "4", keep = true)))
         // The wire: each kind round-trips; an unknown kind, a profile sent whole or a huge message is nothing.
         val start = RemoteMessage.Start("study", "x", 30, Approval("n", 1, "s"))
         assertEquals(start, RemoteMessages.decode(RemoteMessages.encode(start)))
@@ -225,4 +230,17 @@ class RemoteTest {
         val nonces = Nonces()
         assertNotNull(RemoteMessages.refusal(RemoteMessage.Answer("s1/q1", "q2", RemoteMessages.YES), "p1", key, emptySet(), nonces, 0, check))
     }
+
+    /** Review from the phone (2026-12): the prompt shows the change being signed, and the feed carries the changes clipped. */
+    @Test
+    fun aReviewSignsTheChangeItShows() {
+        assertEquals("Keep this change of Ai's: write_guide · guide:labrynth, +2 −0 entries?", RemoteMessages.words(RemoteMessage.Review("s1", "4", keep = true), asked = "write_guide · guide:labrynth, +2 −0 entries"))
+        assertEquals("Undo this change of Ai's?", RemoteMessages.words(RemoteMessage.Review("s1", "4", keep = false)))
+        val long = RemoteFeed(reviews = List(40) { RemoteFeed.Change("s1", "$it", "scout (t1)", "x".repeat(500), "y".repeat(500), "z".repeat(500)) }).clipped()
+        assertEquals(RemoteFeed.MOST, long.reviews.size)
+        assertTrue(long.reviews.all { it.on.length <= 120 && it.words.length <= 200 && it.summary.length <= 300 })
+        // An older phone reads a feed with changes in it, and a feed without them reads as none.
+        assertEquals(emptyList(), RemoteFeed.decode("""{"crews":[],"questions":[]}""")!!.reviews)
+    }
 }
+

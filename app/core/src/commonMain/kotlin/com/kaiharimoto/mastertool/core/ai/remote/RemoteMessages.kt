@@ -71,7 +71,9 @@ object RemoteMessages {
         is RemoteMessage.Answer -> if (m.reply == YES) asked.ifBlank { "Say yes to $name's question" }.trim().take(200).let { if (it.endsWith("?")) it else "$it?" } else null
         is RemoteMessage.Stop -> null
         is RemoteMessage.Start -> "Start a crew under '${m.profile}' for ${m.minutes} minutes: ${m.brief.trim().take(120)}?"
-        is RemoteMessage.Review -> if (m.keep) "Keep this change of $name's?" else "Undo this change of $name's?"
+        // What the change is goes on the prompt (2026-12): the person signs the change they read, one at a time.
+        is RemoteMessage.Review -> (if (m.keep) "Keep this change of $name's" else "Undo this change of $name's") +
+            asked.trim().take(160).let { if (it.isBlank()) "?" else ": $it?" }
         is RemoteMessage.Schedule -> when (m.op) {
             "pause" -> "Pause this schedule?"
             "resume" -> "Resume this schedule?"
@@ -119,7 +121,8 @@ object RemoteMessages {
                 m.minutes !in 1..CrewForm.MAX_MINUTES -> "a crew from the phone runs for 1 to ${CrewForm.MAX_MINUTES} minutes"
                 else -> null
             }
-            is RemoteMessage.Review -> null
+            // A change is named by its number in its crew's review: anything else is refused before it is read.
+            is RemoteMessage.Review -> if (m.change.toIntOrNull()?.takeIf { it > 0 } == null) "a change is named by its number" else null
             is RemoteMessage.Schedule -> if (m.op !in SCHEDULE_OPS) "a schedule is paused, resumed or confirmed from the phone" else null
         }
         if (shape != null) return shape

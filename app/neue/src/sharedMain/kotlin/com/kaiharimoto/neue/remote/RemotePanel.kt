@@ -69,6 +69,7 @@ fun RemotePanel(ai: AiState) {
         if (remote.connected && feed == null) Small("Waiting for the desk…")
         if (feed != null) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Questions(feed, remote.busy, send)
+            Reviews(feed, remote.busy, send)
             Crews(feed, remote.busy, send)
             StartCrew(feed, remote.busy, send)
             Schedules(feed, remote.busy, send)
@@ -89,6 +90,29 @@ private fun Questions(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
                 MuButton("Yes", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.YES), q.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
                 MuButton("No", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.NO), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
                 MuButton("Assume", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.ASSUME), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+            }
+        }
+    }
+}
+
+/**
+ * The crews' changes waiting for Keep (2026-12): each read here and kept or undone one at a time, the phone's unlock showing
+ * the change before it is signed. Nothing is kept by itself.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Reviews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
+    if (feed.reviews.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel("Changes waiting for your Keep", hint = "Each one signed after you unlock: nothing is kept by itself.")
+        feed.reviews.forEach { r ->
+            Body("${r.on} — ${r.summary}")
+            Small(r.who + if (r.outside) " · it read outside the app" else "", maxLines = 2)
+            if (r.words.isNotBlank()) Small(r.words, maxLines = 4)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val asked = "${r.on}, ${r.summary}"
+                MuButton("Keep", { send(RemoteMessage.Review(r.conversation, r.n, keep = true), asked) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+                MuButton("Undo", { send(RemoteMessage.Review(r.conversation, r.n, keep = false), asked) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
             }
         }
     }
