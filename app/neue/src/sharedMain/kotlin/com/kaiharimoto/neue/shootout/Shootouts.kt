@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.shootout
 
+import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutPatterns
+import com.kaiharimoto.neue.ai.AiCodeTools
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.shootout.model.Estimate
 import androidx.compose.runtime.mutableStateMapOf
@@ -215,6 +217,42 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     private var fatigueSeen: Fatigue.Kind? = null
 
     private var run: ShootoutRun? = null
+
+    /**
+     * The classifier whose classes the opening patterns are also read by (2026-12, `W.md` §12.15): one of the deck's admitted
+     * classifiers, chosen by the person, or none. A reading of Ai's code beside the fit — never a rating's input.
+     */
+    var byCode by mutableStateOf<String?>(null)
+        private set
+
+    /** [byCode]'s classes of the hands read, by [ShootoutPatterns.handsToClassify]'s keys. */
+    private var codeClasses: Map<String, String> = emptyMap()
+
+    /** Reads the opening patterns again with [name]'s classes, or without any. Said in a note when it cannot. */
+    fun groupByCode(name: String?) {
+        val d = deckId ?: return
+        val b = bench ?: run?.bench ?: return
+        val l = run?.log ?: log ?: return
+        if (thinking) return
+        thinking = true
+        scope.launch {
+            try {
+                val r = run ?: ShootoutRun(b, l, pinned)
+                val classes = if (name == null) emptyMap() else {
+                    val hands = withContext(Dispatchers.Default) { ShootoutPatterns.handsToClassify(r, l.trials) }
+                    AiCodeTools(h, h.ai).classify(d, name, hands).getOrElse {
+                        h.neue.note = Note("Ai's code did not sort the hands: ${it.message ?: it::class.simpleName}")
+                        return@launch
+                    }
+                }
+                codeClasses = classes
+                byCode = name
+                results = withContext(Dispatchers.Default) { r.results(classes) }
+            } finally {
+                thinking = false
+            }
+        }
+    }
     private var sessionId: String? = null
     private var sessionStart = 0L
     private var shownAt = 0L
@@ -893,7 +931,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         thinking = true
         scope.launch {
             try {
-                results = withContext(Dispatchers.Default) { (r ?: ShootoutRun(b, l, pinned)).results() }
+                results = withContext(Dispatchers.Default) { (r ?: ShootoutRun(b, l, pinned)).results(codeClasses) }
                 deckId?.let { d -> results?.let { rates[ratesKey(d, opponentId)] = it.winRates } }
             } catch (e: Exception) {
                 h.neue.note = Note("The results could not be read: ${e.message ?: e::class.simpleName}")

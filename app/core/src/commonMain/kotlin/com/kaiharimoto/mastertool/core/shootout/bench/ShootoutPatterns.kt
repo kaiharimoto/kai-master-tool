@@ -20,7 +20,7 @@ import kotlin.math.round
  */
 
 /** How a pattern sorts a hand: by what kind of hand it is, how many of one role it opens, or which roles it opens. */
-enum class PatternFamily { KIND, ROLE, MIX }
+enum class PatternFamily { KIND, ROLE, MIX, CLASS }
 
 /** One opening pattern: [key] stable within a bench, [words] as the screen says it. */
 data class HandPattern(val key: String, val family: PatternFamily, val words: String)
@@ -59,7 +59,14 @@ class PlanResult(
  * role it opens (none, one, two or more), and which roles it opens together. Roles are the deck's groups; with none, only
  * the kind sorts.
  */
-class PatternSorter(private val bench: Bench) {
+class PatternSorter(
+    private val bench: Bench,
+    /**
+     * An admitted classifier's classes (`W.md` §12.15, 2026-12): each opening five, as [handKey] writes it, to a class
+     * name. Read as one more grouping of the same pooled fit, never a rating's input; empty for none.
+     */
+    private val classes: Map<String, String> = emptyMap(),
+) {
 
     private val roles: IntArray = bench.spec.roles
     private val starter: BooleanArray = BooleanArray(bench.own.size) { bench.own[it] in bench.kinds.starters }
@@ -84,12 +91,13 @@ class PatternSorter(private val bench: Bench) {
             counts[roles[c]] += opened
             if (starter[c]) starts = true
         }
-        val out = ArrayList<String>(counts.size + 2)
+        val out = ArrayList<String>(counts.size + 3)
         out += kindKey(starts, interaction)
         if (roleful) {
             counts.forEachIndexed { r, n -> out += roleKey(r, n) }
             out += mixKey(counts.indices.filter { counts[it] > 0 })
         }
+        if (classes.isNotEmpty()) classes[handKey(bench, hand)]?.let { out += classKey(it) }
         return out
     }
 
@@ -119,6 +127,7 @@ class PatternSorter(private val bench: Bench) {
                 val name = bench.roleNames.getOrNull(r) ?: return null
                 HandPattern(key, PatternFamily.ROLE, "$name: " + when (n) { 0 -> "none"; 1 -> "one"; else -> "two or more" })
             }
+            CLASS -> parts.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { HandPattern(key, PatternFamily.CLASS, "Ai's code: $it") }
             MIX -> {
                 val names = parts.getOrNull(1)?.split(',')?.mapNotNull { it.toIntOrNull()?.let(bench.roleNames::getOrNull) } ?: return null
                 HandPattern(key, PatternFamily.MIX, names.joinToString(" + "))
@@ -135,10 +144,24 @@ class PatternSorter(private val bench: Bench) {
     /** Every role count's key in the order they stand: the groups' order, none to two or more. */
     fun roleCounts(): List<String> = if (!roleful) emptyList() else bench.roleNames.indices.flatMap { r -> (0..2).map { roleKey(r, it) } }
 
+    /** The classifier's classes, each a pattern, in the order of their names. */
+    fun classKeys(): List<String> = classes.values.distinct().sorted().map(::classKey)
+
     companion object {
         const val KIND = "kind"
         const val ROLE = "role"
         const val MIX = "mix"
+        const val CLASS = "cls"
+
+        /** A classifier's class as a pattern's key: its name cut clean of the key's separators. */
+        fun classKey(name: String): String = "$CLASS:" + name.replace(':', ' ').trim().take(40)
+
+        /**
+         * An opening five as a classifier is shown it and answers it: the passcodes of the cards opened (never the turn's
+         * draw), sorted and comma-joined — the same hand the same key, whichever copy or stratum.
+         */
+        fun handKey(bench: Bench, hand: Hand): String =
+            hand.cards.flatMap { c -> List(hand.opened(c)) { bench.own[c] } }.sorted().joinToString(",")
 
         fun kindKey(starts: Boolean, interaction: Boolean?): String =
             "$KIND:" + (if (starts) "starter" else "none") + (interaction?.let { if (it) "·interaction" else "·clear" } ?: "")
@@ -176,10 +199,29 @@ object ShootoutPatterns {
 
     private const val SEED = 0x5A4D_2L
 
-    /** Patterns and plans for [run]. */
-    fun read(run: ShootoutRun, trials: List<StoredTrial>): Pair<List<PatternRow>, List<PlanResult>> {
+    /**
+     * Every opening five the patterns read for [run] — each stratum's pool and the kept trials' hands — keyed as a classifier
+     * is shown them ([PatternSorter.handKey]) with their passcodes: what a classifier is asked to sort (2026-12).
+     */
+    fun handsToClassify(run: ShootoutRun, trials: List<StoredTrial>): Map<String, List<Int>> {
         val bench = run.bench
-        val sorter = PatternSorter(bench)
+        val out = LinkedHashMap<String, List<Int>>()
+        fun put(h: Hand) {
+            val k = PatternSorter.handKey(bench, h)
+            if (k !in out) out[k] = k.split(',').filter { it.isNotBlank() }.map { it.toInt() }
+        }
+        bench.strata.forEach { st -> Pool.deal(bench.decks, st, POOL, SEED + st.ordinal).hands.forEach(::put) }
+        trials.forEach { t ->
+            val shown = if (t.kind == StoredTrial.COMPARE) listOf(t.left to t.leftSixth, t.right to t.rightSixth) else listOf(t.hand to t.sixth)
+            shown.forEach { (ids, sixth) -> bench.hand(ids, sixth)?.let(::put) }
+        }
+        return out
+    }
+
+    /** Patterns and plans for [run]. */
+    fun read(run: ShootoutRun, trials: List<StoredTrial>, classes: Map<String, String> = emptyMap()): Pair<List<PatternRow>, List<PlanResult>> {
+        val bench = run.bench
+        val sorter = PatternSorter(bench, classes)
         val rates = HandRates(bench.spec)
         val fit = run.fit
         val sorted = bench.strata.associateWith { st ->
@@ -200,7 +242,7 @@ object ShootoutPatterns {
         val mixes = sorted.values.flatMap { it.keys }.filter { it.startsWith(PatternSorter.MIX + ":") }.distinct()
             .filter { k -> sorted.keys.any { share(it, k) >= MIN_SHARE } }
             .sortedByDescending { k -> sorted.keys.sumOf { share(it, k) } }.take(MIXES)
-        val keys = sorter.kinds() + sorter.roleCounts() + mixes
+        val keys = sorter.kinds() + sorter.roleCounts() + mixes + sorter.classKeys()
         return keys.mapNotNull { key ->
             val pattern = sorter.pattern(key) ?: return@mapNotNull null
             val cells = LinkedHashMap<Stratum, PatternCell>()

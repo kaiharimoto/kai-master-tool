@@ -21,7 +21,9 @@ unless you turn it on.**
   Once nothing is going, it lets go. Open, the screen shows it all and nothing is notified.- **More patterns for the brain's insights** (with Insights on, Settings › Ai): besides losses by card and disagreements, the
   miners now find where your **misplays** cluster (by phase and opponent, from your reviewed duels), **dead ends** (cards whose
   hands reach no board more often, from the goldfish runs you kept) and **Shootout's called lifts**. Each is a pattern to look
-  into: only a card's losses can be tested as a hypothesis, and adding anything to the playbook stays your click.
+  into: only a card's losses can be tested as a hypothesis, and adding anything to the playbook stays your click.- **Shootout's opening patterns, also by Ai's code** (Shootout › results › Opening patterns): when the deck has a classifier
+  Ai wrote and this computer admitted, "Also by Ai's code" sorts every hand by it and reads its classes off the same fit as
+  the rest, called by the same Holm correction. A reading of its own: a card's rating and the win rates never move.
 
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.

@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.buildJsonObject
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import kotlinx.coroutines.currentCoroutineContext
@@ -203,6 +205,30 @@ internal class CodeLibrary(
         if (next != was) write(path, Ledger.write(next))
     }
 
+    /** The deck's classifiers in use and admitted on this device for their exact file (2026-12): what Shootout may group by. */
+    fun classifiers(deck: String): List<String> {
+        val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return emptyList()
+        val here = admissions(deck)
+        return manifest.inUse.entries.sortedBy { it.key }.mapNotNull { (name, v) ->
+            val text = read(CodePaths.version(deck, name, v)) ?: return@mapNotNull null
+            name.takeIf { CodeCodec.read(text)?.kind == "classifier" && CodeTools.admittedHere(here, text) != null }
+        }
+    }
+
+    /**
+     * [name]'s classes of [hands] (2026-12, Shootout's patterns): the classifier is shown `{"hands": {key: [passcodes]}}` and
+     * answers each key with a class name. Only an admitted classifier runs ([ran]); a key it did not answer has no class.
+     */
+    suspend fun classify(deck: String, name: String, hands: Map<String, List<Int>>): Result<Map<String, String>> = runCatching {
+        val args = buildJsonObject {
+            put("hands", buildJsonObject { hands.forEach { (k, ids) -> put(k, JsonArray(ids.map { JsonPrimitive(it) })) } })
+        }.toString()
+        val r = ran(deck, name, args).getOrThrow()
+        if (r.p.kind != "classifier") error("${r.p.name} is a ${r.p.kind}, not a classifier.")
+        val answer = r.answer as? JsonObject ?: error("${r.p.name}'s answer is not hands to class names.")
+        answer.entries.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString && k in hands }?.let { k to it.content.take(40) } }.toMap()
+    }
+
     fun list(deck: String): MetaAnswer {
         val manifest = CodeCodec.manifest(read(CodePaths.manifest(deck))) ?: return fail("The library's manifest could not be read.")
         if (manifest.inUse.isEmpty()) return MetaAnswer("This deck has no code yet: code_propose admits a package.", "No code yet")
@@ -247,6 +273,13 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
      * files or what Ai knows, which can change after admission and would make a pinned file prove any number.
      */
     private suspend fun packageHost(): WorldHost = cardsAndDecks(h.world.host())
+
+    /** The deck's admitted classifiers, for Shootout's patterns (2026-12). */
+    suspend fun classifiers(deck: String): List<String> = library(packageHost()).classifiers(deck)
+
+    /** [name]'s classes of [hands], for Shootout's patterns (2026-12): only an admitted classifier runs. */
+    suspend fun classify(deck: String, name: String, hands: Map<String, List<Int>>): Result<Map<String, String>> =
+        library(packageHost()).classify(deck, name, hands)
 
     suspend fun run(name: String, i: JsonObject): MetaAnswer? {
         if (name !in CodeTools.names) return null

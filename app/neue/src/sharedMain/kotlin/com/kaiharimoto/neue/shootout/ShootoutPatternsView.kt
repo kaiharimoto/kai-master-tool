@@ -1,5 +1,11 @@
 package com.kaiharimoto.neue.shootout
 
+import androidx.compose.runtime.getValue
+import com.kaiharimoto.neue.kit.MuSelect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
+import com.kaiharimoto.neue.ai.AiCodeTools
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +79,18 @@ internal fun OpeningPatterns(h: NeueHolders, r: ShootoutResults, shown: List<Str
                 "A pattern is set heavier where it stands clear of its situation, by three points or more, with every pattern counted. A press on a number lists the hands behind it.",
             Modifier.widthIn(max = 900.dp),
         )
+        // A classifier's classes as one more grouping (2026-12): the deck's admitted classifiers, chosen by the person.
+        val deck = s.deckId
+        val classifiers by produceState(emptyList<String>(), deck, h.neue.prefs.ai.enabled) {
+            value = if (deck == null || !h.neue.prefs.ai.enabled) emptyList() else withContext(Dispatchers.IO) { AiCodeTools(h, h.ai).classifiers(deck) }
+        }
+        if (classifiers.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Small("Also by Ai's code", color = Mu.colors.ink70)
+                MuSelect(s.byCode, listOf<String?>(null) + classifiers, { it ?: "None" }, { s.groupByCode(it) }, small = true)
+            }
+            Help("A classifier ${h.ai.name} wrote, admitted on this computer, sorts each hand; its classes are read off the same fit as the rest. A reading of its own: it never moves a card's rating.", color = Mu.colors.ink70)
+        }
         if (r.patterns.isEmpty()) Help("No pattern is common enough to read yet.") else PatternTable(h, r, shown, phone, called, alone)
     }
 }
@@ -118,6 +136,7 @@ private fun familyWords(f: PatternFamily, alone: Boolean): String = when (f) {
     PatternFamily.KIND -> if (alone) "With a starter or without" else "Your starters and their interaction"
     PatternFamily.ROLE -> "How many of each group the hand opens"
     PatternFamily.MIX -> "The groups a hand opens together, the commonest"
+    PatternFamily.CLASS -> "Ai's code's classes — a reading of its own, never your ratings"
 }
 
 @Composable

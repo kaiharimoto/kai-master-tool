@@ -185,7 +185,8 @@ class ShootoutRun(
     fun settled(): StopRule.Settled = STOP.read(reporter.ratings(fit, model), strataInPlay())
 
     /** Every number with its range, from the whole log. */
-    fun results(): ShootoutResults = ShootoutResults.read(this)
+    /** The results; [classes] an admitted classifier's, read as one more grouping of the opening patterns (2026-12). */
+    fun results(classes: Map<String, String> = emptyMap()): ShootoutResults = ShootoutResults.read(this, classes)
 
     /**
      * What-if (Phase G, D2): each stratum's win rate with one copy of [from] made a copy of [to], less as it is, in points

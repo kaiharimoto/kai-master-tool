@@ -222,4 +222,35 @@ class ShootoutPatternsTest {
         assertTrue(mixes.size in 1..ShootoutPatterns.MIXES)
         assertTrue(mixes.all { row -> row.cells.values.all { it.share >= ShootoutPatterns.MIN_SHARE } })
     }
+
+    /**
+     * A classifier's classes as Shootout's patterns (2026-12, `W.md` §12.15), proved on planted classifiers: one that sorts by
+     * what the judge rewards is called, one that sorts at random is not, and neither moves a rating.
+     */
+    @Test
+    fun aPlantedClassifierIsCalledAndARandomOneIsNot() {
+        val opp = Opponent("opp", "Yubel", theirs)
+        val bench = Bench.of(BenchInput(mine, lookup, groups, opponent = opp))
+        val run = judged(bench, 160)
+        val plain = run.results()
+        val hands = ShootoutPatterns.handsToClassify(run, run.log.trials)
+        assertTrue(hands.size > 1_000, "every pool's hands: ${hands.size}")
+        val planted = hands.mapValues { (_, ids) -> if (ids.any { it == 1001 || it == 1002 }) "opens" else "bricks" }
+        val withPlanted = run.results(planted)
+        val called = ShootoutPatterns.called(withPlanted.patterns)
+        val opens = withPlanted.patterns.single { it.pattern.key == PatternSorter.classKey("opens") }
+        assertEquals(PatternFamily.CLASS, opens.pattern.family)
+        assertEquals("Ai's code: opens", opens.pattern.words)
+        assertTrue(opens.cells.any { (st, c) -> (opens.pattern.key to st) in called && c.lift.value > 0 }, "the planted class is called")
+        // A classifier at random: no class of it is called.
+        val random = Random(11)
+        val coin = hands.mapValues { if (random.nextBoolean()) "heads" else "tails" }
+        val withCoin = run.results(coin)
+        val coinCalled = ShootoutPatterns.called(withCoin.patterns)
+        assertTrue(withCoin.patterns.filter { it.pattern.family == PatternFamily.CLASS }.none { r -> r.cells.keys.any { (r.pattern.key to it) in coinCalled } }, "a coin is called by nothing")
+        // The ratings are the fit's alone: a classifier never moves a card's number or a win rate.
+        assertEquals(plain.winRates.mapValues { it.value.value }, withPlanted.winRates.mapValues { it.value.value })
+        assertEquals(plain.cards.map { it.card to it.cells.mapValues { c -> c.value.estimate.value } }, withPlanted.cards.map { it.card to it.cells.mapValues { c -> c.value.estimate.value } })
+    }
 }
+

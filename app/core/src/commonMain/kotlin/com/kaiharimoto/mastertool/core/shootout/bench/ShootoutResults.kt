@@ -217,7 +217,7 @@ class ShootoutResults(
             return kept
         }
 
-        fun read(run: ShootoutRun): ShootoutResults {
+        fun read(run: ShootoutRun, classes: Map<String, String> = emptyMap()): ShootoutResults {
             val bench = run.bench
             val spec = bench.spec
             val trials = run.log.trials
@@ -257,7 +257,7 @@ class ShootoutResults(
                 PairResult(a, b, p.stratum, p.estimate, trials.count { it.stratum == p.stratum.name && holdsBoth(it, a, b, canon) })
             }
             val checks = RealWorld.check(spec, run.fit, run.reporter, model).associateBy { it.stratum }
-            val (patterns, plans) = ShootoutPatterns.read(run, trials)
+            val (patterns, plans) = ShootoutPatterns.read(run, trials, classes)
             return ShootoutResults(
                 strata = bench.strata,
                 waiting = bench.waiting,
