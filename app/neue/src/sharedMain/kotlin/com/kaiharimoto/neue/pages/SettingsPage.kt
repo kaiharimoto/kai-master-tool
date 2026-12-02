@@ -25,7 +25,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import com.kaiharimoto.neue.ai.AiUsageTools
 import kotlinx.coroutines.launch
+import com.kaiharimoto.mastertool.core.ai.crew.Route
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import java.util.Date
 import java.text.DateFormat
 import androidx.compose.foundation.layout.size
@@ -616,11 +618,15 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     }
     // Agents' models (O.3c): the panel's by default; a preset is the person's choice, resolved when a run starts.
     if (ai.crews.here) {
-        val presets = Routes.PRESETS.filter { it != Routes.CUSTOM || prefs.routes.preset == Routes.CUSTOM }
-        SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts and advisors. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. The start dialog shows what each comes to.", helpLines = 4) {
+        SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts and advisors. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. Your own sets each kind of agent by hand. The start dialog shows what each comes to.", helpLines = 4) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MuSelect(prefs.routes.preset, presets, { Routes.words(it).substringBefore(':') }, { p -> neue.update { it.copy(ai = it.ai.copy(routes = it.ai.routes.copy(preset = p))) } })
+                MuSelect(prefs.routes.preset, Routes.PRESETS, { Routes.words(it).substringBefore(':') }, { p ->
+                    neue.update { it.copy(ai = it.ai.copy(routes = if (p == Routes.CUSTOM) it.ai.routes.custom() else it.ai.routes.copy(preset = p))) }
+                })
                 Small(Routes.words(prefs.routes.preset), color = Mu.colors.ink70)
+                if (prefs.routes.preset == Routes.CUSTOM) {
+                    Routes.ROLES.forEach { role -> RouteEditor(role, prefs.routes.roles[role] ?: Route(), prefs.connections) { r -> neue.update { it.copy(ai = it.ai.copy(routes = it.ai.routes.withRole(role, r))) } } }
+                }
             }
         }
     }
@@ -821,3 +827,43 @@ private fun checkedClock(epochMs: Long): String =
 private fun chord(action: DeskAction): String =
     DeskShortcuts.chordFor(action)
         ?.let(DeskShortcuts::kbd).orEmpty()
+
+/**
+ * One kind of agent's route, by hand (the routes editor, 2026-12; O.3c's later slice): its connection (the panel's, or one
+ * of the person's), its model — the connection's own, the newest of a family, or one pinned by id — and how hard it thinks.
+ * What it resolves to is said when a run starts, never guessed here.
+ */
+@Composable
+private fun RouteEditor(role: String, route: Route, connections: List<AiConnection>, onChange: (Route) -> Unit) {
+    val kinds = listOf("") + Routes.FAMILIES + PINNED
+    // Pinning is chosen before an id is typed, and an empty id is no route: the choice is held here until one is.
+    var pinning by remember(role) { mutableStateOf(route.model.isNotBlank()) }
+    val kind = if (pinning || route.model.isNotBlank()) PINNED else route.family
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Small(Routes.roleWords(role), color = Mu.colors.ink)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MuSelect(route.connection, listOf("") + connections.map { it.id }, { id ->
+                if (id.isBlank()) "The panel's" else connections.firstOrNull { it.id == id }?.let { c -> c.label.ifBlank { c.provider } } ?: id
+            }, { id -> onChange(route.copy(connection = id)) }, small = true)
+            MuSelect(kind, kinds, { k ->
+                when (k) {
+                    "" -> "Its own model"
+                    PINNED -> "A model by id"
+                    else -> "Newest " + k.replaceFirstChar { it.uppercase() }
+                }
+            }, { k ->
+                pinning = k == PINNED
+                onChange(if (k == PINNED) route.copy(family = "") else route.copy(family = k, model = ""))
+            }, small = true)
+            MuSelect(route.effort, listOf("") + Routes.EFFORTS, { e -> if (e.isBlank()) "Its thinking" else "Thinking $e" }, { e -> onChange(route.copy(effort = e)) }, small = true)
+        }
+        if (kind == PINNED) {
+            MuInput(route.model, { m -> onChange(route.copy(model = m)) }, placeholder = "claude-sonnet-5-5", mono = true, dense = true)
+        }
+        Small(Routes.routeWords(route), color = Mu.colors.ink70)
+    }
+}
+
+/** The editor's choice of a model pinned by id. */
+private const val PINNED = "pinned"
+

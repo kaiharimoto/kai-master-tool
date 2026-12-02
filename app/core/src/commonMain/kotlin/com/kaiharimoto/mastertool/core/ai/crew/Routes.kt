@@ -43,6 +43,21 @@ data class RoutePrefs(
             )
         },
     )
+
+    /**
+     * The person's own routes, started from what they had (the routes editor, 2026-12): each role as the current preset
+     * routes it, so choosing "Your own" changes nothing until a role is edited.
+     */
+    fun custom(): RoutePrefs =
+        if (preset == Routes.CUSTOM) this
+        else RoutePrefs(Routes.CUSTOM, Routes.ROLES.associateWith { Routes.routeFor(this, it) }.filterValues { it != Route() })
+
+    /** [role]'s route edited to [route], kept clean ([sanitised]); a role reset to the panel's is dropped. */
+    fun withRole(role: String, route: Route): RoutePrefs {
+        if (role !in Routes.ROLES) return this
+        val clean = copy(preset = Routes.CUSTOM, roles = roles + (role to route)).sanitised()
+        return if (clean.roles[role] == Route()) clean.copy(roles = clean.roles - role) else clean
+    }
 }
 
 object Routes {
@@ -63,6 +78,24 @@ object Routes {
     val FAMILIES = listOf("haiku", "sonnet", "opus", "fable")
 
     val EFFORTS = listOf("low", "medium", "high", "xhigh", "max")
+
+    /** A role's name in Settings' routes editor. */
+    fun roleWords(role: String): String = when (role) {
+        Roles.SCOUT.name -> "Scouts (agents that look things up)"
+        Roles.ADVISOR.name -> "Advisors (consulted on hard calls)"
+        else -> role
+    }
+
+    /** One route in words, for the editor's line under its controls: what a run will resolve it to. */
+    fun routeWords(route: Route): String {
+        val on = if (route.connection.isBlank()) "the panel's connection" else "connection '${route.connection}'"
+        val model = when {
+            route.model.isNotBlank() -> route.model
+            route.family.isNotBlank() -> "the newest ${route.family.replaceFirstChar { it.uppercase() }}"
+            else -> "its own model"
+        }
+        return "$model on $on" + (route.effort.takeIf { it.isNotBlank() }?.let { ", thinking $it" } ?: "")
+    }
 
     /** What the presets are called, for Settings and the start dialog. */
     fun words(preset: String): String = when (preset) {
