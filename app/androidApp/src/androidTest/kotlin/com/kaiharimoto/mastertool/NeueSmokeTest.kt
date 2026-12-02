@@ -140,6 +140,37 @@ class NeueSmokeTest {
     }
 
     /**
+     * Ai's work outlives its screen (2026-12, the review): an answer still running when the activity ends — swiped from
+     * Recents, Back on Android 11 — must still stop the foreground service and its wake lock when it ends. What starts and
+     * stops the service is the Application's, never the activity's, which `Platform.detach` lets go.
+     */
+    @Test(timeout = 600_000)
+    fun aisWorkOutlivesItsScreen() {
+        val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
+        skipStart(app)
+        launchByClock(app)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        try {
+            onNeue(app, { true }, ms = 60_000)
+            instrumentation.runOnMainSync { com.kaiharimoto.neue.platform.Platform.keepAwake("walk", true, "The walk", "Ai at work") }
+            assertTrue("Ai's foreground service did not start", AiWorkService.isOn)
+            readActivity { it.finish() }
+            var gone = false
+            repeat(120) {
+                if (gone) return@repeat
+                Thread.sleep(250)
+                instrumentation.runOnMainSync { gone = app.current == null }
+            }
+            assertTrue("the activity never ended", gone)
+            instrumentation.runOnMainSync { com.kaiharimoto.neue.platform.Platform.keepAwake("walk", false, "The walk", "Ai at work") }
+            assertFalse("Ai's work ended after its screen and the service ran on", AiWorkService.isOn)
+        } finally {
+            instrumentation.runOnMainSync { com.kaiharimoto.neue.platform.Platform.keepAwake("walk", false, "", "") }
+            readActivity { it.finish() }
+        }
+    }
+
+    /**
      * The crash screen stands on its own (2026-12, the reviewer): with a crash report waiting, the activity shows it and
      * never asks for Neue's holders — what crashed may be in making them, and the report must still be read.
      */

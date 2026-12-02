@@ -1583,5 +1583,17 @@ No blocker; one fix before the release and four nits, each with its test.
 - **A recreated activity carries on where you were** (the builder and its open deck are the process's); a walk about a
   launch (`neueOpensOntoTheTabletsDeck`) takes a cold start first (`dropHoldersForTest`, refused while an activity lives),
   since the walks share one process.
+- **The independent review's fixes** (638f90d9..c44f71e4):
+  - **Ai's work outlives its screen.** `Platform.detach` had let go of what starts and stops Ai's foreground service, though
+    Ai's work runs on its own scope: an answer running as the activity ended left the service and its wake lock on and never
+    said "Ai answered". Both are now the Application's (`aiWork`, `aiAnswer`), never detached; only asking for the
+    notification permission goes through the activity on screen. `aisWorkOutlivesItsScreen` holds it.
+  - **One art ticker.** `ArtLibrary.start()` scans and ticks once a library; a later start only makes sure the sweep runs,
+    and `stop()` halts the sweep only when no window holds it (an ending activity's late `onDispose` no longer stops the
+    newer one's). `ArtLibraryStartTest`.
+  - **No ask outlives its activity**: `onDestroy` completes every pending picker, permission, photo, scan and date ask, whose
+    waiters now sit on the app's scope.
+  - `windowGone()` also clears the search's and text fields' focus, the open menu and the anchored layer; the updater holds
+    the application's context (its intents are all new tasks), and `CurrentUpdater` is gone.
 - **Its test** (`aSecondScreenIsTheSameAppAndTakesItsDeckFile`): a second MainActivity, started by a deck file's intent, gets
   the very same `NeueHolders` and `AiState` (so one collector) and opens that deck; the `@After` check holds after it too.

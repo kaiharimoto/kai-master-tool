@@ -108,7 +108,7 @@ class MasterToolApplication : Application() {
             preferencesRepository = preferencesRepository,
             fileAccess = CurrentFileAccess(this),
             updateChecker = updateChecker,
-            updater = CurrentUpdater(this, httpClient),
+            updater = AndroidAppUpdater(this, httpClient),
             newDeckId = { UUID.randomUUID().toString() },
             now = System::currentTimeMillis,
             imageCacheDir = cacheDir.resolve("card_art").absolutePath,
@@ -116,6 +116,25 @@ class MasterToolApplication : Application() {
     }
 
     private var holders: NeueHolders? = null
+
+    /**
+     * Ai at work out of sight (1.0.61) and its "Ai answered", built from the Application (2026-12, the review): Ai's work runs
+     * on its own scope and outlives any activity, so what it calls to start and stop its foreground service must too — a
+     * closure over an activity, let go when it ended, left the service and its wake lock running and the answer unsaid.
+     * Only asking for the notification permission needs an activity: the one on screen, if any.
+     */
+    internal val aiWork: (Boolean, String, String) -> Unit = { on, title, line ->
+        AiWorkService.set(this, on, title, line)
+        if (on) current?.get()?.takeUnless { it.isDestroyed }?.askNotificationsOnce()
+    }
+
+    /** "Ai answered", posted only while no activity of the app is in sight. */
+    internal val aiAnswer: (String, String) -> Unit = { title, line ->
+        val shown = current?.get()?.takeUnless { it.isDestroyed }
+        if (shown == null || !shown.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            AiWorkService.answered(this, title, line)
+        }
+    }
 
     /**
      * Neue's state, once a process (2026-12, the activity leak): made by [make] at the first activity's `onCreate`, on the main
@@ -137,7 +156,9 @@ class MasterToolApplication : Application() {
     /**
      * A cold start for the emulator walk, which never restarts its process between walks: the holders and their scope let
      * go, so the next activity makes them afresh and reads the database as a launch does. Main thread only; refused while an
-     * activity is alive, whose holders are in use. Never called by the app.
+     * activity is alive, whose holders are in use. Never called by the app. The dropped holders' own app-lifetime scopes
+     * (Ai's, the pool's, sync's) are not stopped — nothing ends them, since in the app they live as long as the process — so
+     * the walk's memory climbs from walk to walk; the walk's reading of the leak is the live activities, not the memory.
      */
     internal fun dropHoldersForTest() {
         check(current?.get()?.isDestroyed != false) { "an activity is alive: its holders are in use" }

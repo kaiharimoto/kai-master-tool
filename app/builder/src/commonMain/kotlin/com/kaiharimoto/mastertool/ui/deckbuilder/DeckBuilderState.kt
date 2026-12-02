@@ -354,6 +354,11 @@ class DeckBuilderState(
 
     val textInputFocused: Boolean get() = focusedTextFields > 0
 
+    /** The window holding the fields is gone (2026-12, Android's activity leak): none of them has focus. */
+    fun clearTextFieldFocus() {
+        focusedTextFields = 0
+    }
+
     fun onTextFieldFocusChanged(focused: Boolean) {
         focusedTextFields = (focusedTextFields + if (focused) 1 else -1).coerceAtLeast(0)
     }

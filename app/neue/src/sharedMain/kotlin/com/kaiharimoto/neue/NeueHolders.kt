@@ -106,6 +106,11 @@ class NeueHolders(
         focus = null
         neue.feel = {}
         ai.takeovers.layer = null
+        // Nor does the next window start as if typing, or with a menu or a layer the last one had open.
+        neue.searchFocused = false
+        builder.clearTextFieldFocus()
+        neue.menu = null
+        overlays.dismiss()
     }
 
     /** Zen's amounts and clock, shared with everything that fades or floats. */

@@ -1,6 +1,6 @@
 package com.kaiharimoto.mastertool
 
-import android.app.Activity
+import android.content.Context
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -27,7 +27,8 @@ import java.io.File
  * certificate changed, so a per-machine debug key would make this impossible.
  */
 class AndroidAppUpdater(
-    private val activity: Activity,
+    /** The application's context (2026-12, the activity leak): every intent it starts is a new task, so no activity is held. */
+    private val activity: Context,
     private val client: HttpClient,
 ) : AppUpdater {
 

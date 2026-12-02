@@ -107,8 +107,7 @@ actual object Platform {
         camera = null
         permission = null
         dayPicker = null
-        work = null
-        answer = null
+        // Never [work] and [answer]: the Application's, not the activity's, and Ai's work outlives every activity.
     }
 
     actual val os: DesktopOs = DesktopOs.ANDROID

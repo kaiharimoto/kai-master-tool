@@ -154,9 +154,30 @@ class ArtLibrary(
 
     fun percent(): String = "${count.percent}%"
 
+    /** The folder's scan and the ticker after it: once a library, however many windows start it. */
+    private var ticker: Job? = null
+
+    /** How many windows have started the library and not yet stopped it (the APK's activities may overlap). */
+    private var holds = 0
+
+    /** For the tests: windows holding it, and whether its sweep's workers run. */
+    internal val holding: Int get() = holds
+    internal val sweeping: Boolean get() = workers.any { it.isActive }
+    internal val ticking: Boolean get() = ticker?.isActive == true
+
+    /**
+     * A window shows the art (2026-12, the review): the first start scans the folder and starts the ticker; a later one —
+     * the APK's next activity over the same holders — only makes sure the sweep runs, since the pool it was catalogued with
+     * is already there and nothing would start it again.
+     */
     fun start() {
+        holds++
+        if (ticker != null) {
+            ensureWorkers()
+            return
+        }
         // Off the main thread (1.0.92): the folder's thirteen thousand names, and the ticker after.
-        scope.launch(Dispatchers.Default) {
+        ticker = scope.launch(Dispatchers.Default) {
             withContext(Dispatchers.IO) {
                 dir.mkdirs()
                 onDisk.set(scan())
@@ -217,7 +238,7 @@ class ArtLibrary(
         if (on) {
             ensureWorkers()
         } else {
-            stop()
+            halt()
         }
     }
 
@@ -263,7 +284,7 @@ class ArtLibrary(
     fun downloadAll() {
         if (!enabled) return
         if (fault != null) {
-            stop()
+            halt()
             fault = null
             problem = null
         }
@@ -286,7 +307,16 @@ class ArtLibrary(
         }
     }
 
+    /**
+     * A window that started the library is gone: the sweep stops only when none holds it — an activity ending after the next
+     * one started (its `onDispose` comes late) must not stop the newer one's sweep.
+     */
     fun stop() {
+        holds = (holds - 1).coerceAtLeast(0)
+        if (holds == 0) halt()
+    }
+
+    private fun halt() {
         workers.forEach { it.cancel() }
         workers = emptyList()
         running = false

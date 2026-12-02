@@ -260,13 +260,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
             permission = { permission(it) },
             // Ai at work out of sight (1.0.61): the foreground service keeps the answer alive when
             // another app comes up, and a notification says when it has answered.
-            work = { on, title, line ->
-                AiWorkService.set(this, on, title, line)
-                if (on) askNotificationsOnce()
-            },
-            answer = { title, line ->
-                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) AiWorkService.answered(this, title, line)
-            },
+            // The Application's own, never this activity's: Ai's work outlives it (2026-12, the review).
+            work = (application as MasterToolApplication).aiWork,
+            answer = (application as MasterToolApplication).aiAnswer,
             // "Lists and cards as of → A day" (1.1.8): Android's own date picker, not a field of dashes.
             dayPicker = { initial, dark -> pickDay(initial, dark) },
         )
@@ -406,7 +402,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
      * Notifications, asked for once (Android 13), the first time Ai works: they say it is working
      * out of sight and when it has answered. The service runs whatever the answer.
      */
-    private fun askNotificationsOnce() {
+    internal fun askNotificationsOnce() {
         if (android.os.Build.VERSION.SDK_INT < 33) return
         val prefs = getSharedPreferences("neue.android", MODE_PRIVATE)
         if (prefs.getBoolean("askedNotifications", false)) return
@@ -429,6 +425,17 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         Platform.detach(this)
         com.kaiharimoto.neue.sync.SyncPlatform.detach(this)
         asking.cancel()
+        // An ask still open ends with this activity (2026-12, the review): its answer can never come, and its waiter — now on
+        // the app's scope — would wait for ever, keeping this activity.
+        pendingImport?.complete(null)
+        pendingExport?.complete(false)
+        pendingExportContent = null
+        pendingPick?.complete(null)
+        pendingTree?.complete(null)
+        pendingScan?.complete(QrScan.Cancelled)
+        pendingPermission?.complete(false)
+        pendingPhoto?.complete(false)
+        pendingDay?.complete(null)
         // The double-tap held for a late second tap is a closure over this window (2026-12, the activity leak).
         com.kaiharimoto.neue.builder.LateTap.clear()
         val app = application as MasterToolApplication
@@ -623,9 +630,13 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
      * day chosen as `yyyy-MM-dd`, or null when it is put away. OK fires the date before the dismiss, so the first
      * completion is the answer.
      */
+    private var pendingDay: CompletableDeferred<String?>? = null
+
     private suspend fun pickDay(initial: String?, dark: Boolean): String? = withContext(Dispatchers.Main) {
         val start = initial?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: java.time.LocalDate.now()
         val chosen = CompletableDeferred<String?>()
+        pendingDay?.complete(null)
+        pendingDay = chosen
         val dialog = android.app.DatePickerDialog(
             this@MainActivity,
             if (dark) R.style.Theme_MasterTool_DayInk else R.style.Theme_MasterTool_DayPaper,

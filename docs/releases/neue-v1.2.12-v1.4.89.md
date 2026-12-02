@@ -23,6 +23,11 @@ desktop should behave exactly as before.
 - **The crash report still shows when the app cannot start.** The app's state is built only after the crash screen, so a crash
   in building it (a settings document that will not read, say) still shows its report on the next launch.
 
+- **Ai's answer finishes properly after its screen closes.** An answer still running when the screen was closed (swiped from
+  Recents, say) now stops its "Ai is working" notification and wake lock when it ends, and says "Ai answered".
+- A file picker, permission request, photo or date picker still open when the screen closes now ends instead of waiting for
+  ever; the card art's background download keeps one ticker however many screens come and go.
+
 ## Stored data
 - Nothing stored changes: no new preference, file or payload key; SQLite schema still 4.
 

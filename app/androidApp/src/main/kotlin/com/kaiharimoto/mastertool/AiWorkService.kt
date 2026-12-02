@@ -76,6 +76,9 @@ class AiWorkService : Service() {
         @Volatile
         private var on = false
 
+        /** Whether the service was started and not yet stopped, for the emulator walk. */
+        internal val isOn: Boolean get() = on
+
         /** Ai started or stopped working; started only from the foreground, which is where a person sends from. */
         fun set(context: Context, working: Boolean, title: String, line: String) {
             val app = context.applicationContext
