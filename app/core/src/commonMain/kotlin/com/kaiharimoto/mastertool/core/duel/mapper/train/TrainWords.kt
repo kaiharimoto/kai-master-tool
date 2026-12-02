@@ -91,7 +91,8 @@ object TrainWords {
         append("Network ").append(r.candidate).append(if (r.promote) " passed" else " did not pass").append(" the gate against ")
         append(if (r.against == 0) "the hand-written order" else "network ${r.against}").append(": ")
         append("more of the front on ").append(r.wins).append(" held-out hands, less on ").append(r.losses).append(", as much on ").append(r.ties)
-        append(" (p ").append(p(r.p)).append(", needed below ").append(p(r.bar)).append(", ").append(r.attempts).append(" tried since the last promotion). ")
+        append(" (p ").append(p(r.p)).append(", needed below ").append(TrainGate.percent(r.bar)).append(": attempt ").append(r.attempts)
+            .append(" since the last promotion, its share of a 5 % spread over every attempt, so trying again never buys a pass). ")
         append("Front recall ").append(three(r.recall)).append(" against ").append(three(r.againstRecall)).append(" at ").append(GoldfishWords.count(r.budget)).append(" engine moves a hand; ")
         append("search rating ").append(signed(r.elo)).append(" (").append(signed(r.eloLow)).append(" to ").append(signed(r.eloHigh)).append("). ")
         if (r.valueError.isNotEmpty()) {

@@ -201,4 +201,19 @@ class TrainPlanTest {
 
     private fun probe(device: String, name: String, mem: Long, cores: Int, steps: Double = 0.0) =
         HardwareProbe(device, name, mem, cores, "2.4", steps)
+
+    /**
+     * kai, 2026-12-02: the network gate spends one 5 % over every attempt since the last promotion, as the playbook series
+     * does, by the one function both read. A ladder stored with attempts already counted gives the new bar for its next one.
+     */
+    @Test
+    fun theGateSpendsOneFivePercentOverEveryAttempt() {
+        assertTrue((1..50).sumOf { TrainGate.spend(it) } <= TrainGate.ALPHA)
+        assertEquals(0.025, TrainGate.spend(1), 1e-12)
+        assertEquals("2.5 %", TrainGate.percent(TrainGate.spend(1)))
+        assertEquals(TrainGate.spend(7), com.kaiharimoto.mastertool.core.duel.match.series.PlayerSeries.spend(7), "one sequence for both gates")
+        val stored = TrainLadder.decode("""{"deckId":"d1","attempts":3}""")!!
+        assertEquals(3, stored.attempts)
+        assertEquals(TrainGate.ALPHA / 20, TrainGate.spend(stored.attempts + 1), 1e-12, "its fourth attempt: 1/(4·5) of 5 %")
+    }
 }

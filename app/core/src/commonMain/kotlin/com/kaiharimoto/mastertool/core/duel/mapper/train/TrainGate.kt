@@ -81,7 +81,7 @@ data class GateVerdict(
     val ties: Int,
     /** The sign test's one-sided p: the chance of this many wins or more out of the decisive hands if neither were better. */
     val p: Double,
-    /** The bar [p] had to clear: [TrainGate.ALPHA] shared among the candidates tried since the last promotion. */
+    /** The bar [p] had to clear: this attempt's share of [TrainGate.ALPHA] ([TrainGate.spend]) since the last promotion. */
     val bar: Double,
     /** The score share (ties half) and its 95 % range, and the search rating they mean. */
     val score: Double,
@@ -114,11 +114,36 @@ object TrainGate {
     /** The sign test's level for one candidate. */
     const val ALPHA = 0.05
 
+    /** A bar in words for the person: "2.5 %", "0.83 %", "0.002 %" — two significant figures, never a raw fraction. */
+    fun percent(p: Double): String {
+        val pc = p * 100
+        if (pc <= 0.0) return "0 %"
+        val digits = (1 - kotlin.math.floor(kotlin.math.log10(pc)).toInt()).coerceAtLeast(0)
+        // Written from a whole number, so a small bar never comes out as "7.0E-4".
+        val whole = kotlin.math.round(pc * 10.0.pow(digits)).toLong().toString().padStart(digits + 1, '0')
+        val text = if (digits == 0) whole else (whole.dropLast(digits) + "." + whole.takeLast(digits)).trimEnd('0').trimEnd('.')
+        return "$text %"
+    }
+
+    /**
+     * The bar of attempt [k] (the review of 1cab99a6; kai, 2026-12-02, for this gate too): one sequence for every gate that is
+     * tried again and again — the Mapper training's network gate, counting attempts since the last promotion, and the playbook
+     * series, counting attempts on a print — [ALPHA] / (k(k+1)) — ½, ⅙, ¹⁄₁₂ … of it, a
+     * sequence whose sum over every attempt stays below the whole, so the chance any attempt passes by luck is at most 5 %.
+     * (α/k summed to α·H_N: 10 % at four tries.)
+     */
+    fun spend(k: Int): Double {
+        val n = k.coerceAtLeast(1).toDouble()
+        return ALPHA / (n * (n + 1))
+    }
+
+
     /**
      * Whether the candidate replaces the current network. It must, all at once:
      * - be judged on at least [MIN_HANDS] hands, every one at the gate set's one budget;
      * - find more of the front on more hands than it finds less, by a one-sided sign test on the decisive hands below
-     *   [ALPHA] ÷ [attempts] — every candidate tried since the last promotion spends some of the chance of passing by luck;
+     *   [spend] of [attempts] — every candidate tried since the last promotion spends its share of one 5 %, so trying again
+     *   never buys a pass (kai, 2026-12-02: it was [ALPHA] ÷ [attempts], whose sum over many attempts let luck through);
      * - find every confirmed board ([regressed] empty);
      * - predict every value head of [heads] no worse than [ERROR_SLACK] beyond the network in use ([valueError] and
      *   [currentError] by head, mean absolute error on the gate's hands; against the first network, [currentError] is
@@ -139,7 +164,7 @@ object TrainGate {
         val losses = hands.count { it.score == 0.0 }
         val ties = n - wins - losses
         val p = signTest(wins, losses)
-        val bar = ALPHA / attempts.coerceAtLeast(1)
+        val bar = spend(attempts)
         val s = if (n == 0) 0.5 else hands.sumOf { it.score } / n
         val (lo, hi) = wilson(s, n)
         val elo = Elo.diff(s)

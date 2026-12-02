@@ -34,6 +34,10 @@ changes nothing there until you turn it on.
 - **The playbook series' bar** is now **2.5 % on the first attempt** on a version of the deck, then ⅙, ¹⁄₁₂ … of 5 % on the
   next ones. Before, each attempt got 5 % ÷ its number, which over four tries gave about a 10 % chance of a lucky pass;
   now every attempt together stays within 5 %, so trying again never buys a pass. The plan says the bar as a percentage.
+- **The Mapper training's network gate is tightened the same way** (kai's choice): it gave each candidate since the last
+  promotion 5 % ÷ its number, which let luck through more often the more candidates were tried; it now spends the same
+  ½, ⅙, ¹⁄₁₂ … of one 5 %, one sequence for both gates. A network's first try after a promotion now needs p below 2.5 %, and
+  **future promotions get harder**. The gate's verdict says its bar as a percentage. Nothing stored changes.
 - **Search, canonical ties**: a candidate version that breaks the search's ties by card, not by position, was played on the
   ladder and **did not pass its gate**: the version in use is unchanged.
 - **Crews ask as their profile says** on every path, card effects included: wait in the Questions tray, ask the agent that
@@ -60,14 +64,11 @@ A device still on neue-v1.2.10 or v1.4.87 reads every new field and file as abse
 dropped.
 
 ## Known, not fixed
-- **The app keeps a closed screen in memory.** On the CI emulators, every finished activity stayed reachable (one more per
+- **The app keeps a closed screen in memory** — fixed in the next release, on its own. On the CI emulators, every finished activity stayed reachable (one more per
   walk; memory roughly doubled over six). It predates this release. It needs Android to destroy the screen while the app
   lives on: rare on Android 12 and later (rotation and the rest are handled in place, and Back no longer finishes the app),
   but "Don't keep activities", the system reclaiming the screen alone, and Back on Android 11 and earlier each leak one whole
-  set of the app's state, card pool included. Its own change, after this release.
-- **The Mapper training's gate** splits its 5 % by attempts the old way (5 % ÷ attempts since the last promotion), which lets
-  luck through more often over many attempts. It is shipped; tightening it would make future promotions harder. **kai's
-  decision.**
+  set of the app's state, card pool included.
 
 ## What has not run live yet
 Only scripted models and the CI emulators have run these:

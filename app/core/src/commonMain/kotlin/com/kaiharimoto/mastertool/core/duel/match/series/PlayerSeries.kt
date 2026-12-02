@@ -1,6 +1,5 @@
 package com.kaiharimoto.mastertool.core.duel.match.series
 
-import kotlin.math.pow
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.mapper.train.TrainGate
 import com.kaiharimoto.mastertool.core.duel.match.DoorPlayer
@@ -56,26 +55,11 @@ object PlayerSeries {
         return Plan(deals, bar, words)
     }
 
-    /** A bar in words for the person: "2.5 %", "0.83 %", "0.002 %" — two significant figures, never a raw fraction. */
-    fun percent(p: Double): String {
-        val pc = p * 100
-        if (pc <= 0.0) return "0 %"
-        val digits = (1 - kotlin.math.floor(kotlin.math.log10(pc)).toInt()).coerceAtLeast(0)
-        // Written from a whole number, so a small bar never comes out as "7.0E-4".
-        val whole = kotlin.math.round(pc * 10.0.pow(digits)).toLong().toString().padStart(digits + 1, '0')
-        val text = if (digits == 0) whole else (whole.dropLast(digits) + "." + whole.takeLast(digits)).trimEnd('0').trimEnd('.')
-        return "$text %"
-    }
+    /** The bar of attempt [k] on one print: [TrainGate.spend], the one sequence both gates spend. */
+    fun spend(k: Int): Double = TrainGate.spend(k)
 
-    /**
-     * The bar of attempt [k] on one print (the review of 1cab99a6): [TrainGate.ALPHA] / (k(k+1)) — ½, ⅙, ¹⁄₁₂ … of it, a
-     * sequence whose sum over every attempt stays below the whole, so the chance any attempt passes by luck is at most 5 %.
-     * (α/k summed to α·H_N: 10 % at four tries.)
-     */
-    fun spend(k: Int): Double {
-        val n = k.coerceAtLeast(1).toDouble()
-        return TrainGate.ALPHA / (n * (n + 1))
-    }
+    /** A bar in words: [TrainGate.percent]. */
+    fun percent(p: Double): String = TrainGate.percent(p)
 
     /** The verdict on [paired] — only when it is every deal of [plan]; else null (a stopped run is never judged). */
     fun judge(plan: Plan, paired: List<Paired>): Verdict? {

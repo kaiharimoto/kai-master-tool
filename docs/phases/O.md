@@ -1516,7 +1516,8 @@ The reviewing session's independent review found eight bugs and three suspicions
   cancelled — a coroutine waiting in a `delay` keeps the holders, `deps` and the activity reachable. Exposure is limited
   (`configChanges` covers rotation and the rest; from Android 12 Back moves a root task back rather than finishing it), but
   "Don't keep activities", the system reclaiming the activity alone, and Back on Android 11 and below each leak a whole
-  holders set, card pool included. **Not in this release.** Its own change: first a heap dump after the walks
+  holders set, card pool included. **kai's decision (2026-12-02, relayed): not in neue-v1.2.11 / v1.4.88 — the next APK
+  patch, its own release.** Its own change: first a heap dump after the walks
   (`Debug.dumpHprofData` in the last walk's `@After`, read with shark-cli) to confirm the path; then on Android the holders
   kept in the Application and handed to each activity, the activity reached through a current-activity reference cleared in
   `onDestroy` and never captured in `deps` (as the desktop's `NeueEffects` outlives its windows) — or every holder scope
@@ -1529,9 +1530,11 @@ No blocker; one fix before the release and four nits, each with its test.
 - **The series' bar now holds 5 %**: attempt k on a print clears α/(k(k+1)) — ½, ⅙, ¹⁄₁₂ … of 5 %, summing below the whole
   however many attempts there are (`PlayerSeries.spend`, `everyAttemptsBarTogetherStaysWithinFivePercent`); α/k summed to
   α·H_N, 10 % at four tries. The plan's words say what it is. The first attempt's bar is 2.5 % now.
-  - **`TrainGate`'s rule is the same α/attempts, and stays for kai to decide**: it is the Mapper training's network gate,
-    shipped, counting attempts since the last promotion. Changing it only makes future promotions harder and nothing stored
-    changes shape — but it changes a released gate's behaviour, so it is its own decision, put to kai with the release.
+  - **`TrainGate`: kai's decision (2026-12-02, relayed by the reviewing session), tightened in this release.** The Mapper
+    training's network gate spends the same α/(k(k+1)), k counting attempts since the last promotion, through the one
+    function both gates read (`TrainGate.spend`, `TrainGate.percent`; `PlayerSeries` calls them). Future promotions get
+    harder; nothing stored changes shape (a ladder with attempts counted gives the new bar for its next:
+    `theGateSpendsOneFivePercentOverEveryAttempt`). The gate's words say its bar as a percentage.
 - **A matchup named for a card the other seat showed** is read by name, whatever key the cards take
   (`aMatchupNamedForACardTheyShowedCountsByIdToo`).
 - **`recall`'s open conversation** goes through `readableByAi` too (`aSeatsConversationOpenInThePanelIsNotRecalled`).

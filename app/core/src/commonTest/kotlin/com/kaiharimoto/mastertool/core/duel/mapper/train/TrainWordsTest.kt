@@ -60,7 +60,7 @@ class TrainWordsTest {
         assertTrue("Network 1 (tier S, round 1): 1042 (1001–1090) — in use" in words, words)
         assertTrue("Network 2 (tier S, round 2): 1030 (990–1070) — failed the gate" in words, words)
         val gate = TrainWords.gate(GateRecord(2, 1, false, 14, 16, 10, 0.71, 0.025, elo = -12.0, eloLow = -60.0, eloHigh = 35.0, recall = 0.6, againstRecall = 0.62, hands = 40, budget = 20_000, attempts = 2, why = "Its edge is not clear yet."))
-        assertTrue("against network 1" in gate && "p 0.71" in gate && "2 tried since" in gate && "−12" in gate, gate)
+        assertTrue("against network 1" in gate && "p 0.71" in gate && "attempt 2 since the last promotion" in gate && "needed below 2.5 %" in gate && "−12" in gate, gate)
     }
 
     @Test

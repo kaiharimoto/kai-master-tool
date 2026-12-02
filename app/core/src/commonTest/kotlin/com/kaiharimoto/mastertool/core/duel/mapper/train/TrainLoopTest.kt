@@ -176,7 +176,8 @@ class TrainLoopTest {
         val second = assertNotNull(loop.ladder()).lastGate!!
         assertEquals(2, second.candidate)
         assertEquals(2, second.attempts)
-        assertEquals(TrainGate.ALPHA / 2, second.bar, 1e-12)
+        // Its share of one 5 % over every attempt since the last promotion (kai, 2026-12-02): 1/(2·3) of it.
+        assertEquals(TrainGate.ALPHA / 6, second.bar, 1e-12)
         assertEquals(listOf("2"), store.list(TrainLoop.ROUNDS), "only the newest round's checkpoint is kept")
     }
 
