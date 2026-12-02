@@ -57,6 +57,9 @@ actual object Platform {
     /** The APK's "Ai answered" notification, posted only while the app is out of sight. */
     private var answer: ((String, String) -> Unit)? = null
 
+    /** The APK's notifications for the paired desk (2026-12): the Application's, never an activity's. */
+    private var remoteNotice: ((String, String, String) -> Unit)? = null
+
     actual fun working(on: Boolean, title: String, line: String) = keepAwake("ai", on, title, line)
 
     /** What holds the foreground service now, each with its notification's words; the newest is shown. */
@@ -73,6 +76,10 @@ actual object Platform {
         runCatching { answer?.invoke(title, line) }
     }
 
+    actual fun notice(key: String, title: String, line: String) {
+        runCatching { remoteNotice?.invoke(key, title, line) }
+    }
+
     fun attach(
         context: Context,
         picker: suspend (Array<String>) -> PickedFile?,
@@ -82,10 +89,12 @@ actual object Platform {
         work: ((Boolean, String, String) -> Unit)? = null,
         answer: ((String, String) -> Unit)? = null,
         dayPicker: (suspend (String?, Boolean) -> String?)? = null,
+        notice: ((String, String, String) -> Unit)? = null,
     ) {
         this.dayPicker = dayPicker
         this.work = work
         this.answer = answer
+        this.remoteNotice = notice
         this.context = context.applicationContext
         activity = (context as? android.app.Activity)?.let { java.lang.ref.WeakReference(it) }
         this.picker = picker
@@ -107,7 +116,7 @@ actual object Platform {
         camera = null
         permission = null
         dayPicker = null
-        // Never [work] and [answer]: the Application's, not the activity's, and Ai's work outlives every activity.
+        // Never [work], [answer] and [remoteNotice]: the Application's, not the activity's, and they outlive every activity.
     }
 
     actual val os: DesktopOs = DesktopOs.ANDROID

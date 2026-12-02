@@ -66,6 +66,8 @@ class AiWorkService : Service() {
         private const val CHANNEL_ANSWERED = "ai-answered"
         private const val WORKING = 7301
         private const val ANSWERED = 7302
+        private const val CHANNEL_REMOTE = "remote"
+        private const val REMOTE_BASE = 7400
         private const val TITLE = "title"
         private const val LINE = "line"
         private const val STOP = "stop"
@@ -102,6 +104,15 @@ class AiWorkService : Service() {
             runCatching { manager(app).notify(ANSWERED, notice(app, title, line, ongoing = false)) }
         }
 
+        /**
+         * The paired desk's question or finished run (2026-12, `O.md` §10.1), one notification per [key] so a later word on
+         * the same replaces it; its own channel, so the person can mute it alone.
+         */
+        fun remote(context: Context, key: String, title: String, line: String) {
+            val app = context.applicationContext
+            runCatching { manager(app).notify(REMOTE_BASE + (key.hashCode() and 0xFF), notice(app, title, line, ongoing = false, channel = CHANNEL_REMOTE)) }
+        }
+
         /** The "answered" notice goes once the app is back in sight. */
         fun seen(context: Context) {
             runCatching { manager(context.applicationContext).cancel(ANSWERED) }
@@ -109,12 +120,14 @@ class AiWorkService : Service() {
 
         private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        private fun notice(context: Context, title: String, line: String, ongoing: Boolean): Notification {
+        private fun notice(context: Context, title: String, line: String, ongoing: Boolean, channel: String = if (ongoing) CHANNEL_WORKING else CHANNEL_ANSWERED): Notification {
             val m = manager(context)
-            val channel = if (ongoing) CHANNEL_WORKING else CHANNEL_ANSWERED
             if (m.getNotificationChannel(channel) == null) {
                 m.createNotificationChannel(
-                    if (ongoing) {
+                    if (channel == CHANNEL_REMOTE) {
+                        NotificationChannel(CHANNEL_REMOTE, "Your desk", NotificationManager.IMPORTANCE_DEFAULT)
+                            .apply { description = "While this phone follows a run on your computer: a question it asks, and a run that finished." }
+                    } else if (ongoing) {
                         NotificationChannel(CHANNEL_WORKING, "Ai at work", NotificationManager.IMPORTANCE_LOW)
                             .apply { description = "Shown while Ai answers with the app out of sight, so the answer is not cut off." }
                     } else {

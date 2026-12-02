@@ -101,4 +101,6 @@ actual object Platform {
     actual fun keepAwake(key: String, on: Boolean, title: String, line: String) = Unit
 
     actual fun answered(title: String, line: String) = Unit
+
+    actual fun notice(key: String, title: String, line: String) = Unit
 }

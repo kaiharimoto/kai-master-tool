@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.remote
 
+import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteNotices
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,6 +30,8 @@ class PhoneRemote(
     private val read: (String) -> String?,
     private val write: (String, String?) -> Unit,
     private val name: () -> String = { "Ai" },
+    /** A notification of the desk's (2026-12): the platform's own, or a test's. */
+    private val notify: (RemoteNotices.Notice) -> Unit = { n -> Platform.notice(n.key, n.title, n.line) },
 ) {
     /** A desk this phone paired with. */
     @Serializable
@@ -52,6 +56,48 @@ class PhoneRemote(
         private set
 
     private var link: PhoneLink? = null
+
+    /**
+     * The remote is on screen (2026-12): its feed is read there, so nothing is notified. Closed while the desk has a run going
+     * or a question waiting, the line stays open — held by the foreground service — and each new question or finished run is
+     * a notification ([RemoteNotices]); once nothing is going, the line closes.
+     */
+    var watching by mutableStateOf(false)
+
+    /** A feed from the desk: notices while not watched, and the line kept only while something goes. */
+    private fun heard(f: RemoteFeed) {
+        val before = feed
+        feed = f
+        if (following) RemoteNotices.between(before, f).forEach(notify)
+        follow()
+    }
+
+    /** The line was kept open by a remote closed while the desk had something going: the notifications' line. */
+    private var following = false
+
+    /** Holds the phone awake while a closed remote follows a run; lets the line go once nothing goes. */
+    private fun follow() {
+        if (!following) return
+        val going = connected && RemoteNotices.going(feed)
+        Platform.keepAwake(KEEP, going, "Following your desk", "A run is going on your computer: you are told when it asks or finishes.")
+        if (!going) {
+            following = false
+            disconnect()
+        }
+    }
+
+    /** The remote is open again: it is watched there, so nothing is notified and the service lets go. */
+    fun watched() {
+        following = false
+        Platform.keepAwake(KEEP, false, "", "")
+    }
+
+    /** The remote closed: the line stays, followed, only while the desk has something going. */
+    fun closed() {
+        watching = false
+        following = true
+        follow()
+    }
 
     private fun readDesk(): Desk? = read(PATH)?.let { runCatching { JSON.decodeFromString(Desk.serializer(), it) }.getOrNull() }
 
@@ -82,7 +128,7 @@ class PhoneRemote(
     suspend fun connect(): String? = withContext(Dispatchers.IO) {
         val d = desk ?: return@withContext "This phone is not paired with a desk."
         disconnect()
-        runCatching { PhoneLink.open(d.address, d.port, keys.tls(d.fingerprint)) { f -> feed = f } }
+        runCatching { PhoneLink.open(d.address, d.port, keys.tls(d.fingerprint)) { f -> heard(f) } }
             .onSuccess { link = it; connected = true; note = null }
             .exceptionOrNull()?.let { unreachable(it).also { w -> note = w } }
     }
@@ -91,6 +137,8 @@ class PhoneRemote(
         link?.close()
         link = null
         connected = false
+        following = false
+        Platform.keepAwake(KEEP, false, "", "")
     }
 
     /**
@@ -139,6 +187,9 @@ class PhoneRemote(
         "The desk did not answer (${e.message ?: e::class.simpleName}). Is its door open in Settings › Ai › Remote, and is this phone on the same network?"
 
     companion object {
+        /** The foreground service's key while a closed remote follows a run. */
+        private const val KEEP = "remote"
+
         const val PATH = "remote/desk.json"
         private val JSON = Json { ignoreUnknownKeys = true }
     }

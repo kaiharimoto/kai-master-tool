@@ -91,6 +91,12 @@ expect object Platform {
 
     /** Ai finished while the app was out of sight: a notification says so (Android); nothing on the desk. */
     fun answered(title: String, line: String)
+
+    /**
+     * The paired desk said something worth a notification while its remote is out of sight (2026-12, `O.md` §10.1): a
+     * question, a run finished. [key] keeps one notification per question or run. Android only; nothing on the desk.
+     */
+    fun notice(key: String, title: String, line: String)
 }
 
 /** Where a QR code is read from: the camera, or a picture (a screenshot someone sent). */

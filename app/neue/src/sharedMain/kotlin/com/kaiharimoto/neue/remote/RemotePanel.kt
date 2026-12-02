@@ -46,8 +46,13 @@ fun RemotePanel(ai: AiState) {
     val remote = ai.phoneRemote ?: return
     val c = Mu.colors
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { remote.connect() }
-    DisposableEffect(Unit) { onDispose { remote.disconnect() } }
+    // On screen it is watched; closed, the line is kept only while the desk has something going, told by notifications.
+    LaunchedEffect(Unit) {
+        remote.watching = true
+        remote.watched()
+        if (!remote.connected) remote.connect()
+    }
+    DisposableEffect(Unit) { onDispose { remote.closed() } }
     val send: (RemoteMessage, String) -> Unit = { m, asked -> scope.launch { remote.send(m, System.currentTimeMillis(), asked) } }
     MuDialog(
         title = "Your desk",

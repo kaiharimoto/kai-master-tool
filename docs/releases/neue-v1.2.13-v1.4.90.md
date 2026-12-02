@@ -15,7 +15,10 @@ unless you turn it on.**
   connection, medium thinking, merges and distils.- **Courses of a deleted deck** (Fine Tuning › Study a course): a course outlives its deck, as before; now it is listed as
   belonging to a deleted deck, and **Point at “this deck”** moves it to the deck open in the builder — its notes, pages,
   replays and exams with it. What it wrote into the deleted deck's guide went with that deck: study it again to write it into
-  this one. Refused while a study or an exam runs, for a deck not saved, or where the deck already has that course.
+  this one. Refused while a study or an exam runs, for a deck not saved, or where the deck already has that course.- **Your phone tells you what your desk's run is doing** (APK, paired with the desk's Remote): close the Your desk screen while
+  a run is going and the phone keeps following it — a quiet "Following your desk" notification while it does — and says each
+  new question the desk asks and when a run finishes, once each, on a channel of its own ("Your desk") you can mute alone.
+  Once nothing is going, it lets go. Open, the screen shows it all and nothing is notified.
 
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.

@@ -263,6 +263,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
             // The Application's own, never this activity's: Ai's work outlives it (2026-12, the review).
             work = (application as MasterToolApplication).aiWork,
             answer = (application as MasterToolApplication).aiAnswer,
+            notice = (application as MasterToolApplication).remoteNotice,
             // "Lists and cards as of → A day" (1.1.8): Android's own date picker, not a field of dashes.
             dayPicker = { initial, dark -> pickDay(initial, dark) },
         )

@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.remote
 
+import kotlinx.coroutines.withTimeout
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteNotices
 import com.kaiharimoto.mastertool.core.ai.remote.ApprovalKeyPlan
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
@@ -32,13 +34,16 @@ import kotlin.test.assertTrue
  */
 class PhoneRemoteTest {
     private val desk = DeskCertificate.make("Kai's desk")
+
+    /** What the desk shows now; a test changes it and the server sends it within a few seconds. */
+    @Volatile private var feedNow = RemoteFeed(profiles = listOf(RemoteFeed.Profile("study", 45)))
     private var devices = listOf<RemoteDevice>()
     private val applied = Collections.synchronizedList(mutableListOf<RemoteMessage>())
     private val server = RemoteServer(
         desk, { devices }, { devices = it }, { setOf("study") },
         apply = { _, m -> applied += m; "done" },
         log = {},
-        feed = { RemoteFeed.encode(RemoteFeed(profiles = listOf(RemoteFeed.Profile("study", 45)))) },
+        feed = { RemoteFeed.encode(feedNow) },
     ).also { it.start(InetAddress.getLoopbackAddress()) }
 
     @AfterTest
@@ -75,7 +80,8 @@ class PhoneRemoteTest {
 
     private val files = mutableMapOf<String, String>()
     private val keys = Keys()
-    private val phone = PhoneRemote(keys, { files[it] }, { p, t -> if (t == null) files.remove(p) else files[p] = t })
+    private val noticed = Collections.synchronizedList(mutableListOf<RemoteNotices.Notice>())
+    private val phone = PhoneRemote(keys, { files[it] }, { p, t -> if (t == null) files.remove(p) else files[p] = t }, notify = { noticed += it })
 
     private fun code() = server.openWindow(InetAddress.getLoopbackAddress())
 
@@ -133,4 +139,35 @@ class PhoneRemoteTest {
         assertNull(phone.desk)
         assertNotNull(phone.connect())
     }
+
+    /**
+     * Notifications while paired (2026-12, `O.md` §10.1): the remote closed while a run goes keeps the line, a new question
+     * and the run's end are each told once, and once nothing goes the line closes. Open, nothing is notified.
+     */
+    @Test
+    fun aClosedRemoteFollowsARunAndSaysItsQuestionAndItsEnd(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "Kai's phone", 1L))
+        val crew = RemoteFeed.Crew("c1", "Study the deck", listOf(RemoteFeed.Task("t1", "scout", "working")))
+        feedNow = RemoteFeed(crews = listOf(crew))
+        phone.watching = true
+        assertNull(phone.connect())
+        suspend fun until(what: String, cond: () -> Boolean) = withTimeout(20_000) { while (!cond()) delay(100) }.also { assertTrue(cond(), what) }
+        until("the first feed") { phone.feed?.crews?.isNotEmpty() == true }
+        // Watched: a question is shown on the screen, never notified.
+        feedNow = feedNow.copy(questions = listOf(RemoteFeed.Question("c1", "q1", "scout", "May I write the guide?", "")))
+        until("the question on the screen") { phone.feed?.questions?.isNotEmpty() == true }
+        assertTrue(noticed.isEmpty())
+        // Closed while it goes: the line stays and each new word is a notification.
+        phone.watching = false
+        phone.closed()
+        assertTrue(phone.connected, "a run going keeps the line")
+        feedNow = feedNow.copy(questions = feedNow.questions + RemoteFeed.Question("c1", "q2", "scout", "Assume the side deck?", ""))
+        until("the new question told") { noticed.any { it.key == "q:q2" } }
+        assertTrue(noticed.none { it.key == "q:q1" }, "what was already there is not news")
+        feedNow = RemoteFeed(crews = listOf(crew.copy(over = true, tasks = listOf(RemoteFeed.Task("t1", "scout", "done", report = "Three lines checked.")))))
+        until("the run's end told") { noticed.any { it.key == "run:c1" } }
+        until("the line closed once nothing goes") { !phone.connected }
+        assertEquals(1, noticed.count { it.key == "run:c1" })
+    }
 }
+
