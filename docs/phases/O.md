@@ -1150,6 +1150,9 @@ is self-study as a crew and schedules (after Dec 7).
     a card — a counting measure, not the runtime's memory). The remote's smoke test starts the app by an intent and waits by
     the clock. One commit, applying to `main` (86a52aac) alone: `claude/pool-stream-fix`, for a hotfix if kai chooses one in
     the regional's week; the same commit on this branch.
+  - **kai's choice** (2026-12-02, relayed by the reviewing session after `claude/pool-stream-fix` went green on every job,
+    the tablet walk included): **no hotfix** — the fix goes out with the post-regional release, from this branch (7c2002e7).
+    `claude/pool-stream-fix` stays as it is, released from nowhere.
 - **The branch `claude/deck-brain-design-hold`** parked commits while CI ran; the proxy cannot delete it — kai deletes it.
 - **One release at the end** (kai: "wait until everything is done"): neue-v1.2.10 and v1.4.87, notes counted since
   neue-v1.2.9 / v1.4.86. The APK asks a new permission, `USE_BIOMETRIC` (the remote's approvals), said in the notes.
