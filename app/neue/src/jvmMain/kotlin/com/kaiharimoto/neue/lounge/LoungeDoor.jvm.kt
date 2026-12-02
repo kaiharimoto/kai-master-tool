@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.lounge
 
+import com.kaiharimoto.neue.remote.RemoteDoor
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
@@ -17,7 +18,11 @@ actual object LoungeDoor {
 
     actual fun open(host: LoungeHost, prefs: LoungePrefs, passcodeHash: () -> String?, pool: () -> List<Card>, original: (Int) -> File?, artCache: File): String? {
         close()
-        val s = LoungeServer(host, passcodeHash, pool, original, artCache, page = { path -> page(path) }, door = UUID.randomUUID().toString())
+        val s = LoungeServer(
+            host, passcodeHash, pool, original, artCache, page = { path -> page(path) }, door = UUID.randomUUID().toString(),
+            // The remote through this door (2026-12): only while the person lets phones through, from Settings › Ai › Remote.
+            remote = { RemoteDoor.doorEnd },
+        )
         return runCatching { s.start(prefs.port, prefs.lan); server = s; null }
             .getOrElse { "The door could not open on port ${prefs.port}: ${it.message ?: "it is in use"}. Choose another port." }
     }

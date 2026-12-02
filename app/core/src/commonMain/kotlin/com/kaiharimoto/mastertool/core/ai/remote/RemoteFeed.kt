@@ -19,6 +19,8 @@ data class RemoteFeed(
      * its crew's conversation and its number. Kept or undone only by a signed message, one change at a time.
      */
     val reviews: List<Change> = emptyList(),
+    /** The desk through kai's door (2026-12, [DoorThrottle.url]), when the person allows it there; "" for the home network only. */
+    val door: String = "",
 ) {
     /** A profile a Start may name, with the minutes the person last gave it at the desk: the phone's default. */
     @Serializable

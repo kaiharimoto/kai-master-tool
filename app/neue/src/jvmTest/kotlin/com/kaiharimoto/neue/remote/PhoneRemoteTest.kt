@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
 import java.security.KeyPair
@@ -169,5 +170,13 @@ class PhoneRemoteTest {
         until("the line closed once nothing goes") { !phone.connected }
         assertEquals(1, noticed.count { it.key == "run:c1" })
     }
-}
 
+    /** A desk this phone paired with before the door (2026-12): it reads, reached on the home network only. */
+    @Test
+    fun aDeskPairedBeforeTheDoorReads() {
+        val old = """{"address":"192.168.1.20","port":41000,"fingerprint":"ab","pairedAt":1760000000000}"""
+        val read = Json { ignoreUnknownKeys = true }.decodeFromString(PhoneRemote.Desk.serializer(), old)
+        assertEquals("", read.door)
+        assertEquals(41000, read.port)
+    }
+}

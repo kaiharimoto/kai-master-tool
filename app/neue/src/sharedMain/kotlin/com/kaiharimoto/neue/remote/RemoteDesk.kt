@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
+import com.kaiharimoto.mastertool.core.ai.remote.DoorThrottle
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
@@ -43,6 +44,7 @@ class RemoteDesk(private val ai: AiState) {
                 RemoteFeed.Sched(s.id, s.brief, Schedules.rhythmWords(s.everyMinutes), s.paused, crews.schedules.runsHere(s), Schedules.print(s))
             },
             profiles = profiles.map { RemoteFeed.Profile(it, lastMinutes(ai)[it] ?: START_MINUTES) },
+            door = if (RemoteDoor.doorEnd != null) DoorThrottle.url(ai.h.neue.prefs.lounge.address).orEmpty() else "",
             reviews = crews.shown.keys.flatMap { conversation ->
                 crews.reviews.of(conversation).filter { it.pending }.map { w -> change(conversation, w) }
             },

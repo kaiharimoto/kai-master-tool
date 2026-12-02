@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.compat
 
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import kotlinx.serialization.json.jsonObject
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.duel.effects.Negation
@@ -1956,6 +1957,15 @@ class OldDataTest {
         val read = com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec.archive(archive)!!
         assertEquals("p1", read.single().play.id)
         assertEquals("p2", read.single().into)
+    }
+
+    /** The desk's feed as a build before the door wrote it (`mail/desk/feed.json`, synced): it reads, through no door. */
+    @Test
+    fun aRemoteFeedFromBeforeTheDoorReads() {
+        val old = """{"crews":[],"profiles":[{"name":"study","minutes":45}]}"""
+        val read = RemoteFeed.decode(old)!!
+        assertEquals("", read.door)
+        assertEquals(listOf("study"), read.profiles.map { it.name })
     }
 
     /** An Ai vs Ai record from before W.6b's series (2026-12): it reads with no series, and the series' reading pairs it. */

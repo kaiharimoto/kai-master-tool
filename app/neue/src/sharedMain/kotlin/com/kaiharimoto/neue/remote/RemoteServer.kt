@@ -86,9 +86,37 @@ class RemoteServer(
      */
     fun start(address: InetAddress, port: Int = 0) {
         require(lan(address)) { "the remote listens on a private LAN address only, never ${address.hostAddress}" }
+        val ss = listen(address, port, pairing = true)
+        server = ss
+        accept(ss, door = false)
+    }
+
+    private var doorEnd: SSLServerSocket? = null
+
+    /** The door end's port, once opened ([startDoorEnd]); 0 when none. */
+    val doorPort: Int get() = doorEnd?.localPort ?: 0
+
+    /**
+     * The end the Lounge's door hands a phone's connection to (2026-12, `O.md` §10.2 point 5): this machine's loopback alone,
+     * the same mutual TLS pinned both ways — the door only carries its bytes — and **never pairing**: its trust manager admits
+     * no certificate a pin does not name, window or no window, and an unpinned phone reaching it is closed. Pairing stays on
+     * the LAN, where the person shows the code.
+     */
+    fun startDoorEnd(): Int {
+        doorEnd?.let { return it.localPort }
+        val ss = listen(InetAddress.getLoopbackAddress(), 0, pairing = false)
+        doorEnd = ss
+        accept(ss, door = true)
+        return ss.localPort
+    }
+
+    private fun listen(address: InetAddress, port: Int, pairing: Boolean): SSLServerSocket {
         val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("desk", identity.keys.private, CharArray(0), arrayOf(identity.certificate)) }
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
-        val trust = Pinning({ synchronized(lock) { loadDevices().map { it.fingerprint }.toSet() } }, admitUnpinned = { synchronized(lock) { window?.open(now()) == true } })
+        val trust = Pinning(
+            { synchronized(lock) { loadDevices().map { it.fingerprint }.toSet() } },
+            admitUnpinned = { pairing && synchronized(lock) { window?.open(now()) == true } },
+        )
         val ctx = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, arrayOf(trust), random) }
         val ss = ctx.serverSocketFactory.createServerSocket(port, 8, address) as SSLServerSocket
         ss.needClientAuth = true
@@ -96,8 +124,11 @@ class RemoteServer(
         // forward-secret and authenticated encryption (O.md §10.2).
         ss.enabledProtocols = PROTOCOLS.filter { it in ss.supportedProtocols }.toTypedArray()
         ss.enabledCipherSuites = ss.supportedCipherSuites.filter { it in SUITES }.toTypedArray()
-        server = ss
-        Background.thread("the remote's door") {
+        return ss
+    }
+
+    private fun accept(ss: SSLServerSocket, door: Boolean) {
+        Background.thread(if (door) "the remote's door end" else "the remote's door") {
             while (!ss.isClosed) {
                 val s = runCatching { ss.accept() as SSLSocket }.getOrNull() ?: continue
                 // A few connections at once, never one thread each without end (the review of 7e31419e).
@@ -109,7 +140,7 @@ class RemoteServer(
                 }
                 Background.thread("a remote phone") {
                     try {
-                        serve(s)
+                        serve(s, door)
                     } finally {
                         open.decrementAndGet()
                     }
@@ -151,11 +182,13 @@ class RemoteServer(
 
     override fun close() {
         runCatching { server?.close() }
+        runCatching { doorEnd?.close() }
+        doorEnd = null
         live.values.flatten().forEach { runCatching { it.close() } }
         live.clear()
     }
 
-    private fun serve(s: SSLSocket) {
+    private fun serve(s: SSLSocket, door: Boolean = false) {
         var fp = ""
         // This connection's own nonces: another of the same phone's connections ending never spends them.
         val n = connections.incrementAndGet()
@@ -170,7 +203,12 @@ class RemoteServer(
             val device = synchronized(lock) {
                 RemoteDevices.of(loadDevices(), fp)?.also { live.getOrPut(fp) { Collections.synchronizedList(ArrayList()) }.add(s) }
             }
-            if (device == null) pair(fp, reader, writer) else talk(device, Nonces.connection(fp, n), s, reader, writer)
+            when {
+                device != null -> talk(device, Nonces.connection(fp, n), s, reader, writer)
+                // Through the door, a phone this desk has not pinned gets nothing: pairing is on the LAN alone.
+                door -> log(RemoteDevices.logLine(null, accepted = false, why = "an unpaired phone through the door: pairing is on the home network only"))
+                else -> pair(fp, reader, writer)
+            }
         } catch (e: Exception) {
             if (e !is SocketException) log(RemoteDevices.logLine(null, accepted = false, why = "the connection failed: ${e.javaClass.simpleName}"))
         } finally {

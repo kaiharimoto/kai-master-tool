@@ -46,8 +46,26 @@ actual object RemoteDoor {
             log = { DiagnosticLog.event(it) },
             feed = { RemoteFeed.encode(desk.feed()) },
         )
-        return runCatching { s.start(lan); server = s; address = lan; null }.getOrElse { "The door could not open: ${it.message}" }
+        return runCatching {
+            s.start(lan)
+            server = s
+            address = lan
+            if (throughDoor(ai)) s.startDoorEnd()
+            null
+        }.getOrElse { "The door could not open: ${it.message}" }
     }
+
+    actual fun throughDoor(ai: AiState): Boolean = ai.files.read(THROUGH_DOOR)?.trim() == "on"
+
+    actual fun setThroughDoor(ai: AiState, on: Boolean): String? {
+        ai.files.write(THROUGH_DOOR, if (on) "on" else "off")
+        val s = server ?: return null
+        // Off takes effect at once: the door end closes with the next opening of the door; on opens it now.
+        if (on) return runCatching { s.startDoorEnd(); null }.getOrElse { "The door end could not open: ${it.message}" }
+        return open(ai)
+    }
+
+    actual val doorEnd: Int? get() = server?.doorPort?.takeIf { it > 0 }
 
     actual fun close() {
         server?.close()
@@ -70,4 +88,7 @@ actual object RemoteDoor {
 
     /** Under `ai/remote/`: this desk's alone. */
     private const val CHOSEN = "remote/interface"
+
+    /** Under `ai/remote/`: whether phones may come through kai's door too ("on"), this desk's alone. */
+    private const val THROUGH_DOOR = "remote/through-door"
 }

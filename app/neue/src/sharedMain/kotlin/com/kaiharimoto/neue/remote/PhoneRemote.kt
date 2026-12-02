@@ -37,7 +37,14 @@ class PhoneRemote(
 ) {
     /** A desk this phone paired with. */
     @Serializable
-    data class Desk(val address: String, val port: Int, val fingerprint: String, val pairedAt: Long = 0)
+    data class Desk(
+        val address: String,
+        val port: Int,
+        val fingerprint: String,
+        val pairedAt: Long = 0,
+        /** The desk through kai's door, as its feed last named it (2026-12); "" while it allows the home network only. */
+        val door: String = "",
+    )
 
     var desk by mutableStateOf(readDesk())
         private set
@@ -70,6 +77,8 @@ class PhoneRemote(
     private fun heard(f: RemoteFeed) {
         val before = feed
         feed = f
+        // The desk's door kept as it names it, or let go when it allows the home network only.
+        desk?.takeIf { it.door != f.door }?.let { d -> d.copy(door = f.door).also { desk = it; write(PATH, JSON.encodeToString(Desk.serializer(), it)) } }
         if (following) RemoteNotices.between(before, f).forEach(notify)
         follow()
     }
@@ -130,9 +139,11 @@ class PhoneRemote(
     suspend fun connect(): String? = withContext(Dispatchers.IO) {
         val d = desk ?: return@withContext "This phone is not paired with a desk."
         disconnect()
-        runCatching { PhoneLink.open(d.address, d.port, keys.tls(d.fingerprint)) { f -> heard(f) } }
-            .onSuccess { link = it; connected = true; note = null }
-            .exceptionOrNull()?.let { unreachable(it).also { w -> note = w } }
+        val home = runCatching { PhoneLink.open(d.address, d.port, keys.tls(d.fingerprint)) { f -> heard(f) } }
+        // Not on the home network: through kai's door, when the desk allows it — the same pins, the same rules.
+        val got = if (home.isSuccess || d.door.isBlank()) home else runCatching { PhoneLink.openThroughDoor(d.door, keys.tls(d.fingerprint)) { f -> heard(f) } }
+        got.onSuccess { link = it; connected = true; note = null }
+            .exceptionOrNull()?.let { unreachable(home.exceptionOrNull() ?: it).also { w -> note = w } }
     }
 
     fun disconnect() {

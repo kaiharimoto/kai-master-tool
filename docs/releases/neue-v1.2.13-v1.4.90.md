@@ -55,12 +55,23 @@ unless you turn it on.**
   believed. Every yes, here and on the home network, signs the question as your phone showed it, so a yes is never applied
   to another question.
 
+- **The remote through your door** (Settings › Ai › Remote › Also through your door; off by default): a paired phone away
+  from home reaches the desk through the Lounge's door and its tunnel, at the door's own `/remote` path. The same mutual TLS
+  pinned both ways runs inside, end to end to the desk, so the door and the tunnel carry only ciphertext; every yes is still
+  signed after the phone's unlock over a nonce the desk issued. Pairing stays on the home network: through the door a phone
+  the desk has not pinned gets nothing. Never the Lounge's passcode, never a page's socket, at most four at once and thirty a
+  minute. The Lounge's door must be open and its address set; the phone tries home first, then the door.
+
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.
 - **New field with a default**: `AiPrefs.sleep` (Sleep's profile) — **synced**, the person's alone (a safeguard Ai never
   sets). An older build reads the document without it and writes it back as it found it.
 - A course pointed at a deck rewrites its own `ai/courses/<id>/course.json` with the new deck's id and name; every other field
   is kept (held by `OldDataTest`).
+
+- **New fields with defaults**: the remote's feed names the door (`RemoteFeed.door`, "" for none) and the phone keeps it
+  with its paired desk (`door`); the desk keeps whether phones may come through (`remote/through-door`, this device only).
+  Older shapes read as no door (held by `OldDataTest`, `PhoneRemoteTest`).
 
 - **New field with a default**: an Ai vs Ai record names the series it was a game of (`series`, absent on every other
   game and every older record).

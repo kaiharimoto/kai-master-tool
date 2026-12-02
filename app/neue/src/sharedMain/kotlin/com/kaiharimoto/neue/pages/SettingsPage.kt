@@ -564,6 +564,17 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                         MuButton("Close the door", { RemoteDoor.close(); open = false; code = null }, variant = BtnVariant.GHOST, size = BtnSize.SM)
                     }
                 }
+                // Through kai's door too (2026-12): paired phones away from home reach the desk through the Lounge's tunnel, the
+                // same pins inside it; pairing stays here. Off by default; needs the Lounge's door open and its address set.
+                var through by remember { mutableStateOf(RemoteDoor.throughDoor(ai)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MuSwitch(through, { on -> problem = RemoteDoor.setThroughDoor(ai, on); through = RemoteDoor.throughDoor(ai); open = RemoteDoor.open }, label = "Also through your door")
+                    Small(
+                        if (neue.prefs.lounge.address.isBlank()) "Also through your door: set the Lounge's address first (Settings › Lounge)."
+                        else "Also through your door (${neue.prefs.lounge.address}), while the Lounge's door is open: a paired phone away from home reaches this computer, end to end encrypted to it. Pairing stays on this network.",
+                        color = Mu.colors.ink70,
+                    )
+                }
                 problem?.let { Small(it, color = Mu.colors.ink) }
                 code?.let { c ->
                     QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp)) }

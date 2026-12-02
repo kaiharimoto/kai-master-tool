@@ -39,4 +39,16 @@ expect object RemoteDoor {
 
     /** Unpairs [fingerprint]'s phone, closing its connections at once. */
     fun revoke(ai: AiState, fingerprint: String)
+
+    /**
+     * Whether paired phones may also reach the desk through kai's door (2026-12, the Lounge's tunnel): the person's switch,
+     * this desk's alone, off by default.
+     */
+    fun throughDoor(ai: AiState): Boolean
+
+    /** Turns [throughDoor] on or off; the problem in words, or null. */
+    fun setThroughDoor(ai: AiState, on: Boolean): String?
+
+    /** The door end's port the Lounge's door relays to, while the door and [throughDoor] are open; else null. */
+    val doorEnd: Int?
 }

@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.lounge
 
+import java.net.InetAddress
+import java.net.Socket
+import com.kaiharimoto.mastertool.core.ai.remote.DoorThrottle
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAddress
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeCodec
@@ -76,6 +79,11 @@ class LoungeServer(
     private val page: (String) -> ByteArray?,
     /** Which door this is, made each time one opens: *Test the address* knows its own door's answer by it. */
     val door: String = "",
+    /**
+     * The remote's door end on this computer (2026-12, `O.md` §10.2 point 5), while the person lets paired phones through:
+     * the port [DoorThrottle.PATH]'s sockets are relayed to, or null.
+     */
+    private val remote: () -> Int? = { null },
 ) {
     private var server: EmbeddedServer<*, *>? = null
     private val random = SecureRandom()
@@ -89,6 +97,9 @@ class LoungeServer(
     private val waiting = AtomicInteger()
     @Volatile private var poolBody: Pair<Int, ByteArray>? = null
     private val packed = ConcurrentHashMap<String, Packed>()
+    /** The remote's connections through this door, throttled (2026-12). Asked under its own lock. */
+    private val remoteGate = DoorThrottle()
+
     /** Checks asked per address in the current minute: `(minute, count)`. */
     private val pings = ConcurrentHashMap<String, Pair<Long, Int>>()
 
@@ -142,6 +153,40 @@ class LoungeServer(
                         withContext(Dispatchers.Main) { session.gone() }
                         out.close()
                         writer.cancel()
+                    }
+                }
+                // The remote through kai's door (2026-12): a phone's bytes relayed to the desk's door end on this computer's
+                // loopback and back — the mutual TLS pinned both ways runs inside, end to end, so this door and the tunnel see
+                // only ciphertext. Never the Lounge's passcode or cookie, never a browser's (no Origin), throttled.
+                webSocket(DoorThrottle.PATH) {
+                    val end = remote() ?: run { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Not open")); return@webSocket }
+                    if (call.request.header(HttpHeaders.Origin) != null) { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Not for a page")); return@webSocket }
+                    val refused = synchronized(remoteGate) { remoteGate.admit(from(call), System.currentTimeMillis()) }
+                    if (refused != null) { close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, refused)); return@webSocket }
+                    try {
+                        val socket = withContext(Dispatchers.IO) { Socket(InetAddress.getLoopbackAddress(), end) }
+                        socket.use { sock ->
+                            val back = launch(Dispatchers.IO) {
+                                val buf = ByteArray(RELAY_CHUNK)
+                                val input = sock.getInputStream()
+                                while (true) {
+                                    val n = runCatching { input.read(buf) }.getOrDefault(-1)
+                                    if (n < 0) break
+                                    send(Frame.Binary(true, buf.copyOf(n)))
+                                }
+                                close()
+                            }
+                            val out = sock.getOutputStream()
+                            for (frame in incoming) {
+                                if (frame !is Frame.Binary) continue
+                                withContext(Dispatchers.IO) { out.write(frame.data); out.flush() }
+                            }
+                            back.cancel()
+                        }
+                    } catch (_: Exception) {
+                        // The desk's end closed or refused: the phone hears the socket close.
+                    } finally {
+                        synchronized(remoteGate) { remoteGate.release() }
                     }
                 }
                 get("/") {
@@ -320,6 +365,9 @@ class LoungeServer(
         ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(bytes) } }.toByteArray()
 
     companion object {
+        /** The most of a phone's ciphertext read from the desk's end before it is passed on. */
+        private const val RELAY_CHUNK = 16 * 1024
+
         const val NO_PAGE = "The Lounge's page is not in this build of Neue. kai's released installers carry it."
         private val COMPRESS = setOf("wasm", "mjs", "js", "html", "json", "ttf")
         private const val COOKIE = "lounge"

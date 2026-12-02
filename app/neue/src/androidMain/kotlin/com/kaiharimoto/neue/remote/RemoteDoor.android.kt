@@ -16,4 +16,7 @@ actual object RemoteDoor {
     actual fun windowLeft(): Long = 0
     actual fun devices(ai: AiState): List<RemoteDevice> = emptyList()
     actual fun revoke(ai: AiState, fingerprint: String) = Unit
+    actual fun throughDoor(ai: AiState): Boolean = false
+    actual fun setThroughDoor(ai: AiState, on: Boolean): String? = "The remote's door opens on a computer"
+    actual val doorEnd: Int? = null
 }

@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.BufferedReader
 import java.io.Closeable
 import java.io.Writer
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.Base64
 import javax.net.ssl.SSLContext
@@ -31,7 +32,12 @@ import javax.net.ssl.SSLSocket
  * approval key, after its owner's own prompt — over the nonce the desk issued last. The same code the APK runs, tested on
  * the desk against the real door.
  */
-class PhoneLink private constructor(private val socket: SSLSocket, private val onFeed: (RemoteFeed) -> Unit) : Closeable {
+class PhoneLink private constructor(
+    private val socket: SSLSocket,
+    private val onFeed: (RemoteFeed) -> Unit,
+    /** What carries the socket when it is not a plain one (the door's relay): closed with it. */
+    private val carrier: Closeable? = null,
+) : Closeable {
     private val reader: BufferedReader = socket.inputStream.bufferedReader()
     private val writer: Writer = socket.outputStream.bufferedWriter()
     private val scope = Background.scope("the remote's line", Dispatchers.IO)
@@ -91,12 +97,30 @@ class PhoneLink private constructor(private val socket: SSLSocket, private val o
 
     override fun close() {
         runCatching { socket.close() }
+        runCatching { carrier?.close() }
         scope.cancel()
     }
 
     companion object {
         /** Connects to the desk at [code]'s address, pinned to its certificate; the feed goes to [onFeed]. Blocking. */
         fun open(code: RemotePairing.Code, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink = open(code.address, code.port, tls, onFeed)
+
+        /**
+         * Connects to the paired desk through kai's door at [url] (2026-12): the door's relay on this phone's loopback, and the
+         * same mutual TLS pinned both ways inside it. Blocking.
+         */
+        fun openThroughDoor(url: String, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink {
+            val relay = DoorRelay(url)
+            return try {
+                val s = tls.socketFactory.createSocket() as SSLSocket
+                s.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), relay.port), TIMEOUT_MS)
+                s.startHandshake()
+                PhoneLink(s, onFeed, relay)
+            } catch (e: Exception) {
+                relay.close()
+                throw e
+            }
+        }
 
         /** Connects to the paired desk at [address]:[port]; [tls] pins its certificate. Blocking. */
         fun open(address: String, port: Int, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink {
