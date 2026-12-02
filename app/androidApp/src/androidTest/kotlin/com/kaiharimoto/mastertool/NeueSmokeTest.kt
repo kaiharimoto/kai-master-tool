@@ -802,10 +802,16 @@ class NeueSmokeTest {
             feed = { RemoteFeed.encode(RemoteFeed(profiles = listOf(RemoteFeed.Profile("study", 30)))) },
         )
         server.start(loopback)
-        ActivityScenario.launch(MainActivity::class.java).let { _ ->
+        // Started by an intent and waited for by the clock (2026-12, the tablet walk's third failure): ActivityScenario.launch
+        // waits for the main thread to fall idle, and an app still drawing never does — it hung here for its whole 600 s.
+        app.startActivity(
+            android.content.Intent(app, MainActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        )
+        run {
           var remote: PhoneRemote? = null
           try {
-            remote = onNeue(app, { it.neue!!.ai.phoneRemote })
+            remote = onNeue(app, { it.neue!!.ai.phoneRemote }, ms = 120_000)
             assertNotNull("a phone has a remote", remote)
             val phone = remote!!
             assertEquals(null, phone.refusal())
