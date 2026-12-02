@@ -1495,3 +1495,13 @@ The reviewing session's independent review found eight bugs and three suspicions
   one that began with it keeps it (`theAdvisorIsOfferedOnlyFromAConversationsStart`).
 - (c) **`codeTask` ran its work on the main thread**: it runs on Default; a check asks for the main thread at its own call,
   and Shootout's answers are handed to it as its command-line path's were (`theAppsOwnTasksNeverRunOnTheMainThread`).
+- **The review's nits** (2026-12-02): the doc comments the fixes displaced are back on their own functions (`askInTray`,
+  `readActivity`; `crewParentOf`'s with it, gone). A ruling's record holds **the entry's cards** — every card its steps name,
+  the other seat's included — not what the run played, which `LineReach.Reading` does not keep: a script the engine reached
+  for a card the entry never names is not caught, and the comment says so. **The series' attempts count runs that reached a
+  verdict only, and that is sound**: while a series plays, the dialog shows how many deals are played and nothing of their
+  results, so a stop learns nothing and stopping and starting again is not optional stopping.
+- **The heap after the walks** (the reviewing session: 166–168 MB live of 177 by the sixth walk, one process): each walk now
+  ends by collecting the heap and keeping `dumpsys meminfo` (its total and its Objects — live Activities, ViewRootImpls)
+  in the artifact's `meminfo.txt`. More than one MainActivity after a walk is a leak to chase; one is the app's own working
+  set, written here as that once a run shows it.

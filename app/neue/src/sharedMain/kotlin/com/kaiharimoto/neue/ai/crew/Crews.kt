@@ -493,10 +493,6 @@ class Crews(private val ai: AiState) {
     val tray = mutableStateListOf<TrayRow>()
 
     /**
-     * Asks the person in the tray for [agent]'s call, the task parked meanwhile (its wait not working time): true for yes.
-     * A task stopped while it waits leaves the tray.
-     */
-    /**
      * A crew's agent's question that needs the person's yes, asked as its profile says (O.2b): WAIT, in the Questions tray;
      * PARENT, to the agent that started it (a yes from an agent never counts); ASSUME, answered no and said (`Assumptions`,
      * the crew's outcome lists it). Null when the person said yes; else what the agent is told. Every path that asks for a
@@ -513,6 +509,10 @@ class Crews(private val ai: AiState) {
             else -> Assumptions.assumedNo(tool, title)
         }
 
+    /**
+     * Asks the person in the tray for [agent]'s call, the task parked meanwhile (its wait not working time): true for yes.
+     * A task stopped while it waits leaves the tray.
+     */
     suspend fun askInTray(agent: CrewRun, title: String, detail: String): Boolean {
         val engine = synchronized(engines) { engines[agent.crew] } ?: return false
         val row = TrayRow(agent.crew, agent.task, agent.label, title, detail)

@@ -60,6 +60,30 @@ import kotlin.math.abs
  */
 @RunWith(AndroidJUnit4::class)
 class NeueSmokeTest {
+    @get:org.junit.Rule
+    val name = org.junit.rules.TestName()
+
+    /**
+     * After each walk, once its activity is finished and the heap collected, the app's memory as Android counts it — the live
+     * Activities and ViewRootImpls among it — kept beside the pictures (`meminfo.txt`, 2026-12, the reviewing session: the
+     * heap stood at 166 of 177 MB by the sixth walk). More than one MainActivity after a walk is a leak worth chasing; one is
+     * the app's own working set. Never fails a walk.
+     */
+    @org.junit.After
+    fun memory() {
+        runCatching {
+            val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
+            Runtime.getRuntime().gc()
+            Thread.sleep(1_000)
+            Runtime.getRuntime().gc()
+            val said = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys meminfo ${app.packageName}")
+                .let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().use { r -> r.readText() } }
+            val objects = said.lineSequence().dropWhile { "Objects" !in it }.take(12).joinToString("\n")
+            val total = said.lineSequence().firstOrNull { it.trimStart().startsWith("TOTAL") }.orEmpty()
+            File(app.getExternalFilesDir(null), "meminfo.txt").appendText("== ${name.methodName}\n$total\n$objects\n\n")
+            Log.i("NeueSmoke", "memory after ${name.methodName}: $total")
+        }
+    }
 
     // A hang is a failure with a trace, not a job that runs out its hour.
     @Test(timeout = 600_000)
@@ -932,11 +956,6 @@ private fun <T> onNeue(app: MasterToolApplication, read: (MainActivity) -> T, ms
 }
 
 /**
- * Reads the resumed activity on its own thread. `ActivityScenario.onActivity` first
- * waits for the app to fall idle, which a blinking caret on a slow emulator never
- * lets happen; this runs between frames instead. Null before the activity resumes.
- */
-/**
  * Starts Neue by an intent; the caller waits for it by the clock (2026-12: the tablet walk hung three times inside
  * `ActivityScenario.launch`, which waits for the main thread to fall idle — and an app still drawing never does).
  */
@@ -947,6 +966,11 @@ private fun launchByClock(app: android.content.Context) {
     )
 }
 
+/**
+ * Reads the resumed activity on its own thread. `ActivityScenario.onActivity` first
+ * waits for the app to fall idle, which a blinking caret on a slow emulator never
+ * lets happen; this runs between frames instead. Null before the activity resumes.
+ */
 private fun <T> readActivity(read: (MainActivity) -> T): T? {
     var out: T? = null
     InstrumentationRegistry.getInstrumentation().runOnMainSync {

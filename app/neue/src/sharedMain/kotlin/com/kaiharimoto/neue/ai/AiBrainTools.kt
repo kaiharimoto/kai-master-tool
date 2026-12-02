@@ -282,7 +282,9 @@ internal class AiBrainTools(
         for ((p, ran) in positions) {
             val r = RulingCheck.read(p, ran)
             said += "${p.id}: ${r.state.word} — ${r.why}"
-            // The cards its position played, so a check through Ai's own script reads as shown (the review of 46658159).
+            // The entry's cards — every card its steps name, the other seat's included — so a check through Ai's own script reads
+            // as shown (the review of 46658159). They are the entry's, not a list of what the run played, which its reading does
+            // not keep: a script the engine reached for a card the entry never names is not caught here.
             val played = p.allCards.mapNotNull { n -> index.byName(n)?.id?.value }.distinct()
             out += BrainCheck("p:${p.id}", "ruling", LinePrint.of(p), print, r.state.word, r.why, System.currentTimeMillis(), LineReach.seed(print, "p:${p.id}"), cards = played)
         }

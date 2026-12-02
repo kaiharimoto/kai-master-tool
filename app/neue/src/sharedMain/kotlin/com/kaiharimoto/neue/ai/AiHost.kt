@@ -482,8 +482,6 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         webs.library,
     )
 
-    /** Whom an agent's question goes to under `parent`: the agent that started it, or the root. */
-
     /**
      * What a change touches, for a crew's scope (O.2a's review): the tool's declaration (`ScopeTargets`), with the memory
      * tool's deck and web resolved as it resolves them — a deck in a web keeps its notes in the web's file, and the guide is
