@@ -1143,6 +1143,13 @@ is self-study as a crew and schedules (after Dec 7).
     ~220 ms for ten minutes, and `ActivityScenario.launch`, which waits for the main thread to fall idle, never returned.
     The out-of-memory failure on 867afa5c reads as the same. **The fix is its own slice** (an APK change in `:core`): decode
     the pool as a stream, never one string — and the remote's test launches by the clock as the walk's others should.
+  - **Fixed, its own slice** (the reviewing session's call: before cue cooling and i): `YgoProDeckApi.streamAllCards` reads the
+    body as a stream and splits a card at a time out of it (`JsonArrayElements`, holding one card, never the document);
+    `fetchAllCards` keeps its shape on top of it. Proved by `JsonArrayElementsTest` (every chunk size, braces, escapes and
+    multi-byte text in strings) and `PoolStreamTest` (a synthetic 60 MB pool through the real client, at most 16 KB held for
+    a card — a counting measure, not the runtime's memory). The remote's smoke test starts the app by an intent and waits by
+    the clock. One commit, applying to `main` (86a52aac) alone: `claude/pool-stream-fix`, for a hotfix if kai chooses one in
+    the regional's week; the same commit on this branch.
 - **The branch `claude/deck-brain-design-hold`** parked commits while CI ran; the proxy cannot delete it — kai deletes it.
 - **One release at the end** (kai: "wait until everything is done"): neue-v1.2.10 and v1.4.87, notes counted since
   neue-v1.2.9 / v1.4.86. The APK asks a new permission, `USE_BIOMETRIC` (the remote's approvals), said in the notes.
