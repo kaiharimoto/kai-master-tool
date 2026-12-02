@@ -1893,4 +1893,33 @@ class OldDataTest {
         val check = json.decodeFromString(com.kaiharimoto.mastertool.core.ai.playbook.Check.serializer(), """{"tool":"engine","at":1,"entry":"abc"}""")
         assertTrue(check.cards.isEmpty())
     }
+
+    /**
+     * The review of 46658159 extended three stored shapes: a session's `usage` (on v1.4.87 devices today) gains `advisorRead`,
+     * the playbook series' record gains `attempts`, a brain check gains `cards`. Each older shape reads with the new field
+     * empty, and its totals as they were.
+     */
+    @Test
+    fun aUsageASeriesRecordAndABrainCheckFromBeforeTheReviewStillRead() {
+        val json = Json { ignoreUnknownKeys = true }
+        val session = json.decodeFromString(
+            com.kaiharimoto.mastertool.core.ai.AiSession.serializer(),
+            """{"id":"s1","connection":"c1","system":"s","mode":"chat","turns":[],"usage":{"input":1200,"output":300,"cacheRead":5000,"cacheWrite":0,"costUsd":0.05},"context":6200}""",
+        )
+        assertEquals(0, session.usage.advisorRead)
+        assertEquals(6_200, session.usage.read)
+        assertEquals(session.usage.read, session.usage.window)
+        assertEquals(0.05, session.usage.costUsd)
+        val record = com.kaiharimoto.mastertool.core.duel.match.series.PlaybookSeriesRecord.read(
+            """{"deck":"d1","print":"p1","pass":true,"words":"ahead on 30 deals","at":5,"use":true}""",
+        )!!
+        assertEquals(emptyMap(), record.attempts)
+        assertTrue(record.use)
+        assertEquals(1, com.kaiharimoto.mastertool.core.duel.match.series.PlaybookSeriesRecord.next(record, "p1"), "an older record counts no attempt it did not keep")
+        val check = com.kaiharimoto.mastertool.core.ai.brain.BrainChecks.read(
+            """[{"item":"p:r1","kind":"ruling","print":"x","deck":"","state":"checked","why":"an engine position plays it","at":1,"seed":7}]""",
+        ).single()
+        assertEquals(emptyList(), check.cards)
+        assertEquals("checked", check.state)
+    }
 }

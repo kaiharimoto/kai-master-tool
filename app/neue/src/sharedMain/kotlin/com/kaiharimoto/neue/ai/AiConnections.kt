@@ -36,13 +36,15 @@ fun AiState.openWizard(adding: Boolean = false) {
     if (!prefs.panelOpen) h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
 }
 
-internal fun AiState.backendFor(connection: AiConnection): ModelBackend {
+internal fun AiState.backendFor(connection: AiConnection): ModelBackend = synchronized(backendLock) {
+    // One at a time (the review of 482e9eb9): Shootout asks from a worker thread while the panel asks on the main one, and
+    // two at once made two, the second closing the one the first was about to stream on.
     val key = "${connection.id}:${connection.model}:${connection.baseUrl}:${connection.program}"
     backend?.takeIf { it.first == key }?.let { return it.second }
     val made = newBackend(connection)
     (backend?.second as? AnthropicBackend)?.close()
     backend = key to made
-    return made
+    made
 }
 
 /**

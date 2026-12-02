@@ -265,7 +265,12 @@ class AiState(internal val h: NeueHolders) {
     }
 
     internal var job: Job? = null
+    /** The panel's kept backend; read and replaced only under [backendLock] (the review of 482e9eb9). */
+    @Volatile
     internal var backend: Pair<String, ModelBackend>? = null
+
+    /** Held while [backend] is looked up or replaced: Shootout's requests make it off the main thread as the panel does on it. */
+    internal val backendLock = Any()
 
     /** What an agent of a crew talks to, in a test: a scripted model in place of [newBackend]'s. Never set in the app. */
     internal var agentBackends: ((AiConnection) -> ModelBackend)? = null
