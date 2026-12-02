@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypothesis
+import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypotheses
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
 import com.kaiharimoto.mastertool.core.ai.brain.BrainState
@@ -449,6 +451,25 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                 suggested?.let { Small("Sleep suggested: $it.", color = c.ink) }
                 deepSaid?.let { Small(it, color = c.ink) }
                 note?.let { Small(it, color = c.ink) }
+                // Slice i (W.5a, behind the brain's insights): a hypothesis your later games supported, made an entry by your click.
+                if (ai.prefs.brainInsights) {
+                    val hyps by androidx.compose.runtime.produceState(emptyList<Hypothesis>(), deck, version) { value = withContext(Dispatchers.IO) { ai.hypotheses(deck) } }
+                    hyps.filter { it.status == Hypotheses.SUPPORTED }.forEach { hyp ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Small("Supported by your games: ${hyp.statement}", Modifier.weight(1f), color = c.ink, maxLines = 2)
+                            if (hyp.promoted.isBlank()) {
+                                MuButton("Add to the playbook", {
+                                    scope.launch {
+                                        note = ai.promoteHypothesis(deck, hyp.id).fold({ it }, { it.message })
+                                        version++
+                                    }
+                                }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                            } else {
+                                Micro("In the playbook as ${hyp.promoted}", color = c.ink45)
+                            }
+                        }
+                    }
+                }
                 val r = sleep
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (reviewing && r != null) {

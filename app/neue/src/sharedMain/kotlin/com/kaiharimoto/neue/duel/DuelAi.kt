@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
 import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
@@ -516,5 +518,7 @@ internal fun brainByState(h: NeueHolders, book: Playbook): PlaybookSearch.ByStat
     }
     val checks = BrainChecks.read(h.ai.files.read(BrainChecks.path(book.deckId)))
     val states = BrainItems.of(book, checks = checks).associate { it.id to it.state.word }
-    return PlaybookSearch.ByState(key, states)
+    // Sleep's cooled items, only once the person turned cue cooling on (after Dec 7): otherwise the table reads no mark.
+    val cold = if (h.ai.prefs.sleepCueCooling) SleepCodec.marks(h.ai.files.read(SleepPaths.marks(book.deckId)))?.cold.orEmpty() else emptySet()
+    return PlaybookSearch.ByState(key, states, cold)
 }

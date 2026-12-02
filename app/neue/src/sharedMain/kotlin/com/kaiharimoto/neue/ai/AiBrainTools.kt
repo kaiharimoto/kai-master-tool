@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.brain.insight.Promotion
+import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypothesis
 import com.kaiharimoto.mastertool.core.duel.effects.FxAsks
 import com.kaiharimoto.neue.effects.goldfishKit
 import com.kaiharimoto.neue.duel.searchPrior
@@ -486,3 +488,39 @@ internal suspend fun AiState.brainMeasure(deck: String): BrainMeasure.Reading = 
     // W.6b: Ai vs Ai with its brain against without, paired by deal, from the duel records.
     BrainSeries.read(h.duel.readResults(), deck),
 )
+
+/**
+ * Slice i, W.5a's promotion path (behind `brainInsights`): the hypotheses of [deck] as the person's later games judged them,
+ * read and judged again now; what the brain dialog lists with the supported ones' Add to the playbook.
+ */
+internal suspend fun AiState.hypotheses(deck: String): List<Hypothesis> {
+    if (!prefs.brainInsights) return emptyList()
+    val path = Hypotheses.path(deck)
+    val stored = Hypotheses.read(files.read(path))
+    if (stored.isEmpty()) return stored
+    val judged = Hypotheses.judge(stored, h.ledger(deck, null).all, deck, now())
+    if (judged != stored) files.write(path, Hypotheses.write(judged))
+    return judged
+}
+
+/**
+ * [id], a hypothesis of [deck] the person's later games supported, made a principle in the deck's playbook by the person's
+ * click (slice i) — never Ai's: no tool reaches this. Its state is MEASURED by a record of the experiment's own counts. What
+ * was done, in words; or why not.
+ */
+internal suspend fun AiState.promoteHypothesis(deck: String, id: String): Result<String> = runCatching {
+    if (!prefs.brainInsights) error("The brain's insights are off: turn them on in Settings › Ai.")
+    val path = Hypotheses.path(deck)
+    val all = hypotheses(deck)
+    val hyp = all.firstOrNull { it.id == id } ?: error("No hypothesis $id on this deck.")
+    Promotion.refusal(hyp)?.let { error("Not added: $it.") }
+    val card = h.builder.index.byId(CardId(hyp.card))?.name ?: error("Its card is not in the pool now.")
+    val learn = AiLearn(h, this)
+    val said = learn.keep(deck, listOf(Promotion.draft(hyp, card)))
+    val play = playbookStored(deck)?.entries?.firstOrNull { e -> e.sources.any { it.ref == Promotion.ref(hyp) } }
+        ?: error(said.ifBlank { "The playbook did not keep it." })
+    val checks = BrainChecks.read(files.read(BrainChecks.path(deck)))
+    files.write(BrainChecks.path(deck), BrainChecks.write(checks + Promotion.record(play, hyp, now())))
+    files.write(path, Hypotheses.write(all.map { if (it.id == hyp.id) it.copy(promoted = play.id) else it }))
+    "Added to the playbook as ${play.id}, measured by your games since ${hyp.id} was registered."
+}

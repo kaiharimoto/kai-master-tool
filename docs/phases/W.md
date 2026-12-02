@@ -1208,6 +1208,36 @@ Sleep's files.
 8. **Decided (kai, 2026-12-01, relayed): Sleep is suggested, never scheduled.** No schedule kind for a sleep; the
    suggestion and the person's own start stay the only ways one begins (§12.9's "sleep on a rhythm" is closed).
 
+### 12.27 Cue cooling, off (2026-12-02)
+
+- **What it is** (§8.2's "cooling, never deleting", held back by the regional rule in §12.9): with `AiPrefs.sleepCueCooling`
+  on — and the table's retrieval (`brainRetrieval`) on, since only it reads the brain — the table's playbook block ranks the
+  items Sleep cooled (`brain/<deck>/items.json`'s `cold`) after every warm one: a cold item fills only room the warm ones
+  left, never puts one out, and is never deleted (`PlaybookSearch.ByState.cold`, read in `brainByState`).
+- **Off by default**, synced, the person's alone (`AiSettings.INTERNAL`); its Settings row is "Cooled items at the table".
+  Off, or with no cold marks, the table reads exactly as W.2b left it (the same ranking: the cold key sorts first and is
+  equal for all).
+- Test: `PlaybookByStateTest.aColdEntryComesAfterEveryWarmOneAndOnlyInRoomLeft` — a checked entry, cooled, comes last; all
+  three shown with room; with room for two the cold one is the one left out.
+
+### 12.28 Slice i: W.5a's promotion path, behind the insights (2026-12-02)
+
+- **What it is** (§12.18's "not before Dec 7"): a hypothesis the person's own later games **supported** — its two sides full,
+  never promoted before — becomes a PRINCIPLE in the deck's playbook (`Promotion`), **only by the person's click**: the brain
+  dialog lists each supported hypothesis with *Add to the playbook* (`AiState.promoteHypothesis`); no tool reaches it, so
+  Ai never promotes. With `brainInsights` off (the default) nothing is listed and the call refuses.
+- **Its state is the record's, never the words'**: a `BrainCheck` of kind `insight`, MEASURED, carrying the experiment's
+  own counts ("with Raigeki: lost 14 of 20; without: 6 of 20, on your games logged after the hypothesis was registered",
+  its p under its alpha), on the entry's `LinePrint` — so an edit to the entry lets it go, as any check. Without the record
+  the entry reads SAID.
+- **Once**: `Hypothesis.promoted` keeps the entry's id (a defaulted field; an older file reads with nothing made) and a
+  second click is refused; the entry's source is `hypothesis <id>`, which a twin is known by.
+- **The table**: an entry made this way is in the playbook the cue reads, so it reaches the table only after the person turned
+  the insights on and pressed Add — the regional rule's "behind a switch", by two of the person's own acts.
+- Tests: `PromotionTest` (only supported, full, not yet made; the entry kept and MEASURED by its own counts, SAID without
+  the record; an older file reads), `PromotionClickTest` (off refuses; on, the click writes the entry, the record and the
+  hypothesis's mark; a second click refused, one entry). `InsightLawTest` still holds: nothing in `insight/` reads the exam.
+
 ---
 
 ## 14. Wave 1, absorbed

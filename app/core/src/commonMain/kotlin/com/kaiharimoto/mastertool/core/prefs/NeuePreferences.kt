@@ -239,6 +239,12 @@ data class AiPrefs(
      * (`AiSettings.INTERNAL`).
      */
     val studyAsCrew: Boolean = false,
+    /**
+     * Cue cooling (`W.md` §8.2, after Dec 7): with [brainRetrieval] on, the table's playbook block ranks the items Sleep cooled
+     * after every warm one, so a cold item is shown only in room the warm ones left. Off by default — it changes what Ai
+     * reads at the table; the person's alone (`AiSettings.INTERNAL`).
+     */
+    val sleepCueCooling: Boolean = false,
 ) {
     /** The connection in use, if any is set up. */
     val connection: AiConnection? get() = connections.firstOrNull { it.id == active } ?: connections.firstOrNull()

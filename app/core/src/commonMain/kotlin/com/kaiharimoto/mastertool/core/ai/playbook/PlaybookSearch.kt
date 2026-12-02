@@ -122,7 +122,10 @@ object PlaybookSearch {
         // A contradicted entry is never shown at the table (W.2b); with the switch off nothing is filtered.
         val ranked = book.entries.filter { by == null || by.states["p:${it.id}"] != ByState.CONTRADICTED }
             .map { it to fit(it) }.filter { it.second > 0.6 }
-            .sortedWith(compareByDescending<Pair<Play, Double>> { startable(it.first) }.thenByDescending { it.second })
+            .sortedWith(
+                compareBy<Pair<Play, Double>> { by != null && "p:${it.first.id}" in by.cold }
+                    .thenByDescending { startable(it.first) }.thenByDescending { it.second },
+            )
         val out = StringBuilder()
         var shown = 0
         for ((p, _) in ranked) {
@@ -138,7 +141,16 @@ object PlaybookSearch {
      * W.2b's retrieval (`W.md` §7), off unless the person turns it on: [key] reads a card's name as its card (by id, so an
      * alternate name or case never misses), and [states] are the brain's computed states by item id ("p:<id>" to its word).
      */
-    class ByState(val key: (String) -> String, val states: Map<String, String>) {
+    class ByState(
+        val key: (String) -> String,
+        val states: Map<String, String>,
+        /**
+         * Sleep's cooled items ("p:<id>"), read only when the person turned cue cooling on (`AiPrefs.sleepCueCooling`, after
+         * Dec 7, off): a cold entry ranks after every warm one, so it fills only room the warm ones left — never one put out
+         * for it, and never deleted. Empty, the table reads as W.2b left it.
+         */
+        val cold: Set<String> = emptySet(),
+    ) {
         companion object {
             const val CONTRADICTED = "contradicted"
 

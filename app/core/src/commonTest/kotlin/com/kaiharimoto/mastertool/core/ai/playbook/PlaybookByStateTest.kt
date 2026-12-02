@@ -37,4 +37,23 @@ class PlaybookByStateTest {
         // By name the table's spelling misses the entry's; by id it is the same card.
         assertTrue(PlaybookSearch.relevant(book, at, 6_000).first.length < PlaybookSearch.relevant(book, at, 6_000, PlaybookSearch.ByState(key, emptyMap())).first.length)
     }
+
+    /**
+     * Cue cooling (after Dec 7, its own switch): a cold entry ranks after every warm one, whatever its state, and fills only
+     * room the warm ones left; with no cold marks the table reads exactly as W.2b left it.
+     */
+    @Test
+    fun aColdEntryComesAfterEveryWarmOneAndOnlyInRoomLeft() {
+        val states = mapOf("p:a" to "said", "p:b" to "said", "p:c" to "checked")
+        val warm = PlaybookSearch.relevant(book, at, 6_000, PlaybookSearch.ByState(key, states))
+        assertEquals(warm, PlaybookSearch.relevant(book, at, 6_000, PlaybookSearch.ByState(key, states, cold = emptySet())), "no marks: as before")
+        val cooled = PlaybookSearch.ByState(key, states, cold = setOf("p:c"))
+        val lines = PlaybookSearch.relevant(book, at, 6_000, cooled).first.lines().filter { it.startsWith("[") }
+        assertTrue(lines.last().startsWith("[chk] [c]"), "the checked entry, cooled, comes last: $lines")
+        assertEquals(3, lines.size, "never deleted: shown where there is room")
+        // Room for two: the cold one is the one left out.
+        val one = PlaybookSearch.relevant(book, at, 6_000, cooled).first.lines().filter { it.startsWith("[") }.take(2).joinToString("\n").length + 1
+        val tight = PlaybookSearch.relevant(book, at, one, cooled).first
+        assertFalse("[c]" in tight, tight)
+    }
 }

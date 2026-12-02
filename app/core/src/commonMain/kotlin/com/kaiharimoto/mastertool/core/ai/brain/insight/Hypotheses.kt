@@ -35,6 +35,8 @@ data class Hypothesis(
     val withoutGames: Int = 0,
     val p: Double? = null,
     val decidedAt: Long? = null,
+    /** The playbook entry the person made of it once supported (slice i), by id; empty until then, and never twice. */
+    val promoted: String = "",
 )
 
 object Hypotheses {

@@ -508,6 +508,9 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     SettingRow("The brain at the table", "At the duel table, ${ai.name} reads its playbook by card and by how well each entry was checked, and never reads one a check contradicted. Off, it reads as before.") {
         MuSwitch(prefs.brainRetrieval, { on -> neue.update { it.copy(ai = it.ai.copy(brainRetrieval = on)) } })
     }
+    SettingRow("Cooled items at the table", "With the brain at the table on, the items a sleep cooled come after every other one, shown only where room is left. Nothing is deleted. Off, the table reads no cooling.") {
+        MuSwitch(prefs.sleepCueCooling, { on -> neue.update { it.copy(ai = it.ai.copy(sleepCueCooling = on)) } })
+    }
     // h2c: a study as a crew, its row only once the proof re-run held (`StudyCrewProofTest`); crews run on the desk alone.
     if (ai.crews.here) {
         SettingRow("Studies as crews", "A course study or a self-study runs as a crew of its own, held to its deck (and its course) and kept from writing beside a sleep, an exam or another crew on that deck. What it writes is the same. Off, studies run as before.") {

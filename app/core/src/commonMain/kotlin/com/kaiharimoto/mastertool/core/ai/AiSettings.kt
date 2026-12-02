@@ -125,6 +125,8 @@ object AiSettings {
         "ai.brainRetrieval",
         // h2b: whether a study runs as a crew is the person's, never Ai's.
         "ai.studyAsCrew",
+        // Cue cooling: whether the table reads Sleep's cold marks is the person's, never Ai's.
+        "ai.sleepCueCooling",
     )
 
     /**
