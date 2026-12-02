@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
+import com.kaiharimoto.mastertool.core.shootout.bench.PatternWords
+import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutPatterns
+import com.kaiharimoto.mastertool.core.duel.Provenance
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.HandEnd
 import com.kaiharimoto.mastertool.core.ai.brain.insight.Promotion
 import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypothesis
 import com.kaiharimoto.mastertool.core.duel.effects.FxAsks
@@ -114,6 +119,35 @@ internal class AiBrainTools(
     private suspend fun items(deck: String): List<BrainItem>? = ai.brainItems(deck)
 
     /**
+     * The person's own judged decisions with [deck] (2026-12, the misplays miner): each review's decisions by the person at a
+     * seat that played this deck, with the phase and the other seat's deck. Only the reviews of replays kept in the library;
+     * never an exam's sitting or a held-out replay (they are not reviewed replays).
+     */
+    private suspend fun misplayDecisions(deck: String): List<Miners.Decision> = withContext(Dispatchers.IO) {
+        val books = h.reviews.readAll()
+        val headers = h.duel.store.list("replays", ".json").mapNotNull { f -> DuelCodec.decode(f.text)?.let { f.name.removeSuffix(".json") to it.header } }.toMap()
+        books.values.flatMap { b ->
+            val header = headers[b.replay] ?: return@flatMap emptyList()
+            b.decisions.filter { it.judged && it.by == Provenance.PERSON && header.seats.getOrNull(it.seat)?.deckId == deck }.map { j ->
+                Miners.Decision(j.phase, header.seats.getOrNull(1 - j.seat)?.deckName.orEmpty(), j.mark, "${b.replay}:${j.at}")
+            }
+        }
+    }
+
+    /** Shootout's called opening patterns for [deck], when its run is the one open (2026-12, the Shootout miner). */
+    private fun shootoutLifts(deck: String): List<Miners.Lift> {
+        if (!h.shootoutStarted || h.shootout.deckId != deck) return emptyList()
+        val r = h.shootout.results ?: return emptyList()
+        val alone = h.shootout.bench?.alone ?: true
+        val called = ShootoutPatterns.called(r.patterns)
+        return r.patterns.flatMap { row ->
+            row.cells.filter { (st, _) -> (row.pattern.key to st) in called }.map { (st, c) ->
+                Miners.Lift(row.pattern.key, st.name, ShootoutWords.stratum(st) + ": " + PatternWords.cell(row.pattern, c, alone), c.lift.value, c.trials)
+            }
+        }
+    }
+
+    /**
      * W.5a, the brain's insights, off unless the person turned them on: the miners' candidates over the person's own games
      * and the brain, and hypotheses registered and judged by code on the games logged after them. A pattern is "the app
      * found this", never a check: nothing here touches an entry, its state or the guide's numbers.
@@ -123,7 +157,12 @@ internal class AiBrainTools(
         val games = h.ledger(deck, null).all
         val index = h.builder.index
         val nameOf = { c: Int -> index.byId(CardId(c))?.name ?: c.toString() }
-        val candidates = withContext(Dispatchers.Default) { Miners.lossesByCard(games, deck, nameOf) + Miners.disagreements(items) }
+        val decisions = misplayDecisions(deck)
+        val hands = h.effects.goldfish(deck).results.flatMap { r -> r.outcomes.filter { it.end != HandEnd.UNDECIDED }.map { o -> Miners.Hand(o.hand, o.end == HandEnd.NO_LINE, "goldfish:${r.seed}:${o.index}") } }
+        val lifts = shootoutLifts(deck)
+        val candidates = withContext(Dispatchers.Default) {
+            Miners.lossesByCard(games, deck, nameOf) + Miners.disagreements(items) + Miners.misplays(decisions) + Miners.deadEnds(hands, nameOf) + Miners.shootout(lifts)
+        }
         val path = Hypotheses.path(deck)
         val now = System.currentTimeMillis()
         val judged = Hypotheses.judge(Hypotheses.read(ai.files.read(path)), games, deck, now)

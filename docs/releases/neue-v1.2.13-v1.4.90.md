@@ -18,7 +18,10 @@ unless you turn it on.**
   this one. Refused while a study or an exam runs, for a deck not saved, or where the deck already has that course.- **Your phone tells you what your desk's run is doing** (APK, paired with the desk's Remote): close the Your desk screen while
   a run is going and the phone keeps following it — a quiet "Following your desk" notification while it does — and says each
   new question the desk asks and when a run finishes, once each, on a channel of its own ("Your desk") you can mute alone.
-  Once nothing is going, it lets go. Open, the screen shows it all and nothing is notified.
+  Once nothing is going, it lets go. Open, the screen shows it all and nothing is notified.- **More patterns for the brain's insights** (with Insights on, Settings › Ai): besides losses by card and disagreements, the
+  miners now find where your **misplays** cluster (by phase and opponent, from your reviewed duels), **dead ends** (cards whose
+  hands reach no board more often, from the goldfish runs you kept) and **Shootout's called lifts**. Each is a pattern to look
+  into: only a card's losses can be tested as a hypothesis, and adding anything to the playbook stays your click.
 
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.
