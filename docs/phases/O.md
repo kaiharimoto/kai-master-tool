@@ -1135,6 +1135,14 @@ is self-study as a crew and schedules (after Dec 7).
   work in two different ways, each passing on one rerun: out of memory on 867afa5c (run 46591192952) and its 600 s timeout
   on cbfd8f4b (run 46757515378). **A third time**: trace the tablet's start-up memory and time before going on — what the
   holders build at open, now that crews, the brain, the remote's Settings rows and the advisor exist.
+  - **The third time, traced** (b5878741, run 46778289820; a different test, `theRemoteSignsOnlyAfterItsOwnerSaysYes`, its 600 s
+    timeout at `ActivityScenario.launch`): the cause is not the new holders. The card pool's download, `fetchAllCards`,
+    decodes YGOPRODeck's whole response as one string; on the emulator's 192 MB heap its 24 MB and then 48 MB buffers fail
+    with OutOfMemoryError again and again through the walk (00:33, 00:37, 00:39, 00:40 in its logcat), each test in the one
+    process carrying the last one's heap. By the sixth test the heap stood at 173 of 192 MB, the app drew a frame every
+    ~220 ms for ten minutes, and `ActivityScenario.launch`, which waits for the main thread to fall idle, never returned.
+    The out-of-memory failure on 867afa5c reads as the same. **The fix is its own slice** (an APK change in `:core`): decode
+    the pool as a stream, never one string — and the remote's test launches by the clock as the walk's others should.
 - **The branch `claude/deck-brain-design-hold`** parked commits while CI ran; the proxy cannot delete it — kai deletes it.
 - **One release at the end** (kai: "wait until everything is done"): neue-v1.2.10 and v1.4.87, notes counted since
   neue-v1.2.9 / v1.4.86. The APK asks a new permission, `USE_BIOMETRIC` (the remote's approvals), said in the notes.
