@@ -49,6 +49,11 @@ on:
         required: false
         default: false
         type: boolean
+      notes_file:
+        description: 'Optional: a release-notes file in docs/releases/ appended after the standard text (empty: none)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -245,6 +250,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           NAME: ${{ needs.version.outputs.name }}
+          # Passed through the environment, never pasted into the script: empty on a tag push and when not given.
+          NOTES_FILE: ${{ inputs.notes_file || '' }}
         run: |
           set -euo pipefail
           ls -l neue-master-tool-*
@@ -264,6 +271,19 @@ jobs:
             echo
             echo "This is the Neue track (\`neue-v*\`). It is separate from the Android \`v*\` releases and the 3DS \`3ds-v*\` ones."
             echo "**It is marked a pre-release on purpose.** GitHub's \`/releases/latest\` returns the newest non-pre-release of any tag, and the Android app's updater reads exactly that; the flag keeps this release from hiding the next APK. Neue reads its own track and is not affected."
+            # This release's own notes, when the dispatch names a file: only one under docs/releases/, which must exist.
+            if [ -n "$NOTES_FILE" ]; then
+              case "$NOTES_FILE" in
+                docs/releases/*.md) ;;
+                *) echo "::error::notes_file must be a .md file under docs/releases/" >&2; exit 1 ;;
+              esac
+              case "$NOTES_FILE" in *..*) echo "::error::notes_file may not contain .." >&2; exit 1 ;; esac
+              test -f "$NOTES_FILE" || { echo "::error::no such notes file: $NOTES_FILE" >&2; exit 1; }
+              echo
+              echo "---"
+              echo
+              cat "$NOTES_FILE"
+            fi
           } > "$NOTES"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
