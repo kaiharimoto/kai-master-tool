@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.neue.remote.remoteMailDesk
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.update.DesktopOs
@@ -145,6 +146,8 @@ class SyncCenter(private val h: NeueHolders) {
             if (onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || placeFile().readTextOrNull() != where) writeState(next)
             seen.save()
             withContext(Dispatchers.Main) { reload(local.changed) }
+            // The remote through sync (2026-12): the phones' letters read and the feed written, on the desk alone.
+            if (h.neue.prefs.ai.enabled) runCatching { h.ai.remoteMailDesk() }
             last = report
             problem = null
         } catch (e: SyncException) {

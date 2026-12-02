@@ -47,6 +47,10 @@ unless you turn it on.**
   phone showed it: if the desk's change is no longer that one, it is refused and the phone asks you to open the review again.
 - The phone's "Your desk" notifications show only "Your desk asks" or "A run finished" on the lock screen; their text once
   unlocked. Each question and run has a notification of its own.
+- **The remote through sync** (APK, paired with the desk): when your phone cannot reach the desk, the Your desk screen shows the
+  desk as it last synced, and what you do there goes as a letter through your sync — signed after you unlock, numbered, taken
+  at the desk's next sync and applied as if pressed there. A letter seen again, more than three days old or not signed by your
+  phone is refused; the desk writes back what it did. Minutes, not seconds, and no open port.
 
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.
@@ -59,5 +63,7 @@ unless you turn it on.**
   game and every older record).
 
 ## Devices on different versions
+- The remote's letters live in Ai's synced folder (`ai/mail/`): a phone's own folder and the desk's; the last number seen from
+  each phone stays on the desk (`ai/remote/mail-seen.json`), never synced.
 - **Update every device.** A device still on neue-v1.2.12 / v1.4.89 keeps Sleep's marks and archive to itself: it never sends
   them and never takes them, so what it marks is not merged until it is updated.

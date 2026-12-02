@@ -1,0 +1,45 @@
+package com.kaiharimoto.neue.remote
+
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
+import com.kaiharimoto.neue.ai.AiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * The desk's side of the remote through sync (2026-12, [RemoteMail]): after each sync, every paired phone's letters judged —
+ * signed, in order, never twice — and each applied by the desk's own means ([RemoteDesk.apply]), as the door applies a
+ * message; what it did written back for the phone, and the feed written for a phone with no line to the desk. The numbers
+ * seen are written before anything is applied, so a crash in the middle never applies a letter twice. Desk only.
+ */
+internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis()) {
+    if (!crews.here) return
+    val devices = RemoteDevices.read(files.read(RemoteDevices.PATH))
+    if (devices.isEmpty()) return
+    val desk = RemoteDesk(this)
+    val letters = withContext(Dispatchers.IO) {
+        devices.flatMap { d ->
+            files.file("mail/${RemoteMail.folder(d.fingerprint)}").listFiles()?.filter { it.name.endsWith(".json") }
+                ?.mapNotNull { f -> runCatching { RemoteMail.read(f.readText()) }.getOrNull() }.orEmpty()
+        }
+    }
+    val seen = RemoteMail.readSeen(files.read(RemoteMail.SEEN))
+    val (judged, next) = RemoteMail.judge(letters, devices, seen, desk.profiles, now, RemoteServer.ECDSA)
+    files.write(RemoteMail.SEEN, RemoteMail.writeSeen(next))
+    judged.groupBy { it.letter.phone }.forEach { (phone, mine) ->
+        val device = devices.first { it.fingerprint == phone }
+        val path = RemoteMail.replies(phone)
+        val replies = RemoteMail.readReplies(files.read(path))
+        val answered = replies.map { it.seq }.toSet()
+        // A letter already answered (seen again at a later sync) is answered once.
+        val fresh = mine.filter { it.letter.seq !in answered }.map { j ->
+            val m = j.message
+            val said = if (m == null) "Refused: ${j.refusal}" else runCatching { withContext(Dispatchers.Main) { desk.apply(device, m) } }.fold({ it }, { "Not done: ${it.message}" })
+            RemoteMail.Reply(j.letter.seq, now, m != null && !said.startsWith("Not done"), said)
+        }
+        if (fresh.isNotEmpty()) files.write(path, RemoteMail.writeReplies(replies + fresh))
+    }
+    val feed = withContext(Dispatchers.Main) { desk.feed() }
+    files.write(RemoteMail.FEED, RemoteFeed.encode(feed))
+}

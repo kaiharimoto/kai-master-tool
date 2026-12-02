@@ -124,6 +124,23 @@ object RemoteMessages {
      * supervisor's own rules. [profiles] are the names of the profiles saved on the desk.
      */
     fun refusal(m: RemoteMessage, device: String, publicKey: ByteArray, profiles: Set<String>, nonces: Nonces, now: Long, check: SignatureCheck): String? {
+        shape(m, profiles)?.let { return it }
+        val (kind, id) = approves(m) ?: return null
+        val a = when (m) {
+            is RemoteMessage.Answer -> m.approval
+            is RemoteMessage.Start -> m.approval
+            is RemoteMessage.Review -> m.approval
+            is RemoteMessage.Schedule -> m.approval
+            is RemoteMessage.Stop -> null
+        }
+        return RemoteApproval.refusal(a, kind, id, device, publicKey, nonces, now, check)
+    }
+
+    /**
+     * Why [m] is refused by its shape alone, whatever carried it ([profiles]: the desk's saved profiles); null when its shape
+     * is one the desk applies. The door's [refusal] and the synced letters' ([RemoteMail]) both start here (2026-12).
+     */
+    fun shape(m: RemoteMessage, profiles: Set<String>): String? {
         val shape = when (m) {
             is RemoteMessage.Answer -> if (m.reply !in REPLIES) "an answer is yes, no or assume" else null
             is RemoteMessage.Stop -> null
@@ -142,16 +159,6 @@ object RemoteMessages {
             }
             is RemoteMessage.Schedule -> if (m.op !in SCHEDULE_OPS) "a schedule is paused, resumed or confirmed from the phone" else null
         }
-        if (shape != null) return shape
-        ambiguity(m)?.let { return it }
-        val (kind, id) = approves(m) ?: return null
-        val a = when (m) {
-            is RemoteMessage.Answer -> m.approval
-            is RemoteMessage.Start -> m.approval
-            is RemoteMessage.Review -> m.approval
-            is RemoteMessage.Schedule -> m.approval
-            is RemoteMessage.Stop -> null
-        }
-        return RemoteApproval.refusal(a, kind, id, device, publicKey, nonces, now, check)
+        return shape ?: ambiguity(m)
     }
 }

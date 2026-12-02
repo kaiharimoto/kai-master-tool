@@ -53,7 +53,11 @@ fun RemotePanel(ai: AiState) {
         if (!remote.connected) remote.connect()
     }
     DisposableEffect(Unit) { onDispose { remote.closed() } }
-    val send: (RemoteMessage, String) -> Unit = { m, asked -> scope.launch { remote.send(m, System.currentTimeMillis(), asked) } }
+    // With no line to the desk, the same actions go as signed letters through sync (2026-12), the desk's feed as it last wrote it.
+    val synced = remember(remote.connected, remote.busy) { if (remote.connected) null else remote.syncedFeed() }
+    val send: (RemoteMessage, String) -> Unit = { m, asked ->
+        scope.launch { if (remote.connected) remote.send(m, System.currentTimeMillis(), asked) else remote.sendBySync(m, System.currentTimeMillis(), asked) }
+    }
     MuDialog(
         title = "Your desk",
         onDismiss = { ai.remoteOpen = false },
@@ -65,7 +69,11 @@ fun RemotePanel(ai: AiState) {
         },
     ) {
         remote.note?.let { Small(it, color = c.ink) }
-        val feed = remote.feed
+        if (synced != null) {
+            Small("Not reachable now: through sync instead. What you send is signed and taken at your desk's next sync; this is the desk as it last wrote.", color = c.ink70)
+            remote.syncedReplies().takeLast(3).forEach { r -> Small("Letter ${r.seq}: ${r.said}", color = c.ink70, maxLines = 2) }
+        }
+        val feed = remote.feed ?: synced
         if (remote.connected && feed == null) Small("Waiting for the desk…")
         if (feed != null) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Questions(feed, remote.busy, send)

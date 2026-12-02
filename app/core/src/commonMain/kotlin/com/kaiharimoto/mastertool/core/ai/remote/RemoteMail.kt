@@ -1,0 +1,131 @@
+package com.kaiharimoto.mastertool.core.ai.remote
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/**
+ * The remote through sync (`O.md` §10.1's third way, 2026-12): with no line to the desk, a paired phone writes its message as
+ * a **letter** into Ai's synced folder; the desk reads it at its next sync and applies it under the same rules as the door's,
+ * and writes back its feed and what it did. Slower (minutes), and it needs no open port.
+ *
+ * - **Every letter is signed** by the phone's approval key, which signs only after its owner unlocks the phone, over the
+ *   letter's phone, number, time and message ([signed]) — a Stop too, since a synced file has no line to vouch for it.
+ * - **A number per phone, only rising** ([Letter.seq]): the desk keeps the last it applied from each phone (device-only), so a
+ *   letter seen again — copied, restored, replayed — is refused; and only a letter whose signature checks moves it, so a
+ *   forged one with a huge number cannot block the real ones.
+ * - **A letter goes stale** after [MAX_AGE_MS], and one dated ahead of the desk by more than [RemoteApproval.SKEW_MS] is refused.
+ * - **Its shape is the door's** ([RemoteMessages.shape]): a Start names a profile saved on the desk, and so on. The remote
+ *   widens nothing: the desk applies it by its own means, as a press at the desk.
+ *
+ * Paths are under Ai's folder (`ai/`), which syncs: each phone writes its own folder, the desk its own, never another's.
+ */
+object RemoteMail {
+    /** Under `ai/`: a phone's letters, by its folder ([folder]). */
+    fun path(phone: String, seq: Long) = "mail/${folder(phone)}/$seq.json"
+
+    /** Under `ai/`: the desk's feed for its phones, written at each sync. */
+    const val FEED = "mail/desk/feed.json"
+
+    /** Under `ai/`: what the desk did with [phone]'s letters, the latest last. */
+    fun replies(phone: String) = "mail/desk/replies-${folder(phone)}.json"
+
+    /** Under `ai/remote/` (this desk's alone): the last letter number applied from each phone. */
+    const val SEEN = "remote/mail-seen.json"
+
+    /** Under `ai/remote/` (this phone's alone): the last number this phone gave a letter. */
+    const val SEQ = "remote/mail-seq.txt"
+
+    const val MAX_AGE_MS = 3 * 24 * 3_600_000L
+
+    /** At most this many letters a phone, and replies kept a phone. */
+    const val MOST = 30
+
+    /** A phone's folder: the first 16 hex of its certificate's fingerprint, lowercased — stable, and safe as a path. */
+    fun folder(phone: String): String = phone.lowercase().filter { it in '0'..'9' || it in 'a'..'f' }.take(16).ifBlank { "unknown" }
+
+    @Serializable
+    data class Letter(
+        val v: Int = 1,
+        /** The phone's certificate fingerprint, as the desk pinned it at pairing. */
+        val phone: String,
+        val seq: Long,
+        val at: Long,
+        /** The message as [RemoteMessages.encode] writes it. */
+        val message: String,
+        /** The approval key's signature over [signed], base64. */
+        val signature: String,
+    )
+
+    @Serializable
+    data class Reply(val seq: Long, val at: Long, val done: Boolean, val said: String)
+
+    private val JSON = Json { ignoreUnknownKeys = true }
+
+    /** What the phone's approval key signs for a letter. */
+    fun signed(phone: String, seq: Long, at: Long, message: String): ByteArray =
+        "neue-remote-mail/1\n$phone\n$seq\n$at\n$message".encodeToByteArray()
+
+    fun write(l: Letter): String = JSON.encodeToString(Letter.serializer(), l)
+
+    fun read(text: String?): Letter? = text?.takeIf { it.length <= RemoteMessages.MOST * 2 }?.let { runCatching { JSON.decodeFromString(Letter.serializer(), it) }.getOrNull() }
+
+    fun writeReplies(r: List<Reply>): String = JSON.encodeToString(ListSerializer(Reply.serializer()), r.takeLast(MOST))
+
+    fun readReplies(text: String?): List<Reply> = text?.let { runCatching { JSON.decodeFromString(ListSerializer(Reply.serializer()), it) }.getOrNull() }.orEmpty()
+
+    private val SEEN_SER = MapSerializer(String.serializer(), Long.serializer())
+
+    fun writeSeen(seen: Map<String, Long>): String = JSON.encodeToString(SEEN_SER, seen)
+
+    fun readSeen(text: String?): Map<String, Long> = text?.let { runCatching { JSON.decodeFromString(SEEN_SER, it) }.getOrNull() }.orEmpty()
+
+    /** One letter judged: its message when the desk applies it, else why not. */
+    data class Judged(val letter: Letter, val message: RemoteMessage?, val refusal: String?)
+
+    /**
+     * [letters] from the synced folder judged against the [devices] paired with this desk and the numbers already [seen], at
+     * [now]: each phone's in number order, applied only past the last seen and only with its own signature. Returns each
+     * judgement and the numbers seen after them — moved only by a letter whose signature checked.
+     */
+    @OptIn(ExperimentalEncodingApi::class)
+    fun judge(
+        letters: List<Letter>,
+        devices: List<RemoteDevice>,
+        seen: Map<String, Long>,
+        profiles: Set<String>,
+        now: Long,
+        check: SignatureCheck,
+    ): Pair<List<Judged>, Map<String, Long>> {
+        val next = seen.toMutableMap()
+        val out = ArrayList<Judged>()
+        letters.groupBy { it.phone }.forEach { (phone, mine) ->
+            val device = devices.firstOrNull { it.fingerprint == phone }
+            for (l in mine.sortedBy { it.seq }.take(MOST)) {
+                fun no(why: String) { out += Judged(l, null, why) }
+                if (device == null) { no("this phone is not paired with the desk"); continue }
+                if (l.v != 1) { no("a letter of a kind this desk does not read"); continue }
+                if (l.seq <= (next[phone] ?: 0L)) { no("already applied, or older than one that was"); continue }
+                if (now - l.at > MAX_AGE_MS) { no("more than three days old"); continue }
+                if (l.at - now > RemoteApproval.SKEW_MS) { no("dated ahead of the desk's clock"); continue }
+                val m = RemoteMessages.decode(l.message)
+                if (m == null) { no("its message cannot be read"); continue }
+                val sig = runCatching { Base64.decode(l.signature) }.getOrNull()
+                val key = runCatching { Base64.decode(device.approvalKey) }.getOrNull()
+                if (sig == null || key == null || !check.verify(key, signed(phone, l.seq, l.at, l.message), sig)) {
+                    no("its signature is not this phone's")
+                    continue
+                }
+                // Signed by the phone: its number is spent whatever the message's fate, so it is never applied twice.
+                next[phone] = l.seq
+                RemoteMessages.shape(m, profiles)?.let { no(it); continue }
+                out += Judged(l, m, null)
+            }
+        }
+        return out to next
+    }
+}

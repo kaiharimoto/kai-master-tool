@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.remote
 
+import java.util.Base64
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteNotices
 import androidx.compose.runtime.getValue
@@ -167,6 +169,39 @@ class PhoneRemote(
             disconnect()
             note = unreachable(e)
             false
+        } finally {
+            busy = false
+        }
+    }
+
+    /**
+     * The desk's feed as the last sync brought it (2026-12, [RemoteMail]): what a phone with no line to the desk is shown.
+     * Null when the desk never wrote one.
+     */
+    fun syncedFeed(): RemoteFeed? = read(RemoteMail.FEED)?.let { RemoteFeed.decode(it) }
+
+    /** What the desk did with this phone's letters, the latest last. */
+    fun syncedReplies(): List<RemoteMail.Reply> = keys.certFingerprint()?.let { fp -> RemoteMail.readReplies(read(RemoteMail.replies(fp))) }.orEmpty()
+
+    /**
+     * Sends [m] as a letter through sync (2026-12): signed by the approval key on the owner's unlock — a Stop too, since a
+     * synced file has no line to vouch for it — numbered after this phone's last, and left in Ai's synced folder for the
+     * desk's next sync. Letters the desk has answered are cleared. True when it was written.
+     */
+    suspend fun sendBySync(m: RemoteMessage, now: Long, asked: String = ""): Boolean {
+        val fp = keys.certFingerprint() ?: run { note = "This phone is not paired with a desk."; return false }
+        busy = true
+        return try {
+            val seq = (read(RemoteMail.SEQ)?.trim()?.toLongOrNull() ?: 0L) + 1
+            val text = RemoteMessages.encode(m)
+            val words = RemoteMessages.words(m, name(), asked) ?: "Send this to your desk through sync?"
+            val sig = keys.sign(words, RemoteMail.signed(fp, seq, now, text)).getOrElse { note = it.message ?: "Not approved."; return false }
+            write(RemoteMail.SEQ, seq.toString())
+            write(RemoteMail.path(fp, seq), RemoteMail.write(RemoteMail.Letter(phone = fp, seq = seq, at = now, message = text, signature = Base64.getEncoder().encodeToString(sig))))
+            // What the desk answered is done with: its letters go.
+            syncedReplies().forEach { r -> if (r.seq < seq) write(RemoteMail.path(fp, r.seq), null) }
+            note = "Sent through sync: your desk takes it at its next sync."
+            true
         } finally {
             busy = false
         }

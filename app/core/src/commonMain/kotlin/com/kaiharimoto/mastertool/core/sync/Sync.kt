@@ -165,6 +165,8 @@ object Sync {
         path.startsWith("ai/playbooks/") && path.endsWith(".json") -> ConflictRule.PLAYBOOK
         path.startsWith("ai/evidence/") && path.endsWith(".json") -> ConflictRule.LEDGER
         path == "ai/" + Schedules.PATH -> ConflictRule.SCHEDULES
+        // The remote's letters and the desk's answers (2026-12): each file written by one device alone, so the newer is the one.
+        path.startsWith("ai/mail/") -> ConflictRule.NEWER
         path.startsWith("ai/brain/") && path.endsWith("/items.json") -> ConflictRule.BRAIN_MARKS
         path.startsWith("ai/brain/") && path.endsWith("/archive.json") -> ConflictRule.BRAIN_ARCHIVE
         else -> ConflictRule.NEWER
