@@ -65,6 +65,7 @@ import com.kaiharimoto.neue.rememberHolders
 import com.kaiharimoto.neue.update.NeueUpdates
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -243,15 +244,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
 
-        // A crash on a tablet with no adb is a crash nobody can read. Persist
-        // any uncaught exception; the next launch shows it with a share button
-        // instead of dying silently again.
-        val crashFile = File(filesDir, "last-crash.txt")
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { crashFile.writeText(Platform.systemLine() + "\n\n" + error.stackTraceToString()) }
-            previousHandler?.uncaughtException(thread, error)
-        }
+        // The last crash, kept by the process's handler (installed once, in MasterToolApplication), shown with a share
+        // button instead of the app dying silently again.
+        val crashFile = File(filesDir, MasterToolApplication.CRASH_FILE)
         val pendingCrash = crashFile.takeIf { it.exists() }?.readText()
 
         // Upright on a phone, lying down on a tablet, before the first frame: the stored
@@ -430,6 +425,17 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     private fun keepsScreenOn(h: NeueHolders): Boolean =
         h.neue.immersive && h.neue.zen == com.kaiharimoto.mastertool.core.motion.ZenPhase.DEEP ||
             h.neue.showcase != null || h.present.playing != null
+
+    /**
+     * Going (2026-12, the activity leak): the app's static seams let go of this activity's closures, and its own scope of
+     * asks ends — a finished activity is kept by nothing of the app's.
+     */
+    override fun onDestroy() {
+        Platform.detach(this)
+        com.kaiharimoto.neue.sync.SyncPlatform.detach(this)
+        asking.cancel()
+        super.onDestroy()
+    }
 
     override fun onStop() {
         super.onStop()

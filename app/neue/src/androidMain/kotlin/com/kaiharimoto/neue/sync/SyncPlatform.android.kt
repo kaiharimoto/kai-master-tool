@@ -15,10 +15,21 @@ actual object SyncPlatform {
     private var context: Context? = null
     private var picker: (suspend () -> String?)? = null
 
+    /** Whose [picker] it is: let go only by that activity's [detach]. */
+    private var owner: java.lang.ref.WeakReference<Context>? = null
+
     /** The activity's folder picker (`OpenDocumentTree`, its grant kept), set as it starts. */
     fun attach(context: Context, picker: suspend () -> String?) {
         this.context = context.applicationContext
         this.picker = picker
+        owner = java.lang.ref.WeakReference(context)
+    }
+
+    /** [context] is going (2026-12, the activity leak): its picker, a closure over it, is let go — unless a newer one's is set. */
+    fun detach(context: Context) {
+        if (owner?.get() !== context) return
+        picker = null
+        owner = null
     }
 
     actual fun folderStore(folder: String): SyncStore =

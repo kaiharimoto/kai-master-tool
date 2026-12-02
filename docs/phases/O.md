@@ -1541,3 +1541,18 @@ No blocker; one fix before the release and four nits, each with its test.
 - **A prior's first run** writes a record with no lines' verdict; the dialog shows nothing of it (`PlaybookSeriesRecord.hasVerdict`).
 - **The compaction summary** is priced when the conversation's rounds are (an advisor's), never alone in one counted in tokens.
 - `brainRead`'s comment says it is called from a worker too, and why that is safe.
+
+### 14.34 The activity leak, found and fixed — its own release, after neue-v1.2.11 / v1.4.88 (2026-12-02, `claude/activity-leak`)
+
+- **The proof** (heap dumps after the six emulator walks, both devices, read with shark-cli 2.14): five application leaks on
+  each, **one root for all**: `GC Root: System class` → `java.lang.Thread.defaultUncaughtExceptionHandler` (static) →
+  `MainActivity$$ExternalSyntheticLambda13` (`f$0` the activity, `f$1` the handler it replaced) → `MainActivity`
+  (`mDestroyed = true`) → the previous handler → the activity before it → … Each `onCreate` installed a crash handler that
+  captured its activity and chained the last one: every activity ever made stayed alive, about 85 MB on the tablet. The
+  holders' scopes appeared in no trace.
+- **The fix**: the crash handler is installed once, in `MasterToolApplication`, capturing only the file (`CRASH_FILE`); the
+  crash screen reads it as before. MainActivity's `onDestroy` lets go of what the app's static seams keep of it —
+  `Platform.detach` (its picker, scanner, camera, permission, date picker, work and answer, each a closure over it) and
+  `SyncPlatform.detach` (its folder picker), each only if still that activity's — and ends its own scope of asks.
+- **The test**: the walk's `@After` asserts at most one live Activity after every walk, on both devices, and dumps the heap
+  beside the report only when that fails. Nothing stored changes; Back, intents and deck files are untouched.

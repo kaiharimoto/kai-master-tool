@@ -63,12 +63,6 @@ class NeueSmokeTest {
     @get:org.junit.Rule
     val name = org.junit.rules.TestName()
 
-    private companion object {
-        /** Walks run in this process so far, and how many there are: the heap is dumped after the last. */
-        val walked = java.util.concurrent.atomic.AtomicInteger()
-        val WALKS = NeueSmokeTest::class.java.methods.count { it.isAnnotationPresent(Test::class.java) }
-    }
-
     /**
      * After each walk, once its activity is finished and the heap collected, the app's memory as Android counts it — the live
      * Activities and ViewRootImpls among it — kept beside the pictures (`meminfo.txt`, 2026-12, the reviewing session: the
@@ -77,23 +71,25 @@ class NeueSmokeTest {
      */
     @org.junit.After
     fun memory() {
+        val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
+        var activities: Int? = null
         runCatching {
-            val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
             Runtime.getRuntime().gc()
-            Thread.sleep(1_000)
+            Thread.sleep(2_000)
             Runtime.getRuntime().gc()
             val said = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys meminfo ${app.packageName}")
                 .let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().use { r -> r.readText() } }
             val objects = said.lineSequence().dropWhile { "Objects" !in it }.take(12).joinToString("\n")
             val total = said.lineSequence().firstOrNull { it.trimStart().startsWith("TOTAL") }.orEmpty()
+            activities = Regex("""Activities:\s+(\d+)""").find(said)?.groupValues?.get(1)?.toIntOrNull()
             File(app.getExternalFilesDir(null), "meminfo.txt").appendText("== ${name.methodName}\n$total\n$objects\n\n")
-            Log.i("NeueSmoke", "memory after ${name.methodName}: $total")
-            // After the last walk, the heap itself (the leak's proof, 2026-12): which root keeps a finished MainActivity.
-            if (walked.incrementAndGet() == WALKS) {
-                android.os.Debug.dumpHprofData(File(app.getExternalFilesDir(null), "after-walks.hprof").path)
-                Log.i("NeueSmoke", "heap dumped after $WALKS walks")
-            }
+            Log.i("NeueSmoke", "memory after ${name.methodName}: $total; activities $activities")
         }
+        // The leak's test (2026-12): after a walk's activity is finished and the heap collected, at most one MainActivity is
+        // alive — the next walk's, starting. More is a finished activity kept, and the heap goes with the report to say by what.
+        val n = activities ?: return
+        if (n > 1) runCatching { android.os.Debug.dumpHprofData(File(app.getExternalFilesDir(null), "leak-${name.methodName}.hprof").path) }
+        assertTrue("$n activities alive after ${name.methodName}: a finished one is kept (see leak-*.hprof)", n <= 1)
     }
 
     // A hang is a failure with a trace, not a job that runs out its hour.

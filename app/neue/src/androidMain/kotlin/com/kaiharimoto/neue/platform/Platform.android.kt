@@ -94,6 +94,23 @@ actual object Platform {
         this.permission = permission
     }
 
+    /**
+     * [activity] is going (2026-12, the activity leak): its own ways of asking — each a closure over it — are let go, so a
+     * finished activity is never kept by this object. Only when they are still that activity's: a newer one that attached
+     * already keeps its own.
+     */
+    fun detach(activity: android.app.Activity) {
+        if (this.activity?.get() !== activity) return
+        this.activity = null
+        picker = null
+        scanner = null
+        camera = null
+        permission = null
+        dayPicker = null
+        work = null
+        answer = null
+    }
+
     actual val os: DesktopOs = DesktopOs.ANDROID
 
     actual val version: String
