@@ -97,6 +97,8 @@ class NeueSmokeTest {
     @Test(timeout = 600_000)
     fun neueOpensOntoTheTabletsDeck() {
         val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
+        // A launch, not a screen made again: the holders an earlier walk left (one set a process) let go first.
+        coldStart(app)
         skipStart(app)
         val deck = Deck(
             main = List(40) { CardId(listOf(14558127, 23434538, 27204311, 81497285)[it % 4]) },
@@ -1033,6 +1035,21 @@ private fun <T> onNeue(app: MasterToolApplication, read: (MainActivity) -> T, ms
         }
         answerSystemDialogs()
         Thread.sleep(200)
+    }
+}
+
+/**
+ * The app as a launch finds it (2026-12, one set of holders a process): the holders an earlier walk made let go, once that
+ * walk's activity is destroyed, so the next activity makes them afresh. Waits out a finished activity's last moments.
+ */
+private fun coldStart(app: MasterToolApplication) {
+    val end = SystemClock.uptimeMillis() + 20_000
+    while (true) {
+        var failed: Throwable? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { failed = runCatching { app.dropHoldersForTest() }.exceptionOrNull() }
+        if (failed == null) return
+        if (SystemClock.uptimeMillis() > end) throw AssertionError("no cold start: ${failed!!.message}")
+        Thread.sleep(250)
     }
 }
 

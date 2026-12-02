@@ -106,23 +106,13 @@ object LateTap {
     private var upAt = 0L
     private var double: (() -> Unit)? = null
 
-    /** The surface that armed it: a static never keeps a surface's closure past it (2026-12, the activity leak). */
-    private var owner: Any? = null
-
-    fun arm(upAtMs: Long, owner: Any? = null, run: () -> Unit) {
+    fun arm(upAtMs: Long, run: () -> Unit) {
         upAt = upAtMs
         double = run
-        this.owner = owner
     }
 
     fun clear() {
         double = null
-        owner = null
-    }
-
-    /** [owner] is leaving: what it armed goes with it; another surface's stays. */
-    fun clearFor(owner: Any) {
-        if (this.owner === owner) clear()
     }
 
     /** The double-tap to run for a press at [downAtMs] (event time), or null; taken once. */
@@ -135,11 +125,7 @@ object LateTap {
 }
 
 @Composable
-fun rememberTapSurface(repeats: Boolean, key: Any? = Unit): TapSurface {
-    val surface = remember(key) { TapSurface(repeats) }
-    androidx.compose.runtime.DisposableEffect(surface) { onDispose { LateTap.clearFor(surface) } }
-    return surface
-}
+fun rememberTapSurface(repeats: Boolean, key: Any? = Unit): TapSurface = remember(key) { TapSurface(repeats) }
 
 /**
  * Everything a mouse can do to a card, on one modifier, read off `DeskMouse`.
@@ -489,7 +475,7 @@ private suspend fun AwaitPointerEventScope.touch(
                 taps.anchor = first
                 // A busy phone may open the viewer before the second tap is delivered (1.1.18): the viewer hands
                 // that tap back here, by its own event clock.
-                LateTap.arm(upAt, taps) { first(TouchGesture.DOUBLE_TAP) }
+                LateTap.arm(upAt) { first(TouchGesture.DOUBLE_TAP) }
                 first(TouchGesture.TAP)
             } else {
                 LateTap.clear()

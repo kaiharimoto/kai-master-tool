@@ -1569,8 +1569,9 @@ No blocker; one fix before the release and four nits, each with its test.
   activity goes through the one on screen now, weakly (`MasterToolApplication.current`, set in `onCreate`, cleared in
   `onDestroy`): `CurrentFileAccess` (pickers, share sheet; a deck file from the intent is still the first answer) and
   `CurrentUpdater` (the installer). `onDestroy` calls `NeueHolders.windowGone()` (focus, haptics, the takeover's layer) unless
-  a newer activity is already on screen, and `LateTap.clear()`; a tap surface clears its own late tap when it leaves
-  (`LateTap.clearFor`). `NeueEffects`' one-shot starts run once a set of holders (`started`), the art library's start and
+  a newer activity is already on screen, and `LateTap.clear()` — never a tap surface's own clear as it leaves: the viewer a
+  phone's first tap opens hands the second back after the card's surface has gone (1.1.18), and `aPhoneHeldUpright` failed
+  on it. `NeueEffects`' one-shot starts run once a set of holders (`started`), the art library's start and
   stop with each window. The desk is untouched: one window tree, `rememberHolders` as before.
 - **The crash screen asks for nothing** (the reviewer): the holders are made inside the composition's branch past the crash
   screen, never in `onCreate`, so a crash in making them still shows its report; `theCrashScreenStandsWithoutTheApp` holds it
@@ -1579,5 +1580,8 @@ No blocker; one fix before the release and four nits, each with its test.
   `offerStart()`, `courses.reopen()` (which on Android never runs a study: no browser) and `crews.schedules.start()`
   (desk-only) were each already idempotent or desk-only. **A new per-composition effect there must be idempotent too**, or
   go inside the `started` guard.
+- **A recreated activity carries on where you were** (the builder and its open deck are the process's); a walk about a
+  launch (`neueOpensOntoTheTabletsDeck`) takes a cold start first (`dropHoldersForTest`, refused while an activity lives),
+  since the walks share one process.
 - **Its test** (`aSecondScreenIsTheSameAppAndTakesItsDeckFile`): a second MainActivity, started by a deck file's intent, gets
   the very same `NeueHolders` and `AiState` (so one collector) and opens that deck; the `@After` check holds after it too.

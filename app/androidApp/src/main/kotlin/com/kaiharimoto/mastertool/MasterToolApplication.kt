@@ -16,6 +16,7 @@ import io.ktor.client.HttpClient
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.plus
 import java.lang.ref.WeakReference
 import java.util.UUID
@@ -94,9 +95,10 @@ class MasterToolApplication : Application() {
      * dispatcher, whose context carries the Choreographer's frame clock, as the composition's scope the holders had before
      * did — work launched there may wait for a frame.
      */
-    internal val appScope: CoroutineScope by lazy {
-        Background.scope("the app", Dispatchers.Main) + AndroidUiDispatcher.Main
-    }
+    internal val appScope: CoroutineScope
+        get() = scope ?: (Background.scope("the app", Dispatchers.Main) + AndroidUiDispatcher.Main).also { scope = it }
+
+    private var scope: CoroutineScope? = null
 
     /** What Neue is given, once a process: the activity-backed parts reach whichever activity is current. */
     internal val deps: AppDependencies by lazy {
@@ -131,6 +133,18 @@ class MasterToolApplication : Application() {
      */
     internal var asked = 0
         private set
+
+    /**
+     * A cold start for the emulator walk, which never restarts its process between walks: the holders and their scope let
+     * go, so the next activity makes them afresh and reads the database as a launch does. Main thread only; refused while an
+     * activity is alive, whose holders are in use. Never called by the app.
+     */
+    internal fun dropHoldersForTest() {
+        check(current?.get()?.isDestroyed != false) { "an activity is alive: its holders are in use" }
+        holders = null
+        scope?.cancel()
+        scope = null
+    }
 
     /** The device in a line, for the crash report: Neue's own when it is attached, else Android's alone. */
     private fun systemLine(): String = runCatching { com.kaiharimoto.neue.platform.Platform.systemLine() }.getOrNull()
