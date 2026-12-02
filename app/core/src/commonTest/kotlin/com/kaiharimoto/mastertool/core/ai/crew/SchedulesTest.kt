@@ -129,4 +129,26 @@ class SchedulesTest {
             assertEquals(5 * hour, got.first { it.id == "c" }.lastRun)
         }
     }
+
+    /**
+     * The red team on 680dbe9c: the print is SHA-256, so a yes kept under the old 64-bit one asks again; and a rhythm under an
+     * hour (or past four weeks) in a synced file is read as its nearest bound — a changed schedule, whose old yes no longer holds.
+     */
+    @Test
+    fun thePrintIsSha256AndARhythmIsBounded() {
+        val s = Schedule(id = "a", brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = Schedules.DAY, desk = "me")
+        val p = Schedules.print(s)
+        assertEquals(64, p.length)
+        assertTrue(p.all { it in '0'..'9' || it in 'a'..'f' })
+        // A yes kept by the build before (16 hex of FNV-1a 64) is no yes now.
+        assertTrue(!Schedules.confirmedHere(s, "me", mapOf("a" to "0123456789abcdef")))
+        assertTrue(Schedules.confirmedHere(s, "me", mapOf("a" to p)))
+        val minute = Schedules.read(Schedules.write(listOf(s.copy(id = "fast", everyMinutes = 1)))).single()
+        assertEquals(Schedules.HOUR, minute.everyMinutes)
+        val slow = Schedules.read(Schedules.write(listOf(s.copy(id = "slow", everyMinutes = 10 * Schedules.MOST)))).single()
+        assertEquals(Schedules.MOST, slow.everyMinutes)
+        // The whole card names what it does, how often, under what and within what.
+        val card = Schedules.card(s)
+        assertTrue("check the field" in card && "every day" in card && "look" in card.lowercase(), card)
+    }
 }

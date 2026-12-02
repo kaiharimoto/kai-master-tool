@@ -16,6 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.BufferedReader
 import java.io.Writer
 import java.net.InetAddress
+import java.net.Socket
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -105,7 +106,7 @@ class RemoteServerTest {
         line.send(RemoteMessages.encode(RemoteMessage.Start("study", "read the field", 30)))
         assertTrue("unlock" in line.read()!!["refused"]!!.jsonPrimitive.content)
         val n3 = line.read()!!["nonce"]!!.jsonPrimitive.content
-        val signed = RemoteMessage.Start("study", "read the field", 30, p.sign("start", "study/30/" + Sha256.hex("read the field"), n3, System.currentTimeMillis()))
+        val signed = RemoteMessage.Start("study", "read the field", 30, p.sign("start", "study/30/" + Sha256.hex("read the field") + "/" + Sha256.hex(""), n3, System.currentTimeMillis()))
         line.send(RemoteMessages.encode(signed))
         assertEquals("done", line.read()!!["ok"]!!.jsonPrimitive.content)
         line.read()
@@ -123,7 +124,7 @@ class RemoteServerTest {
         pair(p)
         val line = connect(p)
         line.read()
-        line.send(RemoteMessages.encode(RemoteMessage.Start("study", "x", 30, p.sign("start", "study/30/" + Sha256.hex("x"), "made-up", System.currentTimeMillis()))))
+        line.send(RemoteMessages.encode(RemoteMessage.Start("study", "x", 30, p.sign("start", "study/30/" + Sha256.hex("x") + "/" + Sha256.hex(""), "made-up", System.currentTimeMillis()))))
         assertTrue("nonce" in line.read()!!["refused"]!!.jsonPrimitive.content)
         assertTrue(applied.isEmpty())
     }
@@ -288,5 +289,28 @@ class RemoteServerTest {
         Thread.sleep(300)
         assertTrue(connect(p).read()!!.containsKey("nonce"), "one closed makes room")
         held.forEach { runCatching { it.s.close() } }
+    }
+
+    /**
+     * The red team on 680dbe9c: connections that open and never finish a handshake cannot hold the door shut. A pinned phone
+     * takes the place of the oldest, and an unfinished one is closed at its deadline, never kept a read at a time.
+     */
+    @Test
+    fun stalledHandshakesCannotShutOutAPinnedPhone() {
+        val p = Phone(desk.fingerprint)
+        pair(p)
+        Thread.sleep(300)
+        val stalled = (0 until RemoteServer.MOST_OPEN).map { Socket(InetAddress.getLoopbackAddress(), server.port).also { it.soTimeout = 15_000 } }
+        Thread.sleep(300)
+        assertTrue(connect(p).read()!!.containsKey("nonce"), "the pinned phone got in past them")
+        // The rest are closed by their deadline, the whole handshake's, without a word.
+        val closedBy = System.currentTimeMillis() + RemoteServer.HANDSHAKE_MS + 3_000
+        // The desk may say a TLS alert as it closes one (a few bytes), then the stream ends.
+        stalled.drop(1).forEach { s ->
+            val ended = runCatching { val input = s.getInputStream(); var n = 0; while (input.read() >= 0) { n++; check(n < 64) }; true }.getOrDefault(true)
+            assertTrue(ended)
+        }
+        assertTrue(System.currentTimeMillis() < closedBy, "closed within the handshake's deadline")
+        stalled.forEach { runCatching { it.close() } }
     }
 }

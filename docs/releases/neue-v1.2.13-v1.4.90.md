@@ -61,6 +61,22 @@ unless you turn it on.**
   signed after the phone's unlock over a nonce the desk issued. Pairing stays on the home network: through the door a phone
   the desk has not pinned gets nothing. Never the Lounge's passcode, never a page's socket, at most four at once and thirty a
   minute. The Lounge's door must be open and its address set; the phone tries home first, then the door.
+- **The remote, held to a security red team** (on 680dbe9c; no way past the pins, no replay, no forgery found; six things
+  tightened):
+  - **What you sign is what you were shown, whole.** Questions, changes and schedules reach the phone unclipped (long words
+    shown in full), and the phone works out what it signs from what it shows. Confirming a schedule shows its whole card —
+    what it does, how often, under which profile and within what — on the screen and in the unlock prompt.
+  - **Schedules' fingerprints are SHA-256 now.** Every schedule you confirmed before asks for your yes once more. A schedule
+    can no longer run more often than hourly, whatever a synced file says.
+  - **Turning Ai off turns the remote off**: the door closes and nothing a phone sends is acted on, by the door or by sync.
+    Settings › Ai keeps the Remote row while Ai is off, to close the door and unpair a phone.
+  - **The door can't be held shut**: the door end and the home network have places of their own; a connection gets ten
+    seconds to finish its handshake on a paired phone's certificate, and when every place is taken the oldest unfinished one
+    gives way; at most two at once from one address through the door.
+  - **The lock screen says only "Your desk asks" or "A run finished"**: what it is about is read in Neue, unlocked.
+  - **A crew started from the phone names its deck**: the deck open on the desk is shown and signed, and the desk refuses it
+    if another deck is open by the time it arrives.
+  - **Letters are read a few at a time**: each file's size checked before it is read, the next thirty by number.
 
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.
@@ -75,6 +91,10 @@ unless you turn it on.**
 
 - **New field with a default**: an Ai vs Ai record names the series it was a game of (`series`, absent on every other
   game and every older record).
+
+- **Changed fingerprints**: a schedule's yes on the desk is kept by a SHA-256 fingerprint now; the yeses kept before no longer
+  match, so each schedule asks once more before it runs. New fields with defaults: the remote's feed sends each schedule whole
+  and the open deck (`schedule`, `deck`, `deckName`), and a Start names its deck — older shapes read as none.
 
 ## Devices on different versions
 - The remote's letters live in Ai's synced folder (`ai/mail/`): a phone's own folder and the desk's; the last number seen from

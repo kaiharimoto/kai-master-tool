@@ -143,7 +143,7 @@ class RemoteThroughDoorTest {
             val w = s.outputStream.bufferedWriter()
             fun read(): String { while (true) { val l = r.readLine()!!; if (!l.contains("\"feed\"")) return l } }
             val nonce = Regex("\"nonce\":\"([^\"]+)\"").find(read())!!.groupValues[1]
-            val signed = RemoteMessage.Start("study", "read the field", 30, p.approve("start", "study/30/" + Sha256.hex("read the field"), nonce, System.currentTimeMillis()))
+            val signed = RemoteMessage.Start("study", "read the field", 30, p.approve("start", "study/30/" + Sha256.hex("read the field") + "/" + Sha256.hex(""), nonce, System.currentTimeMillis()))
             w.write(RemoteMessages.encode(signed) + "\n"); w.flush()
             assertTrue("\"ok\"" in read())
             read()

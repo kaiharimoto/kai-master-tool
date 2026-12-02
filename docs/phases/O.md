@@ -627,6 +627,23 @@ a replayed nonce, an expired nonce or a time outside ±2 minutes refused (desk s
 the window; a Start naming a profile the desk does not hold refused; and the walk on
 loopback on the emulator (pair, see the crew, answer, stop).
 
+**The red team on 680dbe9c** (2026-12, the line, the door and sync together): no bypass of the pins, no replay, no forgery.
+Six fixes, each with tests:
+1. *What the phone shows is what it signs.* Nothing a print covers is clipped in the feed; the phone recomputes every print
+   from what it displays (`RemoteMessages.print`, `Schedules.print` over the whole `RemoteFeed.Sched.schedule`) and shows a
+   schedule's whole `Schedules.card`, in the prompt too. `Schedules.print` is SHA-256 (it was FNV-1a 64: about 2^32 to a
+   collision), so every earlier yes asks again; `Schedules.read` bounds a rhythm to an hour .. four weeks.
+2. *Ai off is the remote off*: `RemoteDesk.apply` refuses (`AI_OFF`), the door will not open and the Settings switch closes it;
+   the Remote row stays in Settings to close and unpair. Letters already wait for Ai on (`SyncCenter`).
+3. *The door cannot be held shut*: `Slots` per listener (the LAN's five, the door end's four), a whole-handshake deadline
+   (`HANDSHAKE_MS`, 10 s, to a pinned certificate), the oldest unproved connection giving way when full, and
+   `DoorThrottle.openPerAddress` counting open connections from one address.
+4. *The lock screen*: the remote's notifications carry only "Your desk asks" / "A run finished" as their own text.
+5. *A Start's deck* is in the form, the prompt and the signed id (`start → profile/minutes/sha(brief)/sha(deck)`); the desk
+   refuses when another deck is open (`RemoteMessages.deckRefusal`).
+6. *Letters* are checked for size before reading (`RemoteMail.LETTER_BYTES`) and read thirty at a time, those past the last
+   applied first (`RemoteMail.toRead`), so made-up high numbers cannot crowd out the phone's next letters.
+
 ## 11. Watching and measuring it
 
 - **The traces** gain a crew id and task id. Each task is a `RunTrace`, so the context panel's costs and the diagnostics

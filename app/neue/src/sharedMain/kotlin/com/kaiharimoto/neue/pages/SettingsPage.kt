@@ -374,6 +374,115 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
  * on, its name, its connection, how hard it thinks, whether it asks before deleting,
  * its voice and what it knows.
  */
+/** The remote's rows (O.3e), the desk's and the phone's; with the assistant off ([aiOn] false), only the ways to stop it. */
+@Composable
+private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
+    // The remote (O.3e): the desk's door for its paired phones, open only while the person keeps it open.
+    if (RemoteDoor.available && ai.crews.here) {
+        var open by remember { mutableStateOf(RemoteDoor.open) }
+        var problem by remember { mutableStateOf<String?>(null) }
+        var code by remember { mutableStateOf<String?>(null) }
+        var left by remember { mutableStateOf(0L) }
+        var devices by remember { mutableStateOf(RemoteDoor.devices(ai)) }
+        LaunchedEffect(code) {
+            while (code != null) {
+                left = RemoteDoor.windowLeft()
+                devices = RemoteDoor.devices(ai)
+                if (left == 0L) code = null
+                delay(1_000)
+            }
+        }
+        SettingRow(
+            "Remote",
+            if (aiOn) "Your phone, paired with this computer, follows ${ai.name}'s crews, answers their questions and starts or stops them while you are away from the desk — on this network only, every yes signed after you unlock the phone. The door listens only while it is open here. Letters a phone sends through sync are taken at each sync while ${ai.name} is on."
+            else "The assistant is off: the door is closed and nothing a phone sends is acted on — not through the door, not through sync. Unpair a phone here.",
+            helpLines = 4,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Several networks (Wi-Fi and a cable, a VPN): the person picks the one the phone shares; one, said.
+                val addresses = remember(open) { RemoteDoor.addresses() }
+                var chosen by remember { mutableStateOf(RemoteDoor.chosen(ai)) }
+                when {
+                    addresses.size > 1 -> MuSelect(addresses.firstOrNull { it.second == chosen }, addresses, { it?.first ?: "Choose the network your phone is on" }, { a ->
+                        if (a != null) { RemoteDoor.choose(ai, a.second); chosen = a.second; if (open) { problem = RemoteDoor.open(ai); open = RemoteDoor.open } }
+                    })
+                    addresses.size == 1 -> Small("On ${addresses.single().first}", color = Mu.colors.ink70)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!open) {
+                        if (aiOn) MuButton("Open the door", { problem = RemoteDoor.open(ai); open = RemoteDoor.open }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                    } else {
+                        if (aiOn) MuButton("Pair a phone", { RemoteDoor.pairingCode().onSuccess { code = it }.onFailure { problem = it.message } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        MuButton("Close the door", { RemoteDoor.close(); open = false; code = null }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                    }
+                }
+                // Through kai's door too (2026-12): paired phones away from home reach the desk through the Lounge's tunnel, the
+                // same pins inside it; pairing stays here. Off by default; needs the Lounge's door open and its address set.
+                var through by remember { mutableStateOf(RemoteDoor.throughDoor(ai)) }
+                if (aiOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MuSwitch(through, { on -> problem = RemoteDoor.setThroughDoor(ai, on); through = RemoteDoor.throughDoor(ai); open = RemoteDoor.open }, label = "Also through your door")
+                    Small(
+                        if (neue.prefs.lounge.address.isBlank()) "Also through your door: set the Lounge's address first (Settings › Lounge)."
+                        else "Also through your door (${neue.prefs.lounge.address}), while the Lounge's door is open: a paired phone away from home reaches this computer, end to end encrypted to it. Pairing stays on this network.",
+                        color = Mu.colors.ink70,
+                    )
+                }
+                problem?.let { Small(it, color = Mu.colors.ink) }
+                code?.let { c ->
+                    QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp)) }
+                    Small("Scan it with Neue on your phone: good for ${left / 60}:${(left % 60).toString().padStart(2, '0')}, for one phone.", color = Mu.colors.ink70)
+                }
+                if (devices.isEmpty()) Small("No phone is paired.", color = Mu.colors.ink70)
+                devices.forEach { d ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Small(d.name + if (d.lastSeen > 0) " · last here ${DateFormat.getDateTimeInstance().format(Date(d.lastSeen))}" else "", color = Mu.colors.ink70)
+                        MuButton("Unpair", { RemoteDoor.revoke(ai, d.fingerprint); devices = RemoteDoor.devices(ai) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                    }
+                }
+            }
+        }
+    }
+    // The remote, the phone's side (O.3e): pair with the desk by its code, then follow its crews from here.
+    ai.phoneRemote?.let { remote ->
+        val scope = rememberCoroutineScope()
+        var said by remember { mutableStateOf<String?>(null) }
+        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Ai › Remote and choose Pair a phone.", helpLines = 4) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val desk = remote.desk
+                val locked = remember(desk) { remote.refusal() }
+                when {
+                    desk != null -> {
+                        Small("Paired with ${desk.address}" + if (desk.pairedAt > 0) " since ${DateFormat.getDateInstance().format(Date(desk.pairedAt))}" else "", color = Mu.colors.ink70)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (aiOn) MuButton("Open the desk", { ai.remoteOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                            MuButton("Unpair", { remote.unpair(); said = "Unpaired. Unpair it on the computer too, under Remote." }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                        }
+                    }
+                    locked != null -> Small(locked, color = Mu.colors.ink)
+                    !aiOn -> Small("Turn the assistant on to pair this phone.", color = Mu.colors.ink70)
+                    else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Platform.scanSources.sortedBy { it.ordinal }.forEach { source ->
+                            MuButton(if (source == QrSource.CAMERA) "Scan its code" else "Code from a picture", {
+                                scope.launch {
+                                    said = when (val r = Platform.scanQr(source)) {
+                                        is QrScan.Read -> r.texts.firstOrNull { it.startsWith("NMTR1:") }
+                                            ?.let { remote.pair(it, Platform.systemLine().substringAfterLast(" · "), System.currentTimeMillis()) ?: "Paired." }
+                                            ?: "That is not a code from Neue's Remote on a computer."
+                                        QrScan.Cancelled -> null
+                                        QrScan.NotFound -> "No code was found."
+                                        QrScan.NoCamera -> "No camera here."
+                                    }
+                                }
+                            }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        }
+                    }
+                }
+                said?.let { Small(it, color = Mu.colors.ink) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AssistantSection(ai: AiState, neue: NeueState) {
     val prefs = neue.prefs.ai
@@ -384,11 +493,16 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         "Assistant",
         if (prefs.enabled) "${ai.name} is on: in the bar, on ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.AI_PANEL).ifEmpty { "its button" }}, beside every page. Off hides every trace of it; what it remembers is kept."
         else "Off: nothing of the assistant shows anywhere in the app. Turn it on to set it up.",
-        onToggle = { neue.update { it.copy(ai = it.ai.copy(enabled = !it.ai.enabled)) } },
+        onToggle = { val on = !prefs.enabled; neue.update { it.copy(ai = it.ai.copy(enabled = on)) }; if (!on) RemoteDoor.close() },
     ) {
-        MuSwitch(prefs.enabled, { on -> neue.update { it.copy(ai = it.ai.copy(enabled = on)) } })
+        // Off closes the remote's door too (the red team on 680dbe9c): nothing of Ai answers a phone while it is off.
+        MuSwitch(prefs.enabled, { on -> neue.update { it.copy(ai = it.ai.copy(enabled = on)) }; if (!on) RemoteDoor.close() })
     }
-    if (!prefs.enabled) return
+    // Ai off leaves the remote's way to stop in reach (the red team on 680dbe9c): Close the door and Unpair.
+    if (!prefs.enabled) {
+        RemoteRows(ai, neue, aiOn = false)
+        return
+    }
     // Chessy (kai, 2026-10): who answers, her voice, and her takeover, here as Ai's question says
     SettingRow("Who answers", "Ai, or Chessy, the cat girl who broke in. The same tools and the same care; Chessy is cute evil about it.") {
         Segmented(prefs.persona, AiPrefs.PERSONAS, { if (it == AiPrefs.PERSONA_CHESSY) com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME else prefs.name }, { p -> neue.update { it.copy(ai = it.ai.copy(persona = p)) } }, small = true)
@@ -530,104 +644,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     SettingRow("Usage", "What ${ai.name}'s runs used on this device, by connection: an API's dollars at list prices, and a plan's use as the app counted it — an estimate, since the plan's own meter cannot be read yet.", helpLines = 4) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { usage.forEach { Small(it.trim(), color = Mu.colors.ink70) } }
     }
-    // The remote (O.3e): the desk's door for its paired phones, open only while the person keeps it open.
-    if (RemoteDoor.available && ai.crews.here) {
-        var open by remember { mutableStateOf(RemoteDoor.open) }
-        var problem by remember { mutableStateOf<String?>(null) }
-        var code by remember { mutableStateOf<String?>(null) }
-        var left by remember { mutableStateOf(0L) }
-        var devices by remember { mutableStateOf(RemoteDoor.devices(ai)) }
-        LaunchedEffect(code) {
-            while (code != null) {
-                left = RemoteDoor.windowLeft()
-                devices = RemoteDoor.devices(ai)
-                if (left == 0L) code = null
-                delay(1_000)
-            }
-        }
-        SettingRow("Remote", "Your phone, paired with this computer, follows ${ai.name}'s crews, answers their questions and starts or stops them while you are away from the desk — on this network only, every yes signed after you unlock the phone. The door listens only while it is open here.", helpLines = 4) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Several networks (Wi-Fi and a cable, a VPN): the person picks the one the phone shares; one, said.
-                val addresses = remember(open) { RemoteDoor.addresses() }
-                var chosen by remember { mutableStateOf(RemoteDoor.chosen(ai)) }
-                when {
-                    addresses.size > 1 -> MuSelect(addresses.firstOrNull { it.second == chosen }, addresses, { it?.first ?: "Choose the network your phone is on" }, { a ->
-                        if (a != null) { RemoteDoor.choose(ai, a.second); chosen = a.second; if (open) { problem = RemoteDoor.open(ai); open = RemoteDoor.open } }
-                    })
-                    addresses.size == 1 -> Small("On ${addresses.single().first}", color = Mu.colors.ink70)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!open) {
-                        MuButton("Open the door", { problem = RemoteDoor.open(ai); open = RemoteDoor.open }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                    } else {
-                        MuButton("Pair a phone", { RemoteDoor.pairingCode().onSuccess { code = it }.onFailure { problem = it.message } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                        MuButton("Close the door", { RemoteDoor.close(); open = false; code = null }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                    }
-                }
-                // Through kai's door too (2026-12): paired phones away from home reach the desk through the Lounge's tunnel, the
-                // same pins inside it; pairing stays here. Off by default; needs the Lounge's door open and its address set.
-                var through by remember { mutableStateOf(RemoteDoor.throughDoor(ai)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MuSwitch(through, { on -> problem = RemoteDoor.setThroughDoor(ai, on); through = RemoteDoor.throughDoor(ai); open = RemoteDoor.open }, label = "Also through your door")
-                    Small(
-                        if (neue.prefs.lounge.address.isBlank()) "Also through your door: set the Lounge's address first (Settings › Lounge)."
-                        else "Also through your door (${neue.prefs.lounge.address}), while the Lounge's door is open: a paired phone away from home reaches this computer, end to end encrypted to it. Pairing stays on this network.",
-                        color = Mu.colors.ink70,
-                    )
-                }
-                problem?.let { Small(it, color = Mu.colors.ink) }
-                code?.let { c ->
-                    QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp)) }
-                    Small("Scan it with Neue on your phone: good for ${left / 60}:${(left % 60).toString().padStart(2, '0')}, for one phone.", color = Mu.colors.ink70)
-                }
-                if (devices.isEmpty()) Small("No phone is paired.", color = Mu.colors.ink70)
-                devices.forEach { d ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Small(d.name + if (d.lastSeen > 0) " · last here ${DateFormat.getDateTimeInstance().format(Date(d.lastSeen))}" else "", color = Mu.colors.ink70)
-                        MuButton("Unpair", { RemoteDoor.revoke(ai, d.fingerprint); devices = RemoteDoor.devices(ai) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                    }
-                }
-            }
-        }
-    }
-    // The remote, the phone's side (O.3e): pair with the desk by its code, then follow its crews from here.
-    ai.phoneRemote?.let { remote ->
-        val scope = rememberCoroutineScope()
-        var said by remember { mutableStateOf<String?>(null) }
-        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Ai › Remote and choose Pair a phone.", helpLines = 4) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val desk = remote.desk
-                val locked = remember(desk) { remote.refusal() }
-                when {
-                    desk != null -> {
-                        Small("Paired with ${desk.address}" + if (desk.pairedAt > 0) " since ${DateFormat.getDateInstance().format(Date(desk.pairedAt))}" else "", color = Mu.colors.ink70)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MuButton("Open the desk", { ai.remoteOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                            MuButton("Unpair", { remote.unpair(); said = "Unpaired. Unpair it on the computer too, under Remote." }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                        }
-                    }
-                    locked != null -> Small(locked, color = Mu.colors.ink)
-                    else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Platform.scanSources.sortedBy { it.ordinal }.forEach { source ->
-                            MuButton(if (source == QrSource.CAMERA) "Scan its code" else "Code from a picture", {
-                                scope.launch {
-                                    said = when (val r = Platform.scanQr(source)) {
-                                        is QrScan.Read -> r.texts.firstOrNull { it.startsWith("NMTR1:") }
-                                            ?.let { remote.pair(it, Platform.systemLine().substringAfterLast(" · "), System.currentTimeMillis()) ?: "Paired." }
-                                            ?: "That is not a code from Neue's Remote on a computer."
-                                        QrScan.Cancelled -> null
-                                        QrScan.NotFound -> "No code was found."
-                                        QrScan.NoCamera -> "No camera here."
-                                    }
-                                }
-                            }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                        }
-                    }
-                }
-                said?.let { Small(it, color = Mu.colors.ink) }
-            }
-        }
-    }
+    RemoteRows(ai, neue, aiOn = true)
     // Agents' models (O.3c): the panel's by default; a preset is the person's choice, resolved when a run starts.
     if (ai.crews.here) {
         SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts and advisors. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. Your own sets each kind of agent by hand. The start dialog shows what each comes to.", helpLines = 4) {

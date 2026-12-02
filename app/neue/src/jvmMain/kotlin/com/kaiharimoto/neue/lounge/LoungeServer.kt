@@ -161,7 +161,8 @@ class LoungeServer(
                 webSocket(DoorThrottle.PATH) {
                     val end = remote() ?: run { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Not open")); return@webSocket }
                     if (call.request.header(HttpHeaders.Origin) != null) { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Not for a page")); return@webSocket }
-                    val refused = synchronized(remoteGate) { remoteGate.admit(from(call), System.currentTimeMillis()) }
+                    val who = from(call)
+                    val refused = synchronized(remoteGate) { remoteGate.admit(who, System.currentTimeMillis()) }
                     if (refused != null) { close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, refused)); return@webSocket }
                     try {
                         val socket = withContext(Dispatchers.IO) { Socket(InetAddress.getLoopbackAddress(), end) }
@@ -186,7 +187,7 @@ class LoungeServer(
                     } catch (_: Exception) {
                         // The desk's end closed or refused: the phone hears the socket close.
                     } finally {
-                        synchronized(remoteGate) { remoteGate.release() }
+                        synchronized(remoteGate) { remoteGate.release(who) }
                     }
                 }
                 get("/") {

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.remote
 
+import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -21,6 +22,9 @@ data class RemoteFeed(
     val reviews: List<Change> = emptyList(),
     /** The desk through kai's door (2026-12, [DoorThrottle.url]), when the person allows it there; "" for the home network only. */
     val door: String = "",
+    /** The deck open on the desk now (its id and name; "" for none): what a crew started from the phone works on. */
+    val deck: String = "",
+    val deckName: String = "",
 ) {
     /** A profile a Start may name, with the minutes the person last gave it at the desk: the phone's default. */
     @Serializable
@@ -58,14 +62,27 @@ data class RemoteFeed(
     )
 
     @Serializable
-    data class Sched(val id: String, val brief: String, val rhythm: String, val paused: Boolean, val runsHere: Boolean, val print: String = "")
+    data class Sched(
+        val id: String,
+        val brief: String,
+        val rhythm: String,
+        val paused: Boolean,
+        val runsHere: Boolean,
+        val print: String = "",
+        /**
+         * The schedule whole (the red team on 680dbe9c): the phone shows its card ([com.kaiharimoto.mastertool.core.ai.crew.Schedules.card])
+         * and works out the print it signs from it, never trusting [print] alone.
+         */
+        val schedule: Schedule? = null,
+    )
 
     /** Every text cut to a glance. */
     fun clipped(): RemoteFeed = copy(
         crews = crews.take(MOST).map { c -> c.copy(title = c.title.take(120), tasks = c.tasks.take(MOST).map { t -> t.copy(progress = t.progress.take(200), report = t.report.take(600)) }) },
-        questions = questions.take(MOST).map { q -> q.copy(title = q.title.take(160), detail = q.detail.take(400)) },
-        schedules = schedules.take(MOST).map { s -> s.copy(brief = s.brief.take(120)) },
-        reviews = reviews.take(MOST).map { r -> r.copy(who = r.who.take(40), on = r.on.take(120), words = r.words.take(200), summary = r.summary.take(300)) },
+        // What a print covers is never clipped (the red team on 680dbe9c): the phone signs only what it shows whole.
+        questions = questions.take(MOST),
+        schedules = schedules.take(MOST),
+        reviews = reviews.take(MOST),
     )
 
     companion object {

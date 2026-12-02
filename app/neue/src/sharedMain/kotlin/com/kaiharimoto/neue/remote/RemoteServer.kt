@@ -2,7 +2,6 @@ package com.kaiharimoto.neue.remote
 
 import java.io.IOException
 import java.io.Reader
-import java.util.concurrent.atomic.AtomicInteger
 import com.kaiharimoto.mastertool.core.ai.remote.Nonces
 import com.kaiharimoto.mastertool.core.ai.remote.PairingWindow
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
@@ -10,6 +9,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
+import com.kaiharimoto.mastertool.core.ai.remote.Slots
 import com.kaiharimoto.mastertool.core.ai.remote.SignatureCheck
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
@@ -74,7 +74,9 @@ class RemoteServer(
     private var window: PairingWindow? = null
     private val live = Collections.synchronizedMap(HashMap<String, MutableList<SSLSocket>>())
     private val connections = AtomicLong()
-    private val open = AtomicInteger()
+    // Each listener's slots its own (the red team on 680dbe9c): the door end can never starve the LAN.
+    private val lanSlots = Slots<SSLSocket>(MOST_OPEN)
+    private val doorSlots = Slots<SSLSocket>(DOOR_MOST_OPEN)
     private var server: SSLServerSocket? = null
 
     /** The port it listens on, once started. */
@@ -131,18 +133,31 @@ class RemoteServer(
         Background.thread(if (door) "the remote's door end" else "the remote's door") {
             while (!ss.isClosed) {
                 val s = runCatching { ss.accept() as SSLSocket }.getOrNull() ?: continue
-                // A few connections at once, never one thread each without end (the review of 7e31419e).
-                if (open.incrementAndGet() > MOST_OPEN) {
-                    open.decrementAndGet()
-                    runCatching { s.close() }
-                    log(RemoteDevices.logLine(null, accepted = false, why = "too many connections at once"))
-                    continue
+                // A few connections at once, never one thread each without end (the review of 7e31419e); when full, the
+                // oldest connection still short of a pinned handshake gives up its place (the red team on 680dbe9c).
+                val slots = if (door) doorSlots else lanSlots
+                when (val a = synchronized(lock) { slots.admit(s) }) {
+                    Slots.Admit.Refused -> {
+                        runCatching { s.close() }
+                        log(RemoteDevices.logLine(null, accepted = false, why = "too many connections at once"))
+                        continue
+                    }
+                    is Slots.Admit.In -> a.evicted?.let { old ->
+                        runCatching { old.close() }
+                        log(RemoteDevices.logLine(null, accepted = false, why = "an unfinished handshake gave up its place"))
+                    }
+                }
+                // The whole handshake, to a pinned certificate, within its deadline — not a timeout per read.
+                Background.thread("a remote handshake's deadline") {
+                    runCatching { Thread.sleep(HANDSHAKE_MS) }
+                    val proved = synchronized(lock) { slots.isProved(s) }
+                    if (!proved) runCatching { s.close() }
                 }
                 Background.thread("a remote phone") {
                     try {
-                        serve(s, door)
+                        serve(s, door, slots)
                     } finally {
-                        open.decrementAndGet()
+                        synchronized(lock) { slots.ended(s) }
                     }
                 }
             }
@@ -188,12 +203,12 @@ class RemoteServer(
         live.clear()
     }
 
-    private fun serve(s: SSLSocket, door: Boolean = false) {
+    private fun serve(s: SSLSocket, door: Boolean, slots: Slots<SSLSocket>) {
         var fp = ""
         // This connection's own nonces: another of the same phone's connections ending never spends them.
         val n = connections.incrementAndGet()
         try {
-            s.soTimeout = READ_MS
+            s.soTimeout = HANDSHAKE_MS.toInt()
             s.startHandshake()
             // The certificate the session presented: the one thing a pin or a proof is ever about (the review, rule 1).
             fp = DeskCertificate.fingerprint(s.session.peerCertificates[0] as X509Certificate)
@@ -201,7 +216,7 @@ class RemoteServer(
             val writer = s.outputStream.bufferedWriter()
             // Its pin looked up and its socket put among the live ones at once: a revoke between can never miss it.
             val device = synchronized(lock) {
-                RemoteDevices.of(loadDevices(), fp)?.also { live.getOrPut(fp) { Collections.synchronizedList(ArrayList()) }.add(s) }
+                RemoteDevices.of(loadDevices(), fp)?.also { live.getOrPut(fp) { Collections.synchronizedList(ArrayList()) }.add(s); slots.proved(s) }
             }
             when {
                 device != null -> talk(device, Nonces.connection(fp, n), s, reader, writer)
@@ -320,8 +335,14 @@ class RemoteServer(
     }
 
     companion object {
-        /** The most connections served at once: a few paired phones and one pairing. */
+        /** The most connections served at once on the LAN: a few paired phones and one pairing. */
         const val MOST_OPEN = 5
+
+        /** The most at once at the door end, apart from the LAN's (the red team on 680dbe9c). */
+        const val DOOR_MOST_OPEN = 4
+
+        /** A connection's whole handshake, ending on a pinned certificate, within this; else it is closed. */
+        const val HANDSHAKE_MS = 10_000L
 
         /** A pinned phone's silence before its line closes. */
         const val IDLE_MS = 30 * 60_000
@@ -351,9 +372,6 @@ class RemoteServer(
 
         /** How often a connected phone's feed is checked for a change. */
         const val FEED_MS = 2_000L
-
-        /** How long a connection may sit before its handshake and first word. */
-        const val READ_MS = 30_000
 
         /**
          * A private LAN (10/8, 172.16/12, 192.168/16) or loopback address: never the wildcard, never a public one, and never

@@ -129,7 +129,7 @@ class MasterToolApplication : Application() {
     }
 
     /** The paired desk's notices (2026-12): posted whatever is on screen, since the remote that would show them is closed. */
-    internal val remoteNotice: (String, String, String) -> Unit = { key, title, line -> AiWorkService.remote(this, key, title, line) }
+    internal val remoteNotice: (String, String, String) -> Unit = { key, _, _ -> AiWorkService.remote(this, key) }
 
     /** "Ai answered", posted only while no activity of the app is in sight. */
     internal val aiAnswer: (String, String) -> Unit = { title, line ->

@@ -108,20 +108,14 @@ class AiWorkService : Service() {
          * The paired desk's question or finished run (2026-12, `O.md` §10.1), one notification per [key] so a later word on
          * the same replaces it; its own channel, so the person can mute it alone.
          */
-        fun remote(context: Context, key: String, title: String, line: String) {
+        fun remote(context: Context, key: String) {
             val app = context.applicationContext
             runCatching {
-                // On the lock screen only what kind of word it is (the review of slice 4): a question's title and a run's report
-                // name decks and cards, so their text shows once the phone is unlocked.
-                val public = Notification.Builder(app, CHANNEL_REMOTE)
-                    .setSmallIcon(R.drawable.ic_stat_ai)
-                    .setContentTitle(if (key.startsWith("run:")) "A run finished" else "Your desk asks")
-                    .build()
-                val full = notice(app, title, line, ongoing = false, channel = CHANNEL_REMOTE).apply {
-                    visibility = Notification.VISIBILITY_PRIVATE
-                    publicVersion = public
-                }
-                manager(app).notify(remoteId(key), full)
+                // Only what kind of word it is, as the notification's own text (the red team on 680dbe9c): a private one's
+                // public version redacts only when the person turned off sensitive content on the lock screen, which is on by
+                // default. A question's title and a run's report name decks and cards: they are read in the app, unlocked.
+                val words = if (key.startsWith("run:")) "A run finished" else "Your desk asks"
+                manager(app).notify(remoteId(key), notice(app, words, "Open Your desk in Neue to read it.", ongoing = false, channel = CHANNEL_REMOTE))
             }
         }
 

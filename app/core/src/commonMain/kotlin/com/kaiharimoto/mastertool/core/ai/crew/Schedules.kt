@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -53,7 +54,10 @@ object Schedules {
     /** Forgiving: an entry that cannot be read is passed over, and a file that cannot be read is no schedules. */
     fun read(text: String?): List<Schedule> = text?.let { t ->
         runCatching { JSON.decodeFromString(ListSerializer(Schedule.serializer()), t) }.getOrNull()
-    }.orEmpty().filter { it.id.isNotBlank() && it.everyMinutes > 0 }.map { it.copy(profile = it.profile.sanitised()) }
+    }.orEmpty().filter { it.id.isNotBlank() && it.everyMinutes > 0 }
+        // At least an hour, at most four weeks, whatever a synced file says (the red team on 680dbe9c): a rhythm clamped is a
+        // changed schedule, whose print no longer matches, so it asks for a yes again.
+        .map { it.copy(profile = it.profile.sanitised(), everyMinutes = it.everyMinutes.coerceIn(HOUR, MOST)) }
 
     fun write(list: List<Schedule>): String = JSON.encodeToString(ListSerializer(Schedule.serializer()), list)
 
@@ -82,12 +86,9 @@ object Schedules {
      */
     fun print(s: Schedule): String {
         val text = JSON.encodeToString(Schedule.serializer(), s.copy(profile = s.profile.sanitised(), paused = false, lastRun = 0, lastConversation = "", createdAt = 0, deskName = ""))
-        var h = -0x340d631b7bdddcdbL
-        for (c in text) {
-            h = h xor c.code.toLong()
-            h *= 0x100000001b3L
-        }
-        return h.toULong().toString(16).padStart(16, '0')
+        // SHA-256 (the red team on 680dbe9c): the FNV-1a 64 before it could be collided in about 2^32 tries. A yes kept under
+        // the old print no longer matches, so each schedule confirmed before asks once more.
+        return Sha256.hex(text)
     }
 
     /** Where this desk keeps what it said yes to: under `<data>/ai/run/`, never synced. A bare object, id to fingerprint. */

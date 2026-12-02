@@ -109,14 +109,14 @@ class RemoteTest {
         assertNotNull(refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, sign("answer", "s1/q1/pA", nonces.issue("p1", now, random), now), print = "pB")))
         assertTrue("update Neue" in refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, sign("answer", "s1/q1/", nonces.issue("p1", now, random), now)))!!)
         // A Start names a saved profile, signed; an unknown name is refused before anything is checked.
-        assertTrue("saved on the desk" in refusal(RemoteMessage.Start("free hand, my way", "go", 30, sign("start", "free hand, my way/30/" + Sha256.hex("go"), nonces.issue("p1", now, random), now)))!!)
-        assertNull(refusal(RemoteMessage.Start("study", "read the field", 45, sign("start", "study/45/" + Sha256.hex("read the field"), nonces.issue("p1", now, random), now))))
+        assertTrue("saved on the desk" in refusal(RemoteMessage.Start("free hand, my way", "go", 30, sign("start", "free hand, my way/30/" + Sha256.hex("go") + "/" + Sha256.hex(""), nonces.issue("p1", now, random), now)))!!)
+        assertNull(refusal(RemoteMessage.Start("study", "read the field", 45, sign("start", "study/45/" + Sha256.hex("read the field") + "/" + Sha256.hex(""), nonces.issue("p1", now, random), now))))
         // The review of 4759b373: the brief is signed too — changed after the prompt, refused.
-        assertNotNull(refusal(RemoteMessage.Start("study", "delete every deck", 45, sign("start", "study/45/" + Sha256.hex("read the field"), nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Start("study", "delete every deck", 45, sign("start", "study/45/" + Sha256.hex("read the field") + "/" + Sha256.hex(""), nonces.issue("p1", now, random), now))))
         assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 45)))
         // The review of eac64757: the budget is signed — minutes changed in transit, refused; none or too many, refused.
-        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 600, sign("start", "study/45/" + Sha256.hex("read the field"), nonces.issue("p1", now, random), now))))
-        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 0, sign("start", "study/0/" + Sha256.hex("read the field"), nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 600, sign("start", "study/45/" + Sha256.hex("read the field") + "/" + Sha256.hex(""), nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 0, sign("start", "study/0/" + Sha256.hex("read the field") + "/" + Sha256.hex(""), nonces.issue("p1", now, random), now))))
         assertNull(refusal(RemoteMessage.Schedule("a1", "pause", "pr1", sign("schedule", "a1/pause/pr1", nonces.issue("p1", now, random), now))))
         assertNotNull(refusal(RemoteMessage.Schedule("a1", "delete", "pr1", sign("schedule", "a1/delete/pr1", nonces.issue("p1", now, random), now))))
         // The print shown is the print signed: another one in transit, refused.
@@ -241,14 +241,17 @@ class RemoteTest {
         assertNotNull(RemoteMessages.refusal(RemoteMessage.Answer("s1/q1", "q2", RemoteMessages.YES), "p1", key, emptySet(), nonces, 0, check))
     }
 
-    /** Review from the phone (2026-12): the prompt shows the change being signed, and the feed carries the changes clipped. */
+    /**
+     * Review from the phone (2026-12): the prompt shows the change being signed; the feed carries at most [RemoteFeed.MOST]
+     * changes, each whole (the red team on 680dbe9c: what a print covers is never clipped).
+     */
     @Test
     fun aReviewSignsTheChangeItShows() {
         assertEquals("Keep this change of Ai's: write_guide · guide:labrynth, +2 −0 entries?", RemoteMessages.words(RemoteMessage.Review("s1", "4", keep = true), asked = "write_guide · guide:labrynth, +2 −0 entries"))
         assertEquals("Undo this change of Ai's?", RemoteMessages.words(RemoteMessage.Review("s1", "4", keep = false)))
         val long = RemoteFeed(reviews = List(40) { RemoteFeed.Change("s1", "$it", "scout (t1)", "x".repeat(500), "y".repeat(500), "z".repeat(500)) }).clipped()
         assertEquals(RemoteFeed.MOST, long.reviews.size)
-        assertTrue(long.reviews.all { it.on.length <= 120 && it.words.length <= 200 && it.summary.length <= 300 })
+        assertTrue(long.reviews.all { it.on.length == 500 && it.words.length == 500 && it.summary.length == 500 }, "whole")
         // An older phone reads a feed with changes in it, and a feed without them reads as none.
         assertEquals(emptyList(), RemoteFeed.decode("""{"crews":[],"questions":[]}""")!!.reviews)
     }
@@ -287,5 +290,42 @@ class RemoteTest {
         assertNotNull(RemoteMessages.ambiguity(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, print = "a/b")))
         // The print the desk sends is the one it checks against.
         assertEquals(RemoteMessages.print(real), RemoteMessages.print(real.copy(print = RemoteMessages.print(real)).copy(print = "")))
+    }
+
+    /**
+     * The red team on 680dbe9c: what a print covers reaches the phone whole, and the phone signs what it worked out from it; a
+     * Start signs its deck and the desk refuses another open; a schedule's confirm shows its whole card.
+     */
+    @Test
+    fun whatIsSignedIsWhatWasShown() {
+        val long = "x".repeat(2_000)
+        val q = RemoteFeed.Question("s1", "q1", "scout", "Allow Ai to write? $long", "detail $long")
+        val r = RemoteFeed.Change("s1", "3", "scout (t1)", "write_guide · guide:x", "words $long", "+2 −0 entries")
+        val back = RemoteFeed.decode(RemoteFeed.encode(RemoteFeed(questions = listOf(q), reviews = listOf(r))))!!
+        assertEquals(q, back.questions.single(), "a question's words are never clipped")
+        assertEquals(r, back.reviews.single(), "nor a change's")
+        assertEquals(RemoteMessages.print(q), RemoteMessages.print(back.questions.single()), "so the phone works out the same print")
+        // A Start's deck: signed by its hash, named in the prompt, refused at the desk when another deck is open.
+        val start = RemoteMessage.Start("study", "read the field", 30, deck = "deck-1", deckName = "Labrynth")
+        val other = start.copy(deck = "deck-2")
+        assertTrue(RemoteMessages.approves(start) != RemoteMessages.approves(other))
+        assertTrue("on Labrynth" in RemoteMessages.words(start)!!)
+        assertNull(RemoteMessages.deckRefusal(start, "deck-1"))
+        assertNotNull(RemoteMessages.deckRefusal(start, "deck-2"))
+        assertNotNull(RemoteMessages.deckRefusal(start, ""), "no deck open on the desk is another deck")
+        // A schedule's confirm shows the card it is given.
+        val words = RemoteMessages.words(RemoteMessage.Schedule("a1", "confirm", "p"), asked = "What: read everything\nHow often: every hour")!!
+        assertTrue("What: read everything" in words && "every hour" in words, words)
+    }
+
+    /** The red team on 680dbe9c: a phone's folder is read a few letters at a time, the next ones first, never the whole folder. */
+    @Test
+    fun aFolderIsReadTheNextFewFirst() {
+        val names = (1L..100L).map { "$it.json" } + listOf("999999999.json", "notes.txt", "x.json")
+        val read = RemoteMail.toRead(names, after = 40)
+        assertEquals(RemoteMail.MOST, read.size)
+        assertEquals("41.json", read.first())
+        assertTrue("999999999.json" !in read, "a made-up high number never crowds out the next letters")
+        assertTrue(RemoteMail.toRead(listOf("notes.txt", "x.json"), 0).isEmpty())
     }
 }

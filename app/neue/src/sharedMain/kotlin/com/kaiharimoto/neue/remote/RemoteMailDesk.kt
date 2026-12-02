@@ -21,13 +21,17 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
     val desk = RemoteDesk(this)
     // What the desk writes is sealed with its own TLS key, the one its phones pinned (the review of slice 11).
     val identity = withContext(Dispatchers.IO) { RemoteServer.identity(SecretStore::get, SecretStore::put, "Neue Master Tool") }
+    val seen = RemoteMail.readSeen(files.read(RemoteMail.SEEN))
     val letters = withContext(Dispatchers.IO) {
         devices.flatMap { d ->
-            files.file("mail/${RemoteMail.folder(d.fingerprint)}").listFiles()?.filter { it.name.endsWith(".json") }
-                ?.mapNotNull { f -> runCatching { RemoteMail.read(f.readText()) }.getOrNull() }.orEmpty()
+            // The next few by number, each checked for size before it is read (the red team on 680dbe9c).
+            val folder = files.file("mail/${RemoteMail.folder(d.fingerprint)}")
+            RemoteMail.toRead(folder.list()?.toList().orEmpty(), seen[d.fingerprint] ?: 0L).mapNotNull { name ->
+                val f = folder.resolve(name)
+                if (!f.isFile || f.length() > RemoteMail.LETTER_BYTES) null else runCatching { RemoteMail.read(f.readText()) }.getOrNull()
+            }
         }
     }
-    val seen = RemoteMail.readSeen(files.read(RemoteMail.SEEN))
     val (judged, next) = RemoteMail.judge(letters, devices, seen, desk.profiles, now, RemoteServer.ECDSA)
     files.write(RemoteMail.SEEN, RemoteMail.writeSeen(next))
     judged.groupBy { it.letter.phone }.forEach { (phone, mine) ->

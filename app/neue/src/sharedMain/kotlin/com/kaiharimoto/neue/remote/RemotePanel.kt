@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules as ScheduleCards
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
@@ -94,10 +95,11 @@ private fun Questions(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FieldLabel("Waiting for you")
         feed.questions.forEach { q ->
+            // Shown whole, and the print worked out here from what is shown (the red team on 680dbe9c): never the desk's word for it.
             Body(q.title)
-            if (q.detail.isNotBlank()) Small(q.detail, maxLines = 4)
+            if (q.detail.isNotBlank()) Small(q.detail)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Yes", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.YES, print = q.print), q.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+                MuButton("Yes", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.YES, print = RemoteMessages.print(q)), q.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
                 MuButton("No", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.NO), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
                 MuButton("Assume", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.ASSUME), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
             }
@@ -117,12 +119,12 @@ private fun Reviews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Strin
         FieldLabel("Changes waiting for your Keep", hint = "Each one signed after you unlock: nothing is kept by itself.")
         feed.reviews.forEach { r ->
             Body("${r.on} — ${r.summary}")
-            Small(r.who + if (r.outside) " · it read outside the app" else "", maxLines = 2)
-            if (r.words.isNotBlank()) Small(r.words, maxLines = 4)
+            Small(r.who + if (r.outside) " · it read outside the app" else "")
+            if (r.words.isNotBlank()) Small(r.words)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val asked = "${r.on}, ${r.summary}"
-                MuButton("Keep", { send(RemoteMessage.Review(r.conversation, r.n, keep = true, print = r.print), asked) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
-                MuButton("Undo", { send(RemoteMessage.Review(r.conversation, r.n, keep = false, print = r.print), asked) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+                MuButton("Keep", { send(RemoteMessage.Review(r.conversation, r.n, keep = true, print = RemoteMessages.print(r)), asked) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+                MuButton("Undo", { send(RemoteMessage.Review(r.conversation, r.n, keep = false, print = RemoteMessages.print(r)), asked) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
             }
         }
     }
@@ -163,11 +165,12 @@ private fun StartCrew(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FieldLabel("Start a crew", hint = "Under a profile saved on your desk; what it may do is set there.")
+        Small(if (feed.deckName.isBlank()) "No deck is open on your desk." else "On ${feed.deckName}, the deck open on your desk.")
         MuSelect(profile, feed.profiles, { it.name }, { profile = it }, Modifier.fillMaxWidth())
         MuInput(brief, { brief = it.take(RemoteMessages.MOST / 2) }, Modifier.fillMaxWidth(), placeholder = "What to do")
         MuInput(minutes, { minutes = it.filter(Char::isDigit).take(4) }, placeholder = "minutes", mono = true)
         why?.let { Small(it) }
-        MuButton("Start", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0), ""); brief = "" }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy && why == null)
+        MuButton("Start", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0, deck = feed.deck, deckName = feed.deckName), ""); brief = "" }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy && why == null)
     }
 }
 
@@ -178,12 +181,23 @@ private fun Schedules(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FieldLabel("Schedules")
         feed.schedules.forEach { s ->
-            Body(s.brief)
+            // The schedule's whole card, and the print worked out from it here (the red team on 680dbe9c). A desk that sent no
+            // schedule (older) offers nothing to sign.
+            val whole = s.schedule
+            if (whole == null) {
+                Body(s.brief)
+                Small("Update Neue on your computer to act on this schedule from here.")
+                return@forEach
+            }
+            val card = ScheduleCards.card(whole)
+            val print = ScheduleCards.print(whole)
+            Body(whole.brief)
+            Small(card)
             Small(s.rhythm + (if (s.paused) " · paused" else "") + if (s.runsHere) "" else " · not confirmed on the desk")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val op = if (s.paused) "resume" else "pause"
-                MuButton(op.replaceFirstChar(Char::uppercase), { send(RemoteMessage.Schedule(s.id, op, s.print), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
-                if (!s.runsHere) MuButton("Confirm", { send(RemoteMessage.Schedule(s.id, "confirm", s.print), "") }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+                MuButton(op.replaceFirstChar(Char::uppercase), { send(RemoteMessage.Schedule(s.id, op, print), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+                if (!s.runsHere) MuButton("Confirm", { send(RemoteMessage.Schedule(s.id, "confirm", print), card) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
             }
         }
     }

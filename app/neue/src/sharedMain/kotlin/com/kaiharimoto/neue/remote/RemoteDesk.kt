@@ -41,10 +41,12 @@ class RemoteDesk(private val ai: AiState) {
             },
             questions = crews.tray.toList().map { r -> question(r.conversation, r.id, r.who, r.title, r.detail) },
             schedules = crews.schedules.list.map { s ->
-                RemoteFeed.Sched(s.id, s.brief, Schedules.rhythmWords(s.everyMinutes), s.paused, crews.schedules.runsHere(s), Schedules.print(s))
+                RemoteFeed.Sched(s.id, s.brief, Schedules.rhythmWords(s.everyMinutes), s.paused, crews.schedules.runsHere(s), Schedules.print(s), schedule = s)
             },
             profiles = profiles.map { RemoteFeed.Profile(it, lastMinutes(ai)[it] ?: START_MINUTES) },
             door = if (RemoteDoor.doorEnd != null) DoorThrottle.url(ai.h.neue.prefs.lounge.address).orEmpty() else "",
+            deck = ai.h.builder.deckId.orEmpty(),
+            deckName = if (ai.h.builder.deckId == null) "" else ai.h.builder.deckName,
             reviews = crews.shown.keys.flatMap { conversation ->
                 crews.reviews.of(conversation).filter { it.pending }.map { w -> change(conversation, w) }
             },
@@ -69,7 +71,13 @@ class RemoteDesk(private val ai: AiState) {
     }
 
     /** [m] from [device], already judged by the door: done by the desk's own means, said in words. */
-    suspend fun apply(device: RemoteDevice, m: RemoteMessage): String = when (m) {
+    suspend fun apply(device: RemoteDevice, m: RemoteMessage): String {
+        // Ai off: nothing a phone sends is acted on, by the door or by sync (the red team on 680dbe9c).
+        if (!ai.h.neue.prefs.ai.enabled) error(AI_OFF)
+        return applyOn(device, m)
+    }
+
+    private suspend fun applyOn(device: RemoteDevice, m: RemoteMessage): String = when (m) {
         is RemoteMessage.Answer -> {
             val row = withContext(Dispatchers.Main) { ai.crews.tray.firstOrNull { it.id == m.question && it.conversation == m.conversation } }
                 ?: error("That question is no longer waiting.")
@@ -86,6 +94,8 @@ class RemoteDesk(private val ai: AiState) {
         is RemoteMessage.Start -> {
             // The budget the person signed, read as the desk's own start dialog reads it: minutes, within its limits.
             val deck = ai.h.builder.deckId
+            // The deck the phone showed and signed is the deck it works on (the red team on 680dbe9c).
+            RemoteMessages.deckRefusal(m, deck.orEmpty())?.let { error(it) }
             val read = CrewForm.read(
                 CrewForm.Fields(m.brief, m.profile, RunBudget.CLOCK, m.minutes.toString(), "", deck, deck?.let { ai.h.webs.library.webOf(it)?.id }),
                 priced = false,
@@ -125,6 +135,9 @@ class RemoteDesk(private val ai: AiState) {
     }
 
     companion object {
+        /** Said to a phone while the desk's assistant is off. */
+        const val AI_OFF = "Ai is off on the desk: turn it on there, then try again."
+
         /** A preset's default on the phone when the desk never started it. */
         const val START_MINUTES = 30
 

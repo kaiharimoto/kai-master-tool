@@ -29,6 +29,7 @@ actual object RemoteDoor {
 
     actual fun open(ai: AiState): String? {
         close()
+        if (!ai.h.neue.prefs.ai.enabled) return RemoteDesk.AI_OFF
         val all = addresses()
         if (all.isEmpty()) return "This computer has no private network address (Wi-Fi or a cable at home) to listen on."
         // One address: that one. Several: the person's choice, never a guess at which one the phone shares.

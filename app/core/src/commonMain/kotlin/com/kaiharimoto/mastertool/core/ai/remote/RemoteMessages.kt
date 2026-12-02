@@ -32,7 +32,18 @@ sealed interface RemoteMessage {
      */
     @Serializable
     @SerialName("start")
-    data class Start(val profile: String, val brief: String, val minutes: Int = 0, val approval: Approval? = null) : RemoteMessage
+    data class Start(
+        val profile: String,
+        val brief: String,
+        val minutes: Int = 0,
+        val approval: Approval? = null,
+        /**
+         * The deck the crew works on, as the phone was shown it (the red team on 680dbe9c): its id signed by its hash, its
+         * name in the prompt. The desk refuses when another deck is open. "" for none open.
+         */
+        val deck: String = "",
+        val deckName: String = "",
+    ) : RemoteMessage
 
     /**
      * Keep or undo one of a run's changes in its review. Always signed: an undo writes too. [change] is its number in the
@@ -79,14 +90,16 @@ object RemoteMessages {
     fun words(m: RemoteMessage, name: String = "Ai", asked: String = ""): String? = when (m) {
         is RemoteMessage.Answer -> if (m.reply == YES) asked.ifBlank { "Say yes to $name's question" }.trim().take(200).let { if (it.endsWith("?")) it else "$it?" } else null
         is RemoteMessage.Stop -> null
-        is RemoteMessage.Start -> "Start a crew under '${m.profile}' for ${m.minutes} minutes: ${m.brief.trim().take(120)}?"
+        is RemoteMessage.Start -> "Start a crew under '${m.profile}' for ${m.minutes} minutes" +
+            (if (m.deckName.isBlank()) "" else " on ${m.deckName.trim().take(80)}") + ": ${m.brief.trim()}?"
         // What the change is goes on the prompt (2026-12): the person signs the change they read, one at a time.
         is RemoteMessage.Review -> (if (m.keep) "Keep this change of $name's" else "Undo this change of $name's") +
             asked.trim().take(160).let { if (it.isBlank()) "?" else ": $it?" }
         is RemoteMessage.Schedule -> when (m.op) {
             "pause" -> "Pause this schedule?"
             "resume" -> "Resume this schedule?"
-            else -> "Confirm this schedule to run on the desk?"
+            // The whole card is the prompt (the red team on 680dbe9c): what it does, how often, under what, within what.
+            else -> "Confirm this schedule to run on the desk?" + asked.trim().let { if (it.isBlank()) "" else "\n$it" }
         }
     }
 
@@ -98,6 +111,13 @@ object RemoteMessages {
 
     /** A question as the phone is shown it, in short (the review of slice 11): the desk works it out again before a yes grants. */
     fun print(q: RemoteFeed.Question): String = Sha256.hex(listOf(q.conversation, q.id, q.who, q.title, q.detail).joinToString("\n")).take(16)
+
+    /**
+     * Why a Start is refused at a desk whose open deck is [open] (its id, "" for none): the phone signed another deck (the red
+     * team on 680dbe9c). Null when it is the deck the phone showed.
+     */
+    fun deckRefusal(m: RemoteMessage.Start, open: String): String? =
+        if (m.deck != open) "The deck open on your desk changed since your phone showed it: open your desk again." else null
 
     /**
      * Why a yes to [live] (the question as the desk holds it now, its print worked out afresh) is refused: [m] was signed over
@@ -113,7 +133,7 @@ object RemoteMessages {
         is RemoteMessage.Answer -> if (m.reply == YES) "answer" to "${m.conversation}/${m.question}/${m.print}" else null
         is RemoteMessage.Stop -> null
         // What the prompt shows is what is signed (the review of 4759b373): the brief too, by its hash.
-        is RemoteMessage.Start -> "start" to "${m.profile}/${m.minutes}/${Sha256.hex(m.brief)}"
+        is RemoteMessage.Start -> "start" to "${m.profile}/${m.minutes}/${Sha256.hex(m.brief)}/${Sha256.hex(m.deck)}"
         // The change as the phone showed it is signed with its number (the review of slice 10).
         is RemoteMessage.Review -> "review" to "${m.conversation}/${m.change}/${if (m.keep) "keep" else "undo"}/${m.print}"
         is RemoteMessage.Schedule -> "schedule" to "${m.id}/${m.op}/${m.print}"

@@ -90,6 +90,18 @@ object RemoteMail {
 
     fun write(l: Letter): String = JSON.encodeToString(Letter.serializer(), l)
 
+    /** The largest letter file read at all: its bytes are checked before it is read (the red team on 680dbe9c). */
+    const val LETTER_BYTES = RemoteMessages.MOST * 2 * 4
+
+    /**
+     * Which of a phone folder's file [names] are read (the red team on 680dbe9c: a folder of a million files is never read
+     * whole): `<seq>.json` only, numbered past [after] (the last applied from that phone), the lowest [MOST] — so the phone's
+     * next letters come first, and files with made-up high numbers cannot crowd them out.
+     */
+    fun toRead(names: List<String>, after: Long): List<String> =
+        names.mapNotNull { n -> n.removeSuffix(".json").takeIf { n.endsWith(".json") }?.toLongOrNull()?.let { it to n } }
+            .filter { it.first > after }.sortedBy { it.first }.take(MOST).map { it.second }
+
     fun read(text: String?): Letter? = text?.takeIf { it.length <= RemoteMessages.MOST * 2 }?.let { runCatching { JSON.decodeFromString(Letter.serializer(), it) }.getOrNull() }
 
     fun writeReplies(r: List<Reply>): String = JSON.encodeToString(ListSerializer(Reply.serializer()), r.takeLast(MOST))
