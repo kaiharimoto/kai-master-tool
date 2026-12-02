@@ -91,7 +91,7 @@ internal suspend fun AiState.sleepDeep(
     batches: SleepBatches? = sleepConnection(prefs.sleep)?.let { batchesFor(it) },
     profile: SleepProfile = prefs.sleep,
 ): Result<SleepRecord> = runCatching {
-    val connection = sleepConnection(profile) ?: error(if (profile.connection.isBlank()) "Set up a connection first." else "Sleep's connection is gone: choose another in Settings › Ai › Sleep.")
+    val connection = sleepConnection(profile) ?: error("Set up a connection first.")
     // The questions and their answers are on this computer's disk (BlindWork): never asked where the model can read it.
     BlindWork.refusal(connection.provider, "A Deep sleep")?.let { error(it) }
     SleepProfile.refusal(profile, Prices.of(connection.provider, connection.model) != null)?.let { error(it) }
@@ -112,7 +112,11 @@ private suspend fun AiState.deepNow(
     val price = Prices.of(connection.provider, connection.model)
     val estimate = SleepAnswers.estimate(questions.size, price, batched = batches != null)
     var record = standard.copy(level = SleepRecord.DEEP, questions = questions, estimate = estimate)
-    if (batches != null) {
+    // The profile's cap covers the probes too (the review of the brain's finish): a batch whose estimate is past what is left is
+    // not sent — the probes are asked inline instead, stopping at the cap.
+    val left = if (profile.dollars > 0.0) profile.dollars - standard.spent else null
+    val batchFits = left == null || (estimate != null && estimate <= left)
+    if (batches != null && batchFits) {
         val id = withContext(Dispatchers.IO) { batches.create(connection.model, SleepAnswers.SYSTEM, asks) }
         record = record.copy(batch = id)
         files.write(SleepPaths.record(deck, record.n), SleepCodec.write(record))
@@ -120,8 +124,8 @@ private suspend fun AiState.deepNow(
     }
     // Asked as the sleep's own task (O.5a): seen in the crew's block and stopped by its Stop, like the sweep before it.
     val answer: suspend () -> String = {
-        val answered = askInline(connection, asks, make, System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L)
-        SleepCodec.write(finishDeep(deck, record, answered, price, batched = false, connection, make))
+        val answered = askInline(connection, asks, make, System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L, capOf(profile, price, standard.spent))
+        SleepCodec.write(finishDeep(deck, record, answered, price, batched = false, connection, make, profile))
     }
     val text = if (crews.here) crews.codeTask("sleep-$deck-${record.n}", null, "Sleep ${record.n}, Deep: the answer probes asked, before and after", Roles.SLEEPER, answer).getOrThrow() else answer()
     return SleepCodec.record(text) ?: error("The sleep's record could not be read.")
@@ -134,15 +138,16 @@ private suspend fun AiState.deepNow(
 internal suspend fun AiState.sleepResume(
     deck: String,
     make: (AiConnection) -> ModelBackend = { newBackend(it) },
-    batches: SleepBatches? = prefs.connection?.let { batchesFor(it) },
+    batches: SleepBatches? = sleepConnection(prefs.sleep)?.let { batchesFor(it) },
 ): SleepRecord? {
     val r = sleeps(deck).firstOrNull() ?: return null
     if (r.level != SleepRecord.DEEP || r.batch.isEmpty() || r.answers != null) return r
     val b = batches ?: return r
-    val connection = prefs.connection ?: return r
+    // Sleep's own connection, as the batch was made on (the review of the brain's finish), never the panel's.
+    val connection = sleepConnection(prefs.sleep) ?: return r
     if (!withContext(Dispatchers.IO) { runCatching { b.ended(r.batch) }.getOrDefault(false) }) return r
     val got = withContext(Dispatchers.IO) { b.results(r.batch) }
-    return finishDeep(deck, r, got, Prices.of(connection.provider, connection.model), batched = true, connection, make)
+    return finishDeep(deck, r, got, Prices.of(connection.provider, connection.model), batched = true, connection, make, prefs.sleep)
 }
 
 /** Every ask of a sleep's probes: its key and its message, each side from its own brain; and the questions, frozen. */
@@ -165,14 +170,28 @@ private suspend fun AiState.probeAsks(deck: String, r: SleepRecord): Pair<List<P
     }
 }
 
-/** Asks answered one at a time, no tools; a plan's app through a tool server that serves none. Unreached by [deadline]: null. */
-private suspend fun AiState.askInline(connection: AiConnection, asks: List<Pair<String, String>>, make: (AiConnection) -> ModelBackend, deadline: Long): Map<String, Pair<String?, Usage>> {
+/** Whether the asks' [Usage] so far, on top of [spent], has reached [profile]'s cap at [price]'s list prices. */
+private fun capOf(profile: SleepProfile, price: Prices.Price?, spent: Double): (Usage) -> Boolean =
+    { u -> price != null && profile.capReached(spent + Prices.cost(price, u)) }
+
+/**
+ * Asks answered one at a time, no tools; a plan's app through a tool server that serves none. Unreached by [deadline], or past
+ * the cap ([capped], on every call's usage so far, a failed ask's too): null.
+ */
+private suspend fun AiState.askInline(
+    connection: AiConnection,
+    asks: List<Pair<String, String>>,
+    make: (AiConnection) -> ModelBackend,
+    deadline: Long,
+    capped: (Usage) -> Boolean = { false },
+): Map<String, Pair<String?, Usage>> {
     val served = if (runsAsCli(connection)) ownMcp(emptyList()) { c -> Part.ToolResult(c.id, c.name, "No tools here.", isError = true) } else null
     val model = if (served != null) newBackend(connection, served) else make(connection)
     try {
         val out = LinkedHashMap<String, Pair<String?, Usage>>()
+        var total = Usage()
         for ((id, user) in asks) {
-            if (System.currentTimeMillis() > deadline) { out[id] = null to Usage(); continue }
+            if (System.currentTimeMillis() > deadline || capped(total)) { out[id] = null to Usage(); continue }
             var said: String? = null
             var used = Usage()
             AgentLoop(model, ToolRunner { c -> Part.ToolResult(c.id, c.name, "No tools here.", isError = true) }, maxSteps = 1, now = System::currentTimeMillis, budget = budgetFor(connection))
@@ -180,10 +199,11 @@ private suspend fun AiState.askInline(connection: AiConnection, asks: List<Pair<
                 .tracedFor(this, AiSession.MODE_SLEEP, "sleep-probes", connection).collect { e ->
                     when (e) {
                         is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) said = e.turn.text
-                        is AgentEvent.Done -> used = e.usage
+                        is AgentEvent.Round -> used += e.usage
                         else -> Unit
                     }
                 }
+            total += used
             out[id] = said to used
         }
         return out
@@ -202,13 +222,16 @@ private suspend fun AiState.finishDeep(
     batched: Boolean,
     connection: AiConnection,
     make: (AiConnection) -> ModelBackend,
+    profile: SleepProfile,
 ): SleepRecord {
     val (asks, _) = probeAsks(deck, r)
     val missing = asks.filter { (id, _) -> got[id]?.first == null }
-    val again = if (missing.isEmpty()) emptyMap() else askInline(connection, missing, make, System.currentTimeMillis() + 10 * 60_000L)
     var usage = Usage()
     var usageInline = Usage()
     got.values.forEach { usage += it.second }
+    // What the first asks cost, the batch's at half: an ask again stops at what is left of the cap.
+    val spentSoFar = r.spent + (price?.let { Prices.cost(it, usage) * (if (batched) 0.5 else 1.0) } ?: 0.0)
+    val again = if (missing.isEmpty()) emptyMap() else askInline(connection, missing, make, System.currentTimeMillis() + 10 * 60_000L, capOf(profile, price, spentSoFar))
     again.values.forEach { usageInline += it.second }
     val asked = r.questions.flatMapIndexed { i, q ->
         (1..SleepAnswers.ASKS).flatMap { k ->
@@ -229,7 +252,7 @@ private suspend fun AiState.finishDeep(
 
 /** What a Deep sleep of [deck] will cost, said before it starts: dollars at list prices (halved when batched), or a plan's calls. */
 internal suspend fun AiState.deepEstimate(deck: String): String {
-    val connection = prefs.connection ?: return "Set up a connection first."
+    val connection = sleepConnection(prefs.sleep) ?: return "Set up a connection first."
     BlindWork.refusal(connection.provider, "A Deep sleep")?.let { return it }
     val (view, read) = sleepView(deck) ?: return "This deck's brain could not be read."
     val questions = withContext(Dispatchers.Default) { SleepAnswers.draw(read(view).first).size }

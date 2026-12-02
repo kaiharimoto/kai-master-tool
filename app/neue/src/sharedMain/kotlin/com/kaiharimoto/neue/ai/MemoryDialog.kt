@@ -423,10 +423,10 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                             reviewing = true
                             version++
                         }
-                    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !sleeping && ai.prefs.connection != null)
+                    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !sleeping && ai.sleepConnection(ai.prefs.sleep) != null)
                     MuInput(aiMinutes, { aiMinutes = it.filter(Char::isDigit).take(3) }, Modifier.width(56.dp), placeholder = "min", mono = true, dense = true)
                     // Sleep's own profile (2026-12): its cap, connection, thinking and parts, set in Settings › Ai › Sleep.
-                    Small(ai.prefs.sleep.words(ai.prefs.connections.firstOrNull { it.id == ai.prefs.sleep.connection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), color = Mu.colors.ink70, maxLines = 2)
+                    Small(ai.prefs.sleep.copy(connection = ai.prefs.sleepConnection).words(ai.prefs.connections.firstOrNull { it.id == ai.prefs.sleepConnection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), color = Mu.colors.ink70, maxLines = 2)
                     // Deep (W.3d): its cost said first; the person starts it.
                     MuButton(if (deepSaid == null) "Deep…" else "Start Deep sleep", {
                         val said = deepSaid
@@ -442,7 +442,7 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                                 version++
                             }
                         }
-                    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !sleeping && ai.prefs.connection != null)
+                    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !sleeping && ai.sleepConnection(ai.prefs.sleep) != null)
                     sleep?.let { r ->
                         MuButton(if (reviewing) "Back to what it knows" else "Review sleep ${r.n}", { reviewing = !reviewing }, variant = BtnVariant.GHOST, size = BtnSize.SM)
                     }

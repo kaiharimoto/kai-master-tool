@@ -290,6 +290,11 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     fun prepare(deck: String? = deckId, opponent: String? = opponentId) {
         val chosen = deck ?: h.builder.deckId
         if (run != null) end()
+        // Another deck or target: the classifier's classes were of the hands read before (the review of the brain's finish).
+        if (deck != deckId || opponent != opponentId) {
+            byCode = null
+            codeClasses = emptyMap()
+        }
         deckId = deck
         opponentId = opponent
         if (chosen == null) {
@@ -1001,7 +1006,8 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     /** The trials behind a number, newest first. */
     fun trialsBehind(b: Behind): List<StoredTrial> {
         val bench = bench
-        return ShootoutResults.trialsBehind(log?.trials.orEmpty(), b, { t -> bench?.kindOf(t)?.key }, { bench?.canonical(it) ?: it }, bench?.let(::PatternSorter))
+        // With the classifier's classes, so a class's number lists its hands too (the review of the brain's finish).
+        return ShootoutResults.trialsBehind(log?.trials.orEmpty(), b, { t -> bench?.kindOf(t)?.key }, { bench?.canonical(it) ?: it }, bench?.let { PatternSorter(it, codeClasses) })
     }
 
     private fun end() {

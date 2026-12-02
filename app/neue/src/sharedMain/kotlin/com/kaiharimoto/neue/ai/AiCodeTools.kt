@@ -275,11 +275,12 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
     private suspend fun packageHost(): WorldHost = cardsAndDecks(h.world.host())
 
     /** The deck's admitted classifiers, for Shootout's patterns (2026-12). */
-    suspend fun classifiers(deck: String): List<String> = library(packageHost()).classifiers(deck)
+    suspend fun classifiers(deck: String): List<String> = withContext(Dispatchers.IO) { library(packageHost()).classifiers(deck) }
 
     /** [name]'s classes of [hands], for Shootout's patterns (2026-12): only an admitted classifier runs. */
     suspend fun classify(deck: String, name: String, hands: Map<String, List<Int>>): Result<Map<String, String>> =
-        library(packageHost()).classify(deck, name, hands)
+        // Off the frame thread (the review of the brain's finish): Rhino runs up to its budget over thousands of hands.
+        withContext(Dispatchers.IO) { library(packageHost()).classify(deck, name, hands) }
 
     suspend fun run(name: String, i: JsonObject): MetaAnswer? {
         if (name !in CodeTools.names) return null

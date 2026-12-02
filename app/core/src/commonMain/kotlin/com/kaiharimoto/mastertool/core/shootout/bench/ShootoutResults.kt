@@ -145,6 +145,11 @@ class ShootoutResults(
     val patterns: List<PatternRow> = emptyList(),
     /** Each sided stratum's plans compared on the hands they leave (S4.2). */
     val plans: List<PlanResult> = emptyList(),
+    /**
+     * An admitted classifier's classes (2026-12): a reading of its own, called by its own Holm family — never in [patterns],
+     * which the other patterns' calls, the guide's write-up and the brain's miner read, so choosing a classifier moves none of them.
+     */
+    val classPatterns: List<PatternRow> = emptyList(),
 ) {
     /**
      * What the hands have called so far, the clearest first ("Arias: worth about +20 points going first"). Every card and
@@ -257,7 +262,8 @@ class ShootoutResults(
                 PairResult(a, b, p.stratum, p.estimate, trials.count { it.stratum == p.stratum.name && holdsBoth(it, a, b, canon) })
             }
             val checks = RealWorld.check(spec, run.fit, run.reporter, model).associateBy { it.stratum }
-            val (patterns, plans) = ShootoutPatterns.read(run, trials, classes)
+            val (rows, plans) = ShootoutPatterns.read(run, trials, classes)
+            val (classPatterns, patterns) = rows.partition { it.pattern.family == PatternFamily.CLASS }
             return ShootoutResults(
                 strata = bench.strata,
                 waiting = bench.waiting,
@@ -275,6 +281,7 @@ class ShootoutResults(
                 inPlay = run.strataInPlay(),
                 patterns = patterns,
                 plans = plans,
+                classPatterns = classPatterns,
             )
         }
 

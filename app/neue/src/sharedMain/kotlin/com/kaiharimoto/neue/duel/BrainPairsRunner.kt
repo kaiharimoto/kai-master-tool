@@ -37,6 +37,9 @@ class BrainPairsRunner internal constructor(private val h: NeueHolders) {
 
     private var job: Job? = null
 
+    /** The person pressed Stop: the series was stopped, not ended by a match that could not go on. */
+    private var stoppedByPerson = false
+
     /** Plays [pairs] pairs of [choice] with [seat] with its brain and without; null when started, else why not. */
     fun start(choice: MatchChoice, seat: Int, pairs: Int): String? {
         if (running) return "A series is already playing."
@@ -45,6 +48,7 @@ class BrainPairsRunner internal constructor(private val h: NeueHolders) {
         val base = choice.seed ?: (System.nanoTime() and 0x7fffffff)
         val plan = BrainPairs.plan(base, pairs)
         running = true
+        stoppedByPerson = false
         playing = BrainPairs.tag(base, pairs)
         played = 0
         total = plan.size
@@ -55,7 +59,9 @@ class BrainPairsRunner internal constructor(private val h: NeueHolders) {
                     val c = choice.copy(seed = g.seed, series = BrainPairs.tag(base, pairs), seats = choice.seats.mapIndexed { i, s -> s.copy(noBrain = i == seat && g.noBrain) })
                     val end = play(c) ?: break
                     if (end.stopped) {
-                        said = "Stopped after $played of $total matches: what was played is read as it stands."
+                        // The person's Stop is a stop; a match that failed ends the series and says why (the review).
+                        said = if (stoppedByPerson) "Stopped after $played of $total matches: what was played is read as it stands."
+                        else "The series ended after $played of $total matches: ${end.words}"
                         break
                     }
                     played++
@@ -74,13 +80,14 @@ class BrainPairsRunner internal constructor(private val h: NeueHolders) {
     private suspend fun play(c: MatchChoice): MatchEnd? = suspendCancellableCoroutine { cont ->
         val why = startAiVsAi(h, c) { end -> if (cont.isActive) cont.resume(end) }
         if (why != null) {
-            said = "The series stopped: $why"
+            said = "The series ended: $why"
             if (cont.isActive) cont.resume(null)
         }
     }
 
     /** The person's Stop: the match in play and the rest of the series. */
     fun stop() {
+        stoppedByPerson = true
         job?.cancel()
         h.duel.matches.stop()
     }

@@ -25,9 +25,10 @@ object SyncMerges {
      * Sleep's marks of a deck, both sides' (2026-12, `W.md` §12.9): pins and cold marks each a set's three-way merge since
      * [base], **biased to keep** — a mark either side added stays, and one taken away on one side goes only where the other
      * side left it as it was (the review of slice 9: a plain union of pins put back every unpin from the other device, for
-     * good). With no base (the first sync) the union. Nothing pinned is cold; the
-     * guide's forwards are the union, a key both changed going to the larger text so both devices agree. Null when a side
-     * is not marks.
+     * good). With no base (the first sync) the union. Nothing pinned is cold. The guide's forwards merge by key three ways
+     * too (the review of the brain's finish: an undo removes a forward, and a union brought it back): a key one side changed or
+     * removed and the other left as it was takes that side's; a key both changed differently goes to the greater of the two
+     * texts in plain string order (a removal losing to a change), so both devices agree. Null when a side is not marks.
      */
     fun brainMarks(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
         val m = SleepCodec.marksOrNull(mine.decodeToString()) ?: return null
@@ -35,9 +36,18 @@ object SyncMerges {
         val b = base?.let { SleepCodec.marksOrNull(it.decodeToString()) } ?: BrainMarks()
         val pinned = threeWay(b.pinned, m.pinned, t.pinned)
         val cold = threeWay(b.cold, m.cold, t.cold) - pinned
-        val forwards = (m.guideForwards.keys + t.guideForwards.keys).associateWith { k ->
-            listOfNotNull(m.guideForwards[k], t.guideForwards[k]).max()
-        }
+        val forwards = (b.guideForwards.keys + m.guideForwards.keys + t.guideForwards.keys).mapNotNull { k ->
+            val bv = b.guideForwards[k]
+            val mv = m.guideForwards[k]
+            val tv = t.guideForwards[k]
+            val v = when {
+                mv == tv -> mv
+                mv == bv -> tv
+                tv == bv -> mv
+                else -> listOfNotNull(mv, tv).maxOrNull()
+            }
+            v?.let { k to it }
+        }.toMap()
         // Sorted so both devices write the same bytes; common code has no sorted collections (wasm), so a sorted list kept in order.
         return SleepCodec.write(BrainMarks(cold.sorted().toSet(), pinned.sorted().toSet(), forwards.entries.sortedBy { it.key }.associate { it.key to it.value })).encodeToByteArray()
     }

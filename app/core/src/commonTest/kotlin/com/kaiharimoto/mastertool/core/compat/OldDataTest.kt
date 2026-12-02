@@ -1976,4 +1976,18 @@ class OldDataTest {
         assertEquals(null, read?.series)
         assertEquals(4100L, read?.seed)
     }
+
+    /**
+     * The review of the brain's finish: Sleep's and the routes' connections are each device's own now. A document an older build
+     * wrote, with the connection inside the synced profile and route, reads: those values kept, the new device-only fields empty.
+     */
+    @Test
+    fun aSleepProfileAndRoutesWithTheirConnectionsInsideRead() {
+        val old = """{"ai":{"sleep":{"minutes":20,"connection":"c1"},"routes":{"preset":"custom","roles":{"scout":{"connection":"c2","family":"haiku"}}}}}"""
+        val p = prefs.decodeFromString(NeuePreferences.serializer(), old).sanitised()
+        assertEquals("c1", p.ai.sleep.connection)
+        assertEquals("", p.ai.sleepConnection)
+        assertEquals(emptyMap(), p.ai.routeConnections)
+        assertEquals("c2", p.ai.routes.roles["scout"]?.connection)
+    }
 }

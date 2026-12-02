@@ -327,7 +327,8 @@ class Crews(private val ai: AiState) {
      * [panel] itself, unchanged. A family is resolved against the connection's live list, read once a run of the app.
      */
     internal suspend fun route(role: AgentRole?, panel: AiConnection): Routes.Resolved {
-        val route = role?.let { Routes.routeFor(ai.prefs.routes, it.name) } ?: Route()
+        // Each device its own connection for a role (the review of the brain's finish); the synced route keeps the rest.
+        val route = role?.let { Routes.onDevice(Routes.routeFor(ai.prefs.routes, it.name), it.name, ai.prefs.routeConnections) } ?: Route()
         // A family is read off its connection's list, fetched first (the network, so before resolving).
         val target = if (route.connection.isBlank()) panel else ai.prefs.connections.firstOrNull { it.id == route.connection }
         val list = if (route.family.isNotBlank() && target != null) liveModels(target) else null

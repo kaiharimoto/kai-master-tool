@@ -127,9 +127,10 @@ object Routes {
 
     /** What a route comes to now: the connection, with the model it resolves to, and its list price when known. */
     sealed interface Resolved {
-        data class To(val connection: AiConnection, val model: String, val effort: String, val price: Prices.Price?) : Resolved {
-            /** The model in words, with its price or "price unknown". */
-            val words: String get() = "${model.ifBlank { "the connection's default" }} · " + (price?.let { "$${it.input}/$${it.output} per million tokens" } ?: "price unknown")
+        data class To(val connection: AiConnection, val model: String, val effort: String, val price: Prices.Price?, val note: String = "") : Resolved {
+            /** The model in words, with its price or "price unknown", and [note] when the route's own connection is not here. */
+            val words: String get() = "${model.ifBlank { "the connection's default" }} · " + (price?.let { "$${it.input}/$${it.output} per million tokens" } ?: "price unknown") +
+                (if (note.isBlank()) "" else " · $note")
         }
 
         data class Not(val why: String) : Resolved
@@ -141,8 +142,11 @@ object Routes {
      * does not hold, or a connection gone, is [Resolved.Not] with why: never a guess at a model.
      */
     fun resolve(route: Route, connections: List<AiConnection>, panel: AiConnection?, live: (AiConnection) -> List<String>?): Resolved {
-        val on = if (route.connection.isBlank()) panel else connections.firstOrNull { it.id == route.connection }
-        on ?: return Resolved.Not(if (route.connection.isBlank()) "No connection is set up." else "Its connection is gone: choose another in Settings › Ai › Agents' models.")
+        // A connection is this device's own (the review of the brain's finish): one not set up here is read as the panel's, said
+        // so, never a refusal: another device's choice never stops this one.
+        val own = if (route.connection.isBlank()) null else connections.firstOrNull { it.id == route.connection }
+        val note = if (route.connection.isNotBlank() && own == null) NOT_HERE else ""
+        val on = own ?: panel ?: return Resolved.Not("No connection is set up.")
         val model = when {
             route.model.isNotBlank() -> route.model
             route.family.isNotBlank() -> {
@@ -151,8 +155,19 @@ object Routes {
             }
             else -> on.model
         }
-        return Resolved.To(on, model, route.effort, Prices.of(on.provider, model))
+        return Resolved.To(on, model, route.effort, Prices.of(on.provider, model), note)
     }
+
+    /** Said when a route's connection is not set up on this device, so the panel's stands in. */
+    const val NOT_HERE = "its own connection is not set up on this device: the panel's instead"
+
+    /**
+     * [route] with this device's own connection for [role] ([deviceConnections], `AiPrefs.routeConnections`, never synced):
+     * the synced route keeps the family, model and thinking, each device its own connection. A route an older build wrote
+     * with a connection in it keeps that one until this device chooses.
+     */
+    fun onDevice(route: Route, role: String, deviceConnections: Map<String, String>): Route =
+        deviceConnections[role]?.let { route.copy(connection = it) } ?: route
 
     private fun AiConnection.named(): String = label.ifBlank { provider }
 

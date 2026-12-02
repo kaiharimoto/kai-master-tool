@@ -71,6 +71,8 @@ internal fun OpeningPatterns(h: NeueHolders, r: ShootoutResults, shown: List<Str
     val s = h.shootout
     val alone = s.bench?.alone ?: true
     val called = remember(r) { ShootoutPatterns.called(r.patterns) }
+    // The classifier's classes are called apart, by a Holm family of their own (the review of the brain's finish).
+    val classCalled = remember(r) { ShootoutPatterns.called(r.classPatterns) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle(null, "Opening patterns")
         Help(
@@ -91,12 +93,12 @@ internal fun OpeningPatterns(h: NeueHolders, r: ShootoutResults, shown: List<Str
             }
             Help("A classifier ${h.ai.name} wrote, admitted on this computer, sorts each hand; its classes are read off the same fit as the rest. A reading of its own: it never moves a card's rating.", color = Mu.colors.ink70)
         }
-        if (r.patterns.isEmpty()) Help("No pattern is common enough to read yet.") else PatternTable(h, r, shown, phone, called, alone)
+        if (r.patterns.isEmpty() && r.classPatterns.isEmpty()) Help("No pattern is common enough to read yet.") else PatternTable(h, r, shown, phone, called, classCalled, alone)
     }
 }
 
 @Composable
-private fun PatternTable(h: NeueHolders, r: ShootoutResults, shown: List<Stratum>, phone: Boolean, called: Set<Pair<String, Stratum>>, alone: Boolean) {
+private fun PatternTable(h: NeueHolders, r: ShootoutResults, shown: List<Stratum>, phone: Boolean, called: Set<Pair<String, Stratum>>, classCalled: Set<Pair<String, Stratum>>, alone: Boolean) {
     val c = Mu.colors
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         shown.mapNotNull { PatternWords.headline(r.patterns, it, called, alone) }.forEach { Body(it, color = c.ink) }
@@ -113,7 +115,8 @@ private fun PatternTable(h: NeueHolders, r: ShootoutResults, shown: List<Stratum
             }
         }
         PatternFamily.entries.forEach { family ->
-            val rows = r.patterns.filter { it.pattern.family == family }
+            val rows = if (family == PatternFamily.CLASS) r.classPatterns else r.patterns.filter { it.pattern.family == family }
+            val calledHere = if (family == PatternFamily.CLASS) classCalled else called
             if (rows.isNotEmpty()) {
                 key(family) {
                     Column {
@@ -121,7 +124,7 @@ private fun PatternTable(h: NeueHolders, r: ShootoutResults, shown: List<Stratum
                         HRule()
                         rows.forEach { row ->
                             key(row.pattern.key) {
-                                PatternLine(h, row, shown, name, called, alone)
+                                PatternLine(h, row, shown, name, calledHere, alone)
                                 HRule()
                             }
                         }

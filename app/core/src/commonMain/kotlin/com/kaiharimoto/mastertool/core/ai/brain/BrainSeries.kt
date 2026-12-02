@@ -24,6 +24,8 @@ object BrainSeries {
         val unpaired: Int,
         /** Each W.6b series behind it that ended short: its complete pairs and the pairs it planned. */
         val short: List<Pair<Int, Int>> = emptyList(),
+        /** Games of a series played to its end that were drawn (a limit), whose deals pair nothing: said, never "stopped". */
+        val drawn: Int = 0,
     ) {
         /** With minus without, in wins per game. */
         val difference: Double get() = if (pairs == 0) 0.0 else (onlyWith - onlyWithout).toDouble() / pairs
@@ -38,10 +40,10 @@ object BrainSeries {
                 (if (unpaired > 0) "; $unpaired games unpaired, not counted." else ".") + shortWords()
         }
 
-        private fun shortWords(): String = if (short.isEmpty()) "" else {
+        private fun shortWords(): String = (if (short.isEmpty()) "" else {
             " " + short.joinToString("; ") { (k, n) -> "stopped at $k of $n pairs" }.replaceFirstChar { it.uppercase() } +
                 ": read with care, a stop chosen while watching can flatter either arm."
-        }
+        }) + (if (drawn == 0) "" else " $drawn ${if (drawn == 1) "game was" else "games were"} drawn at a limit; ${if (drawn == 1) "its deal pairs" else "their deals pair"} nothing.")
     }
 
     /**
@@ -50,6 +52,13 @@ object BrainSeries {
      */
     fun read(results: List<DuelResult>, deck: String, playing: String? = null): Reading {
         data class Arm(val key: String, val withBrain: Boolean, val won: Boolean, val series: String?)
+        // Every game of a series played, a draw too, by its deal and arm: a series is short only when games are missing.
+        val played = HashMap<String, MutableSet<String>>()
+        results.filter { it.kind == DuelResult.AI_VS_AI && !it.whatIf && it.seed != null && it.series != null }.forEach { r ->
+            val seat = r.seats.indexOfFirst { it.deckId == deck }.takeIf { it >= 0 } ?: return@forEach
+            played.getOrPut(r.series!!) { HashSet() } += "${r.seed}|${r.seats[seat].noBrain}"
+        }
+        val drawn = results.count { it.kind == DuelResult.AI_VS_AI && !it.whatIf && it.seed != null && it.winner == null && it.series != null && it.series != playing && it.seats.any { s -> s.deckId == deck } }
         val arms = results.filter { it.kind == DuelResult.AI_VS_AI && !it.whatIf && it.seed != null && it.winner != null }.mapNotNull { r ->
             val seat = r.seats.indexOfFirst { it.deckId == deck }.takeIf { it >= 0 } ?: return@mapNotNull null
             val other = r.seats.getOrNull(1 - seat)?.deckId.orEmpty()
@@ -73,12 +82,13 @@ object BrainSeries {
                 else -> neither++
             }
         }
-        // Every series of this deck's games, planned against what was played both ways; the one still playing left out.
-        val short = arms.mapNotNull { it.series }.distinct().filter { it != playing }.mapNotNull { tag ->
+        // Every series of this deck's games, planned against what was played (draws included); the one still playing left out.
+        // A series with every game played is never "stopped", whatever its draws (the review of the brain's finish).
+        val short = played.keys.filter { it != playing }.mapNotNull { tag ->
             val n = BrainPairs.planned(tag) ?: return@mapNotNull null
             val k = complete[tag] ?: 0
-            if (k < n) k to n else null
+            if (played.getValue(tag).size < 2 * n) k to n else null
         }
-        return Reading(both + onlyWith + onlyWithout + neither, both, onlyWith, onlyWithout, neither, unpaired, short)
+        return Reading(both + onlyWith + onlyWithout + neither, both, onlyWith, onlyWithout, neither, unpaired, short, drawn)
     }
 }

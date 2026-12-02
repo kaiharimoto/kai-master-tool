@@ -654,7 +654,18 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                 })
                 Small(Routes.words(prefs.routes.preset), color = Mu.colors.ink70)
                 if (prefs.routes.preset == Routes.CUSTOM) {
-                    Routes.ROLES.forEach { role -> RouteEditor(role, prefs.routes.roles[role] ?: Route(), prefs.connections) { r -> neue.update { it.copy(ai = it.ai.copy(routes = it.ai.routes.withRole(role, r))) } } }
+                    // The connection is this device's own (routeConnections, never synced); the rest of the route travels.
+                    Routes.ROLES.forEach { role ->
+                        val shown = Routes.onDevice(prefs.routes.roles[role] ?: Route(), role, prefs.routeConnections)
+                        RouteEditor(role, shown, prefs.connections) { r ->
+                            neue.update {
+                                it.copy(ai = it.ai.copy(
+                                    routes = it.ai.routes.withRole(role, r.copy(connection = "")),
+                                    routeConnections = it.ai.routeConnections + (role to r.connection),
+                                ))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -668,9 +679,10 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MuSelect(sp.minutes, listOf(5, 10, 20, 30, 60, 120, 240).let { if (sp.minutes in it) it else (it + sp.minutes).sorted() }, { "$it min" }, { m -> set { p -> p.copy(minutes = m) } }, small = true)
                     MuSelect(sp.dollars, listOf(0.0, 0.25, 0.5, 1.0, 2.0, 5.0).let { if (sp.dollars in it) it else (it + sp.dollars).sorted() }, { d -> if (d == 0.0) "No cap" else "At most $" + d.toString().let { t -> if (t.substringAfter('.').length == 1) t + "0" else t } }, { d -> set { p -> p.copy(dollars = d) } }, small = true)
-                    MuSelect(sp.connection, listOf("") + prefs.connections.map { it.id }, { id ->
+                    // This device's own (sleepConnection, never synced): another device's choice never shows here or stops a sleep.
+                    MuSelect(prefs.sleepConnection, listOf("") + prefs.connections.map { it.id }, { id ->
                         if (id.isBlank()) "The panel's" else prefs.connections.firstOrNull { it.id == id }?.let { c -> c.label.ifBlank { c.provider } } ?: id
-                    }, { id -> set { p -> p.copy(connection = id) } }, small = true)
+                    }, { id -> neue.update { it.copy(ai = it.ai.copy(sleepConnection = id, sleep = it.ai.sleep.copy(connection = ""))) } }, small = true)
                     MuSelect(sp.effort, SleepProfile.EFFORTS, { "Thinking $it" }, { e -> set { p -> p.copy(effort = e) } }, small = true)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -682,7 +694,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                         small = true,
                     )
                 }
-                Small(sp.words(prefs.connections.firstOrNull { it.id == sp.connection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), color = Mu.colors.ink70)
+                Small(sp.copy(connection = prefs.sleepConnection).words(prefs.connections.firstOrNull { it.id == prefs.sleepConnection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), color = Mu.colors.ink70)
             }
         }
     }

@@ -88,6 +88,8 @@ object AiSettings {
         "ai.petSound" to "Whether Chessy's petting mode plays its sounds (her meows and purrs, the toys, the chimes); off, it is silent.",
         "ai.routes" to "Which model each kind of agent runs on — scouts and advisors: the panel's own (the default), Balanced, Best, Cheapest or the person's own routes, resolved against the provider's live list when a run starts. The person sets it, never Ai.",
         "ai.sleep" to "Sleep with Ai's own profile: the minutes it may run, a spending cap in dollars at list prices (0 none), its connection (\"\" the panel's), how hard it thinks, and whether it proposes merges and distils. The person sets it, never Ai; every op of a sleep still waits for the person's Keep.",
+        "ai.sleepConnection" to "Sleep's connection on this device (\"\" the panel's): each device its own, never synced. The person sets it, never Ai.",
+        "ai.routeConnections" to "Each kind of agent's connection on this device, by role: each device its own, never synced, while the routes' families and models travel. The person sets it, never Ai.",
         "ai.factCheck" to "Whether each answer's claims about cards, rulings and numbers are checked against the card text once written, and corrected if wrong.",
         FORMAT to "What the builder plays, as its bar offers it: TCG, OCG or Genesys. Genesys turns genesys on and keeps the region TCG; TCG or OCG turns genesys off.",
         "legalAsOf" to "The day the builder checks legality on, yyyy-MM-dd: that day's Forbidden & Limited list and the cards released by then. \"\" is today.",
@@ -134,7 +136,7 @@ object AiSettings {
      * Safeguards on Ai itself (1.0.97, the red team): Ai reads them but never sets them, or a page it read could talk
      * it into deleting without asking, or into no longer being checked. The person sets them in Settings.
      */
-    val GUARDS = setOf("ai.alwaysAllow", "ai.factCheck", "ai.tiers", "ai.routes", "ai.sleep")
+    val GUARDS = setOf("ai.alwaysAllow", "ai.factCheck", "ai.tiers", "ai.routes", "ai.sleep", "ai.sleepConnection", "ai.routeConnections")
 
     /** The settings as Ai reads them: each key's value, then what it does. */
     fun describe(prefs: NeuePreferences, format: String, searchEffects: Boolean): JsonObject {

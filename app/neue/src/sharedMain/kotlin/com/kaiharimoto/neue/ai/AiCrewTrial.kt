@@ -103,7 +103,8 @@ private suspend fun AiState.scout(model: ModelBackend, connection: AiConnection,
         .tracedFor(this, "scout", "crew-trial", connection).collect { e ->
             when (e) {
                 is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) said = e.turn.text
-                is AgentEvent.Done -> spent = e.usage
+                // Every call's usage, a failed ask's too (the review of the brain's finish), not only a finished one's.
+                is AgentEvent.Round -> spent += e.usage
                 is AgentEvent.Failed -> said = "(the scout failed: ${e.message})"
                 else -> Unit
             }

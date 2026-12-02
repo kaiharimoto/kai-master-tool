@@ -1,5 +1,11 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.course.Course
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
@@ -163,15 +169,23 @@ fun TuneLauncher(ai: AiState) {
                 ai.courses.problem?.let { Help(it, color = c.ink) }
                 // Courses whose deck was deleted (W.md §12.1): kept, shown here, and pointed at the deck open in the builder.
                 val ids = deckIds
-                val orphans = remember(ids, orphansVersion) { ids?.let { CourseOrphans.orphaned(ai.courses.courses(), it) }.orEmpty() }
+                // Read off the frame thread (the review of the brain's finish): each course is a file.
+                val orphans by produceState(emptyList<Course>(), ids, orphansVersion) {
+                    value = if (ids == null) emptyList() else withContext(Dispatchers.IO) { CourseOrphans.orphaned(ai.courses.courses(), ids) }
+                }
+                val orphanScope = rememberCoroutineScope()
                 if (orphans.isNotEmpty()) {
                     Micro("Courses of a deleted deck", color = c.ink45)
                     orphans.forEach { o ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Small("${o.label} · was for “${o.deckName.ifBlank { "a deck" }}”", Modifier.weight(1f), color = c.ink, maxLines = 2)
                             MuButton("Point at “$deck”", {
-                                orphanSaid = ai.courses.repoint(o.id, ai.h.builder.deckId.orEmpty(), deck, ids.orEmpty()) ?: "“${o.label}” now belongs to “$deck”."
-                                orphansVersion++
+                                val to = ai.h.builder.deckId.orEmpty()
+                                orphanScope.launch {
+                                    val why = withContext(Dispatchers.IO) { ai.courses.repoint(o.id, to, deck, ids.orEmpty()) }
+                                    orphanSaid = why ?: "“${o.label}” now belongs to “$deck”."
+                                    orphansVersion++
+                                }
                             }, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = saved)
                         }
                     }

@@ -92,4 +92,26 @@ class BrainSyncTest {
         val back = SleepCodec.archive(SyncMerges.brainArchive(w(base), w(theirs), w(mine))!!.decodeToString())!!
         assertEquals(listOf("p2", "p3"), back.map { it.play.id }, "both devices agree")
     }
+
+    /**
+     * The review of the brain's finish: an undo removes a guide forward; on the other device, untouched but for an unrelated pin,
+     * the forward stays gone. A forward both changed goes to the greater text, the same on both devices.
+     */
+    @Test
+    fun anUndoneForwardStaysGone() {
+        val base = BrainMarks(guideForwards = mapOf("g:1" to "g:2", "g:5" to "g:6"))
+        val undone = BrainMarks(guideForwards = mapOf("g:5" to "g:6"))
+        val pinnedThere = base.copy(pinned = setOf("p:x"))
+        val merged = SleepCodec.marks(SyncMerges.brainMarks(marks(base), marks(undone), marks(pinnedThere))!!.decodeToString())!!
+        assertEquals(mapOf("g:5" to "g:6"), merged.guideForwards)
+        assertEquals(setOf("p:x"), merged.pinned)
+        val back = SleepCodec.marks(SyncMerges.brainMarks(marks(base), marks(pinnedThere), marks(undone))!!.decodeToString())!!
+        assertEquals(merged, back, "both devices agree")
+        // Both changed one key: the greater text, either way round; with no base, the union.
+        val a = BrainMarks(guideForwards = mapOf("g:1" to "g:3"))
+        val c = BrainMarks(guideForwards = mapOf("g:1" to "g:4"))
+        assertEquals("g:4", SleepCodec.marks(SyncMerges.brainMarks(marks(base), marks(a), marks(c))!!.decodeToString())!!.guideForwards["g:1"])
+        assertEquals("g:4", SleepCodec.marks(SyncMerges.brainMarks(marks(base), marks(c), marks(a))!!.decodeToString())!!.guideForwards["g:1"])
+        assertEquals(setOf("g:1", "g:5"), SleepCodec.marks(SyncMerges.brainMarks(null, marks(undone), marks(a))!!.decodeToString())!!.guideForwards.keys)
+    }
 }

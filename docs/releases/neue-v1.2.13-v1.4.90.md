@@ -78,6 +78,17 @@ unless you turn it on.**
     if another deck is open by the time it arrives.
   - **Letters are read a few at a time**: each file's size checked before it is read, the next thirty by number.
 
+- **Reviewed before release** (the brain's half):
+  - Opening patterns by Ai's code sort the hands off the window's thread, so the window never freezes while they run.
+  - Their classes are a reading of their own: choosing a classifier never changes which other patterns are called, and
+    never reaches the guide or the brain's insights. A press on a class's number lists its hands.
+  - Sleep's connection is used for everything a sleep does: running, resuming a batch, its estimate and its buttons.
+  - Its dollar cap now covers a Deep sleep's answer probes, and a failed ask's cost is counted too.
+  - Sleep's connection and each kind of agent's connection are this device's own now, as connections are. One chosen on
+    another device and not set up here is read as the panel's, said so, never a refusal.
+  - A guide forward undone on one device stays undone after a sync.
+  - A pairs series that ends in a draw says so, and only a series you stopped is called stopped.
+
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.
 - **New field with a default**: `AiPrefs.sleep` (Sleep's profile) — **synced**, the person's alone (a safeguard Ai never
@@ -95,6 +106,10 @@ unless you turn it on.**
 - **Changed fingerprints**: a schedule's yes on the desk is kept by a SHA-256 fingerprint now; the yeses kept before no longer
   match, so each schedule asks once more before it runs. New fields with defaults: the remote's feed sends each schedule whole
   and the open deck (`schedule`, `deck`, `deckName`), and a Start names its deck — older shapes read as none.
+
+- **New fields with defaults**: `AiPrefs.sleepConnection` and `AiPrefs.routeConnections`, this device's only (never synced):
+  Sleep's and each agent role's connection. A connection an older build kept in the synced profile or route is read until
+  this device chooses its own (held by `OldDataTest`).
 
 ## Devices on different versions
 - The remote's letters live in Ai's synced folder (`ai/mail/`): a phone's own folder and the desk's; the last number seen from

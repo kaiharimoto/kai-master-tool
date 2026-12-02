@@ -237,8 +237,8 @@ class ShootoutPatternsTest {
         assertTrue(hands.size > 1_000, "every pool's hands: ${hands.size}")
         val planted = hands.mapValues { (_, ids) -> if (ids.any { it == 1001 || it == 1002 }) "opens" else "bricks" }
         val withPlanted = run.results(planted)
-        val called = ShootoutPatterns.called(withPlanted.patterns)
-        val opens = withPlanted.patterns.single { it.pattern.key == PatternSorter.classKey("opens") }
+        val called = ShootoutPatterns.called(withPlanted.classPatterns)
+        val opens = withPlanted.classPatterns.single { it.pattern.key == PatternSorter.classKey("opens") }
         assertEquals(PatternFamily.CLASS, opens.pattern.family)
         assertEquals("Ai's code: opens", opens.pattern.words)
         assertTrue(opens.cells.any { (st, c) -> (opens.pattern.key to st) in called && c.lift.value > 0 }, "the planted class is called")
@@ -246,8 +246,14 @@ class ShootoutPatternsTest {
         val random = Random(11)
         val coin = hands.mapValues { if (random.nextBoolean()) "heads" else "tails" }
         val withCoin = run.results(coin)
-        val coinCalled = ShootoutPatterns.called(withCoin.patterns)
-        assertTrue(withCoin.patterns.filter { it.pattern.family == PatternFamily.CLASS }.none { r -> r.cells.keys.any { (r.pattern.key to it) in coinCalled } }, "a coin is called by nothing")
+        val coinCalled = ShootoutPatterns.called(withCoin.classPatterns)
+        assertTrue(withCoin.classPatterns.none { r -> r.cells.keys.any { (r.pattern.key to it) in coinCalled } }, "a coin is called by nothing")
+        // The review of the brain's finish: the classes are a reading of their own — never among the patterns the other calls,
+        // the guide's write-up and the miner read, so choosing a classifier un-calls nothing there.
+        assertTrue(withPlanted.patterns.none { it.pattern.family == PatternFamily.CLASS })
+        assertEquals(plain.patterns.map { it.pattern.key }, withPlanted.patterns.map { it.pattern.key })
+        assertEquals(ShootoutPatterns.called(plain.patterns), ShootoutPatterns.called(withPlanted.patterns))
+        assertEquals(ShootoutPatterns.called(plain.patterns), ShootoutPatterns.called(withCoin.patterns))
         // The ratings are the fit's alone: a classifier never moves a card's number or a win rate.
         assertEquals(plain.winRates.mapValues { it.value.value }, withPlanted.winRates.mapValues { it.value.value })
         assertEquals(plain.cards.map { it.card to it.cells.mapValues { c -> c.value.estimate.value } }, withPlanted.cards.map { it.card to it.cells.mapValues { c -> c.value.estimate.value } })

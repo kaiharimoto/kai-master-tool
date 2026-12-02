@@ -147,11 +147,15 @@ internal suspend fun AiState.sleepWithAi(
  * The connection Sleep with Ai runs on under [profile] (2026-12, Sleep's own profile): the panel's, or the one it names —
  * null when that is gone, never another in its place.
  */
-internal fun AiState.sleepConnection(profile: SleepProfile): AiConnection? =
-    if (profile.connection.isBlank()) prefs.connection else prefs.connections.firstOrNull { it.id == profile.connection }
+internal fun AiState.sleepConnection(profile: SleepProfile): AiConnection? {
+    // This device's own choice (the review of the brain's finish), else the profile's as an older build wrote it; one not set
+    // up on this device is the panel's, never a refusal: another device's choice never stops this one's sleep.
+    val id = prefs.sleepConnection.ifBlank { profile.connection }
+    return prefs.connections.firstOrNull { it.id == id } ?: prefs.connection
+}
 
 private fun AiState.sleepConnectionOrError(profile: SleepProfile): AiConnection =
-    sleepConnection(profile) ?: error(if (profile.connection.isBlank()) "Set up a connection first." else "Sleep's connection is gone: choose another in Settings › Ai › Sleep.")
+    sleepConnection(profile) ?: error("Set up a connection first.")
 
 internal suspend fun AiState.withAiNow(
     deck: String,
@@ -251,7 +255,8 @@ private suspend fun AiState.sweep(
             AgentLoop(model, runner, maxSteps = 3, now = System::currentTimeMillis, budget = budgetFor(connection))
                 .run(TurnRequest(SleepBrief.SYSTEM, listOf(ChatTurn.user(brief)), listOf(SleepBrief.SPEC), connection.model, profile.effort))
                 .tracedFor(this, AiSession.MODE_SLEEP, "sleep-$deck-${light.n}", connection).collect { e ->
-                    if (e is AgentEvent.Done) usage += e.usage
+                    // Every call's usage, an ask that failed included (the review of the brain's finish).
+                    if (e is AgentEvent.Round) usage += e.usage
                 }
             return got
         }

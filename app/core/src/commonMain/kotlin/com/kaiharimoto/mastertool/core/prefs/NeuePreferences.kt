@@ -251,6 +251,13 @@ data class AiPrefs(
      * parts. A safeguard: the person's alone (`AiSettings.GUARDS`), since it chooses what a sleep spends.
      */
     val sleep: SleepProfile = SleepProfile(),
+    /**
+     * Sleep's connection on this device (the review of the brain's finish): connections are each device's own, so the choice is
+     * too, never synced. "" for the panel's, or for [sleep]'s own as an older build wrote it.
+     */
+    val sleepConnection: String = "",
+    /** Each agent role's connection on this device (role to connection id), never synced; the synced routes keep the rest. */
+    val routeConnections: Map<String, String> = emptyMap(),
 ) {
     /** The connection in use, if any is set up. */
     val connection: AiConnection? get() = connections.firstOrNull { it.id == active } ?: connections.firstOrNull()

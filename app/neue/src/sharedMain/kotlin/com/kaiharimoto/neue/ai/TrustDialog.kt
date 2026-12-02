@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import kotlinx.coroutines.CancellationException
 import com.kaiharimoto.mastertool.core.ai.eval.CrewTrial
 import com.kaiharimoto.neue.kit.MuSwitch
 import kotlinx.coroutines.launch
@@ -229,7 +230,8 @@ private fun CrewTrialSection(ai: AiState, n: Int) {
             else -> MuButton("Run", {
                 running = true
                 scope.launch {
-                    reading = runCatching { ai.crewTrial(sets, connection) }.fold({ (crew, loop) -> CrewTrial.read(crew, loop).words() }, { listOf("It did not run: ${it.message}") })
+                    // A cancellation is the scope's, never "it did not run" (the review of the brain's finish).
+                    reading = runCatching { ai.crewTrial(sets, connection) }.fold({ (crew, loop) -> CrewTrial.read(crew, loop).words() }, { if (it is CancellationException) throw it; listOf("It did not run: ${it.message}") })
                     running = false
                 }
             }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)

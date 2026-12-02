@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
@@ -128,5 +129,21 @@ class SleepDeepTest {
         assertEquals(BlindWork.refusal("codex", "A Deep sleep"), deep)
         assertEquals(BlindWork.refusal("codex", "A Deep sleep"), h.ai.deepEstimate(deck))
         assertTrue(h.ai.sleepLight(deck).isSuccess, "the light sleep is code alone")
+    }
+
+    /**
+     * The review of the brain's finish: the profile's dollar cap covers Deep's answer probes too. Asked inline on a priced model,
+     * they stop at the cap — the rest not answered, said in the reading — and what was spent stays within one ask of it.
+     */
+    @Test
+    fun deepsProbesStopAtTheCap(): Unit = runBlocking {
+        val h = holders()
+        val priced = AiConnection("c-priced", "anthropic", model = "claude-opus-5-5")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(priced), active = priced.id)) }
+        val cap = 0.02
+        val r = h.ai.sleepDeep(deck, 5, { scripted }, batches = null, profile = SleepProfile(dollars = cap)).getOrThrow()
+        assertTrue(r.asked.any { !it.answered }, "some asks past the cap were not asked")
+        assertTrue(r.asked.any { it.answered }, "the ones before it were")
+        assertTrue(r.spent <= cap + 0.01, "spent ${r.spent} against a cap of $cap")
     }
 }

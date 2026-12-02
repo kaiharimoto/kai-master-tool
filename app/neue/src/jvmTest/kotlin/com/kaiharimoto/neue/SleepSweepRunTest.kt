@@ -112,7 +112,7 @@ class SleepSweepRunTest {
         assertTrue(asked.all { it == "high" }, "the profile's thinking: $asked")
         val withMerges = h.ai.sleepWithAi(deck, 5, SleepProfile()) { scripted }.getOrThrow()
         assertEquals(noMerges.aiShown + 1, withMerges.aiShown, "the merges' cluster shown only when the profile runs merges")
-        val gone = h.ai.sleepWithAi(deck, 5, SleepProfile(connection = "gone")) { scripted }.exceptionOrNull()?.message.orEmpty()
-        assertTrue("connection is gone" in gone, gone)
+        // A connection another device chose, not set up here, is the panel's (the review of the brain's finish): never a refusal.
+        assertTrue(h.ai.sleepWithAi(deck, 5, SleepProfile(connection = "another device's")) { scripted }.isSuccess)
     }
 }

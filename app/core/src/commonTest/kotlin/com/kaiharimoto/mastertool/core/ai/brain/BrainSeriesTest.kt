@@ -51,4 +51,24 @@ class BrainSeriesTest {
         assertEquals(20, BrainPairs.planned(tag))
         assertEquals(null, BrainPairs.planned(null))
     }
+
+    /**
+     * The review of the brain's finish: a series played to its end with a game drawn at a limit is not "stopped" — the draw is
+     * said apart; a series with games missing is.
+     */
+    @Test
+    fun aDrawIsSaidApartFromAStop() {
+        val tag = BrainPairs.tag(7, 2)
+        val plan = BrainPairs.plan(7, 2)
+        val all = plan.mapIndexed { i, g ->
+            DuelResult(id = "g$i", kind = DuelResult.AI_VS_AI, seed = g.seed, winner = if (i == 3) null else 0, series = tag,
+                seats = listOf(ResultSeat(deckId = "d1", noBrain = g.noBrain), ResultSeat(deckId = "opp")))
+        }
+        val read = BrainSeries.read(all, "d1")
+        assertTrue(read.short.isEmpty(), "every game played: not stopped")
+        assertEquals(1, read.drawn)
+        assertTrue("drawn at a limit" in read.words() && "stopped" !in read.words().lowercase(), read.words())
+        val missing = BrainSeries.read(all.dropLast(1), "d1")
+        assertEquals(listOf(1 to 2), missing.short)
+    }
 }

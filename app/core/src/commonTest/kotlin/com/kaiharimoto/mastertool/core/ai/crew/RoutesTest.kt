@@ -57,7 +57,13 @@ class RoutesTest {
     fun aRouteThatCannotResolveSaysWhyAndNeverGuesses() {
         assertIs<Routes.Resolved.Not>(Routes.resolve(Route(family = "opus"), listOf(panel), panel) { null })
         assertTrue("offers no opus" in (Routes.resolve(Route(connection = "o", family = "opus"), listOf(panel, other), panel) { listOf("gpt-6-sol") } as Routes.Resolved.Not).why)
-        assertTrue("gone" in (Routes.resolve(Route(connection = "x"), listOf(panel), panel) { live } as Routes.Resolved.Not).why)
+        // A connection not set up on this device is read as the panel's, said so (the review of the brain's finish).
+        val elsewhere = Routes.resolve(Route(connection = "x"), listOf(panel), panel) { live } as Routes.Resolved.To
+        assertEquals(panel, elsewhere.connection)
+        assertTrue(Routes.NOT_HERE in elsewhere.words, elsewhere.words)
+        // Each device its own connection for a role; the synced route keeps the rest.
+        assertEquals(Route(connection = "mine", family = "opus"), Routes.onDevice(Route(connection = "theirs", family = "opus"), "scout", mapOf("scout" to "mine")))
+        assertEquals(Route(connection = "theirs"), Routes.onDevice(Route(connection = "theirs"), "scout", emptyMap()))
         assertIs<Routes.Resolved.Not>(Routes.resolve(Route(), emptyList(), null) { live })
     }
 
