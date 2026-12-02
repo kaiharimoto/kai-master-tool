@@ -99,7 +99,9 @@ object RemoteMail {
      * next letters come first, and files with made-up high numbers cannot crowd them out.
      */
     fun toRead(names: List<String>, after: Long): List<String> =
-        names.mapNotNull { n -> n.removeSuffix(".json").takeIf { n.endsWith(".json") }?.toLongOrNull()?.let { it to n } }
+        // Only "<n>.json" as a phone writes it (the re-check of f3caf14a): "0N.json", "+N.json" and "00N.json" would each be
+        // letter N again, thirty of them filling the window.
+        names.mapNotNull { n -> n.removeSuffix(".json").takeIf { n.endsWith(".json") }?.toLongOrNull()?.takeIf { it > 0 && n == "$it.json" }?.let { it to n } }
             .filter { it.first > after }.sortedBy { it.first }.take(MOST).map { it.second }
 
     fun read(text: String?): Letter? = text?.takeIf { it.length <= RemoteMessages.MOST * 2 }?.let { runCatching { JSON.decodeFromString(Letter.serializer(), it) }.getOrNull() }

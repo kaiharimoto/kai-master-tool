@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.remote
 
 import com.kaiharimoto.mastertool.core.ai.crew.Schedule
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -45,6 +46,8 @@ data class RemoteFeed(
         val detail: String,
         /** [RemoteMessages.print] of this question, as the desk sent it: what a yes signs with its id. */
         val print: String = "",
+        /** Too long to show whole on the phone ([ITEM_MOST]): its title only, and nothing to sign there. */
+        val tooLong: Boolean = false,
     )
 
     /** One change waiting for Keep: what made it, on what, and what it changed, in words. [outside]: it read outside the app. */
@@ -59,6 +62,8 @@ data class RemoteFeed(
         val outside: Boolean = false,
         /** [RemoteMessages.print] of this change, as the desk sent it: what the phone signs with its number. */
         val print: String = "",
+        /** Too long to show whole on the phone ([ITEM_MOST]): named only, and nothing to sign there. */
+        val tooLong: Boolean = false,
     )
 
     @Serializable
@@ -74,22 +79,51 @@ data class RemoteFeed(
          * and works out the print it signs from it, never trusting [print] alone.
          */
         val schedule: Schedule? = null,
+        /** Too long to show whole on the phone ([ITEM_MOST]): its brief's start only, and nothing to confirm there. */
+        val tooLong: Boolean = false,
     )
 
-    /** Every text cut to a glance. */
-    fun clipped(): RemoteFeed = copy(
-        crews = crews.take(MOST).map { c -> c.copy(title = c.title.take(120), tasks = c.tasks.take(MOST).map { t -> t.copy(progress = t.progress.take(200), report = t.report.take(600)) }) },
-        // What a print covers is never clipped (the red team on 680dbe9c): the phone signs only what it shows whole.
-        questions = questions.take(MOST),
-        schedules = schedules.take(MOST),
-        reviews = reviews.take(MOST),
+    /**
+     * Every text cut to a glance, at most [most] of each. What a print covers is never clipped (the red team on 680dbe9c: the
+     * phone signs only what it shows whole); an item too long to show whole ([ITEM_MOST]) goes as a name and a note instead,
+     * with nothing to sign (the re-check of f3caf14a).
+     */
+    fun clipped(most: Int = MOST): RemoteFeed = copy(
+        crews = crews.take(most).map { c -> c.copy(title = c.title.take(120), tasks = c.tasks.take(MOST).map { t -> t.copy(progress = t.progress.take(200), report = t.report.take(600)) }) },
+        questions = questions.take(most).map { q ->
+            if (q.who.length + q.title.length + q.detail.length <= ITEM_MOST) q
+            else q.copy(who = q.who.take(40), title = q.title.take(160), detail = "", print = "", tooLong = true)
+        },
+        schedules = schedules.take(most).map { s ->
+            val card = s.schedule?.let(Schedules::card).orEmpty()
+            if (card.length <= ITEM_MOST) s else s.copy(brief = s.brief.take(120), print = "", schedule = null, tooLong = true)
+        },
+        reviews = reviews.take(most).map { r ->
+            if (r.who.length + r.on.length + r.words.length + r.summary.length <= ITEM_MOST) r
+            else r.copy(who = r.who.take(40), on = r.on.take(120), words = "", summary = r.summary.take(120), print = "", tooLong = true)
+        },
     )
 
     companion object {
         const val MOST = 30
+
+        /** The most characters of one question, change or schedule card the phone is sent to sign (the re-check of f3caf14a). */
+        const val ITEM_MOST = 2_000
+
+        /** The most characters of a whole feed, on the line or in sync: past it, fewer of each are sent. */
+        const val BYTES_MOST = 256_000
+
         private val JSON = Json { ignoreUnknownKeys = true }
 
-        fun encode(f: RemoteFeed): String = JSON.encodeToString(serializer(), f.clipped())
+        /** [f] clipped, and within [BYTES_MOST] whole: fewer of each kind until it fits (none, at worst). */
+        fun encode(f: RemoteFeed): String {
+            var most = MOST
+            while (true) {
+                val text = JSON.encodeToString(serializer(), f.clipped(most))
+                if (text.length <= BYTES_MOST || most == 0) return text
+                most /= 2
+            }
+        }
 
         fun decode(text: String): RemoteFeed? = runCatching { JSON.decodeFromString(serializer(), text) }.getOrNull()
     }

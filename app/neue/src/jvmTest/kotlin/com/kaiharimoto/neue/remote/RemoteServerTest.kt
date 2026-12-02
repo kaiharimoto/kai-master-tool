@@ -17,6 +17,7 @@ import java.io.BufferedReader
 import java.io.Writer
 import java.net.InetAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -300,7 +301,9 @@ class RemoteServerTest {
         val p = Phone(desk.fingerprint)
         pair(p)
         Thread.sleep(300)
-        val stalled = (0 until RemoteServer.MOST_OPEN).map { Socket(InetAddress.getLoopbackAddress(), server.port).also { it.soTimeout = 15_000 } }
+        // Stalled connections from other addresses (any 127.x is this computer on Linux), each address within its own cap.
+        fun from(n: Int) = Socket(InetAddress.getLoopbackAddress(), server.port, InetAddress.getByName("127.0.0.${n + 2}"), 0).also { it.soTimeout = 15_000 }
+        val stalled = (0 until RemoteServer.MOST_OPEN).map { from(it / RemoteServer.UNPROVED_PER_ADDRESS) }
         Thread.sleep(300)
         assertTrue(connect(p).read()!!.containsKey("nonce"), "the pinned phone got in past them")
         // The rest are closed by their deadline, the whole handshake's, without a word.
@@ -312,5 +315,22 @@ class RemoteServerTest {
         }
         assertTrue(System.currentTimeMillis() < closedBy, "closed within the handshake's deadline")
         stalled.forEach { runCatching { it.close() } }
+    }
+
+    /**
+     * The re-check of f3caf14a: one address holds at most [RemoteServer.UNPROVED_PER_ADDRESS] unproved places, so a flood
+     * from it is refused at once and never pushes out another address's handshake; and a flood leaves the door listening.
+     */
+    @Test
+    fun oneAddressCannotFloodTheDoor() {
+        val flood = (0 until 40).map { runCatching { Socket(InetAddress.getLoopbackAddress(), server.port, InetAddress.getByName("127.0.0.9"), 0).also { it.soTimeout = 3_000 } }.getOrNull() }
+        Thread.sleep(300)
+        val open = flood.filterNotNull().count { s -> runCatching { s.getInputStream().read() }.fold({ it >= 0 }, { it is SocketTimeoutException }) }
+        assertTrue(open <= RemoteServer.UNPROVED_PER_ADDRESS, "at most a few held from one address: $open")
+        // The door still answers a paired phone afterwards.
+        val p = Phone(desk.fingerprint)
+        pair(p)
+        assertTrue(connect(p).read()!!.containsKey("nonce"))
+        flood.forEach { runCatching { it?.close() } }
     }
 }

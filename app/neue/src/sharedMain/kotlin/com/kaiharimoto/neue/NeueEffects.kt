@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.remote.RemoteDoor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
@@ -60,6 +61,11 @@ fun NeueEffects(h: NeueHolders) {
         Background.failed.filterNotNull().collect { f ->
             neue.note = Note("Something in ${f.where} failed: ${f.what}. The app carries on, and it is written in the log.", lastsMs = 9000)
         }
+    }
+    // Ai turned off, however it was (the Settings switch, or a sync from another device), closes the remote's door
+    // (the re-check of f3caf14a): its listener, its feed and any pairing window stop with it.
+    LaunchedEffect(Unit) {
+        snapshotFlow { neue.prefs.ai.enabled }.collect { on -> if (!on) RemoteDoor.close() }
     }
     // What a cut breaks (Phase G, G.9; A4): an edit that takes a card's last copy out names the combos, mapped boards and
     // playbook lines that used it, with Undo. Only an edit of the deck on the builder: opening another deck is no cut.

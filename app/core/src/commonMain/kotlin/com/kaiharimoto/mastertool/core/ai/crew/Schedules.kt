@@ -84,11 +84,43 @@ object Schedules {
      * never its pause or its last run, which may change by sync without a new yes. The desk's stamp in the synced file is
      * no proof of a confirmation; this fingerprint, kept on the desk that said yes and never synced, is.
      */
-    fun print(s: Schedule): String {
-        val text = JSON.encodeToString(Schedule.serializer(), s.copy(profile = s.profile.sanitised(), paused = false, lastRun = 0, lastConversation = "", createdAt = 0, deskName = ""))
-        // SHA-256 (the red team on 680dbe9c): the FNV-1a 64 before it could be collided in about 2^32 tries. A yes kept under
-        // the old print no longer matches, so each schedule confirmed before asks once more.
-        return Sha256.hex(text)
+    fun print(s: Schedule): String =
+        // SHA-256 (the red team on 680dbe9c; FNV-1a 64 before could be collided in about 2^32 tries) over exactly the fields the
+        // card shows ([fields], the re-check of f3caf14a): what the person reads is what a yes is to. A yes kept under an
+        // older print no longer matches, so each schedule confirmed before asks once more.
+        Sha256.hex(fields(s).joinToString("\n") { (k, v) -> "$k=$v" })
+
+    /**
+     * Every field a yes is to, in words, as the card shows it and the print covers it: never its pause, last run or the
+     * desk's name, which change by sync without a new yes. One list for both, so the card can never show less than is signed.
+     */
+    fun fields(s: Schedule): List<Pair<String, String>> {
+        val p = s.profile.sanitised()
+        val b = p.budget.sanitised()
+        return listOf(
+            "Schedule" to s.id,
+            "What" to s.brief,
+            "How often" to "${rhythmWords(s.everyMinutes)} (${s.everyMinutes} minutes)",
+            "Runs on the desk" to s.desk,
+            "Profile" to "'${p.name}'",
+            "May write" to p.tiers.write,
+            "May reach outside the app" to p.tiers.outward,
+            "May delete" to p.tiers.destructive,
+            "What it may touch" to (if (p.scope.isEmpty()) "nothing named (reading only)" else p.scope.joinToString(", ")),
+            "Card effects" to p.writeEffects + if (p.effectsBudget > 0) ", up to ${p.effectsBudget} cards without asking" else "",
+            "Each run within" to when (b.kind) {
+                RunBudget.CLOCK -> "${b.minutes} minutes"
+                RunBudget.PLAN -> "${b.planPercent} % of the plan's week"
+                RunBudget.DOLLARS -> "$" + b.dollars
+                else -> "no limit set"
+            },
+            "Agents at once" to p.parallel.toString(),
+            "How deep agents start others" to p.depth.toString(),
+            "When an agent needs you" to p.asks,
+            "After a restart" to if (p.resume) "goes on by itself" else "waits for your Go on",
+            "Consults per task" to p.consults.toString(),
+            "Versions" to "schedule ${s.version}, profile ${p.version}",
+        )
     }
 
     /** Where this desk keeps what it said yes to: under `<data>/ai/run/`, never synced. A bare object, id to fingerprint. */
@@ -125,12 +157,14 @@ object Schedules {
     /** [s] as begun at [now] in [conversation]: a missed run happens once, never once per rhythm missed. */
     fun ran(s: Schedule, now: Long, conversation: String): Schedule = s.copy(lastRun = now, lastConversation = conversation)
 
-    /** A schedule's card, said in full before the person's yes: its profile, its budget per run, its rhythm, its desk. */
+    /**
+     * A schedule's card, said in full before the person's yes: every field its print covers ([fields]) — what it does, how
+     * often, where, and everything its profile allows (the re-check of f3caf14a: a planted schedule cannot read like a
+     * harmless one) — then how it runs.
+     */
     fun card(s: Schedule): String = buildString {
-        appendLine("What: ${s.brief}")
-        appendLine("How often: ${rhythmWords(s.everyMinutes)}, while the app is open on this computer (${s.deskName.ifBlank { "this desk" }}).")
-        appendLine("Each run: a new conversation under '${s.profile.name}', within ${s.profile.budget.words}.")
-        if (!s.profile.resume) appendLine("A run the app closed under does not go on by itself: its agents wait for your Go on.")
+        fields(s).forEach { (k, v) -> appendLine(if (k == "Runs on the desk") "$k: ${s.deskName.ifBlank { "this desk" }} ($v)" else "$k: $v") }
+        appendLine("Each run is a new conversation, while the app is open on that computer.")
         append("It never goes past Settings › Ai as they are at each run. Pause or delete it in Settings › Ai › Schedules.")
     }
 }

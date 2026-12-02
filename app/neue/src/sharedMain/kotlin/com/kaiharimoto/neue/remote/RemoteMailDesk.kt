@@ -29,6 +29,8 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
             RemoteMail.toRead(folder.list()?.toList().orEmpty(), seen[d.fingerprint] ?: 0L).mapNotNull { name ->
                 val f = folder.resolve(name)
                 if (!f.isFile || f.length() > RemoteMail.LETTER_BYTES) null else runCatching { RemoteMail.read(f.readText()) }.getOrNull()
+                    // A letter speaks for the phone whose folder it is in, and no other (the re-check of f3caf14a).
+                    ?.takeIf { it.phone == d.fingerprint }
             }
         }
     }
@@ -37,7 +39,9 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
     judged.groupBy { it.letter.phone }.forEach { (phone, mine) ->
         val device = devices.first { it.fingerprint == phone }
         val path = RemoteMail.replies(phone)
-        val replies = RemoteMail.readReplies(MailSeal.open(files.read(path), path, identity.fingerprint))
+        // Its size before it is read (the re-check of f3caf14a): one past any the desk writes is no replies.
+        val big = withContext(Dispatchers.IO) { files.file(path).length() > PhoneRemote.SYNCED_MOST }
+        val replies = if (big) emptyList() else RemoteMail.readReplies(MailSeal.open(files.read(path), path, identity.fingerprint))
         val answered = replies.map { it.seq }.toSet()
         // A letter already answered (seen again at a later sync) is answered once.
         val fresh = mine.filter { it.letter.seq !in answered }.map { j ->
@@ -47,6 +51,8 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
         }
         if (fresh.isNotEmpty()) files.write(path, MailSeal.seal(identity, path, RemoteMail.writeReplies(replies + fresh)))
     }
+    // The feed is written only while Ai is on: off, the phone is shown nothing of it.
+    if (!h.neue.prefs.ai.enabled) return
     val feed = withContext(Dispatchers.Main) { desk.feed() }
     files.write(RemoteMail.FEED, MailSeal.seal(identity, RemoteMail.FEED, RemoteFeed.encode(feed)))
 }

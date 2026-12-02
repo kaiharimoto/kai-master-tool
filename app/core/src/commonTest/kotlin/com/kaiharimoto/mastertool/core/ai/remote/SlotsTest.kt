@@ -30,4 +30,16 @@ class SlotsTest {
         assertEquals(true, s.isProved("phone"))
         assertEquals(false, s.isProved("next"))
     }
+
+    /** The re-check of f3caf14a: one source holds at most [Slots.perSource] unproved places; another still gets in. */
+    @Test
+    fun oneSourceHoldsAFewUnprovedPlaces() {
+        val s = Slots<String>(5, perSource = 2)
+        assertEquals(Slots.Admit.In<String>(null), s.admit("x1", "x"))
+        assertEquals(Slots.Admit.In<String>(null), s.admit("x2", "x"))
+        assertIs<Slots.Admit.Refused>(s.admit("x3", "x"))
+        assertEquals(Slots.Admit.In<String>(null), s.admit("phone", "home"))
+        s.proved("x1")
+        assertEquals(Slots.Admit.In<String>(null), s.admit("x3", "x"), "a proved one no longer counts against its source")
+    }
 }

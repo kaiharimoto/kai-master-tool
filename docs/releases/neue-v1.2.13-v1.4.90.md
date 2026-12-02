@@ -77,6 +77,20 @@ unless you turn it on.**
   - **A crew started from the phone names its deck**: the deck open on the desk is shown and signed, and the desk refuses it
     if another deck is open by the time it arrives.
   - **Letters are read a few at a time**: each file's size checked before it is read, the next thirty by number.
+  - **Checked again** (a second, independent look at those fixes):
+    - Confirming a schedule shows every field you are saying yes to: what it may write, delete and reach, what it may touch,
+      card effects, how many agents at once and how deep — the card and its fingerprint are read off one list.
+    - A flood of connections on your network can no longer hold the door or exhaust the computer: one watcher for every
+      handshake's deadline, a couple of unfinished ones per address, and the door keeps listening whatever it is sent.
+    - Through your door, more connections reach the desk than it has places, so a stalled one gives way to your phone.
+    - An item too long to show whole on the phone is named there with "open it on the desk", never signed from the phone;
+      the feed as a whole has a size limit, and so has the phone's line.
+    - Synced files are checked for size before they are read, off the screen's thread; only letters named as a phone
+      names them, from the phone whose folder they are in, are read.
+    - Ai turned off on another device closes the door too, and letters sent while Ai is off are answered "Ai is off",
+      never kept to apply later.
+    - Fingerprints of questions and changes are the whole SHA-256; a confirm refused because the phone and desk are on
+      different versions says so.
 
 - **Reviewed before release** (the brain's half):
   - Opening patterns by Ai's code sort the hands off the window's thread, so the window never freezes while they run.

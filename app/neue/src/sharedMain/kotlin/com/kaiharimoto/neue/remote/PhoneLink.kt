@@ -51,7 +51,8 @@ class PhoneLink private constructor(
         scope.launch {
             try {
                 while (true) {
-                    val line = reader.readLine() ?: break
+                    // Bounded (the re-check of f3caf14a): a line past the feed's limit ends the connection, never the memory.
+                    val line = runCatching { RemoteServer.lineOf(reader, RemoteFeed.BYTES_MOST + 1_024) }.getOrNull() ?: break
                     val o = runCatching { Json.parseToJsonElement(line) as JsonObject }.getOrNull() ?: continue
                     val feed = o["feed"]
                     if (feed != null) RemoteFeed.decode(feed.toString())?.let(onFeed) else inbox.send(o)

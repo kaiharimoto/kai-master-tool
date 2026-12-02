@@ -236,4 +236,20 @@ class RemoteThroughDoorTest {
         held.forEach { runCatching { it.first?.abort() } }
         hold.close()
     }
+
+    /**
+     * The re-check of f3caf14a: the gate lets more through than the desk's door end has places, so connections that never
+     * finish a handshake meet the desk's giving way, never a gate already shut: a paired phone still gets in past them.
+     */
+    @Test
+    fun stalledRelaysCannotHoldTheDoorShut() {
+        val p = Phone(desk.fingerprint)
+        pairAtHome(p)
+        val stalled = (0 until RemoteServer.DOOR_MOST_OPEN).map { knock(from = "198.51.100.${it + 1}") }
+        Thread.sleep(500)
+        PhoneLink.openThroughDoor(url, p.ctx).use { link -> runBlocking {
+            assertEquals("done", link.send(RemoteMessage.Stop("s1"), System.currentTimeMillis(), p.sign).ok)
+        } }
+        stalled.forEach { runCatching { it.first?.abort() } }
+    }
 }

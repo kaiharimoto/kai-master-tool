@@ -146,8 +146,9 @@ class SyncCenter(private val h: NeueHolders) {
             if (onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || placeFile().readTextOrNull() != where) writeState(next)
             seen.save()
             withContext(Dispatchers.Main) { reload(local.changed) }
-            // The remote through sync (2026-12): the phones' letters read and the feed written, on the desk alone.
-            if (h.neue.prefs.ai.enabled) runCatching { h.ai.remoteMailDesk() }
+            // The remote through sync (2026-12): the phones' letters read and answered, on the desk alone — with Ai off, each
+            // answered "Ai is off" and its number spent, never kept to apply days later (the re-check of f3caf14a).
+            runCatching { h.ai.remoteMailDesk() }
             last = report
             problem = null
         } catch (e: SyncException) {

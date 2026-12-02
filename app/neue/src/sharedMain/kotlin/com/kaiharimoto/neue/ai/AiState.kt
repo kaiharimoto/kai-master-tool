@@ -626,7 +626,7 @@ class AiState(internal val h: NeueHolders) {
      * the door), and its view of the desk, open while [remoteOpen].
      */
     val phoneRemote: PhoneRemote? by lazy {
-        remoteKeys()?.let { k -> PhoneRemote(k, { files.read(it) }, { p, t -> if (t == null) files.delete(p) else files.write(p, t) }, { name }) }
+        remoteKeys()?.let { k -> PhoneRemote(k, { files.read(it) }, { p, t -> if (t == null) files.delete(p) else files.write(p, t) }, { name }, size = { p -> files.file(p).takeIf { it.isFile }?.length() }) }
     }
     var remoteOpen by mutableStateOf(false)
 

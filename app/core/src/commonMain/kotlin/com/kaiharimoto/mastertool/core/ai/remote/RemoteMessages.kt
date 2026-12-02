@@ -107,10 +107,10 @@ object RemoteMessages {
      * A change as the phone is shown it, in short (2026-12, the review of slice 10): who made it, with what tool on what,
      * what it changed and its words. The desk works it out again from the live change before it keeps or undoes one.
      */
-    fun print(c: RemoteFeed.Change): String = Sha256.hex(listOf(c.conversation, c.n, c.who, c.on, c.summary, c.words, c.outside.toString()).joinToString("\n")).take(16)
+    fun print(c: RemoteFeed.Change): String = Sha256.hex(listOf(c.conversation, c.n, c.who, c.on, c.summary, c.words, c.outside.toString()).joinToString("\n"))
 
     /** A question as the phone is shown it, in short (the review of slice 11): the desk works it out again before a yes grants. */
-    fun print(q: RemoteFeed.Question): String = Sha256.hex(listOf(q.conversation, q.id, q.who, q.title, q.detail).joinToString("\n")).take(16)
+    fun print(q: RemoteFeed.Question): String = Sha256.hex(listOf(q.conversation, q.id, q.who, q.title, q.detail).joinToString("\n"))
 
     /**
      * Why a Start is refused at a desk whose open deck is [open] (its id, "" for none): the phone signed another deck (the red

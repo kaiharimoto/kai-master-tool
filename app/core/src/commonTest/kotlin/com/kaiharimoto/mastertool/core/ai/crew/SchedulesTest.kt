@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.sync.SyncMerges
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -150,5 +151,40 @@ class SchedulesTest {
         // The whole card names what it does, how often, under what and within what.
         val card = Schedules.card(s)
         assertTrue("check the field" in card && "every day" in card && "look" in card.lowercase(), card)
+    }
+
+    /**
+     * The re-check of f3caf14a: the card shows every field the print covers. A schedule changed in any printed field reads
+     * differently on the card, so a planted "look-only" schedule with writing allowed never looks like the real one.
+     */
+    @Test
+    fun theCardShowsEverythingThePrintCovers() {
+        val base = Schedule(id = "a", brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = Schedules.DAY, desk = "me")
+        val p = base.profile
+        val changed = listOf(
+            base.copy(brief = "check the field, then delete it"),
+            base.copy(everyMinutes = Schedules.HOUR),
+            base.copy(desk = "another"),
+            base.copy(profile = p.copy(name = "mine")),
+            base.copy(profile = p.copy(tiers = p.tiers.copy(write = TierPrefs.ASK))),
+            base.copy(profile = p.copy(tiers = p.tiers.copy(outward = TierPrefs.ASK))),
+            base.copy(profile = p.copy(tiers = p.tiers.copy(destructive = TierPrefs.ASK))),
+            base.copy(profile = p.copy(scope = listOf("deck:*"))),
+            base.copy(profile = p.copy(writeEffects = TierPrefs.ALLOW, effectsBudget = 5)),
+            base.copy(profile = p.copy(writeEffects = TierPrefs.OFF)),
+            base.copy(profile = p.copy(budget = RunBudget(RunBudget.DOLLARS, dollars = 50.0))),
+            base.copy(profile = p.copy(parallel = if (p.parallel == 1) 2 else 1)),
+            base.copy(profile = p.copy(depth = if (p.depth == 1) 2 else 1)),
+            base.copy(profile = p.copy(asks = if (p.asks == RunProfile.WAIT) RunProfile.ASSUME else RunProfile.WAIT)),
+            base.copy(profile = p.copy(resume = !p.resume)),
+            base.copy(profile = p.copy(consults = if (p.consults == 0) 1 else 0)),
+        )
+        changed.forEach { c ->
+            assertTrue(Schedules.print(c) != Schedules.print(base), "the print covers it: $c")
+            assertTrue(Schedules.card(c) != Schedules.card(base), "and the card shows it: $c")
+        }
+        // What changes by sync without a new yes changes neither.
+        assertEquals(Schedules.print(base), Schedules.print(base.copy(paused = true, lastRun = 99, deskName = "Kai's desk")))
+        assertTrue("May write" in Schedules.card(base) && "What it may touch" in Schedules.card(base))
     }
 }

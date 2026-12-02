@@ -5,9 +5,11 @@ package com.kaiharimoto.mastertool.core.ai.remote
  * the desk, throttled as the Lounge's passcode is ([com.kaiharimoto.mastertool.core.duel.lounge.LoungeGate]): at most
  * [perAddress] new connections a minute from one address, [total] a minute from every address together, [open] at once, and
  * [openPerAddress] at once from one address (the red team on 680dbe9c: counted open, not only new, so one address cannot hold
- * every place). Pure and not thread-safe: its caller holds a lock.
+ * every place). [open] is twice the desk's door-end places (the re-check of f3caf14a), so the desk's own giving way — the oldest
+ * unproved connection to a newcomer — is what a crowd meets, never a gate already shut. Pure and not thread-safe: its caller
+ * holds a lock.
  */
-class DoorThrottle(val perAddress: Int = 10, val total: Int = 30, val open: Int = 4, val openPerAddress: Int = 2) {
+class DoorThrottle(val perAddress: Int = 10, val total: Int = 30, val open: Int = 8, val openPerAddress: Int = 2) {
     private val byAddress = HashMap<String, ArrayDeque<Long>>()
     private val all = ArrayDeque<Long>()
     private val liveBy = HashMap<String, Int>()

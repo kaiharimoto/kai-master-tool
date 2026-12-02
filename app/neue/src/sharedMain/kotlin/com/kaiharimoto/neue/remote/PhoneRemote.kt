@@ -34,6 +34,8 @@ class PhoneRemote(
     private val name: () -> String = { "Ai" },
     /** A notification of the desk's (2026-12): the platform's own, or a test's. */
     private val notify: (RemoteNotices.Notice) -> Unit = { n -> Platform.notice(n.key, n.title, n.line) },
+    /** A file's size before it is read (the re-check of f3caf14a), null when there is none. */
+    private val size: (String) -> Long? = { null },
 ) {
     /** A desk this phone paired with. */
     @Serializable
@@ -196,6 +198,8 @@ class PhoneRemote(
 
     fun synced(): Synced {
         val d = desk ?: return Synced(null)
+        // Its size before it is read or opened (the re-check of f3caf14a); called off the frame thread.
+        if ((size(RemoteMail.FEED) ?: 0L) > SYNCED_MOST) return Synced(null, NOT_SEALED)
         val text = read(RemoteMail.FEED) ?: return Synced(null)
         val payload = MailSeal.open(text, RemoteMail.FEED, d.fingerprint) ?: return Synced(null, NOT_SEALED)
         return Synced(RemoteFeed.decode(payload))
@@ -206,6 +210,7 @@ class PhoneRemote(
         val d = desk ?: return emptyList()
         val fp = keys.certFingerprint() ?: return emptyList()
         val path = RemoteMail.replies(fp)
+        if ((size(path) ?: 0L) > SYNCED_MOST) return emptyList()
         return RemoteMail.readReplies(MailSeal.open(read(path), path, d.fingerprint))
     }
 
@@ -248,6 +253,9 @@ class PhoneRemote(
         "The desk did not answer (${e.message ?: e::class.simpleName}). Is its door open in Settings › Ai › Remote, and is this phone on the same network?"
 
     companion object {
+        /** The most a synced file may hold before it is read: a sealed feed at its largest, with room. */
+        const val SYNCED_MOST = 4L * RemoteFeed.BYTES_MOST
+
         /** Said in place of a synced feed the desk did not seal. */
         const val NOT_SEALED = "This feed isn't signed by your desk, so nothing in it is shown. Open the desk's Remote on your computer and sync again."
 

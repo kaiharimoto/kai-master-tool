@@ -33,6 +33,7 @@ import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
@@ -75,8 +76,24 @@ class RemoteServer(
     private val live = Collections.synchronizedMap(HashMap<String, MutableList<SSLSocket>>())
     private val connections = AtomicLong()
     // Each listener's slots its own (the red team on 680dbe9c): the door end can never starve the LAN.
-    private val lanSlots = Slots<SSLSocket>(MOST_OPEN)
+    // On the LAN each address holds at most a few unproved places; at the door end every connection comes from this computer's
+    // loopback (the Lounge's relay), so the gate there counts addresses (DoorThrottle) and this listener does not.
+    private val lanSlots = Slots<SSLSocket>(MOST_OPEN, perSource = UNPROVED_PER_ADDRESS)
     private val doorSlots = Slots<SSLSocket>(DOOR_MOST_OPEN)
+
+    /**
+     * Each unproved connection's handshake deadline, kept by one reaper thread (the re-check of f3caf14a): never a sleeping
+     * thread a connection, which a flood would turn into thousands.
+     */
+    private val deadlines = ConcurrentHashMap<SSLSocket, Pair<Long, Slots<SSLSocket>>>()
+
+    @Volatile private var reaping = false
+
+    @Volatile private var closed = false
+
+    /** Handshakes that gave up their places, said once a minute at most rather than once each. */
+    private var givenWay = 0
+    private var givenWaySaid = 0L
     private var server: SSLServerSocket? = null
 
     /** The port it listens on, once started. */
@@ -130,34 +147,77 @@ class RemoteServer(
     }
 
     private fun accept(ss: SSLServerSocket, door: Boolean) {
+        reaper()
         Background.thread(if (door) "the remote's door end" else "the remote's door") {
             while (!ss.isClosed) {
                 val s = runCatching { ss.accept() as SSLSocket }.getOrNull() ?: continue
-                // A few connections at once, never one thread each without end (the review of 7e31419e); when full, the
-                // oldest connection still short of a pinned handshake gives up its place (the red team on 680dbe9c).
-                val slots = if (door) doorSlots else lanSlots
-                when (val a = synchronized(lock) { slots.admit(s) }) {
-                    Slots.Admit.Refused -> {
-                        runCatching { s.close() }
-                        log(RemoteDevices.logLine(null, accepted = false, why = "too many connections at once"))
-                        continue
-                    }
-                    is Slots.Admit.In -> a.evicted?.let { old ->
-                        runCatching { old.close() }
-                        log(RemoteDevices.logLine(null, accepted = false, why = "an unfinished handshake gave up its place"))
-                    }
+                // Nothing a connection brings ends the loop that listens (the re-check of f3caf14a): a thread that cannot be
+                // made, or anything else, closes that one connection and the door goes on listening.
+                try {
+                    admit(s, door)
+                } catch (t: Throwable) {
+                    deadlines.remove(s)
+                    synchronized(lock) { (if (door) doorSlots else lanSlots).ended(s) }
+                    runCatching { s.close() }
                 }
-                // The whole handshake, to a pinned certificate, within its deadline — not a timeout per read.
-                Background.thread("a remote handshake's deadline") {
-                    runCatching { Thread.sleep(HANDSHAKE_MS) }
-                    val proved = synchronized(lock) { slots.isProved(s) }
-                    if (!proved) runCatching { s.close() }
-                }
-                Background.thread("a remote phone") {
-                    try {
-                        serve(s, door, slots)
-                    } finally {
-                        synchronized(lock) { slots.ended(s) }
+            }
+        }
+    }
+
+    private fun admit(s: SSLSocket, door: Boolean) {
+        // A few connections at once, never one thread each without end (the review of 7e31419e); when full, the oldest
+        // connection still short of a pinned handshake gives up its place (the red team on 680dbe9c), and one address holds at
+        // most a few unproved places (the re-check of f3caf14a).
+        val slots = if (door) doorSlots else lanSlots
+        val source = if (door) "" else s.inetAddress?.hostAddress.orEmpty()
+        when (val a = synchronized(lock) { slots.admit(s, source) }) {
+            Slots.Admit.Refused -> {
+                runCatching { s.close() }
+                said("too many connections at once")
+                return
+            }
+            is Slots.Admit.In -> a.evicted?.let { old ->
+                deadlines.remove(old)
+                runCatching { old.close() }
+                said("unfinished handshakes gave up their places")
+            }
+        }
+        // The whole handshake, to a pinned certificate, within its deadline: the reaper's, not a thread of its own.
+        deadlines[s] = (now() + HANDSHAKE_MS) to slots
+        Background.thread("a remote phone") {
+            try {
+                serve(s, door, slots)
+            } finally {
+                deadlines.remove(s)
+                synchronized(lock) { slots.ended(s) }
+            }
+        }
+    }
+
+    /** A refusal or an eviction, said in the log once a minute at most, with how many since. */
+    private fun said(why: String) {
+        val say = synchronized(lock) {
+            givenWay++
+            val t = now()
+            if (t - givenWaySaid < 60_000L) null else (givenWay to why).also { givenWay = 0; givenWaySaid = t }
+        }
+        say?.let { (n, w) -> log(RemoteDevices.logLine(null, accepted = false, why = if (n > 1) "$w ($n in the last minute)" else w)) }
+    }
+
+    /** One thread for every handshake's deadline: an unproved connection past it is closed. */
+    private fun reaper() {
+        synchronized(lock) {
+            if (reaping) return
+            reaping = true
+        }
+        Background.thread("the remote's handshake deadlines") {
+            while (!closed) {
+                runCatching { Thread.sleep(REAP_MS) }
+                val t = now()
+                deadlines.entries.toList().forEach { (s, due) ->
+                    if (t >= due.first) {
+                        deadlines.remove(s)
+                        if (!synchronized(lock) { due.second.isProved(s) }) runCatching { s.close() }
                     }
                 }
             }
@@ -196,6 +256,7 @@ class RemoteServer(
     }
 
     override fun close() {
+        closed = true
         runCatching { server?.close() }
         runCatching { doorEnd?.close() }
         doorEnd = null
@@ -210,6 +271,9 @@ class RemoteServer(
         try {
             s.soTimeout = HANDSHAKE_MS.toInt()
             s.startHandshake()
+            // The handshake is done, on a pinned certificate or in the person's pairing window (nothing else gets through the
+            // trust manager): no longer an unfinished handshake that a newcomer may push out, or its address's cap counts.
+            synchronized(lock) { slots.proved(s) }
             // The certificate the session presented: the one thing a pin or a proof is ever about (the review, rule 1).
             fp = DeskCertificate.fingerprint(s.session.peerCertificates[0] as X509Certificate)
             val reader = s.inputStream.bufferedReader()
@@ -343,6 +407,12 @@ class RemoteServer(
 
         /** A connection's whole handshake, ending on a pinned certificate, within this; else it is closed. */
         const val HANDSHAKE_MS = 10_000L
+
+        /** How often the one reaper looks for handshakes past their deadline. */
+        const val REAP_MS = 250L
+
+        /** Unproved connections one LAN address may hold at once (the re-check of f3caf14a). */
+        const val UNPROVED_PER_ADDRESS = 2
 
         /** A pinned phone's silence before its line closes. */
         const val IDLE_MS = 30 * 60_000

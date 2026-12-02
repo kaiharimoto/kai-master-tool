@@ -264,7 +264,7 @@ class RemoteTest {
     fun aChangesPrintIsWhatThePhoneShowed() {
         val a = RemoteFeed.Change("s1", "3", "scout (t1)", "write_guide · guide:labrynth", "the opener", "+2 −0 entries")
         val b = a.copy(on = "write_guide · guide:tenpai", summary = "+1 −1 entries")
-        assertEquals(16, RemoteMessages.print(a).length)
+        assertEquals(64, RemoteMessages.print(a).length, "the whole hash (the re-check of f3caf14a)")
         assertEquals(RemoteMessages.print(a), RemoteMessages.print(a.copy()))
         assertTrue(RemoteMessages.print(a) != RemoteMessages.print(b))
         assertTrue(RemoteMessages.print(a) != RemoteMessages.print(a.copy(words = "the opener, reworded")))
@@ -298,7 +298,7 @@ class RemoteTest {
      */
     @Test
     fun whatIsSignedIsWhatWasShown() {
-        val long = "x".repeat(2_000)
+        val long = "x".repeat(900)
         val q = RemoteFeed.Question("s1", "q1", "scout", "Allow Ai to write? $long", "detail $long")
         val r = RemoteFeed.Change("s1", "3", "scout (t1)", "write_guide · guide:x", "words $long", "+2 −0 entries")
         val back = RemoteFeed.decode(RemoteFeed.encode(RemoteFeed(questions = listOf(q), reviews = listOf(r))))!!
@@ -327,5 +327,29 @@ class RemoteTest {
         assertEquals("41.json", read.first())
         assertTrue("999999999.json" !in read, "a made-up high number never crowds out the next letters")
         assertTrue(RemoteMail.toRead(listOf("notes.txt", "x.json"), 0).isEmpty())
+        // The re-check of f3caf14a: only "<n>.json" as a phone writes it — aliases of a number fill nothing.
+        val aliases = (1..40).map { "0$it.json" } + (1..40).map { "+$it.json" } + listOf("41.json", "0.json", "-3.json")
+        assertEquals(listOf("41.json"), RemoteMail.toRead(aliases, after = 40))
+    }
+
+    /**
+     * The re-check of f3caf14a: a printed item past [RemoteFeed.ITEM_MOST] goes as a name and a note with nothing to sign, and
+     * a whole feed past [RemoteFeed.BYTES_MOST] is sent with fewer of each, never past it.
+     */
+    @Test
+    fun aFeedIsBoundedAndNeverClipsWhatIsSigned() {
+        val huge = RemoteFeed.Question("s1", "q1", "scout", "Allow Ai to write?", "d".repeat(RemoteFeed.ITEM_MOST + 1))
+        val sent = RemoteFeed.decode(RemoteFeed.encode(RemoteFeed(questions = listOf(huge))))!!.questions.single()
+        assertTrue(sent.tooLong)
+        assertEquals("", sent.print)
+        assertEquals("", sent.detail, "never a clipped detail a yes could be signed over")
+        val many = RemoteFeed(
+            questions = List(RemoteFeed.MOST) { RemoteFeed.Question("s1", "q$it", "scout", "t", "d".repeat(RemoteFeed.ITEM_MOST - 10)) },
+            reviews = List(RemoteFeed.MOST) { RemoteFeed.Change("s1", "$it", "w", "o", "x".repeat(RemoteFeed.ITEM_MOST - 10), "s") },
+            crews = List(RemoteFeed.MOST) { RemoteFeed.Crew("c$it", "t", List(RemoteFeed.MOST) { k -> RemoteFeed.Task("$k", "scout", "running", "p".repeat(200), "r".repeat(600)) }) },
+        )
+        val text = RemoteFeed.encode(many)
+        assertTrue(text.length <= RemoteFeed.BYTES_MOST, "${text.length}")
+        assertTrue(RemoteFeed.decode(text)!!.questions.all { !it.tooLong }, "fewer items, each whole")
     }
 }

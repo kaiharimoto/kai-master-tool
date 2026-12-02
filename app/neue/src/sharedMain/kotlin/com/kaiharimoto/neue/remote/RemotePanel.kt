@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.remote
 
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -55,7 +59,13 @@ fun RemotePanel(ai: AiState) {
     }
     DisposableEffect(Unit) { onDispose { remote.closed() } }
     // With no line to the desk, the same actions go as signed letters through sync (2026-12), the desk's feed as it last wrote it.
-    val fromSync = remember(remote.connected, remote.busy) { if (remote.connected) null else remote.synced() }
+    // Read on IO, never in composition (the re-check of f3caf14a): its size, its seal, then its words.
+    val fromSync by produceState<PhoneRemote.Synced?>(null, remote.connected, remote.busy) {
+        value = if (remote.connected) null else withContext(Dispatchers.IO) { remote.synced() }
+    }
+    val replies by produceState(emptyList<RemoteMail.Reply>(), remote.connected, remote.busy) {
+        value = if (remote.connected) emptyList() else withContext(Dispatchers.IO) { remote.syncedReplies() }
+    }
     val synced = fromSync?.feed
     val send: (RemoteMessage, String) -> Unit = { m, asked ->
         scope.launch { if (remote.connected) remote.send(m, System.currentTimeMillis(), asked) else remote.sendBySync(m, System.currentTimeMillis(), asked) }
@@ -74,7 +84,7 @@ fun RemotePanel(ai: AiState) {
         fromSync?.problem?.let { Small(it, color = c.ink) }
         if (synced != null) {
             Small("Not reachable now: through sync instead. What you send is signed and taken at your desk's next sync; this is the desk as it last wrote.", color = c.ink70)
-            remote.syncedReplies().takeLast(3).forEach { r -> Small("Letter ${r.seq}: ${r.said}", color = c.ink70, maxLines = 2) }
+            replies.takeLast(3).forEach { r -> Small("Letter ${r.seq}: ${r.said}", color = c.ink70, maxLines = 2) }
         }
         val feed = remote.feed ?: synced
         if (remote.connected && feed == null) Small("Waiting for the desk…")
@@ -97,6 +107,10 @@ private fun Questions(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
         feed.questions.forEach { q ->
             // Shown whole, and the print worked out here from what is shown (the red team on 680dbe9c): never the desk's word for it.
             Body(q.title)
+            if (q.tooLong) {
+                Small(TOO_LONG)
+                return@forEach
+            }
             if (q.detail.isNotBlank()) Small(q.detail)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MuButton("Yes", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.YES, print = RemoteMessages.print(q)), q.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
@@ -119,6 +133,10 @@ private fun Reviews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Strin
         FieldLabel("Changes waiting for your Keep", hint = "Each one signed after you unlock: nothing is kept by itself.")
         feed.reviews.forEach { r ->
             Body("${r.on} — ${r.summary}")
+            if (r.tooLong) {
+                Small(TOO_LONG)
+                return@forEach
+            }
             Small(r.who + if (r.outside) " · it read outside the app" else "")
             if (r.words.isNotBlank()) Small(r.words)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -184,6 +202,11 @@ private fun Schedules(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
             // The schedule's whole card, and the print worked out from it here (the red team on 680dbe9c). A desk that sent no
             // schedule (older) offers nothing to sign.
             val whole = s.schedule
+            if (s.tooLong) {
+                Body(s.brief)
+                Small(TOO_LONG)
+                return@forEach
+            }
             if (whole == null) {
                 Body(s.brief)
                 Small("Update Neue on your computer to act on this schedule from here.")
@@ -202,3 +225,6 @@ private fun Schedules(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
         }
     }
 }
+
+/** Said on an item too long to show whole on the phone: it is never signed from here (the re-check of f3caf14a). */
+private const val TOO_LONG = "Too long for the phone: open it on the desk."
