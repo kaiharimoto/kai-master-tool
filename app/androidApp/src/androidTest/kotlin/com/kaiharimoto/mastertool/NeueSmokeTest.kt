@@ -43,6 +43,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -124,6 +125,52 @@ class NeueSmokeTest {
           } finally {
             readActivity { it.finish() }
           }
+        }
+    }
+
+    /**
+     * A second screen is the same app (2026-12, the activity leak): Neue's state is made once a process and handed to every
+     * activity after, so a new MainActivity gets the very same holders — and so the same Ai, whose one collector was made
+     * with them — and still takes a deck file from the intent that started it, as the first one does.
+     */
+    @Test(timeout = 600_000)
+    fun aSecondScreenIsTheSameAppAndTakesItsDeckFile() {
+        val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
+        skipStart(app)
+        launchByClock(app)
+        try {
+            // Never the activity itself: only what tells it apart, so the test keeps nothing of it alive.
+            val first = onNeue(app, { a -> Triple(System.identityHashCode(a), a.neue!!, a.neue!!.ai) }, ms = 60_000)
+            readActivity { it.finish() }
+            repeat(120) { if (readActivity { true } == null) return@repeat; Thread.sleep(250) }
+
+            val dir = File(app.cacheDir, "shared").apply { mkdirs() }
+            val file = File(dir, "Second screen.ydk")
+            file.writeText("#created by the smoke walk\n#main\n" + List(40) { listOf(14558127, 23434538, 27204311, 81497285)[it % 4] }.joinToString("\n") + "\n#extra\n!side\n")
+            val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+            app.startActivity(
+                android.content.Intent(app, MainActivity::class.java)
+                    .setAction(android.content.Intent.ACTION_VIEW)
+                    .setData(uri)
+                    .addFlags(
+                        android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    ),
+            )
+            var opened: String? = null
+            repeat(160) {
+                if (opened == "Second screen") return@repeat
+                Thread.sleep(250)
+                opened = readActivity { a -> if (System.identityHashCode(a) != first.first) a.neue?.builder?.deckName else null }
+            }
+            val second = onNeue(app, { a -> Triple(System.identityHashCode(a), a.neue!!, a.neue!!.ai) }, ms = 30_000)
+            assertTrue("the second screen is the first activity again", second.first != first.first)
+            assertSame("a second activity made Neue's state afresh", first.second, second.second)
+            assertSame("a second activity made a second Ai, and a second collector with it", first.third, second.third)
+            assertEquals("the second activity did not open the deck file it was started with", "Second screen", opened)
+            assertFalse("the activity recorded a crash", File(app.filesDir, "last-crash.txt").exists())
+        } finally {
+            readActivity { it.finish() }
         }
     }
 

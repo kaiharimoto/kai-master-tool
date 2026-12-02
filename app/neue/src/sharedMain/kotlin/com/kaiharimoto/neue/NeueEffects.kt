@@ -87,6 +87,9 @@ fun NeueEffects(h: NeueHolders) {
     }
     run {
         DisposableEffect(Unit) {
+          // Once a set of holders (the APK composes this in each activity over one set): never the live state read again.
+          if (!h.started) {
+            h.started = true
             configureImageLoader(java.io.File(Platform.dataDir, "card-art").absolutePath)
             h.layout.start { prefs ->
                 state.onFormatChange(prefs.format)
@@ -106,7 +109,6 @@ fun NeueEffects(h: NeueHolders) {
                 }
             }
             h.updates.check(userInitiated = false)
-            h.art.start()
             // Ai's notes follow a deck into a web, and go with a web that is deleted (1.0.43).
             h.webs.onJoined = { from, name, web -> if (neue.prefs.ai.enabled) h.ai.foldIntoWeb(from, name, web) }
             h.webs.onCopied = { from, to ->
@@ -118,6 +120,9 @@ fun NeueEffects(h: NeueHolders) {
             // A game logged keeps its opponent's list, so a re-imported list still finds it (G.8).
             h.prep.stamp = { g -> h.withOpponentCards(g) }
             h.webs.onDeleted = { web -> h.ai.files.delete(AiMemory.path(MemoryKind.WEB, web)) }
+          }
+            // The art library's downloads run with what shows the art, started and stopped with it.
+            h.art.start()
             onDispose {
                 h.art.stop()
                 h.layout.flush()

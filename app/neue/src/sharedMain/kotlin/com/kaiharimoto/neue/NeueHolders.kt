@@ -91,6 +91,23 @@ class NeueHolders(
     internal val held = mutableSetOf<androidx.compose.ui.input.key.Key>()
     var focus: FocusManager? = null
 
+    /**
+     * Whether the app's lifetime has begun ([NeueEffects]' start): once a set of holders. The desk composes its effects
+     * once; the APK composes them in each activity over one set, and must not load the preferences, the pool or the
+     * webs again over the live ones.
+     */
+    internal var started = false
+
+    /**
+     * An activity of the APK is going (2026-12, the activity leak): what its window lent the holders — the focus manager, the
+     * haptics, the takeover's picture of the window — is let go, so nothing of a finished window stays.
+     */
+    fun windowGone() {
+        focus = null
+        neue.feel = {}
+        ai.takeovers.layer = null
+    }
+
     /** Zen's amounts and clock, shared with everything that fades or floats. */
     val zen = ZenLayer()
 
@@ -518,20 +535,27 @@ class NeueHolders(
 @Composable
 fun rememberHolders(deps: AppDependencies, makeUpdates: (kotlinx.coroutines.CoroutineScope) -> NeueUpdates): NeueHolders {
     val scope = rememberCoroutineScope()
-    return remember {
-        val builder = DeckBuilderState(deps, scope)
-        val art = ArtLibrary(java.io.File(Platform.dataDir, "card-art-hd"), scope)
-        NeueHolders(
-            deps = deps,
-            builder = builder,
-            layout = DeckLayoutState(deps.preferencesRepository, scope),
-            neue = NeueState(deps.preferencesRepository, scope),
-            drag = NeueDrag(builder),
-            updates = makeUpdates(scope),
-            art = art,
-            shots = DeckShots(art, scope),
-            webs = Webs(deps, scope),
-            prep = Prep(deps, scope),
-        )
-    }
+    return remember { makeHolders(deps, scope, makeUpdates) }
+}
+
+/**
+ * The app's holders on [scope]: the desk's from its composition ([rememberHolders]); the APK's from the Application, once a
+ * process, on a scope of the Application's own, so every activity reuses one set (2026-12, the activity leak: a set made
+ * in each activity's composition kept that activity alive after it was destroyed, through Ai's app-lifetime work).
+ */
+fun makeHolders(deps: AppDependencies, scope: kotlinx.coroutines.CoroutineScope, makeUpdates: (kotlinx.coroutines.CoroutineScope) -> NeueUpdates): NeueHolders {
+    val builder = DeckBuilderState(deps, scope)
+    val art = ArtLibrary(java.io.File(Platform.dataDir, "card-art-hd"), scope)
+    return NeueHolders(
+        deps = deps,
+        builder = builder,
+        layout = DeckLayoutState(deps.preferencesRepository, scope),
+        neue = NeueState(deps.preferencesRepository, scope),
+        drag = NeueDrag(builder),
+        updates = makeUpdates(scope),
+        art = art,
+        shots = DeckShots(art, scope),
+        webs = Webs(deps, scope),
+        prep = Prep(deps, scope),
+    )
 }

@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool
 
 import android.app.Application
+import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.data.CardRepository
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.mastertool.core.data.DeckRepository
@@ -9,8 +10,15 @@ import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.UpdateChecker
+import com.kaiharimoto.mastertool.ui.AppDependencies
+import com.kaiharimoto.neue.NeueHolders
 import io.ktor.client.HttpClient
+import androidx.compose.ui.platform.AndroidUiDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.plus
+import java.lang.ref.WeakReference
+import java.util.UUID
 
 /**
  * Builds the object graph once per process.
@@ -73,6 +81,47 @@ class MasterToolApplication : Application() {
             currentVersionName = appVersionName(),
         )
     }
+
+    /**
+     * The activity on screen now, weakly (2026-12, the activity leak): what the app does through an activity — the
+     * Storage Access Framework's pickers, the installer — is asked of it, never of one captured when the holders were made.
+     * Set in its `onCreate`, cleared in its `onDestroy`.
+     */
+    internal var current: WeakReference<MainActivity>? = null
+
+    /**
+     * The app's own lifetime, as the desk's `NeueEffects` is outside its windows: the holders' scope. On Compose's own main
+     * dispatcher, whose context carries the Choreographer's frame clock, as the composition's scope the holders had before
+     * did — work launched there may wait for a frame.
+     */
+    internal val appScope: CoroutineScope by lazy {
+        Background.scope("the app", Dispatchers.Main) + AndroidUiDispatcher.Main
+    }
+
+    /** What Neue is given, once a process: the activity-backed parts reach whichever activity is current. */
+    internal val deps: AppDependencies by lazy {
+        AppDependencies(
+            cardRepository = cardRepository,
+            deckRepository = deckRepository,
+            preferencesRepository = preferencesRepository,
+            fileAccess = CurrentFileAccess(this),
+            updateChecker = updateChecker,
+            updater = CurrentUpdater(this, httpClient),
+            newDeckId = { UUID.randomUUID().toString() },
+            now = System::currentTimeMillis,
+            imageCacheDir = cacheDir.resolve("card_art").absolutePath,
+        )
+    }
+
+    private var holders: NeueHolders? = null
+
+    /**
+     * Neue's state, once a process (2026-12, the activity leak): made by [make] at the first activity's `onCreate`, on the main
+     * thread, and handed to every activity after — never one set per activity, which kept each activity alive through its
+     * set's app-lifetime work. Process death starts afresh, as before.
+     */
+    internal fun holders(make: () -> NeueHolders): NeueHolders =
+        holders ?: make().also { holders = it }
 
     /** The device in a line, for the crash report: Neue's own when it is attached, else Android's alone. */
     private fun systemLine(): String = runCatching { com.kaiharimoto.neue.platform.Platform.systemLine() }.getOrNull()

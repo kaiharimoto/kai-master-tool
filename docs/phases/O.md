@@ -1556,3 +1556,21 @@ No blocker; one fix before the release and four nits, each with its test.
   `SyncPlatform.detach` (its folder picker), each only if still that activity's — and ends its own scope of asks.
 - **The test**: the walk's `@After` asserts at most one live Activity after every walk, on both devices, and dumps the heap
   beside the report only when that fails. Nothing stored changes; Back, intents and deck files are untouched.
+- **The test caught more** (the dump it left, `leak-neueOpensOntoTheTabletsDeck.hprof`): with the handler gone, two roots were
+  still there. **A**: the snapshot system's `applyObservers` → a `snapshotFlow` collector in `AiState` (on its app-lifetime
+  `Background.scope`) → `AiState.h` → that activity's `NeueHolders` → `deps.fileAccess` (the activity itself) and
+  `NeueHolders.focus` (its window's `FocusOwner`, so its `AndroidComposeView`). Every activity made its own set of holders, and
+  each set's app-lifetime work kept its activity. **B**: `LateTap`'s static double-tap → a `CardPointer` closure →
+  `NeueState.feel` → the window.
+- **The structural fix** (the reviewer's choice): **one set of holders a process**, owned by `MasterToolApplication` — made
+  lazily on the main thread at the first activity's `onCreate` (`makeHolders`, which `rememberHolders` now calls on the desk,
+  unchanged there) on an Application scope (`Background.scope` on Compose's `AndroidUiDispatcher.Main`, so a frame can still be
+  waited for, as on the composition's scope before) — and handed to every activity after. What the holders do through an
+  activity goes through the one on screen now, weakly (`MasterToolApplication.current`, set in `onCreate`, cleared in
+  `onDestroy`): `CurrentFileAccess` (pickers, share sheet; a deck file from the intent is still the first answer) and
+  `CurrentUpdater` (the installer). `onDestroy` calls `NeueHolders.windowGone()` (focus, haptics, the takeover's layer) unless
+  a newer activity is already on screen, and `LateTap.clear()`; a tap surface clears its own late tap when it leaves
+  (`LateTap.clearFor`). `NeueEffects`' one-shot starts run once a set of holders (`started`), the art library's start and
+  stop with each window. The desk is untouched: one window tree, `rememberHolders` as before.
+- **Its test** (`aSecondScreenIsTheSameAppAndTakesItsDeckFile`): a second MainActivity, started by a deck file's intent, gets
+  the very same `NeueHolders` and `AiState` (so one collector) and opens that deck; the `@After` check holds after it too.

@@ -51,7 +51,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
-import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import com.kaiharimoto.neue.NeueHolders
@@ -61,7 +60,7 @@ import com.kaiharimoto.neue.platform.MAX_PICTURE_SIDE
 import com.kaiharimoto.neue.platform.PickedFile
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.QrScan
-import com.kaiharimoto.neue.rememberHolders
+import com.kaiharimoto.neue.makeHolders
 import com.kaiharimoto.neue.update.NeueUpdates
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +68,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.UUID
 
 /** Deliberately theme-free: it must render even when the theme cannot. */
 @Composable
@@ -274,17 +272,14 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         )
 
         val app = application as MasterToolApplication
-        val deps = AppDependencies(
-            cardRepository = app.cardRepository,
-            deckRepository = app.deckRepository,
-            preferencesRepository = app.preferencesRepository,
-            fileAccess = this,
-            updateChecker = app.updateChecker,
-            updater = AndroidAppUpdater(this, app.httpClient),
-            newDeckId = { UUID.randomUUID().toString() },
-            now = System::currentTimeMillis,
-            imageCacheDir = cacheDir.resolve("card_art").absolutePath,
-        )
+        // This activity is the one on screen: what the app asks of an activity is asked of it (2026-12, the activity leak).
+        app.current = java.lang.ref.WeakReference(this)
+        // One set of holders a process, made here the first time on the main thread and reused by every activity after.
+        val shared = app.holders {
+            makeHolders(app.deps, app.appScope) { scope ->
+                NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(app.httpClient), Platform.version, DesktopOs.ANDROID), scope)
+            }
+        }
 
         // Back is Esc (touch swarm, rec 2): one layer at a time, through the same chain
         // (`BackChain`). The callback is enabled only while there is something to
@@ -314,9 +309,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                     },
                 )
             } else {
-                val h = rememberHolders(deps) { scope ->
-                    NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(app.httpClient), Platform.version, DesktopOs.ANDROID), scope)
-                }
+                val h = shared
                 SideEffect {
                     holders = h
                     h.neue.hardwareKeyboard = hasHardwareKeyboard(resources.configuration)
@@ -434,6 +427,15 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         Platform.detach(this)
         com.kaiharimoto.neue.sync.SyncPlatform.detach(this)
         asking.cancel()
+        // The double-tap held for a late second tap is a closure over this window (2026-12, the activity leak).
+        com.kaiharimoto.neue.builder.LateTap.clear()
+        val app = application as MasterToolApplication
+        // A newer activity may already be on screen (Android starts it before this one ends): then the holders already hold
+        // its window's focus and haptics, never this one's, and are left alone.
+        val newer = app.current?.get()?.takeIf { it !== this }
+        if (app.current?.get() === this) app.current = null
+        if (newer == null) holders?.windowGone()
+        holders = null
         super.onDestroy()
     }
 
