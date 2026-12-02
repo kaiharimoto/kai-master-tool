@@ -36,7 +36,8 @@ object SyncMerges {
         val forwards = (m.guideForwards.keys + t.guideForwards.keys).associateWith { k ->
             listOfNotNull(m.guideForwards[k], t.guideForwards[k]).max()
         }
-        return SleepCodec.write(BrainMarks(cold.toSortedSet(), pinned.toSortedSet(), forwards.toSortedMap())).encodeToByteArray()
+        // Sorted so both devices write the same bytes; common code has no sorted collections (wasm), so a sorted list kept in order.
+        return SleepCodec.write(BrainMarks(cold.sorted().toSet(), pinned.sorted().toSet(), forwards.entries.sortedBy { it.key }.associate { it.key to it.value })).encodeToByteArray()
     }
 
     /**
