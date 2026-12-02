@@ -17,6 +17,9 @@ internal class JsonArrayElements(private val key: String, private val onElement:
     private var keyTooLong = false
     private var lastKey: String? = null
     private var inArray = false
+    /** Whether the key's array opened, and closed again: a document cut short never closes it. */
+    private var opened = false
+    private var closed = false
     private var capturing = false
     private var buf = ByteArray(START)
     private var len = 0
@@ -62,7 +65,10 @@ internal class JsonArrayElements(private val key: String, private val onElement:
                     len = 0
                     append(b)
                 }
-                if (b == OPEN_ARRAY && depth == 1 && lastKey == key) inArray = true
+                if (b == OPEN_ARRAY && depth == 1 && lastKey == key) {
+                    inArray = true
+                    opened = true
+                }
                 depth++
             }
             CLOSE_OBJECT, CLOSE_ARRAY -> {
@@ -74,14 +80,27 @@ internal class JsonArrayElements(private val key: String, private val onElement:
                     // One very large element never keeps its room for the rest.
                     if (buf.size > SHRINK_ABOVE) buf = ByteArray(START)
                 }
-                if (inArray && depth == 1) inArray = false
+                if (inArray && depth == 1) {
+                    inArray = false
+                    closed = true
+                }
             }
         }
     }
 
+    /**
+     * The document's end (the review of 46658159): it must have closed — the key's array opened and closed, every brace and
+     * bracket matched, no string left open — or it was cut short, and what came is no pool to write over a whole one.
+     */
+    fun finish() {
+        if (!opened) error("The response held no “$key” array.")
+        if (!closed || depth != 0 || inString) error("The response was cut short after $count ${if (count == 1) "element" else "elements"}.")
+    }
+
     private fun append(b: Byte) {
+        if (len >= MOST) error("One element of the response is over ${MOST / (1024 * 1024)} MB: it is not a card.")
         if (len == buf.size) {
-            buf = buf.copyOf(buf.size * 2)
+            buf = buf.copyOf(minOf(buf.size * 2, MOST))
             if (buf.size > held) held = buf.size
         }
         buf[len++] = b
@@ -90,6 +109,9 @@ internal class JsonArrayElements(private val key: String, private val onElement:
     private companion object {
         const val START = 16 * 1024
         const val SHRINK_ABOVE = 256 * 1024
+
+        /** The most one element may be: a card is a few kilobytes. */
+        const val MOST = 4 * 1024 * 1024
         const val KEY_MOST = 64
         const val QUOTE = '"'.code.toByte()
         const val BACKSLASH = '\\'.code.toByte()

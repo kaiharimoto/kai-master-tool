@@ -71,6 +71,8 @@ class YgoProDeckApi(
                 onBytes?.invoke(received)
                 elements.feed(chunk, 0, n)
             }
+            // Cut short, it fails here, before any caller writes a part of a pool over a whole one.
+            elements.finish()
             onRead?.invoke()
             lastHeld = elements.held
             elements.count
