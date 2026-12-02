@@ -26,7 +26,9 @@ unless you turn it on.**
   the rest, called by the same Holm correction. A reading of its own: a card's rating and the win rates never move.- **Do agents together answer better than one** (Test scores, its last section): the code-graded questions — hand odds,
   rulings, card truth — asked twice on your connection, once by a lead that may send up to three scouts out at once and once
   by one loop, each question held to the same 120k tokens (past it, not passed). Read as pairs: the items they split, a
-  McNemar test, and what a passed item cost each. Your Run alone; API connections only; kept nowhere.
+  McNemar test, and what a passed item cost each. Your Run alone; API connections only; kept nowhere.- **Pairs with and without the brain, played by themselves** (Duel › Ai vs Ai › More options, once a seat plays without its
+  brain): choose 5, 10 or 20 pairs and one Start plays each deal both ways, one match after another, the order alternating
+  pair by pair; Test scores reads them paired. Off by default — one match, as before. Stop ends the series.
 
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.

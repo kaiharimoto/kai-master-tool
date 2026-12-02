@@ -357,6 +357,10 @@ private fun BrainMeasureSection(ai: AiState, n: Int) {
             read == null -> Small("Reading the measures…", color = c.ink45)
             else -> read!!.lines().forEach { Small(it, color = c.ink70) }
         }
+        // W.6b's automatic series, where it stands (2026-12): started from the Ai vs Ai dialog's More options.
+        val pairs = ai.h.brainPairs
+        if (pairs.running) Small("Pairs playing: ${pairs.played} of ${pairs.total} matches.", color = c.ink70)
+        pairs.said?.takeIf { !pairs.running }?.let { Small(it, color = c.ink70) }
         Help("The exam against its control asks the same positions with nothing learned; predictions are split by how much of the deck's brain stood checked when ${ai.name} spoke. What has too little behind it says not measured, never a number.")
     }
 }

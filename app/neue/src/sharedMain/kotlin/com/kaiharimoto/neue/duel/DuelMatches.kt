@@ -250,7 +250,7 @@ internal fun matchProblems(h: NeueHolders, choice: MatchChoice): List<String> = 
  * with Ai's, mode "ai-vs-ai"), its own deck's guide and combos and never the other's — on the match's table. Null when
  * it started, else why not.
  */
-internal fun startAiVsAi(h: NeueHolders, choice: MatchChoice): String? {
+internal fun startAiVsAi(h: NeueHolders, choice: MatchChoice, then: (MatchEnd) -> Unit = {}): String? {
     matchProblems(h, choice).firstOrNull()?.let { return it }
     val duels = h.duel
     duels.useIndex(h.builder.index)
@@ -314,7 +314,10 @@ internal fun startAiVsAi(h: NeueHolders, choice: MatchChoice): String? {
         },
         playbook = { seat -> choice.seats.getOrNull(seat)?.takeIf { !it.noBrain }?.deckId?.let { id -> h.ai.playbook(id) } },
         backends = backends.filterNotNull(),
-        done = { end -> h.neue.note = Note("Ai vs Ai: ${end.words}") },
+        done = { end ->
+            h.neue.note = Note("Ai vs Ai: ${end.words}")
+            then(end)
+        },
         kit = kit,
     )
     h.neue.go(Page.DUEL)

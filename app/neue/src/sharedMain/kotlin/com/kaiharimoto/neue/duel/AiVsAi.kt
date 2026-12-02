@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainPairs
 import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -116,6 +117,8 @@ internal fun AiVsAiDialog(h: NeueHolders) {
     var more by remember { mutableStateOf(false) }
     // W.6b: a seat that plays without its brain, for a paired comparison — none unless the person picks one.
     var blank by remember { mutableStateOf<Int?>(null) }
+    // W.6b's automatic series (2026-12): how many pairs to play by themselves; 0, off, is one match as before.
+    var pairs by remember { mutableStateOf(0) }
     val rules = MatchRules(turnCap = turns, windows = windows, tokenCap = budget)
     val cost = AiMatch.cost(rules)
     val names = List(2) { i -> playerName(conn[i].value) }.let { n -> if (n[0] == n[1]) listOf("${n[0]} A", "${n[1]} B") else n }
@@ -158,9 +161,10 @@ internal fun AiVsAiDialog(h: NeueHolders) {
             }
             MuButton("Cancel", { duels.matches.dialogOpen = false }, variant = BtnVariant.GHOST)
             MuButton(
-                "Start the match",
+                if (pairs > 0 && blank != null) "Start $pairs pairs" else "Start the match",
                 {
-                    val why = startAiVsAi(h, choice)
+                    val seat = blank
+                    val why = if (pairs > 0 && seat != null) h.brainPairs.start(choice, seat, pairs) else startAiVsAi(h, choice)
                     if (why != null) h.neue.note = Note(why) else duels.matches.dialogOpen = false
                 },
                 variant = BtnVariant.PRIMARY,
@@ -252,6 +256,17 @@ internal fun AiVsAiDialog(h: NeueHolders) {
                         if (phone) Modifier.fillMaxWidth() else Modifier, small = true, fill = phone,
                     )
                     Help("A seat without its brain plays with no guide, playbook or study. Played on the same seed both ways, Test scores pairs the two: does the brain help.")
+                }
+                if (blank != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FieldLabel("Pairs, played by themselves")
+                        Segmented(pairs, BrainPairs.COUNTS, { if (it == 0) "Off" else "$it" }, { pairs = it }, if (phone) Modifier.fillMaxWidth() else Modifier, small = true, fill = phone)
+                        Help(
+                            if (pairs == 0) "Off: one match. Or play each deal both ways, one match after another, from this one Start."
+                            else BrainPairs.words(seed.trim().toLongOrNull() ?: 0L, pairs).let { w -> if (seed.isBlank()) w.substringBefore(" on seeds") + ", from a fresh seed" else w } +
+                                ". Each match spends as above; Stop ends the series.",
+                        )
+                    }
                 }
             }
             Help("Each turn costs both players a few requests. The budget is a hard stop: past it the player ahead on life points wins, or it is a draw when they are level. Stop ends both at once.")

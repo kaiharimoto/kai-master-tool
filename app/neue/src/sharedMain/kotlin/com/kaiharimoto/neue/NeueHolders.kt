@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.duel.BrainPairsRunner
 import com.kaiharimoto.neue.ai.PlaybookSeries
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -302,6 +303,9 @@ class NeueHolders(
 
     /** W.5d's gate on the person's own deck (`W.md` §9): the search with its checked lines against without, kai's to run. */
     val playbookSeries: PlaybookSeries by lazy { PlaybookSeries(this) }
+
+    /** W.6b's automatic series of Ai vs Ai pairs with the brain and without (2026-12), the person's Start alone. */
+    val brainPairs: BrainPairsRunner by lazy { BrainPairsRunner(this) }
 
     /** The field as last read (Phase G, G.5): `<data>/field/`, this device's cache of tournament lists. */
     val field: FieldCache by lazy { FieldCache(java.io.File(Platform.dataDir, "field"), this) }
