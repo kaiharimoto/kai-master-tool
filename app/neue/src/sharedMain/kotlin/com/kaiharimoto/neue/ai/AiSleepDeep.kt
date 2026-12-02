@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOp
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOps
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecord
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
@@ -87,16 +88,26 @@ internal suspend fun AiState.sleepDeep(
     deck: String,
     minutes: Int,
     make: (AiConnection) -> ModelBackend = { newBackend(it) },
-    batches: SleepBatches? = prefs.connection?.let { batchesFor(it) },
+    batches: SleepBatches? = sleepConnection(prefs.sleep)?.let { batchesFor(it) },
+    profile: SleepProfile = prefs.sleep,
 ): Result<SleepRecord> = runCatching {
-    val connection = prefs.connection ?: error("Set up a connection first.")
+    val connection = sleepConnection(profile) ?: error(if (profile.connection.isBlank()) "Set up a connection first." else "Sleep's connection is gone: choose another in Settings › Ai › Sleep.")
     // The questions and their answers are on this computer's disk (BlindWork): never asked where the model can read it.
     BlindWork.refusal(connection.provider, "A Deep sleep")?.let { error(it) }
-    oneJob(deck, awake = true) { deepNow(deck, minutes, make, batches, connection) }
+    SleepProfile.refusal(profile, Prices.of(connection.provider, connection.model) != null)?.let { error(it) }
+    oneJob(deck, awake = true) { deepNow(deck, minutes, make, batches, connection, profile) }
 }
 
-private suspend fun AiState.deepNow(deck: String, minutes: Int, make: (AiConnection) -> ModelBackend, batches: SleepBatches?, connection: AiConnection): SleepRecord {
-    val standard = withAiNow(deck, minutes, make, connection)
+private suspend fun AiState.deepNow(
+    deck: String,
+    minutes: Int,
+    make: (AiConnection) -> ModelBackend,
+    batches: SleepBatches?,
+    connection: AiConnection,
+    profile: SleepProfile,
+): SleepRecord {
+    // The profile's cap is the sweep's; the answer probes' cost is said before Deep starts and kept in its review.
+    val standard = withAiNow(deck, minutes, make, connection, profile)
     val (asks, questions) = probeAsks(deck, standard)
     val price = Prices.of(connection.provider, connection.model)
     val estimate = SleepAnswers.estimate(questions.size, price, batched = batches != null)

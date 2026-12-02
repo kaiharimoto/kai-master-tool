@@ -30,6 +30,7 @@ import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOp
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOps
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecheck
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecord
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.Sleeper
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
@@ -129,16 +130,38 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
  * frozen probes; what the minutes did not reach is said, never half-done. Nothing is written but the record: the person
  * keeps each op. On the desk it runs as a task of its own crew, seen and stoppable. API connections only for now.
  */
-internal suspend fun AiState.sleepWithAi(deck: String, minutes: Int, make: (AiConnection) -> ModelBackend = { newBackend(it) }): Result<SleepRecord> = runCatching {
-    val connection = prefs.connection ?: error("Set up a connection first.")
+internal suspend fun AiState.sleepWithAi(
+    deck: String,
+    minutes: Int,
+    profile: SleepProfile = prefs.sleep,
+    make: (AiConnection) -> ModelBackend = { newBackend(it) },
+): Result<SleepRecord> = runCatching {
+    val connection = sleepConnectionOrError(profile)
     // The frozen probes are on this computer's disk: never where the model can read the disk (BlindWork; the review of W.3d).
     BlindWork.refusal(connection.provider, "Sleep with Ai")?.let { error(it) }
-    oneJob(deck, awake = true) { withAiNow(deck, minutes, make, connection) }
+    SleepProfile.refusal(profile, Prices.of(connection.provider, connection.model) != null)?.let { error(it) }
+    oneJob(deck, awake = true) { withAiNow(deck, minutes, make, connection, profile) }
 }
 
-internal suspend fun AiState.withAiNow(deck: String, minutes: Int, make: (AiConnection) -> ModelBackend, connection: AiConnection): SleepRecord {
+/**
+ * The connection Sleep with Ai runs on under [profile] (2026-12, Sleep's own profile): the panel's, or the one it names —
+ * null when that is gone, never another in its place.
+ */
+internal fun AiState.sleepConnection(profile: SleepProfile): AiConnection? =
+    if (profile.connection.isBlank()) prefs.connection else prefs.connections.firstOrNull { it.id == profile.connection }
+
+private fun AiState.sleepConnectionOrError(profile: SleepProfile): AiConnection =
+    sleepConnection(profile) ?: error(if (profile.connection.isBlank()) "Set up a connection first." else "Sleep's connection is gone: choose another in Settings › Ai › Sleep.")
+
+internal suspend fun AiState.withAiNow(
+    deck: String,
+    minutes: Int,
+    make: (AiConnection) -> ModelBackend,
+    connection: AiConnection,
+    profile: SleepProfile = SleepProfile(),
+): SleepRecord {
     val light = lightNow(deck)
-    val work: suspend () -> String = { SleepCodec.write(sweep(deck, light, connection, minutes, make)) }
+    val work: suspend () -> String = { SleepCodec.write(sweep(deck, light, connection, minutes, make, profile)) }
     val text = if (crews.here) crews.codeTask("sleep-$deck-${light.n}", null, "Sleep ${light.n}: Ai tidies this deck's brain for your review", Roles.SLEEPER, work).getOrThrow() else work()
     val record = SleepCodec.record(text) ?: error("The sleep's record could not be read.")
     files.write(SleepPaths.record(deck, record.n), SleepCodec.write(record))
@@ -189,7 +212,14 @@ internal fun AiState.sleepSuggestion(deck: String): String? {
     return SleepSuggest.why(sleeps(deck).firstOrNull(), book, print, System.currentTimeMillis())
 }
 
-private suspend fun AiState.sweep(deck: String, light: SleepRecord, connection: AiConnection, minutes: Int, make: (AiConnection) -> ModelBackend): SleepRecord {
+private suspend fun AiState.sweep(
+    deck: String,
+    light: SleepRecord,
+    connection: AiConnection,
+    minutes: Int,
+    make: (AiConnection) -> ModelBackend,
+    profile: SleepProfile,
+): SleepRecord {
     // A plan's command-line app (W.3d) reaches the proposal through a tool server of the sweep's own, serving it alone.
     var take: (Part.ToolUse) -> Part.ToolResult = { c -> Part.ToolResult(c.id, c.name, "Not now.", isError = true) }
     val served = if (runsAsCli(connection)) ownMcp(listOf(SleepBrief.SPEC)) { c -> take(c) } ?: error("The app could not open the sleep's tool to the command-line app.") else null
@@ -198,11 +228,15 @@ private suspend fun AiState.sweep(deck: String, light: SleepRecord, connection: 
         val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
         val (v, _) = withContext(Dispatchers.Default) { read(view) }
         val deadline = System.currentTimeMillis() + minutes.coerceIn(1, CrewForm.MAX_MINUTES) * 60_000L
-        val clusters = SleepBrief.clusters(v)
-        val labels = SleepBrief.labels(v)
+        // The profile's parts (2026-12): a part it leaves out is neither shown nor counted as not reached.
+        val clusters = if (profile.merges) SleepBrief.clusters(v) else emptyList()
+        val labels = if (profile.distils) SleepBrief.labels(v) else emptyList()
+        val price = Prices.of(connection.provider, connection.model)
+        // The cap at list prices: checked before each ask, so a sleep stops at the first ask past it, what is left said.
         val total = clusters.size + labels.size
         var shown = 0
         var usage = Usage()
+        fun capped(): Boolean = price != null && profile.capReached(Prices.cost(price, usage))
         val proposed = ArrayList<SleepOp>()
         var n = (light.ops.maxOfOrNull { it.n } ?: 0) + 1
         suspend fun ask(brief: String): JsonObject? {
@@ -215,19 +249,19 @@ private suspend fun AiState.sweep(deck: String, light: SleepRecord, connection: 
             }
             val runner = ToolRunner { call -> take(call) }
             AgentLoop(model, runner, maxSteps = 3, now = System::currentTimeMillis, budget = budgetFor(connection))
-                .run(TurnRequest(SleepBrief.SYSTEM, listOf(ChatTurn.user(brief)), listOf(SleepBrief.SPEC), connection.model, "medium"))
+                .run(TurnRequest(SleepBrief.SYSTEM, listOf(ChatTurn.user(brief)), listOf(SleepBrief.SPEC), connection.model, profile.effort))
                 .tracedFor(this, AiSession.MODE_SLEEP, "sleep-$deck-${light.n}", connection).collect { e ->
                     if (e is AgentEvent.Done) usage += e.usage
                 }
             return got
         }
         for (group in clusters) {
-            if (System.currentTimeMillis() > deadline) break
+            if (System.currentTimeMillis() > deadline || capped()) break
             shown++
             ask(SleepBrief.cluster(v, group))?.let { SleepBrief.read(it, v, group, n) }?.let { proposed += it; n++ }
         }
         for ((label, entries) in labels) {
-            if (System.currentTimeMillis() > deadline) break
+            if (System.currentTimeMillis() > deadline || capped()) break
             shown++
             ask(SleepBrief.label(label, entries))?.let { SleepBrief.readDistil(it, entries, n) }?.let { proposed += it; n++ }
         }
@@ -240,7 +274,6 @@ private suspend fun AiState.sweep(deck: String, light: SleepRecord, connection: 
         val (after, itemsAfter) = withContext(Dispatchers.Default) {
             read(judged.filter { it.status == SleepOp.PROPOSED }.fold(v) { acc, op -> SleepOps.apply(acc, op, light.n).getOrThrow() })
         }
-        val price = Prices.of(connection.provider, connection.model)
         return light.copy(
             level = SleepRecord.STANDARD, ops = ops.sortedBy { it.n }, after = SleepProbes.score(after, itemsAfter, light.probes),
             spent = price?.let { Prices.cost(it, usage) } ?: 0.0, costUnknown = price == null,

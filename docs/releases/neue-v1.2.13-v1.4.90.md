@@ -8,7 +8,13 @@ unless you turn it on.**
 - **Your own agents' models** (Settings › Ai › Agents' models › Your own): each kind of agent — scouts and advisors — on a
   connection of your choosing, with its connection's own model, the newest of a family, or a model you name by id, and how
   hard it thinks. Choosing Your own starts from the preset you had, so nothing changes until you edit a role. The start
-  dialog still says what each resolves to and its price before a run.
+  dialog still says what each resolves to and its price before a run.- **Sleep's own profile** (Settings › Ai › Sleep): the minutes Sleep with Ai may take, a spending cap at list prices (a cap
+  needs a model the price list knows, else the sleep refuses rather than run unpriced), its connection, how hard it thinks,
+  and whether it proposes merges, distils or both. The brain's dialog says the profile beside the Sleep buttons. Every change
+  a sleep proposes still waits for your Keep. The default is exactly the sleep as before: ten minutes, no cap, the panel's
+  connection, medium thinking, merges and distils.
 
 ## Stored data
-- No new field yet: `AiPrefs.routes` (synced) already held your own routes; the editor writes them.
+- `AiPrefs.routes` (synced) already held your own routes; the editor writes them.
+- **New field with a default**: `AiPrefs.sleep` (Sleep's profile) — **synced**, the person's alone (a safeguard Ai never
+  sets). An older build reads the document without it and writes it back as it found it.

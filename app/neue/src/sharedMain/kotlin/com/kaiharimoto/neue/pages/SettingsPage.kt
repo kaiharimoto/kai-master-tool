@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import com.kaiharimoto.neue.ai.AiUsageTools
 import kotlinx.coroutines.launch
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Route
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
@@ -627,6 +628,33 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                 if (prefs.routes.preset == Routes.CUSTOM) {
                     Routes.ROLES.forEach { role -> RouteEditor(role, prefs.routes.roles[role] ?: Route(), prefs.connections) { r -> neue.update { it.copy(ai = it.ai.copy(routes = it.ai.routes.withRole(role, r))) } } }
                 }
+            }
+        }
+    }
+    // Sleep with Ai's own profile (2026-12; W.md §12.6–12.7): the person's alone, as what a sleep spends.
+    if (prefs.connection != null) {
+        val sp = prefs.sleep
+        fun set(f: (SleepProfile) -> SleepProfile) = neue.update { it.copy(ai = it.ai.copy(sleep = f(it.ai.sleep).sanitised())) }
+        SettingRow("Sleep", "How Sleep with ${ai.name} runs: the minutes it may take, a spending cap at list prices, its connection and thinking, and whether it proposes merges and distils. Every change it proposes still waits for your Keep.", helpLines = 4) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MuSelect(sp.minutes, listOf(5, 10, 20, 30, 60, 120, 240).let { if (sp.minutes in it) it else (it + sp.minutes).sorted() }, { "$it min" }, { m -> set { p -> p.copy(minutes = m) } }, small = true)
+                    MuSelect(sp.dollars, listOf(0.0, 0.25, 0.5, 1.0, 2.0, 5.0).let { if (sp.dollars in it) it else (it + sp.dollars).sorted() }, { d -> if (d == 0.0) "No cap" else "At most $" + d.toString().let { t -> if (t.substringAfter('.').length == 1) t + "0" else t } }, { d -> set { p -> p.copy(dollars = d) } }, small = true)
+                    MuSelect(sp.connection, listOf("") + prefs.connections.map { it.id }, { id ->
+                        if (id.isBlank()) "The panel's" else prefs.connections.firstOrNull { it.id == id }?.let { c -> c.label.ifBlank { c.provider } } ?: id
+                    }, { id -> set { p -> p.copy(connection = id) } }, small = true)
+                    MuSelect(sp.effort, SleepProfile.EFFORTS, { "Thinking $it" }, { e -> set { p -> p.copy(effort = e) } }, small = true)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Segmented(
+                        when { sp.merges && sp.distils -> "both"; sp.merges -> "merges"; else -> "distils" },
+                        listOf("both", "merges", "distils"),
+                        { when (it) { "both" -> "Merges and distils"; "merges" -> "Merges only"; else -> "Distils only" } },
+                        { k -> set { p -> p.copy(merges = k != "distils", distils = k != "merges") } },
+                        small = true,
+                    )
+                }
+                Small(sp.words(prefs.connections.firstOrNull { it.id == sp.connection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), color = Mu.colors.ink70)
             }
         }
     }

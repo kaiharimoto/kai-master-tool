@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepBrief
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOp
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecord
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepWords
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
@@ -84,5 +85,34 @@ class SleepSweepRunTest {
         val task = h.ai.crews.of("sleep-$deck-${r.n}").snapshot().tasks.single()
         assertEquals("sleeper", task.role)
         assertEquals(TaskState.DONE, task.state)
+    }
+
+    /** Sleep's own profile (2026-12): a part it leaves out is never shown, and a cap on a model with no price refuses. */
+    @Test
+    fun theProfileChoosesTheSleepsPartsAndACapNeedsAPrice(): Unit = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val conn = AiConnection("c-sleep", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val deck = "sleep-profile"
+        val a = Play("principle-1", Play.Kind.PRINCIPLE, "Save Branded Fusion for going second", cards = listOf("Branded Fusion"), sources = listOf(Source("chapter 3")), updatedAt = 1)
+        val b = Play("principle-2", Play.Kind.PRINCIPLE, "Save Branded Fusion going second", body = "Best answer to a board.", cards = listOf("Branded Fusion"), confidence = Play.Confidence.INFERRED, updatedAt = 2)
+        h.ai.files.write(PlaybookPaths.of(deck), PlaybookCodec.write(Playbook(deck, listOf(a, b), 3)))
+        val asked = Collections.synchronizedList(mutableListOf<String>())
+        val scripted = object : ModelBackend {
+            override val runsOwnLoop = false
+            override fun turn(request: TurnRequest) = flow {
+                asked += request.effort
+                emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Nothing to propose."), usage = Usage(input = 10, output = 5)))
+            }
+        }
+        val capped = h.ai.sleepWithAi(deck, 5, SleepProfile(dollars = 1.0)) { scripted }.exceptionOrNull()?.message.orEmpty()
+        assertTrue("price list" in capped, capped)
+        val noMerges = h.ai.sleepWithAi(deck, 5, SleepProfile(merges = false, effort = "high")) { scripted }.getOrThrow()
+        assertTrue(noMerges.ops.none { it.by == SleepOp.AI })
+        assertTrue(asked.all { it == "high" }, "the profile's thinking: $asked")
+        val withMerges = h.ai.sleepWithAi(deck, 5, SleepProfile()) { scripted }.getOrThrow()
+        assertEquals(noMerges.aiShown + 1, withMerges.aiShown, "the merges' cluster shown only when the profile runs merges")
+        val gone = h.ai.sleepWithAi(deck, 5, SleepProfile(connection = "gone")) { scripted }.exceptionOrNull()?.message.orEmpty()
+        assertTrue("connection is gone" in gone, gone)
     }
 }

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.prefs
 
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
 import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftCollection
 import com.kaiharimoto.mastertool.core.deck.Legality
@@ -245,6 +246,11 @@ data class AiPrefs(
      * reads at the table; the person's alone (`AiSettings.INTERNAL`).
      */
     val sleepCueCooling: Boolean = false,
+    /**
+     * Sleep with Ai's own profile (2026-12, `SleepProfile`): its minutes, a spending cap, its connection, its thinking and its
+     * parts. A safeguard: the person's alone (`AiSettings.GUARDS`), since it chooses what a sleep spends.
+     */
+    val sleep: SleepProfile = SleepProfile(),
 ) {
     /** The connection in use, if any is set up. */
     val connection: AiConnection? get() = connections.firstOrNull { it.id == active } ?: connections.firstOrNull()
@@ -266,6 +272,7 @@ data class AiPrefs(
         chessyGifts = GiftCollection.sanitised(chessyGifts),
         tiers = tiers.sanitised(),
         routes = routes.sanitised(),
+        sleep = sleep.sanitised(),
     )
 
     companion object {

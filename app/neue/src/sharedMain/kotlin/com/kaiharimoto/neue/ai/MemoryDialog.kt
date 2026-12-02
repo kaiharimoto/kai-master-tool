@@ -384,7 +384,7 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
     var reviewing by remember(deck) { mutableStateOf(false) }
     var sleeping by remember(deck) { mutableStateOf(false) }
     var note by remember(deck) { mutableStateOf<String?>(null) }
-    var aiMinutes by remember(deck) { mutableStateOf("10") }
+    var aiMinutes by remember(deck) { mutableStateOf(ai.prefs.sleep.minutes.toString()) }
     var deepSaid by remember(deck) { mutableStateOf<String?>(null) }
     val items by androidx.compose.runtime.produceState<List<BrainItem>?>(null, deck, version) { value = ai.brainItems(deck) ?: emptyList() }
     // A Deep sleep waiting for its batch is looked at again each time this opens (W.3d): finished once the batch has ended.
@@ -425,6 +425,8 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                         }
                     }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !sleeping && ai.prefs.connection != null)
                     MuInput(aiMinutes, { aiMinutes = it.filter(Char::isDigit).take(3) }, Modifier.width(56.dp), placeholder = "min", mono = true, dense = true)
+                    // Sleep's own profile (2026-12): its cap, connection, thinking and parts, set in Settings › Ai › Sleep.
+                    Small(ai.prefs.sleep.words(ai.prefs.connections.firstOrNull { it.id == ai.prefs.sleep.connection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), color = Mu.colors.ink70, maxLines = 2)
                     // Deep (W.3d): its cost said first; the person starts it.
                     MuButton(if (deepSaid == null) "Deep…" else "Start Deep sleep", {
                         val said = deepSaid
