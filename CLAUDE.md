@@ -1206,7 +1206,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   - **The remote** (O.3e): mutual TLS with pinned certificates both ways, every grant signed over the desk's nonce, the
     desk's server bound to the LAN alone; a phone signs only after its owner's own yes (`ApprovalPrompt`).
 - **One release at the end for W and O** (kai, 2026-12): their work rides `claude/deck-brain-design` and ships as one
-  release (neue-v1.2.10 / v1.4.87) when kai says so — never a release per slice.
+  release (neue-v1.2.11 / v1.4.88, after neue-v1.2.10 / v1.4.87 shipped from `main`) when kai says so — never a release per slice.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's
   learning and real-world intelligence, its research and the roadmap: `docs/AI-INTELLIGENCE.md`.
