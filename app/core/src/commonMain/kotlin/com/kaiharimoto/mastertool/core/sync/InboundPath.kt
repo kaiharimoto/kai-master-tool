@@ -26,11 +26,22 @@ object InboundPath {
             // A crew's log (Phase O): written while it runs, by this device alone; it never travels until O.2 says how.
             rel.startsWith("crews/") ||
             // The brain's own check records (W.2a): the same from their seeds, so each device runs them, never trusts a copy.
-            rel.startsWith("brain/") ||
+            // Sleep's marks and its archive travel since 2026-12 ([brainSynced]); its records stay each device's own.
+            (rel.startsWith("brain/") && !brainSynced(rel)) ||
             // The phones paired with this desk (O.3e): their pins are this desk's alone — never synced, never backed up.
             rel.startsWith("remote/") ||
             // A seat's conversation (O.5c): its reasoning about its own hidden hand stays on the device that played it.
             rel.startsWith("sessions/seat-")
+
+    /**
+     * Sleep's files that travel (`W.md` §12.9, 2026-12), [rel] inside Ai's folder: a deck's marks (`brain/<deck>/items.json`:
+     * pins, cold marks, the guide's forwards) and its archive (`brain/<deck>/archive.json`), merged by their own rules
+     * ([ConflictRule.BRAIN_MARKS], [ConflictRule.BRAIN_ARCHIVE]). Nothing else under `brain/`.
+     */
+    fun brainSynced(rel: String): Boolean {
+        val parts = rel.split('/')
+        return parts.size == 3 && parts[0] == "brain" && parts[1].isNotEmpty() && (parts[2] == "items.json" || parts[2] == "archive.json")
+    }
 
     /** [path] if it may be written, else null. */
     fun safe(path: String): String? {

@@ -28,7 +28,9 @@ unless you turn it on.**
   by one loop, each question held to the same 120k tokens (past it, not passed). Read as pairs: the items they split, a
   McNemar test, and what a passed item cost each. Your Run alone; API connections only; kept nowhere.- **Pairs with and without the brain, played by themselves** (Duel › Ai vs Ai › More options, once a seat plays without its
   brain): choose 5, 10 or 20 pairs and one Start plays each deal both ways, one match after another, the order alternating
-  pair by pair; Test scores reads them paired. Off by default — one match, as before. Stop ends the series.
+  pair by pair; Test scores reads them paired. Off by default — one match, as before. Stop ends the series.- **Sleep's marks and archive travel between your devices**: what a sleep pinned or cooled, and what it archived, now syncs —
+  a pin on either device is kept, cold marks merge as sets (a mark either device took away goes), and the archive is the
+  union. A sleep's own records and the brain's check records stay on the device that made them.
 
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.
@@ -36,3 +38,7 @@ unless you turn it on.**
   sets). An older build reads the document without it and writes it back as it found it.
 - A course pointed at a deck rewrites its own `ai/courses/<id>/course.json` with the new deck's id and name; every other field
   is kept (held by `OldDataTest`).
+
+## Devices on different versions
+- **Update every device.** A device still on neue-v1.2.12 / v1.4.89 keeps Sleep's marks and archive to itself: it never sends
+  them and never takes them, so what it marks is not merged until it is updated.

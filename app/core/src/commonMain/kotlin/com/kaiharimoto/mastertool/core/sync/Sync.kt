@@ -123,6 +123,12 @@ enum class ConflictRule {
 
     /** Ai's standing schedules (O.2c): schedule by schedule, by id ([SyncMerges.schedules]). */
     SCHEDULES,
+
+    /** Sleep's marks of a deck (2026-12): a pin on either side kept, cold marks merged as sets ([SyncMerges.brainMarks]). */
+    BRAIN_MARKS,
+
+    /** Sleep's archive of a deck (2026-12): the union of what either side archived ([SyncMerges.brainArchive]). */
+    BRAIN_ARCHIVE,
 }
 
 /** This device's side of a sync: what it holds, and how it takes in what others changed. */
@@ -159,6 +165,8 @@ object Sync {
         path.startsWith("ai/playbooks/") && path.endsWith(".json") -> ConflictRule.PLAYBOOK
         path.startsWith("ai/evidence/") && path.endsWith(".json") -> ConflictRule.LEDGER
         path == "ai/" + Schedules.PATH -> ConflictRule.SCHEDULES
+        path.startsWith("ai/brain/") && path.endsWith("/items.json") -> ConflictRule.BRAIN_MARKS
+        path.startsWith("ai/brain/") && path.endsWith("/archive.json") -> ConflictRule.BRAIN_ARCHIVE
         else -> ConflictRule.NEWER
     }
 

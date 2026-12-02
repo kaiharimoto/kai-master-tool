@@ -1937,5 +1937,25 @@ class OldDataTest {
         assertEquals(read.chapters, again.chapters)
         assertEquals("The guide", again.title)
     }
+
+    /**
+     * Sleep's marks and archive as a device before 2026-12 wrote them (device-only then): they read, and two of them merge
+     * when they first travel, with no base, as the union of what each device marked.
+     */
+    @Test
+    fun sleepsMarksAndArchiveFromBeforeTheyTravelledReadAndMerge() {
+        val marksA = """{"cold":["p:a"],"pinned":["p:x"]}"""
+        val marksB = """{"cold":["p:b"],"guideForwards":{"g:1":"g:2"}}"""
+        val merged = com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec.marks(
+            com.kaiharimoto.mastertool.core.sync.SyncMerges.brainMarks(null, marksA.encodeToByteArray(), marksB.encodeToByteArray())!!.decodeToString(),
+        )!!
+        assertEquals(setOf("p:a", "p:b"), merged.cold)
+        assertEquals(setOf("p:x"), merged.pinned)
+        assertEquals(mapOf("g:1" to "g:2"), merged.guideForwards)
+        val archive = """[{"play":{"id":"p1","kind":"PRINCIPLE","title":"Save Fusion"},"sleep":1,"into":"p2","at":1764633600000}]"""
+        val read = com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec.archive(archive)!!
+        assertEquals("p1", read.single().play.id)
+        assertEquals("p2", read.single().into)
+    }
 }
 

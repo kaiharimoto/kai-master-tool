@@ -1,5 +1,8 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.Archived
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.BrainMarks
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
@@ -18,6 +21,35 @@ import kotlinx.serialization.json.Json
  * learning with the other's). Memory files are lists of entries, reports a list of filings: both merge naturally.
  */
 object SyncMerges {
+    /**
+     * Sleep's marks of a deck, both sides' (2026-12, `W.md` §12.9): **a pin on either device is kept**; a cold mark either side
+     * added since [base] stays, one either side took away goes (a set's three-way merge), and nothing pinned is cold; the
+     * guide's forwards are the union, a key both changed going to the larger text so both devices agree. Null when a side
+     * is not marks.
+     */
+    fun brainMarks(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
+        val m = SleepCodec.marksOrNull(mine.decodeToString()) ?: return null
+        val t = SleepCodec.marksOrNull(theirs.decodeToString()) ?: return null
+        val b = base?.let { SleepCodec.marksOrNull(it.decodeToString()) } ?: BrainMarks()
+        val pinned = m.pinned + t.pinned
+        val cold = (b.cold - (b.cold - m.cold) - (b.cold - t.cold)) + (m.cold - b.cold) + (t.cold - b.cold) - pinned
+        val forwards = (m.guideForwards.keys + t.guideForwards.keys).associateWith { k ->
+            listOfNotNull(m.guideForwards[k], t.guideForwards[k]).max()
+        }
+        return SleepCodec.write(BrainMarks(cold.toSortedSet(), pinned.toSortedSet(), forwards.toSortedMap())).encodeToByteArray()
+    }
+
+    /**
+     * Sleep's archive of a deck, both sides' (2026-12): **the union** — an entry archived on either device stays archived, once,
+     * by its id and the sleep that archived it; in the order they were archived. Null when a side is not an archive.
+     */
+    fun brainArchive(mine: ByteArray, theirs: ByteArray): ByteArray? {
+        val m = SleepCodec.archiveOrNull(mine.decodeToString()) ?: return null
+        val t = SleepCodec.archiveOrNull(theirs.decodeToString()) ?: return null
+        val all = (m + t).groupBy { it.play.id to it.sleep }.values.map { same -> same.maxBy { it.at } }
+        return SleepCodec.writeArchive(all.sortedWith(compareBy<Archived>({ it.at }, { it.play.id }, { it.sleep }))).encodeToByteArray()
+    }
+
     /**
      * A memory file three ways: [mine]'s entries in their order, then [theirs]' new ones; an entry either side removed
      * since [base] is gone. The newer side's preamble (its heading and words above the entries). Null when a side is

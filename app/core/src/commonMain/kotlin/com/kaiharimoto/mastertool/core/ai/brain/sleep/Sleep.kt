@@ -198,6 +198,12 @@ object SleepCodec {
     fun marks(text: String?): BrainMarks? = if (text.isNullOrBlank()) BrainMarks() else runCatching { json.decodeFromString(BrainMarks.serializer(), text) }.getOrNull()
     fun write(m: BrainMarks): String = json.encodeToString(BrainMarks.serializer(), m)
 
+    /** Marks read strictly, for a merge: null when [text] is not marks (an empty file is none). */
+    fun marksOrNull(text: String): BrainMarks? = if (text.isBlank()) BrainMarks() else runCatching { json.decodeFromString(BrainMarks.serializer(), text) }.getOrNull()
+
+    /** An archive read strictly, for a merge: null when [text] is not an archive. */
+    fun archiveOrNull(text: String): List<Archived>? = if (text.isBlank()) emptyList() else runCatching { json.decodeFromString(ListSerializer(Archived.serializer()), text) }.getOrNull()
+
     fun archive(text: String?): List<Archived>? =
         if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(ListSerializer(Archived.serializer()), text) }.getOrNull()
     fun writeArchive(a: List<Archived>): String = json.encodeToString(ListSerializer(Archived.serializer()), a)
