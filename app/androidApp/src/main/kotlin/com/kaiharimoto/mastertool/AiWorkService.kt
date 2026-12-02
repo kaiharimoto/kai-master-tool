@@ -110,8 +110,26 @@ class AiWorkService : Service() {
          */
         fun remote(context: Context, key: String, title: String, line: String) {
             val app = context.applicationContext
-            runCatching { manager(app).notify(REMOTE_BASE + (key.hashCode() and 0xFF), notice(app, title, line, ongoing = false, channel = CHANNEL_REMOTE)) }
+            runCatching {
+                // On the lock screen only what kind of word it is (the review of slice 4): a question's title and a run's report
+                // name decks and cards, so their text shows once the phone is unlocked.
+                val public = Notification.Builder(app, CHANNEL_REMOTE)
+                    .setSmallIcon(R.drawable.ic_stat_ai)
+                    .setContentTitle(if (key.startsWith("run:")) "A run finished" else "Your desk asks")
+                    .build()
+                val full = notice(app, title, line, ongoing = false, channel = CHANNEL_REMOTE).apply {
+                    visibility = Notification.VISIBILITY_PRIVATE
+                    publicVersion = public
+                }
+                manager(app).notify(remoteId(key), full)
+            }
         }
+
+        /** Each question and run its own notification for as long as the process lives: never two keys on one id. */
+        private val remoteIds = HashMap<String, Int>()
+
+        @Synchronized
+        private fun remoteId(key: String): Int = remoteIds.getOrPut(key) { REMOTE_BASE + remoteIds.size }
 
         /** The "answered" notice goes once the app is back in sight. */
         fun seen(context: Context) {

@@ -86,14 +86,26 @@ class NeueSmokeTest {
         val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
         var activities: Int? = null
         runCatching {
-            Runtime.getRuntime().gc()
-            Thread.sleep(2_000)
-            Runtime.getRuntime().gc()
-            val said = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys meminfo ${app.packageName}")
+            // Every MainActivity of the walk finished, and none left short of destroyed (slice 4's tablet run, 2026-12: the
+            // second-screen walk's first activity was destroyed and unreachable, but not yet collected, when it was counted).
+            finishAll()
+            val until = SystemClock.uptimeMillis() + 10_000
+            while (SystemClock.uptimeMillis() < until && alive() > 0) Thread.sleep(200)
+            fun read(): String = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys meminfo ${app.packageName}")
                 .let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().use { r -> r.readText() } }
+            // Collected, then counted — a few times while a destroyed one is still waiting for the collector, never more
+            // forgiving than ≤ 1 at the end: a kept activity stays reachable whatever the collector does.
+            var said = ""
+            for (attempt in 0 until 4) {
+                Runtime.getRuntime().gc()
+                Thread.sleep(1_500)
+                Runtime.getRuntime().gc()
+                said = read()
+                activities = Regex("""Activities:\s+(\d+)""").find(said)?.groupValues?.get(1)?.toIntOrNull()
+                if ((activities ?: 0) <= 1) break
+            }
             val objects = said.lineSequence().dropWhile { "Objects" !in it }.take(12).joinToString("\n")
             val total = said.lineSequence().firstOrNull { it.trimStart().startsWith("TOTAL") }.orEmpty()
-            activities = Regex("""Activities:\s+(\d+)""").find(said)?.groupValues?.get(1)?.toIntOrNull()
             File(app.getExternalFilesDir(null), "meminfo.txt").appendText("== ${name.methodName}\n$total\n$objects\n\n")
             Log.i("NeueSmoke", "memory after ${name.methodName}: $total; activities $activities")
         }
@@ -1080,6 +1092,26 @@ private fun <T> onNeue(app: MasterToolApplication, read: (MainActivity) -> T, ms
         answerSystemDialogs()
         Thread.sleep(200)
     }
+}
+
+/** Finishes every MainActivity of the walk, whatever its stage: a walk that opened a second screen leaves two. */
+private fun finishAll() {
+    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+        val registry = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+        androidx.test.runner.lifecycle.Stage.values().filter { it != androidx.test.runner.lifecycle.Stage.DESTROYED }
+            .flatMap { registry.getActivitiesInStage(it) }.filterIsInstance<MainActivity>().forEach { if (!it.isFinishing) it.finish() }
+    }
+}
+
+/** How many MainActivities are short of destroyed. */
+private fun alive(): Int {
+    var n = 0
+    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+        val registry = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+        n = androidx.test.runner.lifecycle.Stage.values().filter { it != androidx.test.runner.lifecycle.Stage.DESTROYED }
+            .sumOf { st -> registry.getActivitiesInStage(st).count { it is MainActivity } }
+    }
+    return n
 }
 
 /**
