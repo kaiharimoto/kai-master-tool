@@ -12,10 +12,14 @@ import kotlinx.serialization.json.Json
  */
 @Serializable
 sealed interface RemoteMessage {
-    /** An answer to a question in the tray: yes grants, so it is signed; no and assume grant nothing. */
+    /**
+     * An answer to a question in the tray: yes grants, so it is signed; no and assume grant nothing. A yes signs [print], the
+     * question as the phone showed it ([RemoteMessages.print]), so a yes read off a planted or stale screen never grants
+     * another question of the same id (the review of slice 11).
+     */
     @Serializable
     @SerialName("answer")
-    data class Answer(val conversation: String, val question: String, val reply: String, val approval: Approval? = null) : RemoteMessage
+    data class Answer(val conversation: String, val question: String, val reply: String, val approval: Approval? = null, val print: String = "") : RemoteMessage
 
     /** Stop a task, or a whole crew when [task] is empty: it only ever ends work. */
     @Serializable
@@ -92,9 +96,21 @@ object RemoteMessages {
      */
     fun print(c: RemoteFeed.Change): String = Sha256.hex(listOf(c.conversation, c.n, c.who, c.on, c.summary, c.words, c.outside.toString()).joinToString("\n")).take(16)
 
+    /** A question as the phone is shown it, in short (the review of slice 11): the desk works it out again before a yes grants. */
+    fun print(q: RemoteFeed.Question): String = Sha256.hex(listOf(q.conversation, q.id, q.who, q.title, q.detail).joinToString("\n")).take(16)
+
+    /**
+     * Why a yes to [live] (the question as the desk holds it now, its print worked out afresh) is refused: [m] was signed over
+     * another question's print — a planted feed, a stale screen. Null when it is the question the phone showed, or [m] is
+     * not a yes (the review of slice 11).
+     */
+    fun notAsShown(m: RemoteMessage.Answer, live: RemoteFeed.Question): String? =
+        if (m.reply == YES && print(live.copy(print = "")) != m.print) "That question is not the one your phone showed: open your desk again." else null
+
     /** What a message's approval signs: its kind and the id it is about. Null for one that needs none. */
     fun approves(m: RemoteMessage): Pair<String, String>? = when (m) {
-        is RemoteMessage.Answer -> if (m.reply == YES) "answer" to "${m.conversation}/${m.question}" else null
+        // The question as the phone showed it is signed with its id (the review of slice 11).
+        is RemoteMessage.Answer -> if (m.reply == YES) "answer" to "${m.conversation}/${m.question}/${m.print}" else null
         is RemoteMessage.Stop -> null
         // What the prompt shows is what is signed (the review of 4759b373): the brief too, by its hash.
         is RemoteMessage.Start -> "start" to "${m.profile}/${m.minutes}/${Sha256.hex(m.brief)}"
@@ -110,7 +126,7 @@ object RemoteMessages {
      */
     fun ambiguity(m: RemoteMessage): String? {
         val parts = when (m) {
-            is RemoteMessage.Answer -> listOf(m.conversation, m.question)
+            is RemoteMessage.Answer -> listOf(m.conversation, m.question, m.print)
             is RemoteMessage.Review -> listOf(m.conversation, m.change, m.print)
             is RemoteMessage.Schedule -> listOf(m.id, m.op, m.print)
             is RemoteMessage.Start, is RemoteMessage.Stop -> emptyList()
@@ -142,7 +158,11 @@ object RemoteMessages {
      */
     fun shape(m: RemoteMessage, profiles: Set<String>): String? {
         val shape = when (m) {
-            is RemoteMessage.Answer -> if (m.reply !in REPLIES) "an answer is yes, no or assume" else null
+            is RemoteMessage.Answer -> when {
+                m.reply !in REPLIES -> "an answer is yes, no or assume"
+                m.reply == YES && m.print.isBlank() -> "a yes is signed as the phone showed the question: update Neue on the phone"
+                else -> null
+            }
             is RemoteMessage.Stop -> null
             is RemoteMessage.Start -> when {
                 m.profile !in profiles -> "no profile called '${m.profile}' is saved on the desk: a profile is chosen there, never sent"

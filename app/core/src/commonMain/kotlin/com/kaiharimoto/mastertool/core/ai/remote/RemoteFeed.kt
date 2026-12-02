@@ -31,7 +31,15 @@ data class RemoteFeed(
     data class Task(val id: String, val role: String, val state: String, val progress: String = "", val report: String = "")
 
     @Serializable
-    data class Question(val conversation: String, val id: String, val who: String, val title: String, val detail: String)
+    data class Question(
+        val conversation: String,
+        val id: String,
+        val who: String,
+        val title: String,
+        val detail: String,
+        /** [RemoteMessages.print] of this question, as the desk sent it: what a yes signs with its id. */
+        val print: String = "",
+    )
 
     /** One change waiting for Keep: what made it, on what, and what it changed, in words. [outside]: it read outside the app. */
     @Serializable

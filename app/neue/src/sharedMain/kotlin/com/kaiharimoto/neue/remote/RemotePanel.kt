@@ -54,7 +54,8 @@ fun RemotePanel(ai: AiState) {
     }
     DisposableEffect(Unit) { onDispose { remote.closed() } }
     // With no line to the desk, the same actions go as signed letters through sync (2026-12), the desk's feed as it last wrote it.
-    val synced = remember(remote.connected, remote.busy) { if (remote.connected) null else remote.syncedFeed() }
+    val fromSync = remember(remote.connected, remote.busy) { if (remote.connected) null else remote.synced() }
+    val synced = fromSync?.feed
     val send: (RemoteMessage, String) -> Unit = { m, asked ->
         scope.launch { if (remote.connected) remote.send(m, System.currentTimeMillis(), asked) else remote.sendBySync(m, System.currentTimeMillis(), asked) }
     }
@@ -69,6 +70,7 @@ fun RemotePanel(ai: AiState) {
         },
     ) {
         remote.note?.let { Small(it, color = c.ink) }
+        fromSync?.problem?.let { Small(it, color = c.ink) }
         if (synced != null) {
             Small("Not reachable now: through sync instead. What you send is signed and taken at your desk's next sync; this is the desk as it last wrote.", color = c.ink70)
             remote.syncedReplies().takeLast(3).forEach { r -> Small("Letter ${r.seq}: ${r.said}", color = c.ink70, maxLines = 2) }
@@ -95,7 +97,7 @@ private fun Questions(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
             Body(q.title)
             if (q.detail.isNotBlank()) Small(q.detail, maxLines = 4)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Yes", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.YES), q.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+                MuButton("Yes", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.YES, print = q.print), q.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
                 MuButton("No", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.NO), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
                 MuButton("Assume", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.ASSUME), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
             }

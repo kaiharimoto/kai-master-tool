@@ -102,7 +102,7 @@ class PhoneRemoteTest {
         assertTrue(phone.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis()), phone.note)
         assertEquals(listOf(RemoteMessages.words(RemoteMessage.Start("study", "read the field", 45))), keys.shown)
         // A yes to a question shows the question.
-        assertTrue(phone.send(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES), System.currentTimeMillis(), asked = "Allow Ai to write to Labrynth"))
+        assertTrue(phone.send(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, print = "pq1"), System.currentTimeMillis(), asked = "Allow Ai to write to Labrynth"))
         assertEquals("Allow Ai to write to Labrynth?", keys.shown.last())
         assertEquals(3, applied.size)
         // The feed came over the line.

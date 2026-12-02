@@ -38,7 +38,7 @@ class RemoteDesk(private val ai: AiState) {
                     limit = snap.limit.orEmpty(),
                 )
             },
-            questions = crews.tray.toList().map { r -> RemoteFeed.Question(r.conversation, r.id, r.who, r.title, r.detail) },
+            questions = crews.tray.toList().map { r -> question(r.conversation, r.id, r.who, r.title, r.detail) },
             schedules = crews.schedules.list.map { s ->
                 RemoteFeed.Sched(s.id, s.brief, Schedules.rhythmWords(s.everyMinutes), s.paused, crews.schedules.runsHere(s), Schedules.print(s))
             },
@@ -47,6 +47,12 @@ class RemoteDesk(private val ai: AiState) {
                 crews.reviews.of(conversation).filter { it.pending }.map { w -> change(conversation, w) }
             },
         )
+    }
+
+    /** One waiting question as the phone is shown it, with its print ([RemoteMessages.print]). */
+    private fun question(conversation: String, id: String, who: String, title: String, detail: String): RemoteFeed.Question {
+        val q = RemoteFeed.Question(conversation, id, who, title, detail)
+        return q.copy(print = RemoteMessages.print(q))
     }
 
     /** One waiting change as the phone is shown it, with its print ([RemoteMessages.print]). */
@@ -65,6 +71,8 @@ class RemoteDesk(private val ai: AiState) {
         is RemoteMessage.Answer -> {
             val row = withContext(Dispatchers.Main) { ai.crews.tray.firstOrNull { it.id == m.question && it.conversation == m.conversation } }
                 ?: error("That question is no longer waiting.")
+            // What the phone showed is what a yes grants (the review of slice 11): the question's print worked out again, live.
+            RemoteMessages.notAsShown(m, question(row.conversation, row.id, row.who, row.title, row.detail))?.let { error(it) }
             // Assume means "no, and say so": a phone's assumption never grants.
             row.reply(m.reply == RemoteMessages.YES)
             if (m.reply == RemoteMessages.YES) "Allowed." else "Not allowed."

@@ -50,7 +50,10 @@ unless you turn it on.**
 - **The remote through sync** (APK, paired with the desk): when your phone cannot reach the desk, the Your desk screen shows the
   desk as it last synced, and what you do there goes as a letter through your sync — signed after you unlock, numbered, taken
   at the desk's next sync and applied as if pressed there. A letter seen again, more than three days old or not signed by your
-  phone is refused; the desk writes back what it did. Minutes, not seconds, and no open port.
+  phone is refused; the desk writes back what it did. Minutes, not seconds, and no open port. What the desk writes there is
+  sealed with the desk's own key, the one your phone paired with: a feed or a reply your desk did not seal is never shown or
+  believed. Every yes, here and on the home network, signs the question as your phone showed it, so a yes is never applied
+  to another question.
 
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.

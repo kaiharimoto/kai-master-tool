@@ -218,7 +218,7 @@ class RemoteServerTest {
             assertEquals("done", link.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis(), sign).ok)
             val forged = link.send(RemoteMessage.Start("study", "again", 45), System.currentTimeMillis()) { ByteArray(70) }
             assertTrue(forged.refused != null, "a signature not of the approval key")
-            assertEquals("done", link.send(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES), System.currentTimeMillis(), sign).ok)
+            assertEquals("done", link.send(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, print = "pq1"), System.currentTimeMillis(), sign).ok)
         } }
         assertEquals(3, applied.size)
         // The desk's feed reached the phone as it came, between the replies.

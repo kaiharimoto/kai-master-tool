@@ -178,10 +178,25 @@ class PhoneRemote(
      * The desk's feed as the last sync brought it (2026-12, [RemoteMail]): what a phone with no line to the desk is shown.
      * Null when the desk never wrote one.
      */
-    fun syncedFeed(): RemoteFeed? = read(RemoteMail.FEED)?.let { RemoteFeed.decode(it) }
+    fun syncedFeed(): RemoteFeed? = synced().feed
 
-    /** What the desk did with this phone's letters, the latest last. */
-    fun syncedReplies(): List<RemoteMail.Reply> = keys.certFingerprint()?.let { fp -> RemoteMail.readReplies(read(RemoteMail.replies(fp))) }.orEmpty()
+    /** The synced feed, or why there is none to show: a feed not sealed by this phone's desk is never shown (the review of slice 11). */
+    data class Synced(val feed: RemoteFeed?, val problem: String? = null)
+
+    fun synced(): Synced {
+        val d = desk ?: return Synced(null)
+        val text = read(RemoteMail.FEED) ?: return Synced(null)
+        val payload = MailSeal.open(text, RemoteMail.FEED, d.fingerprint) ?: return Synced(null, NOT_SEALED)
+        return Synced(RemoteFeed.decode(payload))
+    }
+
+    /** What the desk did with this phone's letters, the latest last: only a file the desk sealed is believed. */
+    fun syncedReplies(): List<RemoteMail.Reply> {
+        val d = desk ?: return emptyList()
+        val fp = keys.certFingerprint() ?: return emptyList()
+        val path = RemoteMail.replies(fp)
+        return RemoteMail.readReplies(MailSeal.open(read(path), path, d.fingerprint))
+    }
 
     /**
      * Sends [m] as a letter through sync (2026-12): signed by the approval key on the owner's unlock — a Stop too, since a
@@ -222,6 +237,9 @@ class PhoneRemote(
         "The desk did not answer (${e.message ?: e::class.simpleName}). Is its door open in Settings › Ai › Remote, and is this phone on the same network?"
 
     companion object {
+        /** Said in place of a synced feed the desk did not seal. */
+        const val NOT_SEALED = "This feed isn't signed by your desk, so nothing in it is shown. Open the desk's Remote on your computer and sync again."
+
         /** The foreground service's key while a closed remote follows a run. */
         private const val KEEP = "remote"
 

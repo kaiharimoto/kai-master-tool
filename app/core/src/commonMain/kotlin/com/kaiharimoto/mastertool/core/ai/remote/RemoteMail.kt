@@ -45,6 +45,24 @@ object RemoteMail {
     /** At most this many letters a phone, and replies kept a phone. */
     const val MOST = 30
 
+    /**
+     * What the desk writes to sync, sealed (the review of slice 11): [payload] — the feed, or a phone's replies — signed with
+     * the desk's own TLS key, the one each phone pinned at pairing, and [cert] the desk's certificate so the phone checks it
+     * against its pin. The signature covers the file's path too ([sealedBytes]), so a phone's replies moved to another's
+     * file, or to the feed's, do not check. A phone shows nothing from a file that is not sealed by its desk.
+     */
+    @Serializable
+    data class Sealed(val v: Int = 1, val payload: String, val cert: String, val sig: String)
+
+    /** What a [Sealed] file's signature covers: its kind, where it lives and what it holds. */
+    fun sealedBytes(path: String, payload: String): ByteArray = "neue-remote-mail/v1\n$path\n$payload".encodeToByteArray()
+
+    fun writeSealed(s: Sealed): String = JSON.encodeToString(Sealed.serializer(), s)
+
+    /** A sealed file, or null when [text] is not one (an older desk's plain file, or something else). */
+    fun readSealed(text: String?): Sealed? = text?.let { runCatching { JSON.decodeFromString(Sealed.serializer(), it) }.getOrNull() }
+        ?.takeIf { it.payload.isNotEmpty() && it.cert.isNotBlank() && it.sig.isNotBlank() }
+
     /** A phone's folder: the first 16 hex of its certificate's fingerprint, lowercased — stable, and safe as a path. */
     fun folder(phone: String): String = phone.lowercase().filter { it in '0'..'9' || it in 'a'..'f' }.take(16).ifBlank { "unknown" }
 

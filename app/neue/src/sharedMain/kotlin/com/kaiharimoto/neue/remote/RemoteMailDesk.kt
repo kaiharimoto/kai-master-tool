@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -18,6 +19,8 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
     val devices = RemoteDevices.read(files.read(RemoteDevices.PATH))
     if (devices.isEmpty()) return
     val desk = RemoteDesk(this)
+    // What the desk writes is sealed with its own TLS key, the one its phones pinned (the review of slice 11).
+    val identity = withContext(Dispatchers.IO) { RemoteServer.identity(SecretStore::get, SecretStore::put, "Neue Master Tool") }
     val letters = withContext(Dispatchers.IO) {
         devices.flatMap { d ->
             files.file("mail/${RemoteMail.folder(d.fingerprint)}").listFiles()?.filter { it.name.endsWith(".json") }
@@ -30,7 +33,7 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
     judged.groupBy { it.letter.phone }.forEach { (phone, mine) ->
         val device = devices.first { it.fingerprint == phone }
         val path = RemoteMail.replies(phone)
-        val replies = RemoteMail.readReplies(files.read(path))
+        val replies = RemoteMail.readReplies(MailSeal.open(files.read(path), path, identity.fingerprint))
         val answered = replies.map { it.seq }.toSet()
         // A letter already answered (seen again at a later sync) is answered once.
         val fresh = mine.filter { it.letter.seq !in answered }.map { j ->
@@ -38,8 +41,8 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
             val said = if (m == null) "Refused: ${j.refusal}" else runCatching { withContext(Dispatchers.Main) { desk.apply(device, m) } }.fold({ it }, { "Not done: ${it.message}" })
             RemoteMail.Reply(j.letter.seq, now, m != null && !said.startsWith("Not done"), said)
         }
-        if (fresh.isNotEmpty()) files.write(path, RemoteMail.writeReplies(replies + fresh))
+        if (fresh.isNotEmpty()) files.write(path, MailSeal.seal(identity, path, RemoteMail.writeReplies(replies + fresh)))
     }
     val feed = withContext(Dispatchers.Main) { desk.feed() }
-    files.write(RemoteMail.FEED, RemoteFeed.encode(feed))
+    files.write(RemoteMail.FEED, MailSeal.seal(identity, RemoteMail.FEED, RemoteFeed.encode(feed)))
 }

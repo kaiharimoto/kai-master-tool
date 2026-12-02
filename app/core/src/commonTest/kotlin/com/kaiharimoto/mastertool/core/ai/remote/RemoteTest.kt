@@ -103,6 +103,11 @@ class RemoteTest {
         assertNull(refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.ASSUME)))
         assertNotNull(refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES)))
         assertNotNull(refusal(RemoteMessage.Answer("s1", "q1", "please")))
+        // The review of slice 11: a yes signs the question as the phone showed it. Signed over its print, applied; sent with
+        // another print, refused; a yes with no print (nothing older sends one) refused.
+        assertNull(refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, sign("answer", "s1/q1/pA", nonces.issue("p1", now, random), now), print = "pA")))
+        assertNotNull(refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, sign("answer", "s1/q1/pA", nonces.issue("p1", now, random), now), print = "pB")))
+        assertTrue("update Neue" in refusal(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, sign("answer", "s1/q1/", nonces.issue("p1", now, random), now)))!!)
         // A Start names a saved profile, signed; an unknown name is refused before anything is checked.
         assertTrue("saved on the desk" in refusal(RemoteMessage.Start("free hand, my way", "go", 30, sign("start", "free hand, my way/30/" + Sha256.hex("go"), nonces.issue("p1", now, random), now)))!!)
         assertNull(refusal(RemoteMessage.Start("study", "read the field", 45, sign("start", "study/45/" + Sha256.hex("read the field"), nonces.issue("p1", now, random), now))))
@@ -263,5 +268,24 @@ class RemoteTest {
         assertTrue(RemoteMessages.print(a) != RemoteMessages.print(a.copy(outside = true)))
         val signed = RemoteMessages.approves(RemoteMessage.Review("s1", "3", keep = true, print = RemoteMessages.print(a)))!!
         assertEquals("review" to "s1/3/keep/${RemoteMessages.print(a)}", signed)
+    }
+
+    /**
+     * The review of slice 11: a planted feed shows a harmless question under the id of a real one that writes. The yes the
+     * person signs is over the planted question's print, so the desk, working the print out from the real question, refuses it.
+     */
+    @Test
+    fun aYesSignedOverAPlantedQuestionIsRefusedForTheRealOne() {
+        val real = RemoteFeed.Question("s1", "q1", "scout (t1)", "Allow Ai to write to every deck?", "write_deck · all")
+        val planted = real.copy(title = "Allow Ai to read the guide?", detail = "read_guide")
+        val yesToPlanted = RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, print = RemoteMessages.print(planted))
+        assertNotNull(RemoteMessages.notAsShown(yesToPlanted, real))
+        val yesToReal = RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, print = RemoteMessages.print(real))
+        assertNull(RemoteMessages.notAsShown(yesToReal, real))
+        assertNull(RemoteMessages.notAsShown(RemoteMessage.Answer("s1", "q1", RemoteMessages.NO), real), "a no grants nothing")
+        assertEquals("answer" to "s1/q1/${RemoteMessages.print(real)}", RemoteMessages.approves(yesToReal))
+        assertNotNull(RemoteMessages.ambiguity(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES, print = "a/b")))
+        // The print the desk sends is the one it checks against.
+        assertEquals(RemoteMessages.print(real), RemoteMessages.print(real.copy(print = RemoteMessages.print(real)).copy(print = "")))
     }
 }
