@@ -1154,9 +1154,9 @@ is self-study as a crew and schedules (after Dec 7).
     the tablet walk included): **no hotfix** — the fix goes out with the post-regional release, from this branch (7c2002e7).
     `claude/pool-stream-fix` stays as it is, released from nowhere.
 - **The branch `claude/deck-brain-design-hold`** parked commits while CI ran; the proxy cannot delete it — kai deletes it.
-- **One release at the end** (kai: "wait until everything is done"): neue-v1.2.10 and v1.4.87, notes counted since
-  neue-v1.2.9 / v1.4.86. The APK asks a new permission, `USE_BIOMETRIC` (the remote's approvals), said in the notes.
-  `main` stays at f9e6d604 until then.
+- **One release at the end** (kai: "wait until everything is done"; after Dec 7, on kai's word): neue-v1.2.10 and v1.4.88,
+  notes counted since neue-v1.2.9 / v1.4.87 (v1.4.87 shipped 2026-12-01 from `main`, now 86a52aac). Say in the notes: the
+  card pool's stream fix and the switches, all off (`USE_BIOMETRIC` already shipped in v1.4.87 from `main`).
 
 ### 14.18 O.5a, Sleep as a role (2026-12-01)
 
