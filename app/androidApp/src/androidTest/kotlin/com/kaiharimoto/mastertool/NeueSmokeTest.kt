@@ -70,6 +70,17 @@ class NeueSmokeTest {
      * heap stood at 166 of 177 MB by the sixth walk). More than one MainActivity after a walk is a leak worth chasing; one is
      * the app's own working set. Never fails a walk.
      */
+    /**
+     * Every walk is a launch (2026-12, one set of holders a process): the walks share one process, so the holders an earlier
+     * walk left — its open deck among them — let go first. Only the second-screen walk, whose point is a screen made again
+     * over the same holders, keeps what is there.
+     */
+    @org.junit.Before
+    fun launchCold() {
+        if (name.methodName == "aSecondScreenIsTheSameAppAndTakesItsDeckFile") return
+        coldStart(ApplicationProvider.getApplicationContext<MasterToolApplication>())
+    }
+
     @org.junit.After
     fun memory() {
         val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
@@ -97,8 +108,6 @@ class NeueSmokeTest {
     @Test(timeout = 600_000)
     fun neueOpensOntoTheTabletsDeck() {
         val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
-        // A launch, not a screen made again: the holders an earlier walk left (one set a process) let go first.
-        coldStart(app)
         skipStart(app)
         val deck = Deck(
             main = List(40) { CardId(listOf(14558127, 23434538, 27204311, 81497285)[it % 4]) },
@@ -320,6 +329,8 @@ class NeueSmokeTest {
                 if (on { it.neue?.builder?.deckName } == "Touch deck") return@repeat
                 Thread.sleep(250)
             }
+            // A state left between walks names itself here, never as a wrong count later.
+            assertEquals("the touch walk never opened its deck", "Touch deck", on { it.neue?.builder?.deckName })
             Thread.sleep(4000)
             shoot("01-builder.png")
 
@@ -492,6 +503,7 @@ class NeueSmokeTest {
                 Thread.sleep(250)
                 opened = readActivity { it.neue?.builder?.deckName }
             }
+            assertEquals("the pages walk never opened its deck", "Pages deck", opened)
             for ((i, page) in Page.entries.withIndex()) {
                 on { it.neue!!.neue.go(page) }
                 var there = false
@@ -758,6 +770,7 @@ class NeueSmokeTest {
                 if (on { it.neue?.builder?.deckName } == "Phone deck") return@repeat
                 Thread.sleep(250)
             }
+            assertEquals("the phone walk never opened its deck", "Phone deck", on { it.neue?.builder?.deckName })
             // Upright, and drawn as a phone.
             assertEquals(
                 "a phone did not stand upright",
