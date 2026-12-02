@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.advisor
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 
@@ -82,7 +83,10 @@ object Advisor {
      * advisor the conversation already sent (set once: never another, never dropped while it is valid — a pending call
      * needs the tool). [priced] says whether a model's calls can be priced.
      */
-    fun offer(provider: String, executor: String, chosen: String, used: String?, priced: (String) -> Boolean): String? {
+    fun offer(provider: String, executor: String, chosen: String, used: String?, mode: String, priced: (String) -> Boolean): String? {
+        // The advisor reads the executor's whole transcript (h2b's review): never where something is held out or a seat is
+        // alone — a course study, first principles, a match or the table, a crew's task.
+        if (mode in NEVER) return null
         if (provider != "anthropic") return null
         val advisor = used?.takeIf { it.isNotBlank() } ?: chosen.trim().takeIf { it.isNotEmpty() } ?: return null
         if (!valid(executor, advisor)) return null
@@ -102,6 +106,14 @@ object Advisor {
         !priced(executor) || !priced(chosen) -> "The app has no price for one of these models, so the advisor's cost could not be counted."
         else -> null
     }
+
+    /**
+     * The modes the advisor is never offered in, whatever the setting: a course study (its held-out replays), first
+     * principles (no outside help), Ai vs Ai and the duel table (a seat's hidden hand), a crew's agent.
+     */
+    val NEVER: Set<String> = setOf(
+        AiSession.MODE_COURSE, AiSession.MODE_PRINCIPLES, AiSession.MODE_MATCH, AiSession.MODE_DUEL, AiSession.MODE_AGENT,
+    )
 
     /** One advisor call's tokens, as the API reports it in the round's iterations. */
     data class Iteration(val model: String, val usage: Usage)

@@ -377,13 +377,25 @@ class CourseStudies(private val ai: AiState) {
         // On the crews' board (slice h): the study writes the deck's playbook and guide, so an exam, a sleep or a crew's
         // worker on them waits, and the study waits for theirs — never two at once.
         val holder = "study/${start.id}"
+        // h2b, behind its switch: the study is one task of a crew of its own, which holds the claims as their one holder.
+        val asCrew = ai.prefs.studyAsCrew && ai.crews.here
         job = ai.scope.launch {
-            ai.crews.board.take(holder, StudyClaims.study(start.deckId), wait = false)?.let { why ->
-                block(start, "The study waits: $why.")
-                return@launch
+            if (!asCrew) {
+                ai.crews.jobsAlive += holder
+                ai.crews.board.take(holder, StudyClaims.study(start.deckId), wait = false)?.let { why ->
+                    ai.crews.jobsAlive -= holder
+                    block(start, "The study waits: $why.")
+                    return@launch
+                }
             }
             try {
-                withContext(Dispatchers.IO) { loop(start.id) }
+                if (asCrew) {
+                    ai.crews.studyTask(start.id, StudyClaims.profile(start.deckId, start.id), StudyClaims.study(start.deckId), "Study ${start.title.ifBlank { start.id }}") {
+                        withContext(Dispatchers.IO) { loop(start.id) }
+                    }?.let { why -> block(start, "The study waits: $why.") }
+                } else {
+                    withContext(Dispatchers.IO) { loop(start.id) }
+                }
             } catch (c: CancellationException) {
                 if (!currentCoroutineContext().isActive) throw c
                 block(load(start.id) ?: start, c.message ?: "The study stopped.")
@@ -392,6 +404,7 @@ class CourseStudies(private val ai: AiState) {
                 block(c, t.message ?: t::class.simpleName.orEmpty())
             } finally {
                 withContext(NonCancellable) { ai.crews.board.release(holder) }
+                ai.crews.jobsAlive -= holder
                 DiagnosticLog.note("study", null)
                 DiagnosticLog.event("study ended: " + (load(start.id)?.let { "${it.state.name.lowercase()}${if (it.note.isNotBlank()) " — ${PathScrub.addresses(it.note)}" else ""}" } ?: "gone"))
                 // Paused, stopped, done or turned off: the browser goes with the study (the login stays in its profile).

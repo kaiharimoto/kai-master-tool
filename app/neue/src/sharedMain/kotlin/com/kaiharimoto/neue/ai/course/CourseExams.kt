@@ -110,7 +110,9 @@ class CourseExams(private val ai: AiState) {
         // sleep or a crew's worker writes them.
         val holder = "exam/${course.id}"
         job = ai.scope.launch {
+            ai.crews.jobsAlive += holder
             ai.crews.board.take(holder, StudyClaims.exam(course.deckId), wait = false)?.let { why ->
+                ai.crews.jobsAlive -= holder
                 line = "The exam waits: $why."
                 running = false
                 return@launch
@@ -124,6 +126,7 @@ class CourseExams(private val ai: AiState) {
                 line = "The exam stopped: ${t.message ?: t::class.simpleName}"
             } finally {
                 withContext(NonCancellable) { ai.crews.board.release(holder) }
+                ai.crews.jobsAlive -= holder
                 running = false
             }
         }.also { j ->

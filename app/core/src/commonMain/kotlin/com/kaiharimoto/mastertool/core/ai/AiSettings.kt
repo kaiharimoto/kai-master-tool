@@ -123,6 +123,8 @@ object AiSettings {
         // W.5a: whether the brain mines and tests patterns is the person's, never Ai's.
         "ai.brainInsights",
         "ai.brainRetrieval",
+        // h2b: whether a study runs as a crew is the person's, never Ai's.
+        "ai.studyAsCrew",
     )
 
     /**

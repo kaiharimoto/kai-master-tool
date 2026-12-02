@@ -11,6 +11,7 @@ import kotlin.test.assertTrue
 
 /** O.3b: Anthropic's advisor, offered only on a valid priced pair, set once a conversation, its cost counted whole. */
 class AdvisorTest {
+    private val CHAT = com.kaiharimoto.mastertool.core.ai.AiSession.MODE_CHAT
     private val priced: (String) -> Boolean = { Prices.of("anthropic", it) != null }
 
     @Test
@@ -34,21 +35,21 @@ class AdvisorTest {
 
     @Test
     fun offeredOnlyOnAnthropicOnAValidPricedPair() {
-        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, priced))
-        assertNull(Advisor.offer("openai", "claude-opus-5-5", "claude-fable-5-2", null, priced))
-        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-opus-4-8", null, priced))
-        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "", null, priced))
-        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null) { it != "claude-fable-5-2" }, "an unpriced advisor would go uncounted")
+        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, CHAT, priced))
+        assertNull(Advisor.offer("openai", "claude-opus-5-5", "claude-fable-5-2", null, CHAT, priced))
+        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-opus-4-8", null, CHAT, priced))
+        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "", null, CHAT, priced))
+        assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, CHAT) { it != "claude-fable-5-2" }, "an unpriced advisor would go uncounted")
     }
 
     /** The review of the plan, 3: a conversation that used one advisor is never offered another. */
     @Test
     fun aConversationKeepsTheAdvisorItFirstUsed() {
         // The setting changed after the first request: the conversation keeps its own.
-        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-fable-5-2", "claude-mythos-5-2", "claude-fable-5-2", priced))
-        assertEquals("claude-opus-5-5", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", "claude-opus-5-5", priced))
+        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-fable-5-2", "claude-mythos-5-2", "claude-fable-5-2", CHAT, priced))
+        assertEquals("claude-opus-5-5", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", "claude-opus-5-5", CHAT, priced))
         // Turned off in Settings: still sent, since a pending call needs the tool and dropping it is an edit.
-        assertEquals("claude-opus-5-5", Advisor.offer("anthropic", "claude-opus-5-5", "", "claude-opus-5-5", priced))
+        assertEquals("claude-opus-5-5", Advisor.offer("anthropic", "claude-opus-5-5", "", "claude-opus-5-5", CHAT, priced))
     }
 
     /** The review of the plan, 1: an advisor iteration's tokens are priced at the advisor's model, beside the executor's. */
@@ -67,5 +68,16 @@ class AdvisorTest {
         assertNull(Advisor.fold("anthropic", "claude-sonnet-5-5", own, listOf(Advisor.Iteration("claude-unknown", advice))).costUsd)
         // No advisor call: the round as it was.
         assertEquals(own, Advisor.fold("anthropic", "claude-sonnet-5-5", own, emptyList()))
+    }
+
+    /** h2b's review: the advisor reads the whole transcript, so it is never offered where something is held out or a seat is alone. */
+    @Test
+    fun neverOfferedInAStudyPrinciplesAMatchTheTableOrACrewTask() {
+        listOf(
+            com.kaiharimoto.mastertool.core.ai.AiSession.MODE_COURSE, com.kaiharimoto.mastertool.core.ai.AiSession.MODE_PRINCIPLES,
+            com.kaiharimoto.mastertool.core.ai.AiSession.MODE_MATCH, com.kaiharimoto.mastertool.core.ai.AiSession.MODE_DUEL,
+            com.kaiharimoto.mastertool.core.ai.AiSession.MODE_AGENT,
+        ).forEach { m -> assertNull(Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", "claude-fable-5-2", mode = m, priced = priced), m) }
+        assertEquals("claude-fable-5-2", Advisor.offer("anthropic", "claude-opus-5-5", "claude-fable-5-2", null, mode = com.kaiharimoto.mastertool.core.ai.AiSession.MODE_CHAT, priced = priced))
     }
 }

@@ -103,9 +103,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
             // The provider's own web search and fetch only when the outside is allowed without asking (the red team, 2026-10).
             // Anthropic's advisor (O.3b): the connection's choice on a valid, priced pair — never at the table, where a seat's
             // backend stays as it was — and once sent, the same on every later request of the conversation (set once).
-            val advisor = if (start.mode == AiSession.MODE_DUEL || start.mode == AiSession.MODE_MATCH) null else {
-                Advisor.offer(connection.provider, connection.model, connection.advisor, start.advisor) { m -> Prices.of(connection.provider, m) != null }
-            }
+            val advisor = Advisor.offer(connection.provider, connection.model, connection.advisor, start.advisor, mode = start.mode) { m -> Prices.of(connection.provider, m) != null }
             if (advisor != null && start.advisor != advisor) session?.takeIf { it.id == start.id }?.let { commit(it.copy(advisor = advisor)) }
             val request = TurnRequest(
                 ready.system, files.hydrate(ready.sent), offered, connection.model, effort, ready.resume,

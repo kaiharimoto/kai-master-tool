@@ -140,6 +140,21 @@ object Roles {
     )
 
     /**
+     * A course study run as a crew's task (h2b, behind `AiPrefs.studyAsCrew`): the study's own steps, each its own
+     * conversation as before, under the crew's profile and mode as well as the study's rule. Its tools are the study step's,
+     * judged by the host as a study's; it starts no one. Not among [ALL]: only the course study starts one.
+     */
+    val STUDENT = AgentRole(
+        name = "student",
+        summary = "Ai studying one course into one deck's guide, notes and playbook.",
+        instructions = "",
+        tools = emptySet(),
+        steps = 1,
+        mostSteps = 1,
+        looksOnly = false,
+    )
+
+    /**
      * Shootout's requests (O.5b): a hand judged, the deck read — the app's own task, its model holding only that request's
      * one tool, served by a server of its own on a plan. Not among [ALL]: only Shootout starts one; never on Codex where
      * its test is held out (`BlindWork`).

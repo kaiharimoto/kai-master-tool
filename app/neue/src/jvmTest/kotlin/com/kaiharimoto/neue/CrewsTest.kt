@@ -29,6 +29,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -675,6 +676,84 @@ class CrewsTest {
      * O.3a: `consult` on the desk is an advisor task of the conversation's crew — its brief the question and the refs read
      * whole, never the conversation; its answer labelled an opinion; a few a task, the profile's cap held.
      */
+    /**
+     * h2b's fix to h1: a running study's (or exam's) claims are its own until it ends — the board never reads `study/<id>` as
+     * a crew's task that has gone and lets them go to the next writer.
+     */
+    @Test
+    fun aRunningStudysClaimsAreNeverTakenAsLeaked() = runBlocking {
+        val h = TestHolders.make(scope)
+        val crews = h.ai.crews
+        crews.jobsAlive += "study/c1"
+        assertEquals(null, crews.board.take("study/c1", com.kaiharimoto.mastertool.core.ai.crew.StudyClaims.study("d1"), wait = false))
+        val why = crews.board.take("exam/c2", com.kaiharimoto.mastertool.core.ai.crew.StudyClaims.exam("d1"), wait = false)
+        assertTrue(why != null && "study/c1" in why, why.toString())
+        // Ended without letting go: its claims are a leak now, and go.
+        crews.jobsAlive -= "study/c1"
+        assertEquals(null, crews.board.take("exam/c2", com.kaiharimoto.mastertool.core.ai.crew.StudyClaims.exam("d1"), wait = false))
+    }
+
+    /**
+     * h2b (checklist 1, 2, 5): a study run as a crew is one student task of its own crew, under its deck and its course; it
+     * holds the study's claims as their one holder and the study's browser while it runs, and lets both go as it ends. While
+     * another writes the deck, it is refused, said.
+     */
+    @Test
+    fun aStudyAsACrewHoldsItsClaimsAndTheBrowserAsOneTask() = runBlocking {
+        val h = TestHolders.make(scope)
+        val crews = h.ai.crews
+        val profile = com.kaiharimoto.mastertool.core.ai.crew.StudyClaims.profile("d-sx", "course-X")
+        assertEquals(listOf("deck:d-sx", "course:course-X"), profile.scope)
+        val claims = com.kaiharimoto.mastertool.core.ai.crew.StudyClaims.study("d-sx")
+        var inside: CrewRun? = null
+        var browser: String? = null
+        var blocked: String? = null
+        val why = crews.studyTask("course-X", profile, claims, "Study X") {
+            inside = currentCoroutineContext()[CrewRun]
+            browser = crews.claims.holder(com.kaiharimoto.mastertool.core.ai.crew.Claims.BROWSER)
+            blocked = crews.board.take("exam/other", com.kaiharimoto.mastertool.core.ai.crew.StudyClaims.exam("d-sx"), wait = false)
+        }
+        assertEquals(null, why)
+        assertEquals(Crews.studyCrew("course-X"), inside?.crew)
+        assertEquals(Roles.STUDENT, inside?.role)
+        assertEquals(AiSession.MODE_COURSE, inside?.mode)
+        assertEquals("${Crews.studyCrew("course-X")}/${inside?.task}", browser, "the browser is the task's while it runs")
+        assertTrue(blocked != null && Crews.studyCrew("course-X") in blocked!!, "its claims are its task's: $blocked")
+        assertEquals(null, crews.claims.holder(com.kaiharimoto.mastertool.core.ai.crew.Claims.BROWSER), "let go as it ends")
+        // Another writes the deck: the study is refused, said, and its body never runs.
+        crews.jobsAlive += "sleep/d-sx#1"
+        assertEquals(null, crews.board.take("sleep/d-sx#1", listOf(com.kaiharimoto.mastertool.core.ai.crew.Claim("brain:d-sx", write = true)), wait = false))
+        var ran = false
+        val refused = crews.studyTask("course-X", profile, claims, "Study X again") { ran = true }
+        assertTrue(refused != null && "sleep/d-sx#1" in refused, refused.toString())
+        assertTrue(!ran)
+        crews.board.release("sleep/d-sx#1")
+        crews.jobsAlive -= "sleep/d-sx#1"
+        // What the study threw comes back to it as it was.
+        val e = runCatching { crews.studyTask("course-X", profile, claims, "Study X, failing") { error("logged out") } }.exceptionOrNull()
+        assertEquals("logged out", e?.message)
+    }
+
+    /** h2b's review: whatever a held-out replay is called in a consult's refs, its text never reaches the advisor's brief. */
+    @Test
+    fun aConsultsBriefNeverCarriesAHeldOutReplay() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-held", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val heard = Collections.synchronizedList(mutableListOf<List<ChatTurn>>())
+        h.ai.agentBackends = { Advisor(heard) }
+        h.ai.session = AiSession("s-held")
+        h.ai.crews.begin("s-held", RunProfile.preset(RunProfile.LOOK_ONLY).copy(consults = 1))
+        val id = (1..100_000).map { "$it-$it" }.first { com.kaiharimoto.mastertool.core.ai.course.ReplayExam.held("https://www.duelingbook.com/replay?id=$it") }
+        val url = "https://www.duelingbook.com/replay?id=$id"
+        val lib = com.kaiharimoto.mastertool.core.ai.course.ReplayLibrary
+        h.ai.files.write(lib.text(id), "HELD-OUT-LINE: the author's turn two")
+        h.ai.files.write(lib.index(), lib.writeIndex(listOf(com.kaiharimoto.mastertool.core.ai.course.ReplayLibrary.Added(id, url, "A vs B", 1))))
+        val r = h.tool("consult", "question" to "What did they open?", "refs" to listOf(url, "replay:$id", id, "[$id]", "Replay $id"))
+        assertTrue(!r.isError, r.content)
+        assertTrue("HELD-OUT-LINE" !in heard.single().single().text, heard.single().single().text)
+    }
+
     @Test
     fun anAdvisorIsAskedTheQuestionAloneAndItsAnswerIsAnOpinion() = runBlocking {
         val h = TestHolders.make(scope)

@@ -10,5 +10,13 @@ object StudyClaims {
     fun study(deck: String): List<Claim> =
         if (deck.isBlank()) emptyList() else listOf(Claim("brain:$deck", write = true), Claim("playbook:$deck", write = true), Claim("guide:$deck", write = true))
 
+    /**
+     * The profile a study's own crew runs under (h2b, checklist 1): Study's, its scope the study's deck and its one course
+     * (`course:<id>`, never every course), with no budget of its own — a study has no spending cap (1.1.46) — and its asks
+     * waiting for the person.
+     */
+    fun profile(deck: String, course: String): RunProfile =
+        RunProfile.preset(RunProfile.STUDY, deck = deck).copy(scope = listOf("deck:$deck", ScopeTargets.course(course)), budget = RunBudget())
+
     fun exam(deck: String): List<Claim> = if (deck.isBlank()) emptyList() else listOf(Claim("brain:$deck", write = true))
 }

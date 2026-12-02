@@ -19,6 +19,9 @@ import com.kaiharimoto.neue.ai.runsAsCli
 import com.kaiharimoto.neue.ai.tracedFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.coroutines.CoroutineContext
+import com.kaiharimoto.neue.ai.crew.CrewRun
 
 /** A step the model or the network stopped: [auth] when the connection's key or account was refused ([StudyRetry]). */
 internal class StepFailed(message: String, val auth: Boolean, val retryable: Boolean = false) : Exception(message)
@@ -53,6 +56,9 @@ internal suspend fun AiState.studyStep(
     val names = offered.map { it.name }.toSet()
     var turns = listOf(ChatTurn.user(brief))
     val run = StudyRun(courseId, deckId, deckName, { turns.drop(1) }, room, unit)
+    // Run as a crew's task (h2b, behind `AiPrefs.studyAsCrew`): its calls carry the crew too, on both wires, so the host holds
+    // them to the crew's profile and mode as well as the study's rule.
+    val ctx: CoroutineContext = currentCoroutineContext()[CrewRun]?.let { run + it } ?: run
     suspend fun answer(call: Part.ToolUse): Part.ToolResult {
         local(call)?.let { return it }
         return if (call.name.removePrefix("mcp__neue__") !in names) {
@@ -63,7 +69,7 @@ internal suspend fun AiState.studyStep(
     }
     monitor?.step()
     val served = if (runsAsCli(connection)) {
-        ownMcp(offered) { call -> withContext(Dispatchers.Main + run) { answer(call).also { run.record(call, it) } } }
+        ownMcp(offered) { call -> withContext(Dispatchers.Main + ctx) { answer(call).also { run.record(call, it) } } }
             ?: error("The app could not open the tools to the command-line app.")
     } else {
         null
@@ -77,10 +83,10 @@ internal suspend fun AiState.studyStep(
     try {
         var spent = Usage()
         var cut = false
-        withContext(run) {
+        withContext(ctx) {
             // The host answers on the main thread, as it does for a command-line app and the panel (1.1.52: on the API path it
             // answered on the study's IO thread, and a chat writing the same guide or playbook meanwhile lost one of the writes).
-            AgentLoop(model, ToolRunner { call -> withContext(Dispatchers.Main + run) { answer(call) } }, maxSteps = maxSteps, now = System::currentTimeMillis, budget = budgetFor(connection))
+            AgentLoop(model, ToolRunner { call -> withContext(Dispatchers.Main + ctx) { answer(call) } }, maxSteps = maxSteps, now = System::currentTimeMillis, budget = budgetFor(connection))
                 .run(TurnRequest(system, turns, offered, connection.model, effort))
                 // The course's id is its address's last words: the trace keeps a hash of it, never what was studied.
                 .tracedFor(this@studyStep, "study", TraceBook.session("course", courseId), connection).collect { e ->

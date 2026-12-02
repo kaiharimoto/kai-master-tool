@@ -1418,6 +1418,21 @@ Then cue cooling (`sleepCueCooling`, off), then i (W.5a's promotion path behind 
   - a tier ASK follows its crew's `asks` (WAIT tray, ASSUME answered and said, PARENT the starter), never the panel's card
     (`aStudyCrewsAskFollowsItsProfile`). The panel's own study, outside a crew, is unchanged
     (`aStudyAsACrewTaskIsHeldToTheCrewsProfile`).
-- **h2b, next**: the flag (an `AiPrefs` switch, off, internal, synced, a Settings row); the crew entry point (a study's steps
-  run as one crew task with `StudyRun` + `CrewRun`, profile `deck:X` + `course:<id>`); its `StudyClaims` and the browser
-  claim taken as that task's own holder; `consult`'s reading held to `ReplayExam.heldFor`; and the proof re-run.
+- **h2b, done** (`AiPrefs.studyAsCrew`, off, synced, internal, **no Settings row** until the proof re-run is green):
+  - **The crew entry point**: with the switch on, on the desk, `CourseStudies.run` hands its loop to `Crews.studyTask` — a
+    crew of its own (`study-<course>`) under `StudyClaims.profile` (Study's ceiling, scope `deck:X` + `course:<id>`, no budget
+    of its own: a study has no spending cap, 1.1.46; asks wait), one `Roles.STUDENT` task in the `studies:local` lane. Every
+    step's calls carry its `CrewRun` on both wires (`studyStep` adds it to the API loop's and the tool server's context), so
+    h2a's rules apply. Off, the study starts exactly as before (8).
+  - **Claims as the task's own holder** (2): the student task takes `StudyClaims.study` through the engine's spawn (refused,
+    said, while another writes the deck), and the study's browser for its run (5); both let go as it ends.
+    (`aStudyAsACrewHoldsItsClaimsAndTheBrowserAsOneTask`)
+  - **A fix to h1**: the board read `study/<id>` and `exam/<id>` as a crew's task, found no crew and let a running study's
+    claims go to the next writer. The app's own jobs now say they are alive in `jobsAlive` (`Crews.JOB_HOLDERS`).
+    (`aRunningStudysClaimsAreNeverTakenAsLeaked`)
+  - **The advisor is a law** (the review's note): `Advisor.offer` takes the mode and is never offered in a course study, first
+    principles, Ai vs Ai, the table or a crew's agent (`Advisor.NEVER`), whatever the setting; `consult`'s brief never carries
+    a held-out replay's text, whatever the ref calls it (`aConsultsBriefNeverCarriesAHeldOutReplay`).
+  - **Not in h2b, so the switch stays off**: Fine Tuning's runs (self-study, principles, matchup) as a crew, and the proof
+    re-run (7) on a principles script and a matchup script — **h2c**. The exam is not run inside the study's crew, so its
+    BlindWork refusal (4) is unchanged.

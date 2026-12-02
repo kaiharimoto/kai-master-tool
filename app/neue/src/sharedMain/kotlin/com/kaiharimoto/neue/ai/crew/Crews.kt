@@ -259,7 +259,7 @@ class Crews(private val ai: AiState) {
             held,
             now = System::currentTimeMillis,
             persist = { e -> writer.launch { if (era == mine) { dir.mkdirs(); file.appendText(CrewLog.line(e) + "\n") } } },
-            atOnce = { lane -> if (lane == CHECKS || lane == SLEEPS) 1 else minOf(if (lane.startsWith(CLI)) bounds.atOnceCli else bounds.atOnceApi, profile?.parallel ?: Int.MAX_VALUE) },
+            atOnce = { lane -> if (lane == CHECKS || lane == SLEEPS || lane == STUDIES) 1 else minOf(if (lane.startsWith(CLI)) bounds.atOnceCli else bounds.atOnceApi, profile?.parallel ?: Int.MAX_VALUE) },
             // No plan reader exists yet (PlanUsage): a plan budget cannot be started, and reads as spent if it were.
             budget = profile?.let { CrewBudget(it.budget, System.currentTimeMillis(), planAtStart = null) },
             planNow = { null },
@@ -362,7 +362,10 @@ class Crews(private val ai: AiState) {
 
     /** Whether [holder] is still at work: a crew's task not yet ended, or a learning job running. */
     private fun holderAlive(holder: String): Boolean {
-        if (holder.startsWith("sleep/")) return holder in jobsAlive
+        // The app's own jobs (a sleep, a course study, an exam) say they are alive by being in [jobsAlive] while they run:
+        // never read as a crew's task, which would find no crew and let a running study's claims go (h2b's fix).
+        if (holder in jobsAlive) return true
+        if (JOB_HOLDERS.any { holder.startsWith(it) }) return false
         val crew = holder.substringBeforeLast('/')
         val task = holder.substringAfterLast('/')
         val engine = synchronized(engines) { engines[crew] } ?: return false
@@ -415,6 +418,44 @@ class Crews(private val ai: AiState) {
                 error("The check took too long and was stopped.")
             }
         }
+    }
+
+    /**
+     * A course study as one task of its own crew (h2b, `O.md` §14.31; behind `AiPrefs.studyAsCrew`): the crew [studyCrew]
+     * begun under [profile] — its deck and its course — and one [Roles.STUDENT] task that holds the study's [claims] on the
+     * board as their one holder (checklist 2) and the study's browser for its run (5), released as it ends. [body] runs in
+     * the task with its [CrewRun] in the context, so every step's calls are judged by the crew too. Null when it ran; why
+     * not when its claims are another's. What [body] threw is thrown again here; stopped from the crew, a cancellation.
+     */
+    suspend fun studyTask(course: String, profile: RunProfile, claims: List<Claim>, brief: String, body: suspend () -> Unit): String? {
+        val conversation = studyCrew(course)
+        val crew = begin(conversation, profile)
+        var thrown: Throwable? = null
+        val s = crew.spawn(CrewEntry.ROOT, null, Roles.STUDENT, brief, 1, STUDIES, claims = claims, waitClaims = false) { w ->
+            val me = claimant(conversation, w.task)
+            try {
+                this.claims.take(Claims.BROWSER, me)
+                withContext(CrewRun(conversation, w.task, Roles.STUDENT, AiSession.MODE_COURSE)) { body() }
+                CrewEngine.Outcome("The study's run ended.")
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                thrown = t
+                CrewEngine.Outcome("", failed = t.message ?: t::class.simpleName.orEmpty())
+            } finally {
+                withContext(NonCancellable) { this@Crews.claims.releaseAll(me) }
+            }
+        }
+        val id = s.task ?: return s.refused ?: "it could not start"
+        val v = try {
+            crew.wait(listOf(id), all = true, timeoutMs = Long.MAX_VALUE).single()
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            withContext(NonCancellable) { crew.cancel(listOf(id)) }
+            throw c
+        }
+        thrown?.let { throw it }
+        if (v.state == TaskState.CANCELLED || v.state == TaskState.STOPPED) throw kotlinx.coroutines.CancellationException("The study was stopped from its crew.")
+        return null
     }
 
     /** Whether any agent of [conversation]'s crew works now. */
@@ -704,6 +745,9 @@ class Crews(private val ai: AiState) {
         runCatching { TRANSCRIPT_JSON.decodeFromString(ListSerializer(ChatTurn.serializer()), file.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     companion object {
+        /** The holders that are the app's own jobs, not a crew's tasks. */
+        val JOB_HOLDERS = listOf("sleep/", "study/", "exam/")
+
         /** A task's transcript file in its folder (O.2b). */
         const val TRANSCRIPT = "session.json"
 
@@ -746,6 +790,12 @@ class Crews(private val ai: AiState) {
 
         /** O.5c: a match's seats, one cue at a time in their match's crew. */
         const val MATCHES = "matches:local"
+
+        /** A course study's lane (h2b): one at a time on this desk. */
+        const val STUDIES = "studies:local"
+
+        /** The crew a course study runs in (h2b): one a course. */
+        fun studyCrew(course: String) = "study-$course"
 
         /** A sleep's lane (O.5a): one at a time, apart from the checks. */
         const val SLEEPS = "sleeps:local"
