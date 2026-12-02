@@ -111,8 +111,8 @@ private fun Reviews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Strin
             if (r.words.isNotBlank()) Small(r.words, maxLines = 4)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val asked = "${r.on}, ${r.summary}"
-                MuButton("Keep", { send(RemoteMessage.Review(r.conversation, r.n, keep = true), asked) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
-                MuButton("Undo", { send(RemoteMessage.Review(r.conversation, r.n, keep = false), asked) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+                MuButton("Keep", { send(RemoteMessage.Review(r.conversation, r.n, keep = true, print = r.print), asked) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+                MuButton("Undo", { send(RemoteMessage.Review(r.conversation, r.n, keep = false, print = r.print), asked) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
             }
         }
     }

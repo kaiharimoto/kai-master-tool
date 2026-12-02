@@ -116,12 +116,16 @@ class RemoteTest {
         assertNotNull(refusal(RemoteMessage.Schedule("a1", "delete", "pr1", sign("schedule", "a1/delete/pr1", nonces.issue("p1", now, random), now))))
         // The print shown is the print signed: another one in transit, refused.
         assertNotNull(refusal(RemoteMessage.Schedule("a1", "confirm", "pr2", sign("schedule", "a1/confirm/pr1", nonces.issue("p1", now, random), now))))
-        assertNull(refusal(RemoteMessage.Review("s1", "3", keep = false, approval = sign("review", "s1/3/undo", nonces.issue("p1", now, random), now))))
+        assertNull(refusal(RemoteMessage.Review("s1", "3", keep = false, approval = sign("review", "s1/3/undo/pr3", nonces.issue("p1", now, random), now), print = "pr3")))
         // Review from the phone (2026-12): a change is named by its number in its crew's review, nothing else.
-        assertNotNull(refusal(RemoteMessage.Review("s1", "c3", keep = false, approval = sign("review", "s1/c3/undo", nonces.issue("p1", now, random), now))))
-        assertNotNull(refusal(RemoteMessage.Review("s1", "0", keep = true, approval = sign("review", "s1/0/keep", nonces.issue("p1", now, random), now))))
+        assertNotNull(refusal(RemoteMessage.Review("s1", "c3", keep = false, approval = sign("review", "s1/c3/undo/pr3", nonces.issue("p1", now, random), now), print = "pr3")))
+        assertNotNull(refusal(RemoteMessage.Review("s1", "0", keep = true, approval = sign("review", "s1/0/keep/pr3", nonces.issue("p1", now, random), now), print = "pr3")))
         // Unsigned, a Keep is refused like any grant.
-        assertNotNull(refusal(RemoteMessage.Review("s1", "4", keep = true)))
+        assertNotNull(refusal(RemoteMessage.Review("s1", "4", keep = true, print = "pr4")))
+        // The review of slice 10: the change as the phone showed it is signed. A signature over one change's print, sent for
+        // another change of the same number, is refused; and a Review without a print (nothing older sends one) is refused.
+        assertNotNull(refusal(RemoteMessage.Review("s1", "3", keep = true, approval = sign("review", "s1/3/keep/prA", nonces.issue("p1", now, random), now), print = "prB")))
+        assertTrue("as the phone showed it" in refusal(RemoteMessage.Review("s1", "3", keep = true, approval = sign("review", "s1/3/keep/", nonces.issue("p1", now, random), now)))!!)
         // The wire: each kind round-trips; an unknown kind, a profile sent whole or a huge message is nothing.
         val start = RemoteMessage.Start("study", "x", 30, Approval("n", 1, "s"))
         assertEquals(start, RemoteMessages.decode(RemoteMessages.encode(start)))
@@ -224,6 +228,7 @@ class RemoteTest {
     fun aSlashInASignedIdIsRefused() {
         assertNotNull(RemoteMessages.ambiguity(RemoteMessage.Answer("s1/q1", "q2", RemoteMessages.YES)))
         assertNotNull(RemoteMessages.ambiguity(RemoteMessage.Review("s1", "c/3", keep = true)))
+        assertNotNull(RemoteMessages.ambiguity(RemoteMessage.Review("s1", "3", keep = true, print = "a/b")))
         assertNotNull(RemoteMessages.ambiguity(RemoteMessage.Schedule("a/1", "pause", "pr1")))
         assertNull(RemoteMessages.ambiguity(RemoteMessage.Answer("s1", "q1", RemoteMessages.YES)))
         assertNull(RemoteMessages.ambiguity(RemoteMessage.Start("a/b profile", "go", 30)))
@@ -242,5 +247,21 @@ class RemoteTest {
         // An older phone reads a feed with changes in it, and a feed without them reads as none.
         assertEquals(emptyList(), RemoteFeed.decode("""{"crews":[],"questions":[]}""")!!.reviews)
     }
-}
 
+    /**
+     * The review of slice 10: two changes with the same number (a stale screen, a review read again) never share a print —
+     * what made the change, on what, its words — so a yes signed for one is never good for the other.
+     */
+    @Test
+    fun aChangesPrintIsWhatThePhoneShowed() {
+        val a = RemoteFeed.Change("s1", "3", "scout (t1)", "write_guide · guide:labrynth", "the opener", "+2 −0 entries")
+        val b = a.copy(on = "write_guide · guide:tenpai", summary = "+1 −1 entries")
+        assertEquals(16, RemoteMessages.print(a).length)
+        assertEquals(RemoteMessages.print(a), RemoteMessages.print(a.copy()))
+        assertTrue(RemoteMessages.print(a) != RemoteMessages.print(b))
+        assertTrue(RemoteMessages.print(a) != RemoteMessages.print(a.copy(words = "the opener, reworded")))
+        assertTrue(RemoteMessages.print(a) != RemoteMessages.print(a.copy(outside = true)))
+        val signed = RemoteMessages.approves(RemoteMessage.Review("s1", "3", keep = true, print = RemoteMessages.print(a)))!!
+        assertEquals("review" to "s1/3/keep/${RemoteMessages.print(a)}", signed)
+    }
+}

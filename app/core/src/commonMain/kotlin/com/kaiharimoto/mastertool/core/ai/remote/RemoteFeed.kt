@@ -43,6 +43,8 @@ data class RemoteFeed(
         val words: String,
         val summary: String,
         val outside: Boolean = false,
+        /** [RemoteMessages.print] of this change, as the desk sent it: what the phone signs with its number. */
+        val print: String = "",
     )
 
     @Serializable

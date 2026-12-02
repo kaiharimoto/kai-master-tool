@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.neue.ai.AiState
 import kotlinx.coroutines.Dispatchers
@@ -43,16 +44,20 @@ class RemoteDesk(private val ai: AiState) {
             },
             profiles = profiles.map { RemoteFeed.Profile(it, lastMinutes(ai)[it] ?: START_MINUTES) },
             reviews = crews.shown.keys.flatMap { conversation ->
-                crews.reviews.of(conversation).filter { it.pending }.map { w ->
-                    val what = when {
-                        w.entries.isNotEmpty() -> "${w.entries.size} playbook entries"
-                        w.added.isNotEmpty() || w.removed.isNotEmpty() -> "+${w.added.size} −${w.removed.size} entries"
-                        else -> "the file changed"
-                    }
-                    RemoteFeed.Change(conversation, w.n.toString(), "${w.role} (${w.task})", "${w.tool} · ${w.resource}", w.words, what, outside = w.tainted)
-                }
+                crews.reviews.of(conversation).filter { it.pending }.map { w -> change(conversation, w) }
             },
         )
+    }
+
+    /** One waiting change as the phone is shown it, with its print ([RemoteMessages.print]). */
+    private fun change(conversation: String, w: CrewWrite): RemoteFeed.Change {
+        val what = when {
+            w.entries.isNotEmpty() -> "${w.entries.size} playbook entries"
+            w.added.isNotEmpty() || w.removed.isNotEmpty() -> "+${w.added.size} −${w.removed.size} entries"
+            else -> "the file changed"
+        }
+        val c = RemoteFeed.Change(conversation, w.n.toString(), "${w.role} (${w.task})", "${w.tool} · ${w.resource}", w.words, what, outside = w.tainted)
+        return c.copy(print = RemoteMessages.print(c))
     }
 
     /** [m] from [device], already judged by the door: done by the desk's own means, said in words. */
@@ -90,6 +95,8 @@ class RemoteDesk(private val ai: AiState) {
             val reviews = ai.crews.reviews
             val w = reviews.of(m.conversation).firstOrNull { it.n == n } ?: error("That change is not in this crew's review.")
             if (!w.pending) error("That change is decided already.")
+            // What the phone showed is what is kept or undone (the review of slice 10): its print worked out again, live.
+            if (change(m.conversation, w).print != m.print) error("That change is not the one your phone showed: open the review again.")
             if (m.keep) {
                 reviews.keep(m.conversation, n)
                 "Kept."

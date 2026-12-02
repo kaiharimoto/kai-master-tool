@@ -8,31 +8,43 @@ unless you turn it on.**
 - **Your own agents' models** (Settings › Ai › Agents' models › Your own): each kind of agent — scouts and advisors — on a
   connection of your choosing, with its connection's own model, the newest of a family, or a model you name by id, and how
   hard it thinks. Choosing Your own starts from the preset you had, so nothing changes until you edit a role. The start
-  dialog still says what each resolves to and its price before a run.- **Sleep's own profile** (Settings › Ai › Sleep): the minutes Sleep with Ai may take, a spending cap at list prices (a cap
+  dialog still says what each resolves to and its price before a run.
+- **Sleep's own profile** (Settings › Ai › Sleep): the minutes Sleep with Ai may take, a spending cap at list prices (a cap
   needs a model the price list knows, else the sleep refuses rather than run unpriced), its connection, how hard it thinks,
   and whether it proposes merges, distils or both. The brain's dialog says the profile beside the Sleep buttons. Every change
   a sleep proposes still waits for your Keep. The default is exactly the sleep as before: ten minutes, no cap, the panel's
-  connection, medium thinking, merges and distils.- **Courses of a deleted deck** (Fine Tuning › Study a course): a course outlives its deck, as before; now it is listed as
+  connection, medium thinking, merges and distils.
+- **Courses of a deleted deck** (Fine Tuning › Study a course): a course outlives its deck, as before; now it is listed as
   belonging to a deleted deck, and **Point at “this deck”** moves it to the deck open in the builder — its notes, pages,
   replays and exams with it. What it wrote into the deleted deck's guide went with that deck: study it again to write it into
-  this one. Refused while a study or an exam runs, for a deck not saved, or where the deck already has that course.- **Your phone tells you what your desk's run is doing** (APK, paired with the desk's Remote): close the Your desk screen while
+  this one. Refused while a study or an exam runs, for a deck not saved, or where the deck already has that course.
+- **Your phone tells you what your desk's run is doing** (APK, paired with the desk's Remote): close the Your desk screen while
   a run is going and the phone keeps following it — a quiet "Following your desk" notification while it does — and says each
   new question the desk asks and when a run finishes, once each, on a channel of its own ("Your desk") you can mute alone.
-  Once nothing is going, it lets go. Open, the screen shows it all and nothing is notified.- **More patterns for the brain's insights** (with Insights on, Settings › Ai): besides losses by card and disagreements, the
+  Once nothing is going, it lets go. Open, the screen shows it all and nothing is notified.
+- **More patterns for the brain's insights** (with Insights on, Settings › Ai): besides losses by card and disagreements, the
   miners now find where your **misplays** cluster (by phase and opponent, from your reviewed duels), **dead ends** (cards whose
   hands reach no board more often, from the goldfish runs you kept) and **Shootout's called lifts**. Each is a pattern to look
-  into: only a card's losses can be tested as a hypothesis, and adding anything to the playbook stays your click.- **Shootout's opening patterns, also by Ai's code** (Shootout › results › Opening patterns): when the deck has a classifier
+  into: only a card's losses can be tested as a hypothesis, and adding anything to the playbook stays your click.
+- **Shootout's opening patterns, also by Ai's code** (Shootout › results › Opening patterns): when the deck has a classifier
   Ai wrote and this computer admitted, "Also by Ai's code" sorts every hand by it and reads its classes off the same fit as
-  the rest, called by the same Holm correction. A reading of its own: a card's rating and the win rates never move.- **Do agents together answer better than one** (Test scores, its last section): the code-graded questions — hand odds,
+  the rest, called by the same Holm correction. A reading of its own: a card's rating and the win rates never move.
+- **Do agents together answer better than one** (Test scores, its last section): the code-graded questions — hand odds,
   rulings, card truth — asked twice on your connection, once by a lead that may send up to three scouts out at once and once
   by one loop, each question held to the same 120k tokens (past it, not passed). Read as pairs: the items they split, a
-  McNemar test, and what a passed item cost each. Your Run alone; API connections only; kept nowhere.- **Pairs with and without the brain, played by themselves** (Duel › Ai vs Ai › More options, once a seat plays without its
+  McNemar test, and what a passed item cost each. Your Run alone; API connections only; kept nowhere.
+- **Pairs with and without the brain, played by themselves** (Duel › Ai vs Ai › More options, once a seat plays without its
   brain): choose 5, 10 or 20 pairs and one Start plays each deal both ways, one match after another, the order alternating
   pair by pair; Test scores reads them paired. Off by default — one match, as before. Stop ends the series. Only deals played both ways are counted, and a series stopped short says so
-  beside its number ("stopped at 7 of 20 pairs: read with care"): a stop chosen while watching can flatter either arm.- **Sleep's marks and archive travel between your devices**: what a sleep pinned or cooled, and what it archived, now syncs —
+  beside its number ("stopped at 7 of 20 pairs: read with care"): a stop chosen while watching can flatter either arm.
+- **Sleep's marks and archive travel between your devices**: what a sleep pinned or cooled, and what it archived, now syncs —
   each merged since the last sync, keeping what either device added: a pin, a cold mark or an archived entry added on one
   device stays, and one taken away on one device (an unpin, an uncooled entry, an undo) goes where the other device left it
   as it was. A sleep's own records and the brain's check records stay on the device that made them.
+- **Review from the phone**: a crew's changes waiting for your Keep are listed on the phone's Your desk screen — what made each,
+  on what, and what it changed — and kept or undone one at a time. The phone's unlock shows the change before it is signed;
+  nothing is kept by itself, and an undo never writes over what changed since. What you sign is the change as your
+  phone showed it: if the desk's change is no longer that one, it is refused and the phone asks you to open the review again.
 - The phone's "Your desk" notifications show only "Your desk asks" or "A run finished" on the lock screen; their text once
   unlocked. Each question and run has a notification of its own.
 

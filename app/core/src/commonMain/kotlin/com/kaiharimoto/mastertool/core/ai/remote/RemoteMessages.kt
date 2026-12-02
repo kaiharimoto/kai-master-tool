@@ -30,10 +30,15 @@ sealed interface RemoteMessage {
     @SerialName("start")
     data class Start(val profile: String, val brief: String, val minutes: Int = 0, val approval: Approval? = null) : RemoteMessage
 
-    /** Keep or undo one of a run's changes in its review. Always signed: an undo writes too. */
+    /**
+     * Keep or undo one of a run's changes in its review. Always signed: an undo writes too. [change] is its number in the
+     * conversation's review — unique there across every crew run, since a new write takes one past the highest recorded and
+     * the record keeps every decided one — and [print] the change as the phone showed it ([RemoteMessages.print]), signed,
+     * so a signature made from a stale screen never keeps or undoes another change (the review of slice 10).
+     */
     @Serializable
     @SerialName("review")
-    data class Review(val conversation: String, val change: String, val keep: Boolean, val approval: Approval? = null) : RemoteMessage
+    data class Review(val conversation: String, val change: String, val keep: Boolean, val approval: Approval? = null, val print: String = "") : RemoteMessage
 
     /**
      * Pause, resume or confirm a standing schedule. Always signed: a schedule acts unattended. [print] is the schedule's
@@ -81,13 +86,20 @@ object RemoteMessages {
         }
     }
 
+    /**
+     * A change as the phone is shown it, in short (2026-12, the review of slice 10): who made it, with what tool on what,
+     * what it changed and its words. The desk works it out again from the live change before it keeps or undoes one.
+     */
+    fun print(c: RemoteFeed.Change): String = Sha256.hex(listOf(c.conversation, c.n, c.who, c.on, c.summary, c.words, c.outside.toString()).joinToString("\n")).take(16)
+
     /** What a message's approval signs: its kind and the id it is about. Null for one that needs none. */
     fun approves(m: RemoteMessage): Pair<String, String>? = when (m) {
         is RemoteMessage.Answer -> if (m.reply == YES) "answer" to "${m.conversation}/${m.question}" else null
         is RemoteMessage.Stop -> null
         // What the prompt shows is what is signed (the review of 4759b373): the brief too, by its hash.
         is RemoteMessage.Start -> "start" to "${m.profile}/${m.minutes}/${Sha256.hex(m.brief)}"
-        is RemoteMessage.Review -> "review" to "${m.conversation}/${m.change}/${if (m.keep) "keep" else "undo"}"
+        // The change as the phone showed it is signed with its number (the review of slice 10).
+        is RemoteMessage.Review -> "review" to "${m.conversation}/${m.change}/${if (m.keep) "keep" else "undo"}/${m.print}"
         is RemoteMessage.Schedule -> "schedule" to "${m.id}/${m.op}/${m.print}"
     }
 
@@ -99,7 +111,7 @@ object RemoteMessages {
     fun ambiguity(m: RemoteMessage): String? {
         val parts = when (m) {
             is RemoteMessage.Answer -> listOf(m.conversation, m.question)
-            is RemoteMessage.Review -> listOf(m.conversation, m.change)
+            is RemoteMessage.Review -> listOf(m.conversation, m.change, m.print)
             is RemoteMessage.Schedule -> listOf(m.id, m.op, m.print)
             is RemoteMessage.Start, is RemoteMessage.Stop -> emptyList()
         }
@@ -122,7 +134,12 @@ object RemoteMessages {
                 else -> null
             }
             // A change is named by its number in its crew's review: anything else is refused before it is read.
-            is RemoteMessage.Review -> if (m.change.toIntOrNull()?.takeIf { it > 0 } == null) "a change is named by its number" else null
+            is RemoteMessage.Review -> when {
+                m.change.toIntOrNull()?.takeIf { it > 0 } == null -> "a change is named by its number"
+                // Review is new with its print: nothing older sends one without, so none is read.
+                m.print.isBlank() -> "a change is signed as the phone showed it: update Neue on the phone"
+                else -> null
+            }
             is RemoteMessage.Schedule -> if (m.op !in SCHEDULE_OPS) "a schedule is paused, resumed or confirmed from the phone" else null
         }
         if (shape != null) return shape
