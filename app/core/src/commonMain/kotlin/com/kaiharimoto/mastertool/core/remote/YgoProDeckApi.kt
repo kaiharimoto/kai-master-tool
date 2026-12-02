@@ -5,8 +5,10 @@ import com.kaiharimoto.mastertool.core.model.Card
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.onDownload
 import io.ktor.client.request.get
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.utils.io.readAvailable
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
@@ -27,20 +29,52 @@ class YgoProDeckApi(
     /**
      * Fetches every card. Expect this to be tens of megabytes, sent with no
      * length: [onBytes] hears how many have arrived as they do, and [onRead]
-     * when the last has and the reading begins.
+     * when the last has. The cards are read as they arrive ([streamAllCards]).
      */
     suspend fun fetchAllCards(
         onBytes: (suspend (Long) -> Unit)? = null,
         onRead: (() -> Unit)? = null,
-    ): Result<List<Card>> = runCatching {
-        val response: HttpResponse = client.get("$baseUrl/cardinfo.php?$POOL_QUERY") {
-            if (onBytes != null) onDownload { received, _ -> onBytes(received) }
+    ): Result<List<Card>> {
+        val cards = ArrayList<Card>(CARDS_HINT)
+        return streamAllCards(onBytes, onRead) { cards += it }.map { cards }
+    }
+
+    /** The most the last [streamAllCards] held for one card, in bytes (its test reads it). */
+    internal var lastHeld: Int = 0
+        private set
+
+    /**
+     * Every card, handed to [onCard] one at a time as the response arrives (2026-12): the body is read as a stream and split
+     * a card at a time ([JsonArrayElements]), never held whole as one string or one array of bytes — the pool is tens of
+     * megabytes and grows, and read whole it failed out of memory on a tablet's heap. How many cards came.
+     */
+    suspend fun streamAllCards(
+        onBytes: (suspend (Long) -> Unit)? = null,
+        onRead: (() -> Unit)? = null,
+        onCard: (Card) -> Unit,
+    ): Result<Int> = runCatching {
+        client.prepareGet("$baseUrl/cardinfo.php?$POOL_QUERY").execute { response ->
+            if (!response.status.isSuccess()) {
+                error("Card database request failed with ${response.status}")
+            }
+            val elements = JsonArrayElements("data") { bytes, size ->
+                onCard(json.decodeFromString(CardDto.serializer(), bytes.decodeToString(0, size)).toDomain())
+            }
+            val channel = response.bodyAsChannel()
+            val chunk = ByteArray(CHUNK)
+            var received = 0L
+            while (true) {
+                val n = channel.readAvailable(chunk, 0, chunk.size)
+                if (n < 0) break
+                if (n == 0) continue
+                received += n
+                onBytes?.invoke(received)
+                elements.feed(chunk, 0, n)
+            }
+            onRead?.invoke()
+            lastHeld = elements.held
+            elements.count
         }
-        if (!response.status.isSuccess()) {
-            error("Card database request failed with ${response.status}")
-        }
-        onRead?.invoke()
-        response.body<CardInfoResponse>().data.map { it.toDomain() }
     }
 
     /** Which version the database is at, and when it last changed: a few dozen bytes, for asking "is mine current?". */
@@ -64,6 +98,12 @@ class YgoProDeckApi(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://db.ygoprodeck.com/api/v7"
+
+        /** What is read from the network at a time. */
+        private const val CHUNK = 64 * 1024
+
+        /** About how many cards the pool holds, so the list is not grown from nothing. */
+        private const val CARDS_HINT = 16_384
 
         /**
          * The whole pool with its release data (Phase B): `misc=yes` adds each card's formats, TCG and OCG dates and
