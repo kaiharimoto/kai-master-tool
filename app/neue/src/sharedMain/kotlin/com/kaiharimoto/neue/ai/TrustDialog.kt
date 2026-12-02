@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.eval.CrewTrial
 import com.kaiharimoto.neue.kit.MuSwitch
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -191,6 +192,49 @@ fun TrustDialog(ai: AiState) {
         BrainMeasureSection(ai, EvalSets.all.size + 5)
         // The search with the deck's checked lines against without (W.5d): kai's to start, its cost said first.
         PlaybookSeriesSection(ai, EvalSets.all.size + 6)
+        // A crew against one loop at the same budget (O.md §11, 2026-12): the person's Run, on their connection.
+        CrewTrialSection(ai, EvalSets.all.size + 7)
+    }
+}
+
+/**
+ * O.md §11's fan-out measure (`CrewTrial`): a lead with scouts against one loop, on the code-graded sets, each item held to
+ * the same budget; run by the person, its reading shown and kept nowhere.
+ */
+@Composable
+private fun CrewTrialSection(ai: AiState, n: Int) {
+    val c = Mu.colors
+    val f = LocalMuFonts.current
+    val connection = ai.prefs.connection
+    var reading by remember { mutableStateOf<List<String>?>(null) }
+    var running by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val sets = remember { CrewTrial.SETS.mapNotNull { EvalSets.byId(it) } }
+    val items = sets.sumOf { it.items.size }
+    Column(Modifier.padding(top = 24.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HRule(strong = true)
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Numeral(n)
+            MuText("Do agents together answer better than one", Modifier.weight(1f), style = MuType.h2(f), color = c.ink, maxLines = 2)
+        }
+        Help(
+            "The $items questions of hand odds, rulings and card truth, asked twice on your connection: once by a lead that may send up to " +
+                "${CrewTrial.SCOUTS} scouts out at once, once by one loop alone — each question held to the same ${CrewTrial.BUDGET / 1000}k tokens, " +
+                "graded by code and read as pairs. It spends on your connection, about two Test scores runs.",
+        )
+        when {
+            connection == null -> Small("Set up a connection first.", color = c.ink45)
+            runsAsCli(connection) -> Small("API connections only: a plan's command-line app runs its own loop.", color = c.ink45)
+            running -> Small("Asking…", color = c.ink70)
+            else -> MuButton("Run", {
+                running = true
+                scope.launch {
+                    reading = runCatching { ai.crewTrial(sets, connection) }.fold({ (crew, loop) -> CrewTrial.read(crew, loop).words() }, { listOf("It did not run: ${it.message}") })
+                    running = false
+                }
+            }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+        }
+        reading?.forEach { Small(it, color = c.ink70) }
     }
 }
 

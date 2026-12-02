@@ -23,7 +23,10 @@ unless you turn it on.**
   hands reach no board more often, from the goldfish runs you kept) and **Shootout's called lifts**. Each is a pattern to look
   into: only a card's losses can be tested as a hypothesis, and adding anything to the playbook stays your click.- **Shootout's opening patterns, also by Ai's code** (Shootout › results › Opening patterns): when the deck has a classifier
   Ai wrote and this computer admitted, "Also by Ai's code" sorts every hand by it and reads its classes off the same fit as
-  the rest, called by the same Holm correction. A reading of its own: a card's rating and the win rates never move.
+  the rest, called by the same Holm correction. A reading of its own: a card's rating and the win rates never move.- **Do agents together answer better than one** (Test scores, its last section): the code-graded questions — hand odds,
+  rulings, card truth — asked twice on your connection, once by a lead that may send up to three scouts out at once and once
+  by one loop, each question held to the same 120k tokens (past it, not passed). Read as pairs: the items they split, a
+  McNemar test, and what a passed item cost each. Your Run alone; API connections only; kept nowhere.
 
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.
