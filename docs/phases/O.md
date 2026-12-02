@@ -1505,3 +1505,19 @@ The reviewing session's independent review found eight bugs and three suspicions
   ends by collecting the heap and keeping `dumpsys meminfo` (its total and its Objects — live Activities, ViewRootImpls)
   in the artifact's `meminfo.txt`. More than one MainActivity after a walk is a leak to chase; one is the app's own working
   set, written here as that once a run shows it.
+- **Watch, then fix after kai's word: the activity leaks** (54590206's walks, run 46801911497, both devices; the reviewing
+  session's reading): after each walk's `finish()` and two collections the live MainActivity count rises by one a walk
+  (tablet 1→5, phone 1→5), Views by about six, TOTAL PSS from 228 MB to 459–493 MB. Every finished activity stays reachable,
+  so the 166 MB heap is mostly retained activities and their trees. **Pre-existing**: the same growth showed on a1cfbd9d,
+  which has none of W or O. The likely path, unproven: MainActivity has no `onDestroy`, its `NeueHolders` come from
+  `rememberHolders(deps)` with `deps` holding the activity (`fileAccess = this`, `AndroidAppUpdater(this, …)`), and the
+  holders' forty-odd `Background.scope(…)` scopes (sync's timer, Ai's, the crews', schedules', Effects', Duels' …) are never
+  cancelled — a coroutine waiting in a `delay` keeps the holders, `deps` and the activity reachable. Exposure is limited
+  (`configChanges` covers rotation and the rest; from Android 12 Back moves a root task back rather than finishing it), but
+  "Don't keep activities", the system reclaiming the activity alone, and Back on Android 11 and below each leak a whole
+  holders set, card pool included. **Not in this release.** Its own change: first a heap dump after the walks
+  (`Debug.dumpHprofData` in the last walk's `@After`, read with shark-cli) to confirm the path; then on Android the holders
+  kept in the Application and handed to each activity, the activity reached through a current-activity reference cleared in
+  `onDestroy` and never captured in `deps` (as the desktop's `NeueEffects` outlives its windows) — or every holder scope
+  cancelled in `onDestroy` when `isFinishing`; the test is the walk's meminfo, Activities ≤ 1 after every walk. Each
+  `onCreate` also chains another default uncaught-exception handler: harmless, but installed once in the Application then.
