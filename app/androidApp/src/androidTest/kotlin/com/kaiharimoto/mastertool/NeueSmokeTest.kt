@@ -129,6 +129,33 @@ class NeueSmokeTest {
     }
 
     /**
+     * The crash screen stands on its own (2026-12, the reviewer): with a crash report waiting, the activity shows it and
+     * never asks for Neue's holders — what crashed may be in making them, and the report must still be read.
+     */
+    @Test(timeout = 600_000)
+    fun theCrashScreenStandsWithoutTheApp() {
+        val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
+        val crash = File(app.filesDir, MasterToolApplication.CRASH_FILE)
+        crash.writeText("java.lang.IllegalStateException: the smoke walk's own crash, to be shown\n\tat nowhere")
+        val before = app.asked
+        launchByClock(app)
+        try {
+            var up = false
+            repeat(120) { if (up) return@repeat; Thread.sleep(250); up = readActivity { true } == true }
+            assertTrue("no activity came up with a crash report waiting", up)
+            // Long enough for a composition that would make the holders to have made them.
+            Thread.sleep(4000)
+            val shot: Bitmap? = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            shot?.let { b -> File(app.getExternalFilesDir(null), "crash-screen.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            assertEquals("the crash screen's activity has Neue in it", null, readActivity { it.neue })
+            assertEquals("the crash screen asked for Neue's holders", before, app.asked)
+        } finally {
+            crash.delete()
+            readActivity { it.finish() }
+        }
+    }
+
+    /**
      * A second screen is the same app (2026-12, the activity leak): Neue's state is made once a process and handed to every
      * activity after, so a new MainActivity gets the very same holders — and so the same Ai, whose one collector was made
      * with them — and still takes a deck file from the intent that started it, as the first one does.

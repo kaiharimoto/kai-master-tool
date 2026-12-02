@@ -1572,5 +1572,12 @@ No blocker; one fix before the release and four nits, each with its test.
   a newer activity is already on screen, and `LateTap.clear()`; a tap surface clears its own late tap when it leaves
   (`LateTap.clearFor`). `NeueEffects`' one-shot starts run once a set of holders (`started`), the art library's start and
   stop with each window. The desk is untouched: one window tree, `rememberHolders` as before.
+- **The crash screen asks for nothing** (the reviewer): the holders are made inside the composition's branch past the crash
+  screen, never in `onCreate`, so a crash in making them still shows its report; `theCrashScreenStandsWithoutTheApp` holds it
+  (`MasterToolApplication.asked` unchanged while it stands).
+- **What `NeueEffects` runs per composition now runs again on the same holders for each activity**: `backups.onOpen()`,
+  `offerStart()`, `courses.reopen()` (which on Android never runs a study: no browser) and `crews.schedules.start()`
+  (desk-only) were each already idempotent or desk-only. **A new per-composition effect there must be idempotent too**, or
+  go inside the `started` guard.
 - **Its test** (`aSecondScreenIsTheSameAppAndTakesItsDeckFile`): a second MainActivity, started by a deck file's intent, gets
   the very same `NeueHolders` and `AiState` (so one collector) and opens that deck; the `@After` check holds after it too.

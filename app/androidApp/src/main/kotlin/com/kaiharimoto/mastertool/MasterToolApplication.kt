@@ -120,8 +120,17 @@ class MasterToolApplication : Application() {
      * thread, and handed to every activity after — never one set per activity, which kept each activity alive through its
      * set's app-lifetime work. Process death starts afresh, as before.
      */
-    internal fun holders(make: () -> NeueHolders): NeueHolders =
-        holders ?: make().also { holders = it }
+    internal fun holders(make: () -> NeueHolders): NeueHolders {
+        asked++
+        return holders ?: make().also { holders = it }
+    }
+
+    /**
+     * How many times an activity has asked for the holders, for the emulator walk: the crash screen must stand without
+     * asking, since what crashed may be in making them (the reviewer, 2026-12).
+     */
+    internal var asked = 0
+        private set
 
     /** The device in a line, for the crash report: Neue's own when it is attached, else Android's alone. */
     private fun systemLine(): String = runCatching { com.kaiharimoto.neue.platform.Platform.systemLine() }.getOrNull()

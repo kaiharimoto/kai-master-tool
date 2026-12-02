@@ -274,12 +274,6 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         val app = application as MasterToolApplication
         // This activity is the one on screen: what the app asks of an activity is asked of it (2026-12, the activity leak).
         app.current = java.lang.ref.WeakReference(this)
-        // One set of holders a process, made here the first time on the main thread and reused by every activity after.
-        val shared = app.holders {
-            makeHolders(app.deps, app.appScope) { scope ->
-                NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(app.httpClient), Platform.version, DesktopOs.ANDROID), scope)
-            }
-        }
 
         // Back is Esc (touch swarm, rec 2): one layer at a time, through the same chain
         // (`BackChain`). The callback is enabled only while there is something to
@@ -309,7 +303,15 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                     },
                 )
             } else {
-                val h = shared
+                // One set of holders a process, made the first time here, on the main thread, and reused by every activity
+                // after — and only past the crash screen, which must stand when what crashed was making them.
+                val h = remember {
+                    app.holders {
+                        makeHolders(app.deps, app.appScope) { scope ->
+                            NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(app.httpClient), Platform.version, DesktopOs.ANDROID), scope)
+                        }
+                    }
+                }
                 SideEffect {
                     holders = h
                     h.neue.hardwareKeyboard = hasHardwareKeyboard(resources.configuration)
