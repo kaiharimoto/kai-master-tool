@@ -102,4 +102,16 @@ class PlayerSeriesTest {
         assertTrue((1..10_000).sumOf { PlayerSeries.spend(it) } <= 0.05)
         assertEquals(0.025, PlayerSeries.spend(1), 1e-12)
     }
+
+    /** The review of 789343e2: the plan says its bar as a percentage, never a raw fraction. */
+    @Test
+    fun theBarIsSaidAsAPercentage() {
+        assertEquals("2.5 %", PlayerSeries.percent(PlayerSeries.spend(1)))
+        assertEquals("0.83 %", PlayerSeries.percent(PlayerSeries.spend(2)))
+        assertEquals("0.002 %", PlayerSeries.percent(PlayerSeries.spend(50)))
+        assertEquals("0.0005 %", PlayerSeries.percent(PlayerSeries.spend(100)), "never in E notation")
+        assertEquals("5 %", PlayerSeries.percent(0.05))
+        val words = PlayerSeries.plan(listOf(opp("Branded", 1.0)), attempts = 2).words
+        assertTrue("below p 0.83 %" in words && "0.00833" !in words, words)
+    }
 }

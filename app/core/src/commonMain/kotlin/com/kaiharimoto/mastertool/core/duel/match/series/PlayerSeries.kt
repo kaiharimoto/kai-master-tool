@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.match.series
 
+import kotlin.math.pow
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.mapper.train.TrainGate
 import com.kaiharimoto.mastertool.core.duel.match.DoorPlayer
@@ -50,9 +51,20 @@ object PlayerSeries {
         val words = "${deals.size / 2} seeds from both openers (${deals.size} deals, each a best of three), against " +
             opponents.mapIndexed { i, o -> "${o.deck.name} ×${counts[i]}" }.joinToString(", ") +
             "; the search in use and $candidate each play your deck on every deal. Judged once, when every deal is played: " +
-            "it passes only below p ${bar} — attempt $attempts on this version of the deck, its share of a 5 % spread over every attempt " +
+            "it passes only below p ${percent(bar)} — attempt $attempts on this version of the deck, its share of a 5 % spread over every attempt " +
             "there will ever be (½, ⅙, ¹⁄₁₂ … of it), so trying again never buys a pass."
         return Plan(deals, bar, words)
+    }
+
+    /** A bar in words for the person: "2.5 %", "0.83 %", "0.002 %" — two significant figures, never a raw fraction. */
+    fun percent(p: Double): String {
+        val pc = p * 100
+        if (pc <= 0.0) return "0 %"
+        val digits = (1 - kotlin.math.floor(kotlin.math.log10(pc)).toInt()).coerceAtLeast(0)
+        // Written from a whole number, so a small bar never comes out as "7.0E-4".
+        val whole = kotlin.math.round(pc * 10.0.pow(digits)).toLong().toString().padStart(digits + 1, '0')
+        val text = if (digits == 0) whole else (whole.dropLast(digits) + "." + whole.takeLast(digits)).trimEnd('0').trimEnd('.')
+        return "$text %"
     }
 
     /**

@@ -20,15 +20,15 @@ data class PlaybookSeriesRecord(
     /** The person's "Use it at the table": off by default, and only ever on beside a passed run on this print. */
     val use: Boolean = false,
     /**
-     * Runs made on each print of the deck, every candidate's (the review of 46658159): the next run's bar is the gate's alpha
-     * split among them all, so trying again until one passes is paid for. Kept here, the record a lines' run writes.
+     * Runs made on each print of the deck, every candidate's (the review of 46658159): the next run's bar is its share of the
+     * gate's alpha spread over every attempt (`PlayerSeries.spend`), so trying again until one passes is paid for. Kept here, the record a lines' run writes.
      */
     val attempts: Map<String, Int> = emptyMap(),
 ) {
-    /** Whether "Use it at the table" may be offered for the deck as it is now ([printNow]); and if not, why. */
     /** Whether a lines' run ever reached a verdict here; a record made only to count a prior's attempts has none. */
     val hasVerdict: Boolean get() = print.isNotBlank()
 
+    /** Whether "Use it at the table" may be offered for the deck as it is now ([printNow]); and if not, why. */
     fun offer(printNow: String?): Pair<Boolean, String> = when {
         !pass -> false to "The last run did not pass: nothing to use."
         printNow == null || printNow != print -> false to "The deck changed since the run passed: run it again to offer it."
