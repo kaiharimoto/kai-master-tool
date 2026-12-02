@@ -61,6 +61,18 @@ class RepositoryTest {
 
     // ---- CardRepository ----------------------------------------------------
 
+    /** The review of 46658159: a body cut short is an error, and the pool already stored is left whole. */
+    @Test
+    fun aPoolCutShortIsAnErrorAndThePoolStoredIsUntouched() = runTest {
+        val db = database()
+        CardRepository(db, apiReturning(sampleFeed), clock = { 1_000L }).sync()
+        val cut = sampleFeed.substring(0, sampleFeed.indexOf("Accesscode Talker"))
+        val repo = CardRepository(db, apiReturning(cut), clock = { 2_000L })
+        assertIs<SyncResult.Failed>(repo.sync(force = true))
+        repo.loadFromCache()
+        assertEquals(2, repo.index.value.size, "the whole pool stays")
+    }
+
     @Test
     fun syncStoresCardsAndBuildsIndex() = runTest {
         val repo = CardRepository(database(), apiReturning(sampleFeed), clock = { 1_000L })

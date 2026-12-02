@@ -50,4 +50,23 @@ class JsonArrayElementsTest {
         assertEquals(5_001, split.count)
         assertTrue(split.held <= 16 * 1024, "held ${split.held} bytes for 10 MB of cards")
     }
+
+    /** The review of 46658159: a document cut short, or with no such array, never passes; one element is at most 4 MB. */
+    @Test
+    fun aDocumentCutShortFailsAndOneElementIsBounded() {
+        val bytes = doc.encodeToByteArray()
+        JsonArrayElements("data") { _, _ -> }.apply { feed(bytes); finish() }
+        for (cut in listOf(bytes.size - 1, doc.indexOf("{\"id\":3}"), doc.indexOf("\"data\":[") + 4, 10)) {
+            val split = JsonArrayElements("data") { _, _ -> }
+            split.feed(bytes, 0, cut)
+            assertTrue(runCatching { split.finish() }.isFailure, "cut at $cut")
+        }
+        assertTrue(runCatching { JsonArrayElements("data") { _, _ -> }.apply { feed("""{"other":[]}""".encodeToByteArray()); finish() } }.isFailure)
+        val huge = JsonArrayElements("data") { _, _ -> }
+        huge.feed("""{"data":[{"desc":"""".encodeToByteArray())
+        val chunk = ByteArray(64 * 1024) { 'x'.code.toByte() }
+        val failed = runCatching { repeat(70) { huge.feed(chunk) } }
+        assertTrue(failed.isFailure && "4 MB" in failed.exceptionOrNull()?.message.orEmpty(), failed.toString())
+        assertTrue(huge.held <= 4 * 1024 * 1024)
+    }
 }
