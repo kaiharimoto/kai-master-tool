@@ -24,8 +24,9 @@ class PlayerSeriesTest {
         // Both openers on every seed.
         plan.deals.groupBy { it.seed }.values.forEach { d -> assertEquals(setOf(0, 1), d.map { it.opener }.toSet()) }
         assertTrue("Branded ×12" in plan.words && "below p" in plan.words, plan.words)
-        assertEquals(0.05, plan.bar)
-        assertEquals(0.025, PlayerSeries.plan(listOf(opp("Branded", 1.0)), attempts = 2).bar)
+        // The first attempt spends half the 5 %, so every later one together can spend no more than the rest.
+        assertEquals(0.025, plan.bar, 1e-12)
+        assertEquals(0.05 / 6, PlayerSeries.plan(listOf(opp("Branded", 1.0)), attempts = 2).bar, 1e-12)
     }
 
     @Test
@@ -85,10 +86,20 @@ class PlayerSeriesTest {
         assertEquals(3, PlaybookSeriesRecord.next(two, "p1"), "a prior's run counts too")
         assertEquals(1, PlaybookSeriesRecord.next(two, "p2"), "a new version of the deck starts again")
         assertEquals("p1", two.print, "a prior's run leaves the lines' verdict as it was")
+        assertTrue(two.hasVerdict)
+        assertFalse(PlaybookSeriesRecord.tried(null, "d", "p1").hasVerdict, "a prior's first run makes no verdict to show")
         val plan = PlayerSeries.plan(listOf(opp("Branded", 1.0)), attempts = PlaybookSeriesRecord.next(two, "p1"))
-        assertEquals(0.05 / 3, plan.bar, 1e-12)
+        assertEquals(0.05 / 12, plan.bar, 1e-12)
         assertTrue("attempt 3" in plan.words, plan.words)
         assertEquals(two, PlaybookSeriesRecord.read(PlaybookSeriesRecord.write(two)))
         assertEquals(emptyMap(), PlaybookSeriesRecord.read("""{"deck":"d","print":"p1","pass":true,"words":"w"}""")!!.attempts, "an older record reads")
+    }
+
+    /** The review of 1cab99a6: the bars of every attempt on a print sum to at most 5 %, however many there are. */
+    @Test
+    fun everyAttemptsBarTogetherStaysWithinFivePercent() {
+        assertTrue((1..50).sumOf { PlayerSeries.spend(it) } <= 0.05)
+        assertTrue((1..10_000).sumOf { PlayerSeries.spend(it) } <= 0.05)
+        assertEquals(0.025, PlayerSeries.spend(1), 1e-12)
     }
 }

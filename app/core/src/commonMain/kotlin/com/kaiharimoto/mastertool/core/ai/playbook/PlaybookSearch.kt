@@ -71,6 +71,9 @@ object PlaybookSearch {
         val hand = at.hand.map(keyOf).toSet()
         val mine = at.mine.map(keyOf).toSet() + hand
         val theirs = at.theirs.map(keyOf).toSet()
+        // A matchup's `against` is a deck's name, read against the names the other seat has shown — always by name, whatever
+        // key the cards take (the review of 1cab99a6: with the table's ids the +6 never fired).
+        val theirNames = at.theirs.map(::norm).toSet()
         val vs = at.against?.takeIf { it.isNotBlank() }
         /** This matchup's entry, another deck's, or about no deck in particular. */
         fun facing(p: Play): Int = when {
@@ -101,7 +104,7 @@ object PlaybookSearch {
                 }
                 Play.Kind.DECISION -> cards.count { it in mine } * 3.0 + cards.count { it in theirs } * 3.0 + 0.5
                 Play.Kind.CARD -> cards.count { it in mine } * 4.0 + cards.count { it in theirs } * 2.0
-                Play.Kind.MATCHUP -> cards.count { it in theirs } * 4.0 + if (theirs.any { t -> norm(p.against).contains(t) }) 6.0 else 0.0
+                Play.Kind.MATCHUP -> cards.count { it in theirs } * 4.0 + if (theirNames.any { t -> norm(p.against).contains(t) }) 6.0 else 0.0
                 Play.Kind.RULING -> cards.count { it in mine || it in theirs } * 3.0
                 Play.Kind.PRINCIPLE -> 2.0
             }

@@ -1521,3 +1521,19 @@ The reviewing session's independent review found eight bugs and three suspicions
   `onDestroy` and never captured in `deps` (as the desktop's `NeueEffects` outlives its windows) — or every holder scope
   cancelled in `onDestroy` when `isFinishing`; the test is the walk's meminfo, Activities ≤ 1 after every walk. Each
   `onCreate` also chains another default uncaught-exception handler: harmless, but installed once in the Application then.
+
+### 14.33 The second independent review (46658159..1cab99a6), fixed (2026-12-02)
+
+No blocker; one fix before the release and four nits, each with its test.
+- **The series' bar now holds 5 %**: attempt k on a print clears α/(k(k+1)) — ½, ⅙, ¹⁄₁₂ … of 5 %, summing below the whole
+  however many attempts there are (`PlayerSeries.spend`, `everyAttemptsBarTogetherStaysWithinFivePercent`); α/k summed to
+  α·H_N, 10 % at four tries. The plan's words say what it is. The first attempt's bar is 2.5 % now.
+  - **`TrainGate`'s rule is the same α/attempts, and stays for kai to decide**: it is the Mapper training's network gate,
+    shipped, counting attempts since the last promotion. Changing it only makes future promotions harder and nothing stored
+    changes shape — but it changes a released gate's behaviour, so it is its own decision, put to kai with the release.
+- **A matchup named for a card the other seat showed** is read by name, whatever key the cards take
+  (`aMatchupNamedForACardTheyShowedCountsByIdToo`).
+- **`recall`'s open conversation** goes through `readableByAi` too (`aSeatsConversationOpenInThePanelIsNotRecalled`).
+- **A prior's first run** writes a record with no lines' verdict; the dialog shows nothing of it (`PlaybookSeriesRecord.hasVerdict`).
+- **The compaction summary** is priced when the conversation's rounds are (an advisor's), never alone in one counted in tokens.
+- `brainRead`'s comment says it is called from a worker too, and why that is safe.

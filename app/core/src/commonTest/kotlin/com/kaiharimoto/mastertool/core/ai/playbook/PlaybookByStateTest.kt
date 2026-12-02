@@ -65,4 +65,16 @@ class PlaybookByStateTest {
         val tight = PlaybookSearch.relevant(book, at, one, cooled).first
         assertFalse("[c]" in tight, tight)
     }
+
+    /** The review of 1cab99a6: a matchup named for a card the other seat has shown counts the same by id as by name. */
+    @Test
+    fun aMatchupNamedForACardTheyShowedCountsByIdToo() {
+        val matchup = Play("m", Play.Kind.MATCHUP, "Into Branded", against = "Branded Despia", sources = listOf(Source("x")))
+        val book = Playbook("d1", listOf(matchup))
+        val at = PlaybookSearch.Position(theirs = listOf("Branded Despia"))
+        val byName = PlaybookSearch.relevant(book, at, 6_000)
+        val byId = PlaybookSearch.relevant(book, at, 6_000, PlaybookSearch.ByState({ "#1" }, emptyMap()))
+        assertTrue("[m]" in byName.first, byName.first)
+        assertTrue("[m]" in byId.first, byId.first)
+    }
 }

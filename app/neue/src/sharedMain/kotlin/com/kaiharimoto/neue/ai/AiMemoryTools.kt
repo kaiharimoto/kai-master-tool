@@ -311,7 +311,9 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
                 "Recalled “$query” from memory",
             )
         }
-        val current = ai.session
+        // The open conversation too, through the same filter (the review of 1cab99a6): a seat's, opened from the history while
+        // an agent still runs, is never read back.
+        val current = ai.session?.takeIf { AiSession.readableByAi(it) }
         // A seat's conversation (Ai vs Ai, the Lounge) is never recalled (O.5c): its reasoning about a hidden hand is its own.
         val pool = if (scope == "all") (withContext(Dispatchers.IO) { ai.files.sessionsForAi() }.filter { it.id != current?.id } + listOfNotNull(current)) else listOfNotNull(current)
         val hits = Recall.search(pool, query, limit.coerceIn(1, 30))

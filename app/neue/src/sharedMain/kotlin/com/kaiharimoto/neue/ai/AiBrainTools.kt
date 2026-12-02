@@ -420,8 +420,9 @@ internal class BrainRead(
 }
 
 /**
- * [deck]'s brain as [BrainRead], made off the frame thread; the effects' trust is read first, on the main thread where it
- * lives. Null when the playbook cannot be read: nothing rather than half.
+ * [deck]'s brain as [BrainRead], made off the frame thread. Called from the main thread (the brain dialog, the tools) and,
+ * since a sleep's task runs off it, from a worker: it only reads, and the effects' own reload hops to the main thread for
+ * every state it writes. Null when the playbook cannot be read: nothing rather than half.
  */
 internal suspend fun AiState.brainRead(deck: String): BrainRead? {
     // The playbook as stored, not the table's view, which lets checks on another version of the deck go: here they are

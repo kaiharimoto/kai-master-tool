@@ -26,6 +26,9 @@ data class PlaybookSeriesRecord(
     val attempts: Map<String, Int> = emptyMap(),
 ) {
     /** Whether "Use it at the table" may be offered for the deck as it is now ([printNow]); and if not, why. */
+    /** Whether a lines' run ever reached a verdict here; a record made only to count a prior's attempts has none. */
+    val hasVerdict: Boolean get() = print.isNotBlank()
+
     fun offer(printNow: String?): Pair<Boolean, String> = when {
         !pass -> false to "The last run did not pass: nothing to use."
         printNow == null || printNow != print -> false to "The deck changed since the run passed: run it again to offer it."

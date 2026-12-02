@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -96,7 +97,14 @@ private suspend fun AiState.summarise(s: AiSession, model: ModelBackend, connect
             model.turn(TurnRequest(s.system, listOf(ask), emptyList(), connection.model, "low")).turnTracedFor(this, "compact", s.id, connection).collect { e ->
                 if (e is BackendEvent.Finished) {
                     summary = e.turn?.text?.ifBlank { null } ?: e.text
-                    e.usage?.let { u -> session?.let { commit(it.copy(usage = it.usage + u)) } }
+                    // Priced when the conversation's rounds are (an advisor's, the review of 1cab99a6): unpriced beside priced rounds
+                    // it counted as nothing. A conversation counted in tokens alone stays so, never priced by its summary alone.
+                    e.usage?.let { u ->
+                        session?.let { s ->
+                            val priced = if (u.costUsd == null && s.usage.costUsd != null) u.copy(costUsd = Prices.of(connection.provider, connection.model)?.let { p -> Prices.cost(p, u) }) else u
+                            commit(s.copy(usage = s.usage + priced))
+                        }
+                    }
                 }
             }
         }

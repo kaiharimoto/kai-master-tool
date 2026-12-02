@@ -46,12 +46,23 @@ object PlayerSeries {
         opponents.indices.forEach { i ->
             MatchSeries.seeds(counts[i], MatchSeries.SEED + 7_919L * (i + 1)).forEach { (seed, opener) -> deals += Deal(i, seed, opener) }
         }
-        val bar = TrainGate.ALPHA / attempts.coerceAtLeast(1)
+        val bar = spend(attempts)
         val words = "${deals.size / 2} seeds from both openers (${deals.size} deals, each a best of three), against " +
             opponents.mapIndexed { i, o -> "${o.deck.name} ×${counts[i]}" }.joinToString(", ") +
             "; the search in use and $candidate each play your deck on every deal. Judged once, when every deal is played: " +
-            "it passes only below p ${bar}" + (if (attempts > 1) " — attempt $attempts on this version of the deck, the 5 % split among them." else ".")
+            "it passes only below p ${bar} — attempt $attempts on this version of the deck, its share of a 5 % spread over every attempt " +
+            "there will ever be (½, ⅙, ¹⁄₁₂ … of it), so trying again never buys a pass."
         return Plan(deals, bar, words)
+    }
+
+    /**
+     * The bar of attempt [k] on one print (the review of 1cab99a6): [TrainGate.ALPHA] / (k(k+1)) — ½, ⅙, ¹⁄₁₂ … of it, a
+     * sequence whose sum over every attempt stays below the whole, so the chance any attempt passes by luck is at most 5 %.
+     * (α/k summed to α·H_N: 10 % at four tries.)
+     */
+    fun spend(k: Int): Double {
+        val n = k.coerceAtLeast(1).toDouble()
+        return TrainGate.ALPHA / (n * (n + 1))
     }
 
     /** The verdict on [paired] — only when it is every deal of [plan]; else null (a stopped run is never judged). */

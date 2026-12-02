@@ -42,4 +42,14 @@ class SessionReadersLawTest {
             .filter { f -> f.name != "AiFiles.kt" && Regex("""\bfiles\.sessions\(\)""").containsMatchIn(f.readText()) }.toList()
         assertTrue(readers.isEmpty(), "stored conversations read around sessionsForAi: ${readers.map { it.name }}")
     }
+
+    /** The review of 1cab99a6: a seat's conversation open in the panel is not read back by `recall` either. */
+    @Test
+    fun aSeatsConversationOpenInThePanelIsNotRecalled() = runBlocking {
+        val h = TestHolders.make(scope)
+        val word = "zo" + UUID.randomUUID().toString().take(8)
+        h.ai.session = AiSession(AiSession.SEAT_PREFIX + word, title = "Seat", mode = AiSession.MODE_MATCH, turns = listOf(ChatTurn.assistant("my hidden hand $word")))
+        val recalled = h.ai.host.run(Part.ToolUse("r", "recall", buildJsonObject { put("query", JsonPrimitive(word)) }))
+        assertTrue("hidden hand" !in recalled.content, recalled.content)
+    }
 }

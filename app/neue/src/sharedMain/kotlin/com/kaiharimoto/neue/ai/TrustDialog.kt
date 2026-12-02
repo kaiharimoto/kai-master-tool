@@ -235,7 +235,8 @@ private fun PlaybookSeriesSection(ai: AiState, n: Int) {
         if (deck != null && !s.running) {
             var tick by remember(deck) { mutableStateOf(0) }
             val state by produceState<Triple<Boolean, Boolean, String>?>(null, deck, tick, s.verdict) {
-                val r = s.record(deck)
+                // A record that only counts a prior's attempts holds no lines' verdict: nothing is said of it (the review of 1cab99a6).
+                val r = s.record(deck)?.takeIf { it.hasVerdict }
                 val now = s.printNow(deck)
                 value = r?.let { rec ->
                     val withdrawn = rec.withdrawn(now)
