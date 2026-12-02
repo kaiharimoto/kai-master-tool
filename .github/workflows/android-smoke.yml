@@ -90,6 +90,7 @@ jobs:
             app/smoke/*.png
             app/smoke/*.mp4
             app/smoke/*.txt
+            app/smoke/*.hprof
             app/androidApp/build/reports/androidTests/
             app/androidApp/build/outputs/androidTest-results/
           if-no-files-found: warn
