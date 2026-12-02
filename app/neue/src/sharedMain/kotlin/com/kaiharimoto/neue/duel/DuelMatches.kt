@@ -58,6 +58,8 @@ data class MatchChoice(
     val connections: List<AiConnection>,
     val seed: Long?,
     val rules: MatchRules,
+    /** The W.6b series this match is a game of (`BrainPairs.tag`), kept on its record; null for a match on its own. */
+    val series: String? = null,
 )
 
 /**
@@ -178,7 +180,7 @@ class DuelMatches internal constructor(private val d: Duels) : LiveMatch {
                     running = false
                     status = null
                     ended = over.words
-                    over.result?.let { d.records.keep(it) }
+                    over.result?.let { d.records.keep(it.copy(series = choice.series)) }
                     val names = choice.seats.joinToString(" v ") { it.name }
                     d.replayer.keepReplay("Ai vs Ai: $names${if (over.stopped) " (stopped)" else ""}", table.game)
                     backends.forEach { runCatching { closeBackend(it) } }

@@ -76,6 +76,11 @@ data class DuelResult(
      * budget reached ([LIMIT]), a session that failed or ran its deck out forfeiting.
      */
     val said: String? = null,
+    /**
+     * The W.6b series this game was planned in (2026-12, `BrainPairs.tag`: "base/pairs"), so a reading can tell a series
+     * played to its end from one stopped short. Absent on every other game and on every record written before.
+     */
+    val series: String? = null,
 ) {
     /** The seats played by people (this device's person or the network's guest), and Ai's. */
     fun player(seat: Int): String = seats.getOrNull(seat)?.player ?: UNKNOWN

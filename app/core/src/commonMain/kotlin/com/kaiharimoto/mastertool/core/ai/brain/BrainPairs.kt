@@ -22,6 +22,12 @@ object BrainPairs {
         listOf(Game(k, seed, noBrain = !withFirst), Game(k, seed, noBrain = withFirst))
     }
 
+    /** The tag each game's record carries ([com.kaiharimoto.mastertool.core.duel.record.DuelResult.series]). */
+    fun tag(base: Long, pairs: Int): String = "$base/${pairs.coerceIn(0, MOST)}"
+
+    /** The pairs a [tag] planned; null for no tag or one not of this shape. */
+    fun planned(tag: String?): Int? = tag?.substringAfter('/', "")?.toIntOrNull()
+
     /** In words, before it starts: "10 pairs (20 matches) on seeds 4100–4109, each deal played with the brain and without". */
     fun words(base: Long, pairs: Int): String =
         "$pairs pairs (${2 * pairs} matches) on seeds $base–${base + pairs - 1}, each deal played with the brain and without"

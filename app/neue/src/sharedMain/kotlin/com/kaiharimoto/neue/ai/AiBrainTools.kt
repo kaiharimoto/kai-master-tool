@@ -549,7 +549,7 @@ internal suspend fun AiState.brainMeasure(deck: String): BrainMeasure.Reading = 
     predictions(),
     ReportLog.read(files.read(ReportLog.path(deck))).maxByOrNull { it.at },
     // W.6b: Ai vs Ai with its brain against without, paired by deal, from the duel records.
-    BrainSeries.read(h.duel.readResults(), deck),
+    BrainSeries.read(h.duel.readResults(), deck, h.brainPairs.playing),
 )
 
 /**

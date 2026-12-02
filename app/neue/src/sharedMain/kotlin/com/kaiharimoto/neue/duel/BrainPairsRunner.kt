@@ -31,6 +31,10 @@ class BrainPairsRunner internal constructor(private val h: NeueHolders) {
     var said by mutableStateOf<String?>(null)
         private set
 
+    /** The series playing now ([BrainPairs.tag]), which a reading leaves unsaid until it ends; null when none plays. */
+    var playing by mutableStateOf<String?>(null)
+        private set
+
     private var job: Job? = null
 
     /** Plays [pairs] pairs of [choice] with [seat] with its brain and without; null when started, else why not. */
@@ -41,13 +45,14 @@ class BrainPairsRunner internal constructor(private val h: NeueHolders) {
         val base = choice.seed ?: (System.nanoTime() and 0x7fffffff)
         val plan = BrainPairs.plan(base, pairs)
         running = true
+        playing = BrainPairs.tag(base, pairs)
         played = 0
         total = plan.size
         said = BrainPairs.words(base, pairs)
         job = scope.launch {
             try {
                 for (g in plan) {
-                    val c = choice.copy(seed = g.seed, seats = choice.seats.mapIndexed { i, s -> s.copy(noBrain = i == seat && g.noBrain) })
+                    val c = choice.copy(seed = g.seed, series = BrainPairs.tag(base, pairs), seats = choice.seats.mapIndexed { i, s -> s.copy(noBrain = i == seat && g.noBrain) })
                     val end = play(c) ?: break
                     if (end.stopped) {
                         said = "Stopped after $played of $total matches: what was played is read as it stands."
@@ -58,6 +63,7 @@ class BrainPairsRunner internal constructor(private val h: NeueHolders) {
                 if (played == total) said = "Played all $total matches: Test scores reads them, paired by deal."
             } finally {
                 running = false
+                playing = null
                 job = null
             }
         }

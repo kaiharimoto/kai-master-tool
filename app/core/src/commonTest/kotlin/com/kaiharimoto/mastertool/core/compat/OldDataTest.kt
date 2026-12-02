@@ -1957,5 +1957,13 @@ class OldDataTest {
         assertEquals("p1", read.single().play.id)
         assertEquals("p2", read.single().into)
     }
-}
 
+    /** An Ai vs Ai record from before W.6b's series (2026-12): it reads with no series, and the series' reading pairs it. */
+    @Test
+    fun anAiVsAiRecordFromBeforeTheSeriesTagReads() {
+        val old = """{"id":"avai1","kind":"ai-vs-ai","seed":4100,"winner":0,"seats":[{"deckId":"d1","noBrain":true},{"deckId":"o"}]}"""
+        val read = DuelResultCodec.decode(old)
+        assertEquals(null, read?.series)
+        assertEquals(4100L, read?.seed)
+    }
+}
