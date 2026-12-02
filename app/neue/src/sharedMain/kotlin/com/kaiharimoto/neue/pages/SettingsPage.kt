@@ -508,6 +508,12 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     SettingRow("The brain at the table", "At the duel table, ${ai.name} reads its playbook by card and by how well each entry was checked, and never reads one a check contradicted. Off, it reads as before.") {
         MuSwitch(prefs.brainRetrieval, { on -> neue.update { it.copy(ai = it.ai.copy(brainRetrieval = on)) } })
     }
+    // h2c: a study as a crew, its row only once the proof re-run held (`StudyCrewProofTest`); crews run on the desk alone.
+    if (ai.crews.here) {
+        SettingRow("Studies as crews", "A course study or a self-study runs as a crew of its own, held to its deck (and its course) and kept from writing beside a sleep, an exam or another crew on that deck. What it writes is the same. Off, studies run as before.") {
+            MuSwitch(prefs.studyAsCrew, { on -> neue.update { it.copy(ai = it.ai.copy(studyAsCrew = on)) } })
+        }
+    }
     SettingRow("Test scores", "How ${ai.name} scores on questions with known answers — odds, rulings, decklists, card facts and duel puzzles — and on planted mistakes for the fact-checker, all graded by the app, each with a verdict and what a run costs.") {
         MuButton("Open", { ai.trustOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
     }

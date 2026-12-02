@@ -108,7 +108,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
      */
     fun keep(deck: String, drafts: List<PlaybookEdits.Draft>, prove: ((Play) -> Check)? = null): String {
         val book = book(deck) ?: return UNREADABLE
-        val out = PlaybookEdits.add(book, drafts, System.currentTimeMillis())
+        val out = PlaybookEdits.add(book, drafts, ai.now())
         // A line the engine made carries its proof (wave 1, MapperLines): set on the entry as kept, its print with it.
         val proven = if (prove == null) out.book else out.changed.fold(out.book) { b, id -> b.entry(id)?.let { e -> b.with(e.copy(check = prove(e))) } ?: b }
         if (out.changed.isNotEmpty()) save(proven)
@@ -162,7 +162,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
 
     private suspend fun write(deck: String, i: JsonObject, sources: () -> List<Evidence.Source>, sourced: Boolean): MetaAnswer {
         val book = book(deck) ?: return fail(UNREADABLE)
-        val now = System.currentTimeMillis()
+        val now = ai.now()
         // Wave 1: each entry as the model may write it — its card names read as the cards they mean, "verified" left to a run,
         // and the deck it is against tied to the library's — with what that changed said in the answer.
         val notes = LinkedHashSet<String>()

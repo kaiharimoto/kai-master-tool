@@ -233,9 +233,10 @@ data class AiPrefs(
      */
     val brainRetrieval: Boolean = false,
     /**
-     * h2b (`O.md` §14.31): a course study runs as one task of a crew of its own, held to that crew's profile (its deck and its
-     * course) as well as the study's rule. Off by default, and no Settings row until the proof re-run is green; the
-     * person's alone (`AiSettings.INTERNAL`).
+     * h2b/h2c (`O.md` §14.31): a course study runs as one task of a crew of its own, and a Fine Tuning self-study under a crew
+     * of its conversation, held to that crew's profile (its deck, and a course's course) as well as the study's rule. Off by
+     * default; its Settings row stands since the proof re-run (`StudyCrewProofTest`) held; the person's alone
+     * (`AiSettings.INTERNAL`).
      */
     val studyAsCrew: Boolean = false,
 ) {

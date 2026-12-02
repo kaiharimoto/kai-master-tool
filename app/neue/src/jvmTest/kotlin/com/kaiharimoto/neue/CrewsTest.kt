@@ -673,10 +673,6 @@ class CrewsTest {
     }
 
     /**
-     * O.3a: `consult` on the desk is an advisor task of the conversation's crew — its brief the question and the refs read
-     * whole, never the conversation; its answer labelled an opinion; a few a task, the profile's cap held.
-     */
-    /**
      * h2b's fix to h1: a running study's (or exam's) claims are its own until it ends — the board never reads `study/<id>` as
      * a crew's task that has gone and lets them go to the next writer.
      */
@@ -754,6 +750,10 @@ class CrewsTest {
         assertTrue("HELD-OUT-LINE" !in heard.single().single().text, heard.single().single().text)
     }
 
+    /**
+     * O.3a: `consult` on the desk is an advisor task of the conversation's crew — its brief the question and the refs read
+     * whole, never the conversation; its answer labelled an opinion; a few a task, the profile's cap held.
+     */
     @Test
     fun anAdvisorIsAskedTheQuestionAloneAndItsAnswerIsAnOpinion() = runBlocking {
         val h = TestHolders.make(scope)

@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
+import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
 import com.kaiharimoto.mastertool.core.ai.AgentEvent
@@ -81,8 +84,19 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     val runSession = start.id
     ranResults = emptyMap()
     runningCall = null
+    // A self-study run as a crew (h2c, behind `studyAsCrew`): its conversation's crew holds it to Study's profile for its deck,
+    // and each run holds the study's claims on the board, so a sleep, an exam or a worker on the deck never writes beside it.
+    val studyHolder = tuneCrew(start)
     job = scope.launch {
         try {
+            if (studyHolder != null) {
+                crews.jobsAlive += studyHolder
+                crews.board.take(studyHolder, StudyClaims.study(start.deckId.orEmpty()), wait = false)?.let { why ->
+                    crews.jobsAlive -= studyHolder
+                    problem = "The study waits: $why." to false
+                    return@launch
+                }
+            }
             // A crew's root begins its answer: working time on the crew's clock (O.2b).
             crews.rootBusy(start.id)
             // Past most of the model's window, the oldest turns become a summary first (1.0.47).
@@ -163,10 +177,28 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                 }
             }
         } finally {
+            if (studyHolder != null) withContext(NonCancellable) {
+                crews.board.release(studyHolder)
+                crews.jobsAlive -= studyHolder
+            }
             finish(token, runSession)
         }
     }
     return true
+}
+
+/**
+ * h2c (`O.md` §14.31): a Fine Tuning self-study — studied or from first principles, with a matchup or without — run as a
+ * crew when `AiPrefs.studyAsCrew` is on, on the desk. Its conversation's crew is begun under [StudyClaims.tuneProfile] (the
+ * host then holds every call to it, as it does a crew the person started), and the run's claims holder is returned; null
+ * on the old path, which is untouched. Teaching (the person's own interview) is never run as a crew.
+ */
+internal fun AiState.tuneCrew(start: AiSession): String? {
+    if (!prefs.studyAsCrew || !crews.here) return null
+    if (start.mode != AiSession.MODE_STUDY && start.mode != AiSession.MODE_PRINCIPLES) return null
+    val deck = start.deckId?.takeIf { it.isNotBlank() } ?: return null
+    if (crews.profileOf(start.id) == null) crews.begin(start.id, StudyClaims.tuneProfile(deck))
+    return StudyClaims.tuneHolder(start.id)
 }
 
 /**

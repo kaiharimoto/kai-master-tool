@@ -269,6 +269,9 @@ class AiState(internal val h: NeueHolders) {
 
     /** What an agent of a crew talks to, in a test: a scripted model in place of [newBackend]'s. Never set in the app. */
     internal var agentBackends: ((AiConnection) -> ModelBackend)? = null
+
+    /** The clock a study's writes are stamped by: the system's, fixed by the proof re-run (h2c) so two paths compare whole. */
+    internal var now: () -> Long = System::currentTimeMillis
     internal var mcp: McpHandle? = null
 
     /** Where the meta tools read tournament lists: null is YGOPRODeck itself; a test sets a fake one here. */

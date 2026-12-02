@@ -18,5 +18,15 @@ object StudyClaims {
     fun profile(deck: String, course: String): RunProfile =
         RunProfile.preset(RunProfile.STUDY, deck = deck).copy(scope = listOf("deck:$deck", ScopeTargets.course(course)), budget = RunBudget())
 
+    /**
+     * The profile a Fine Tuning self-study's crew runs under (h2c): Study's, its scope the deck alone, no budget of its own.
+     * Its questions come to the person as the panel's do (checklist 6: the person's own Fine Tuning path unchanged).
+     */
+    fun tuneProfile(deck: String): RunProfile =
+        RunProfile.preset(RunProfile.STUDY, deck = deck).copy(scope = listOf("deck:$deck"), budget = RunBudget())
+
+    /** A self-study run's holder on the board: one of the app's own jobs, alive while its run is. */
+    fun tuneHolder(session: String): String = "study/tune-$session"
+
     fun exam(deck: String): List<Claim> = if (deck.isBlank()) emptyList() else listOf(Claim("brain:$deck", write = true))
 }

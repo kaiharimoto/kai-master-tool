@@ -1436,3 +1436,15 @@ Then cue cooling (`sleepCueCooling`, off), then i (W.5a's promotion path behind 
   - **Not in h2b, so the switch stays off**: Fine Tuning's runs (self-study, principles, matchup) as a crew, and the proof
     re-run (7) on a principles script and a matchup script — **h2c**. The exam is not run inside the study's crew, so its
     BlindWork refusal (4) is unchanged.
+- **h2c, done** (the proof held, so the switch has its Settings row — *Studies as crews*, on the desk, still off by default):
+  - **A Fine Tuning self-study as a crew**: with `studyAsCrew` on, on the desk, a study or first-principles run (a matchup
+    with it or not) begins its conversation's crew under `StudyClaims.tuneProfile` (Study's ceiling, scope `deck:X`, no
+    budget), so the host holds every call to that profile as it does a crew the person started; each run holds the study's
+    claims on the board (`study/tune-<session>`, one of the app's own jobs) and lets them go as it ends. Its questions come to
+    the person as before (6). Teaching (the person's own interview) is never a crew; off, nothing changes (8).
+    (`aSelfStudyAsACrewWritesOnlyItsOwnDeck`: another deck's playbook refused, its own kept.)
+  - **The proof re-run (7)**, `StudyCrewProofTest`: one scripted model and one fixed clock (`AiState.now`, the system's
+    otherwise, now stamping the playbook and the guide's proofs), a first-principles script and a matchup script, each run
+    on the old path and as a crew — the guide, notes, playbook (`.json` and `.md`) and evidence files the same byte for
+    byte, and the same refusals; first principles' web bar holds inside the crew. The crew's own log and the conversation's
+    file are no part of what a study writes about the deck, so they are left out of the comparison.

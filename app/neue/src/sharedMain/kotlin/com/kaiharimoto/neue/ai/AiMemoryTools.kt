@@ -123,7 +123,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         // deck — a pinned Fine Tuning run, a study — must still go stale when that deck changes.
         val deck = if (deckId == state.deckId) Ledger.fingerprint(state.deck, index::byId)
         else h.deps.deckRepository.byId(deckId)?.entry?.deck?.let { Ledger.fingerprint(it, index::byId) }.orEmpty()
-        val now = System.currentTimeMillis()
+        val now = ai.now()
         // What the guide already held is a source for the numbers it keeps: their proofs go with them.
         val carried = before.joinToString("\n")
         // The lines' rates the brain's checks measured on this deck as it stands (W.2a): proofs of their own, stale with the print.
