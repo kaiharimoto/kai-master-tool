@@ -22,8 +22,10 @@ import kotlinx.serialization.json.Json
  */
 object SyncMerges {
     /**
-     * Sleep's marks of a deck, both sides' (2026-12, `W.md` §12.9): **a pin on either device is kept**; a cold mark either side
-     * added since [base] stays, one either side took away goes (a set's three-way merge), and nothing pinned is cold; the
+     * Sleep's marks of a deck, both sides' (2026-12, `W.md` §12.9): pins and cold marks each a set's three-way merge since
+     * [base], **biased to keep** — a mark either side added stays, and one taken away on one side goes only where the other
+     * side left it as it was (the review of slice 9: a plain union of pins put back every unpin from the other device, for
+     * good). With no base (the first sync) the union. Nothing pinned is cold; the
      * guide's forwards are the union, a key both changed going to the larger text so both devices agree. Null when a side
      * is not marks.
      */
@@ -31,8 +33,8 @@ object SyncMerges {
         val m = SleepCodec.marksOrNull(mine.decodeToString()) ?: return null
         val t = SleepCodec.marksOrNull(theirs.decodeToString()) ?: return null
         val b = base?.let { SleepCodec.marksOrNull(it.decodeToString()) } ?: BrainMarks()
-        val pinned = m.pinned + t.pinned
-        val cold = (b.cold - (b.cold - m.cold) - (b.cold - t.cold)) + (m.cold - b.cold) + (t.cold - b.cold) - pinned
+        val pinned = threeWay(b.pinned, m.pinned, t.pinned)
+        val cold = threeWay(b.cold, m.cold, t.cold) - pinned
         val forwards = (m.guideForwards.keys + t.guideForwards.keys).associateWith { k ->
             listOfNotNull(m.guideForwards[k], t.guideForwards[k]).max()
         }
@@ -41,13 +43,26 @@ object SyncMerges {
     }
 
     /**
-     * Sleep's archive of a deck, both sides' (2026-12): **the union** — an entry archived on either device stays archived, once,
-     * by its id and the sleep that archived it; in the order they were archived. Null when a side is not an archive.
+     * A set three ways, biased to keep: what both sides still hold of [base], and what either side added since. A removal on
+     * one side goes through where the other side left it untouched; with an empty base, the union.
      */
-    fun brainArchive(mine: ByteArray, theirs: ByteArray): ByteArray? {
+    private fun <T> threeWay(base: Set<T>, mine: Set<T>, theirs: Set<T>): Set<T> =
+        (base intersect mine intersect theirs) + (mine - base) + (theirs - base)
+
+    /**
+     * Sleep's archive of a deck, both sides' (2026-12), by entry (its id and the sleep that archived it) three ways since
+     * [base]: an entry archived on either device stays, once; one an undo took out of the archive on one device
+     * ([com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOps.undo] does) stays out where the other device left it as it was
+     * (the review of slice 9: a plain union brought every undone entry back). With no base, the union. In the order they were
+     * archived. Null when a side is not an archive.
+     */
+    fun brainArchive(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
         val m = SleepCodec.archiveOrNull(mine.decodeToString()) ?: return null
         val t = SleepCodec.archiveOrNull(theirs.decodeToString()) ?: return null
-        val all = (m + t).groupBy { it.play.id to it.sleep }.values.map { same -> same.maxBy { it.at } }
+        val b = base?.let { SleepCodec.archiveOrNull(it.decodeToString()) }.orEmpty()
+        fun key(a: Archived) = a.play.id to a.sleep
+        val keep = threeWay(b.map(::key).toSet(), m.map(::key).toSet(), t.map(::key).toSet())
+        val all = (m + t).filter { key(it) in keep }.groupBy(::key).values.map { same -> same.maxBy { it.at } }
         return SleepCodec.writeArchive(all.sortedWith(compareBy<Archived>({ it.at }, { it.play.id }, { it.sleep }))).encodeToByteArray()
     }
 

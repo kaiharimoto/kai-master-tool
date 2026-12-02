@@ -30,10 +30,9 @@ unless you turn it on.**
   brain): choose 5, 10 or 20 pairs and one Start plays each deal both ways, one match after another, the order alternating
   pair by pair; Test scores reads them paired. Off by default — one match, as before. Stop ends the series. Only deals played both ways are counted, and a series stopped short says so
   beside its number ("stopped at 7 of 20 pairs: read with care"): a stop chosen while watching can flatter either arm.- **Sleep's marks and archive travel between your devices**: what a sleep pinned or cooled, and what it archived, now syncs —
-  a pin on either device is kept, cold marks merge as sets (a mark either device took away goes), and the archive is the
-  union. A sleep's own records and the brain's check records stay on the device that made them.- **Review from the phone**: a crew's changes waiting for your Keep are listed on the phone's Your desk screen — what made each,
-  on what, and what it changed — and kept or undone one at a time. The phone's unlock shows the change before it is signed;
-  nothing is kept by itself, and an undo never writes over what changed since.
+  each merged since the last sync, keeping what either device added: a pin, a cold mark or an archived entry added on one
+  device stays, and one taken away on one device (an unpin, an uncooled entry, an undo) goes where the other device left it
+  as it was. A sleep's own records and the brain's check records stay on the device that made them.
 - The phone's "Your desk" notifications show only "Your desk asks" or "A run finished" on the lock screen; their text once
   unlocked. Each question and run has a notification of its own.
 

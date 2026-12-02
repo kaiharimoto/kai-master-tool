@@ -90,7 +90,7 @@ class SyncEngine(
                                 ConflictRule.LEDGER -> SyncMerges.ledger(base, mine, theirs)
                                 ConflictRule.SCHEDULES -> SyncMerges.schedules(base, mine, theirs)
                                 ConflictRule.BRAIN_MARKS -> SyncMerges.brainMarks(base, mine, theirs)
-                                ConflictRule.BRAIN_ARCHIVE -> SyncMerges.brainArchive(mine, theirs)
+                                ConflictRule.BRAIN_ARCHIVE -> SyncMerges.brainArchive(base, mine, theirs)
                                 else -> merge(base, mine, theirs, step.localWins)
                             }
                             if (result == null) {

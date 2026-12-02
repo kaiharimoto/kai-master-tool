@@ -124,10 +124,10 @@ enum class ConflictRule {
     /** Ai's standing schedules (O.2c): schedule by schedule, by id ([SyncMerges.schedules]). */
     SCHEDULES,
 
-    /** Sleep's marks of a deck (2026-12): a pin on either side kept, cold marks merged as sets ([SyncMerges.brainMarks]). */
+    /** Sleep's marks of a deck (2026-12): pins and cold marks each merged three ways, biased to keep ([SyncMerges.brainMarks]). */
     BRAIN_MARKS,
 
-    /** Sleep's archive of a deck (2026-12): the union of what either side archived ([SyncMerges.brainArchive]). */
+    /** Sleep's archive of a deck (2026-12): merged three ways by entry, an undo's removal kept ([SyncMerges.brainArchive]). */
     BRAIN_ARCHIVE,
 }
 

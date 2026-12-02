@@ -50,8 +50,46 @@ class BrainSyncTest {
         fun a(id: String, sleep: Int, at: Long) = Archived(Play(id, Play.Kind.PRINCIPLE, "t $id"), sleep, at = at)
         val mine = SleepCodec.writeArchive(listOf(a("p1", 1, 10), a("p2", 2, 20))).encodeToByteArray()
         val theirs = SleepCodec.writeArchive(listOf(a("p2", 2, 20), a("p3", 1, 15))).encodeToByteArray()
-        val merged = SleepCodec.archive(SyncMerges.brainArchive(mine, theirs)!!.decodeToString())!!
+        val merged = SleepCodec.archive(SyncMerges.brainArchive(null, mine, theirs)!!.decodeToString())!!
         assertEquals(listOf("p1", "p3", "p2"), merged.map { it.play.id })
-        assertNull(SyncMerges.brainArchive("[1".encodeToByteArray(), theirs))
+        assertNull(SyncMerges.brainArchive(null, "[1".encodeToByteArray(), theirs))
+    }
+
+    /** The review of slice 9: an unpin on one device, the other untouched, stays unpinned after the sync. */
+    @Test
+    fun anUnpinOnOneSideStaysWhenTheOtherLeftItAlone() {
+        val base = BrainMarks(pinned = setOf("p:x", "p:y"))
+        val mine = BrainMarks(pinned = setOf("p:y"))
+        val theirs = base
+        val merged = SleepCodec.marks(SyncMerges.brainMarks(marks(base), marks(mine), marks(theirs))!!.decodeToString())!!
+        assertEquals(setOf("p:y"), merged.pinned)
+        val back = SleepCodec.marks(SyncMerges.brainMarks(marks(base), marks(theirs), marks(mine))!!.decodeToString())!!
+        assertEquals(setOf("p:y"), back.pinned, "the same from the other device")
+    }
+
+    /** A pin added on one side while the other unpins something else: both changes kept. With no base, the union. */
+    @Test
+    fun aPinAddedHereAndAnUnpinThereBothStay() {
+        val base = BrainMarks(pinned = setOf("p:x"))
+        val mine = BrainMarks(pinned = setOf("p:x", "p:n"))
+        val theirs = BrainMarks(pinned = emptySet())
+        val merged = SleepCodec.marks(SyncMerges.brainMarks(marks(base), marks(mine), marks(theirs))!!.decodeToString())!!
+        assertEquals(setOf("p:n"), merged.pinned)
+        val first = SleepCodec.marks(SyncMerges.brainMarks(null, marks(mine), marks(theirs))!!.decodeToString())!!
+        assertEquals(setOf("p:x", "p:n"), first.pinned)
+    }
+
+    /** An undo takes an entry out of the archive: on the other device, untouched, it stays out; one archived there stays. */
+    @Test
+    fun anUndoneArchiveEntryStaysOut() {
+        fun a(id: String, sleep: Int, at: Long) = Archived(Play(id, Play.Kind.PRINCIPLE, "t $id"), sleep, at = at)
+        fun w(l: List<Archived>) = SleepCodec.writeArchive(l).encodeToByteArray()
+        val base = listOf(a("p1", 1, 10), a("p2", 1, 10))
+        val mine = listOf(a("p2", 1, 10))
+        val theirs = base + a("p3", 2, 30)
+        val merged = SleepCodec.archive(SyncMerges.brainArchive(w(base), w(mine), w(theirs))!!.decodeToString())!!
+        assertEquals(listOf("p2", "p3"), merged.map { it.play.id })
+        val back = SleepCodec.archive(SyncMerges.brainArchive(w(base), w(theirs), w(mine))!!.decodeToString())!!
+        assertEquals(listOf("p2", "p3"), back.map { it.play.id }, "both devices agree")
     }
 }
