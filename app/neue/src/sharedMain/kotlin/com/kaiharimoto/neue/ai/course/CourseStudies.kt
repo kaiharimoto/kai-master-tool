@@ -35,6 +35,7 @@ import com.kaiharimoto.mastertool.core.ai.course.Chapters
 import com.kaiharimoto.mastertool.core.ai.course.Course
 import com.kaiharimoto.mastertool.core.ai.course.CourseBrief
 import com.kaiharimoto.mastertool.core.ai.course.CourseCodec
+import com.kaiharimoto.mastertool.core.ai.course.CourseOrphans
 import com.kaiharimoto.mastertool.core.ai.course.CoursePaths
 import com.kaiharimoto.mastertool.core.ai.course.CourseText
 import com.kaiharimoto.mastertool.core.ai.course.HumanPace
@@ -1510,6 +1511,18 @@ class CourseStudies(private val ai: AiState) {
     // ---- saving, review ------------------------------------------------------------
 
     private fun load(id: String): Course? = CourseCodec.read(files.read(CoursePaths.course(id)))
+
+    /**
+     * Point an orphaned course — its deck deleted — at a deck of the library (2026-12, `CourseOrphans`), by the person's click
+     * alone: no tool reaches it. Said in words when it cannot be; null when done.
+     */
+    fun repoint(courseId: String, deckId: String, deckName: String, deckIds: Set<String>): String? {
+        val course = load(courseId) ?: return "That course could not be read."
+        val all = courses()
+        CourseOrphans.refusal(course, deckId, deckIds, all, busy = running || ai.exams.running)?.let { return it }
+        save(CourseOrphans.repoint(course, deckId, deckName, System.currentTimeMillis()))
+        return null
+    }
 
     private fun save(course: Course) {
         val stamped = course.copy(updatedAt = System.currentTimeMillis())

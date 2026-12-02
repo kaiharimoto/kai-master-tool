@@ -12,9 +12,14 @@ unless you turn it on.**
   needs a model the price list knows, else the sleep refuses rather than run unpriced), its connection, how hard it thinks,
   and whether it proposes merges, distils or both. The brain's dialog says the profile beside the Sleep buttons. Every change
   a sleep proposes still waits for your Keep. The default is exactly the sleep as before: ten minutes, no cap, the panel's
-  connection, medium thinking, merges and distils.
+  connection, medium thinking, merges and distils.- **Courses of a deleted deck** (Fine Tuning › Study a course): a course outlives its deck, as before; now it is listed as
+  belonging to a deleted deck, and **Point at “this deck”** moves it to the deck open in the builder — its notes, pages,
+  replays and exams with it. What it wrote into the deleted deck's guide went with that deck: study it again to write it into
+  this one. Refused while a study or an exam runs, for a deck not saved, or where the deck already has that course.
 
 ## Stored data
 - `AiPrefs.routes` (synced) already held your own routes; the editor writes them.
 - **New field with a default**: `AiPrefs.sleep` (Sleep's profile) — **synced**, the person's alone (a safeguard Ai never
   sets). An older build reads the document without it and writes it back as it found it.
+- A course pointed at a deck rewrites its own `ai/courses/<id>/course.json` with the new deck's id and name; every other field
+  is kept (held by `OldDataTest`).

@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue.ai
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -11,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.course.CourseOrphans
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.TuneIntensity
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
@@ -55,8 +58,14 @@ fun TuneLauncher(ai: AiState) {
     val matchupOffered = mode == AiSession.MODE_TUNE || mode == AiSession.MODE_STUDY || mode == AiSession.MODE_PRINCIPLES
     var against by remember { mutableStateOf<Pair<String, String>?>(null) }
     var others by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    // The library's deck ids, so a course whose deck was deleted shows as orphaned (2026-12, `CourseOrphans`).
+    var deckIds by remember { mutableStateOf<Set<String>?>(null) }
+    var orphanSaid by remember { mutableStateOf<String?>(null) }
+    var orphansVersion by remember { mutableStateOf(0) }
     LaunchedEffect(ai.h.builder.deckId) {
-        others = runCatching { ai.h.deps.deckRepository.all() }.getOrDefault(emptyList())
+        val all = runCatching { ai.h.deps.deckRepository.all() }.getOrDefault(emptyList())
+        deckIds = all.map { it.entry.id }.toSet()
+        others = all
             .map { it.entry.id to it.entry.name.ifBlank { "Untitled" } }
             .filter { it.first != ai.h.builder.deckId }
             .sortedBy { it.second.lowercase() }
@@ -152,6 +161,23 @@ fun TuneLauncher(ai: AiState) {
                     color = c.ink70,
                 )
                 ai.courses.problem?.let { Help(it, color = c.ink) }
+                // Courses whose deck was deleted (W.md §12.1): kept, shown here, and pointed at the deck open in the builder.
+                val ids = deckIds
+                val orphans = remember(ids, orphansVersion) { ids?.let { CourseOrphans.orphaned(ai.courses.courses(), it) }.orEmpty() }
+                if (orphans.isNotEmpty()) {
+                    Micro("Courses of a deleted deck", color = c.ink45)
+                    orphans.forEach { o ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Small("${o.label} · was for “${o.deckName.ifBlank { "a deck" }}”", Modifier.weight(1f), color = c.ink, maxLines = 2)
+                            MuButton("Point at “$deck”", {
+                                orphanSaid = ai.courses.repoint(o.id, ai.h.builder.deckId.orEmpty(), deck, ids.orEmpty()) ?: "“${o.label}” now belongs to “$deck”."
+                                orphansVersion++
+                            }, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = saved)
+                        }
+                    }
+                    Help(if (saved) "Its notes, pages, replays and exams go with it. What it wrote into the deleted deck's guide went with that deck; study it again to write it into this one." else "Save this deck to your library first.", color = c.ink70)
+                }
+                orphanSaid?.let { Help(it, color = c.ink) }
                 // The replays kept, the courses' and your own (1.1.51).
                 MuButton("Replays", { ai.replays.open = true }, size = BtnSize.SM, variant = BtnVariant.GHOST, arrow = true)
             }

@@ -1922,4 +1922,20 @@ class OldDataTest {
         assertEquals(emptyList(), check.cards)
         assertEquals("checked", check.state)
     }
+
+    /**
+     * An orphaned course pointed at a deck (2026-12): a course.json an older build wrote reads, is pointed, and is written back
+     * with everything it held but its deck; an older build reads the rewritten file.
+     */
+    @Test
+    fun anOlderCourseFilePointedAtADeckKeepsWhatItHeld() {
+        val old = """{"id":"guide-x","start":"https://metafy.gg/guide","title":"The guide","author":"A","hosts":["metafy.gg"],"deckId":"gone","deckName":"Old","chapters":[{"n":1,"title":"One","url":"https://metafy.gg/guide/1"}],"listed":true,"state":"DONE","createdAt":1760000000000,"updatedAt":1760000000000}"""
+        val read = CourseCodec.read(old)!!
+        val moved = com.kaiharimoto.mastertool.core.ai.course.CourseOrphans.repoint(read, "new", "New", 1764633600000)
+        val again = CourseCodec.read(CourseCodec.write(moved))!!
+        assertEquals(read.copy(deckId = "new", deckName = "New", updatedAt = 1764633600000), again)
+        assertEquals(read.chapters, again.chapters)
+        assertEquals("The guide", again.title)
+    }
 }
+
