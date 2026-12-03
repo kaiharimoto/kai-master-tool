@@ -1,106 +1,207 @@
-# The guide's format — what kai chose (2026-12-03)
+# The guide's format — what kai chose (2026-12-03, second round)
 
-The reader's guide (`GuideBook`, drawn by `BookPdf`, `BookHtml` and `BookReader`) is redrawn on one Swiss grid. kai's
-test for it is the Heavy Swarm's: *can I read the guide and know how to win a regional*. The exploration that led here
-(today's formats measured, four directions mocked with the same Labrynth content) is kai's artifact "Guide Format Grids".
+The reader's guide (`GuideBook`, drawn by `BookPdf`, `BookSlides`, `BookHtml` and `BookReader`) is drawn in **frame A,
+Fields**: a Müller-Brockmann grid of columns and lines, three sizes of one family, black on white, and nothing drawn to
+organise the page: the cards are the only colour and the only large things on it. kai's test is the Heavy Swarm's:
+*can I read the guide and know how to win a regional*.
+
+This replaces the first round's look (direction "Column": Inter with JetBrains Mono, six sizes up to 56, heavy rules,
+bars on a 0–100 axis, framed changes, hatched estimates). What the first round built that is not a look stays: the
+phone PDF and the slides, kept chapters only in exports, marks resolved when drawn, the tolerant decoder (§11).
+
+**The pictures are the spec.** `docs/guide/frame-a/` holds the nine boards kai approved, drawn in Instrument Sans:
+`01-cover`, `02-lesson`, `03-chapter`, `04-line`, `05-board`, `06-matchup` (each also `-grid`, with the grid shown),
+`07-slide` (and `-grid`), `08-cards` (the three kinds of card picture) and `09-rules` (the rules in kai's words, and
+what went). Where these words and a picture disagree, the picture wins. kai's canvas is "Guide layouts".
 
 ## 1. kai's decisions
 
-| | kai chose | Not |
-|---|---|---|
-| Direction | **A · Column**: one reading column, heads hanging left, boards on the page's own columns. **B's margin** (each block's number, its state — kept, draft, written by code — and kai's steer marks) is a mode of A, opened from the drafts chip once Heavy Swarm ships, and remembered. | B always, C, D |
-| The PDF | **Phone-shaped, as now** — "that's how everyone will probably use it … this isn't a traditional book to be printed, it's optimized for web". Plus an export as **desktop slides**, a presentation-style format. | US Letter (the exploration's recommendation, refused) |
-| What a shared PDF carries | **Kept chapters only**: no drafts, no progress chapter. | |
-| Pictures | **Card art wherever possible.** A matchup is shown with its deck's art wherever it is named. **Every card, deck and term named in the words has a small mark beside it** for quick visual acquisition: a card its thumbnail, a deck its cover art, a term its own symbol. | C's notation glyphs, D's full-bleed boards |
-
-From the exploration, still in: D's film strip (a line's boards side by side) on desktop and in the slides. Out: C's
-notation board (kai wants card art), and everything Letter.
+| | kai chose |
+|---|---|
+| Look | **Frame A, Fields**, refined: the pages in `frame-a/` |
+| Typeface | **Instrument Sans** (SIL OFL), Regular 400 and Medium 500 only. The family has no Light, so the guide reads in Regular. No monospace, no other family, never 600 or 700 |
+| Sizes | **Three**: 12, 16 and 24. Nothing larger; the cards are the large things |
+| Card pictures | **Three kinds** (§6): our banded thumbnail in a sentence; **the printed card itself on the field** ("so it's more recognizable"); the square art alone everywhere else |
+| Term symbols | **Kept**: slice 3's glossary, on a term's first mention in a paragraph |
+| A deck's cover | Its art alone at page size; the card back that stood behind it in round one is gone. In a sentence a deck keeps its stack mark (§6a) |
+| Pendulum thumbnails | The art across the full width, the monster's colour above it and the spell's below |
+| Slide boards | No row names on a slide's small boards |
+| Still from round one | The phone PDF (400 × 866) and the desktop slides; shared exports carry kept chapters only; card art wherever possible; a matchup named with its deck's art |
 
 ## 2. The grid
 
-One structure, three shapes. A board row is five zones; with a column for the step it is six — so six columns on the
-phone, twelve on the desk. Every leading is a multiple of the unit; three caption lines equal two body lines.
+| | The phone: PDF page and scroll | Slides (16:9) |
+|---|---|---|
+| Page | 400 × 866 pt (1 pt = 1 px) | 1280 × 720 pt |
+| Columns | 6 of 52, gutters 8, margins 24 (352 between them) | 10 of 104, gutters 16, margins 48 (1184 between them) |
+| Lines | 29 lines of 24, from y 72 to 768 | 23 lines of 24, from y 96 to 648 |
+| Fields | 4 lines with 1 between: fields start on lines 1, 6, 11, 16, 21, 26 | 7 lines with 1 between: lines 1, 9, 17 |
+| Running head | on the line at y 24: chapter number (col 1), chapter name (cols 2–5), folio right (col 6) | on the line at y 48: chapter number (col 1), chapter name (cols 2–8), deck name right (cols 9–10) |
+| Folio | in the head | on the line at y 672, right: `14 / 31` |
 
-| | Phone scroll and the phone PDF | Desktop scroll | Slides (16:9) |
-|---|---|---|---|
-| Page | the window; the PDF keeps today's 400 × 866 pt | the window | 1280 × 720 pt |
-| Columns | 6 | 12 | 12 |
-| Gutter | 8 | 16 | 16 |
-| Margins | 16 | 32 | 48 left and right, 40 top and bottom |
-| Unit | 8 | 8 | 8 |
-| Body | 16/24 | 16/24 | 24/32 |
-| Caption, micro | 13/16, 11/16 | same | 16/24, 13/16 |
-| Lead, section head | 20/24 | same | 32/40 |
-| Chapter, display | 32/40, 56/56 | same | 48/56, 72/72 |
-| Navigation | a sticky bar: the chapter, the drafts chip | a sticky rail, columns 1–3 | a running head and folio, `03 / 18` |
+- **The scroll** (the HTML and the reader in the app) is the phone's grid without a page end: the 352 column with 24
+  margins, centred in a wider window, its head sticking to the top. At a desk the contents may stand in a rail to the
+  column's left (slice 2 built one); it is set like the cover's contents, at these sizes, with no rule.
+- **Capitals and picture tops hang from lines**: a picture's top edge and the top of a capital sit on a line, so a
+  picture and the words beside it start level. The offset is computed from the face's metrics — Instrument Sans: units
+  per em 1000, typo ascender 970, descender 250, cap height 720, `USE_TYPO_METRICS` set — which puts a capital's top
+  7.7 below the line box's top at 12/24, 6.2 at 16/24 and 7.4 at 24/32. `BookGrid.HALF_CAP` is Inter's and goes.
+- **Space is whole lines.** None between a label and what it names; one line between items; two before the other
+  player's turn; a section starts on the next field; nothing is spaced by eye.
+- **A page ends where its content does.** A section whose title, opening and first item do not fit above the last line
+  starts the next page; one that runs on repeats its title as a label on line 1 ("Arianna, one card, continued").
+  Never shrink, never clip.
 
-- **Type**: six sizes, weights 400, 500 and 700 (never 600), Inter for words, JetBrains Mono for numbers and labels,
-  flush left, ragged right. Hierarchy from size, weight and position.
-- **The phone PDF** is the phone scroll cut into pages: the same grid at 1 pt = 1 px, so what kai reads on the phone and
-  what he shares look the same. Its measured faults go: a section no longer starts a page (chapters do), one left edge
-  per role (heads, text, labels on the columns — not 20, 46, 50 and 106 pt), and one type scale.
-- **The slides** are the desk's grid on a landscape page, one idea per slide: a chapter opener, a lesson, a line as a
-  film strip of five boards (kai's pick over three larger ones), a matchup with its art, a table. Kept chapters only. Contents, links and bookmarks as
-  the phone PDF has them.
-- **Pictures are laid out at the width they are drawn**: at the phone's six columns on the phone (no 600 px drawing
-  scaled to 58 %), on the columns at the desk. No text inside a picture under 11 px.
-- **Cards** keep their shape (1 : 1.4583) and are a whole number of columns wide.
-- **Boards**: column 1 the step and phase, columns 2–6 the five zones; the Extra Monster row only when a card is in it;
-  what changed framed 3 px; a Set card is its art under the duel table's card back at half opacity (§3).
-- **Numbers with a range** are a bar on a 0–100 axis with a tick at 50; an estimate is hatched with a dashed edge; every
-  number names its source under it.
-- **Tables**: caption size, 32 px rows, a heavy rule on top, hairlines between; on the phone a wide row stacks into two
-  lines. Nothing scrolls sideways.
-- **Anchors**: every chapter, section and block has an id (the block ids `GuideBook` already keeps).
+## 3. Type
 
-## 3. Marks in the words
+| Size | Weight | For |
+|---|---|---|
+| 12 on a line of 24 (16 apart where a label wraps) | Medium | labels: what names a block, a column's head, a row's name, the proof's word (Computed, Estimate), New |
+| 16/24 | Regular; Medium for the card that starts a step and an "If …:" | everything you read |
+| 24/32, tracking −0.01 em | Regular | a page's subject, its one figure, a step's number, a chapter's number and title, a lesson's maxim |
 
-- **A card** named in the words gets its thumbnail beside the name: the card's chosen artwork, card-shaped, the height
-  of a capital plus descenders (about 12 × 17 on a 24 line), set before the name.
-- **A deck** (a matchup, a web's deck) gets its cover art the same size, drawn twice offset as a small stack so a deck
-  never reads as a card. Wherever a matchup is named — a heading, a table row, a front-page card — its art is there.
-- **A term** (a phase, a zone, an action such as Normal Summon or negate, a role such as starter, extender, hand trap,
-  brick) gets its own symbol from a fixed glossary in `:core`, **ink only**: card art is the only colour allowed.
-- **How often** (kai, 3 Dec, after the mockups): a card's thumbnail and a deck's art on **every** mention; a term's symbol
-  on its **first mention in a paragraph** only (term symbols were 17 of 31 marks in a dense paragraph marked every time).
-- **The glossary, as kai approved it** (16 terms, ink only unless said): *phases* — Main Phase, Battle Phase, End Phase,
-  each a boxed letter (M, B, E), outlined on your turn and solid on theirs; *zones* — Hand (a fan of cards), Deck (two
-  cards stacked), Graveyard (a card with a cross); *actions* — Normal Summon (an open triangle), Special Summon (a solid
-  triangle), **Set (the duel table's card back, below)**, Search (an arrow down into a tray), Activate (a solid diamond),
-  Negate (a struck circle); *roles* — Starter (a play triangle in a circle), Extender (a plus), Hand trap (a bolt), Brick
-  (a brick wall). More may be added later; none may take a steer mark's shape where both are shown together.
-- **A Set card is drawn with the duel table's card back** (kai: "more recognizable than the lines. I still want to know
-  what card is set though so it should still be translucent"): kai's own back (`card_back.png`, `CardBackArt`) over the
-  card's art at half opacity, as the Duel table draws a set card (1.0.93) — in boards, in film strips, and as the Set
-  term's symbol. It replaces the hatching the mockups used. The back is card art, so its colour is allowed; it is
-  embedded once per document like every picture.
-- **Resolved when drawn, from what is already written.** A name in `[[…]]` is looked up in order card → deck → term; no
-  new markup. Shipped builds strip `[[`, `]]` and `**` only, so a prefix such as `[[deck:…]]` would print raw on them.
-- **Each picture is embedded once per document**: the HTML defines each card's art once and reuses it (today the sample
-  embeds 27 pictures 102 times); the PDF draws each image as one object reused on every page.
+- Flush left, ragged right; titles break into even lines (balanced). No bold, italic or capitals for emphasis: Medium is
+  the only emphasis. 12 is always Medium.
+- **Figures are tabular**: the shipped cuts have tabular figures as their default digits (§10), so numbers line up in
+  every painter without a font feature. Compared numbers are right-aligned.
+- Labels stand **above** what they name, a title and a figure included (a kicker): under a one-line 24/32 title a label
+  would sit 7.5 below its baseline.
 
-## 4. What older builds must keep reading
+## 4. Edges
 
-- **No new block kinds in `guides/<deck>.book.json` in this release.** Shipped builds decode the book in one piece: a
-  block type they do not know makes the whole book read as nothing, and `reader_guide` then starts from an empty book and
-  writes it over the synced file. This release adds the tolerance instead: an unknown block kind is kept as its JSON and
-  passed through unchanged, and a write never starts fresh over a book file that exists but cannot be read. New kinds
-  may come a release later.
-- **The Heavy Swarm's front page and progress chapter are views**, computed by the app from the stores when drawn, or
-  built from the block kinds that exist (`Text`, `Table`, `Callout`, `Board`, `Odds`, …) — never stored as new kinds.
-- The marks need nothing stored: they are resolved when drawn.
+- Words start at **column 2**; beside a two-column picture or a figure in columns 1–2, at **column 3**.
+- **Column 1** holds what names a block without being its words: a step's number, a lesson's number, a chapter's
+  number, a contents entry's number, a board row's name, In and Out.
+- A caption under a row of pictures starts where the pictures do (column 1).
+- A count or percentage compared down a page stands right-aligned in column 6.
 
-## 5. The build, a release slice at a time
+## 5. No lines
 
-1. **The grid**: `BookGrid` in `core/…/ai/report/book/` (columns, gutters, margins, unit, the type scale for phone, desk
-   and slides; one test holds every size and leading to the unit), `Pen` reading it, the phone PDF on it (sections run
-   on, chapters start a page), and the tolerant decoder of §4. `BookPdfTest` changes.
-2. **The scroll**: `BookHtml` on the grid (sticky bar and rail, an id on every block, pictures at the phone's width,
-   each picture once) and `BookReader` on it (the zoom factor goes).
-3. **Marks**: cards, decks and terms in all three painters; matchup art; the glossary in core, tested.
-4. **Slides**: the 16:9 export, offered beside the phone PDF in the export menu; both carry kept chapters only.
-5. **B's margin**: a mode of A in `BookReader` and `BookHtml`, its data (block state, steer marks) filled by the Heavy
-   Swarm. The last slice, after Heavy Swarm's drafts reach the reader.
+Nothing on a page is a rule, box, bar, frame, fill, tint or grey. Space separates and alignment groups. What a line once
+did is now words: what changed on a board is **New** under the card; an estimate is the word **Estimate** under the
+number; a range is written ("62–71%"); a table has no rules. The only things drawn are cards, the term symbols (§7) and
+the engine graph's edges, which are its content (kai has been told).
 
-It changes `:core` and Neue's shared code, so it ships on both tracks; with the Seminars and the Heavy Swarm if it is
-green and reviewed when they are, else as the next patch.
+## 6. Cards: three kinds of picture
+
+**(a) In a sentence — our thumbnail.** 12 × 17.5 on a 24 line (1 : 1.4583), set before the name with 4 after it,
+3 below the baseline: the card's square art, a band in the frame's colour above it (0.20 of its width) and a deeper one
+below (0.26), nothing at the sides. The frame colours are the card's own (Normal, Effect, Ritual, Fusion, Synchro, Xyz,
+Link, Token, Spell, Trap). **A Pendulum's** wider art is scaled to the width and centred where the square would be, the
+monster's colour above it and the Spell's below. **A deck** named in a sentence is its cover's thumbnail twice, offset,
+as a small stack (16 × 19, round one's approved mark). **A mark never ends a line apart from the word after it.** Every
+mention of a card or deck has its mark.
+
+**(b) On the field — the printed card itself.** The card's full picture as printed (frame, name, text box), 813 : 1185,
+in a board: one column wide on the phone (52), and on a slide a fifth of the step's two columns less 4 between zones.
+**A Set card** is the printed card with kai's card back (`card_back.png`, `CardBackArt`) faded in over it from 40 % to
+75 % of its height, on a smoothstep (opacity 0, 0.156, 0.5, 0.844, 1 at 40, 48.75, 57.5, 66.25 and 75 %): the card
+above, the back below. This replaces "the back at half opacity". Where a picture is drawn, its source is the card's
+chosen artwork's own printed picture.
+
+**(c) Anywhere else — the square art alone.** No frame, no bands: a cover, a lesson's card, a deck in the field, a
+side plan, a matchup's deck. On the phone 2, 4 or 6 columns wide (112, 232, 352), so a square ends 8 above a line (the
+gutter): a two-column square and its gap are one field and its gap. On a slide 2 to 4 columns (224, 344, 464), ending
+16 above a line. A Pendulum's art is cropped to the square at its centre. Cards in a row are one size.
+
+## 7. Term symbols — kept
+
+Slice 3's glossary as built: sixteen terms, ink only, beside a term's **first mention in a paragraph**, never in a label
+or a head. Set's symbol is the card back's thumbnail. A symbol keeps to the word after it like any mark. The phase
+boxes on step heads, zone outlines and a frame round a new card stay off: they were separate choices, not symbols.
+
+## 8. The pages (the picture in `frame-a/` is the authority)
+
+Areas are (line, column, lines deep, columns wide) on §2's phone grid.
+
+**Front page** (`01-cover`). Head: the book's `subtitle` as one label from column 1 (no chapter, no folio). The deck's
+cover art (c) at (1, 1, 5, 2); beside it the label "A guide to the deck" (1, 3), the book's `title` at 24/32 (2, 3) and
+its `bigIdea` at 16/24 from line 4, column 3. On line 11, the cover's figure at 24/32 in columns 1–2 with its words
+beside it at column 3 and its proof's word under them — only when `GuideFacts` can say the chance to open a starter
+going first (the deck has a starters role); else the cover has no figure. The contents end on line 28: number (Medium,
+column 1), title (columns 2–5), page (column 6, right), one line each, kept chapters only; more than fit start a page of
+their own after the cover.
+
+**A chapter opens** (`03-chapter`). A new page; the head is its folio alone. Its two-digit number at 24/32 in column 1
+and its title at 24/32 from column 2 on line 1; its `summary`, if any, at 16/24 from line 3. When the chapter holds
+matchups (`Ledger` blocks), the opener lists them on the next field as **The field** (label in column 1, "Side" right in
+column 6): each matchup a row of five lines — its deck's art (c) 2 columns, its name (Medium) at column 3, its side
+counts ("+4 −4") right in column 6, its `plan` at column 3 on the lines below.
+
+**A lesson** (`02-lesson`). Its ordinal in its chapter at 24/32 in column 1, its `maxim` at 24/32 from column 2. On the
+next field its card's art (c) at (6, 1, 5, 2), and beside it at column 3 the lesson's `label` as a kicker over its
+`number` at 24/32 ("74 → 90%"). The blocks that follow keep their order: odds as the counts block (below), a text with
+the label "Why" at column 2.
+
+**Odds**: the title as a label at column 2; each row its label and the thumbnails of its cards at column 2, its
+percentage right in column 6; under the last row, right-aligned, its proof's word (Computed, or Estimate). No bars.
+
+**A line** (`04-line`, `05-board`). The line's `name` at 24/32 from column 2, its `note` at 16/24 from line 3. Then each
+step, one line apart (two before the other player's first step): its number at 24/32 in column 1, its phase as a label at
+column 2, then the step at 16/24 — the card in Medium with its thumbnail, then the action; each `stoppedBy` as a
+paragraph opening "If ⟨card⟩:" in Medium, then `ifStopped`. On the next field, "After step N" at 24/32 from column 2, then
+the board: each row (Monsters, Spells & Traps; the Extra Monster row only when a card is in it) a field named in
+column 1 (12 Medium, 16 apart when it wraps), the printed cards (b) in their zones on columns 2–6 — in the zones the line
+knows, else from the centre zone outward — and **New** as a label under the card the last step put there, when known.
+The board is `endBoard` and `endSet` (set cards fade, §6b).
+
+**A matchup** (`06-matchup`). The deck's art (c) at (1, 1, 5, 2); beside it "vs" (1, 3), the matchup's name at 24/32
+(2, 3), "Their choke" (4, 3) and `theirChoke` with its thumbnail (5, 3). "Plan" (7, 2) over `plan`. Then **In** and
+**Out**: the word in column 1 and the count right in column 6 on one line, the distinct cards' art (c) two columns each,
+up to three a row, from the next line. A row of fewer than three cards leaves two columns free: its names go there, each
+starting a line ("Rescue-ACE Impulse ×3"); a full row, or names needing more lines than the row is deep, has them under
+it from column 1, joined by commas. "Why" at column 2 over `why`.
+
+**The slide** (`07-slide`). A line, up to five steps a slide, each step two columns: its number at 24/32 on line 6, its
+phase as a label on line 8, its board on lines 9–15 (five zones inside the two columns, 4 between, printed cards with
+New under, no row names), its words at 16/24 on lines 17–23. The line's name at 24/32 in columns 1–4 and its note at
+16/24 in columns 5–8 on line 1. A step whose words need more than seven lines moves to the next slide with the rest.
+
+## 9. Everything else, derived
+
+The blocks and pages not drawn in `frame-a/` — cells, engine, lanes, hands, checklist, table, the role cards, callout,
+the contents rail, the slides that are not a line, the Heavy Swarm's front page and progress chapter, and the reader's
+controls — keep **the content and the form slices 1–4 gave them**, moved onto this grid: three sizes, labels above,
+words at column 2, nothing drawn but cards, marks and the engine's edges, and every card one of the three kinds (a hand
+and a board row are cards in play: printed; a role card or a callout's card: art). In particular:
+
+- **Tables**: the header as labels, rows on lines of 24, columns on grid columns, numbers right-aligned; no rules (the
+  heavy rule and hairlines go). A row too wide for the phone still stacks.
+- **Slides that are not a line**: words in columns 1–6, a lesson's or matchup's art (c) in columns 7–10.
+- **The reader's controls** (Show the answer, a tick, five or six cards, notes): words in 12 Medium, no boxes.
+
+When a derivation is unclear, ask the coordinating session before building it.
+
+## 10. The typeface in the app
+
+- The files are `app/neue/src/commonMain/composeResources/font/guide_instrumentsans_regular.ttf` and
+  `…_medium.ttf`, made by `tools/fonts/instrument_sans.py` from Google Fonts' variable file (its SHA-256 is pinned in
+  the script; `--check` proves the committed files are a fresh build): static cuts at width 100, weights 400 and 500,
+  tabular figures as the default digits, each with its own names (`InstrumentSans-Regular`, `InstrumentSans-Medium`).
+  Licence: `docs/fonts/OFL-instrumentsans.txt` (no Reserved Font Name).
+- `BookType` takes them: regular and medium, and the bold slot points at Medium (nothing in the guide draws 700). The
+  PDF, the slides, the HTML and the reader all set the guide in this family; the rest of the app stays Inter.
+- **Fallback, character by character, to Inter** for what the family lacks — in card names ☆ ★ Ω α, in card text ●,
+  and ≥ ≤ ½ — embedded in a PDF only when a document needs it; ・ (U+30FB) is written as ·. A test holds that no string
+  the sample book draws, and no card name in the test fixtures, maps to `.notdef`.
+- If `MasterUiLawTest` refuses a family other than Inter in `neue/`, the guide's face is content, like a slide's: its
+  exception names the book's painters alone.
+
+## 11. What older builds must keep reading (unchanged from round one)
+
+- **No new block kinds in `guides/<deck>.book.json` in this release.** An unknown block kind is kept as its JSON and
+  passed through unchanged, and a write never starts fresh over a book file that exists but cannot be read.
+- **The Heavy Swarm's front page and progress chapter are views**, computed when drawn, never stored as new kinds.
+- The marks and every number on these pages are resolved when drawn: nothing new is stored.
+
+## 12. The build: one release
+
+Frame A ships as **one release on both tracks** (neue-v1.2.15 and v1.4.92), the first round's look replaced in
+place: the fonts and `BookType`; `BookGrid` on §2 (margins 24, lines from 72 and 96, three sizes, capitals from the
+face); the three kinds of card and the Set fade; the pages of §8 in the PDF, the scroll and the reader; the slides;
+then §9. B's margin (round one's slice 5) waits for a release of its own.
+
+Tests hold: every size and leading drawn is one of §3's; every word's left edge is a column's; no line, rectangle or
+fill is drawn outside a card, a mark or the engine's edges (a recording of the sample book); no `.notdef`; the Set
+fade's stops; old books still read (`OldDataTest`). The release notes fragment (`docs/releases/guide-format.md`) is
+rewritten for this look, not appended to.
