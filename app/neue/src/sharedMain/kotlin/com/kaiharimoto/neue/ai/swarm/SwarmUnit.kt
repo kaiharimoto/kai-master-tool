@@ -27,6 +27,8 @@ class SwarmUnit(
     val brief: String,
     start: Draft,
     private val save: (Draft) -> Unit,
+    /** The draft as stored now, or null when it cannot be read. */
+    private val reread: (Draft) -> Draft? = { null },
 ) {
     private val lock = Any()
 
@@ -93,17 +95,22 @@ class SwarmUnit(
 
     /** What the task read from outside (Taint's sources), as the crew's review recorded them. */
     fun outside(sources: List<String>) = synchronized(lock) {
-        if (sources.isEmpty() || sources.all { it in draft.outside }) return@synchronized
-        update(draft.copy(outside = (draft.outside + sources).distinct()))
+        // Capped as the evidence is (the independent review): each source's words, and how many are kept. One is enough to
+        // taint the draft, so a cap never lifts its taint.
+        val capped = sources.map { it.take(OUTSIDE_CHARS) }
+        if (capped.isEmpty() || capped.all { it in draft.outside }) return@synchronized
+        update(draft.copy(outside = (draft.outside + capped).distinct().take(MOST_SOURCES)))
     }
 
     internal fun update(d: Draft) {
-        draft = d
         save(d)
+        // What is on disk, never what was refused (the independent review): a settled draft is never replaced in memory either.
+        draft = reread(d) ?: d
     }
 
     companion object {
         const val SOURCE_CHARS = 4_000
         const val MOST_SOURCES = 40
+        const val OUTSIDE_CHARS = 300
     }
 }

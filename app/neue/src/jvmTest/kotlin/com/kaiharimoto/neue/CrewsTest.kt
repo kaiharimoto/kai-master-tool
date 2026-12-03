@@ -173,7 +173,8 @@ class CrewsTest {
         val joined = h.tool("agent_wait", "seconds" to 60)
         answering.cancel()
         assertTrue("report" in joined.content.lowercase(), joined.content)
-        val shown = h.ai.crews.shown["s-budget"]!!
+        // The panel's copy is folded off the crew's entries by a collector of its own: waited for, as the first crew test waits.
+        val shown = withTimeout(5_000) { while (h.ai.crews.shown["s-budget"]?.let { it.limit != null && it.spent.costUsd != null } != true) delay(20); h.ai.crews.shown["s-budget"]!! }
         assertEquals(profile.sanitised(), shown.profile)
         assertTrue(shown.limit!!.startsWith("Its budget of \$3 is spent"), shown.limit)
         assertTrue(shown.spent.costUsd!! < 3.0 + 1.0 + 0.5, "the stop held: ${shown.spent.costUsd}")

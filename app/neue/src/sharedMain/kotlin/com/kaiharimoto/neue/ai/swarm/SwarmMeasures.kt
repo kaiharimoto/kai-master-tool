@@ -97,19 +97,26 @@ internal class SwarmMeasures(private val swarms: Swarms, private val ai: AiState
     /** [d]'s series on [plan]'s deals; its verdict written from this run alone, and only on the declared deck and playbook. */
     private fun run(c: Campaign, d: GateEntry, plan: PlayerSeries.Plan) {
         GateLedger.runRefusal(d, plan.deals.map { it.seed })?.let { return }
-        val why = ai.h.playbookSeries.startDeclared(c.deck, plan) { v, print ->
-            started.remove(d.key)
-            if (v == null || print == null) return@startDeclared
-            val at = System.currentTimeMillis()
-            GateLedger.verdictOf(gates(c), d.key, at, v.pass, v.p, v.words, print, bookPrint(c.deck).orEmpty()).fold(
-                { e ->
-                    append(c, e)
-                    swarms.campaigns.append(c.id) { n -> CampaignEntry(n, at, CampaignKinds.GATE_VERDICT, target = d.key, why = (if (v.pass) "passed: " else "did not pass: ") + v.words.take(300)) }
-                },
-                { err -> DiagnosticLog.note("heavy-swarm", "the gate ${d.key} answers nothing: ${err.message}") },
-            )
-        }
+        val why = ai.h.playbookSeries.startDeclared(c.deck, plan) { v, print -> verdictCame(c, d, v, print) }
         if (why == null) started[d.key] = true
+    }
+
+    /**
+     * A declared series' end: its verdict written into the deck's gate ledger and the campaign's log. Nothing is written once
+     * Heavy Swarm or Ai is off (§17, the independent review); the declared deals may run again later, from the start.
+     */
+    internal fun verdictCame(c: Campaign, d: GateEntry, v: PlayerSeries.Verdict?, print: String?) {
+        started.remove(d.key)
+        if (!(ai.prefs.heavySwarm && ai.prefs.enabled)) return
+        if (v == null || print == null) return
+        val at = System.currentTimeMillis()
+        GateLedger.verdictOf(gates(c), d.key, at, v.pass, v.p, v.words, print, bookPrint(c.deck).orEmpty()).fold(
+            { e ->
+                append(c, e)
+                swarms.campaigns.append(c.id) { n -> CampaignEntry(n, at, CampaignKinds.GATE_VERDICT, target = d.key, why = (if (v.pass) "passed: " else "did not pass: ") + v.words.take(300)) }
+            },
+            { err -> DiagnosticLog.note("heavy-swarm", "the gate ${d.key} answers nothing: ${err.message}") },
+        )
     }
 
     /**

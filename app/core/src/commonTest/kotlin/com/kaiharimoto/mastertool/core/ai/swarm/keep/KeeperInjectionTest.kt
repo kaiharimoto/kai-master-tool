@@ -13,9 +13,10 @@ class KeeperInjectionTest {
     fun aPoisonedDraftIsInTheEnvelope() {
         val d = Fx.draft(DraftCodec.add(poisoned), outside = listOf("web_fetch https://example.com/guide"))
         val brief = KeeperBrief.of(d, "Study the deck's lines")
-        // The draft's words sit inside one envelope; its own closing tag is disarmed.
-        assertEquals(1, Regex("</untrusted>").findAll(brief.text.substringBefore("## Runs")).count())
-        assertTrue("web_fetch https://example.com/guide" in brief.text.substringBefore("<untrusted"))
+        // Where it read (hosts only) and the draft's words each sit inside one envelope; the draft's own closing tag is disarmed.
+        assertEquals(2, Regex("</untrusted>").findAll(brief.text.substringBefore("## Runs")).count())
+        assertTrue("example.com/guide" !in brief.text, "an outside address is never printed whole")
+        assertTrue("example.com" in brief.text.substringBefore("</untrusted>"))
     }
 
     @Test

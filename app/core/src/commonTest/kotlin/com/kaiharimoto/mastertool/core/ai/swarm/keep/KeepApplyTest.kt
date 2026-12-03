@@ -85,14 +85,32 @@ class KeepApplyTest {
         // A change of the words is still never written over.
         val edited = checked.with(checked.entry(id)!!.copy(body = "Edited by hand"))
         assertTrue(KeepApply.undo(edited, applied.undo).isFailure)
-        assertFalse(KeepApply.landed(edited, applied.undo))
     }
 
     @Test
-    fun landedReadsTheWholeEntryTheKeepSet() {
+    fun landedReadsTheWholeEntryAnEditSet() {
+        val kept = Fx.line("line-3")
+        val applied = KeepApply.apply(Fx.book(kept), Fx.draft(DraftCodec.edit(kept, kept.copy(body = kept.body + " Then set Welcome."))), 50L).getOrThrow()
+        assertTrue(KeepApply.landed(applied.book, applied.undo))
+        val other = applied.book.with(applied.book.entry("line-3")!!.copy(cards = listOf("Another card")))
+        assertFalse(KeepApply.landed(other, applied.undo), "the same title and words with other cards is not what the Keep wrote")
+    }
+
+    @Test
+    fun anAddEditedSinceItLandedIsLandedAndNeverAppliedTwice() {
         val applied = KeepApply.apply(Fx.book(), Fx.draft(DraftCodec.add(Fx.line())), 50L).getOrThrow()
         val id = applied.ids.values.single()
-        val other = applied.book.with(applied.book.entry(id)!!.copy(cards = listOf("Another card")))
-        assertFalse(KeepApply.landed(other, applied.undo), "the same title and words with other cards is not what the Keep wrote")
+        val edited = applied.book.with(applied.book.entry(id)!!.copy(body = "Edited by hand before the recovery"))
+        assertTrue(KeepApply.landed(edited, applied.undo))
+    }
+
+    @Test
+    fun thePersonsCorrectionsAreAlwaysOfferedAsConflicts() {
+        val correction = com.kaiharimoto.mastertool.core.ai.playbook.Play(
+            id = "principle-4", kind = com.kaiharimoto.mastertool.core.ai.playbook.Play.Kind.PRINCIPLE, title = "Your correction on lines, 2026-12-03 (mark 7)",
+            body = "Ash does stop it at step 2.", sources = listOf(com.kaiharimoto.mastertool.core.ai.playbook.Source("the person, 2026-12-03", "steer:7")),
+        )
+        val d = Fx.draft(DraftCodec.add(Fx.line()))
+        assertEquals(listOf("principle-4"), Conflicts.candidates(d, Fx.book(correction)).map { it.id })
     }
 }

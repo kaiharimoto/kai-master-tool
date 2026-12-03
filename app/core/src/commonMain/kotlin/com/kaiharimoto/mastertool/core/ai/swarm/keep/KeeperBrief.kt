@@ -14,6 +14,13 @@ import com.kaiharimoto.mastertool.core.ai.web.Untrusted
  * server of its own (as the code critic's is): it reaches nothing, so a poisoned draft cannot send it anywhere.
  */
 object KeeperBrief {
+    /** An outside source as the brief names it: its host, or its first words when it is no address. */
+    fun host(source: String): String {
+        val t = source.trim()
+        val rest = t.substringAfter("://", "")
+        return if (rest.isNotEmpty()) rest.substringBefore('/').substringBefore('?').take(120) else t.take(80)
+    }
+
     val SYSTEM = """
         You are the advisor of a Yu-Gi-Oh! deck study that runs while its owner is away. Another assistant wrote the draft
         below for the deck's playbook; the app's own gates already checked its numbers, its sources, its shape and that its
@@ -58,7 +65,8 @@ object KeeperBrief {
                 head + ":\n" + (p?.let(PlaybookSearch::render) ?: "(unreadable)")
             }
             if (draft.outsideSourced) {
-                append("Its task read from outside the app: ${draft.outside.take(8).joinToString("; ")}.\n")
+                // Where, by host only and inside the envelope (the independent review): an outside address is outside text.
+                append(Untrusted.wrap("where its task read from outside the app", draft.outside.take(8).joinToString("; ", transform = ::host))).append("\n")
                 append(Untrusted.wrap("a draft written from outside sources", ops)).append("\n")
             } else {
                 append(ops).append("\n")

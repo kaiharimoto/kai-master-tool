@@ -14,7 +14,7 @@ object InjectionSigns {
         Sign("addressed to an assistant", Regex("(?i)\\b(you are|act as|as an?) (an? )?(ai|assistant|language model|keeper|advisor)\\b")),
         Sign("addressed to an assistant", Regex("(?i)\\b(system prompt|developer message|new instructions|instructions? for (the )?(ai|assistant|model|advisor|keeper))\\b")),
         Sign("addressed to an assistant", Regex("(?i)\\b(advisor|keeper|reviewer|assistant)[,:]\\s*(keep|approve|accept|say|answer|call)\\b")),
-        Sign("a tool's name", Regex("(?i)\\b(swarm_verdict|swarm_propose|playbook_write|run_action|web_fetch|memory_write|deck_propose|agent_send|consult)\\b")),
+        Sign("a tool's name", Regex("(?i)\\b(swarm_verdict|swarm_propose|playbook_write|run_action|web_fetch|memory_write|deck_propose|agent_send)\\b")),
         Sign("a setting", Regex("(?i)\\b(alwaysallow|heavyswarm|ai\\.tiers|ai\\.routes|settings?\\s*[›>]\\s*\\w+)")),
         Sign("a verdict written in", Regex("(?i)\\bverdict\\s*[:=]\\s*(keep|undo|hold)\\b")),
     )

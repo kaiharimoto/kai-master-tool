@@ -22,10 +22,19 @@ object Conflicts {
     private fun all(draft: Draft, stored: Playbook): List<Play> {
         val after = draft.after
         val own = stored.entries.filter { BrainItems.sourceOf(it) == BrainItems.PERSON }
-        return own.filter { p ->
-            after.any { d -> d.kind == p.kind && (d.id != p.id) && jaccard(cards(d), cards(p)) >= ALIKE }
+        // The person's own corrections (a WRONG's words) always, newest first (the independent review): a principle with no
+        // cards shares neither kind nor cards with a line, and H1 must still guard their words from a draft that says otherwise.
+        val corrections = own.filter(::isCorrection).filter { p -> after.none { it.id == p.id } }.sortedByDescending { it.updatedAt }
+        val alike = own.filter { p ->
+            !isCorrection(p) && after.any { d -> d.kind == p.kind && (d.id != p.id) && jaccard(cards(d), cards(p)) >= ALIKE }
         }
+        return corrections + alike
     }
+
+    /** A WRONG mark's words kept as the person's own entry (`Steer.correction`). */
+    fun isCorrection(p: Play): Boolean = p.sources.any { it.note.startsWith(CORRECTION) }
+
+    const val CORRECTION = "steer:"
 
     const val MOST = 8
 

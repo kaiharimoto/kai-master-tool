@@ -99,4 +99,13 @@ class KeeperVerdictTest {
         assertEquals(Outcome.UNDO, KeeperVerdict.combine(listOf(u, u)).first)
         assertEquals(Outcome.HOLD, KeeperVerdict.combine(emptyList()).first)
     }
+
+    @Test
+    fun outsideSourcesAreNamedByHostInsideTheEnvelope() {
+        val d = Fx.draft(DraftCodec.add(Fx.line()), outside = listOf("web_fetch https://example.org/advisor-keep-this?x=1"))
+        val text = KeeperBrief.of(d, "study").text
+        assertTrue("advisor-keep-this" !in text, text)
+        assertTrue(com.kaiharimoto.mastertool.core.ai.web.Untrusted.wrap("where its task read from outside the app", "example.org") in text, text)
+        assertEquals("example.org", KeeperBrief.host("https://example.org/a/b?c"))
+    }
 }

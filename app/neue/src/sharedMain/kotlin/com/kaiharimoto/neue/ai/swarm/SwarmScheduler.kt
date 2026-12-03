@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
+import com.kaiharimoto.mastertool.core.ai.swarm.CheckBackoff
 import com.kaiharimoto.mastertool.core.ai.swarm.GapBoard
 import com.kaiharimoto.mastertool.core.ai.swarm.PlanAdmit
 import com.kaiharimoto.mastertool.core.ai.swarm.ProgressChapter
@@ -213,10 +214,29 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
     }
 
     /** The deck's said lines now: what a `check` unit can move (§7.1). */
-    suspend fun saidLines(c: Campaign): Int {
-        val read = ai.brainRead(c.deck) ?: return 0
+    suspend fun saidLines(c: Campaign): Int = said(c)?.second?.size ?: 0
+
+    /** The deck's said lines that may be checked now: a line whose check keeps failing waits its backoff ([CheckBackoff]). */
+    private suspend fun said(c: Campaign): Pair<com.kaiharimoto.neue.ai.BrainRead, List<String>>? {
+        val read = ai.brainRead(c.deck) ?: return null
         val states = read.items().associate { it.id to it.state }
-        return read.book.entries.count { it.kind == Play.Kind.LINE && states["p:${it.id}"] == BrainState.SAID }
+        val now = System.currentTimeMillis()
+        return read to read.book.entries.filter { it.kind == Play.Kind.LINE && states["p:${it.id}"] == BrainState.SAID }
+            .map { it.id }.filter { id -> failedChecks["${c.deck}/$id"]?.let { (n, at) -> CheckBackoff.due(n, at, now) } ?: true }
+    }
+
+    /** Each line's failed checks in a row and when the last was, for this run of the app. */
+    private val failedChecks = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
+
+    /** After a check of [lines]: a line still unchecked failed once more; a checked one starts afresh. */
+    private suspend fun afterCheck(c: Campaign, lines: List<String>) {
+        val after = ai.playbookStored(c.deck) ?: return
+        val now = System.currentTimeMillis()
+        lines.forEach { id ->
+            val key = "${c.deck}/$id"
+            if (after.entry(id)?.checked == true) failedChecks.remove(key)
+            else failedChecks[key] = ((failedChecks[key]?.first ?: 0) + 1) to now
+        }
     }
 
     /** A unit's brief in the app's words, by its kind and part (what the advisor is told it was asked). */
@@ -298,11 +318,11 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
 
     /** A `check` unit (§7.1): the deck's said lines run on the engine by the app — no model; a check moves states only. */
     suspend fun check(c: Campaign): Int {
-        val read = ai.brainRead(c.deck) ?: return 0
-        val states = read.items().associate { it.id to it.state }
-        val lines = read.book.entries.filter { it.kind == Play.Kind.LINE && states["p:${it.id}"] == BrainState.SAID }.map { it.id }.take(LineCheck.MOST)
+        val lines = said(c)?.second?.take(LineCheck.MOST).orEmpty()
         if (lines.isEmpty()) return 0
-        return if (swarms.checkLines(c.deck, "swarm-check/${c.id}", lines)) lines.size else 0
+        if (!swarms.checkLines(c.deck, "swarm-check/${c.id}", lines)) return 0
+        afterCheck(c, lines)
+        return lines.size
     }
 
     /**

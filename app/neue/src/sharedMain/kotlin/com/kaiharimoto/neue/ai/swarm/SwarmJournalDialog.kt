@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -26,7 +27,9 @@ import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.theme.Mu
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The advisor's journal at the desk (Phase X, `X.md` §5.7; X.1): every decision of every campaign on this desk, newest
@@ -40,9 +43,12 @@ fun SwarmJournalDialog(h: NeueHolders) {
     if (!s.journalOpen) return
     val scope = rememberCoroutineScope()
     var said by remember { mutableStateOf("") }
-    // Read once a change, never every frame.
-    val all = remember(s.revision) { s.campaignIds().flatMap { s.journal(it) } }
-    val standing = remember(all) { all.groupBy { it.campaign }.values.flatMap { KeepJournal.standing(it).values }.sortedByDescending { it.at } }
+    // Read once a change, off the frame thread (the independent review), never every frame.
+    val standing by produceState(emptyList<JournalEntry>(), s.revision) {
+        value = withContext(Dispatchers.IO) {
+            s.campaignIds().flatMap { s.journal(it) }.groupBy { it.campaign }.values.flatMap { KeepJournal.standing(it).values }.sortedByDescending { it.at }
+        }
+    }
     MuDialog(
         title = "The advisor's journal",
         onDismiss = { s.journalOpen = false },
@@ -80,7 +86,8 @@ private fun EntryRow(e: JournalEntry, onUndo: () -> Unit, onKeep: () -> Unit, on
         e.reasons.take(4).forEach { Small("– $it", color = c.ink70) }
         if (e.why.isNotBlank()) Small("Your words: ${e.why}", color = c.ink70)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (e.outcome == JournalOutcome.KEPT) MuButton("Undo", onUndo, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            // A hold that kept its undo (an undo or a take-back that failed) may be undone here too (the independent review).
+            if (e.outcome == JournalOutcome.KEPT || (e.outcome == JournalOutcome.HELD && e.undo.isNotEmpty())) MuButton("Undo", onUndo, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
             if (e.outcome == JournalOutcome.UNDONE || e.outcome == JournalOutcome.HELD) MuButton("Keep", onKeep, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
             MuButton("Agree", onAgree, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
         }

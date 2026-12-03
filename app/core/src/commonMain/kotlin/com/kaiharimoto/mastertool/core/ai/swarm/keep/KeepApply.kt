@@ -79,12 +79,13 @@ object KeepApply {
      * Whether [undo]'s changes are in [stored] (the X.1 review): a Keep the app stopped between its save and its journal entry
      * is found by this at the draft's next judging, and journalled as kept — never applied twice. An entry is there when its
      * id holds the whole entry the Keep set — every field, its steps, cards, sources and matchup too (the on-path review) —
-     * a check set on it since not counting against it ([same]).
+     * a check set on it since not counting against it ([same]). An add whose id is there with its kind is landed even when
+     * edited since (the independent review): ids are never reused, so it is the Keep's own, and is never applied twice.
      */
     fun landed(stored: Playbook, undo: List<CrewWrite.EntryChange>): Boolean = undo.isNotEmpty() && undo.all { c ->
         val now = stored.entry(c.id)
         val want = c.after?.let(DraftCodec::play)
-        now != null && want != null && same(now, want)
+        now != null && want != null && (same(now, want) || (c.before == null && now.kind == want.kind))
     }
 
     /**

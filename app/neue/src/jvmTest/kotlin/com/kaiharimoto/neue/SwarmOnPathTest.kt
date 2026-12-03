@@ -29,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -96,5 +97,119 @@ class SwarmOnPathTest {
         val hand = h.swarm.handCampaign("deck-hand-" + UUID.randomUUID().toString().take(6))
         h.swarm.campaigns.spentOn(hand, AiConnection("c1", "anthropic", model = "scripted"), Usage(input = 1_000, output = 100), false, "a unit")
         assertTrue(h.swarm.campaigns.log(hand).any { it.kind == CampaignKinds.SPENT })
+    }
+
+    private fun principleDraft(c: Campaign, deck: String, state: String = DraftState.WAITING) = Draft(
+        "d1", campaign = c.id, unit = "u1", resource = "playbook:$deck", deck = deck, state = state,
+        ops = listOf(DraftCodec.add(Play(id = "principle-1", kind = Play.Kind.PRINCIPLE, title = "Hold Ash", body = "Keep Ash for their starter."))),
+    )
+
+    private fun line(h: NeueHolders, c: Campaign, e: JournalEntry) = SwarmFiles.append(File(h.ai.files.root, SwarmPaths.journal(c.id)), KeepJournal.line(e))
+
+    @Test
+    fun taintIsOnTheDraftAsTheCrewRecordsIt() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val c = campaign(h, "deck-taint")
+        val d = Draft("u1", campaign = c.id, unit = "u1", resource = "playbook:deck-taint", deck = "deck-taint")
+        h.swarm.saveDraft(d)
+        val unit = com.kaiharimoto.neue.ai.swarm.SwarmUnit(c.id, "u1", "deck-taint", "swarm-taint", "brief", d, h.swarm::saveDraft) { x -> h.swarm.draft(x.campaign, x.id) }
+        h.swarm.units["swarm-taint"] = unit
+        try {
+            h.ai.crews.reviews.taint("swarm-taint", "t1", listOf("web_fetch https://example.org/a"))
+            assertEquals(listOf("web_fetch https://example.org/a"), h.swarm.draft(c.id, "u1")!!.outside, "on disk at once, before the unit ends")
+        } finally {
+            h.swarm.units.remove("swarm-taint")
+        }
+    }
+
+    @Test
+    fun aRecoveredKeepLandsOnlyUnderTheClaimAndOnce() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-rec-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val learn = AiLearn(h = h, ai = h.ai)
+        val d = principleDraft(c, deck)
+        val applied = KeepApply.apply(Playbook(deck), d, 5L).getOrThrow()
+        // The app stopped after the save, before the journal's KEPT: the intent and the entries are there.
+        learn.save(applied.book)
+        h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = DecidedBy(keepers = listOf(Who("a", "openai", "g"))))))
+        line(h, c, JournalEntry(1, 5, c.id, "d1", deck = deck, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING), by = DecidedBy(keepers = listOf(Who("a", "openai", "g"))), undo = applied.undo, items = applied.items))
+        val other = "another-job"
+        // A live job's claim: the board lets go of a claim whose holder is not at work.
+        h.ai.crews.jobsAlive += other
+        assertNull(h.ai.crews.board.take(other, listOf(com.kaiharimoto.mastertool.core.ai.crew.Claim("playbook:$deck", write = true)), wait = false))
+        try {
+            h.swarm.judge(c.id, "d1")
+            assertEquals(DraftState.WAITING, h.swarm.draft(c.id, "d1")!!.state, "the claim is another's: it waits")
+            assertTrue(h.swarm.journal(c.id).none { it.outcome == JournalOutcome.KEPT })
+        } finally {
+            h.ai.crews.board.release(other)
+            h.ai.crews.jobsAlive -= other
+        }
+        h.swarm.judge(c.id, "d1")
+        assertEquals(DraftState.KEPT, h.swarm.draft(c.id, "d1")!!.state)
+        assertEquals(1, h.ai.playbookStored(deck)!!.entries.size, "never applied twice")
+    }
+
+    @Test
+    fun thePersonWithdrawsTheirKeepOnlyBeforeItLands() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-wd-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val held = JournalEntry(1, 5, c.id, "d1", deck = deck, outcome = JournalOutcome.HELD, by = DecidedBy(keepers = listOf(Who("a", "openai", "g"))))
+        line(h, c, held)
+        val mine = KeepJournal.reversal(listOf(held), held, JournalOutcome.KEPT, DecidedBy.DESK, "keep it", 6L)
+        h.swarm.saveDraft(principleDraft(c, deck).copy(decided = mine, waitFor = com.kaiharimoto.mastertool.core.ai.swarm.keep.WaitFor.SITTING))
+        // 2b: while its Keep is landing, never.
+        line(h, c, mine.copy(n = 2, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING)))
+        assertTrue("landing now" in h.swarm.reverse(c.id, 1, JournalOutcome.UNDONE, DecidedBy.DESK, "no"))
+        assertEquals(DraftState.WAITING, h.swarm.draft(c.id, "d1")!!.state)
+        // Before it lands: withdrawn, and the person's Undo goes through.
+        File(h.ai.files.root, SwarmPaths.journal(c.id)).delete()
+        line(h, c, held)
+        assertEquals("Undone.", h.swarm.reverse(c.id, 1, JournalOutcome.UNDONE, DecidedBy.DESK, "no"))
+        val after = h.swarm.draft(c.id, "d1")!!
+        assertEquals(DraftState.UNDONE, after.state)
+        assertNull(after.decided)
+    }
+
+    @Test
+    fun aPhonesAgreementIsCheckedAgainstTheRowItShowed() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val c = campaign(h, "deck-agree")
+        line(h, c, JournalEntry(1, 5, c.id, "d1", deck = "deck-agree", outcome = JournalOutcome.KEPT, by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))))
+        val print = h.swarm.rowOf(c.id, 1)!!.print
+        assertTrue(h.swarm.agreeSigned(c.id, 1, "phone", false, "not-what-it-showed").isFailure)
+        assertEquals("Agreed.", h.swarm.agreeSigned(c.id, 1, "phone", false, print).getOrThrow())
+        assertTrue(h.swarm.journal(c.id).any { it.agrees == 1 })
+    }
+
+    @Test
+    fun aUnitThatCouldNeverRunPausesItsCampaignAtTheDesk() {
+        val h = TestHolders.make(scope)
+        on(h)
+        val c = campaign(h, "deck-pause")
+        assertFalse(h.swarm.campaigns.pauseFor(c.id, "u1", "u1", "c1", "HTTP 429: busy"))
+        assertTrue(h.swarm.campaigns.pauseFor(c.id, "u1", "u1", "c1", "HTTP 404: model not found"))
+        assertEquals(Campaign.PAUSED, h.swarm.campaigns.view(c.id).state)
+        assertTrue(h.swarm.campaigns.log(c.id).any { it.kind == CampaignKinds.PAUSED && "404" in it.why })
+    }
+
+    @Test
+    fun aDeclaredSeriesEndingAfterTheSwitchWritesNothing() {
+        val h = TestHolders.make(scope)
+        on(h)
+        val c = campaign(h, "deck-series")
+        val before = File(h.ai.files.root, SwarmPaths.ROOT).walkTopDown().filter { it.isFile }.associateWith { it.length() }
+        h.neue.update { it.copy(ai = it.ai.copy(heavySwarm = false)) }
+        h.playbookSeries.stopDeclared()
+        val v = com.kaiharimoto.mastertool.core.duel.match.series.PlayerSeries.Verdict(10, 2, 0, 0.01, 0.05, true, "passed")
+        h.swarm.campaigns.measures.verdictCame(c, com.kaiharimoto.mastertool.core.ai.swarm.measure.GateEntry(1, 1, "declared", "k"), v, "print")
+        val after = File(h.ai.files.root, SwarmPaths.ROOT).walkTopDown().filter { it.isFile }.associateWith { it.length() }
+        assertEquals(before, after, "nothing under ai/swarm/ is written once it is off")
     }
 }

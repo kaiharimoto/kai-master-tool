@@ -121,7 +121,20 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
     fun startDeclared(deck: String, declared: PlayerSeries.Plan, done: suspend (PlayerSeries.Verdict?, String?) -> Unit): String? {
         if (running) return "a series is already playing on this desk"
         launchRun(deck, declared, usePrior = false, done = done)
+        swarmRun = true
         return null
+    }
+
+    /** The run playing is Heavy Swarm's declared one. */
+    @Volatile var swarmRun: Boolean = false
+        private set
+
+    /**
+     * Heavy Swarm switched off (§17, the independent review): its declared run stops — no verdict is made from part of a run,
+     * and nothing of it is written. The person's own run is left playing.
+     */
+    fun stopDeclared() {
+        if (running && swarmRun) stopping = true
     }
 
     /** Starts the run of [deck] as [plan] says: the person's press only. */
@@ -133,6 +146,7 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
 
     private fun launchRun(deck: String, p: PlayerSeries.Plan, usePrior: Boolean, done: (suspend (PlayerSeries.Verdict?, String?) -> Unit)?) {
         running = true
+        swarmRun = false
         stopping = false
         played = 0
         verdict = null
@@ -163,6 +177,8 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
                 }
                 verdict = v
                 done?.let { tell -> withContext(NonCancellable) { runCatching { tell(v, Ledger.fingerprint(d, index::byId)) } } }
+                // A declared run stopped by the switch writes nothing of its own either (§17).
+                if (done != null && stopping) return@launch
                 if (v == null) problem = "Stopped before every deal was played: no verdict, and none is ever made from part of a run."
                 else withContext(Dispatchers.IO + NonCancellable) {
                     // Kept with the deck's print: a pass offers "Use it at the table" for this version alone (the review of f).
@@ -179,6 +195,7 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
                 problem = "The series stopped: ${t.message ?: t::class.simpleName}"
             } finally {
                 running = false
+                swarmRun = false
             }
         }
     }

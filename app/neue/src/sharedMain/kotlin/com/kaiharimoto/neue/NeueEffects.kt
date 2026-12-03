@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import com.kaiharimoto.neue.platform.LoginStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -196,6 +197,10 @@ fun NeueEffects(h: NeueHolders) {
         LaunchedEffect(neue.ready, neue.prefs.ai.enabled, neue.prefs.ai.heavySwarm) {
             if (neue.ready && neue.prefs.ai.enabled && neue.prefs.ai.heavySwarm && h.ai.crews.here) h.swarm.campaigns.restore()
             else if (h.swarmStarted && (!neue.prefs.ai.enabled || !neue.prefs.ai.heavySwarm)) h.swarm.campaigns.switchedOff()
+            // Never built this run, the start at login still goes with the switch (the independent review), off the frame thread.
+            else if (!h.swarmStarted && neue.prefs.ai.swarmLoginStart && (!neue.prefs.ai.enabled || !neue.prefs.ai.heavySwarm)) {
+                if (withContext(Dispatchers.IO) { LoginStart.set(false) } == null) neue.update { it.copy(ai = it.ai.copy(swarmLoginStart = false)) }
+            }
         }
         LaunchedEffect(neue.inspected) { neue.inspected?.let(h.art::want) }
         // As the app opens (1.0.69): a backup first when this version is new here, then the setup still to do.

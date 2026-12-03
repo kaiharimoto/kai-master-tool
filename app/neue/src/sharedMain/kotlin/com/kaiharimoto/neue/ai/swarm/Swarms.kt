@@ -87,6 +87,11 @@ class Swarms(private val h: NeueHolders) {
     internal val units = ConcurrentHashMap<String, SwarmUnit>()
     private val fileLock = Any()
 
+    init {
+        // Taint recorded on a unit's draft as it happens (the on-path review), not only at the unit's end.
+        ai.crews.reviews.onTaint = { conv, sources -> units[conv]?.outside(sources) }
+    }
+
     /** One draft judged at a time, in the order they arrive: a Keep is a write to the stores. */
     private val judging = Mutex()
 
@@ -283,11 +288,9 @@ class Swarms(private val h: NeueHolders) {
             val before = if (carried != null) carried.allWriters.filter { it != writer } else emptyList()
             d.copy(writer = writer, writers = before, state = DraftState.OPEN, against = against.ifBlank { carried?.against.orEmpty() }, unitKind = unitKind.ifBlank { carried?.unitKind.orEmpty() })
         }
-        val unit = SwarmUnit(campaign, unitId, deck, conversation, brief, start, ::saveDraft)
+        val unit = SwarmUnit(campaign, unitId, deck, conversation, brief, start, ::saveDraft) { d -> draft(d.campaign, d.id) }
         saveDraft(start)
         units[conversation] = unit
-        // Taint recorded on the draft as it happens (the on-path review), not only at the unit's end.
-        crews.reviews.onTaint = { conv, sources -> units[conv]?.outside(sources) }
         var state: TaskState? = null
         var failure = ""
         var task = ""
@@ -398,8 +401,9 @@ class Swarms(private val h: NeueHolders) {
         try {
             if (crews.board.take(holder, listOf(Claim("playbook:$deck", write = true)), wait = false) != null) return false
             if (sitting(deck)) return false
-            withContext(Dispatchers.Main) { AiLearn(h, ai).check(deck, lines) }
-            return true
+            val r = withContext(Dispatchers.Main) { AiLearn(h, ai).check(deck, lines) }
+            // A check that could not run (the Mapper busy, the deck gone) is no check (the independent review): tried later.
+            return !r.isError && AiLearn.DECK_MOVED !in r.content
         } finally {
             withContext(NonCancellable) { crews.board.release(holder) }
             crews.jobsAlive -= holder
@@ -424,6 +428,17 @@ class Swarms(private val h: NeueHolders) {
                 // cancellation.
                 return landKeep(d, intent.copy(reasons = intent.reasons.drop(1)), recovered = intent)
             }
+        }
+        // A campaign whose file cannot be read has no scope to check G8 against (the independent review): its drafts are held
+        // for the person, never refused for good, and its log says why once.
+        if (!d.campaign.startsWith(HAND) && withContext(Dispatchers.IO) { campaigns.campaign(d.campaign) } == null) {
+            withContext(Dispatchers.IO) {
+                if (campaigns.log(d.campaign).none { it.why == CAMPAIGN_UNREADABLE }) {
+                    campaigns.append(d.campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.FAILED, why = CAMPAIGN_UNREADABLE) }
+                }
+            }
+            settle(d, DraftState.HELD, entryOf(d, JournalOutcome.HELD).copy(reasons = listOf(CAMPAIGN_UNREADABLE)))
+            return "Held for you: its campaign's file could not be read."
         }
         val ctx = withContext(Dispatchers.IO) { gateContext(d, stored) } ?: return waits(d, DraftState.WAITING, "the deck's brain could not be read whole, so the gates cannot run: the draft waits")
         val gates = KeepGates.judge(d, ctx)
@@ -618,6 +633,9 @@ class Swarms(private val h: NeueHolders) {
             settle(d, DraftState.REFUSED, refusal(decided, KeepGates.G7, e.message ?: "it could not be placed"))
             return "Refused: ${e.message}"
         }
+        // The draft is WAITING with its decision before the intent is journalled (the independent review): a crash between the
+        // save and the check leaves a draft the recovery path owns, never a HELD or UNDONE one whose entries are in the playbook.
+        saveDraft(d.copy(state = DraftState.WAITING, decided = decided, waitFor = WaitFor.READ, waitedAt = 0))
         journalNow(d.campaign, decided.copy(outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING) + decided.reasons, undo = applied.undo, items = applied.items))
         learn.save(applied.book)
         return proveAndSettle(d, decided, applied.undo, applied.items, applied.ids.values.toList(), learn) { u ->
@@ -880,7 +898,7 @@ class Swarms(private val h: NeueHolders) {
             val draft = Steer.correction(words, target, e.n, campaigns.day(e.at))
             val said = AiLearn(h, ai).keep(deck, listOf(draft))
             // Said as kept only when the playbook holds them (the on-path review): never claimed from the call alone.
-            val kept = ai.playbookStored(deck)?.entries?.any { it.title == draft.title && it.body == draft.body } == true
+            val kept = ai.playbookStored(deck)?.entries?.any { p -> p.title == draft.title && p.sources.any { it.note == "steer:${e.n}" } } == true
             return if (kept) "Marked wrong; your words are kept as your own." else "Marked wrong. Your words could not be kept in the playbook: $said"
         }
         return "Marked ${mark.lowercase()}."
@@ -927,6 +945,8 @@ class Swarms(private val h: NeueHolders) {
         // The person's own Keep still waiting to land (a sitting, the claim, the engine) is theirs to withdraw (the on-path
         // review): it goes back to where it stood, and lands no more.
         if (to != JournalOutcome.KEPT && d.decided?.reverses != null && d.state in WAITS) {
+            // Never while its Keep is landing (the independent review): its entries may be in the playbook already.
+            if (KeepJournal.keeping(all, d.id) != null) return "Your Keep of entry $n is landing now: undo it once it has."
             val back = when (standing.outcome) {
                 JournalOutcome.UNDONE -> DraftState.UNDONE
                 JournalOutcome.REFUSED -> DraftState.REFUSED
@@ -1030,6 +1050,9 @@ class Swarms(private val h: NeueHolders) {
         const val HAND = "desk-"
 
         private val WAITS = setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER)
+
+        /** Said when a campaign's own file cannot be read: its drafts are held, never refused by G8. */
+        const val CAMPAIGN_UNREADABLE = "its campaign's file could not be read, so its scope cannot be checked: its drafts are held for you"
 
         /** A unit that did not run because its draft was already settled. */
         const val SETTLED = "its draft was already settled, so it was not written again"

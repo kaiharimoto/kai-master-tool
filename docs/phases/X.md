@@ -632,6 +632,35 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
 - A second advisor of the writer's own make and family is marked same-model, and a phone's agreement is checked and
   written under the journal's lock.
 
+### 7.12 As built (the independent review), and what is known
+
+- **A declared gate series stops with the switch** (`PlaybookSeries.stopDeclared`) and writes nothing after it: neither its
+  verdict nor its record. Its declared deals may run again later, from the start.
+- **A Keep's draft is WAITING with its decision before the intent is journalled**, so a crash in the check leaves it to the
+  recovery path. A withdraw is refused while that intent is open. An add whose id is still there counts as landed, even
+  edited, since ids are never reused.
+- **Off the frame thread:** the desk's journal. **One at a time:** the OS's keep-awake and login calls, so an off and an on
+  can never land out of order. A paused campaign holds the desk awake no longer. The login entry goes with the switch even
+  when Heavy Swarm was never built.
+- **Unit ids are unique within a millisecond.** **A line whose check keeps failing waits** half an hour, doubling to half a
+  day (`CheckBackoff`, for the app's run). A check that could not run counts as none. `append` reads the log again only when
+  something else wrote it.
+- **The person's corrections are always conflict candidates**, so H1 guards them. **Outside sources are capped and reach
+  the advisor by host only, inside the envelope.** The desk offers Undo on a hold that kept its undo. "consult" left G9's
+  list. A unit keeps the draft as stored, never one the store refused. A campaign whose file cannot be read has its drafts
+  held, said once in its log.
+
+Known, and not changed in this release:
+
+- `Competency` never returns ESTIMATE today (every part has a coverage reading with n > 0), so the planner's estimates
+  become notes only; `next()` would cap an estimate at the first 0.0 point anyway.
+- The teach-back readings drop Wilson's range (they are not produced yet).
+- The `lines`, `decisions` and `guide` parts share the deck-wide numbers.
+- `KeepApply.same` ignores a confidence the person edited by hand: such an edit does not block the undo.
+- `DraftState.SETTLED` leaves out HELD, while `Swarms.settled` counts it: a held draft is never re-run by its unit, and is
+  judged again only through the person's reversal.
+- A person's own chapter whose id slugs exactly to `swarm-regional` or `swarm-progress` would be replaced by the view.
+
 ## 8. The planner (`Roles.PLANNER`, `core/ai/swarm/PlanAdmit.kt`)
 
 - One task a cycle on the strongest route, look-only, with the board, the steer marks, the last progress chapter and
