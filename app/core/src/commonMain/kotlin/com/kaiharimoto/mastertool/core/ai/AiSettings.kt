@@ -137,7 +137,9 @@ object AiSettings {
      * Safeguards on Ai itself (1.0.97, the red team): Ai reads them but never sets them, or a page it read could talk
      * it into deleting without asking, or into no longer being checked. The person sets them in Settings.
      */
-    val GUARDS = setOf("ai.alwaysAllow", "ai.factCheck", "ai.tiers", "ai.routes", "ai.sleep", "ai.sleepConnection", "ai.routeConnections")
+    val GUARDS = setOf("ai.alwaysAllow", "ai.factCheck", "ai.tiers", "ai.routes", "ai.sleep", "ai.sleepConnection", "ai.routeConnections",
+        // Whether a seminar's sound is kept once written out (2026-12, the review): off, the next transcription deletes it.
+        "ai.seminar")
 
     /** The settings as Ai reads them: each key's value, then what it does. */
     fun describe(prefs: NeuePreferences, format: String, searchEffects: Boolean): JsonObject {

@@ -76,7 +76,8 @@ class SeminarDuelWatch(private val viewer: () -> Int) {
         now.drop(same).forEach { e ->
             val after = (DuelRules.apply(s, e.action, e.seat) as? Outcome.Ok)?.state ?: s
             val a = e.action
-            out += if (a is DuelAction.Note) Said(SeminarEvent.DUEL_NOTE, a.text)
+            // A note says whose it is, as the duel log does (the review): Ai's, the other seat's or the table's is never the person's.
+            out += if (a is DuelAction.Note) Said(SeminarEvent.DUEL_NOTE, if (a.seat == null) "The table's note: ${a.text}" else DuelWords.say(s, after, e, seat, catalog))
             else Said(SeminarEvent.DUEL_MOVE, DuelWords.say(s, after, e, seat, catalog))
             s = after
             if (!handSaid) hand(s, seat, catalog)?.let { out += it; handSaid = true }

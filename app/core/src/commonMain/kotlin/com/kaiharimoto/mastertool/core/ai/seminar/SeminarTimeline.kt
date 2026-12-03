@@ -16,8 +16,9 @@ object SeminarTimeline {
     fun lines(s: Seminar, from: Long = 0L, to: Long = Long.MAX_VALUE): List<Line> {
         // A line of speech says when it ends too (the review, 2026-12): a segment runs up to half a minute, and the actions
         // inside it happened while it was being said.
-        val said = s.speech.filter { it.text.isNotBlank() && it.from in from until to }.map { Line(it.from, "${span(it.from, it.to)} You: \"${it.text.trim()}\"") to 0 }
-        val done = s.events.filter { it.at in from until to }.map { Line(it.at, "${clock(it.at)} ${area(it)} · ${it.words}") to 1 }
+        val said = s.speech.filter { it.text.isNotBlank() && it.from in from until to }.map { Line(it.from, "${span(it.from, it.to)} You: \"${flat(it.text)}\"") to 0 }
+        // Every line is one line (the review): a note or a name holding a newline can never start a line of its own.
+        val done = s.events.filter { it.at in from until to }.map { Line(it.at, "${clock(it.at)} ${area(it)} · ${flat(it.words)}") to 1 }
         return (said + done).sortedWith(compareBy({ it.first.at }, { it.second })).map { it.first }
     }
 
@@ -58,6 +59,16 @@ object SeminarTimeline {
         return if (h > 0) "[$h:${two(m)}:${two(sec)}]" else "[${two(m)}:${two(sec)}]"
     }
 
+    /** [text] on one line: every run of line breaks and tabs a space, trimmed. */
+    fun flat(text: String): String = buildString(text.length) {
+        var gap = false
+        for (ch in text) {
+            if (ch == '\n' || ch == '\r' || ch == '\t' || ch == '\u2028' || ch == '\u2029') { gap = true; continue }
+            if (gap) { if (isNotEmpty()) append(' '); gap = false }
+            append(ch)
+        }
+    }.trim()
+
     /** `[mm:ss–mm:ss]`: a line of speech from its start to its end; `[mm:ss]` when they are the same second. */
     fun span(from: Long, to: Long): String {
         val a = moment(from)
@@ -71,7 +82,7 @@ object SeminarTimeline {
     /** Where an event happened, in a word. */
     fun area(e: SeminarEvent): String = when (e.kind) {
         SeminarEvent.DECK_EDIT, SeminarEvent.DECK_OPENED, SeminarEvent.GROUPS -> "Builder"
-        SeminarEvent.CARD_OPENED, SeminarEvent.CARD_SELECTED -> e.refs[SeminarEvent.WHERE]?.takeIf { it.isNotBlank() } ?: "Builder"
+        SeminarEvent.CARD_OPENED, SeminarEvent.CARD_SELECTED -> "Builder"
         SeminarEvent.DUEL_NEW, SeminarEvent.OPENING_HAND, SeminarEvent.DUEL_MOVE, SeminarEvent.DUEL_NOTE, SeminarEvent.REPLAY -> "Duel"
         SeminarEvent.MARK -> "Mark"
         SeminarEvent.PAGE -> "Page"

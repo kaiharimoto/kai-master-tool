@@ -78,6 +78,14 @@ object SeminarListening {
     fun merge(kept: List<SpeechSegment>, upTo: Long, added: List<SpeechSegment>): List<SpeechSegment> =
         (kept.filter { it.from < upTo } + added.filter { it.from >= upTo }).sortedBy { it.from }
 
+    /**
+     * A reading again from the start (another model or language), [now] as far as [from], then what the reading before it
+     * ([before]) held from there on (the review: a rerun stopped early lost everything said after its point, and the guide's
+     * citations then pointed at nothing).
+     */
+    fun withTail(now: List<SpeechSegment>, before: List<SpeechSegment>, from: Long): List<SpeechSegment> =
+        if (before.isEmpty()) now else (now.filter { it.from < from } + before.filter { it.from >= from }).sortedBy { it.from }
+
     /** A whole segment in brackets or parentheses is Whisper's tag for what is not speech. */
     private fun isTag(text: String): Boolean =
         (text.first() == '[' && text.last() == ']') || (text.first() == '(' && text.last() == ')') || (text.first() == '*' && text.last() == '*')

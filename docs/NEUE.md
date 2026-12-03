@@ -6384,7 +6384,7 @@ text Ai reads: `[00:05–00:12] You: "…"` beside `[00:06] Builder · +1 Ash Bl
 records, at the microphone's rate), the working copy (`<id>.timeline.json`) and the duels it played (`<id>.duels/`, whole
 logs that hold each duel's seed and hidden cards).
 
-**Recording** (`neue/seminar/Seminars`, made with the holders). The desk alone (`canRecord`). Ctrl Shift . records or stops,
+**Recording** (`neue/seminar/Seminars`, made with the holders). The desk alone (`canRecord`), of a saved deck. Ctrl Shift . records or stops,
 Ctrl Shift B marks a moment; both are `DeskAction.PERSON_ONLY`. The palette, the Ai panel and Settings › Assistant ›
 Seminars offer it too. While it records:
 - It owns the microphone (`Mic.SEMINAR`): Ai's voice, talk mode and the duel's push-to-talk refuse with a reason.
@@ -6402,7 +6402,10 @@ Seminars offer it too. While it records:
 - Each segment's centiseconds are offset by its window and by `soundFrom`.
 - The synced file is written every 8 windows and at the end. A stop goes on later from `upToMs`.
 - It waits while someone else holds the microphone, and uses half the cores.
-- A seminar or deck deleted meanwhile is never written back (`saveIfKept`).
+- A seminar or deck deleted meanwhile is never written back (`saveIfKept`, which every write of a seminar goes through).
+  A deck deleted while one of its seminars records discards it, sound and all.
+- One conversion of a sound at a time (`convert`, a lock a seminar); Write out waits for it. Sound and duels whose seminar is
+  gone are swept at start and on the list's refresh (`sweep`).
 
 **The list** (`SeminarsDialog`): Read, Write out (again), Delete sound, Delete. The reader opens each duel kept as a replay
 that is not saved, and starts Learn from a seminar.
@@ -6411,8 +6414,9 @@ that is not saved, and starts Learn from a seminar.
 - `seminar_search` and `seminar_read` only read, in the reading tier.
 - They are closed from the card text alone (`FIRST_PRINCIPLES_BARRED`) and where the person's answers are held out
   (`AiModes.blind`: Shootout's judging, Sleep).
-- What the person said in a seminar answer is their own words in the evidence ledger (`Evidence.spoken`). What they did is
-  not.
+- What the person said in a seminar answer is their own words in the evidence ledger (`Evidence.spoken`: only lines of
+  speech from their first character; every timeline line is one line, `SeminarTimeline.flat`). A seminar answer is never a
+  tool's proof, so what was done or noted at the table proves nothing.
 - **Learn from a seminar** (`AiSession.MODE_SEMINAR`, a deck mode, skill `learn-from-seminar`) reads a part at a time. It
   writes the guide and playbook as it goes, each entry citing `seminar:<id>@mm:ss` (`SeminarSource`), checks the lines it
   wrote with `playbook_check`, and ends with `session_report`. The review's Keep and Undo hold every change.

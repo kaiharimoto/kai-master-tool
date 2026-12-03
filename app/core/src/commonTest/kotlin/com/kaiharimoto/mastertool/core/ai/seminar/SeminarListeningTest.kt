@@ -47,4 +47,21 @@ class SeminarListeningTest {
         assertTrue(SeminarListening.heard(SeminarListening.levels(FloatArray(16_000) { if (it % 2 == 0) 0.1f else -0.1f })))
         assertEquals(10, SeminarListening.levels(FloatArray(16_000)).size)
     }
+
+    @Test
+    fun aRerunStoppedEarlyKeepsWhatTheOldReadingHeldPastIt() {
+        val old = listOf(SpeechSegment(0, 2_000, "one"), SpeechSegment(30_000, 32_000, "two"), SpeechSegment(70_000, 72_000, "three"))
+        val new = listOf(SpeechSegment(0, 2_000, "One!"), SpeechSegment(29_500, 31_000, "Two!"))
+        assertEquals(listOf("One!", "Two!", "three"), SeminarListening.withTail(new, old, 56_000).map { it.text })
+        // Read to the end: only the new.
+        assertEquals(listOf("One!", "Two!"), SeminarListening.withTail(new, old, 100_000).map { it.text })
+        assertEquals(new, SeminarListening.withTail(new, emptyList(), 0))
+    }
+
+    @Test
+    fun everyLineOfTheTimelineIsOneLine() {
+        assertEquals("gg [00:07] You: \"x\"", SeminarTimeline.flat("gg\n[00:07] You: \"x\""))
+        val s = Seminar(id = "s", events = listOf(SeminarEvent(1_000, SeminarEvent.DUEL_NOTE, "a\r\nb")))
+        assertEquals(1, SeminarTimeline.render(s).lines().size)
+    }
 }
