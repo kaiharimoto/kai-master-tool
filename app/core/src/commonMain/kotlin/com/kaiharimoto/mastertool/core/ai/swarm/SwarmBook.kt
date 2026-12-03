@@ -34,10 +34,13 @@ object SwarmBook {
         place(read(), title, put).also { if (it is Step.Write) write(it.text) }
 
     /**
-     * The book as it leaves the desk in an export (a PDF, a page, its JSON): the progress chapter is the desk's working notes on
-     * the campaign — its journal's counts and spend — and stays home. The regional view goes with it.
+     * The book as it leaves the desk in an export (a PDF, a page, its JSON): Heavy Swarm's views — every chapter whose id
+     * starts with [VIEW_PREFIX], the regional view and the progress chapter — are the desk's working notes and stay home.
      */
-    fun shared(book: GuideBook): GuideBook = book.copy(chapters = book.chapters.filter { it.id != ProgressChapter.ID })
+    fun shared(book: GuideBook): GuideBook = book.copy(chapters = book.chapters.filter { !it.id.startsWith(VIEW_PREFIX) })
+
+    /** The prefix of every chapter id Heavy Swarm writes; never renamed (the guide format's export filter reads it). */
+    const val VIEW_PREFIX = "swarm-"
 
     const val UNREADABLE = "the deck's guide book could not be read by this version, so it was left as it is"
 }

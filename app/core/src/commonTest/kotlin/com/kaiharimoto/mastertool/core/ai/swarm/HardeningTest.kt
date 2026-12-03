@@ -25,6 +25,22 @@ class HardeningTest {
     }
 
     @Test
+    fun anUnreadableBookIsLeftByteForByteByTheRegionalViewToo() {
+        val stored = "not a book at all {"
+        var file: String? = stored
+        val regional = GuideBook.Chapter(RegionalView.ID, "Winning", "", emptyList())
+        val step = SwarmBook.update({ file }, { file = it }, "Deck") { b -> RegionalView.into(b, regional, "Deck") }
+        assertIs<SwarmBook.Step.Unreadable>(step)
+        assertTrue(stored.encodeToByteArray().contentEquals(file!!.encodeToByteArray()))
+    }
+
+    @Test
+    fun bothViewsKeepTheReservedPrefix() {
+        assertTrue(RegionalView.ID.startsWith(SwarmBook.VIEW_PREFIX))
+        assertTrue(ProgressChapter.ID.startsWith(SwarmBook.VIEW_PREFIX))
+    }
+
+    @Test
     fun aChapterThatHasNotChangedIsNotWritten() {
         var writes = 0
         var file: String? = null
@@ -37,10 +53,11 @@ class HardeningTest {
     }
 
     @Test
-    fun anExportLeavesTheProgressChapterHome() {
+    fun anExportLeavesBothViewsHome() {
         val regional = GuideBook.Chapter(RegionalView.ID, "Winning", "", emptyList())
-        val book = GuideBook(title = "Deck", chapters = listOf(regional, chapter))
-        assertEquals(listOf(RegionalView.ID), SwarmBook.shared(book).chapters.map { it.id })
+        val own = GuideBook.Chapter("ch-1", "Opening", "", emptyList())
+        val book = GuideBook(title = "Deck", chapters = listOf(regional, own, chapter))
+        assertEquals(listOf("ch-1"), SwarmBook.shared(book).chapters.map { it.id })
     }
 
     @Test

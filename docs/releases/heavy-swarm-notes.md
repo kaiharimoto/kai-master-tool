@@ -82,8 +82,8 @@ With it on, Settings › Ai offers:
 
 - **Safety for your guide book.** A guide book this version cannot read (one written by a newer version) is never written
   over: the chapter waits and the diagnostic log says why. A chapter is written only when it changed. While a campaign runs
-  on the desk, a phone or tablet does not write that deck's book. Exports (PDF, page, JSON) leave the progress chapter
-  out.
+  on the desk, a phone or tablet does not write that deck's book. Exports (PDF, page, JSON) leave both of Heavy
+  Swarm's chapters out.
 - **One copy runs campaigns.** A second copy of Neue on the same computer runs none and says so in Settings. A campaign
   from another computer, or from a restored backup, waits paused until you press Go on.
 - **Switching off stops everything.** Turning Heavy Swarm or Ai off ends every unit, lets the computer sleep and takes

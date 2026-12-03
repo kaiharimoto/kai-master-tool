@@ -1236,7 +1236,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     advisors of different makers must both keep one, else it is held for the person.
   - **The guide book is never written over unread** (`SwarmBook`): a book this build cannot read is left byte for byte, a
     chapter is written only when it changed, under the deck's `BookLocks` (which `reader_guide` takes too); an export goes
-    through `SwarmBook.shared`, which leaves the progress chapter home.
+    through `SwarmBook.shared`, which leaves every `swarm-` chapter home (`VIEW_PREFIX`, never renamed).
   - **One instance runs campaigns** (`swarm/desk.lock`); a campaign from another desk or a restored backup is paused until
     the person's Go on (`CampaignDecisions`). An outage is read from typed signals only, never a model's words.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
