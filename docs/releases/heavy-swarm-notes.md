@@ -80,6 +80,15 @@ With it on, Settings › Ai offers:
   decisions you reverse twice in ten, or agree with less than 85 % of the time after ten spot checks, is held for you until
   you let the advisor decide it again.
 
+- **Safety for your guide book.** A guide book this version cannot read (one written by a newer version) is never written
+  over: the chapter waits and the diagnostic log says why. A chapter is written only when it changed. While a campaign runs
+  on the desk, a phone or tablet does not write that deck's book. Exports (PDF, page, JSON) leave the progress chapter
+  out.
+- **One copy runs campaigns.** A second copy of Neue on the same computer runs none and says so in Settings. A campaign
+  from another computer, or from a restored backup, waits paused until you press Go on.
+- **Switching off stops everything.** Turning Heavy Swarm or Ai off ends every unit, lets the computer sleep and takes
+  out the start at login.
+
 ## What is designed and not built yet
 
 - Units for decisions, rulings, book chapters, Mapper runs, series, teach-backs and field effects. Their logic is in the

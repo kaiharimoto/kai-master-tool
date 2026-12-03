@@ -98,8 +98,10 @@ class HandoverTest {
     fun theBriefIsBuiltFromDraftsAndChecksOnly() {
         val p = Play("line-3", Play.Kind.LINE, "Arianna into Welcome")
         val d = Draft("u1", resource = "playbook:d", ops = listOf(DraftCodec.add(p)), runs = listOf(DraftRun(1, "playbook_check", "line-3", "x", ok = true)))
-        val b = Handover.brief("Study a line.", listOf(d), "Check each line.", "claude-opus-5-5", Failover.Out.LIMIT.words)
+        val b = Handover.brief("Study a line.", listOf(d), "Check each line.", "another connection", Failover.Out.LIMIT.words)
         assertTrue("line-3: Arianna into Welcome — playbook_check passed" in b)
+        // The titles are a model's words: inside the envelope.
+        assertTrue(Regex("(?s)<untrusted[^>]*>.*line-3: Arianna.*</untrusted>").containsMatchIn(b))
         assertTrue(b.startsWith("Study a line."))
         // Nothing else goes in: no transcript, no report, no model's summary — the function takes none.
         assertFalse("transcript" in b.lowercase())

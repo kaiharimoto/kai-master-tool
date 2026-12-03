@@ -345,8 +345,16 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
     private suspend fun readerGuide(i: JsonObject, agent: List<ChatTurn>? = null): MetaAnswer {
         val deckId = aboutId ?: return fail("Save the deck first: the guide belongs to a saved deck.")
         val path = GuideBook.path(deckId)
-        val book = GuideBook.read(ai.files.read(path))
-            ?: GuideBook(aboutName)
+        val text = ai.files.read(path)
+        // A book this version cannot read (a newer build's) is never written over: the person keeps it whole.
+        val book = GuideBook.read(text) ?: if (!text.isNullOrBlank()) {
+            return fail("This deck's guide book was written by a newer version of Neue and cannot be read here: nothing is written. Update Neue on this device.")
+        } else GuideBook(aboutName)
+        // Heavy Swarm (Phase X, the X.3 review): while a campaign runs on the desk the desk is the book's one writer; a phone
+        // or tablet that knows it from the desk's feed reads the book and writes nothing.
+        if (ToolArgs.string(i, "action") in BOOK_WRITES && swarmWritesOnDesk(ai, deckId)) {
+            return fail("Heavy Swarm is studying this deck on your desk, which writes its guide book while it runs: write the book there, or pause the campaign.")
+        }
         val deck = if (deckId == state.deckId) state.deck else stored(deckId)?.entry?.deck ?: return fail("The deck this guide is about is gone.")
         val main = deck.main.mapNotNull { state.index.byId(it)?.name }
         // What a write is stamped with (1.0.99): the deck and Ai's notes it was written on, for the reader to check against.
@@ -379,8 +387,16 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         }
         if (!result.ok) return fail(result.message)
         if (result.book != book) {
-            // Which version of Ai's notes it was written from, so the app can say when it is out of date.
-            ai.files.write(path, GuideBook.write(result.book.copy(notesHash = notesHash)))
+            // Which version of Ai's notes it was written from, so the app can say when it is out of date. One writer of the
+            // book at a time (`BookLocks`): a chapter Heavy Swarm wrote while this one was being written is not lost — the
+            // book is read again and the write refused, to be made again on the book as it is.
+            val wrote = BookLocks.with(deckId) {
+                if (ai.files.read(path) != text) false else {
+                    ai.files.write(path, GuideBook.write(result.book.copy(notesHash = notesHash)))
+                    true
+                }
+            }
+            if (!wrote) return fail("The guide book changed while this was being written: read it again and write the chapter again.")
             ai.bookChanged()
         }
         // The person's own marks in the reader (H.6): with the outline all of them, with a chapter that chapter's.
@@ -449,4 +465,17 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             "Filed the report: understanding ${report.understanding}, playing ${report.playing}, mirror ${report.mirror}%",
         )
     }
+}
+
+/** `reader_guide`'s actions that write the book. */
+private val BOOK_WRITES = setOf("set_outline", "set_front", "write_chapter", "remove_chapter")
+
+/**
+ * Whether the desk writes [deckId]'s book now (the X.3 review): on a phone or tablet, the desk's feed — live, or as it last
+ * synced — says a campaign on this deck runs. On the desk itself its own chapters take the book's lock instead.
+ */
+private fun swarmWritesOnDesk(ai: AiState, deckId: String): Boolean {
+    val remote = ai.phoneRemote ?: return false
+    val feed = remote.feed ?: runCatching { remote.synced().feed }.getOrNull() ?: return false
+    return feed.swarm?.campaigns.orEmpty().any { it.deck == deckId && it.state == com.kaiharimoto.mastertool.core.ai.swarm.Campaign.RUNNING }
 }

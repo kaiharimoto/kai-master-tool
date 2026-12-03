@@ -159,8 +159,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             if (writes && agent.crew.startsWith(Swarms.PREFIX) && spec.name !in Swarms.DRAFTED) {
                 return result(call, fail("${spec.name} is not drafted in a Heavy Swarm unit: write to the playbook with playbook_write."))
             }
-            val needs = if (writes) claimNeeds(spec.name, input) else null
-            if (writes) ClaimScope.writeRefusal(spec.name, needs, claimsOf(agent))?.let { return result(call, fail(it)) }
+            // A unit's drafted writes go into its own draft, never a store: it claims nothing, and they are not the crew's
+            // writes to review (the draft is the advisor's to judge), so they are neither claimed nor recorded here.
+            val drafted = writes && agent.crew.startsWith(Swarms.PREFIX)
+            val needs = if (writes && !drafted) claimNeeds(spec.name, input) else null
+            if (writes && !drafted) ClaimScope.writeRefusal(spec.name, needs, claimsOf(agent))?.let { return result(call, fail(it)) }
             AiTools.barredWhy(AiSession.MODE_AGENT, spec.name)?.let { return result(call, fail(it)) }
             // And what the conversation that started its crew may not touch (O.1's review: first principles' bars).
             AiTools.barredWhy(agent.mode, spec.name)?.let { return result(call, fail(it)) }

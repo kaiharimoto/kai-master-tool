@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.backup
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.sync.InboundPath
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
+import com.kaiharimoto.neue.ai.swarm.SwarmFiles
 import com.kaiharimoto.neue.ai.bookChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -147,6 +148,7 @@ class BackupCenter(private val h: NeueHolders) {
             // was happening while the files went back).
             working = "Restoring"
             var decks = 0
+            val restoredCampaigns = LinkedHashSet<String>()
             entries.forEach { (name, data) ->
                 when {
                     // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
@@ -157,7 +159,10 @@ class BackupCenter(private val h: NeueHolders) {
                     }
                     name.startsWith("ai/") && safe(name) -> put(File(h.ai.files.root, name.removePrefix("ai/")), data)
                     // Heavy Swarm's record (Phase X, X.md §5.7): a campaign, its log, its journal and its gates, by name.
-                    name.startsWith("ai/") && InboundPath.restorable(name) != null -> put(File(h.ai.files.root, name.removePrefix("ai/")), data)
+                    name.startsWith("ai/") && InboundPath.restorable(name) != null -> {
+                        put(File(h.ai.files.root, name.removePrefix("ai/")), data)
+                        SwarmPaths.campaignOfLog(name.removePrefix("ai/"))?.let { restoredCampaigns += it }
+                    }
                     name.startsWith("custom-art/") && safe(name) -> put(File(Platform.dataDir, name), data)
                     name.startsWith("present/") && safe(name) && TakePaths.syncs(name.removePrefix("present/")) -> put(File(Platform.dataDir, name), data)
                     name.startsWith("duel/") && safe(name) -> put(File(Platform.dataDir, name), data)
@@ -166,6 +171,8 @@ class BackupCenter(private val h: NeueHolders) {
                     name.startsWith("${FxPaths.FOLDER}/") && safe(name) && FxPaths.syncs(name.removePrefix("${FxPaths.FOLDER}/")) -> put(File(Platform.dataDir, name), data)
                 }
             }
+            // A campaign restored from a backup never runs from a file: it waits, paused, for the person's Go on (the X.2 review).
+            restoredCampaigns.forEach { id -> runCatching { SwarmFiles.pauseRestored(h.ai.files.root, id) } }
             val neue = entries[NEUE]?.let { runCatching { Backups.json.decodeFromString(NeuePreferences.serializer(), it.decodeToString()) }.getOrNull() }
             val ui = entries[LAYOUT]?.let { runCatching { Backups.json.decodeFromString(UiPreferences.serializer(), it.decodeToString()) }.getOrNull() }
             val webs = entries[WEBS]?.let { runCatching { Backups.json.decodeFromString(WebLibrary.serializer(), it.decodeToString()) }.getOrNull() }

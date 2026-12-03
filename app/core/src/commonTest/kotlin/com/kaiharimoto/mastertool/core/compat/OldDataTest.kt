@@ -2036,6 +2036,34 @@ class OldDataTest {
         assertEquals(false, p.swarmLoginStart)
     }
 
+    /**
+     * Heavy Swarm's hardening (the X.1–X.3 review): every kind of campaign log line, a draft carried over with its writers,
+     * and a Keep's intent line — as this build writes them, read by every later one.
+     */
+    @Test
+    fun heavySwarmsHardenedShapesRead() {
+        val kinds = listOf(
+            "made", "cycle-began", "board", "parts", "planned", "admitted", "refused", "unit-queued", "unit-began", "unit-ended",
+            "requeued", "handover", "gate-declared", "gate-verdict", "exam-sat", "steer", "paused", "resumed", "stopped", "spent",
+            "warned", "rated", "failed", "class", "exam-hold",
+        )
+        val log = kinds.mapIndexed { i, k -> """{"n":${i + 1},"at":${i + 5},"kind":"$k","unit":"u1","why":"w"}""" }.joinToString("\n") + "\n"
+        val read = CampaignLog.read(log)
+        assertEquals(kinds, read.map { it.kind })
+        // A cut last line (a crash mid-write) is skipped, never the rest; the next number follows the largest read.
+        val cut = log + """{"n":99,"at":1,"ki"""
+        assertEquals(kinds.size, CampaignLog.read(cut).size)
+        assertEquals(kinds.size + 1, CampaignLog.next(CampaignLog.read(cut)))
+        CampaignFold.fold(read) { "2026-12-03" }
+        val draft = """{"id":"u1","resource":"playbook:d1","writer":{"connection":"b","provider":"openai","model":"g"},"writers":[{"connection":"a","provider":"anthropic","model":"m"}],"state":"open"}"""
+        assertEquals(listOf("a", "b"), DraftCodec.read(draft)!!.allWriters.map { it.connection })
+        val intent = """{"n":7,"at":5,"campaign":"c1","draft":"u1","outcome":"WAITING","reasons":["${KeepJournal.KEEPING}"],"undo":[{"id":"line-3","after":"{}"}]}"""
+        val all = KeepJournal.read(intent)
+        assertEquals(7, KeepJournal.keeping(all, "u1")?.n)
+        // A WAITING line decides nothing: no standing decision is read from it.
+        assertEquals(null, KeepJournal.standing(all)["u1"])
+    }
+
     /** Heavy Swarm (Phase X, X.3): the feed a phone reads, a sealed page and a reversal as X.3 writes them. */
     @Test
     fun heavySwarmsFeedAndMessagesFromX3Read() {

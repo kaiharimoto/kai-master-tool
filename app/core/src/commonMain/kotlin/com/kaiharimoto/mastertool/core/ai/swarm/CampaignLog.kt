@@ -61,6 +61,9 @@ object CampaignKinds {
     const val SPENT = "spent"
     const val WARNED = "warned"
     const val RATED = "rated"
+
+    /** A step of the campaign's loop failed (the X.2 review): said, and the loop backs off; nothing else is changed. */
+    const val FAILED = "failed"
 }
 
 object CampaignLog {

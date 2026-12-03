@@ -36,11 +36,12 @@ object KeeperPick {
                 else "no connection is set up for the advisor",
             )
         }
-        val writer = draft.writer
-        val wMaker = maker(writer.provider, writer.model)
-        val wFamily = family(writer.model)
-        val otherMaker = usable.filter { maker(it.provider, it.model) != wMaker }
-        val sameMakerOtherFamily = usable.filter { maker(it.provider, it.model) == wMaker && family(it.model) != wFamily }
+        // Every connection that wrote into the draft (a unit carried over has more than one): the advisor is none of them.
+        val writers = draft.allWriters.ifEmpty { listOf(draft.writer) }
+        val wMakers = writers.map { maker(it.provider, it.model) }.toSet()
+        val wFamilies = writers.map { maker(it.provider, it.model) to family(it.model) }.toSet()
+        val otherMaker = usable.filter { maker(it.provider, it.model) !in wMakers }
+        val sameMakerOtherFamily = usable.filter { maker(it.provider, it.model) in wMakers && (maker(it.provider, it.model) to family(it.model)) !in wFamilies }
         val first = otherMaker.firstOrNull() ?: sameMakerOtherFamily.firstOrNull()
         if (first == null) {
             // D7: with one provider the advisor may be the writer's own model — said so, and checked first.
@@ -52,7 +53,7 @@ object KeeperPick {
             val firstMaker = maker(first.provider, first.model)
             // A maker neither the writer's nor the first keeper's, else any other than the first keeper's.
             val others = usable.filter { it != first && maker(it.provider, it.model) != firstMaker }
-            val second = others.firstOrNull { maker(it.provider, it.model) != wMaker } ?: others.firstOrNull()
+            val second = others.firstOrNull { maker(it.provider, it.model) !in wMakers } ?: others.firstOrNull()
             if (second != null) return Result.Chosen(Pick(listOf(first, second), sameModel = false))
         }
         return Result.Chosen(Pick(listOf(first), sameModel = false))
@@ -77,7 +78,7 @@ object KeeperPick {
         }
     }
 
-    /** A model's family within its maker: "opus", "sonnet", "gpt-5"; the name itself when none is read. */
+    /** A model's family within its maker, read off its name; the name itself when none is read. */
     fun family(model: String): String {
         val parts = model.lowercase().split('-', '.', '_', ':', '/')
         FAMILIES_ANTHROPIC.firstOrNull { it in parts }?.let { return it }

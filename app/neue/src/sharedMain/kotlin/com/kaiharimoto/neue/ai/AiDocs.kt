@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmBook
 import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
@@ -106,7 +107,7 @@ object AiDocs {
     }
 
     suspend fun deliverBook(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {
-        val bytes = runCatching { bookBytes(h, book, deck, notesOf(h, deckId)) }.getOrElse {
+        val bytes = runCatching { bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId)) }.getOrElse {
             h.neue.note = Note("The guide could not be made")
             return
         }
@@ -141,7 +142,7 @@ object AiDocs {
     }
 
     suspend fun deliverBookHtml(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {
-        val text = runCatching { bookHtml(h, book, deck, notesOf(h, deckId)) }.getOrElse {
+        val text = runCatching { bookHtml(h, SwarmBook.shared(book), deck, notesOf(h, deckId)) }.getOrElse {
             h.neue.note = Note("The guide could not be made")
             return
         }
@@ -153,7 +154,7 @@ object AiDocs {
 
     /** The book as its own file, JSON: what another copy of the app, or anything else, can read. */
     suspend fun deliverBookJson(h: NeueHolders, book: GuideBook) {
-        val bytes = GuideBook.write(book).encodeToByteArray()
+        val bytes = GuideBook.write(SwarmBook.shared(book)).encodeToByteArray()
         deliverFile("${safe(book.title)} · reader's guide.json", "application/json", bytes)?.let { h.neue.note = Note(it) }
     }
 

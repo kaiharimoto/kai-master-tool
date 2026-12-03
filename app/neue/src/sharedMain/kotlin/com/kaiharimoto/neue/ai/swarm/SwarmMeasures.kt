@@ -26,9 +26,7 @@ internal class SwarmMeasures(private val swarms: Swarms, private val ai: AiState
     fun gates(campaign: String): List<GateEntry> = GateLedger.read(ai.files.read(SwarmPaths.gates(campaign)))
 
     private fun append(campaign: String, e: GateEntry) {
-        val f = file(SwarmPaths.gates(campaign))
-        f.parentFile?.mkdirs()
-        f.appendText(GateLedger.line(e))
+        SwarmFiles.append(file(SwarmPaths.gates(campaign)), GateLedger.line(e))
     }
 
     private fun week(at: Long): String {

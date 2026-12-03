@@ -34,6 +34,15 @@ class SwarmUnit(
     var draft: Draft = start
         private set
 
+    /** Set when the unit ends (or its wait timed out): a tool call still in flight writes nothing into its draft after. */
+    @Volatile
+    var frozen: Boolean = false
+        private set
+
+    fun freeze() = synchronized(lock) { frozen = true }
+
+    private fun open() = check(!frozen) { "This Heavy Swarm unit has ended: nothing more is written into its draft." }
+
     /** The kept playbook [stored] with this unit's own ops on top: what its tools read and write from. */
     fun overlay(stored: Playbook): Playbook = synchronized(lock) {
         var b = stored
@@ -54,6 +63,7 @@ class SwarmUnit(
      * add when the store does not hold it, else an edit of the kept entry as it is now. [evidence] is what its numbers rest on.
      */
     fun drafted(stored: Playbook, after: Playbook, changed: List<String>, evidence: List<Evidence.Source>) = synchronized(lock) {
+        open()
         var ops = draft.ops
         changed.forEach { id ->
             val now = after.entry(id) ?: return@forEach
@@ -68,12 +78,14 @@ class SwarmUnit(
 
     /** A check that ran on the unit's entry [p]: kept beside the draft, by the entry's print. */
     fun ran(p: Play, ok: Boolean, verdict: String, words: String, check: Check?, at: Long) = synchronized(lock) {
+        open()
         val n = (draft.runs.maxOfOrNull { it.n } ?: 0) + 1
         update(draft.copy(runs = draft.runs + DraftRun(n, "playbook_check", p.id, LinePrint.of(p), ok, verdict, words.take(600), check?.seed, at, check)))
     }
 
     /** Kept items its task was shown (`p:<id>`): recorded by the host, never as the model said. Its own adds are not kept items. */
     fun saw(ids: List<String>, stored: Playbook) = synchronized(lock) {
+        if (frozen) return@synchronized
         val kept = ids.filter { stored.entry(it) != null }.map { "p:$it" }
         if (kept.isEmpty()) return@synchronized
         update(draft.copy(read = (draft.read + kept).distinct()))

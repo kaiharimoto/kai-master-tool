@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.BlindWork
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
+import com.kaiharimoto.mastertool.core.ai.web.Untrusted
 
 /**
  * Provider handoff (Phase X, `X.md` §9): which step of a role's order a new unit starts on, and when a lane's connection is
@@ -79,12 +80,14 @@ object Handover {
             append("It saved no drafts.\n")
         } else {
             append("\n### Drafts it saved\n")
-            ops.forEach { (d, op) ->
-                val title = DraftCodec.play(op.after)?.title.orEmpty()
+            // Their titles are a model's words: one line each, inside the envelope (the X.2 review).
+            val lines = ops.joinToString("\n") { (d, op) ->
+                val title = DraftCodec.play(op.after)?.title.orEmpty().replace('\n', ' ').replace('\r', ' ').take(120)
                 val ran = d.runs.filter { it.key == op.id }
                 val runs = if (ran.isEmpty()) "not checked" else ran.joinToString { "${it.kind} ${if (it.ok) "passed" else "failed"}" }
-                append("- ${op.id}: ${title.take(120)} — $runs\n")
+                "- ${op.id}: $title — $runs"
             }
+            append(Untrusted.wrap("the drafts this unit saved", lines)).append("\n")
         }
         if (required.isNotBlank()) append("\n### Still required\n").append(required.trim()).append("\n")
     }

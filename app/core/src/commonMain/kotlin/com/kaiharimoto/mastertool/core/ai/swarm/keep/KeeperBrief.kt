@@ -44,6 +44,8 @@ object KeeperBrief {
         cards: Map<String, String> = emptyMap(),
         precedents: List<String> = emptyList(),
         proofs: Map<String, String> = emptyMap(),
+        /** The person's alike items left out past `Conflicts.MOST`. */
+        omitted: Int = 0,
     ): Brief {
         val text = buildString {
             append("# Draft ${draft.id}\n")
@@ -64,11 +66,16 @@ object KeeperBrief {
             val edits = draft.ops.filter { it.op == DraftOp.EDIT }
             if (edits.isNotEmpty()) {
                 append("\n## The kept entries it edits, as they are\n")
-                edits.forEach { op -> DraftCodec.play(op.before)?.let { append(PlaybookSearch.render(it)).append("\n\n") } }
+                val before = edits.mapNotNull { op -> DraftCodec.play(op.before)?.let(PlaybookSearch::render) }.joinToString("\n\n")
+                append(Untrusted.wrap("the deck's playbook as kept", before)).append("\n")
             }
             append("\n## Runs the app made on it\n")
             if (draft.runs.isEmpty()) append("None.\n")
-            draft.runs.forEach { r -> append("- ${r.ref}: ${r.kind} on ${r.key} — ${if (r.ok) "passed" else "failed"}${if (r.verdict.isNotBlank()) " (${r.verdict})" else ""}${if (r.excerpt.isNotBlank()) ": " + r.excerpt.take(300) else ""}\n") }
+            draft.runs.forEach { r -> append("- ${r.ref}: ${r.kind} on ${r.key} — ${if (r.ok) "passed" else "failed"}\n") }
+            // What a run printed carries the entry's own words (card names, a model's text): read inside the envelope.
+            val excerpts = draft.runs.filter { it.verdict.isNotBlank() || it.excerpt.isNotBlank() }
+                .joinToString("\n") { r -> "${r.ref}: " + listOf(r.verdict, r.excerpt.take(300)).filter { it.isNotBlank() }.joinToString(" — ") }
+            if (excerpts.isNotBlank()) append(Untrusted.wrap("the app's runs, as they printed", excerpts)).append("\n")
             if (proofs.isNotEmpty()) {
                 append("\n## Proofs of its numbers\n")
                 proofs.forEach { (id, what) -> append("- $id: ${what.take(200)}\n") }
@@ -83,16 +90,20 @@ object KeeperBrief {
             }
             append("\n## May contradict the person\n")
             if (candidates.isEmpty()) append("Nothing.\n")
-            candidates.forEach { p -> append("- ${p.id} (the owner's own words): ${p.title}${if (p.body.isNotBlank()) " — " + p.body.take(400) else ""}\n") }
+            if (candidates.isNotEmpty()) {
+                append("Each id below needs an answer: ").append(candidates.joinToString { it.id }).append(".\n")
+                append(Untrusted.wrap("the owner's own words", candidates.joinToString("\n") { p -> "- ${p.id}: ${p.title}${if (p.body.isNotBlank()) " — " + p.body.take(400) else ""}" })).append("\n")
+            }
+            if (omitted > 0) append("($omitted more of the owner's entries share words with it and are not shown: hold it if that matters.)\n")
             if (precedents.isNotEmpty()) {
                 append("\n## When the owner reversed the advisor on drafts like this (the owner's words)\n")
                 precedents.takeLast(MOST_PRECEDENTS).forEach { append("- ${it.take(300)}\n") }
             }
         }
         val refs = draft.runs.map { it.ref }.toSet() + proofs.keys
-        val settled = draft.ops.all { op -> DraftCodec.play(op.after)?.let { DraftKind.of(it.kind) !in DraftKind.CHECKED } == true || draft.passing(op).isNotEmpty() } &&
-            draft.runs.any { it.ok }
-        return Brief(text, KeeperVerdict.Facts(draft.id, refs, candidates.map { it.id }.toSet(), settled))
+        // H1: no run of this version settles a contradiction of the person's words (a run proves a line plays, not that the
+        // person was wrong), so any "yes" is theirs to decide.
+        return Brief(text, KeeperVerdict.Facts(draft.id, refs, candidates.map { it.id }.toSet(), settled = false))
     }
 
     const val MOST_CARDS = 12

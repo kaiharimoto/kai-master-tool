@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.swarm.Backlog
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignDecisions
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignFold
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
@@ -29,13 +30,26 @@ import com.kaiharimoto.mastertool.core.ai.swarm.rate.Allocation
 import com.kaiharimoto.mastertool.core.ai.swarm.GapBoard
 import com.kaiharimoto.mastertool.core.ai.swarm.ProgressChapter
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
-import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.file.StandardOpenOption
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
 import com.kaiharimoto.mastertool.core.ai.usage.Spend
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import androidx.compose.runtime.mutableStateOf
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.platform.KeepAwake
+import com.kaiharimoto.neue.platform.LoginStart
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -79,10 +93,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     fun view(id: String): CampaignView = CampaignFold.fold(log(id), ::day)
 
     internal fun append(id: String, e: (Int) -> CampaignEntry): CampaignEntry = synchronized(fileLock) {
-        val entry = e(CampaignLog.next(log(id)))
-        val f = file(SwarmPaths.log(id))
-        f.parentFile?.mkdirs()
-        f.appendText(CampaignLog.line(entry))
+        val made = e(CampaignLog.next(log(id)))
+        // One line each, its words capped: a model's failure or a long reason never grows the log past reading.
+        val entry = made.copy(why = CampaignDecisions.why(made.why).takeIf { made.why.length > CampaignDecisions.WHY_CHARS || '\n' in made.why } ?: made.why)
+        SwarmFiles.append(file(SwarmPaths.log(id)), CampaignLog.line(entry))
         revision++
         entry
     }
@@ -102,7 +116,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         all().firstOrNull { it.deck == deck && view(it.id).state != Campaign.STOPPED }?.let { return it }
         val now = System.currentTimeMillis()
         val c = Campaign(
-            id = "c" + now, name = name.ifBlank { "Campaign" }, deck = deck, web = web, made = now, desk = "desk",
+            id = "c" + now, name = name.ifBlank { "Campaign" }, deck = deck, web = web, made = now, desk = deskId,
             profile = swarms.unitProfile(deck), failover = mapOf("worker" to defaultOrder(), "keeper" to defaultOrder()),
         ).sanitised()
         save(c)
@@ -120,13 +134,38 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         run(id)
     }
 
-    /** Stopped for good: every unit that did not end is cancelled, its crew with it. */
+    /**
+     * Stopped for good: its loop cancelled, and with it every unit, judge and three-way it started — they are the loop's
+     * children — each unit's crew cancelled as it goes.
+     */
     fun stop(id: String) {
         append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.STOPPED) }
         loops.remove(id)?.cancel()
         swarms.units.filterValues { it.campaign == id }.keys.forEach { ai.crews.stop(it) }
         awake()
     }
+
+    /**
+     * Heavy Swarm or Ai switched off (the X.2 review): every loop and its units cancelled — the campaigns keep their state,
+     * and run again only when the switch is on and the app is opened — the desk let sleep, and the start at login taken out.
+     */
+    fun switchedOff() {
+        loops.values.toList().forEach { it.cancel() }
+        loops.clear()
+        swarms.units.keys.toList().forEach { ai.crews.stop(it) }
+        KeepAwake.release()
+        if (ai.prefs.swarmLoginStart) LoginStart.set(false)
+        awakeWhy = null
+        // Switched on again, the campaigns left running are taken up as at launch.
+        restored.set(false)
+    }
+
+    /** Why the desk could not be held awake, said in Settings; null when it is, or when it was not asked. */
+    var awakeWhy by mutableStateOf<String?>(null)
+        private set
+
+    /** This desk's id (`swarm/desk-id`): what a campaign's `desk` is checked against at launch. */
+    val deskId: String by lazy { SwarmFiles.deskId(ai.files.root) }
 
     /** This desk's connections, the panel's first: the default order for every role until the person sets one. */
     private fun defaultOrder(): List<RouteStep> {
@@ -137,46 +176,110 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     // ---- at launch (§11) -------------------------------------------------------------------------------------------
 
     /**
-     * Each RUNNING campaign taken up (`X.md` §9, §11): its log folded, and each unit it left running re-queued with its saved
-     * drafts — never run twice. `Crews.resume` takes a task up in a stored conversation's mode, and a unit's crew has none,
-     * so a unit's crew is never resumed: its work goes on as a new crew from its draft and the handover brief.
+     * Each RUNNING campaign taken up at launch (`X.md` §9, §11) — **once a run of the app, by one instance of it**: the
+     * first call holds `swarm/desk.lock` for the process's life, and a second app open on this desk runs no campaign. A
+     * campaign made on another desk is paused for the person; each unit the log leaves running and not at work here is
+     * queued again with its saved draft — never run twice. A unit's crew is never resumed (`Crews.resume` takes a task up in a
+     * stored conversation's mode, which a unit's crew has none of): its work goes on as a new crew from its draft and the
+     * handover brief.
      */
     fun restore() {
-        if (!ai.prefs.heavySwarm || !ai.crews.here) return
+        if (!ai.prefs.heavySwarm || !ai.prefs.enabled || !ai.crews.here) return
+        if (!restored.compareAndSet(false, true)) return
+        val holds = lockDesk()
+        if (!holds) {
+            awakeWhy = SECOND
+            DiagnosticLog.note("heavy-swarm", "another copy of the app holds this desk's campaigns: none is run here")
+        }
+        val atWork = swarms.units.values.flatMap { listOf(it.unit, it.conversation) }.toSet()
         all().forEach { c ->
             val v = view(c.id)
-            if (v.state == Campaign.STOPPED) return@forEach
-            v.running.forEach { u ->
-                if (SwarmRestore.decide(u, v, ai.prefs.connections.map { it.id }.toSet(), crewResumable = false) == SwarmRestore.Decision.REQUEUE) {
-                    append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, why = "the app restarted") }
+            val made = c.desk.takeIf { it != LEGACY_DESK }.orEmpty()
+            when (CampaignDecisions.atLaunch(v.state, made, deskId, holds)) {
+                CampaignDecisions.AtLaunch.LEAVE -> {}
+                CampaignDecisions.AtLaunch.PAUSE -> append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = "made on another desk: press Go on to run it here") }
+                CampaignDecisions.AtLaunch.RUN -> {
+                    CampaignDecisions.requeue(v.running, atWork).forEach { u ->
+                        if (u.kind != SwarmScheduler.CHECK) {
+                            // What it spent died with the app: said, never guessed.
+                            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.SPENT, connection = u.connection, why = "unpriced: the unit ended with the app") }
+                        }
+                        append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, why = "the app restarted") }
+                    }
+                    run(c.id)
                 }
             }
-            if (v.state == Campaign.RUNNING) run(c.id)
         }
     }
+
+    private val restored = AtomicBoolean(false)
+
+    @Volatile private var deskLock: FileLock? = null
+
+    /** This process's hold on the desk's campaigns: a lock file, kept for the app's life. False when another holds it. */
+    private fun lockDesk(): Boolean = runCatching {
+        val f = file("${SwarmPaths.ROOT}/desk.lock")
+        f.parentFile?.mkdirs()
+        val ch = FileChannel.open(f.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+        val lock = ch.tryLock()
+        if (lock == null) ch.close()
+        deskLock = lock
+        lock != null
+    }.getOrDefault(false)
+
+    /** Whether this process may run campaigns: it holds the desk's lock (taken at launch, or now). */
+    private fun holdsDesk(): Boolean = deskLock?.isValid == true || lockDesk()
 
     // ---- the loop -------------------------------------------------------------------------------------------------
 
     private fun run(id: String) {
         if (loops[id]?.isActive == true) return
+        if (!holdsDesk()) {
+            awakeWhy = SECOND
+            return
+        }
         loops[id] = work.launch { loop(id) }
         awake()
     }
 
-    /** Hold the desk awake while any campaign runs, if the person asked (§11); let go when none does. */
+    /** Hold the desk awake while any campaign runs, if the person asked (§11); let go when none does. Why not, said. */
     private fun awake() {
         val running = loops.values.any { it.isActive }
-        if (running && ai.prefs.swarmKeepAwake) KeepAwake.hold() else if (!running) KeepAwake.release()
+        if (running && ai.prefs.swarmKeepAwake) {
+            if (!KeepAwake.held) awakeWhy = KeepAwake.hold()
+        } else if (!running) {
+            KeepAwake.release()
+        }
     }
 
+    /**
+     * A campaign's loop: every unit, judge and three-way it starts is its child, so Stop or a switch off ends them with it.
+     * Each step reads both switches; a step that fails is logged and the loop backs off, doubling to an hour, never ending.
+     */
     private suspend fun loop(id: String) {
         try {
-            while (true) {
-                val c = campaign(id) ?: return
-                val v = view(id)
-                if (v.state == Campaign.STOPPED || !ai.prefs.heavySwarm) return
-                if (v.state == Campaign.RUNNING) tick(c, v)
-                delay(TICK_MS)
+            coroutineScope {
+                var failures = 0
+                while (true) {
+                    val c = campaign(id) ?: break
+                    val v = view(id)
+                    if (CampaignDecisions.ends(v.state, ai.prefs.heavySwarm, ai.prefs.enabled)) break
+                    if (CampaignDecisions.mayStep(v.state, ai.prefs.heavySwarm, ai.prefs.enabled)) {
+                        try {
+                            tick(this, c, v)
+                            failures = 0
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (t: Throwable) {
+                            failures++
+                            DiagnosticLog.note("heavy-swarm", "a step of ${c.id} failed: ${t.message}")
+                            append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.FAILED, why = CampaignDecisions.why(t.message ?: t::class.simpleName)) }
+                        }
+                    }
+                    delay(CampaignDecisions.backoffMs(failures, TICK_MS))
+                }
+                // Ended (stopped, or a switch off): what it started ends with it.
+                coroutineContext.cancelChildren()
             }
         } finally {
             loops.remove(id)
@@ -201,9 +304,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val chapter = ProgressChapter.build(ProgressChapter.Input(
             c, v, journal, since, KeeperCalibration.read(journal, c.bar), WarnLine.read(v, day(now), c.warnAt), providers,
         ))
-        val path = GuideBook.path(c.deck)
-        val book = ProgressChapter.into(GuideBook.read(ai.files.read(path)), chapter, c.name)
-        ai.files.write(path, GuideBook.write(book))
+        SwarmFiles.intoBook(ai, c.deck, c.name, "the progress chapter") { b -> ProgressChapter.into(b, chapter, c.name) }
         if (!cycleEnds) return
         val top = journal.maxOfOrNull { it.n } ?: 0
         append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.CYCLE_BEGAN, cycle = v.cycle + 1, drafts = listOf(top.toString())) }
@@ -233,7 +334,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val conns = ai.prefs.connections.map { Failover.Conn(it.id, it.provider, it.model) }
         val step = Failover.choose(c.failover["keeper"].orEmpty().ifEmpty { defaultOrder() }, conns, outUntil.keys, blind = false) as? Failover.Choice.On
         val planner = step?.let { s -> ai.prefs.connections.firstOrNull { it.id == s.conn.id } }
-        val admission = planner?.let { runCatching { scheduler.plan(c, parts, ratings, board, it) }.getOrNull() }
+        val admission = planner?.let { p -> runCatching { scheduler.plan(c, parts, ratings, board, p) { u, measured -> spentOn(c.id, p, u, !measured, "the planner") } }.getOrNull() }
         if (admission != null && admission.estimates.isNotEmpty()) ratings = scheduler.rate(c, parts, admission.estimates.associate { it.part to (it.value to it.why) })
         parts.forEach { p -> ratings[p.id]?.let { r -> append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.RATED, part = p.id, why = "${r.kind} ${r.low}–${r.high}", cycle = v.cycle + 1) } } }
         cycleRead[c.id] = parts to ratings
@@ -246,14 +347,18 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     /** The gate ledger and the sealed exam (X.5). */
     private val measures by lazy { SwarmMeasures(swarms, ai) }
 
-    private suspend fun tick(c: Campaign, v: CampaignView) {
+    private suspend fun tick(scope: CoroutineScope, c: Campaign, v: CampaignView) {
         val began = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.at
         if (began == null || System.currentTimeMillis() - began >= c.cycleHours * 3_600_000L || cycleRead[c.id] == null) cycle(c)
         // Drafts waiting for the advisor are tried again: only a keeper or the person ever settles one.
-        swarms.drafts(c.id).filter { it.state == DraftState.AWAITING_KEEPER || it.state == DraftState.WAITING }.take(4).forEach { swarms.judge(c.id, it.id) }
+        swarms.drafts(c.id).filter { it.state == DraftState.AWAITING_KEEPER || it.state == DraftState.WAITING }.take(4).forEach {
+            if (!CampaignDecisions.mayStep(view(c.id).state, ai.prefs.heavySwarm, ai.prefs.enabled)) return
+            swarms.judge(c.id, it.id)
+        }
         val hour = Instant.now().atZone(ZoneId.systemDefault()).hour
         if (c.quiet?.quiet(hour) == true) return
-        val running = swarms.units.values.count { it.campaign == c.id } + v.running.count { it.kind == SwarmScheduler.CHECK }
+        // Lanes are the desk's, shared by every campaign on it: units at work here, of any campaign, and their checks.
+        val running = swarms.units.size + all().sumOf { o -> view(o.id).running.count { it.kind == SwarmScheduler.CHECK } }
         val lanes = c.lanes.perConnection * maxOf(1, ai.prefs.connections.size)
         if (running >= lanes) return
         val waiting = Backlog.waiting(swarms.drafts(c.id))
@@ -267,13 +372,13 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             scheduler.nextSeminarPart(c)?.let { (target, _) ->
                 val unit = "u" + System.currentTimeMillis()
                 append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_QUEUED, unit = unit, unitKind = SwarmScheduler.SEMINAR_READ, part = Parts.PLAN, target = target, why = "the seminar is read first", draft = unit) }
-                launchUnit(c, view(c.id).queued.first { it.unit == unit })
+                launchUnit(scope, c, view(c.id).queued.first { it.unit == unit })
                 return
             }
         }
         val queued = v.queued.firstOrNull()
         if (queued != null && (writing || queued.kind == SwarmScheduler.CHECK)) {
-            launchUnit(c, queued)
+            launchUnit(scope, c, queued)
             return
         }
         // Lanes go to the highest gain per hour, re-read as each unit ends.
@@ -281,9 +386,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             val part = parts.firstOrNull { it.id == ch.part }
             val mark = Steer.marks(log(c.id)).lastOrNull { it.target == ch.part }?.mark
             if (ch.unitKind == SwarmScheduler.MATCHUP_STUDY && ThreeWay.wanted(mark, part?.weight, heldBySingle = false) && running + 3 <= lanes) {
-                launchThree(c, queue(c, ch), part)
+                launchThree(scope, c, queue(c, ch), part)
             } else {
-                launchUnit(c, queue(c, ch))
+                launchUnit(scope, c, queue(c, ch))
             }
         }
     }
@@ -294,48 +399,64 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         return UnitView(e.unit, e.unitKind, e.part, state = UnitView.QUEUED, draft = unit)
     }
 
-    private fun launchUnit(c: Campaign, u: UnitView) {
+    private fun launchUnit(scope: CoroutineScope, c: Campaign, u: UnitView) {
         val now = System.currentTimeMillis()
         if (u.kind == SwarmScheduler.CHECK) {
             append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind) }
-            work.launch { runCheck(c, u) }
+            scope.launch { runCheck(c, u) }
             return
         }
         outUntil.entries.removeIf { it.value <= now }
         val conns = ai.prefs.connections.map { Failover.Conn(it.id, it.provider, it.model) }
         val order = c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }
-        val choice = Failover.choose(order, conns, outUntil.keys, blind = false)
+        val choice = Failover.choose(order, conns, outUntil.keys, blind = false, allows = { k -> allows(c, k) })
         if (choice !is Failover.Choice.On) return
         val connection = ai.prefs.connections.first { it.id == choice.conn.id }.let { if (choice.step.model.isNotBlank()) it.copy(model = choice.step.model) else it }
         // Marked running at once, so the next tick does not start it twice.
         append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, connection = connection.id, provider = connection.provider, model = connection.model) }
-        work.launch { runOne(c, u, connection) }
+        scope.launch { runOne(c, u, connection) }
+    }
+
+    /**
+     * Whether a unit may run on [k] (§9): its connection's own ceiling (`AiConnection.ceiling`) must allow what a unit writes —
+     * its playbook drafts — under the unit's profile; a connection limited below that is passed over, never asked.
+     */
+    private fun allows(c: Campaign, k: Failover.Conn): Boolean {
+        val conn = ai.prefs.connections.firstOrNull { it.id == k.id } ?: return false
+        return conn.ceiling.sanitised().write == TierPrefs.ALLOW
     }
 
     private suspend fun runOne(c: Campaign, u: UnitView, connection: AiConnection) {
         val carried = swarms.draft(c.id, u.draft.ifBlank { u.unit })?.takeIf { it.state == DraftState.OPEN }
         val handed = u.handovers > 0 || carried != null
         val part = cycleRead[c.id]?.first?.firstOrNull { it.id == u.part }
-        val base = if (u.kind == SwarmScheduler.SEMINAR_READ) seminarPart(c, u.target) ?: return else scheduler.brief(u.kind, part)
+        val base = if (u.kind == SwarmScheduler.SEMINAR_READ) seminarPart(c, u.target) else scheduler.brief(u.kind, part)
+        if (base == null) {
+            ended(c, u, System.currentTimeMillis(), 0.0, emptyList(), "its seminar part is gone")
+            return
+        }
         val lowBefore = cycleRead[c.id]?.second?.get(u.part)?.low ?: 0.0
         val startedAt = System.currentTimeMillis()
         val brief = if (handed) Handover.brief(base, listOfNotNull(carried), "Check each line you write with playbook_check.", "another connection", "the connection it was on was out") else base
         val r = try {
-            swarms.runUnit(c.id, c.deck, u.draft.ifBlank { u.unit }, brief, connection, carried, against = part?.takeIf { it.kind in AGAINST }?.target.orEmpty(), unitKind = u.kind) { crew, task ->
-                append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, connection = connection.id, crew = crew, task = task) }
-            }
+            swarms.runUnit(
+                c.id, c.deck, u.draft.ifBlank { u.unit }, brief, connection, carried, against = part?.takeIf { it.kind in AGAINST }?.target.orEmpty(), unitKind = u.kind,
+                began = { crew, task -> append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, connection = connection.id, crew = crew, task = task) } },
+                cancelled = { used, unpriced, on -> spentOn(c.id, on, used, unpriced, "a unit stopped") },
+            )
         } catch (e: CancellationException) {
+            withContext(NonCancellable) { append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_ENDED, unit = u.unit, unitKind = u.kind, part = u.part, why = "cancelled") } }
             throw e
         } catch (t: Throwable) {
-            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_ENDED, unit = u.unit, why = "failed: ${t.message}") }
+            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_ENDED, unit = u.unit, unitKind = u.kind, part = u.part, why = "failed: ${CampaignDecisions.why(t.message)}") }
             return
         }
-        spent(c, connection, r)
-        val out = outOf(r.failure)
+        spent(c, r.connection, r)
+        val out = CampaignDecisions.outage(ended(r))
         if (out != null) {
             // The unit moves, not the task: its crew is already cancelled; its draft goes on, under a handover brief.
-            outUntil[connection.id] = System.currentTimeMillis() + Failover.PATIENCE_MS
-            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.HANDOVER, unit = u.unit, connection = connection.id, why = out.words) }
+            outUntil[r.connection.id] = System.currentTimeMillis() + Failover.PATIENCE_MS
+            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.HANDOVER, unit = u.unit, connection = r.connection.id, why = out.words + ": " + CampaignDecisions.why(r.failure)) }
             append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, drafts = listOfNotNull(r.draft?.id), why = out.words) }
             return
         }
@@ -346,30 +467,47 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         } else {
             d?.let { swarms.saveDraft(it.copy(state = DraftState.UNDONE)) }
         }
-        ended(c, u, startedAt, lowBefore, listOfNotNull(d?.id), r.state?.name?.lowercase().orEmpty())
+        val how = r.state?.name?.lowercase().orEmpty() + if (r.failure.isNotBlank()) ": " + CampaignDecisions.why(r.failure) else ""
+        ended(c, u, startedAt, lowBefore, listOfNotNull(d?.id), how)
+    }
+
+    /**
+     * How a unit's end reads for its connection, from what is typed (§9; the X.2 review): the status a provider's refusal
+     * carried, and whether the unit's own clock ended it — never a model's words about limits or budgets.
+     */
+    private fun ended(r: Swarms.UnitResult): CampaignDecisions.Ended {
+        val status = CampaignDecisions.status(r.failure)
+        return CampaignDecisions.Ended(status = status, ownBudget = r.budgetSpent)
     }
 
     /**
      * Three writers on one piece of work (§15), each its own crew on its own step of the failover order where there are three
      * (else the steps there are, said in the journal as one model), none seeing another's draft; judged together.
      */
-    private fun launchThree(c: Campaign, u: UnitView, part: Part?) {
+    private fun launchThree(scope: CoroutineScope, c: Campaign, u: UnitView, part: Part?) {
         val conns = ai.prefs.connections.map { Failover.Conn(it.id, it.provider, it.model) }
         val order = c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }
-        val steps = order.filter { s -> conns.any { it.id == s.connection } && s.connection !in outUntil.keys }.mapNotNull { s -> ai.prefs.connections.firstOrNull { it.id == s.connection } }
+        val steps = order.filter { s -> conns.any { it.id == s.connection } && s.connection !in outUntil.keys && allows(c, Failover.Conn(s.connection, "", "")) }.mapNotNull { s -> ai.prefs.connections.firstOrNull { it.id == s.connection } }
         if (steps.isEmpty()) return
         val now = System.currentTimeMillis()
         append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, why = "three ways") }
-        work.launch {
+        scope.launch {
             val brief = scheduler.brief(u.kind, part)
             val lowBefore = cycleRead[c.id]?.second?.get(u.part)?.low ?: 0.0
             val ids = ThreeWay.LABELS.indices.map { i -> "${u.unit}-${i + 1}" }
             val results = ids.mapIndexed { i, id ->
                 async {
-                    runCatching { swarms.runUnit(c.id, c.deck, id, brief, steps[i % steps.size], null, against = part?.target.orEmpty(), unitKind = u.kind) }.getOrNull()
+                    val on = steps[i % steps.size]
+                    try {
+                        swarms.runUnit(c.id, c.deck, id, brief, on, null, against = part?.target.orEmpty(), unitKind = u.kind, cancelled = { used, unpriced, k -> spentOn(c.id, k, used, unpriced, "a unit stopped") })
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        null
+                    }
                 }
             }.map { it.await() }
-            results.filterNotNull().forEach { r -> spent(c, ai.prefs.connections.firstOrNull { it.id == r.draft?.writer?.connection } ?: steps.first(), r) }
+            results.filterNotNull().forEach { r -> spent(c, r.connection, r) }
             val drafts = results.mapNotNull { it?.draft }.filter { it.ops.isNotEmpty() }
             drafts.forEach { swarms.saveDraft(it.copy(state = DraftState.WAITING)) }
             val merge = swarms.judgeThree(c.id, drafts.map { it.id }, brief)
@@ -408,18 +546,26 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_ENDED, unit = u.unit, unitKind = u.kind, part = u.part, drafts = drafts, why = why, hours = hours, gain = gain) }
     }
 
-    /** What a unit's model rounds cost, logged for the warning line: priced at list, said as unpriced when it cannot be. */
-    private fun spent(c: Campaign, connection: AiConnection, r: Swarms.UnitResult) {
+    /** What a unit's model rounds cost, logged for the warning line, on the connection it ran on (its route's). */
+    private fun spent(c: Campaign, connection: AiConnection, r: Swarms.UnitResult) = spentOn(c.id, connection, r.spent, r.unpriced, "a unit")
+
+    /**
+     * What a model's rounds cost on [connection] — a unit's, the advisor's or the planner's (the X.2 review) — logged for the
+     * warning line: priced at list on the model it ran, said as unpriced when it cannot be.
+     */
+    internal fun spentOn(campaign: String, connection: AiConnection, used: Usage, unpriced: Boolean, who: String) {
+        val c = campaign(campaign) ?: return
+        if (used.input + used.output + used.cacheRead + used.cacheWrite == 0L && used.costUsd == null) return
         val plan = Spend.isPlan(connection.provider)
         val price = Prices.of(connection.provider, connection.model)
         val dollars = when {
             plan -> null
-            r.spent.costUsd != null -> r.spent.costUsd
-            price != null && !r.unpriced -> Prices.cost(price, r.spent)
+            used.costUsd != null -> used.costUsd
+            price != null && !unpriced -> Prices.cost(price, used)
             else -> null
         }
         val now = System.currentTimeMillis()
-        append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.SPENT, unit = "", connection = connection.id, provider = connection.provider, model = connection.model, dollars = dollars, plan = plan) }
+        append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.SPENT, unit = "", connection = connection.id, provider = connection.provider, model = connection.model, dollars = dollars, plan = plan, why = who) }
         val reading = WarnLine.read(view(c.id), day(now), c.warnAt)
         if (WarnLine.notify(reading, view(c.id))) {
             append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.WARNED, why = WarnLine.words(reading)) }
@@ -439,16 +585,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val AGAINST = setOf(Parts.FIELD, Parts.MATCHUP, Parts.SIDING)
         const val TICK_MS = 30_000L
 
-        /** A failure's words read as a connection out (§9), or null: an ordinary failure ends the unit. */
-        fun outOf(failure: String): Failover.Out? {
-            val f = failure.lowercase()
-            return when {
-                f.isBlank() -> null
-                listOf("401", "403", "invalid api key", "invalid x-api-key", "authentication", "no key saved").any { it in f } -> Failover.Out.KEY
-                listOf("rate limit", "429", "overloaded", "usage limit", "quota", "529").any { it in f } -> Failover.Out.LIMIT
-                listOf("budget", "spent").any { it in f } -> Failover.Out.SPENT
-                else -> null
-            }
-        }
+        /** Said in Settings on a second copy of the app: the first holds the desk's campaigns. */
+        const val SECOND = "Another copy of Neue on this computer runs the campaigns: this one runs none."
+
+        /** A campaign whose `desk` an older build wrote, before desks had ids: read as this desk's. */
+        const val LEGACY_DESK = "desk"
     }
 }

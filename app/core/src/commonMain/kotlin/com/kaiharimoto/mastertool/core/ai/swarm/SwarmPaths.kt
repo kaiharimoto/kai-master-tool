@@ -19,6 +19,12 @@ object SwarmPaths {
     fun draft(campaign: String, id: String) = drafts(campaign) + "/${AiMemory.safeId(id)}.json"
 
     /** The files under `swarm/` a backup carries ([rel] inside Ai's folder): a campaign's record, never its drafts. */
+    /** The campaign whose log [rel] is (`swarm/<campaign>/log.jsonl`), or null. */
+    fun campaignOfLog(rel: String): String? {
+        val parts = rel.split('/')
+        return if (parts.size == 3 && parts[0] == ROOT && parts[1].isNotEmpty() && parts[2] == "log.jsonl") parts[1] else null
+    }
+
     fun backedUp(rel: String): Boolean {
         val parts = rel.split('/')
         return parts.size == 3 && parts[0] == ROOT && parts[1].isNotEmpty() && parts[2] in BACKED_UP

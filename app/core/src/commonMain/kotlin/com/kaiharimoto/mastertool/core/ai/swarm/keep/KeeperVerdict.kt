@@ -97,8 +97,9 @@ object KeeperVerdict {
         }
         val answered = said.copy(contradicts = answers.filterKeys { it in facts.candidates })
         facts.candidates.firstOrNull { it !in answers }?.let { return answered.copy(outcome = Outcome.HOLD, void = "it did not say whether the draft contradicts $it") }
-        // H1: a contradiction of the person's own words that no run settles is theirs to decide.
-        if (answered.contradicts.values.any { it } && !facts.settled && outcome == Outcome.KEEP) {
+        // H1: a contradiction of the person's own words that no run settles is theirs to decide. No run of this version settles
+        // one (`KeeperBrief` says so), so any "yes" holds — a keep or an undo alike: the person reads the conflict.
+        if (answered.contradicts.values.any { it } && !facts.settled) {
             return answered.copy(outcome = Outcome.HOLD, void = "it contradicts the person's own words and no run settles it")
         }
         // A keep it is not sure of is a hold: its only way to be unsure.

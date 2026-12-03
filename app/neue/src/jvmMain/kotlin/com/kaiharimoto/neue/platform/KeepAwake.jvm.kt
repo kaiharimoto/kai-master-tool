@@ -19,16 +19,26 @@ actual object KeepAwake {
         if (held) return null
         val pid = ProcessHandle.current().pid()
         val args = when (Platform.os) {
-            DesktopOs.WINDOWS -> listOf(
-                "powershell", "-NoProfile", "-NonInteractive", "-Command",
-                "Add-Type -Name P -Namespace W -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint e);';" +
-                    " [W.P]::SetThreadExecutionState([uint32]2147483649) | Out-Null; while (Get-Process -Id $pid -ErrorAction SilentlyContinue) { Start-Sleep 30 }",
-            )
+            DesktopOs.WINDOWS -> WinScripts.powershell(WinScripts.keepAwake(pid))
             DesktopOs.MAC -> listOf("caffeinate", "-i", "-w", pid.toString())
             DesktopOs.LINUX -> listOf("systemd-inhibit", "--what=idle:sleep", "--who=Neue Master Tool", "--why=A Heavy Swarm campaign is running", "--mode=block", "tail", "--pid=$pid", "-f", "/dev/null")
             else -> return "This system has no way to stay awake that the app knows."
         }
         return try {
+            if (Platform.os == DesktopOs.WINDOWS) {
+                // The script says HELD once Windows took the request: until then nothing is held, whatever was started.
+                val p = ProcessBuilder(args).redirectErrorStream(true).start()
+                val said = java.util.concurrent.CountDownLatch(1)
+                Background.thread("keep awake") {
+                    runCatching { p.inputStream.bufferedReader().useLines { lines -> lines.forEach { if (it.trim() == WinScripts.HELD) said.countDown() } } }
+                }
+                if (!said.await(20, java.util.concurrent.TimeUnit.SECONDS) || !p.isAlive) {
+                    p.destroy()
+                    return "Windows did not take the request to stay awake: it may sleep while the campaign runs."
+                }
+                child = p
+                return null
+            }
             val p = ProcessBuilder(args).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
             child = p
             Background.thread("keep awake") { runCatching { p.waitFor() } }
@@ -53,10 +63,10 @@ actual object LoginStart {
         val home = File(System.getProperty("user.home") ?: return "No home folder.")
         when (Platform.os) {
             DesktopOs.WINDOWS -> {
-                val key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
-                val args = if (on) listOf("reg", "add", key, "/v", NAME, "/t", "REG_SZ", "/d", "\"$exe\"", "/f") else listOf("reg", "delete", key, "/v", NAME, "/f")
-                val code = ProcessBuilder(args).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor()
-                if (code != 0 && on) "Windows did not take the start entry." else null
+                // Through PowerShell's encoded command, so the path's spaces and quotes reach the registry as written.
+                val p = ProcessBuilder(WinScripts.powershell(WinScripts.runKey(NAME, exe, on))).redirectErrorStream(true).start()
+                val out = p.inputStream.bufferedReader().readText()
+                if (p.waitFor() != 0 || WinScripts.DONE !in out) "Windows did not take the start entry." else null
             }
             DesktopOs.MAC -> {
                 val f = File(home, "Library/LaunchAgents/com.kaiharimoto.neue.login.plist")
@@ -92,4 +102,33 @@ actual object LoginStart {
     }.getOrElse { "It could not be set: ${it.message}" }
 
     private fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+/**
+ * The PowerShell scripts Heavy Swarm runs on Windows (the X.2 review), sent as `-EncodedCommand` (UTF-16LE, base64) so no
+ * quoting rule of the command line can change them; each says a word when it has done its work. Pure, so tested.
+ */
+internal object WinScripts {
+    const val HELD = "HELD"
+    const val DONE = "DONE"
+    const val RUN_KEY = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+
+    fun powershell(script: String): List<String> =
+        listOf("powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encode(script))
+
+    fun encode(script: String): String = java.util.Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
+
+    /** [s] as a single-quoted PowerShell string: its quotes doubled, nothing else read. */
+    fun quote(s: String): String = "'" + s.replace("'", "''") + "'"
+
+    /** Holds the system awake (`ES_CONTINUOUS | ES_SYSTEM_REQUIRED`) while the process [pid] lives, saying HELD once it does. */
+    fun keepAwake(pid: Long): String =
+        "Add-Type -Name P -Namespace W -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint e);'; " +
+            "if ([W.P]::SetThreadExecutionState([uint32]2147483649) -eq 0) { exit 1 }; Write-Output '$HELD'; [Console]::Out.Flush(); " +
+            "while (Get-Process -Id $pid -ErrorAction SilentlyContinue) { Start-Sleep 30 }"
+
+    /** The Run entry [name] set to the quoted [exe] (on), or taken out; says DONE when it has. */
+    fun runKey(name: String, exe: String, on: Boolean): String =
+        if (on) "Set-ItemProperty -Path ${quote(RUN_KEY)} -Name ${quote(name)} -Value ${quote("\"" + exe + "\"")} -ErrorAction Stop; Write-Output '$DONE'"
+        else "Remove-ItemProperty -Path ${quote(RUN_KEY)} -Name ${quote(name)} -ErrorAction SilentlyContinue; Write-Output '$DONE'"
 }

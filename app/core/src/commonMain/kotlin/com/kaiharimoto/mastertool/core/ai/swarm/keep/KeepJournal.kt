@@ -89,7 +89,27 @@ object KeepJournal {
      * are not decisions.
      */
     fun standing(all: List<JournalEntry>): Map<String, JournalEntry> =
-        all.filter { it.agrees == null }.groupBy { it.draft }.mapValues { (_, es) -> es.maxBy { it.n } }
+        decisions(all).groupBy { it.draft }.mapValues { (_, es) -> es.maxBy { it.n } }
+
+    /**
+     * The entries that decide something: not an agreement, and not a WAITING line — a draft that waits (its playbook could
+     * not be read, its advisor is out) or a Keep under way ([KEEPING]) is said in the journal, and decides nothing.
+     */
+    fun decisions(all: List<JournalEntry>): List<JournalEntry> = all.filter { it.agrees == null && it.outcome != JournalOutcome.WAITING }
+
+    /** The first reason of a Keep's intent line, journalled before its save. */
+    const val KEEPING = "keeping: the advisor kept it, and it is being written to the playbook"
+
+    /** [draft]'s Keep under way: its intent line, when no decision followed it. */
+    fun keeping(all: List<JournalEntry>, draft: String): JournalEntry? {
+        val mine = all.filter { it.draft == draft && it.agrees == null }
+        val intent = mine.lastOrNull { it.outcome == JournalOutcome.WAITING && it.reasons.firstOrNull() == KEEPING } ?: return null
+        return intent.takeIf { mine.none { it.outcome != JournalOutcome.WAITING && it.n > intent.n } }
+    }
+
+    /** Whether [draft]'s last journal line already says it waits for [why]: a wait is said once, not every tick. */
+    fun saidWaiting(all: List<JournalEntry>, draft: String, why: String): Boolean =
+        all.lastOrNull { it.draft == draft && it.agrees == null }?.let { it.outcome == JournalOutcome.WAITING && it.reasons.firstOrNull() == why } == true
 
     /** The kept entries after [n] whose drafts read what [n] wrote: what a reversal of [n] flags `REBASE`. */
     fun builtOn(all: List<JournalEntry>, n: Int): List<Int> {

@@ -2,6 +2,9 @@ package com.kaiharimoto.neue.pages
 
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.neue.platform.LoginStart
+import com.kaiharimoto.neue.platform.KeepAwake
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
+import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
 import androidx.compose.foundation.background
@@ -645,7 +648,11 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     // person's switch alone (`AiSettings.INTERNAL`). Off, nothing of it is built.
     if (ai.crews.here) {
         SettingRow("Heavy Swarm", "A standing study of a deck: units draft what ${ai.name} learns, the app's gates check it, and the advisor keeps or undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing of it runs.", helpLines = 3) {
-            MuSwitch(prefs.heavySwarm, { on -> neue.update { it.copy(ai = it.ai.copy(heavySwarm = on)) } })
+            MuSwitch(prefs.heavySwarm, { on ->
+                // Off: every campaign's loop and units end, the desk may sleep, and the start at login is taken out.
+                if (!on && ai.h.swarmStarted) ai.h.swarm.campaigns.switchedOff()
+                neue.update { it.copy(ai = it.ai.copy(heavySwarm = on, swarmLoginStart = if (on) it.ai.swarmLoginStart else false)) }
+            })
         }
         if (prefs.heavySwarm) SwarmRows(ai)
     }
@@ -868,13 +875,18 @@ private fun SwarmRows(ai: AiState) {
         }
     }
     // X.2: a campaign on the open deck — started only by the person's click on the start card.
-    @Suppress("UNUSED_VARIABLE") val rev = swarm.campaigns.revision
-    val running = remember(rev) { swarm.campaigns.all().filter { swarm.campaigns.view(it.id).state != Campaign.STOPPED } }
+    // Read and folded off the frame thread (the X.2 review): a long log is never folded while the page draws.
+    val rev = swarm.campaigns.revision
+    val shown by produceState(emptyList<Pair<Campaign, CampaignView>>(), rev) {
+        value = withContext(Dispatchers.IO) {
+            swarm.campaigns.all().map { it to swarm.campaigns.view(it.id) }.filter { it.second.state != Campaign.STOPPED }
+        }
+    }
+    val running = shown.map { it.first }
     SettingRow("Campaigns", "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes full of units. Its spending only warns past your line.", helpLines = 3) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            running.forEach { c ->
-                val v = swarm.campaigns.view(c.id)
-                Small("${c.name}: ${v.state} · ${v.running.size} running · ${v.ended.size} ended · ${swarm.campaigns.today(c)}", color = Mu.colors.ink70)
+            shown.forEach { (c, v) ->
+                Small("${c.name}: ${v.state} · ${v.running.size} running · ${v.ended.size} ended · ${WarnLine.words(WarnLine.read(v, swarm.campaigns.day(System.currentTimeMillis()), c.warnAt))}", color = Mu.colors.ink70)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (v.state == Campaign.RUNNING) MuButton("Pause", { swarm.campaigns.pause(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
                     else MuButton("Go on", { swarm.campaigns.resume(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
@@ -887,7 +899,13 @@ private fun SwarmRows(ai: AiState) {
         }
     }
     SettingRow("Keep the computer awake", "While a campaign runs, the computer is asked not to sleep; the display may. A closed laptop lid still sleeps on most computers.") {
-        MuSwitch(ai.prefs.swarmKeepAwake, { on -> h.neue.update { it.copy(ai = it.ai.copy(swarmKeepAwake = on)) } })
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            MuSwitch(ai.prefs.swarmKeepAwake, { on ->
+                if (!on) KeepAwake.release()
+                h.neue.update { it.copy(ai = it.ai.copy(swarmKeepAwake = on)) }
+            })
+            swarm.campaigns.awakeWhy?.let { Small(it, color = Mu.colors.ink70) }
+        }
     }
     SettingRow("Start when you log in", "The app opens when you log in to this computer, so a running campaign is taken up.") {
         MuSwitch(ai.prefs.swarmLoginStart, { on ->

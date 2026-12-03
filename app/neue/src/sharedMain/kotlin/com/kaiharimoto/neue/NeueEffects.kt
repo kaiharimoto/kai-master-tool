@@ -192,8 +192,10 @@ fun NeueEffects(h: NeueHolders) {
         }
         // Heavy Swarm (Phase X, X.md §11): a campaign left running is taken up as the app opens — only while the person's
         // switch is on; off, its holder is never built.
+        // Taken up once a run of the app (`restore` keeps to that); either switch off ends what runs, built or not.
         LaunchedEffect(neue.ready, neue.prefs.ai.enabled, neue.prefs.ai.heavySwarm) {
             if (neue.ready && neue.prefs.ai.enabled && neue.prefs.ai.heavySwarm && h.ai.crews.here) h.swarm.campaigns.restore()
+            else if (h.swarmStarted && (!neue.prefs.ai.enabled || !neue.prefs.ai.heavySwarm)) h.swarm.campaigns.switchedOff()
         }
         LaunchedEffect(neue.inspected) { neue.inspected?.let(h.art::want) }
         // As the app opens (1.0.69): a backup first when this version is new here, then the setup still to do.

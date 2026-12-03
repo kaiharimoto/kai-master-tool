@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
@@ -273,7 +274,11 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
      * The planner, once a cycle (§8): the board, the marks and the last refusals; one call of `swarm_propose` on a tool server
      * of its own; admission is code's. Its admitted items and estimates are logged, its refusals too, for the next planner.
      */
-    suspend fun plan(c: Campaign, parts: List<Part>, ratings: Map<String, Rating>, board: GapBoard, connection: AiConnection): PlanAdmit.Admission? {
+    suspend fun plan(
+        c: Campaign, parts: List<Part>, ratings: Map<String, Rating>, board: GapBoard, connection: AiConnection,
+        /** What its rounds used, said once it ends however it ends: the campaign's spend counts the planner too. */
+        spent: (Usage, Boolean) -> Unit = { _, _ -> },
+    ): PlanAdmit.Admission? {
         val calls = ArrayList<JsonObject>()
         val take: suspend (ChatPart.ToolUse) -> ChatPart.ToolResult = { call ->
             if (call.name.removePrefix("mcp__neue__") == PlanAdmit.TOOL) {
@@ -291,10 +296,18 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
             "\n\nTargets you may name (entries, decks): " + targets.take(200).joinToString()
         val served = if (runsAsCli(connection)) ai.ownMcp(listOf(PlanAdmit.SPEC), take) ?: return null else null
         val model = runCatching { if (served != null) ai.newBackend(connection, served) else ai.newBackend(connection) }.getOrElse { served?.stop(); return null }
+        var used = Usage()
+        var measured = true
         try {
             AgentLoop(model, ToolRunner { take(it) }, maxSteps = Roles.PLANNER.steps, now = System::currentTimeMillis, budget = ai.budgetFor(connection))
                 .run(TurnRequest(PlanAdmit.SYSTEM, listOf(ChatTurn.user(brief)), listOf(PlanAdmit.SPEC), connection.model, Roles.PLANNER.effort))
-                .tracedFor(ai, AiSession.MODE_PLANNER, "planner-${c.id}", connection).collect { e -> if (e is AgentEvent.Failed) error(e.message) }
+                .tracedFor(ai, AiSession.MODE_PLANNER, "planner-${c.id}", connection).collect { e ->
+                    when (e) {
+                        is AgentEvent.Round -> { used = used.plus(e.usage); if (!e.measured) measured = false }
+                        is AgentEvent.Failed -> error(e.message)
+                        else -> {}
+                    }
+                }
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -302,6 +315,7 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         } finally {
             closeBackend(model)
             served?.stop()
+            runCatching { spent(used, measured) }
         }
         val view = swarms.campaigns.view(c.id)
         val queued = (view.queued + view.running).map { it.kind to it.part }.toSet()
@@ -336,8 +350,7 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
             ai.deckNames[c.deck] ?: c.name, fromGames = null, fromSeries = null, exam = null,
             parts = parts, ratings = ratings, readiness = readiness, matchups = matchups, doing = doing,
         ))
-        val path = GuideBook.path(c.deck)
-        ai.files.write(path, GuideBook.write(RegionalView.into(GuideBook.read(ai.files.read(path)), chapter, c.name)))
+        SwarmFiles.intoBook(ai, c.deck, c.name, "the regional view") { b -> RegionalView.into(b, chapter, c.name) }
     }
 
     companion object {

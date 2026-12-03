@@ -94,6 +94,11 @@ data class Draft(
      */
     val evidence: List<DraftSource> = emptyList(),
     val writer: Who = Who(),
+    /**
+     * Every connection that wrote into it (X.1 review): a draft carried over to another connection keeps its first writers, so
+     * the advisor is never one of them ([KeeperPick]). Older drafts have only [writer].
+     */
+    val writers: List<Who> = emptyList(),
     /** The unit's kind (`study-line`, `seminar-read` …): what G11 asks of a seminar's reading. "" for X.1's units. */
     val unitKind: String = "",
     /** Whether the unit's work is blind (its test held on this desk): never written or judged on Codex. */
@@ -107,6 +112,9 @@ data class Draft(
     val after: List<Play> get() = ops.mapNotNull { DraftCodec.play(it.after) }
 
     val outsideSourced: Boolean get() = outside.isNotEmpty()
+
+    /** [writers] and [writer], the ones with a connection, each once. */
+    val allWriters: List<Who> get() = (writers + writer).filter { it.connection.isNotBlank() || it.provider.isNotBlank() }.distinct()
 
     /** The runs that passed on [op] as it stands now. */
     fun passing(op: DraftOp): List<DraftRun> {

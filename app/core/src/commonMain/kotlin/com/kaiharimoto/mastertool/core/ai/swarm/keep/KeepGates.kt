@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.swarm.keep
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
 import com.kaiharimoto.mastertool.core.ai.brain.BrainState
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.BrainView
@@ -38,6 +39,13 @@ object KeepGates {
         val now: Long = 0,
         /** The person's seminars by id (G11): what a `seminar:` citation is resolved against. */
         val seminars: (String) -> Seminar? = { null },
+        /**
+         * G5 on the deck's brain as Sleep reads it (the X.1 review): the view before (its marks, archive, ledger and checks) and
+         * the reader that gives any view its states and items. The desk always passes both, and holds a draft when it cannot
+         * read them; a test without them reads the playbook alone.
+         */
+        val brain: BrainView? = null,
+        val reread: ((BrainView) -> Pair<BrainView, List<BrainItem>>)? = null,
     )
 
     const val G1 = "G1 Numbers"
@@ -103,7 +111,8 @@ object KeepGates {
         val after = DraftCodec.play(op.after) ?: return@mapNotNull null
         val before = DraftCodec.play(op.before)
         when {
-            after.check != before?.check -> Refusal(G2, "${op.id} writes a check: a check is set by a run of the app, never by a draft")
+            // Only a check the draft brings: an edit that leaves a kept check out lets it go (G5 weighs that), never sets one.
+            after.check != null && after.check != before?.check -> Refusal(G2, "${op.id} writes a check: a check is set by a run of the app, never by a draft")
             after.confidence == Play.Confidence.VERIFIED && before?.confidence != Play.Confidence.VERIFIED ->
                 Refusal(G2, "${op.id} says verified: only a run says that")
             else -> null
@@ -143,8 +152,8 @@ object KeepGates {
         if (!draft.outsideSourced) return emptyList()
         return draft.ops.flatMap { op ->
             val p = DraftCodec.play(op.after) ?: return@flatMap emptyList()
-            val declared = p.sources.map { it.ref } + draft.outside
-            InjectionSigns.find(text(p) + "\n" + p.sources.joinToString("\n") { it.note }, declared).map { Refusal(G9, "${op.id}: $it") }
+            // Only what the host recorded as read outside declares an address: a draft's own refs never do (a model writes them).
+            InjectionSigns.find(shapeText(p), draft.outside).map { Refusal(G9, "${op.id}: $it") }
         }
     }
 
@@ -159,17 +168,42 @@ object KeepGates {
         }
     }
 
-    /** G6: an item whose source is the person is never edited by a unit; their words stay byte for byte (and G5's rule 7). */
-    private fun person(draft: Draft, c: Context): List<Refusal> = draft.ops.filter { it.op == DraftOp.EDIT }.mapNotNull { op ->
-        val kept = c.stored.entry(op.id) ?: return@mapNotNull null
-        if (BrainItems.sourceOf(kept) == BrainItems.PERSON) Refusal(G6, "${op.id} is the person's own words: a unit never edits them") else null
+    /**
+     * G6: the person's words are theirs. An item whose source is the person is never edited by a unit, and no op of any draft
+     * names the person as a source — only the person's own act (a steer, their Keep) writes "the person"; a model never does.
+     */
+    private fun person(draft: Draft, c: Context): List<Refusal> = draft.ops.mapNotNull { op ->
+        val kept = if (op.op == DraftOp.EDIT) c.stored.entry(op.id) else null
+        val after = DraftCodec.play(op.after)
+        when {
+            kept != null && BrainItems.sourceOf(kept) == BrainItems.PERSON -> Refusal(G6, "${op.id} is the person's own words: a unit never edits them")
+            after != null && after.sources.any { personRef(it.ref) } -> Refusal(G6, "${op.id} names the person as its source: only the person's own act writes that")
+            else -> null
+        }
     }
+
+    /** A source ref that says the person said it, as `BrainItems.sourceOf` reads one. */
+    fun personRef(ref: String): Boolean = ref.trim().startsWith("the person", ignoreCase = true)
+
+    /** Everything of [p] G9 reads for instruction-shaped text: its words, its sources' notes, its opponent, needs and cards. */
+    fun shapeText(p: Play): String = listOf(
+        text(p), p.sources.joinToString("\n") { it.note }, p.againstId, p.needs.joinToString(" "), p.cards.joinToString(" "),
+        p.steps.joinToString(" ") { it.card },
+    ).joinToString("\n")
 
     private fun setDiff(draft: Draft, c: Context): List<Refusal> {
         val after = KeepApply.apply(c.stored, draft, c.now).getOrElse { return listOf(Refusal(G7, it.message ?: "it could not be placed")) }.book
         fun view(b: Playbook, states: Map<String, BrainState>) =
             BrainView(b, states = states, sources = b.entries.associate { "p:${it.id}" to BrainItems.sourceOf(it) })
-        return SleepGate.hold(view(c.stored, c.states), view(after, c.states)).map { b ->
+        val breaches = if (c.brain != null && c.reread != null) {
+            // The brain whole: the store's marks, archive, ledger and checks, each view's states computed as Sleep's are.
+            val (before, _) = c.reread.invoke(c.brain.copy(book = c.stored))
+            val (afterView, items) = c.reread.invoke(c.brain.copy(book = after))
+            SleepGate.hold(before, afterView, itemsAfter = items)
+        } else {
+            SleepGate.hold(view(c.stored, c.states), view(after, c.states))
+        }
+        return breaches.map { b ->
             Refusal(if (b.rule == "person") G6 else G5, "${b.rule}: ${b.id} — ${b.words}")
         }
     }

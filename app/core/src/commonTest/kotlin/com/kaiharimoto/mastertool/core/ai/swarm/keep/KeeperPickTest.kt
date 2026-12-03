@@ -26,6 +26,14 @@ class KeeperPickTest {
     }
 
     @Test
+    fun noWriterOfACarriedDraftJudgesIt() {
+        // Begun on one maker, carried over to another: the advisor is a third, never either writer.
+        val d = Fx.draft(DraftCodec.add(Fx.line())).copy(writer = gpt.who, writers = listOf(sonnet.who))
+        val p = picked(d, sonnet, gpt, opus)
+        assertTrue(p.keepers.none { it == sonnet || it == gpt })
+    }
+
+    @Test
     fun theSameModelIsSaidSo() {
         val p = picked(Fx.draft(DraftCodec.add(Fx.line())), sonnet)
         assertTrue(p.sameModel)

@@ -320,6 +320,27 @@ JournalEntry(
   undone and journalled as REFUSED (G10). A kept line is therefore CHECKED at once when its run passed. The advisor's
   Keep still raises nothing: "kept" and "checked" stay two facts, drawn apart in the guide.
 
+**As built (the X.1 review, hardening).**
+- **A Keep is whole.** Its intent line (outcome WAITING, first reason `KeepJournal.KEEPING`, with the undo) is journalled
+  before the save, and the save, the check and the journal run past a cancellation.
+  - A Keep the app stopped midway is found at the draft's next judging. If its entries are in the playbook
+    (`KeepApply.landed`), it is journalled as kept; otherwise it is judged again. It is never applied twice.
+  - WAITING lines decide nothing (`KeepJournal.decisions`). A wait is journalled once per reason.
+- **The check at Keep runs in chunks of `LineCheck.MOST`.** When it cannot run (the Mapper busy, the deck changed), the
+  Keep is taken back and the draft waits. When a take-back fails, that is journalled and the draft is held.
+- **The person's Keep is the advisor's path:** the gates again, the same check at Keep, the same claim. A HELD whose undo
+  failed, with its entries still in the playbook, is refused rather than written twice.
+- **G5 reads the brain whole**, as Sleep does (marks, archive, ledger, checks, each view's states). When it cannot be read
+  the draft waits.
+- **H1: no run settles a contradiction** in this version, so any "yes" holds, whether the verdict was keep or undo.
+- **G6 refuses any op that names the person as its source**, add or edit; only the person's own act writes that.
+- **G2 refuses only a check a draft brings.** The brief wraps run output, the edited entries as kept and the person's
+  words in envelopes.
+- **G9 also reads `against`, `needs` and step cards.** A draft's own refs never declare an address; only what the host
+  recorded as read outside does.
+- **A provider error is not a Hold.** The draft waits, and the next keeper of the campaign's keeper order is tried.
+  `Draft.writers` keeps every connection that wrote into a carried draft, and the advisor is none of them.
+
 ---
 
 ## 6. The campaign (`core/ai/swarm/Campaign.kt`)
@@ -675,6 +696,27 @@ batch one signature). At 360 dp each is one column.
 - Windows needs a native call. If the build has no JNA, a child PowerShell holding the request is the fallback; decide
   at build time, not here. **As built (X.2):** the build has no JNA, so Windows uses the child PowerShell, which ends with
   the app; Linux's child is `systemd-inhibit … tail --pid=<app>`, so it too ends with the app.
+
+**As built (the X.1–X.3 review, hardening).**
+- The Windows scripts go as `-EncodedCommand`, so no quoting rule touches the path. The keep-awake script says `HELD` only
+  once Windows took the request; `hold` waits for that word and says why when it does not come. Switching Heavy Swarm or Ai
+  off releases it and takes the login entry out.
+- `restore` runs once per process (and again after a switch is turned back on). The first instance holds `swarm/desk.lock`
+  for its life; a second runs no campaign and says so in Settings.
+- A campaign made on another desk (`swarm/desk-id`, never synced or backed up) is paused at launch, never run from a file,
+  and so is a campaign restored from a backup. Units already at work in this process are never queued again.
+- A campaign's units, judges and three-ways are children of its loop, so Stop or a switch off ends them. Each step reads
+  both switches. A failing step is logged (`failed`) and the loop backs off, doubling to an hour.
+- An outage comes from typed signals only (`CampaignDecisions.outage`): a provider status written as a status (`HTTP 429`,
+  `status: 403`), or the crew's own budget stop (the unit's, never the connection's). A model's words about limits are not
+  an outage.
+- **Units claim nothing.** `swarm-draft:<id>` is not a resource `ClaimScope` admits, and a unit's writes go to its own
+  draft file anyway. Keep and the person's reversals take `playbook:<deck>` on the board briefly, past a cancellation.
+  Lanes are counted across every campaign on the desk.
+- Spend is logged per unit end, including cancelled and failed units. A unit that died with the app is logged as
+  "unpriced". The advisor's and the planner's rounds are logged too, on the connection each ran on.
+- **Deferred:** rotating the campaign log and pruning UNDONE drafts. Drafts are kept for reversals (§5.2), and rotation
+  needs a format decision; both are open for X.6.
 
 ## 12. The re-check, and "Sleep is never scheduled" (D6, decided)
 

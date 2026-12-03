@@ -60,6 +60,17 @@ object KeepApply {
     fun undo(now: Playbook, undo: List<CrewWrite.EntryChange>): Result<Playbook> =
         CrewReview.undoPlaybook(asWrite(now.deckId, undo), now)
 
+    /**
+     * Whether [undo]'s changes are in [stored] (the X.1 review): a Keep the app stopped between its save and its journal entry
+     * is found by this at the draft's next judging, and journalled as kept — never applied twice. An entry is there when its
+     * id holds an entry of the same kind, title and words (a check set on it since does not count against it).
+     */
+    fun landed(stored: Playbook, undo: List<CrewWrite.EntryChange>): Boolean = undo.isNotEmpty() && undo.all { c ->
+        val now = stored.entry(c.id)
+        val want = DraftCodec.play(c.after)
+        now != null && want != null && now.kind == want.kind && now.title == want.title && now.body == want.body
+    }
+
     /** A draft whose undo was taken back, applied again on today's store (a reversed Undo, §5.7): the same as a first Keep. */
     fun again(book: Playbook, draft: Draft, now: Long): Result<Applied> = apply(book, draft, now)
 

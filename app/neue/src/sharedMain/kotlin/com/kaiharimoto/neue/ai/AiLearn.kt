@@ -75,16 +75,16 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         if (name !in NAMES) return null
         // The replay library is every deck's: no deck needed (1.1.51).
         if (name == "replay_library") return replayLibrary(ToolArgs.string(i, "query").orEmpty(), ToolArgs.string(i, "open"), ToolArgs.string(i, "what") ?: "text", ToolArgs.int(i, "from") ?: 0)
-        // A course study keeps to its own deck, whatever deck it names (1.1.52: it could write another deck's playbook).
-        val deck = currentCoroutineContext()[StudyRun]?.deckId ?: ToolArgs.string(i, "deck_id")?.trim()?.takeIf { it.isNotEmpty() } ?: deckId
-            ?: return fail("No deck in view: open one, or name it with deck_id.")
         // Heavy Swarm (Phase X, `X.md` §5.2): a unit's writes are drafts, and it reads kept knowledge plus its own drafts. A
-        // swarm crew with no unit at work here writes nothing at all.
+        // swarm crew with no unit at work here writes nothing at all. Its deck is its unit's, whatever deck is open: a unit
+        // claims nothing (its writes are its draft's), so no claim pins the deck for it.
         val swarmCrew = Swarms.crewHere()
-        val unit = swarmCrew?.let { c -> if (h.ai.prefs.heavySwarm && h.swarmStarted) h.swarm.unitOf(c) else null }
         if (swarmCrew != null) {
+            val unit = if (h.ai.prefs.heavySwarm && h.swarmStarted) h.swarm.unitOf(swarmCrew) else null
             if (unit == null) return fail(Swarms.ORPHAN)
-            if (deck != unit.deck) return fail("This unit studies ${deckName(unit.deck)} alone.")
+            val named = ToolArgs.string(i, "deck_id")?.trim()?.takeIf { it.isNotEmpty() && it != "open" }
+            if (named != null && named != unit.deck) return fail("This unit studies ${deckName(unit.deck)} alone.")
+            val deck = unit.deck
             return when (name) {
                 "playbook_search" -> search(deck, i, unit)
                 "playbook_read" -> read(deck, ToolArgs.strings(i, "ids"), unit)
@@ -96,6 +96,9 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
                 else -> null
             }
         }
+        // A course study keeps to its own deck, whatever deck it names (1.1.52: it could write another deck's playbook).
+        val deck = currentCoroutineContext()[StudyRun]?.deckId ?: ToolArgs.string(i, "deck_id")?.trim()?.takeIf { it.isNotEmpty() } ?: deckId
+            ?: return fail("No deck in view: open one, or name it with deck_id.")
         return when (name) {
             "playbook_search" -> search(deck, i)
             "playbook_read" -> read(deck, ToolArgs.strings(i, "ids"))
@@ -293,7 +296,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             if (out.words.isNotBlank()) said += out.words
             if (out.changed) after = out.book
         }
-        if (moved) said += "The deck changed while they ran: nothing was kept — check them again."
+        if (moved) said += DECK_MOVED
         if (unit != null) {
             // A unit's check is kept beside its draft (`X.md` §5.2), never on a stored entry; the store's own is run at Keep.
             for ((_, p, v) in ran) {
@@ -512,6 +515,9 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
     companion object {
+        /** Said when the deck changed while lines were checked: nothing of the run is kept (Heavy Swarm's Keep waits on it). */
+        const val DECK_MOVED = "The deck changed while they ran: nothing was kept — check them again."
+
         val NAMES = LearnTools.names
         const val UNREADABLE = "The playbook file could not be read: it is left as it is, never written over. Tell the person."
     }

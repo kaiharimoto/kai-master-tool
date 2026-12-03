@@ -33,7 +33,7 @@ object ProgressChapter {
 
     fun build(i: Input): GuideBook.Chapter {
         val standing = KeepJournal.standing(i.journal)
-        val recent = i.journal.filter { it.n > i.since && it.agrees == null }
+        val recent = KeepJournal.decisions(i.journal).filter { it.n > i.since }
         val from = recent.minOfOrNull { it.n }
         val to = recent.maxOfOrNull { it.n }
         val range = if (from == null) "the journal (nothing new)" else "the journal, entries $from–$to"

@@ -559,6 +559,20 @@ class Crews(private val ai: AiState) {
         writer.launch { repeat(2) { runCatching { File(ai.files.root, CrewLog.FOLDER).deleteRecursively() } } }
     }
 
+    /**
+     * Lets an ended crew go (Heavy Swarm, the X.2 review): its engine out of this run's memory once every task of it has
+     * ended, so a campaign's many short crews do not pile up. Its log stays on disk; [of] reads it again if asked.
+     */
+    fun forgetCrew(conversation: String) {
+        val e = synchronized(engines) { engines[conversation] } ?: return
+        if (e.snapshot().tasks.any { it.state == TaskState.QUEUED || it.state == TaskState.RUNNING }) return
+        synchronized(engines) {
+            engines.remove(conversation)
+            profiles.remove(conversation)
+        }
+        e.close()
+    }
+
     fun stop(conversation: String?) {
         val engine = conversation?.let { synchronized(engines) { engines[it] } } ?: return
         work.launch { engine.cancelAll() }
