@@ -53,7 +53,7 @@ data class BookGrid(
     fun x(n: Int): Float = margin + (n.coerceIn(1, columns) - 1) * (column + gutter)
 
     /** [y] moved down to the next line of the baseline grid. */
-    fun snap(y: Float): Float = ceil(y / unit - 1e-3f) * unit
+    fun snap(y: Float): Float = ceil(y / unit - 1e-3f) * unit + 0f // + 0f: never −0
 
     /** [h] rounded up to whole units: what a picture of that height takes on the page. */
     fun units(h: Float): Float = snap(h)

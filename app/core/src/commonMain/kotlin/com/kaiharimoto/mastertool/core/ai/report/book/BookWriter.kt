@@ -160,7 +160,7 @@ object BookWriter {
                     is Block.Table -> if (b.header.isEmpty()) add("Section \"${s.title}\": a table needs a header.")
                     is Block.Odds -> if (b.rows.isEmpty() || b.rows.any { it.cards.isEmpty() && it.role.isBlank() }) add("Section \"${s.title}\": each odds row needs cards or a role.")
                     // Kept when read from a later version's file; never written new (2026-12).
-                    is Block.Unknown -> add("Section \"${s.title}\": \"${b.kind}\" is not a block this version can draw — use one of ${TYPES.joinToString()}, with its fields.")
+                    is Block.Unknown -> add("Section \"${s.title}\": a block's \"type\" is one of ${TYPES.joinToString()}, with its fields — \"${b.kind}\" is not, or its fields are not that type's.")
                     else -> Unit
                 }
             }
