@@ -136,7 +136,17 @@ data class GuideBook(
          * only"): written, so never a planned one. The one rule every export calls; the Heavy Swarm's drafts and progress
          * chapter join it at integration. The reader in the app shows every chapter, planned ones too.
          */
-        fun kept(chapter: Chapter): Boolean = chapter.written
+        fun kept(chapter: Chapter): Boolean = chapter.written && !isView(chapter)
+
+        /**
+         * The id prefix of a chapter that is a view (2026-12): the Heavy Swarm's front page (`swarm-regional`) and progress
+         * chapter (`swarm-progress`) are written whole by the app from the campaign's state — ratings, "Not ready" — and are
+         * never a kept chapter, so they never travel in an export (kai: "kept chapters only: no drafts, no progress chapter").
+         */
+        const val VIEW_PREFIX = "swarm-"
+
+        /** Whether [chapter] is a view the app writes ([VIEW_PREFIX]): shown in the reader, never exported. */
+        fun isView(chapter: Chapter): Boolean = chapter.id.startsWith(VIEW_PREFIX)
 
         /** [book] as an export carries it: its [kept] chapters only. */
         fun forExport(book: GuideBook, kept: (Chapter) -> Boolean = ::kept): GuideBook = book.copy(chapters = book.chapters.filter(kept))

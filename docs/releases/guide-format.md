@@ -43,7 +43,8 @@ and Neue's shared code, so it ships on both tracks.
 - **A matchup is named once, with its deck's art**: a head such as "vs Maliss" carries the deck's cover stack (in the
   PDF, the slides, the HTML and their contents), and the siding under it no longer repeats the name.
 - **Shared exports carry kept chapters only** (slice 4): the phone PDF, the slides and the HTML leave out a planned
-  chapter, which is not written yet — the reader in the app still shows it. The slides never carry your own notes.
+  chapter, which is not written yet, and the Heavy Swarm's front page and progress chapter, which are views of the
+  campaign — the reader in the app still shows them all. The slides never carry your own notes.
 
 ## Stored data
 - **A guide with a block from a later version still reads.** Until now a book was read in one piece, so one block of a kind

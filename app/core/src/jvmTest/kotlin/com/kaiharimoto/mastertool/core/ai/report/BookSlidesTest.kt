@@ -41,6 +41,22 @@ class BookSlidesTest {
     }
 
     @Test
+    fun theHeavySwarmsViewsNeverTravelInAnExport() {
+        fun view(id: String, title: String) = GuideBook.Chapter(id = id, title = title, sections = listOf(GuideBook.Section(id = "$id/s", title = "Zzview $title", blocks = listOf(com.kaiharimoto.mastertool.core.ai.report.book.Block.Text("Not ready.", id = "$id/s/1")))))
+        val withViews = book.copy(chapters = listOf(view("swarm-regional", "Front page")) + book.chapters + view("swarm-progress", "Progress"))
+        assertTrue(GuideBook.isView(withViews.chapters.first()) && !GuideBook.kept(withViews.chapters.last()))
+        assertEquals(book.chapters.filter { it.written }.map { it.id }, GuideBook.forExport(withViews).chapters.map { it.id })
+        fun pagesOf(b: ByteArray) = pages(String(b, Charsets.ISO_8859_1))
+        assertEquals(pagesOf(BookSlides.render(book, fonts, { pictures[it] }, null)), pagesOf(BookSlides.render(withViews, fonts, { pictures[it] }, null)), "the slides")
+        assertEquals(pagesOf(BookPdf.render(book, fonts, { pictures[it] }, null)), pagesOf(BookPdf.render(withViews, fonts, { pictures[it] }, null)), "the phone PDF")
+        val raw = mapOf(
+            com.kaiharimoto.mastertool.core.ai.report.book.Weight.REGULAR to File("../table/src/commonMain/composeResources/font/inter_regular.ttf").readBytes(),
+        )
+        val html = com.kaiharimoto.mastertool.core.ai.report.book.BookHtml.render(withViews, raw, com.kaiharimoto.mastertool.core.ai.report.book.Faces.of(fonts), { null })
+        assertTrue("Zzview" !in html && "swarm-" !in html, "the HTML")
+    }
+
+    @Test
     fun keptChaptersOnlyAndNeverAPlannedOne() {
         val planned = book.copy(chapters = book.chapters + GuideBook.Chapter(id = "later", title = "Planned for later")).withIds()
         val pdf = String(BookSlides.render(planned, fonts, { pictures[it] }, null), Charsets.ISO_8859_1)

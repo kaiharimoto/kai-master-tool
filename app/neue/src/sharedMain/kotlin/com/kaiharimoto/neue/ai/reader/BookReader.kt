@@ -259,7 +259,9 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
             }
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (contents && wide) {
-                    Box(Modifier.width(300.dp).fillMaxHeight()) { Contents(book, chapter, jump, Modifier.fillMaxSize(), older) }
+                    Box(Modifier.width(300.dp).fillMaxHeight()) {
+                        CompositionLocalProvider(LocalBookMarks provides marks, LocalBookCards provides cards) { Contents(book, chapter, jump, Modifier.fillMaxSize(), older) }
+                    }
                     VRule(color = c.ink12)
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -286,7 +288,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                                                 onNote = { text -> keep(notes.note(block, text, System.currentTimeMillis())) },
                                             ) {
                                                 Column {
-                                                    Piece(art, item.block, z, width, cards, open, notes, keep)
+                                                    Piece(art, item.block, z, width, cards, open, notes, keep, item.head)
                                                     if (item.chapter in older) TypedOnOlderDeck(item.block, ai.name)
                                                 }
                                             }
@@ -305,7 +307,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         if (book != null && contents && !wide) {
             Box(Modifier.fillMaxSize().padding(top = 49.dp).background(c.ink.copy(alpha = 0.12f)).muClickable { contents = false })
             Column(Modifier.padding(top = 49.dp).width(minOf(maxWidth - 48.dp, 340.dp)).fillMaxHeight().background(c.paper)) {
-                Contents(book, chapter, jump, Modifier.weight(1f), older)
+                CompositionLocalProvider(LocalBookMarks provides marks, LocalBookCards provides cards) { Contents(book, chapter, jump, Modifier.weight(1f), older) }
                 HRule()
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Exports(h, deckId, book, deck)
@@ -331,7 +333,7 @@ private sealed interface Item {
 
     data class Opener(override val chapter: Int, override val id: String) : Item
     data class Head(override val chapter: Int, val section: Int, override val id: String) : Item
-    data class Piece(override val chapter: Int, val block: Block, override val id: String) : Item
+    data class Piece(override val chapter: Int, val block: Block, override val id: String, val head: String = "") : Item
     data object Sources : Item {
         override val id = "sources"
         override val chapter = Int.MAX_VALUE
@@ -414,7 +416,7 @@ private fun itemsOf(book: GuideBook): List<Item> = buildList {
         add(Item.Opener(ci, ch.id))
         ch.sections.forEachIndexed { si, s ->
             add(Item.Head(ci, si, s.id))
-            s.blocks.forEachIndexed { bi, b -> add(Item.Piece(ci, b, b.id.ifBlank { "${s.id}/${bi + 1}" })) }
+            s.blocks.forEachIndexed { bi, b -> add(Item.Piece(ci, b, b.id.ifBlank { "${s.id}/${bi + 1}" }, s.title)) }
         }
     }
     if (book.sources.isNotEmpty()) add(Item.Sources)
@@ -516,7 +518,7 @@ private fun Contents(book: GuideBook, at: Int, jump: (String) -> Unit, modifier:
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Mono("${two(ci + 1)}.${si + 1}", color = c.ink45)
-                        Small(s.title, Modifier.weight(1f), color = c.ink70)
+                        Titled(s.title, Modifier.weight(1f), MuType.row(f), c.ink70)
                     }
                 }
                 Box(Modifier.height(6.dp))
@@ -607,7 +609,7 @@ private fun Opener(book: GuideBook, ci: Int, jump: (String) -> Unit, onBuilder: 
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Mono("${two(ci + 1)}.${si + 1}", color = c.ink45)
-                MuText(s.title, Modifier.weight(1f), style = MuType.body(f).copy(fontSize = t.caption.size.sp, lineHeight = t.caption.lead.sp), color = c.ink)
+                Titled(s.title, Modifier.weight(1f), MuType.body(f).copy(fontSize = t.caption.size.sp, lineHeight = t.caption.lead.sp), c.ink)
             }
         }
     }
@@ -648,7 +650,7 @@ private fun Head(book: GuideBook, ci: Int, si: Int) {
         }
         if (s.blocks.firstOrNull() !is Block.Lesson) {
             Box(Modifier.height(8.dp))
-            MuText(s.title, style = MuType.h1(f).copy(fontWeight = FontWeight.Bold, fontSize = head.size.sp, lineHeight = head.lead.sp, letterSpacing = (-0.01).em), color = c.ink)
+            Titled(s.title, Modifier, MuType.h1(f).copy(fontWeight = FontWeight.Bold, fontSize = head.size.sp, lineHeight = head.lead.sp, letterSpacing = (-0.01).em), c.ink)
         }
     }
 }
@@ -659,7 +661,7 @@ private fun Head(book: GuideBook, ci: Int, si: Int) {
  * and graded by the person, and the odds for going first or second — the ticks and grades kept in the person's marks.
  */
 @Composable
-private fun Piece(art: BookArt, b: Block, z: Float, width: Float, cards: (String) -> Card?, open: (String) -> Unit, notes: BookNotes, keep: (BookNotes) -> Unit) {
+private fun Piece(art: BookArt, b: Block, z: Float, width: Float, cards: (String) -> Card?, open: (String) -> Unit, notes: BookNotes, keep: (BookNotes) -> Unit, head: String = "") {
     val onTag: (String) -> Unit = { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         when (b) {
@@ -705,14 +707,15 @@ private fun Piece(art: BookArt, b: Block, z: Float, width: Float, cards: (String
                 }
             }
             is Block.Odds -> OddsView(art, b, z, width, cards, onTag)
-            else -> Drawings(art, b, z, width, cards, onTag)
+            else -> Drawings(art, b, z, width, cards, onTag, head)
         }
     }
 }
 
 @Composable
-private fun Drawings(art: BookArt, b: Block, z: Float, width: Float, cards: (String) -> Card?, onTag: (String) -> Unit) {
-    val d = remember(art, b, width) { art.drawings(b, width) }
+private fun Drawings(art: BookArt, b: Block, z: Float, width: Float, cards: (String) -> Card?, onTag: (String) -> Unit, head: String = "") {
+    // Under its section's head: a ledger under a head that names its matchup does not name it again.
+    val d = remember(art, b, width, head) { art.drawings(b, width, head) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { d.forEach { DrawingView(it, z, cards, onTag = onTag) } }
 }
 
@@ -793,30 +796,53 @@ private fun Words(t: Block.Text) {
     val h = BookMarks.height(body.size)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (t.label.isNotBlank()) Micro(t.label, color = c.ink)
-        paragraphs.forEach { para ->
-            val inlines = remember(para) { ChatMarkdown.inline(para) }
-            val found = remember(inlines, marks) {
-                inlines.filterIsInstance<Inline.Card>().map { it.name }.distinct().mapNotNull { n -> marks.resolve(n)?.let { n to it } }.toMap()
-            }
-            if (found.isEmpty()) {
-                MuText(styled(inlines), style = style, color = c.ink)
-            } else {
-                val text = markedText(inlines, found)
-                // The mark's box in sp, as the words' size is; its drawing scaled to fill it whatever the font scale.
-                val content = remember(found, density) {
-                    found.map { (name, m) ->
-                        val d = BookMarks.drawing(m, h)
-                        val gap = BookMarks.gap(h)
-                        "mk:$name" to InlineTextContent(Placeholder((d.width + gap).sp, d.height.sp, PlaceholderVerticalAlign.TextCenter)) {
-                            val z = with(density) { h.sp.toDp().value } / h
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) { DrawingView(d, z, cards) }
-                        }
-                    }.toMap()
-                }
-                MuText(text, style = style, color = c.ink, inlineContent = content)
-            }
-        }
+        paragraphs.forEach { para -> MarkedParagraph(para, Modifier, style, c.ink, h, marks, cards, density) }
     }
+}
+
+/**
+ * A section's head or a contents row (2026-12): a matchup it names with its deck's stack before the name
+ * (`BookMarks.titled`), as the exports draw it; otherwise the title as it is.
+ */
+@Composable
+private fun Titled(title: String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color) {
+    val marks = LocalBookMarks.current
+    val text = remember(title, marks) { marks.titled(title) }
+    if ("[[" !in text) {
+        MuText(title, modifier, style = style, color = color)
+    } else {
+        MarkedParagraph(text, modifier, style, color, BookMarks.height(style.fontSize.value), marks, LocalBookCards.current, LocalDensity.current)
+    }
+}
+
+/** One paragraph of words with each named card, deck and term's mark set in the line before its name. */
+@Composable
+private fun MarkedParagraph(
+    para: String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, h: Float,
+    marks: BookMarks, cards: (String) -> Card?, density: androidx.compose.ui.unit.Density,
+) {
+    val inlines = remember(para) { ChatMarkdown.inline(para) }
+    val found = remember(inlines, marks) {
+        inlines.filterIsInstance<Inline.Card>().map { it.name }.distinct().mapNotNull { n -> marks.resolve(n)?.let { n to it } }.toMap()
+    }
+    if (found.isEmpty()) {
+        MuText(styled(inlines), modifier, style = style, color = color)
+    } else {
+        val text = markedText(inlines, found)
+        // The mark's box in sp, as the words' size is; its drawing scaled to fill it whatever the font scale.
+        val content = remember(found, density) {
+            found.map { (name, m) ->
+                val d = BookMarks.drawing(m, h)
+                val gap = BookMarks.gap(h)
+                "mk:$name" to InlineTextContent(Placeholder((d.width + gap).sp, d.height.sp, PlaceholderVerticalAlign.TextCenter)) {
+                    val z = with(density) { h.sp.toDp().value } / h
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) { DrawingView(d, z, cards) }
+                }
+            }.toMap()
+        }
+        MuText(text, modifier, style = style, color = color, inlineContent = content)
+    }
+
 }
 
 /** [styled]'s words with a mark's place before each name in [found]: a card's name a link that opens it, as [styled] has it. */
