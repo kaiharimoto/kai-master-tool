@@ -64,6 +64,9 @@ object CampaignKinds {
 
     /** A step of the campaign's loop failed (the X.2 review): said, and the loop backs off; nothing else is changed. */
     const val FAILED = "failed"
+
+    /** The day's spot check as first drawn (the X.4 review): `target` the day, `drafts` the entries' numbers. Fixed for the day. */
+    const val SPOT = "spot"
 }
 
 object CampaignLog {

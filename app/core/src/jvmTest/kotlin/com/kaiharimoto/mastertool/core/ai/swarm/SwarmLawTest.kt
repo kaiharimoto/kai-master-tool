@@ -35,9 +35,13 @@ class SwarmLawTest {
         files.forEach { f ->
             assertTrue(f.isFile, "${f.path} is not there to read")
             val text = f.readText()
-            listOf("core.ai.exam", "ExamLog", "AuthorExam", "CourseExams", "ReplayExam", "SealedExam", "exams.results", "ai.exams").forEach { word ->
+            listOf("core.ai.exam", "ExamLog", "AuthorExam", "CourseExams", "ReplayExam", "SealedExam", "exams.results", "ai.exams", "EXAM_SAT").forEach { word ->
                 assertTrue(word !in text, "${f.name} reads $word")
             }
+            // The exam's score reaches the desk only through the campaign log and `SwarmMeasures`. The scheduler, which
+            // chooses work, never touches either; the campaign loop calls `measures.gate`/`measures.exam` (when a sitting is
+            // due, never its score) and reads no `exam-sat` line.
+            if (f.name == "SwarmScheduler.kt") listOf("SwarmMeasures", "measures.").forEach { word -> assertTrue(word !in text, "${f.name} reads $word") }
         }
     }
 }

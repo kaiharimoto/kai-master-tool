@@ -584,6 +584,28 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
 - `SwarmLawTest` also reads `SwarmScheduler.kt` and `SwarmCampaigns.kt`. `SwarmMeasures` is left out on purpose: it
   holds the exam, which chooses no work.
 
+### 7.10 As built (the second review of the X.4 findings)
+
+- **At one or two lanes the work still varies.**
+  - The starve slot is offered only to parts that a runnable unit can move.
+  - The planner gets at least one slot a cycle while it has an admitted item.
+  - The cycle's own choices diminish a part, as units in flight do (`Allocation.Inputs.chosenThisCycle`).
+  - Tested on the desk's own runnable set, at one lane and at two (`X34ProbeTest`).
+- **A restart resumes the open cycle.** It reads that cycle's parts and ratings again, with no planner, no re-check and no
+  new `cycle-began`.
+- **The person's final word decides a review** (`KeeperCalibration.reviews` follows reversal chains). Undone then kept
+  again agrees with the advisor. The run of agreed holds is "in a row" again: a hold the person kept or undid, or a
+  reversal of the advisor, breaks it.
+- **The day's spot check is drawn once and kept** (`spot` in the campaign's log). Holds are never drawn. The phone's
+  signed `sampled` is honoured.
+- **A WRONG mark's lines are re-checked first, stale or not**, ahead of any cut. The mark is retired once its lines have
+  been checked since it was made (`Steer.wrongLines`).
+- **Signatures are checked under the journal's lock**, one row at a time for a batch.
+- **Off the frame thread:** messages from the phone, the judge's reads, and a fresh feed for the sealed mail. The live
+  feed keeps one read in flight.
+- **No model is asked in quiet hours**, the advisor included: a draft finished then waits unjudged.
+- **Held-up readings are dated by every change that moves them.**
+
 ## 8. The planner (`Roles.PLANNER`, `core/ai/swarm/PlanAdmit.kt`)
 
 - One task a cycle on the strongest route, look-only, with the board, the steer marks, the last progress chapter and

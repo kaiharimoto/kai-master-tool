@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.remote
 
+import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
@@ -149,18 +150,18 @@ class RemoteDesk(private val ai: AiState) {
         val s = ai.h.swarm
         return when (m) {
             is RemoteMessage.SwarmReverse -> {
-                val row = s.rowOf(m.campaign, m.n) ?: error("No decision ${m.n} in that campaign.")
-                if (row.print != m.print) error("That decision is not the one your phone showed: open the journal again.")
-                // Whether it was in the day's spot check is the desk's own reading, never the phone's word.
-                val spot = s.spot(m.campaign)
+                // The phone's signed `sampled`, as it showed the row (the X.4 review); the print is checked under the journal's
+                // lock, so a decision that moved since is refused there.
                 if (m.to == "agree") {
-                    s.agree(m.campaign, m.n, device.fingerprint.take(16), sampled = m.n in spot)
+                    val row = withContext(Dispatchers.IO) { s.rowOf(m.campaign, m.n) } ?: error("No decision ${m.n} in that campaign.")
+                    if (row.print != m.print) error(Swarms.STALE)
+                    withContext(Dispatchers.IO) { s.agree(m.campaign, m.n, device.fingerprint.take(16), sampled = m.sampled) }
                     return "Agreed."
                 }
-                s.reverse(m.campaign, m.n, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why, sampled = m.n in spot)
+                s.reverse(m.campaign, m.n, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why, sampled = m.sampled, print = m.print)
             }
             is RemoteMessage.SwarmReverseBatch ->
-                s.reverseBatch(m.campaign, m.ns, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why, m.print, s.spot(m.campaign))
+                s.reverseBatch(m.campaign, m.ns, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why, m.print, m.sampled.toSet())
             is RemoteMessage.SwarmSteer -> {
                 val card = s.feed().campaigns.firstOrNull { it.id == m.campaign } ?: error("No campaign ${m.campaign} on this desk.")
                 if (card.print != m.print) error("That campaign is not as your phone showed it: open it again.")
@@ -169,21 +170,23 @@ class RemoteDesk(private val ai: AiState) {
             is RemoteMessage.SwarmRoute -> {
                 val card = s.feed().campaigns.firstOrNull { it.id == m.campaign } ?: error("No campaign ${m.campaign} on this desk.")
                 if (card.print != m.print) error("That campaign is not as your phone showed it: open it again.")
-                s.route(m.campaign, m.order)
+                withContext(Dispatchers.IO) { s.route(m.campaign, m.order) }
             }
             is RemoteMessage.SwarmClass -> {
                 if (s.campaigns.campaign(m.campaign) == null) error("No campaign ${m.campaign} on this desk.")
                 val card = s.feed().classes.firstOrNull { it.campaign == m.campaign && it.cls == m.cls } ?: error("No class ${m.cls} in that campaign.")
-                if (card.print != m.print) error("That class is not as your phone showed it: open it again.")
-                s.cls(m.campaign, m.cls, m.op)
+                if (card.print != m.print) error("That class is not as your phone showed it: open it again. If this keeps happening, update Neue on your phone.")
+                withContext(Dispatchers.IO) { s.cls(m.campaign, m.cls, m.op) }
             }
             is RemoteMessage.SwarmStart -> {
                 val card = s.feed().campaigns.firstOrNull { it.id == m.campaign } ?: error("A campaign is saved on the desk before the phone starts it.")
                 if (card.print != m.print) error("That campaign is not as your phone showed it: open it again.")
-                when (m.op) {
-                    "pause" -> s.campaigns.pause(m.campaign).let { "Paused." }
-                    "stop" -> s.campaigns.stop(m.campaign).let { "Stopped." }
-                    else -> s.campaigns.resume(m.campaign).let { "Running." }
+                withContext(Dispatchers.IO) {
+                    when (m.op) {
+                        "pause" -> s.campaigns.pause(m.campaign).let { "Paused." }
+                        "stop" -> s.campaigns.stop(m.campaign).let { "Stopped." }
+                        else -> s.campaigns.resume(m.campaign).let { "Running." }
+                    }
                 }
             }
             else -> error("Not a Heavy Swarm message.")

@@ -26,6 +26,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.Steer
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmRecheck
 import com.kaiharimoto.mastertool.core.ai.swarm.UnitView
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.SeminarCite
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
@@ -122,8 +123,11 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
             val kept = counts.sumOf { it.second }
             if (kept == 0) return null
             val (lo, hi) = WorldStats.wilson(held, kept, Z80)
-            // Dated by its own decisions, so it reads as new only when they change (the X.4 review).
-            val at = classes.maxOf { KeeperCalibration.heldUpAt(journal, it) }
+            // Dated by every change that moves it (the X.4 review): its decisions and the person's words on them, and a check
+            // that contradicted one of its kept items.
+            val items = KeepJournal.decisions(journal).filter { e -> classes.any { KeeperCalibration.of(e) == it } }.flatMap { it.items }.toSet()
+            val contradictedAt = book.entries.filter { "p:${it.id}" in contradicted && "p:${it.id}" in items }.maxOfOrNull { it.check?.at ?: 0L } ?: 0L
+            val at = maxOf(classes.maxOf { KeeperCalibration.heldUpAt(journal, it) }, contradictedAt)
             return Reading(Reading.HELD_UP, held.toDouble() / kept, lo, hi, kept, "the journal: $held of $kept the advisor kept still hold", at)
         }
         val teach = swarms.campaigns.log(c.id).filter { it.kind == CampaignKinds.RATED && it.unitKind == "teach-back" }
@@ -203,6 +207,7 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
                 cycleLanes = cycleLanes,
                 starvedThisCycle = thisCycle.count { it.why == Allocation.FEWEST },
                 plannedThisCycle = thisCycle.count { it.why == Allocation.PLANNED },
+                chosenThisCycle = thisCycle.groupingBy { it.part }.eachCount(),
             ),
             lanes,
         )
@@ -276,14 +281,18 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         val read = ai.brainRead(c.deck) ?: return 0
         val states = read.items().associate { it.id to it.state }
         val (ids, _) = SwarmRecheck.plan(BrainView(read.book, states = states))
-        // The person's WRONG marks go first (§10.3, `Steer.recheckFirst`): the lines of a part they said is wrong.
-        val wrong = Steer.recheckFirst(Steer.marks(swarms.campaigns.log(c.id))).toSet()
+        // The person's WRONG marks first (§10.3; the X.4 review): their lines whether or not they are stale, sorted ahead before
+        // any cut, a mark retired once its lines were all checked since it was made.
         val parts = parts(c)
-        fun marked(p: Play?): Boolean = p != null && parts.any { part ->
-            part.id in wrong && ((part.kind == Parts.LINES && p.againstId.isBlank()) || (part.target.isNotBlank() && part.target == p.againstId))
+        fun linesOf(target: String): List<Pair<String, Long>> {
+            val part = parts.firstOrNull { it.id == target } ?: return emptyList()
+            return read.book.entries.filter { p ->
+                p.kind == Play.Kind.LINE && ((part.kind == Parts.LINES && p.againstId.isBlank()) || (part.target.isNotBlank() && part.target == p.againstId))
+            }.map { it.id to (it.check?.at ?: 0L) }
         }
-        val lines = ids.map { it.removePrefix("p:") }.filter { read.book.entry(it)?.kind == Play.Kind.LINE }
-            .sortedBy { if (marked(read.book.entry(it))) 0 else 1 }.take(LineCheck.MOST)
+        val wrong = Steer.wrongLines(Steer.marks(swarms.campaigns.log(c.id)), ::linesOf)
+        val stale = ids.map { it.removePrefix("p:") }.filter { read.book.entry(it)?.kind == Play.Kind.LINE }
+        val lines = (wrong + stale).distinct().take(LineCheck.MOST)
         if (lines.isEmpty()) return 0
         withContext(Dispatchers.Main) { AiLearn(h = ai.h, ai = ai).check(c.deck, lines) }
         return lines.size

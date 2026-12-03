@@ -19,7 +19,7 @@ object Steer {
     const val LIFT = "LIFT"
 
     /** One mark as the log keeps it. */
-    data class Mark(val n: Int, val target: String, val mark: String, val words: String, val cycle: Int)
+    data class Mark(val n: Int, val target: String, val mark: String, val words: String, val cycle: Int, val at: Long = 0)
 
     /** The multiplier a fresh mark gives its target's gain. */
     fun gain(mark: String): Double = when (mark) {
@@ -33,7 +33,7 @@ object Steer {
     /** The marks in [log], each target's latest only. */
     fun marks(log: List<CampaignEntry>): List<Mark> =
         log.filter { it.kind == CampaignKinds.STEER }.sortedBy { it.n }.associateBy { it.target }.values
-            .map { Mark(it.n, it.target, it.part, it.why, it.cycle) }.filter { it.mark != LIFT }
+            .map { Mark(it.n, it.target, it.part, it.why, it.cycle, it.at) }.filter { it.mark != LIFT }
 
     /** [target]'s multiplier at [cycle]: a mark's pull halves each cycle since it was made; ENOUGH stays at nothing. */
     fun multiplier(marks: List<Mark>, target: String, cycle: Int): Double {
@@ -48,6 +48,13 @@ object Steer {
 
     /** The targets whose re-check goes first: each WRONG's. */
     fun recheckFirst(marks: List<Mark>): List<String> = marks.filter { it.mark == WRONG }.map { it.target }
+
+    /**
+     * Each WRONG mark's lines to re-check first (the X.4 review), stale or not: [linesOf] names a target's lines with when each
+     * was last checked. A mark is retired once every one of its lines has been checked since the mark was made.
+     */
+    fun wrongLines(marks: List<Mark>, linesOf: (String) -> List<Pair<String, Long>>): List<String> =
+        marks.filter { it.mark == WRONG }.flatMap { m -> linesOf(m.target).filter { (_, checkedAt) -> checkedAt < m.at }.map { it.first } }.distinct()
 
     /** A WRONG's words as the person's own playbook entry, never reworded: a principle about [target]. */
     fun correction(words: String, target: String, steer: Int, day: String): PlaybookEdits.Draft = PlaybookEdits.Draft(

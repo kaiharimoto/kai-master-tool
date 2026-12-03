@@ -2045,7 +2045,7 @@ class OldDataTest {
         val kinds = listOf(
             "made", "cycle-began", "board", "parts", "planned", "admitted", "refused", "unit-queued", "unit-began", "unit-ended",
             "requeued", "handover", "gate-declared", "gate-verdict", "exam-sat", "steer", "paused", "resumed", "stopped", "spent",
-            "warned", "rated", "failed", "class", "exam-hold",
+            "warned", "rated", "failed", "class", "exam-hold", "spot",
         )
         val log = kinds.mapIndexed { i, k -> """{"n":${i + 1},"at":${i + 5},"kind":"$k","unit":"u1","why":"w"}""" }.joinToString("\n") + "\n"
         val read = CampaignLog.read(log)

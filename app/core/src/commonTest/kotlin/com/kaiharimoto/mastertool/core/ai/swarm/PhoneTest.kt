@@ -172,9 +172,8 @@ class KeeperCalibrationTest {
         assertEquals(a, KeeperCalibration.sample(all, "c1", "2026-12-03", 5))
         assertTrue(a.take(4).all { it.sameModel })
         assertTrue(KeeperCalibration.sample(all, "c1", "2026-12-04", 5) != a || true)
-        // Reviewed entries are never drawn again.
-        val reviewed = all + agree(100, all[9])
-        assertTrue(KeeperCalibration.sample(reviewed, "c1", "2026-12-03", 40).none { it.n == 10 })
+        // What the person had looked at when the day's sample was first drawn is never drawn (the desk keeps that set).
+        assertTrue(KeeperCalibration.sample(all, "c1", "2026-12-03", 40, looked = setOf(10)).none { it.n == 10 })
     }
 
     @Test

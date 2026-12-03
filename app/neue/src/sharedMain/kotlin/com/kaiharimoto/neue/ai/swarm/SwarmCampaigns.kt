@@ -352,15 +352,26 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         writeProgress(c, cycleEnds = true)
     }
 
+    /** The open cycle's parts and ratings, read again after a restart: no planner, no re-check, no new cycle. */
+    private suspend fun resumeCycle(c: Campaign) {
+        val parts = scheduler.parts(c)
+        cycleRead[c.id] = parts to scheduler.rate(c, parts)
+    }
+
+    /** Whether [c]'s quiet hours hold now: no model is asked in them (§7.9) — not a unit, the advisor or the planner. */
+    private fun quiet(c: Campaign): Boolean = c.quiet?.quiet(Instant.now().atZone(ZoneId.systemDefault()).hour) == true
+
     /** The gate ledger and the sealed exam (X.5). */
     internal val measures by lazy { SwarmMeasures(swarms, ai) }
 
     private suspend fun tick(scope: CoroutineScope, c: Campaign, v: CampaignView) {
         // Quiet hours first (the X.4 review): no model is asked in them — not a unit, the advisor or the planner.
-        val hour = Instant.now().atZone(ZoneId.systemDefault()).hour
-        if (c.quiet?.quiet(hour) == true) return
+        if (quiet(c)) return
         val began = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.at
-        if (began == null || System.currentTimeMillis() - began >= c.cycleHours * 3_600_000L || cycleRead[c.id] == null) cycle(c)
+        if (began == null || System.currentTimeMillis() - began >= c.cycleHours * 3_600_000L) cycle(c)
+        // After a restart the open cycle is taken up as it was (the X.4 review): its parts and ratings read again, and nothing
+        // it already did — the planner, a new `cycle-began`, the re-check — is done again.
+        else if (cycleRead[c.id] == null) resumeCycle(c)
         // Drafts waiting for the advisor are tried again: only a keeper or the person ever settles one.
         // Only once what each waited on has changed (the X.1–X.3 review): a waiting draft is never re-judged every tick.
         swarms.draftsOf(c.id).filter { it.state == DraftState.AWAITING_KEEPER || it.state == DraftState.WAITING }.filter { swarms.readyAgain(it) }.take(4).forEach {
@@ -507,7 +518,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val d = r.draft
         if (d != null && d.ops.isNotEmpty()) {
             swarms.saveDraft(d.copy(state = DraftState.WAITING))
-            swarms.judge(c.id, d.id)
+            // In quiet hours it waits, unjudged: the next tick after them judges it.
+            if (!quiet(c)) swarms.judge(c.id, d.id)
         } else {
             d?.let { swarms.saveDraft(it.copy(state = DraftState.UNDONE)) }
         }
@@ -565,7 +577,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             results.filterNotNull().forEach { r -> spent(c, r.connection, r) }
             val drafts = results.mapNotNull { it?.draft }.filter { it.ops.isNotEmpty() }
             drafts.forEach { swarms.saveDraft(it.copy(state = DraftState.WAITING)) }
-            val merge = swarms.judgeThree(c.id, drafts.map { it.id }, brief)
+            val merge = if (quiet(c)) false else swarms.judgeThree(c.id, drafts.map { it.id }, brief)
             if (merge) {
                 val merged = "u" + System.currentTimeMillis()
                 append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_QUEUED, unit = merged, unitKind = u.kind, part = u.part, why = "a merged draft: the advisor picked none of three", draft = merged) }

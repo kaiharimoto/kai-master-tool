@@ -61,6 +61,8 @@ import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.ai.playbookStored
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -122,7 +124,7 @@ class Swarms(private val h: NeueHolders) {
     }
 
     /** Bumped on every draft saved: [draftsOf]'s cache is read again after it (the X.4 review). */
-    private val draftRev = java.util.concurrent.atomic.AtomicInteger()
+    private val draftRev = AtomicInteger()
     private val draftCache = ConcurrentHashMap<String, Pair<Int, List<Draft>>>()
 
     /** [drafts] of [campaign], read from the disk again only when a draft was saved since. */
@@ -359,16 +361,18 @@ class Swarms(private val h: NeueHolders) {
         }
         // A decision already made (the advisor's keep, or the person's) lands as it is: the advisor is never asked twice.
         d.decided?.let { return landKeep(d, it) }
-        val candidates = Conflicts.candidates(d, stored)
-        // H4: a class the person's checks paused holds its drafts for them (§5.8).
+        // Read off the frame thread (the X.4 review): the journal, the classes, precedents and related entries.
         val cls = KeeperCalibration.of(base)
-        if (pausedClasses(d.campaign).contains(cls.id)) {
+        val (paused, prior) = withContext(Dispatchers.IO) { pausedClasses(d.campaign) to precedents(d) }
+        val (candidates, rel, cards) = withContext(Dispatchers.IO) { Triple(Conflicts.candidates(d, stored), related(d, stored), cardsOf(d)) }
+        // H4: a class the person's checks paused holds its drafts for them (§5.8).
+        if (paused.contains(cls.id)) {
             settle(d, DraftState.HELD, base.copy(outcome = JournalOutcome.HELD, reasons = listOf("${cls.words} is paused by your checks: held for you")))
             return "Held for you: its class is paused."
         }
         val brief = KeeperBrief.of(
             d, unitBriefOf(d), candidates,
-            related = related(d, stored), cards = cardsOf(d), precedents = precedents(d), omitted = Conflicts.omitted(d, stored),
+            related = rel, cards = cards, precedents = prior, omitted = Conflicts.omitted(d, stored),
         )
         // The keeper's failover order (§9): a keeper whose provider fails is passed over for the next; when none answers the
         // draft waits for the advisor — never held, which would be a decision it did not make. Two advisors for an
@@ -676,10 +680,20 @@ class Swarms(private val h: NeueHolders) {
     /** The classes paused now: by the person's checks, or by the person's own word, until resumed. */
     fun pausedClasses(campaign: String): Set<String> = classReadings(campaign).filter { it.paused }.map { it.cls.id }.toSet()
 
-    /** Today's spot check of [campaign], as the desk draws it: what a reversal or an agreement counts as sampled. */
+    /**
+     * Today's spot check of [campaign] (§5.8): drawn once a day and kept in the campaign's log (`spot`), so what the person
+     * does to a drawn entry never moves the draw under their phone (the X.4 review). What they had looked at when it was
+     * drawn is never drawn.
+     */
     fun spot(campaign: String): Set<Int> {
         val c = campaigns.campaign(campaign) ?: return emptySet()
-        return KeeperCalibration.sample(journal(campaign), c.id, campaigns.day(System.currentTimeMillis()), c.spotCheck).map { it.n }.toSet()
+        val day = campaigns.day(System.currentTimeMillis())
+        campaigns.log(campaign).lastOrNull { it.kind == CampaignKinds.SPOT && it.target == day }?.let { e -> return e.drafts.mapNotNull { it.toIntOrNull() }.toSet() }
+        val all = journal(campaign)
+        val looked = KeeperCalibration.reviews(all).map { it.first.n }.toSet()
+        val drawn = KeeperCalibration.sample(all, c.id, day, c.spotCheck, looked).map { it.n }
+        if (drawn.isNotEmpty()) campaigns.append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.SPOT, target = day, drafts = drawn.map { it.toString() }) }
+        return drawn.toSet()
     }
 
     /** Heavy Swarm as a paired phone is shown it (§10.2): bounded, words and states only. Read off the frame thread. */
@@ -692,9 +706,18 @@ class Swarms(private val h: NeueHolders) {
      * started off it (the X.4 review). What a phone signs is checked against [feed] read fresh, never this.
      */
     fun shownFeed(): SwarmFeed {
-        work.launch { runCatching { feed() } }
+        // One read in flight, shared by every phone (the X.4 review): reads never pile up behind a slow disk.
+        if (reading.compareAndSet(false, true)) work.launch {
+            try {
+                runCatching { feed() }
+            } finally {
+                reading.set(false)
+            }
+        }
         return shown ?: SwarmFeed(System.currentTimeMillis())
     }
+
+    private val reading = AtomicBoolean(false)
 
     private fun feedNow(): SwarmFeed {
         val cs = campaigns.all()
@@ -746,11 +769,13 @@ class Swarms(private val h: NeueHolders) {
     }
 
     /** Up to twenty decisions reversed together, signed over their rows as shown (§5.7). */
-    suspend fun reverseBatch(campaign: String, ns: List<Int>, to: JournalOutcome, device: String, why: String, print: String, spot: Set<Int> = emptySet()): String {
-        val rows = ns.map { rowOf(campaign, it) ?: return "No entry $it." }
-        if (SwarmFeed.batchPrint(rows) != print) return "Those decisions are not the ones your phone showed: open the journal again."
+    suspend fun reverseBatch(campaign: String, ns: List<Int>, to: JournalOutcome, device: String, why: String, print: String, sampled: Set<Int> = emptySet()): String {
+        val rows = withContext(Dispatchers.IO) { ns.map { rowOf(campaign, it) } }
+        if (rows.any { it == null }) return "Not every one of those decisions is here."
+        if (SwarmFeed.batchPrint(rows.filterNotNull()) != print) return STALE
         val said = ArrayList<String>()
-        for (n in ns) said += "$n: " + reverse(campaign, n, to, device, why, sampled = n in spot)
+        // Each checked again under the lock against the row as signed, so one that moved meanwhile is refused alone.
+        for ((n, row) in ns.zip(rows)) said += "$n: " + reverse(campaign, n, to, device, why, sampled = n in sampled, print = row!!.print)
         return said.joinToString("\n")
     }
 
@@ -795,7 +820,13 @@ class Swarms(private val h: NeueHolders) {
      * Keep takes the undo back if the store allows and flags what was built on it; a reversed Undo or Hold runs the gates on
      * today's stores before it applies — the person's word never lifts G1–G5. Its outcome in words.
      */
-    suspend fun reverse(campaign: String, n: Int, to: JournalOutcome, device: String, why: String, sampled: Boolean = false): String = judging.withLock {
+    suspend fun reverse(campaign: String, n: Int, to: JournalOutcome, device: String, why: String, sampled: Boolean = false, print: String? = null): String = judging.withLock {
+        // A phone's signature is checked under the lock (the X.4 review): a decision that moved since — a Keep at the desk,
+        // another phone — is refused, never applied on top of what the phone showed.
+        if (print != null) {
+            val row = withContext(Dispatchers.IO) { rowOf(campaign, n) } ?: return@withLock "No entry $n."
+            if (row.print != print) return@withLock STALE
+        }
         withContext(Dispatchers.Main) { reverseNow(campaign, n, to, device, why, sampled) }
     }
 
@@ -875,6 +906,9 @@ class Swarms(private val h: NeueHolders) {
     companion object {
         /** The start of every unit's crew conversation: what the host knows a swarm's writes by. */
         const val PREFIX = "swarm-"
+
+        /** Said when a phone's signed screen no longer matches the desk: it moved, or the phone shows it as an older version does. */
+        const val STALE = "That decision is not as your phone showed it: open the journal again. If this keeps happening, update Neue on your phone."
 
         /** A class paused or resumed by the person, in the campaign's log. */
         const val CLASS_KIND = "class"

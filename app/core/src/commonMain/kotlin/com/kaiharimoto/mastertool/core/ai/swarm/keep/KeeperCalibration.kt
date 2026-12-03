@@ -84,7 +84,8 @@ object KeeperCalibration {
             val lastTen = mine.sortedBy { (e, _) -> e.n }.takeLast(LAST)
             val reversed = lastTen.count { (_, r) -> !r.agreed }
             val myHolds = holds.filter { (e, _) -> e.n > since && of(e) == cls }
-            val heldRun = runOfAgreedHolds(myHolds.map { it.first }, myHolds.toMap())
+            val both = (myHolds + mine).distinctBy { it.first.n }
+            val heldRun = runOfAgreedHolds(both.map { it.first }, both.toMap())
             val byRate = sampled.size >= MIN_SAMPLED && low < bar
             val byReversals = reversed >= REVERSALS
             val paused = (byRate || byReversals) && heldRun < RESUME_RUN
@@ -112,37 +113,59 @@ object KeeperCalibration {
     fun byAdvisor(e: JournalEntry): Boolean =
         e.by.keepers.isNotEmpty() && e.by.person.isBlank() && e.reverses == null && e.agrees == null && e.outcome != JournalOutcome.WAITING
 
-    /** Each decision the person looked at, with what they did (the latest word on it). */
+    /**
+     * Each decision the person looked at, with what they did: their **final** word on it, read down its chain of reversals
+     * (the X.4 review). Undone then kept again, the person ends where the advisor did, so it agrees; an Agree that a later
+     * reversal overturns does not. Sampled when any of their words on it was a spot check.
+     */
     fun reviews(all: List<JournalEntry>): List<Pair<JournalEntry, Review>> {
-        val byN = all.associateBy { it.n }
-        val out = LinkedHashMap<Int, Pair<JournalEntry, Review>>()
+        val next = all.filter { it.reverses != null }.groupBy { it.reverses!! }
+        val agreements = all.filter { it.agrees != null }.groupBy { it.agrees!! }
+        val out = ArrayList<Pair<JournalEntry, Review>>()
         all.sortedBy { it.n }.forEach { e ->
-            val agreedWith = e.agrees?.let(byN::get)
-            val reversed = e.reverses?.let(byN::get)
-            when {
-                agreedWith != null -> out[agreedWith.n] = agreedWith to Review(true, e.sampled)
-                reversed != null -> out[reversed.n] = reversed to Review(false, out[reversed.n]?.second?.sampled == true || e.sampled)
+            if (e.reverses != null || e.agrees != null || e.outcome == JournalOutcome.WAITING) return@forEach
+            var cur = e
+            var touched = false
+            var sampled = false
+            val seen = HashSet<Int>()
+            while (seen.add(cur.n)) {
+                val r = next[cur.n]?.maxByOrNull { it.n } ?: break
+                touched = true
+                sampled = sampled || r.sampled
+                cur = r
             }
+            agreements[e.n]?.let { a ->
+                touched = true
+                sampled = sampled || a.any { it.sampled }
+            }
+            if (touched) out += e to Review(agreed = cur.outcome == e.outcome, sampled = sampled)
         }
-        return out.values.toList()
+        return out
     }
 
     /**
-     * How many held drafts the person agreed should be held, since the class was last resumed. A hold the person then kept or
-     * undid is their decision on it, not a disagreement with holding it, so it neither counts nor resets the run.
+     * How many held drafts in a row, newest last, the person agreed should be held — what lifts a pause (§5.8). Counted in
+     * the order of the decisions: a hold the person then kept or undid breaks the run, and so does a decision of the advisor
+     * the person reversed, so a run never outlives a fall (the X.4 review).
      */
-    private fun runOfAgreedHolds(entries: List<JournalEntry>, reviewed: Map<JournalEntry, Review>): Int =
-        entries.count { e -> e.outcome == JournalOutcome.HELD && reviewed[e]?.agreed == true }
+    private fun runOfAgreedHolds(entries: List<JournalEntry>, reviewed: Map<JournalEntry, Review>): Int {
+        var run = 0
+        entries.sortedBy { it.n }.forEach { e ->
+            val r = reviewed[e] ?: return@forEach
+            run = if (e.outcome == JournalOutcome.HELD && r.agreed) run + 1 else 0
+        }
+        return run
+    }
 
     /**
      * The spot check (§5.8): [k] of the unreviewed decisions in [all], drawn by code from a seed of the campaign and the day —
      * the same-model decisions first (D7), then uniform over the rest, weighted to no class.
      */
-    fun sample(all: List<JournalEntry>, campaign: String, day: String, k: Int): List<JournalEntry> {
-        val looked = reviews(all).map { it.first.n }.toSet()
-        // Only a keeper's own decisions are the advisor's to check; ranked by a hash of the day's seed and the entry's number,
-        // so the day's sample stays the same as the journal grows (the X.3 review), same-model decisions first (D7).
-        val open = all.filter { it.n !in looked && byAdvisor(it) }
+    fun sample(all: List<JournalEntry>, campaign: String, day: String, k: Int, looked: Set<Int> = emptySet()): List<JournalEntry> {
+        // Only a keeper's own Keeps and Undos are the advisor's to check — never a Hold, which asks the person — ranked by a hash
+        // of the day's seed and the entry's number, same-model decisions first (D7). Nothing the person does to a drawn entry
+        // moves the draw (the X.4 review): [looked] is fixed by the desk when it first draws the day's sample, and kept.
+        val open = all.filter { it.n !in looked && byAdvisor(it) && (it.outcome == JournalOutcome.KEPT || it.outcome == JournalOutcome.UNDONE) }
         val seed = seedOf("$campaign|$day")
         fun rank(e: JournalEntry): Long = mix(seed xor (e.n.toLong() * -0x61c8864680b583ebL))
         val same = open.filter { it.sameModel }.sortedBy(::rank)
@@ -180,7 +203,11 @@ object KeeperCalibration {
     }
 
     /** When [heldUp] for [cls] last changed: its newest decision (the X.3 review), never the journal's newest line. */
-    fun heldUpAt(all: List<JournalEntry>, cls: Cls): Long = keptBy(all, cls).maxOfOrNull { it.at } ?: 0L
+    fun heldUpAt(all: List<JournalEntry>, cls: Cls): Long {
+        // Every change that moves it: the advisor's keeps of the class, and the person's reversals and agreements of them.
+        val mine = KeepJournal.decisions(all).filter { it.by.keepers.isNotEmpty() && of(it) == cls }.map { it.n }.toSet()
+        return all.filter { it.n in mine || it.reverses in mine || it.agrees in mine }.maxOfOrNull { it.at } ?: 0L
+    }
 
     private fun keptBy(all: List<JournalEntry>, cls: Cls): List<JournalEntry> =
         KeepJournal.standing(all).values.filter { it.outcome == JournalOutcome.KEPT && it.by.keepers.isNotEmpty() && of(it) == cls }

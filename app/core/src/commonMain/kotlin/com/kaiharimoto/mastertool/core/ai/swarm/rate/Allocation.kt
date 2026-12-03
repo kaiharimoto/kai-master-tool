@@ -89,6 +89,8 @@ object Allocation {
         /** Units already queued this cycle for the fewest-readings share, and for the planner: their shares are of the cycle. */
         val starvedThisCycle: Int = 0,
         val plannedThisCycle: Int = 0,
+        /** Units already chosen this cycle, by part: each diminishes its part as one in flight does (the X.4 review). */
+        val chosenThisCycle: Map<String, Int> = emptyMap(),
     )
 
     /** The part's gain per hour for [unitKind], before diminishing. */
@@ -104,7 +106,9 @@ object Allocation {
     fun choose(i: Inputs, lanes: Int): List<Choice> {
         if (lanes <= 0) return emptyList()
         val out = ArrayList<Choice>()
+        // In flight and already chosen this cycle both diminish a part: at one lane nothing is ever in flight when a lane is chosen.
         val busy = HashMap(i.busy)
+        i.chosenThisCycle.forEach { (part, n) -> busy[part] = (busy[part] ?: 0) + n }
         fun dim(part: String) = power(DIMINISH, busy[part] ?: 0)
         fun take(c: Choice) { out += c; busy[c.part] = (busy[c.part] ?: 0) + 1 }
         val parts = i.parts.filter { (i.marks[it.id] ?: 1.0) > 0.0 }
@@ -117,22 +121,33 @@ object Allocation {
         // 2. Never starved: a tenth of the cycle's lanes, at least one, round-robin to the parts with the fewest readings —
         // less what this cycle already gave them.
         val starve = (maxOf(1, (total * STARVE_SHARE).toInt()) - i.starvedThisCycle).coerceAtLeast(0)
-        parts.sortedWith(compareBy<Part>({ i.ratings[it.id]?.readings?.size ?: 0 }, { it.id })).filter { busy[it.id] == null }.take(starve).forEach { p ->
-            if (out.size >= lanes) return@forEach
-            val k = best(p, i) ?: return@forEach
-            take(Choice(p.id, p.kind, k.first, k.second, FEWEST))
+        // Only parts a unit can work on now are offered (the X.4 review): a part with no runnable, movable kind is passed over
+        // before the share is counted, so the slot is never lost to it.
+        parts.filter { best(it, i) != null && busy[it.id] == null }
+            .sortedWith(compareBy<Part>({ i.ratings[it.id]?.readings?.size ?: 0 }, { it.id })).take(starve).forEach { p ->
+                if (out.size >= lanes) return@forEach
+                val k = best(p, i) ?: return@forEach
+                take(Choice(p.id, p.kind, k.first, k.second, FEWEST))
+            }
+        // 3. The planner's items: a third of the cycle's lanes, and at least one slot a cycle while it has an item to offer, so
+        // at one or two lanes it is not paid for and never chosen. The first is taken outright, the rest compete at ×1.5.
+        fun planned() = i.planned.mapNotNull { pl ->
+            val p = parts.firstOrNull { it.id == pl.part } ?: return@mapNotNull null
+            if (pl.unitKind !in i.runnable || !i.moves(p, pl.unitKind)) return@mapNotNull null
+            Triple(p, pl.unitKind, gain(p, i.ratings[p.id], pl.unitKind, i) * PLANNER_BOOST * dim(p.id))
         }
-        // 3. The planner's items, at most a third of the cycle's lanes, at their own gain × 1.5.
-        val plannerMost = (maxOf(0, (total * PLANNER_SHARE).toInt()) - i.plannedThisCycle).coerceAtLeast(0)
+        val plannerMost = (maxOf(if (i.planned.isEmpty()) 0 else 1, (total * PLANNER_SHARE).toInt()) - i.plannedThisCycle).coerceAtLeast(0)
         var plannerTaken = 0
+        if (plannerMost > 0 && out.size < lanes) {
+            planned().maxByOrNull { it.third }?.let { (p, k, g) ->
+                take(Choice(p.id, p.kind, k, g, PLANNED, planner = true))
+                plannerTaken++
+            }
+        }
         // 4. The rest by gain per hour, diminishing as each unit is queued on a part.
         while (out.size < lanes) {
             val candidates = parts.flatMap { p -> kindsFor(p, i).map { k -> Triple(p, k, gain(p, i.ratings[p.id], k, i) * dim(p.id)) } } +
-                if (plannerTaken < plannerMost) i.planned.mapNotNull { pl ->
-                    val p = parts.firstOrNull { it.id == pl.part } ?: return@mapNotNull null
-                    if (pl.unitKind !in i.runnable || !i.moves(p, pl.unitKind)) return@mapNotNull null
-                    Triple(p.copy(), "planner:${pl.unitKind}", gain(p, i.ratings[p.id], pl.unitKind, i) * PLANNER_BOOST * dim(p.id))
-                } else emptyList()
+                if (plannerTaken < plannerMost) planned().map { (p, k, g) -> Triple(p, "planner:$k", g) } else emptyList()
             val top = candidates.maxByOrNull { it.third } ?: break
             if (top.third <= 0.0) break
             val planner = top.second.startsWith("planner:")
