@@ -89,4 +89,14 @@ class SeminarFilesTest {
         h.seminars.forgetDeck(two.deck)
         assertFalse(h.seminars.saveIfKept(two))
     }
+
+    @Test
+    fun aFileIsWrittenWholeOrNotAtAll() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val f = File(Platform.dataDir, SeminarPaths.duel("whole-deck", "s30", "d1"))
+        h.seminars.writeWhole(f, "{\"first\":1}")
+        h.seminars.writeWhole(f, "{\"second\":2}")
+        assertEquals("{\"second\":2}", f.readText())
+        assertTrue(f.parentFile.listFiles().orEmpty().none { it.name.endsWith(".tmp") }, "no temporary file is left behind")
+    }
 }

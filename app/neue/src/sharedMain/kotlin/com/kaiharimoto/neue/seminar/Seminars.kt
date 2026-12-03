@@ -436,13 +436,22 @@ class Seminars(private val h: NeueHolders) {
     }
 
     /** The duel [g] kept beside [r]'s sound: its whole log, this device's only (it holds the seed and every hidden card). */
-    private fun keepDuel(r: SeminarRecorder, g: DuelGame) {
+    private fun keepDuel(r: SeminarRecorder, g: DuelGame, now: Boolean = false) {
         if (g.played.size <= g.floor) return
         val f = File(dataDir, SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank { "duel" }))
         val text = DuelCodec.encode(g.record(name = "Seminar", saved = System.currentTimeMillis()))
-        scope.launch(Dispatchers.IO) {
-            runCatching { f.parentFile?.mkdirs(); f.writeText(text) }.onFailure { DiagnosticLog.event("A seminar's duel could not be kept: ${it.message}") }
-        }
+        // The app closing writes it here and now: the scope is going away (the review of slice 4).
+        if (now) writeWhole(f, text) else scope.launch(Dispatchers.IO) { writeWhole(f, text) }
+    }
+
+    /** [text] put in [f] whole or not at all — a temporary file renamed over it — so a crash never leaves half a log. */
+    internal fun writeWhole(f: File, text: String) {
+        runCatching {
+            f.parentFile?.mkdirs()
+            val temp = File(f.parentFile, "." + f.name + ".tmp")
+            temp.writeText(text)
+            if (!temp.renameTo(f)) { f.delete(); temp.renameTo(f) }
+        }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${it.message}") }
     }
 
     /** The app closing: what is recorded written now; the raw sound is converted when the seminar is next opened. */
@@ -450,21 +459,15 @@ class Seminars(private val h: NeueHolders) {
         val r = recorder ?: return
         runCatching { mic?.stopRecording() }
         val s = r.finish()
+        // The duel on the table kept too, here and now.
+        watched?.let { keepDuel(r, it, now = true) }
         // Both: the synced file as it stands, and the working copy that says, next time, that the app closed on it.
         saveWorking(s)
         save(s)
     }
 
     /** The working copy, device-only, beside the sound. */
-    private fun saveWorking(s: Seminar) {
-        runCatching {
-            val f = File(dataDir, SeminarPaths.working(s.deck, s.id))
-            f.parentFile?.mkdirs()
-            val temp = File(f.parentFile, "." + f.name + ".tmp")
-            temp.writeText(SeminarCodec.write(s))
-            if (!temp.renameTo(f)) { f.delete(); temp.renameTo(f) }
-        }.onFailure { DiagnosticLog.event("A seminar's working copy could not be written: ${it.message}") }
-    }
+    private fun saveWorking(s: Seminar) = writeWhole(File(dataDir, SeminarPaths.working(s.deck, s.id)), SeminarCodec.write(s))
 
     /**
      * Seminars the app closed on: each working copy left under `seminar-audio/` set against its synced file

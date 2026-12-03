@@ -92,7 +92,7 @@ class AiToolsTest {
     fun theDecksAreClosedWhileAiLearnsADeckOrThePerson() {
         val names = AiTools.all.map { it.name }.toSet()
         assertTrue(names.containsAll(AiTools.DECK_CHANGING), "every deck-changing name is a tool: ${AiTools.DECK_CHANGING - names}")
-        val learning = listOf(AiSession.MODE_TUNE, AiSession.MODE_STUDY, AiSession.MODE_PRINCIPLES, AiSession.MODE_REFACTOR, AiSession.MODE_WRITE, AiSession.MODE_PROFILE)
+        val learning = listOf(AiSession.MODE_TUNE, AiSession.MODE_STUDY, AiSession.MODE_PRINCIPLES, AiSession.MODE_REFACTOR, AiSession.MODE_WRITE, AiSession.MODE_PROFILE, AiSession.MODE_SEMINAR)
         learning.forEach { mode ->
             assertTrue(AiTools.barredIn(mode).containsAll(AiTools.DECK_CHANGING), "$mode leaves a deck tool open")
             assertTrue("edit_deck" in AiTools.barredIn(mode) && "memory" !in AiTools.barredIn(mode), mode)
@@ -100,9 +100,15 @@ class AiToolsTest {
             assertNull(AiTools.barredWhy(mode, "card_info"), "$mode: looking stays open")
         }
         // The guide follows the builder's deck: no other deck is opened while one is learned.
-        listOf(AiSession.MODE_TUNE, AiSession.MODE_STUDY, AiSession.MODE_PRINCIPLES, AiSession.MODE_REFACTOR, AiSession.MODE_WRITE).forEach { mode ->
+        listOf(AiSession.MODE_TUNE, AiSession.MODE_STUDY, AiSession.MODE_PRINCIPLES, AiSession.MODE_REFACTOR, AiSession.MODE_WRITE, AiSession.MODE_SEMINAR).forEach { mode ->
             assertTrue("open_deck" in AiTools.barredIn(mode), mode)
         }
+        // Seminars (2026-12): read in their own mode, closed from the card text alone and wherever the person's answers are held out.
+        assertTrue(SeminarTools.names.none { it in AiTools.barredIn(AiSession.MODE_SEMINAR) })
+        assertTrue(AiTools.barredIn(AiSession.MODE_PRINCIPLES).containsAll(SeminarTools.names))
+        assertTrue(AiTools.barredIn(AiSession.MODE_SHOOTOUT).containsAll(SeminarTools.names))
+        assertTrue(AiTools.barredIn(AiSession.MODE_SLEEP).containsAll(SeminarTools.names))
+        assertTrue(AiTools.readOnly.containsAll(SeminarTools.names), "seminars are only read")
         assertFalse("open_deck" in AiTools.barredIn(AiSession.MODE_PROFILE), "the person's profile follows no deck")
         // First principles keeps its own bar and its own words.
         assertTrue(AiTools.barredIn(AiSession.MODE_PRINCIPLES).containsAll(AiTools.FIRST_PRINCIPLES_BARRED))

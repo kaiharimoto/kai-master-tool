@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.ai.evidence
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.SeminarTools
 
 /**
  * Whether what Ai is about to write into a deck's guide has its numbers' proof in the conversation (1.0.98, the
@@ -160,15 +161,22 @@ object Evidence {
         val calls = turns.flatMap { it.toolUses }.associateBy { it.id }
         return turns.flatMap { t ->
             when {
-                t.isToolResults -> t.toolResults.filter { !it.isError }.map { r ->
+                t.isToolResults -> t.toolResults.filter { !it.isError }.flatMap { r ->
                     val call = calls[r.id]
-                    Source(r.name.removePrefix("mcp__neue__"), call?.input?.toString().orEmpty(), r.content)
+                    val name = r.name.removePrefix("mcp__neue__")
+                    val source = Source(name, call?.input?.toString().orEmpty(), r.content)
+                    // What the person said in a seminar is the person's own words (kai, 2026-12), as a word in the chat is.
+                    val said = if (name in SeminarTools.names) spoken(r.content) else ""
+                    if (said.isBlank()) listOf(source) else listOf(source, Source(PERSON, call?.input?.toString().orEmpty(), said))
                 }
                 t.role == Role.USER && t.text.isNotBlank() -> listOf(Source(PERSON, "", t.text))
                 else -> emptyList()
             }
         }.asReversed()
     }
+
+    /** The lines of a seminar's timeline the person said (`… You: "…"`), and nothing they did. */
+    fun spoken(content: String): String = content.lineSequence().filter { " You: \"" in it }.joinToString("\n")
 
     sealed interface Verdict {
         /** No number in it that needs a proof: words. */

@@ -178,4 +178,17 @@ class EvidenceTest {
         assertEquals(1, FactCheck.unreadable("I think it's all fine.").size, "a check that could not be read is said")
         assertTrue(FactCheck.unreadable("""{"claims": []}""").isEmpty())
     }
+
+    @Test
+    fun whatThePersonSaidInASeminarIsTheirOwnWords() {
+        // A seminar read back (2026-12): the person's spoken number proves an entry as theirs; what they did proves nothing.
+        val read = listOf(
+            ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("s1", "seminar_read", JsonObject(mapOf("id" to JsonPrimitive("s1")))))),
+            ChatTurn(Role.USER, listOf(Part.ToolResult("s1", "seminar_read", "[00:05–00:12] You: \"I go second about 60% of the time.\"\n[00:06] Builder · +1 Ash Blossom & Joyous Spring to Main (now 3)"))),
+        )
+        val sources = Evidence.sources(read)
+        val person = sources.single { it.tool == Evidence.PERSON }
+        assertTrue("60%" in person.content && "Builder" !in person.content, person.content)
+        assertIs<Evidence.Verdict.Proved>(Evidence.judge("Goes second about 60% of the time (seminar:s1@00:05).", sources, "deckA", 1))
+    }
 }

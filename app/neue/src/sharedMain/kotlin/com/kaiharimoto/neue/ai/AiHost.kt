@@ -356,6 +356,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             { n, i, _ -> trainTools.run(n, i) },
             { n, i, _ -> webTools.run(n, i) },
             { n, i, s -> memoryTools.run(n, i, s) },
+            // Seminars (2026-12): what the person said and did while teaching a deck, read and searched.
+            { n, i, s -> seminarTools.run(n, i, learningDeck(s)) },
             { n, i, _ -> meta.run(n, i) },
             { n, i, _ -> crewTools.run(n, i) },
             { n, i, _ -> brainTools.run(n, i) },
@@ -403,6 +405,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private val prepTools = AiPrep(h)
     private val predictTools = AiPredict(h, ai)
     private val learn = AiLearn(h, ai)
+    private val seminarTools = AiSeminarTools(h)
 
     /**
      * The deck the learning tools are about when none is named: a study's, the one Ai plays at the table, else the

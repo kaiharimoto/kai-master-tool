@@ -1207,6 +1207,19 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     desk's server bound to the LAN alone; a phone signs only after its owner's own yes (`ApprovalPrompt`).
 - **One release at the end for W and O** (kai, 2026-12): their work rides `claude/deck-brain-design` and ships as one
   release (neue-v1.2.11 / v1.4.88, after neue-v1.2.10 / v1.4.87 shipped from `main`) when kai says so — never a release per slice.
+- **Seminars** (kai, 2026-12, `NEUE.md` §4χ, `docs/formats/SEMINAR.md`): the person teaches a deck by doing it, and the app
+  writes it down on one clock. That means what they say (Whisper on the desk) and what they do: the builder by card, cards
+  opened, and the duel through their own seat.
+  - **Where it lives.** The timeline is `ai/seminars/<deck>/<id>.json`, synced, backed up and deleted with the deck.
+    The sound, the working copy and the duels' logs are `seminar-audio/<deck>/`, this device only, never synced.
+  - **Recording.** The desk alone (`Seminars.canRecord`). It owns the microphone (`Mic.SEMINAR`). The synced file is written
+    only on pause, stop and close. A working copy left behind is recovered at start.
+  - **Never in a seminar:** the duel's seed, or a card the person's seat cannot see.
+  - **Ai.** `seminar_search` and `seminar_read` only read. They are closed from the card text alone and in blind work
+    (`AiModes.blind`). What the person said counts as their own words in the evidence ledger.
+  - **`MODE_SEMINAR`** writes the guide and playbook, each entry citing `seminar:<id>@mm:ss`.
+  - **Names are stable:** these names and `SpeechSegment.text` (kept verbatim) are read by Heavy Swarm; renaming one means
+    telling it.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's
   learning and real-world intelligence, its research and the roadmap: `docs/AI-INTELLIGENCE.md`.

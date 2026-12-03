@@ -664,8 +664,8 @@ private fun Shell(h: NeueHolders) {
             val overTabs = neue.phone && neue.posture.isTall && !neue.immersive
             Toasts(h, Modifier.align(Alignment.BottomEnd).imePadding().padding(end = if (neue.phone) 12.dp else 24.dp, bottom = if (overTabs) PHONE_TABS + 12.dp else 24.dp))
             if (neue.frameMeter) FrameMeter(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp))
-            // A seminar recording (kai, 2026-12): its bar on every page, under the window's bar.
-            SeminarBar(h, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
+            // A seminar recording (kai, 2026-12): its bar on every page, at the window's foot, clear of the chrome over the deck.
+            SeminarBar(h, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
             // The deck picture, drawn out of sight where the platform draws it in the window (the tablet and phone, I.2).
             h.shots.Host()
 

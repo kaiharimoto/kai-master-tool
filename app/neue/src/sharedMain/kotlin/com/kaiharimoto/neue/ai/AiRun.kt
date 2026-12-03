@@ -46,7 +46,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     val provider = Providers.byId(connection.provider)
     val intensity = TuneIntensity.of(prefs.tuneIntensity)
     // A study runs as long and thinks as hard as its intensity says; an interview needs rounds for its questions.
-    val studies = start.mode == AiSession.MODE_STUDY || start.mode == AiSession.MODE_PRINCIPLES || start.mode == AiSession.MODE_REFACTOR || start.mode == AiSession.MODE_WRITE
+    val studies = start.mode == AiSession.MODE_STUDY || start.mode == AiSession.MODE_PRINCIPLES || start.mode == AiSession.MODE_REFACTOR || start.mode == AiSession.MODE_WRITE || start.mode == AiSession.MODE_SEMINAR
     val effort = when {
         studies -> intensity.effort
         // At the table Ai plays at the table's strength (mastery, 1.1.43; kai: strong by default — it was low, 1.0.85).
@@ -57,6 +57,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
         AiSession.MODE_STUDY, AiSession.MODE_PRINCIPLES, AiSession.MODE_REFACTOR -> intensity.steps
         // A book is written a chapter at a time, each read up on first: twice a study's rounds.
         AiSession.MODE_WRITE -> intensity.steps * 2
+        // A seminar of an hour is many parts, each read and written up: twice a study's rounds.
+        AiSession.MODE_SEMINAR -> intensity.steps * 2
         AiSession.MODE_TUNE, AiSession.MODE_PROFILE -> intensity.questions * 3 + 8
         // An experiment is write, run, read, fix, show — several rounds a question (1.0.97).
         AiSession.MODE_WORLD -> AgentLoop.MAX_STEPS * 2

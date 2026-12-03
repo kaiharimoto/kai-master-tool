@@ -22,6 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.TuneIntensity
+import com.kaiharimoto.neue.ai.startTuning
 import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
 import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
@@ -238,6 +241,21 @@ private fun SeminarReader(h: NeueHolders, sem: Seminar) {
         scrolls = false,
         footer = {
             MuButton("Back", { s.reading = null }, size = BtnSize.MD, variant = BtnVariant.GHOST)
+            // Learn from a seminar (kai, 2026-12): Fine Tuning on the seminar's own deck, which must be the one open.
+            val ai = h.ai
+            if (h.neue.prefs.ai.enabled) {
+                val open = h.builder.deckId == sem.deck
+                MuButton(
+                    "Teach ${ai.name} from it",
+                    { s.listOpen = false; s.reading = null; ai.setOpen(true); ai.startTuning(AiSession.MODE_SEMINAR, TuneIntensity.of(h.neue.prefs.ai.tuneIntensity), seminar = sem) },
+                    size = BtnSize.MD, variant = BtnVariant.PRIMARY, enabled = open && ai.configured && sem.speech.isNotEmpty(),
+                    reason = when {
+                        !open -> "Open “${sem.deckName.ifBlank { "its deck" }}” in the builder first"
+                        !ai.configured -> "Set up ${ai.name} first"
+                        else -> "Write it out first: there is nothing said in it yet"
+                    },
+                )
+            }
         },
     ) {
         if (duels.isNotEmpty()) {
