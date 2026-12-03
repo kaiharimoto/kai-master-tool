@@ -9,10 +9,17 @@ import com.kaiharimoto.mastertool.core.ai.BlindWork
  * raise a hold for the person, and that is its only effect.
  */
 object SealedExam {
+    /**
+     * **Switched off this release** (the X.5 review): built, but a course with nothing to ask held writing back for good,
+     * a Codex panel held the campaign to one writer, and its read-back could sit twice. Off, a campaign never sits it,
+     * never holds writers for it and logs nothing of it; fixed and switched on in the next patch.
+     */
+    const val ENABLED = false
+
     const val WEEK_MS = 7L * 24 * 3_600_000L
 
-    /** Whether a sitting is due: none yet, or the last a week ago. */
-    fun due(lastAt: Long?, now: Long): Boolean = lastAt == null || now - lastAt >= WEEK_MS
+    /** Whether a sitting is due: none yet, or the last a week ago — never while [ENABLED] is off. */
+    fun due(lastAt: Long?, now: Long, enabled: Boolean = ENABLED): Boolean = enabled && (lastAt == null || now - lastAt >= WEEK_MS)
 
     /** Why the sitting may not start now: Codex (blind work), or writers still at work on the deck. */
     fun refusal(provider: String?, writersRunning: Int): String? =

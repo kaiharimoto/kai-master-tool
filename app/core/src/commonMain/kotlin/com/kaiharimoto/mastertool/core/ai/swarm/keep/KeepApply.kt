@@ -71,6 +71,13 @@ object KeepApply {
         now != null && want != null && now.kind == want.kind && now.title == want.title && now.body == want.body
     }
 
+    /**
+     * Whether any entry [undo] added is still in [stored] by its id (the X.1–X.3 review): an undo that failed — most often
+     * because the person edited the kept entry — leaves it there, and keeping the draft again would write it twice. Read by
+     * id, never by its words, since the words are what changed.
+     */
+    fun stillIn(stored: Playbook, undo: List<CrewWrite.EntryChange>): Boolean = undo.any { it.before == null && stored.entry(it.id) != null }
+
     /** A draft whose undo was taken back, applied again on today's store (a reversed Undo, §5.7): the same as a first Keep. */
     fun again(book: Playbook, draft: Draft, now: Long): Result<Applied> = apply(book, draft, now)
 

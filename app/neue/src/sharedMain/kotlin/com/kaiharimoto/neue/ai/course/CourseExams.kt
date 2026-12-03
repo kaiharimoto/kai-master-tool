@@ -99,6 +99,13 @@ class CourseExams(private val ai: AiState) {
     }
 
     /** Sits [course]'s exam; [control]: the control, the same positions with nothing learned. */
+    /** The deck a sitting runs on now, or null: what Heavy Swarm's Keep and units wait on (the X.5 review). */
+    @Volatile
+    internal var sittingDeck: String? = null
+
+    /** Whether a sitting of [deck]'s exam runs now. */
+    fun sitsOn(deck: String): Boolean = sittingDeck == deck
+
     fun start(course: Course, control: Boolean = false) {
         if (running) return
         lineCourse = course.id
@@ -117,6 +124,7 @@ class CourseExams(private val ai: AiState) {
                 running = false
                 return@launch
             }
+            sittingDeck = course.deckId
             try {
                 withContext(Dispatchers.IO) { sit(course, control) }
             } catch (c: CancellationException) {
@@ -127,6 +135,7 @@ class CourseExams(private val ai: AiState) {
             } finally {
                 withContext(NonCancellable) { ai.crews.board.release(holder) }
                 ai.crews.jobsAlive -= holder
+                sittingDeck = null
                 running = false
             }
         }.also { j ->
@@ -200,6 +209,12 @@ class CourseExams(private val ai: AiState) {
             line = "$what: position ${k + 1} of ${points.size} — replay ${p.replay}, game ${p.game}, turn ${p.turn}"
             monitor.reading("$what · replay ${p.replay}, game ${p.game}, turn ${p.turn} (as $author saw it)", p.context, "exam")
             var given: Pair<List<String>, String>? = null
+            // The sitting's connection is pinned as it began (the X.5 review, BlindWork): a change mid-sitting stops it here,
+            // its answers so far kept, never the rest run on another model under this one's name.
+            BlindWork.pinRefusal(connection.id, connection.model, ai.prefs.connection?.id, ai.prefs.connection?.model, ai.prefs.connection?.provider, "The ${what.lowercase()}")?.let { why ->
+                line = why
+                return
+            }
             try {
                 ai.studyStep(
                     course.id, course.deckId, course.deckName, system, ExamBrief.ask(p), offered, effort, DuelPrefs.steps(strength, STEPS),

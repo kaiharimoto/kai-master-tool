@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
+import com.kaiharimoto.mastertool.core.ai.crew.CrewFailure
 import java.util.Collections
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import androidx.compose.runtime.mutableStateMapOf
@@ -737,7 +738,8 @@ class Crews(private val ai: AiState) {
                             w.draft(report)
                         }
                         is AgentEvent.Round -> w.spent(priced(e.usage, connection))
-                        is AgentEvent.Failed -> failed = e.message
+                        // The backend's typed reason kept in front of its words: a campaign's failover reads it (CrewFailure).
+                        is AgentEvent.Failed -> failed = CrewFailure.word(e.message, e.auth, e.retryable)
                         is AgentEvent.Done -> cut = e.outOfSteps
                         else -> Unit
                     }

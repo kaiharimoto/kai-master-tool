@@ -15,12 +15,19 @@ import kotlinx.serialization.json.JsonObject
  * reasons queues one worker to write a merged draft, which enters the pipeline as new.
  */
 object ThreeWay {
+    /**
+     * **Switched off this release** (the X.5 review): built, but its pick never reached the advisor as one draft, and its
+     * brief skipped the safeguards of a single draft's. Off, every unit is the ordinary single unit judged by `judgeNow`;
+     * fixed and switched on in the next patch. Every entry reads it ([wanted], and the desk's own entries).
+     */
+    const val ENABLED = false
+
     const val SHARE = 0.10
     val LABELS = listOf("A", "B", "C")
 
-    /** Whether a unit on [part] goes three ways. */
-    fun wanted(mark: String?, matchupShare: Double?, heldBySingle: Boolean): Boolean =
-        mark == "DEEPER" || mark == "PRIORITY" || (matchupShare != null && matchupShare > SHARE) || heldBySingle
+    /** Whether a unit on [part] goes three ways: never while [ENABLED] is off. */
+    fun wanted(mark: String?, matchupShare: Double?, heldBySingle: Boolean, enabled: Boolean = ENABLED): Boolean =
+        enabled && (mark == "DEEPER" || mark == "PRIORITY" || (matchupShare != null && matchupShare > SHARE) || heldBySingle)
 
     /** [drafts] labelled in an order [seed] shuffles. */
     fun labelled(drafts: List<Draft>, seed: Long): List<Pair<String, Draft>> {

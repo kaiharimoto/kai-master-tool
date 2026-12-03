@@ -27,6 +27,8 @@ data class GateEntry(
     val pass: Boolean? = null,
     val p: Double? = null,
     val words: String = "",
+    /** The playbook's print when declared (the X.5 review): the question is asked again only of a playbook that grew. */
+    val book: String = "",
 ) {
     companion object {
         const val DECLARED = "declared"
@@ -51,7 +53,8 @@ object GateLedger {
 
     fun line(e: GateEntry): String = json.encodeToString(GateEntry.serializer(), e) + "\n"
 
-    fun key(armA: String, armB: String, print: String): String = Sha256.hex(listOf(armA, armB, print).joinToString("\n")).take(24)
+    fun key(armA: String, armB: String, print: String, book: String = ""): String =
+        Sha256.hex((listOf(armA, armB, print) + if (book.isNotBlank()) listOf(book) else emptyList()).joinToString("\n")).take(24)
 
     /** Why a declaration of [key] in [week] is refused, or null. */
     fun refusal(all: List<GateEntry>, key: String, week: String): String? = when {
@@ -62,10 +65,26 @@ object GateLedger {
     }
 
     /** The declaration, or why not. */
-    fun declare(all: List<GateEntry>, at: Long, question: String, armA: String, armB: String, print: String, seeds: List<Long>, deals: Int, stop: String, week: String): Result<GateEntry> {
-        val k = key(armA, armB, print)
+    fun declare(all: List<GateEntry>, at: Long, question: String, armA: String, armB: String, print: String, seeds: List<Long>, deals: Int, stop: String, week: String, book: String = ""): Result<GateEntry> {
+        val k = key(armA, armB, print, book)
         refusal(all, k, week)?.let { return Result.failure(IllegalStateException(it)) }
-        return Result.success(GateEntry(next(all), at, GateEntry.DECLARED, k, question, armA, armB, print, seeds, deals, stop, week))
+        // The deals are fixed before they run (the X.5 review): a declaration with none fixes nothing.
+        if (seeds.isEmpty() || deals != seeds.size) return Result.failure(IllegalStateException("a gate fixes its seeds and how many deals before it runs"))
+        return Result.success(GateEntry(next(all), at, GateEntry.DECLARED, k, question, armA, armB, print, seeds, deals, stop, week, book = book))
+    }
+
+    /** Why a run of [seeds] may not answer [d] (the X.5 review): only the deals the declaration fixed, all of them. */
+    fun runRefusal(d: GateEntry, seeds: List<Long>): String? =
+        if (seeds != d.seeds || seeds.size != d.deals) "the run's deals are not the ones declared: it answers nothing" else null
+
+    /**
+     * The verdict of [key] from a run on the deck at [print] with its playbook at [book]: refused unless both are what the
+     * declaration fixed (the X.5 review) — a run on a changed deck answers another question.
+     */
+    fun verdictOf(all: List<GateEntry>, key: String, at: Long, pass: Boolean, p: Double?, words: String, print: String, book: String): Result<GateEntry> {
+        val d = all.firstOrNull { it.kind == GateEntry.DECLARED && it.key == key } ?: return Result.failure(IllegalStateException("not declared"))
+        if (d.print != print || d.book != book) return Result.failure(IllegalStateException("the deck or its playbook changed since the question was declared"))
+        return verdict(all, key, at, pass, p, words)
     }
 
     /** The verdict of [key], only after its declaration and only once. */
@@ -79,7 +98,8 @@ object GateLedger {
     fun next(all: List<GateEntry>) = (all.maxOfOrNull { it.n } ?: 0) + 1
 
     /**
-     * [week]'s verdicts called by Holm at 95 %: each key to whether it is called a pass. A verdict with no p-value is its own
+     * **Not wired yet** (the X.5 review): nothing in the app calls [called] or [regressed]; the gate's one question is judged by
+     * its series' own declared sign test. [week]'s verdicts called by Holm at 95 %: each key to whether it is called a pass. A verdict with no p-value is its own
      * pass (a series that decides by its own declared sign test); the rest are stepped down from the smallest p.
      */
     fun called(all: List<GateEntry>, week: String): Map<String, Boolean> {

@@ -1,11 +1,14 @@
 package com.kaiharimoto.mastertool.core.ai.swarm
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewFailure
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertFalse
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.WaitFor
 import kotlin.test.assertTrue
 
 /** The X.1–X.3 review's hardening: the book never written over, and the loop's decisions (`CampaignDecisions`). */
@@ -18,7 +21,7 @@ class HardeningTest {
         // A newer build's book, or one half-written: text this build cannot read as a book.
         val stored = "{\"title\":\"Deck\",\"chapters\":[{\"id\":\"x\",\"sections\":[{\"blocks\":[{\"type\":\"a-kind-from-later\"" + "\u0000\n"
         var file: String? = stored
-        val step = SwarmBook.update({ file }, { file = it }, "Deck", ::put)
+        val step = SwarmBook.update({ file }, { file = it }, "Deck", put = ::put)
         assertIs<SwarmBook.Step.Unreadable>(step)
         assertEquals(stored, file)
         assertTrue(stored.encodeToByteArray().contentEquals(file!!.encodeToByteArray()))
@@ -45,11 +48,11 @@ class HardeningTest {
         var writes = 0
         var file: String? = null
         val write = { t: String -> writes++; file = t }
-        assertIs<SwarmBook.Step.Write>(SwarmBook.update({ file }, write, "Deck", ::put))
-        assertIs<SwarmBook.Step.Same>(SwarmBook.update({ file }, write, "Deck", ::put))
+        assertIs<SwarmBook.Step.Write>(SwarmBook.update({ file }, write, "Deck", put = ::put))
+        assertIs<SwarmBook.Step.Same>(SwarmBook.update({ file }, write, "Deck", put = ::put))
         assertEquals(1, writes)
         // A blank file is no book yet: the chapter starts one.
-        assertIs<SwarmBook.Step.Write>(SwarmBook.place("  ", "Deck", ::put))
+        assertIs<SwarmBook.Step.Write>(SwarmBook.place("  ", "Deck", put = ::put))
     }
 
     @Test
@@ -76,16 +79,32 @@ class HardeningTest {
 
     @Test
     fun anOutageIsReadFromTypedSignalsNeverFromWords() {
-        assertEquals(Failover.Out.KEY, CampaignDecisions.outage(CampaignDecisions.Ended(status = 401)))
-        assertEquals(Failover.Out.LIMIT, CampaignDecisions.outage(CampaignDecisions.Ended(status = 429)))
-        assertEquals(Failover.Out.LIMIT, CampaignDecisions.outage(CampaignDecisions.Ended(waitedMs = Failover.PATIENCE_MS)))
-        // The unit's own clock running out is the unit's, never the connection's.
-        assertNull(CampaignDecisions.outage(CampaignDecisions.Ended(status = 429, ownBudget = true)))
-        // A model writing "rate limit", "budget" or "429" in its words is no outage.
-        assertNull(CampaignDecisions.status("I checked 429 lines and the budget was spent; rate limit on summons"))
+        val now = 10_000_000L
+        fun ended(why: String, busySince: Long? = null, own: Boolean = false) = CampaignDecisions.ended(why, own, busySince, now)
+        // Each backend's own words, as the crew keeps them with the backend's typed flags (CrewFailure).
+        val anthropicKey = CrewFailure.word("Anthropic did not accept the key: invalid x-api-key", auth = true, retryable = false)
+        val anthropicBusy = CrewFailure.word("Anthropic is rate-limiting this key; try again in a moment.", auth = false, retryable = true)
+        val anthropic429 = "Anthropic answered 429: rate_limit_error"
+        val openAi = CrewFailure.word("HTTP 429: Rate limit reached for requests", auth = false, retryable = true)
+        val openAiKey = CrewFailure.word("HTTP 401: Incorrect API key provided", auth = true, retryable = false)
+        val claudeCode = CrewFailure.word("Invalid API key · Please run /login", auth = true, retryable = false)
+        val codex = CrewFailure.word("stream error: 401 Unauthorized", auth = true, retryable = false)
+        listOf(anthropicKey, openAiKey, claudeCode, codex).forEach { assertEquals(Failover.Out.KEY, CampaignDecisions.outage(ended(it)), it) }
+        assertEquals(429, CampaignDecisions.status(anthropic429))
         assertEquals(429, CampaignDecisions.status("HTTP 429: too many requests"))
         assertEquals(403, CampaignDecisions.status("status: 403"))
         assertEquals(529, CampaignDecisions.status("529 Overloaded"))
+        // Busy is waited out first: the unit goes back in the queue on the same connection until the patience is spent.
+        listOf(anthropicBusy, anthropic429, openAi).forEach { why ->
+            assertNull(CampaignDecisions.outage(ended(why, busySince = now)), why)
+            assertTrue(CampaignDecisions.retryLater(ended(why, busySince = now)), why)
+            assertEquals(Failover.Out.LIMIT, CampaignDecisions.outage(ended(why, busySince = now - Failover.PATIENCE_MS)), why)
+        }
+        // The unit's own clock running out is the unit's, never the connection's.
+        assertNull(CampaignDecisions.outage(ended(anthropic429, busySince = 0, own = true)))
+        // A model writing "rate limit", "budget" or "429" in its words is no outage.
+        assertNull(CampaignDecisions.status("I checked 429 lines and the budget was spent; rate limit on summons"))
+        assertNull(CampaignDecisions.outage(ended("I checked 429 lines; my rate limit of summons is spent")))
     }
 
     @Test
@@ -100,5 +119,27 @@ class HardeningTest {
         assertTrue(CampaignDecisions.ends(Campaign.RUNNING, heavySwarm = false, aiEnabled = true))
         assertTrue(!CampaignDecisions.ends(Campaign.PAUSED, heavySwarm = true, aiEnabled = true))
         assertEquals(300, CampaignDecisions.why("x".repeat(1000) + "\n").length)
+    }
+
+    @Test
+    fun aBookTheStoreCouldNotReadIsNeverWrittenOver() {
+        // The file is there but gave no text (an IO error): unreadable, never a fresh book over it.
+        assertIs<SwarmBook.Step.Unreadable>(SwarmBook.place(null, "Deck", exists = true, put = ::put))
+        // A book with a field this build does not know (a newer build's): left as it is, its fields never dropped.
+        val newer = GuideBook.write(GuideBook(title = "Deck")).replaceFirst("{", "{\"fromLater\":1,")
+        assertIs<SwarmBook.Step.Unreadable>(SwarmBook.place(newer, "Deck", put = ::put))
+        // Missing is no book yet: the chapter starts one.
+        assertIs<SwarmBook.Step.Write>(SwarmBook.place(null, "Deck", exists = false, put = ::put))
+    }
+
+    @Test
+    fun aWaitingDraftIsJudgedAgainOnlyOnceWhatItWaitedOnChanged() {
+        val now = 1_000_000L
+        assertFalse(WaitFor.ready(WaitFor.ENGINE, now, now, engineBusy = true, claimBusy = false, sitting = false))
+        assertTrue(WaitFor.ready(WaitFor.ENGINE, now, now, engineBusy = false, claimBusy = false, sitting = false))
+        assertFalse(WaitFor.ready(WaitFor.CLAIM, now, now, engineBusy = false, claimBusy = true, sitting = false))
+        assertFalse(WaitFor.ready(WaitFor.SITTING, now, now, engineBusy = false, claimBusy = false, sitting = true))
+        assertFalse(WaitFor.ready(WaitFor.READ, now, now + 60_000, engineBusy = false, claimBusy = false, sitting = false))
+        assertTrue(WaitFor.ready(WaitFor.READ, now, now + WaitFor.RETRY_MS, engineBusy = false, claimBusy = false, sitting = false))
     }
 }

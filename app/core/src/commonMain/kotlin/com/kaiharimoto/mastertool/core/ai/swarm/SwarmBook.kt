@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.swarm
 
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import kotlinx.serialization.json.Json
 
 /**
  * Heavy Swarm's writes into the deck's guide book (Phase X, `X.md` §10.1; the X.3 review): the regional view and the progress
@@ -20,18 +21,34 @@ object SwarmBook {
         data class Unreadable(val why: String) : Step
     }
 
-    /** What to do with the book's [text] as stored (null, none yet), [put] placing the chapter into the book read from it. */
-    fun place(text: String?, title: String, put: (GuideBook?) -> GuideBook): Step {
+    /**
+     * What to do with the book's [text] as stored, [put] placing the chapter into the book read from it. [exists]: whether
+     * the file is there — a file that is there and gave no text could not be read (the X.1–X.3 review: a store's read says
+     * null for both), and is never written over. A book holding keys this build does not know (a newer build's fields) is
+     * left as it is too: reading it here and writing it back would drop them.
+     */
+    fun place(text: String?, title: String, exists: Boolean = text != null, put: (GuideBook?) -> GuideBook): Step {
+        if (exists && text == null) return Step.Unreadable(UNREADABLE)
         val book = GuideBook.read(text)
         if (book == null && !text.isNullOrBlank()) return Step.Unreadable(UNREADABLE)
+        if (book != null && !text.isNullOrBlank() && runCatching { STRICT.decodeFromString(GuideBook.serializer(), text) }.isFailure) {
+            return Step.Unreadable(NEWER)
+        }
         val next = put(book ?: GuideBook(title = title))
         if (book != null && next == book) return Step.Same
         return Step.Write(GuideBook.write(next))
     }
 
     /** [place] through a store's [read] and [write]: what was decided. [write] is called only on [Step.Write]. */
-    fun update(read: () -> String?, write: (String) -> Unit, title: String, put: (GuideBook?) -> GuideBook): Step =
-        place(read(), title, put).also { if (it is Step.Write) write(it.text) }
+    fun update(read: () -> String?, write: (String) -> Unit, title: String, exists: (() -> Boolean)? = null, put: (GuideBook?) -> GuideBook): Step {
+        val text = read()
+        return place(text, title, exists?.invoke() ?: (text != null), put).also { if (it is Step.Write) write(it.text) }
+    }
+
+    /** The book's own format, refusing any key it does not know. */
+    private val STRICT = Json(GuideBook.json) { ignoreUnknownKeys = false }
+
+    const val NEWER = "the deck's guide book holds things a newer version wrote, so this version leaves it as it is"
 
     /**
      * The book as it leaves the desk in an export (a PDF, a page, its JSON): Heavy Swarm's views — every chapter whose id

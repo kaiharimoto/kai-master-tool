@@ -2064,6 +2064,20 @@ class OldDataTest {
         assertEquals(null, KeepJournal.standing(all)["u1"])
     }
 
+    /** Heavy Swarm (the X.5 review): a waiting draft with its decision kept, and a deck's gate declared with its deals fixed. */
+    @Test
+    fun heavySwarmsWaitingDraftAndDeckGateRead() {
+        val draft = """{"id":"u1","resource":"playbook:d1","state":"waiting","waitFor":"engine","waitedAt":5,"decided":{"n":0,"at":0,"campaign":"c1","draft":"u1","outcome":"KEPT","reverses":3,"by":{"person":"desk"}}}"""
+        val d = DraftCodec.read(draft)!!
+        assertEquals("engine", d.waitFor)
+        assertEquals(3, d.decided?.reverses)
+        // A draft from before waits on nothing in particular: judged as it always was.
+        assertEquals("", DraftCodec.read("""{"id":"u2","resource":"playbook:d1","state":"waiting"}""")!!.waitFor)
+        val gate = """{"n":1,"at":5,"kind":"declared","key":"k","print":"p","seeds":[1,2],"deals":2,"week":"2026-W49","book":"b"}"""
+        assertEquals("b", GateLedger.read(gate).single().book)
+        assertEquals("", GateLedger.read("""{"n":1,"at":5,"kind":"declared","key":"k"}""").single().book)
+    }
+
     /** Heavy Swarm (Phase X, X.3): the feed a phone reads, a sealed page and a reversal as X.3 writes them. */
     @Test
     fun heavySwarmsFeedAndMessagesFromX3Read() {

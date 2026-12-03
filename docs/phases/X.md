@@ -735,14 +735,26 @@ batch one signature). At 360 dp each is one column.
   and so is a campaign restored from a backup. Units already at work in this process are never queued again.
 - A campaign's units, judges and three-ways are children of its loop, so Stop or a switch off ends them. Each step reads
   both switches. A failing step is logged (`failed`) and the loop backs off, doubling to an hour.
-- An outage comes from typed signals only (`CampaignDecisions.outage`): a provider status written as a status (`HTTP 429`,
-  `status: 403`), or the crew's own budget stop (the unit's, never the connection's). A model's words about limits are not
-  an outage.
-- **Units claim nothing.** `swarm-draft:<id>` is not a resource `ClaimScope` admits, and a unit's writes go to its own
-  draft file anyway. Keep and the person's reversals take `playbook:<deck>` on the board briefly, past a cancellation.
-  Lanes are counted across every campaign on the desk.
-- Spend is logged per unit end, including cancelled and failed units. A unit that died with the app is logged as
-  "unpriced". The advisor's and the planner's rounds are logged too, on the connection each ran on.
+- An outage comes from typed signals only (`CampaignDecisions.outage`). A failure the backend marked `auth` or `retryable`
+  is kept by the crew as a fixed opening of its words (`CrewFailure`). A provider status written as a status (`HTTP 429`,
+  `status: 403`, "Anthropic answered 529") counts too, and the crew's own budget stop is the unit's, never the
+  connection's. A refused key benches the connection at once. A busy one is waited out: its units are queued again on it
+  until it has been busy past `Failover.PATIENCE_MS` (`waitedMs`, counted from when it first stayed busy). A model's words
+  about limits are never an outage.
+- **Units claim nothing; the Keep takes `playbook:<deck>`, bounded.** A unit's writes go to its own draft file. The
+  advisor's Keep and the person's take the claim without waiting (`wait = false`). If the claim is busy, the draft WAITS
+  with its decision kept (`Draft.decided`, `waitFor = claim`), holding nothing. It is judged again only once the claim is
+  free, and the advisor is never asked twice. Lanes are counted across every campaign on the desk.
+- **A waiting draft is judged again only when what it waited on has changed** (`WaitFor`): the engine (the Mapper), the
+  claim, a sitting of the deck's exam, or, for a read that failed, half an hour. A Keep that needs the engine while it is
+  busy waits before anything is applied, so nothing is written and taken back each tick.
+- **The campaign loop is a supervisor.** A unit's, a check's or a judge's throw is caught and logged (`failed`); it never
+  cancels its siblings or ends the loop.
+- **A cancelled unit keeps its draft:** it is queued again with it, and its outside reads are recorded first.
+- **Going on with a campaign here makes it this desk's** (`resume` rewrites `desk`). The desk's lock is taken once a
+  process and reused (`SwarmFiles.lockDesk`). Keep-awake is asked off the frame thread, once a run of the app.
+- Spend is logged per unit end, including cancelled units and units that threw. A unit that died with the app is logged as
+  "unpriced". The advisor's and the planner's rounds are logged too, each on the connection and model it ran on.
 - **Deferred:** rotating the campaign log and pruning UNDONE drafts. Drafts are kept for reversals (§5.2), and rotation
   needs a format decision; both are open for X.6.
 
@@ -780,7 +792,7 @@ is still never scheduled, and its ops still wait for the person's Keep."
 - `<data>/ai/swarm/<campaign>/gates.jsonl`. A `GateDeclared` entry is written before a series plays: the question, both
   arms, the deck print, the seeds, the number of deals, the stop rule and the week's family.
 - A question's key is a hash of its arms and prints. A second declaration under a key that has a verdict is refused.
-- Verdicts within a week's family are called by Holm at 95 % (`VersionCompare`'s rule).
+- Verdicts within a week's family are to be called by Holm at 95 % (`VersionCompare`'s rule): not wired yet (§14.4).
 - At most three gates a week by default. Only code declares one: the scheduler, from the board, when enough kept and
   checked lines are new since the last gate. The planner cannot.
 - Standing questions: the search seat with the kept playbook as its order against without (`W.md` §9); Ai at the table
@@ -798,24 +810,33 @@ is still never scheduled, and its ops still wait for the person's Keep."
 
 - The re-check each cycle; `CONTRADICTED` found after a Keep counted against the keeper (§5.8), and lowering the part's rating (§7.4).
 - G5 on every draft.
-- A gate that reads worse than the last under the same question's successor is said at the chapter's head.
+- A gate that reads worse than the last under the same question's successor is to be said at the chapter's head: not wired yet (§14.4).
 
-### 14.4 As built (X.5)
+### 14.4 As built (X.5, after its review)
 
-- **The gate ledger** (`core/ai/swarm/measure/GateLedger`, `neue/ai/swarm/SwarmMeasures`). The standing question is the
-  search seat with the kept playbook as its order, against without it (`W.md` §9). It is declared by code when five kept
-  lines are new since the last gate, then `PlaybookSeries` is started. Its verdict is the series' own declared sign test,
-  read from `PlaybookSeriesRecord` once that record is newer than the declaration, and is written with no p-value (Holm
-  steps over the verdicts that have one). Brain-versus-none at the table (`BrainSeries`) is not declared: the profile has no
-  `matches` switch to allow it.
-- **The weekly sealed exam** runs through `CourseExams`, which already refuses Codex and an open study. A sitting is read
-  back from `ExamLog` as a score: the share of the author's turns with recall of at least half. Two falls in a row write
-  an `exam-hold` line to the campaign's log. The exam's score is written to the log alone; nothing in `rate/` or the
-  scheduler reads it (`SwarmLawTest`). While a sitting is due, writing units do not start (the writers drain).
-- **Three-way drafting** runs for a matchup study whose share of the field is above a tenth, or which the person marked
-  deeper or priority. The "a draft a single keeper held" trigger is not wired. The three writers run on the order's steps,
-  as many as answer. `swarm_verdict` takes `pick`. The pick goes in through the ordinary Keep, and the others are journalled
-  as undone, "not picked". `none` queues one merged-draft unit.
+- **The gate ledger is a deck's** (`SwarmPaths.deckGates`, read together with any older campaign ledger of the deck).
+  Starting a new campaign never asks a decided question again.
+  - **What a declaration fixes:** the deals' seeds and their count, the deck's print and the playbook's print (its checked
+    lines). The key includes the playbook's print, so the question is asked again only of a playbook that grew.
+  - **The run:** the swarm prepares its own plan for its own deck (`PlaybookSeries.planFor`) and plays exactly those deals
+    (`startDeclared`); a run of other deals answers nothing (`GateLedger.runRefusal`).
+  - **The verdict** comes from that run alone. It is written only if the deck and the playbook are still the ones declared
+    (`GateLedger.verdictOf`). The ledger is appended through the shared, newline-guarded append.
+- **Not wired yet:** `GateLedger.called` (Holm over a week), `regressed`, `ThreeWay.apart` and `ThreeWay.pick` have no
+  caller in the app. The gate's question is judged by its series' own declared sign test.
+- **The weekly sealed exam is built, switched off this release, and coming in the next patch** (`SealedExam.ENABLED =
+  false`). Off, it is never due: a campaign never sits it, never holds writers for it, logs no `exam-sat` or `exam-hold`,
+  and no row, chapter, Settings line or phone text speaks of it.
+- **A sitting the person starts by hand still holds the swarm.** While `CourseExams` sits a deck's exam
+  (`CourseExams.sitsOn`), the swarm's Keep on that deck waits (`WaitFor.SITTING`), no new writing unit starts, and the
+  person's own Keep or undo is refused with why.
+- **A sitting's connection is pinned when it begins** (`BlindWork.pinRefusal`). A change of connection or model
+  mid-sitting stops it with its answers kept. The rest never runs on another model, or on Codex, under the first one's
+  name.
+- **Three-way drafting is built, switched off this release, and coming in the next patch** (`ThreeWay.ENABLED = false`).
+  Off, `ThreeWay.wanted` is false, a matchup that matters runs as the ordinary single unit judged by `judgeNow`, and
+  drafts handed to `judgeThree` are judged one at a time. Its known flaws, fixed before it is switched on: the pick's
+  draft id, singly-judged held drafts, the brief's skipped safeguards, restore mid-three-way, and the merge brief.
 
 ## 15. Three-way drafting
 

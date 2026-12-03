@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.swarm
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewFailure
+
 /**
  * What a campaign's loop decides on the desk, taken out of the loop so it is tested (Phase X, `X.md` §9, §11; the X.2 review):
  * whether a campaign is taken up at launch, whether a failed unit's connection is out, how long a loop backs off after
@@ -30,31 +32,61 @@ object CampaignDecisions {
      * (the swarm's clock) ended it, which is the unit's, never the connection's.
      */
     data class Ended(
-        /** The HTTP status of the provider's last refusal, when the backend gave one; null otherwise. */
+        /** The HTTP status of the provider's last refusal, when its words carry one as a status; null otherwise. */
         val status: Int? = null,
-        /** How long the unit waited out a limit before it ended. */
+        /** How long the connection has stayed busy, across its units, when this one ended busy. */
         val waitedMs: Long = 0,
-        /** The unit's own budget cut it (its clock ran out): the unit's limit, never the connection's. */
+        /** The unit's own budget (the swarm's clock) ended it: the unit's limit, never the connection's. */
         val ownBudget: Boolean = false,
         /** The connection's own spending limit refused it (a typed refusal, never words). */
         val spent: Boolean = false,
-    )
+        /** The backend said the key was refused (`AgentEvent.Failed.auth`, kept by `CrewFailure`). */
+        val keyRefused: Boolean = false,
+        /** The backend said it stayed busy past its retries (`retryable`, kept by `CrewFailure`). */
+        val busy: Boolean = false,
+    ) {
+        /** Busy or rate-limited by the provider: the connection may answer again later. */
+        val limited: Boolean get() = busy || status == 429 || status == 529
+    }
 
+    /** [failure] (a unit's task's words) read for its typed signals, with how long its connection has been busy. */
+    fun ended(failure: String, ownBudget: Boolean, busySinceMs: Long?, now: Long): Ended {
+        val status = status(failure)
+        val busy = CrewFailure.busy(failure)
+        val limited = busy || status == 429 || status == 529
+        return Ended(
+            status = status, ownBudget = ownBudget, keyRefused = CrewFailure.keyRefused(failure), busy = busy,
+            waitedMs = if (limited && busySinceMs != null) (now - busySinceMs).coerceAtLeast(0) else 0,
+        )
+    }
+
+    /**
+     * The connection out, or null (§9): a refused key at once; a limit only once the connection has stayed busy past
+     * [Failover.PATIENCE_MS] — before that the unit is queued again on it ([retryLater]). Never from a model's words.
+     */
     fun outage(e: Ended): Failover.Out? = when {
         e.ownBudget -> null
-        e.status == 401 || e.status == 403 -> Failover.Out.KEY
+        e.keyRefused || e.status == 401 || e.status == 403 -> Failover.Out.KEY
         e.spent -> Failover.Out.SPENT
-        e.status == 429 || e.status == 529 -> Failover.Out.LIMIT
-        else -> Failover.out(e.waitedMs, spent = false, keyRefused = false)
+        e.limited -> Failover.out(e.waitedMs, spent = false, keyRefused = false)
+        else -> null
     }
 
-    /** The HTTP status a failure names as a status — "HTTP 429", "status 403", "429 Too Many Requests" — never a number in prose. */
+    /** A limited connection not yet waited out: the unit goes back in the queue, its draft carried, on the same order. */
+    fun retryLater(e: Ended): Boolean = !e.ownBudget && e.limited && outage(e) == null
+
+    /**
+     * The HTTP status a failure names as a status — "HTTP 429", "status 403", "429 Too Many Requests", Anthropic's own
+     * "Anthropic answered 529: …" — never a number in prose.
+     */
     fun status(failure: String): Int? {
-        STATUS.find(failure)?.let { m -> return m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }?.toIntOrNull() }
-        return null
+        val m = STATUS.find(failure) ?: return null
+        return m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }?.toIntOrNull()
     }
 
-    private val STATUS = Regex("(?i)(?:\\bhttp(?:/[0-9.]+)?\\s*|\\bstatus(?:\\s*code)?[:= ]\\s*)([1-5][0-9]{2})\\b|^\\s*([1-5][0-9]{2})\\s+[A-Z][a-z]")
+    private val STATUS = Regex(
+        "(?i)(?:\\bhttp(?:/[0-9.]+)?\\s*|\\bstatus(?:\\s*code)?[:= ]\\s*)([1-5][0-9]{2})\\b|^\\s*([1-5][0-9]{2})\\s+[A-Z][a-z]|\\b(?:Anthropic|OpenAI|The provider) answered ([1-5][0-9]{2})\\b",
+    )
 
     /** How long a campaign's loop waits after [failures] failed steps in a row: doubling from a tick, capped at an hour. */
     fun backoffMs(failures: Int, tickMs: Long): Long {

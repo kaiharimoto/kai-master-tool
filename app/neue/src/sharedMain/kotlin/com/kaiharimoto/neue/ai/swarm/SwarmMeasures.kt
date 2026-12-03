@@ -9,6 +9,13 @@ import com.kaiharimoto.mastertool.core.ai.swarm.measure.GateEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.measure.GateLedger
 import com.kaiharimoto.mastertool.core.ai.swarm.measure.SealedExam
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.playbookStored
+import java.util.concurrent.ConcurrentHashMap
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.mastertool.core.duel.match.series.PlayerSeries
+import com.kaiharimoto.mastertool.core.sync.Sha256
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
+import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -23,10 +30,18 @@ import java.time.temporal.IsoFields
 internal class SwarmMeasures(private val swarms: Swarms, private val ai: AiState) {
     private fun file(rel: String) = File(ai.files.root, rel)
 
-    fun gates(campaign: String): List<GateEntry> = GateLedger.read(ai.files.read(SwarmPaths.gates(campaign)))
+    /**
+     * [c]'s deck's gate ledger (the X.5 review): the deck's own file, read with every campaign's older one of the same deck,
+     * so a decided question is never asked again by a new campaign.
+     */
+    fun gates(c: Campaign): List<GateEntry> {
+        val legacy = swarms.campaignIds().mapNotNull { id -> swarms.campaigns.campaign(id)?.takeIf { it.deck == c.deck }?.id }
+            .flatMap { id -> GateLedger.read(ai.files.read(SwarmPaths.gates(id))) }
+        return GateLedger.read(ai.files.read(SwarmPaths.deckGates(c.deck))) + legacy
+    }
 
-    private fun append(campaign: String, e: GateEntry) {
-        SwarmFiles.append(file(SwarmPaths.gates(campaign)), GateLedger.line(e))
+    private fun append(c: Campaign, e: GateEntry) {
+        SwarmFiles.append(file(SwarmPaths.deckGates(c.deck)), GateLedger.line(e))
     }
 
     private fun week(at: Long): String {
@@ -34,36 +49,67 @@ internal class SwarmMeasures(private val swarms: Swarms, private val ai: AiState
         return "${d.get(IsoFields.WEEK_BASED_YEAR)}-W${d.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR).toString().padStart(2, '0')}"
     }
 
+    /** The playbook's print for the gate's key: its checked lines, each by its own print. */
+    private fun bookPrint(deck: String): String? {
+        val book = ai.playbookStored(deck) ?: return null
+        val lines = book.entries.filter { it.kind == Play.Kind.LINE && it.checked }.map { LinePrint.of(it) }.sorted()
+        return Sha256.hex(lines.joinToString("\n")).take(24)
+    }
+
+    /** The plans of declarations started in this run of the app, by key: a run answers only its own declaration's deals. */
+    private val started = ConcurrentHashMap<String, Boolean>()
+
     /**
      * The standing question (§14.1, `W.md` §9): the search seat with the kept playbook as its order against without. Declared
-     * by code when [NEW_LINES] kept lines are new since the last gate, its series started; its verdict written once the series'
-     * record is newer than the declaration. Never re-run with more seeds.
+     * by code when [NEW_LINES] kept lines are new since the last gate — its seeds, how many deals, the deck's print and the
+     * playbook's fixed in the declaration — and its series started on exactly those deals. Its verdict is written from that run
+     * alone, and only when the deck and its playbook are still the declared ones. Never re-run with more seeds.
      */
     suspend fun gate(c: Campaign) {
-        val all = gates(c.id)
         val series = ai.h.playbookSeries
         val now = System.currentTimeMillis()
-        // A declared question waiting: its verdict when the series has one newer than it.
+        val all = gates(c)
+        // A declaration still waiting and not playing in this run of the app: its own deals again (never more), if they are.
         all.filter { it.kind == GateEntry.DECLARED && all.none { v -> v.kind == GateEntry.VERDICT && v.key == it.key } }.forEach { d ->
-            val r = series.record(c.deck) ?: return@forEach
-            if (r.hasVerdict && r.at > d.at) {
-                GateLedger.verdict(gates(c.id), d.key, now, r.pass, null, r.words).getOrNull()?.let { v ->
-                    append(c.id, v)
-                    swarms.campaigns.append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.GATE_VERDICT, target = d.key, why = (if (r.pass) "passed: " else "did not pass: ") + r.words.take(300)) }
-                }
-            }
+            if (started[d.key] == true || series.running) return@forEach
+            val plan = series.planFor(c.deck).getOrNull() ?: return@forEach
+            if (GateLedger.runRefusal(d, plan.deals.map { it.seed }) != null) return@forEach
+            if (series.printNow(c.deck) != d.print || bookPrint(c.deck) != d.book) return@forEach
+            run(c, d, plan)
         }
         val since = all.filter { it.kind == GateEntry.DECLARED }.maxOfOrNull { it.at } ?: 0L
         val newLines = swarms.journal(c.id).count { it.outcome == JournalOutcome.KEPT && it.kind == "line" && it.at > since }
-        if (newLines < NEW_LINES) return
+        if (newLines < NEW_LINES || series.running) return
         val print = series.printNow(c.deck) ?: return
+        val book = bookPrint(c.deck) ?: return
+        // The swarm's own plan for its own deck: never the person's prepared one.
+        val plan = series.planFor(c.deck).getOrNull() ?: return
+        val seeds = plan.deals.map { it.seed }
         val d = GateLedger.declare(
-            gates(c.id), now, QUESTION, "the search seat alone", "the search seat with the kept playbook as its order", print,
-            emptyList(), 0, "the series' own sign test, declared in its record", week(now),
+            gates(c), now, QUESTION, "the search seat alone", "the search seat with the kept playbook as its order", print,
+            seeds, seeds.size, "the series' own sign test, declared in its record", week(now), book,
         ).getOrNull() ?: return
-        append(c.id, d)
+        append(c, d)
         swarms.campaigns.append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.GATE_DECLARED, target = d.key, why = QUESTION) }
-        series.start(c.deck)
+        run(c, d, plan)
+    }
+
+    /** [d]'s series on [plan]'s deals; its verdict written from this run alone, and only on the declared deck and playbook. */
+    private fun run(c: Campaign, d: GateEntry, plan: PlayerSeries.Plan) {
+        GateLedger.runRefusal(d, plan.deals.map { it.seed })?.let { return }
+        val why = ai.h.playbookSeries.startDeclared(c.deck, plan) { v, print ->
+            started.remove(d.key)
+            if (v == null || print == null) return@startDeclared
+            val at = System.currentTimeMillis()
+            GateLedger.verdictOf(gates(c), d.key, at, v.pass, v.p, v.words, print, bookPrint(c.deck).orEmpty()).fold(
+                { e ->
+                    append(c, e)
+                    swarms.campaigns.append(c.id) { n -> CampaignEntry(n, at, CampaignKinds.GATE_VERDICT, target = d.key, why = (if (v.pass) "passed: " else "did not pass: ") + v.words.take(300)) }
+                },
+                { err -> DiagnosticLog.note("heavy-swarm", "the gate ${d.key} answers nothing: ${err.message}") },
+            )
+        }
+        if (why == null) started[d.key] = true
     }
 
     /**
@@ -71,6 +117,8 @@ internal class SwarmMeasures(private val swarms: Swarms, private val ai: AiState
      * no unit of the campaign at work. Its sitting is read back on a later cycle as one whole-deck number.
      */
     fun exam(c: Campaign): Boolean {
+        // Switched off this release (the X.5 review): never sat, never holding writers, nothing logged.
+        if (!SealedExam.ENABLED) return false
         val exams = ai.exams
         val courses = runCatching { ai.courses.courses().filter { it.deckId == c.deck } }.getOrDefault(emptyList())
         if (courses.isEmpty()) return false

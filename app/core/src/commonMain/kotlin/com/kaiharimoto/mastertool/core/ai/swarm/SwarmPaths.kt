@@ -15,6 +15,12 @@ object SwarmPaths {
     fun log(campaign: String) = dir(campaign) + "/log.jsonl"
     fun journal(campaign: String) = dir(campaign) + "/journal.jsonl"
     fun gates(campaign: String) = dir(campaign) + "/gates.jsonl"
+
+    /**
+     * A deck's gate ledger (the X.5 review): one per deck, whatever campaign asks, so stopping a campaign and starting another
+     * never asks a decided question again. Kept as `swarm/gates-<deck>/gates.jsonl`, backed up by name like a campaign's.
+     */
+    fun deckGates(deck: String) = "$ROOT/gates-${AiMemory.safeId(deck)}/gates.jsonl"
     fun drafts(campaign: String) = dir(campaign) + "/drafts"
     fun draft(campaign: String, id: String) = drafts(campaign) + "/${AiMemory.safeId(id)}.json"
 

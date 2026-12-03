@@ -107,6 +107,17 @@ data class Draft(
     val state: String = DraftState.OPEN,
     /** The journal entry that settled it, 0 while none has. */
     val entry: Int = 0,
+    /**
+     * What a WAITING draft waits on ([WaitFor]'s word): it is judged again only once that has changed — never every tick
+     * (the X.1–X.3 review). "" for a draft not waiting.
+     */
+    val waitFor: String = "",
+    val waitedAt: Long = 0,
+    /**
+     * The decision already made when a Keep had to wait (the advisor's keep, or the person's): taken up again as it is, so
+     * the advisor is never asked twice and a person's Keep never becomes one the advisor could undo.
+     */
+    val decided: JournalEntry? = null,
 ) {
     /** The entries the draft would leave, decoded; one that does not decode is dropped (G4 refuses an empty draft). */
     val after: List<Play> get() = ops.mapNotNull { DraftCodec.play(it.after) }
@@ -147,6 +158,31 @@ enum class DraftKind(val word: String) {
 
         /** The kinds a check must pass before Keep (G10). */
         val CHECKED = setOf(LINE, DECISION, RULING)
+    }
+}
+
+/** What a waiting draft waits on: what has to change before it is judged again. */
+object WaitFor {
+    /** The Mapper or another run holds the engine: the check at Keep cannot run. */
+    const val ENGINE = "engine"
+    /** Another job holds the playbook's write claim. */
+    const val CLAIM = "claim"
+    /** The deck's exam is sitting. */
+    const val SITTING = "sitting"
+    /** The playbook, the deck or its brain could not be read: tried again after [RETRY_MS]. */
+    const val READ = "read"
+    /** The deck changed while the check ran: tried again after [RETRY_MS]. */
+    const val DECK = "deck"
+
+    const val RETRY_MS = 30L * 60_000L
+
+    /** Whether a draft waiting on [waitFor] since [waitedAt] may be judged again now, given what holds now. */
+    fun ready(waitFor: String, waitedAt: Long, now: Long, engineBusy: Boolean, claimBusy: Boolean, sitting: Boolean): Boolean = when (waitFor) {
+        ENGINE -> !engineBusy
+        CLAIM -> !claimBusy
+        SITTING -> !sitting
+        "" -> true
+        else -> now - waitedAt >= RETRY_MS
     }
 }
 

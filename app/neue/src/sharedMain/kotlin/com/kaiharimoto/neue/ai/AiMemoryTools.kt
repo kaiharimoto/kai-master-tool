@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import kotlinx.coroutines.currentCoroutineContext
@@ -346,6 +347,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         val deckId = aboutId ?: return fail("Save the deck first: the guide belongs to a saved deck.")
         val path = GuideBook.path(deckId)
         val text = ai.files.read(path)
+        if (text == null && ai.files.file(path).isFile) return fail("This deck's guide book could not be read from the disk just now: nothing is written. Try again.")
         // A book this version cannot read (a newer build's) is never written over: the person keeps it whole.
         val book = GuideBook.read(text) ?: if (!text.isNullOrBlank()) {
             return fail("This deck's guide book was written by a newer version of Neue and cannot be read here: nothing is written. Update Neue on this device.")
@@ -477,5 +479,5 @@ private val BOOK_WRITES = setOf("set_outline", "set_front", "write_chapter", "re
 private fun swarmWritesOnDesk(ai: AiState, deckId: String): Boolean {
     val remote = ai.phoneRemote ?: return false
     val feed = remote.feed ?: runCatching { remote.synced().feed }.getOrNull() ?: return false
-    return feed.swarm?.campaigns.orEmpty().any { it.deck == deckId && it.state == com.kaiharimoto.mastertool.core.ai.swarm.Campaign.RUNNING }
+    return feed.swarm?.campaigns.orEmpty().any { it.deck == deckId && it.state == Campaign.RUNNING }
 }

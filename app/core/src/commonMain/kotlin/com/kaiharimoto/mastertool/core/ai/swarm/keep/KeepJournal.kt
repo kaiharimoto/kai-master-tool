@@ -97,6 +97,10 @@ object KeepJournal {
      */
     fun decisions(all: List<JournalEntry>): List<JournalEntry> = all.filter { it.agrees == null && it.outcome != JournalOutcome.WAITING }
 
+    /** The undo of [draft]'s latest decision that carried one: what its entries in the playbook would be taken back by. */
+    fun lastUndo(all: List<JournalEntry>, draft: String): List<CrewWrite.EntryChange> =
+        all.lastOrNull { it.draft == draft && it.undo.isNotEmpty() }?.undo.orEmpty()
+
     /** The first reason of a Keep's intent line, journalled before its save. */
     const val KEEPING = "keeping: the advisor kept it, and it is being written to the playbook"
 

@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.sync.InboundPath
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.neue.ai.swarm.SwarmFiles
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.neue.ai.bookChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -172,7 +174,13 @@ class BackupCenter(private val h: NeueHolders) {
                 }
             }
             // A campaign restored from a backup never runs from a file: it waits, paused, for the person's Go on (the X.2 review).
-            restoredCampaigns.forEach { id -> runCatching { SwarmFiles.pauseRestored(h.ai.files.root, id) } }
+            // Through the campaigns' own lock when they are running here, so no two lines share a number.
+            restoredCampaigns.forEach { id ->
+                runCatching {
+                    if (h.swarmStarted) h.swarm.campaigns.append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = SwarmFiles.RESTORED) }
+                    else SwarmFiles.pauseRestored(h.ai.files.root, id)
+                }
+            }
             val neue = entries[NEUE]?.let { runCatching { Backups.json.decodeFromString(NeuePreferences.serializer(), it.decodeToString()) }.getOrNull() }
             val ui = entries[LAYOUT]?.let { runCatching { Backups.json.decodeFromString(UiPreferences.serializer(), it.decodeToString()) }.getOrNull() }
             val webs = entries[WEBS]?.let { runCatching { Backups.json.decodeFromString(WebLibrary.serializer(), it.decodeToString()) }.getOrNull() }

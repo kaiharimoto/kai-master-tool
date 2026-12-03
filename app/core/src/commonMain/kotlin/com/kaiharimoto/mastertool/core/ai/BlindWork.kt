@@ -17,4 +17,16 @@ object BlindWork {
         } else {
             null
         }
+
+    /**
+     * Blind work's connection is pinned when it begins (the X.5 review): why a step may not run on the connection set now
+     * ([nowId], [nowModel], [nowProvider]) when the work began on [pinnedId]/[pinnedModel], or null. A change of connection
+     * mid-work stops it — the rest is never run on another model, or on Codex, under the first one's name.
+     */
+    fun pinRefusal(pinnedId: String, pinnedModel: String, nowId: String?, nowModel: String?, nowProvider: String?, what: String): String? =
+        refusal(nowProvider, what) ?: if (nowId != pinnedId || nowModel != pinnedModel) {
+            "$what began on another connection, and stops here rather than go on with a different model under its name: start it again."
+        } else {
+            null
+        }
 }

@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.ai.swarm.keep
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class KeepApplyTest {
@@ -50,5 +51,22 @@ class KeepApplyTest {
         val built = JournalEntry(2, 2, "c1", "d2", outcome = JournalOutcome.KEPT, read = listOf("p:line-10"))
         val apart = JournalEntry(3, 3, "c1", "d3", outcome = JournalOutcome.KEPT, read = listOf("p:line-4"))
         assertEquals(listOf(2), KeepJournal.builtOn(listOf(kept, built, apart), 1))
+    }
+
+    @Test
+    fun aHeldFromAFailedUndoKeepsItsUndoAndAKeepAgainIsRefused() {
+        val book = Fx.book()
+        val d = Fx.draft(DraftCodec.add(Fx.line()))
+        val applied = KeepApply.apply(book, d, 5L).getOrThrow()
+        val keptId = applied.ids.values.single()
+        val edited = applied.book.with(applied.book.entry(keptId)!!.copy(body = "Edited by hand."))
+        assertTrue(KeepApply.undo(edited, applied.undo).isFailure)
+        val kept = JournalEntry(1, 1, "c1", "d1", outcome = JournalOutcome.KEPT, undo = applied.undo, items = applied.items)
+        val held = KeepJournal.reversal(listOf(kept), kept, JournalOutcome.HELD, "desk", "could not undo cleanly", 9L, undo = kept.undo, items = kept.items)
+        assertEquals(applied.undo, held.undo)
+        // By id, not by words: the edited entry is still there, so a Keep again would write it twice and is refused.
+        assertTrue(KeepApply.stillIn(edited, held.undo))
+        assertTrue(KeepApply.stillIn(edited, KeepJournal.lastUndo(listOf(kept, held), "d1")))
+        assertFalse(KeepApply.stillIn(book, held.undo))
     }
 }

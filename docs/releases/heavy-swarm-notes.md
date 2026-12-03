@@ -40,6 +40,7 @@ With it on, Settings › Ai offers:
 - **The journal.** Every decision is one line, kept on this desk and in its backups: kept, undone, held or refused, by whom,
   and why. At the desk, Undo takes back a Keep and Keep restores what was undone. The gates run again first, and your word
   never lifts one. When the advisor is the model that wrote the draft, the journal says "judged by the model that wrote it".
+  An outside-sourced draft needs two advisors of different makers; if one of them fails, it is held for you.
 
 - **Campaigns** (Settings › Ai › Heavy Swarm › Campaigns). A campaign studies a deck and its web until you stop it, through
   restarts, a provider running out, and the night.
@@ -63,12 +64,12 @@ With it on, Settings › Ai offers:
     words. A Sleep is still never scheduled.
   - **Your seminar comes first.** Its parts are read before anything else. What a unit learns from your seminar cites the
     moment and quotes your words, and a quote that is not what you said is refused.
-  - **Three drafts for what matters most.** A matchup worth more than a tenth of the field, or one you marked deeper or
-    priority, is drafted three ways by separate writers. The advisor picks one without knowing who wrote which.
   - **Gates.** When five new lines are kept, a gate is declared before it runs: "does the kept playbook make the search seat
-    play better?" Its series plays once, and the question is never asked again with more seeds.
-  - **The sealed exam.** It sits once a week, after the deck's writers finish. Its score chooses no work; two falls in a row
-    are flagged for you.
+    play better?" The declaration fixes the deals and the deck and playbook it asks about, and the series plays exactly those
+    deals. Its verdict counts only for the deck and playbook it was declared on. The ledger is the deck's, so the same
+    question of the same playbook is never asked again, by any campaign.
+  - **Your exam sitting comes first.** While you sit a deck's exam by hand, the swarm keeps nothing in that deck's playbook and
+    starts no new writing on it. A sitting stops if its connection changes partway, so no part of it runs on another model.
 
 - **On your phone** (paired with the desk, Your desk › Heavy Swarm). Four tabs:
   - **Now**: state, lanes, today's spend against the line, Pause, Stop, and a provider order saved on the desk.
@@ -80,14 +81,21 @@ With it on, Settings › Ai offers:
   decisions you reverse twice in ten, or agree with less than 85 % of the time after ten spot checks, is held for you until
   you let the advisor decide it again.
 
-- **Safety for your guide book.** A guide book this version cannot read (one written by a newer version) is never written
-  over: the chapter waits and the diagnostic log says why. A chapter is written only when it changed. While a campaign runs
+- **Safety for your guide book.** Heavy Swarm does not write over a guide book it cannot read, whether the disk would not read
+  it or it holds things a newer version wrote: the chapter waits and the diagnostic log says why. A chapter is written only when it changed. While a campaign runs
   on the desk, a phone or tablet does not write that deck's book. Exports (PDF, page, JSON) leave both of Heavy
   Swarm's chapters out.
 - **One copy runs campaigns.** A second copy of Neue on the same computer runs none and says so in Settings. A campaign
   from another computer, or from a restored backup, waits paused until you press Go on.
 - **Switching off stops everything.** Turning Heavy Swarm or Ai off ends every unit, lets the computer sleep and takes
   out the start at login.
+
+## Built, switched off this release, coming in the next patch
+
+- **Three drafts for what matters most**: three writers on one matchup, with the advisor picking one blind.
+- **The weekly sealed exam**: a sitting a week, with two falls in a row flagged for you.
+
+Both are in the app's code and switched off. While off, a campaign never uses them and nothing on screen mentions them.
 
 ## What is designed and not built yet
 

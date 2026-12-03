@@ -2,7 +2,6 @@ package com.kaiharimoto.neue.pages
 
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.neue.platform.LoginStart
-import com.kaiharimoto.neue.platform.KeepAwake
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
@@ -901,8 +900,8 @@ private fun SwarmRows(ai: AiState) {
     SettingRow("Keep the computer awake", "While a campaign runs, the computer is asked not to sleep; the display may. A closed laptop lid still sleeps on most computers.") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             MuSwitch(ai.prefs.swarmKeepAwake, { on ->
-                if (!on) KeepAwake.release()
                 h.neue.update { it.copy(ai = it.ai.copy(swarmKeepAwake = on)) }
+                swarm.campaigns.keepAwakeChanged(on)
             })
             swarm.campaigns.awakeWhy?.let { Small(it, color = Mu.colors.ink70) }
         }

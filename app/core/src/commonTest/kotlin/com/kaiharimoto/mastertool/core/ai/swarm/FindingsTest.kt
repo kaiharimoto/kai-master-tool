@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.swarm
 
+import com.kaiharimoto.mastertool.core.ai.BlindWork
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
@@ -90,5 +91,13 @@ class FindingsTest {
         assertNotEquals(SwarmFeed.print(a), SwarmFeed.print(b))
         val plain = RemoteMessage.SwarmReverse("c1", 3, "undo", "why", "p")
         assertNotEquals(RemoteMessages.approves(plain), RemoteMessages.approves(plain.copy(sampled = true)))
+    }
+
+    @Test
+    fun aBlindSittingStopsWhenItsConnectionChanges() {
+        assertEquals(null, BlindWork.pinRefusal("a", "m", "a", "m", "anthropic", "The exam"))
+        assertTrue(BlindWork.pinRefusal("a", "m", "b", "m", "anthropic", "The exam") != null)
+        assertTrue(BlindWork.pinRefusal("a", "m", "a", "m2", "anthropic", "The exam") != null)
+        assertTrue(BlindWork.pinRefusal("a", "m", "a", "m", "codex", "The exam") != null)
     }
 }

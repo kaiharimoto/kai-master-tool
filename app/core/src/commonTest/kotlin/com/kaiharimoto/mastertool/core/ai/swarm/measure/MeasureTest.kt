@@ -14,8 +14,35 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class GateLedgerTest {
+    @Test
+    fun aGateFixesItsDealsAndAsksAgainOnlyOfAPlaybookThatGrew() {
+        // No seeds, or a count that is not theirs: nothing is fixed, so nothing is declared.
+        assertTrue(GateLedger.declare(emptyList(), 1, "q", "a", "b", "p", emptyList(), 0, "s", "w").isFailure)
+        assertTrue(GateLedger.declare(emptyList(), 1, "q", "a", "b", "p", listOf(1L), 3, "s", "w").isFailure)
+        val d = GateLedger.declare(emptyList(), 1, "q", "a", "b", "p", listOf(1L, 2L), 2, "s", "w", book = "book-1").getOrThrow()
+        // A run of other deals answers nothing.
+        assertNotNull(GateLedger.runRefusal(d, listOf(1L, 3L)))
+        assertNull(GateLedger.runRefusal(d, listOf(1L, 2L)))
+        // A verdict from a changed deck or playbook is refused; the declared one is taken once.
+        assertTrue(GateLedger.verdictOf(listOf(d), d.key, 5, true, null, "w", "p2", "book-1").isFailure)
+        assertTrue(GateLedger.verdictOf(listOf(d), d.key, 5, true, null, "w", "p", "book-2").isFailure)
+        val v = GateLedger.verdictOf(listOf(d), d.key, 5, true, null, "w", "p", "book-1").getOrThrow()
+        // The same question of the same playbook is decided; of a playbook that grew it is a new question.
+        assertTrue(GateLedger.declare(listOf(d, v), 9, "q", "a", "b", "p", listOf(1L, 2L), 2, "s", "w2", book = "book-1").isFailure)
+        assertTrue(GateLedger.declare(listOf(d, v), 9, "q", "a", "b", "p", listOf(1L, 2L), 2, "s", "w2", book = "book-2").isSuccess)
+    }
+
+    @Test
+    fun aTornLineIsSkippedAndTheNextNumberFollowsTheLargest() {
+        val d = GateLedger.declare(emptyList(), 1, "q", "a", "b", "p", listOf(1L), 1, "s", "w").getOrThrow()
+        val text = GateLedger.line(d) + "{\"n\":2,\"at\":3,\"ki"
+        val read = GateLedger.read(text)
+        assertEquals(listOf(d.key), read.map { it.key })
+        assertEquals(2, GateLedger.next(read))
+    }
+
     private fun declared(all: List<GateEntry>, armB: String, week: String = "2026-W49") =
-        GateLedger.declare(all, 10, "playbook as order", "search alone", armB, "print-1", listOf(1L, 2L), 40, "sign test", week)
+        GateLedger.declare(all, 10, "playbook as order", "search alone", armB, "print-1", listOf(1L, 2L), 2, "sign test", week)
 
     @Test
     fun aQuestionWithAVerdictIsNeverDeclaredAgain() {
@@ -76,8 +103,10 @@ class SealedExamTest {
 
     @Test
     fun weeklyAndMcNemar() {
-        assertTrue(SealedExam.due(null, 5))
-        assertFalse(SealedExam.due(0, SealedExam.WEEK_MS - 1))
+        assertTrue(SealedExam.due(null, 5, enabled = true))
+        assertFalse(SealedExam.due(0, SealedExam.WEEK_MS - 1, enabled = true))
+        // Switched off this release: never due.
+        assertFalse(SealedExam.due(null, 5))
         val a = SealedExam.Sitting(1, List(20) { it < 5 })
         val b = SealedExam.Sitting(2, List(20) { it < 15 })
         assertTrue(SealedExam.mcnemar(a, b) < 0.01)
@@ -111,8 +140,10 @@ class ThreeWayTest {
         assertEquals("NONE", ThreeWay.pick(Json.parseToJsonElement("""{"pick":"none"}""").jsonObject, l))
         assertNull(ThreeWay.pick(Json.parseToJsonElement("""{"pick":"D"}""").jsonObject, l))
         assertNull(ThreeWay.pick(null, l))
-        assertTrue(ThreeWay.wanted("DEEPER", null, false))
-        assertTrue(ThreeWay.wanted(null, 0.2, false))
-        assertFalse(ThreeWay.wanted(null, 0.05, false))
+        assertTrue(ThreeWay.wanted("DEEPER", null, false, enabled = true))
+        assertTrue(ThreeWay.wanted(null, 0.2, false, enabled = true))
+        assertFalse(ThreeWay.wanted(null, 0.05, false, enabled = true))
+        // Switched off this release: a matchup that matters goes through the ordinary single unit.
+        assertFalse(ThreeWay.wanted("PRIORITY", 0.5, true))
     }
 }

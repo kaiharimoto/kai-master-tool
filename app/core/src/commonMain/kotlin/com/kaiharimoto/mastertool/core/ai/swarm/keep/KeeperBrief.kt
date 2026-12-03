@@ -97,7 +97,7 @@ object KeeperBrief {
             if (omitted > 0) append("($omitted more of the owner's entries share words with it and are not shown: hold it if that matters.)\n")
             if (precedents.isNotEmpty()) {
                 append("\n## When the owner reversed the advisor on drafts like this (the owner's words)\n")
-                precedents.takeLast(MOST_PRECEDENTS).forEach { append("- ${it.take(300)}\n") }
+                append(Untrusted.wrap("the owner's own words", precedents.takeLast(MOST_PRECEDENTS).joinToString("\n") { "- ${it.take(300)}" })).append("\n")
             }
         }
         val refs = draft.runs.map { it.ref }.toSet() + proofs.keys

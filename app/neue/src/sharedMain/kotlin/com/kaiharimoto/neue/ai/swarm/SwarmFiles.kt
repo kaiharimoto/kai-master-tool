@@ -4,12 +4,22 @@ import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmBook
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.ai.bookChanged
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.BookLocks
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.file.StandardOpenOption
+import java.util.concurrent.ConcurrentHashMap
 import java.io.RandomAccessFile
 
 /**
@@ -39,9 +49,10 @@ internal object SwarmFiles {
      * A chapter put into [deck]'s guide book by [put], under the book's lock (`BookLocks`, which `reader_guide` takes too): a
      * book this build cannot read is left as it is and said in the diagnostic log; one that already says it is not written.
      */
-    fun intoBook(ai: AiState, deck: String, title: String, what: String, put: (com.kaiharimoto.mastertool.core.ai.report.book.GuideBook?) -> com.kaiharimoto.mastertool.core.ai.report.book.GuideBook): SwarmBook.Step {
-        val path = com.kaiharimoto.mastertool.core.ai.report.book.GuideBook.path(deck)
-        val step = BookLocks.with(deck) { SwarmBook.update({ ai.files.read(path) }, { ai.files.write(path, it) }, title, put) }
+    fun intoBook(ai: AiState, deck: String, title: String, what: String, put: (GuideBook?) -> GuideBook): SwarmBook.Step {
+        val path = GuideBook.path(deck)
+        // Missing and unreadable told apart: the store's read says null for both, the file's presence does not.
+        val step = BookLocks.with(deck) { SwarmBook.update({ ai.files.read(path) }, { ai.files.write(path, it) }, title, { ai.files.file(path).isFile }, put) }
         when (step) {
             is SwarmBook.Step.Unreadable -> DiagnosticLog.note("heavy-swarm", "$what not written: ${step.why}")
             is SwarmBook.Step.Write -> ai.bookChanged()
@@ -71,5 +82,48 @@ internal object SwarmFiles {
         f.parentFile?.mkdirs()
         runCatching { f.writeText(id) }
         return id
+    }
+
+    private val deskLocks = ConcurrentHashMap<String, FileLock>()
+
+    /**
+     * This process's hold on [f] (`swarm/desk.lock`), kept for the process's life (the X.1–X.3 review): taken again in the
+     * same process it is the same hold, never a second `tryLock`, which the JDK refuses with an exception. False only when
+     * another process holds it.
+     */
+    fun lockDesk(f: File): Boolean = synchronized(deskLocks) {
+        val key = f.absolutePath
+        deskLocks[key]?.takeIf { it.isValid }?.let { return true }
+        f.parentFile?.mkdirs()
+        val ch = runCatching { FileChannel.open(f.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE) }.getOrElse { return false }
+        val lock = try {
+            ch.tryLock()
+        } catch (e: OverlappingFileLockException) {
+            ch.close()
+            return true
+        } catch (t: Throwable) {
+            ch.close()
+            return false
+        }
+        if (lock == null) {
+            ch.close()
+            return false
+        }
+        deskLocks[key] = lock
+        true
+    }
+}
+
+/**
+ * [body] launched in this scope with its failure caught and handed to [failed] (the X.1–X.3 review): under the loop's
+ * supervisor, one unit's throw never cancels its siblings or ends the loop. A cancellation goes on as one.
+ */
+internal fun CoroutineScope.supervisedChild(failed: (Throwable) -> Unit, body: suspend CoroutineScope.() -> Unit): Job = launch {
+    try {
+        body()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        failed(t)
     }
 }
