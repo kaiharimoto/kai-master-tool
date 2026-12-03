@@ -87,7 +87,7 @@ class BookHtmlTest {
         val html = BookHtml.render(book, raw, faces, art)
         val marks = Regex("<svg [^>]*class=\"mk\".*?</svg>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { it.value }.toList()
         assertTrue(marks.any { "<use " in it }, "a card's thumbnail: its art used from the page's one copy")
-        assertTrue(marks.any { "<use " !in it && "<path" in it || "<rect" in it }, "a term's ink symbol")
+        assertTrue(marks.any { "<use " !in it && ("<path" in it || "<rect" in it) }, "a term's ink symbol")
     }
 
     @Test
