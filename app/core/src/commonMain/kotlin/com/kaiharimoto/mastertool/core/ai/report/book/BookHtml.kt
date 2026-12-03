@@ -48,9 +48,11 @@ object BookHtml {
         notes: BookNotes = BookNotes(),
         /** Who the names in the words are; by default a card is a name with a picture, and terms are the glossary's. */
         marks: BookMarks = BookMarks(card = { n -> n.takeIf { art(it) != null } }),
+        /** kai's card back as a `data:` address: a set card wears it at half opacity, in the page once. */
+        back: String? = null,
     ): String = buildString {
         val bookArt = BookArt.of(faces, book, deck, kind, marks)
-        val svg = SvgInk.Writer(faces.mono, art, hero)
+        val svg = SvgInk.Writer(faces.mono, art, hero, back)
         val words = Words(marks, svg)
         append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">")
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
@@ -174,11 +176,12 @@ object BookHtml {
 
         fun html(text: String): String = buildString {
             var at = 0
+            val terms = FirstMention()
             fun plain(t: String) = append(bold.replace(esc(t)) { "<strong>${it.groupValues[1]}</strong>" }.replace("**", ""))
             name.findAll(text).forEach { m ->
                 plain(text.substring(at, m.range.first))
                 val n = m.groupValues[1]
-                val mark = marks.resolve(n)
+                val mark = terms.keep(marks.resolve(n))
                 if (mark != null) append("<span class=\"named\">").append(svg.mark(BookMarks.drawing(mark, h))).append(esc(n)).append("</span>")
                 else append(esc(n))
                 at = m.range.last + 1
@@ -296,7 +299,7 @@ object SvgInk {
      * Writes drawings for one document: [mono] measures a missing card's name as the PDF does, [art] and [hero] give each
      * card's picture by name; clip paths are numbered across the whole document so they never collide.
      */
-    class Writer(private val mono: Face, private val art: (String) -> String?, private val hero: (String) -> String? = art) {
+    class Writer(private val mono: Face, private val art: (String) -> String?, private val hero: (String) -> String? = art, private val back: String? = null) {
         private var clips = 0
 
         /** Each picture's address to its id in [library]: a card drawn forty times is one picture in the file (2026-12). */
@@ -343,6 +346,8 @@ object SvgInk {
                     is Drawing.Text -> text(o.weight, o.size, o.x, o.baseline, o.text, o.gray, o.tracking)
                     is Drawing.Card -> card(o)
                     is Drawing.Artwork -> artwork(o)
+                    is Drawing.Back -> if (back != null) image(back, o.x, o.top, o.w, o.h) else append("<rect x=\"").append(n(o.x)).append("\" y=\"").append(n(o.top))
+                        .append("\" width=\"").append(n(o.w)).append("\" height=\"").append(n(o.h)).append("\" fill=\"").append(gray(0.2f)).append("\"/>")
                     is Drawing.Clip -> {
                         val id = "c${++clips}"
                         append("<clipPath id=\"").append(id).append("\"><rect x=\"").append(n(o.x)).append("\" y=\"").append(n(o.top))

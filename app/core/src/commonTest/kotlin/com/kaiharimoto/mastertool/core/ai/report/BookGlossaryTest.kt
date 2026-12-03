@@ -14,6 +14,20 @@ import kotlin.test.assertTrue
 /** The guide's terms and their symbols (2026-12, `docs/guide/FORMAT.md` §3): ink only, found by name, cards first. */
 class BookGlossaryTest {
     @Test
+    fun theGlossaryIsKaisSixteenAsDrawn() {
+        // FORMAT.md §3, approved 3 Dec 2026: no symbol kai has not seen.
+        assertEquals(
+            listOf(
+                "main-phase", "battle-phase", "end-phase", "hand", "deck", "graveyard", "normal-summon", "special-summon", "set",
+                "search", "activate", "negate", "starter", "extender", "hand-trap", "brick",
+            ),
+            BookGlossary.terms.map { it.id },
+        )
+        assertNull(BookGlossary.find("Standby Phase"), "a term kai has not approved is words")
+        assertNull(BookGlossary.find("banished"))
+    }
+
+    @Test
     fun everyNameIsOneTermAndEveryIdOne() {
         val names = BookGlossary.terms.flatMap { t -> t.names.map { it.lowercase() } }
         assertEquals(names.size, names.toSet().size, "a name is one term: ${names.groupBy { it }.filter { it.value.size > 1 }.keys}")
@@ -29,7 +43,7 @@ class BookGlossaryTest {
         assertEquals("starter", BookGlossary.find("Starters")?.id)
         assertEquals("graveyard", BookGlossary.find("GY")?.id)
         assertEquals("special-summon", BookGlossary.find("special  summon")?.id)
-        assertEquals("main-phase-1", BookGlossary.find("Main Phase 1")?.id)
+        assertEquals("main-phase", BookGlossary.find("Main Phase 1")?.id)
         assertEquals("negate", BookGlossary.find("negates")?.id)
         assertNull(BookGlossary.find("Arianna the Labrynth Servant"))
         assertNull(BookGlossary.find(""))
@@ -51,8 +65,10 @@ class BookGlossaryTest {
                 }
             }
             val all = walk(d.ops)
-            // Card art is the guide's only colour: a symbol has none, and no words (none under 11, none at all).
+            // Card art is the guide's only colour: a symbol has none, and no words (none under 11, none at all) — but Set, whose
+            // symbol is the Duel table's card back (kai's own art).
             assertTrue(all.none { it is Drawing.Card || it is Drawing.Artwork || it is Drawing.Text }, "${t.id}: ink only")
+            assertEquals(t.id == "set", all.any { it is Drawing.Back }, "${t.id}: the card back is Set's alone")
             all.forEach { o ->
                 val box = when (o) {
                     is Drawing.FillRect -> listOf(o.x, o.top, o.x + o.w, o.top + o.h)
@@ -89,7 +105,9 @@ class BookGlossaryTest {
         assertTrue(card.width < 12f, "about 12 wide: ${card.width}")
         val deck = BookMarks.drawing(BookMark.Deck("Labrynth", "Lady Labrynth of the Silver Castle"), 17f)
         assertEquals(2, deck.cards().size, "a deck's cover twice, as a stack")
-        assertTrue(deck.width > card.width)
-        assertTrue(deck.cards().all { it.x + it.w <= deck.width + 0.01f && it.top + it.h <= 17.01f }, "the stack inside its box")
+        // kai's mockup: 16 × 19 on a 24 line, each cover a card's mark.
+        assertEquals(16f, deck.width, 0.1f)
+        assertEquals(19f, deck.height, 0.01f)
+        assertTrue(deck.cards().all { it.x >= -0.01f && it.top >= -0.01f && it.x + it.w <= deck.width + 0.01f && it.top + it.h <= deck.height + 0.01f }, "the stack inside its box")
     }
 }

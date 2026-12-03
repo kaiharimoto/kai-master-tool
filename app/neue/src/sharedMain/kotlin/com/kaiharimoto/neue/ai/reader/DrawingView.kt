@@ -38,6 +38,8 @@ import com.kaiharimoto.mastertool.core.ai.report.book.Pen
 import com.kaiharimoto.mastertool.core.ai.report.book.Shape
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
 import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.neue.cards.ClassicCardBack
+import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Help
@@ -132,9 +134,13 @@ internal fun layers(d: Drawing): List<Layer> {
     fun walk(ops: List<Drawing.Op>, alpha: Float, clip: Rect?) {
         ops.forEach { o ->
             when (o) {
-                is Drawing.Card, is Drawing.Artwork -> {
+                is Drawing.Card, is Drawing.Artwork, is Drawing.Back -> {
                     flushMarks()
-                    val name = if (o is Drawing.Card) o.name else (o as Drawing.Artwork).name
+                    val name = when (o) {
+                        is Drawing.Card -> o.name
+                        is Drawing.Artwork -> o.name
+                        else -> "\u0000back"
+                    }
                     val n = seen.getOrElse(name) { 0 }
                     seen[name] = n + 1
                     tiles += Tile(o, "$name#$n", alpha, clip)
@@ -208,6 +214,22 @@ private fun Tile(tile: Tile, z: Float, cards: (String) -> Card?, from: Map<Strin
         is Drawing.Artwork -> Box(
             Modifier.offset((o.x * z).dp, (o.top * z).dp).size((o.w * z).dp, (o.h * z).dp).clipToBounds().graphicsLayer { alpha = tile.alpha },
         ) { Artwork(o.name, o.w * z, o.h * z, cards) }
+        // kai's card back, as the Duel table draws a set card (2026-12): over the card's art at the alpha its group gives it.
+        is Drawing.Back -> {
+            val clip = tile.clip
+            val back: @Composable () -> Unit = {
+                Box(Modifier.offset((o.x * z).dp, (o.top * z).dp).size((o.w * z).dp, (o.h * z).dp).graphicsLayer { alpha = tile.alpha }) {
+                    ClassicCardBack(Modifier.fillMaxSize(), foil = Foils.OFF)
+                }
+            }
+            if (clip != null) {
+                Box(Modifier.offset((clip.left * z).dp, (clip.top * z).dp).size((clip.width * z).dp, (clip.height * z).dp).clipToBounds()) {
+                    Box(Modifier.offset((-clip.left * z).dp, (-clip.top * z).dp)) { back() }
+                }
+            } else {
+                back()
+            }
+        }
         else -> Unit
     }
 }

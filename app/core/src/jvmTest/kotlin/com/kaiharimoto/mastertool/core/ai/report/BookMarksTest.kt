@@ -52,6 +52,28 @@ class BookMarksTest {
     }
 
     @Test
+    fun aTermOnItsFirstMentionAParagraphCardsAndDecksOnEvery() {
+        val text = "[[negate]] it, then [[negate]] again; [[Arianna the Labrynth Servant]] and [[Arianna the Labrynth Servant]] versus [[Snake-Eye]] and [[Snake-Eye]]."
+        val kinds = MarkedWords.lines(text, marks, faces.regular, 16f, 368f).flatMap { it.runs }.filterIsInstance<MarkedRun.Mark>().map { it.mark::class.simpleName }
+        assertEquals(listOf("Term", "Card", "Card", "Deck", "Deck"), kinds)
+        // A new paragraph marks its terms again.
+        assertEquals(1, MarkedWords.lines("And [[negate]].", marks, faces.regular, 16f, 368f).flatMap { it.runs }.count { it is MarkedRun.Mark })
+    }
+
+    @Test
+    fun aSetCardWearsTheCardBackAtHalfOpacity() {
+        val book = GuideBook("Set", chapters = listOf(GuideBook.Chapter(title = "C", sections = listOf(GuideBook.Section(title = "S", blocks = listOf(Block.Board(up = listOf("Arianna the Labrynth Servant"), down = listOf("Welcome Labrynth")))))))).withIds()
+        val d = BookArt.of(faces, book).drawings(book.chapters[0].sections[0].blocks[0], 368f).single()
+        val faded = d.ops.filterIsInstance<com.kaiharimoto.mastertool.core.ai.report.book.Drawing.Faded>()
+        assertTrue(faded.any { f -> f.alpha == 0.5f && f.ops.any { it is com.kaiharimoto.mastertool.core.ai.report.book.Drawing.Back } }, "the back over the set card, at half")
+        assertTrue(d.cards().any { it.name == "Welcome Labrynth" }, "the set card's own art under it")
+        // The PDF embeds the back once however many set cards there are.
+        val back = PdfImage(2, 3, ByteArray(18) { 1 })
+        val pdf = String(BookPdf.render(book, fonts, { null }, null, back = back), Charsets.ISO_8859_1)
+        assertEquals(1, Regex("/Subtype /Image").findAll(pdf).count())
+    }
+
+    @Test
     fun noMarksIsTheOldLayout() {
         val plain = "Open Arianna, then set two traps and pass."
         val a = MarkedWords.lines(plain, BookMarks.NONE, faces.regular, 16f, 200f).map { l -> l.runs.joinToString(" ") { (it as MarkedRun.Words).text } }

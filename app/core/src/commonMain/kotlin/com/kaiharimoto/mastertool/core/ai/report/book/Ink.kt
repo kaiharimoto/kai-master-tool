@@ -28,6 +28,12 @@ interface Ink {
     /** The art of the card named [name] alone, cut from its frame and cropped to cover the box. */
     fun artwork(name: String, x: Float, top: Float, w: Float, h: Float)
 
+    /**
+     * The back of a card filling the box: kai's own (`card_back.png`, the Duel table's), handed in by the painter's maker
+     * (2026-12, kai: a set card "more recognizable than the lines"). Without one, a dark card. Card art: its colour is allowed.
+     */
+    fun back(x: Float, top: Float, w: Float, h: Float) = fillRect(x, top, w, h, 0.2f)
+
     fun clip(x: Float, top: Float, w: Float, h: Float, draw: () -> Unit)
     fun faded(alpha: Float, draw: () -> Unit)
 
@@ -96,7 +102,13 @@ class PdfInk(
     private val art: (String) -> PdfImage?,
     private val hero: (String) -> PdfImage? = art,
     private val placeholder: Face? = null,
+    /** The card back, one picture however often it is drawn. */
+    private val cardBack: PdfImage? = null,
 ) : Ink {
+    override fun back(x: Float, top: Float, w: Float, h: Float) {
+        if (cardBack != null) page.image(cardBack, x, top, w, h) else page.fillRect(x, top, w, h, 0.2f)
+    }
+
     override fun fillRect(x: Float, top: Float, w: Float, h: Float, gray: Float) = page.fillRect(x, top, w, h, gray)
     override fun strokeRect(x: Float, top: Float, w: Float, h: Float, gray: Float, line: Float, dash: Float?) = page.strokeRect(x, top, w, h, gray, line, dash)
     override fun line(x1: Float, top1: Float, x2: Float, top2: Float, gray: Float, width: Float, dash: Float?) = page.line(x1, top1, x2, top2, gray, width, dash)
@@ -157,6 +169,7 @@ data class Drawing(val width: Float, val height: Float, val ops: List<Op>) {
     data class Text(val weight: Weight, val size: Float, val x: Float, val baseline: Float, val text: String, val gray: Float, val tracking: Float) : Op
     data class Card(val name: String, val x: Float, val top: Float, val w: Float, val h: Float) : Op
     data class Artwork(val name: String, val x: Float, val top: Float, val w: Float, val h: Float) : Op
+    data class Back(val x: Float, val top: Float, val w: Float, val h: Float) : Op
     data class Clip(val x: Float, val top: Float, val w: Float, val h: Float, val ops: List<Op>) : Op
     data class Faded(val alpha: Float, val ops: List<Op>) : Op
     data class Tag(val tag: String, val x: Float, val top: Float, val w: Float, val h: Float) : Op
@@ -179,6 +192,7 @@ data class Drawing(val width: Float, val height: Float, val ops: List<Op>) {
                     is Text -> ink.text(faces.getValue(o.weight), o.size, o.x + dx, o.baseline + dy, o.text, o.gray, o.tracking)
                     is Card -> ink.card(o.name, o.x + dx, o.top + dy, o.w, o.h)
                     is Artwork -> ink.artwork(o.name, o.x + dx, o.top + dy, o.w, o.h)
+                    is Back -> ink.back(o.x + dx, o.top + dy, o.w, o.h)
                     is Clip -> ink.clip(o.x + dx, o.top + dy, o.w, o.h) { go(o.ops) }
                     is Faded -> ink.faded(o.alpha) { go(o.ops) }
                     is Tag -> ink.tag(o.tag, o.x + dx, o.top + dy, o.w, o.h)
@@ -206,6 +220,7 @@ class RecordingInk : Ink {
     }
     override fun card(name: String, x: Float, top: Float, w: Float, h: Float) { ops += Drawing.Card(name, x, top, w, h) }
     override fun artwork(name: String, x: Float, top: Float, w: Float, h: Float) { ops += Drawing.Artwork(name, x, top, w, h) }
+    override fun back(x: Float, top: Float, w: Float, h: Float) { ops += Drawing.Back(x, top, w, h) }
     override fun clip(x: Float, top: Float, w: Float, h: Float, draw: () -> Unit) {
         stack.addLast(mutableListOf())
         draw()

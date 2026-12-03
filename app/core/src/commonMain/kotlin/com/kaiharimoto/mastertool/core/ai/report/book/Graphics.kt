@@ -296,7 +296,7 @@ fun Pen.lanes(line: ReaderGuide.Line, x: Float, top: Float, w: Float): Float {
 /**
  * The field: five Monster Zones over five Spell & Trap Zones (the Extra Monster row only when a card is in it, and the
  * guide never puts one there). [up] are placed face up in the Monster Zones from the middle out, [down] set in the Spell &
- * Trap Zones, hatched over their art and tagged; [mark] is framed 3 points and the rest quieter, so a frame of a sequence
+ * Trap Zones, the card back over their art at half opacity and tagged; [mark] is framed 3 points and the rest quieter, so a frame of a sequence
  * shows what changed.
  */
 fun Pen.board(
@@ -322,11 +322,11 @@ fun Pen.board(
     }
     down.take(5).forEachIndexed { k, name ->
         val (sx, sy) = zone(order[k], rows[1])
-        // Set: the card's art under hatching, tagged, so the reader still knows what it is.
+        // Set: kai's card back over the card's art at half opacity, as the Duel table draws a set card — so the reader still
+        // knows which card it is (kai, 2026-12: "more recognizable than the lines"); tagged at its foot.
         val draw = {
             card(name, sx, sy, zw)
-            ink.faded(0.6f) { ink.fillRect(sx, sy, zw, zh, PAPER) }
-            hatch(sx, sy, zw, zh, INK45, 0.6f, 4f)
+            ink.faded(0.5f) { ink.back(sx, sy, zw, zh) }
             tag("SET", sx, sy + zh, zw)
         }
         if (quiet(name)) ink.faded(0.35f) { draw() } else draw()

@@ -24,11 +24,17 @@ and Neue's shared code, so it ships on both tracks.
   column's own width — the zoom that blew a phone's pictures up by a third is gone. A labelled passage has its label over
   it, as in the PDF and the HTML.
 - **A mark beside every card, deck and term named in the guide's words** (slice 3): a card its chosen art, card-shaped and
-  as tall as a capital and its descenders; a deck — a matchup, a deck of the library — its cover art as a little stack, so
-  it never reads as a card; a term (a phase, a zone, an action such as Normal Summon or negate, a role such as starter or
-  hand trap) its own symbol, in ink only, from a fixed glossary of 34. In the reader, the PDF and the HTML alike, from the
-  `[[Name]]` the guide already writes — looked up card first, then deck, then term, when it is drawn, so nothing new is
-  stored and older builds still read the words as they were. A matchup's siding shows its deck's art beside its name.
+  as tall as a capital and its descenders, on every mention; a deck — a matchup, a deck of the library — its cover art
+  twice as a little stack, so it never reads as a card, on every mention; a term its own ink symbol on its first mention
+  in a paragraph, from kai's glossary of sixteen (Main, Battle and End Phase; hand, Deck, Graveyard; Normal and Special
+  Summon, Set, search, activate, negate; starter, extender, hand trap, brick). In the reader, the PDF and the HTML alike,
+  from the `[[Name]]` the guide already writes — looked up card first, then deck, then term, when it is drawn, so nothing
+  new is stored and older builds still read the words as they were. A matchup's siding shows its deck's art.
+- **A set card wears the Duel table's card back** (slice 3, kai: "more recognizable than the lines"): kai's own back over
+  the card's art at half opacity, so you still see which card it is — in a board, a line's boards and as Set's symbol.
+- **Fixes from review**: a section's head never ends a page (it keeps with its first block, and a picture that fits a page
+  moves to the next one whole); every type size in the PDF and the HTML is one of the six, big numbers included; at a desk
+  the HTML's pictures fill the reading column; long labels wrap instead of being cut; micro caps keep Ai's name as written.
 
 ## Stored data
 - **A guide with a block from a later version still reads.** Until now a book was read in one piece, so one block of a kind

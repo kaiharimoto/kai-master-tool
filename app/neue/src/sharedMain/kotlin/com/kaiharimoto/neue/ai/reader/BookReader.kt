@@ -69,6 +69,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.BookMargin
 import com.kaiharimoto.mastertool.core.ai.report.book.BookMark
 import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
+import com.kaiharimoto.mastertool.core.ai.report.book.FirstMention
 import com.kaiharimoto.mastertool.core.ai.text.Inline
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -795,7 +796,7 @@ private fun Words(t: Block.Text) {
                     found.map { (name, m) ->
                         val d = BookMarks.drawing(m, h)
                         val gap = BookMarks.gap(h)
-                        "mk:$name" to InlineTextContent(Placeholder((d.width + gap).sp, h.sp, PlaceholderVerticalAlign.TextCenter)) {
+                        "mk:$name" to InlineTextContent(Placeholder((d.width + gap).sp, d.height.sp, PlaceholderVerticalAlign.TextCenter)) {
                             val z = with(density) { h.sp.toDp().value } / h
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) { DrawingView(d, z, cards) }
                         }
@@ -815,6 +816,8 @@ private fun markedText(inlines: List<Inline>, found: Map<String, BookMark>): Ann
     val link = LocalCardLink.current
     val card = SpanStyle(fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline)
     var k = 0
+    // A term's symbol on its first mention in the paragraph only; a card's and a deck's on every one (FORMAT.md §3).
+    val terms = FirstMention()
     return buildAnnotatedString {
         // [styled] set every other piece; each stand-in becomes the mark and its name.
         var at = 0
@@ -827,8 +830,8 @@ private fun markedText(inlines: List<Inline>, found: Map<String, BookMark>): Ann
             }
             append(plain.subSequence(at, next))
             val name = names[k++]
-            appendInlineContent("mk:$name", "▪")
             val m = found.getValue(name)
+            if (terms.keep(m) != null) appendInlineContent("mk:$name", "▪")
             if (m is BookMark.Card && link != null) {
                 withLink(LinkAnnotation.Clickable("card:${m.card}", TextLinkStyles(style = card, hoveredStyle = card.copy(fontWeight = FontWeight.Bold))) { link(m.card) }) { append(name) }
             } else {

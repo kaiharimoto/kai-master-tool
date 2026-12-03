@@ -52,12 +52,14 @@ object BookPdf {
         notes: BookNotes = BookNotes(),
         /** Who the names in the words are; by default a card is a name with a picture, and terms are the glossary's. */
         marks: BookMarks = BookMarks(card = { n -> n.takeIf { art(it) != null } }),
+        /** kai's card back (`card_back.png`), what a set card wears at half opacity; without it, a dark card. */
+        back: PdfImage? = null,
     ): ByteArray {
         val bookArt = BookArt.of(Faces.of(fonts), book, deck, kind, marks)
         // First to learn where each section lands, then for real.
-        val first = Paper(fonts, art, hero, null, book.title).also { it.pen.marks = marks }
+        val first = Paper(fonts, art, hero, null, book.title, back).also { it.pen.marks = marks }
         Layout(first, book, bookArt, updated, null, notes).run()
-        val second = Paper(fonts, art, hero, zlib, book.title).also { it.pen.marks = marks }
+        val second = Paper(fonts, art, hero, zlib, book.title, back).also { it.pen.marks = marks }
         Layout(second, book, bookArt, updated, first.landed, notes).run()
         return second.finish()
     }
@@ -84,7 +86,7 @@ object BookPdf {
             ?: book.roles.firstOrNull()?.cards?.firstOrNull()?.card
 
     /** The PDF being written, page by page, and where each chapter and section began. */
-    private class Paper(fonts: GuideFonts, art: (String) -> PdfImage?, hero: (String) -> PdfImage?, zlib: Zlib?, title: String) {
+    private class Paper(fonts: GuideFonts, art: (String) -> PdfImage?, hero: (String) -> PdfImage?, zlib: Zlib?, title: String, private val back: PdfImage? = null) {
         val pdf = PdfDocument(zlib, title = "$title · a guide", author = "Neue Master Tool")
         val fontsBy: Map<Weight, PdfFont> = mapOf(
             Weight.REGULAR to pdf.font(fonts.regular),
@@ -114,7 +116,7 @@ object BookPdf {
         fun screen(head: String = this.head, running: Boolean = true) {
             this.head = head
             page = pdf.page(W, H)
-            pen.ink = PdfInk(page, fontsBy, artFn, heroFn)
+            pen.ink = PdfInk(page, fontsBy, artFn, heroFn, cardBack = back)
             screens += Screen(page, head, running)
             y = if (running) TOP else 0f
         }
@@ -139,7 +141,7 @@ object BookPdf {
             val n = screens.size
             val faces = faces
             screens.forEachIndexed { i, s ->
-                val ink = PdfInk(s.page, fontsBy, artFn, heroFn)
+                val ink = PdfInk(s.page, fontsBy, artFn, heroFn, cardBack = back)
                 val p = Pen(faces, ink, "", GRID)
                 // The running head: the chapter on the left, the folio on the right, a hairline under them.
                 if (s.running) {

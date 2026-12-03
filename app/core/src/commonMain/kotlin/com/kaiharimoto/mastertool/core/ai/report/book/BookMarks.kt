@@ -54,17 +54,22 @@ class BookMarks(
         /** A mark's height for words at [size]: a capital and its descenders (17 on body's 16, `FORMAT.md` §3). */
         fun height(size: Float): Float = size * 17f / 16f
 
-        /** How wide a mark of height [h] is: a card's width at that height; a deck's stack and a term a little more. */
+        /** How wide a mark of height [h] is: a card's width at that height; a deck's stack (16 on 17, kai's mockup) and a term more. */
         fun width(m: BookMark, h: Float): Float = when (m) {
             is BookMark.Card -> h / CARD
-            is BookMark.Deck -> (h - stackStep(h)) / CARD + stackStep(h)
+            is BookMark.Deck -> h / CARD + stackX(h)
             is BookMark.Term -> h * 0.8f
         }
 
+        /** How tall a mark of height [h] stands: a deck's stack two points taller on 17 (its 16 × 19), the rest [h]. */
+        fun tall(m: BookMark, h: Float): Float = if (m is BookMark.Deck) h + stackY(h) else h
+
+        /** A deck's second cover sits this far right and up of the first: the stack 16 wide and 19 tall on 17. */
+        private fun stackX(h: Float) = h * 16f / 17f - h / CARD
+        private fun stackY(h: Float) = h * 2f / 17f
+
         /** The room after a mark, before its name. */
         fun gap(h: Float): Float = h * 0.25f
-
-        private fun stackStep(h: Float) = maxOf(2f, h * 0.15f)
 
         /** [m] drawn with its top left at ([x], [top]), [h] tall: card art, a deck's cover twice, or a term's symbol in ink. */
         fun draw(ink: Ink, m: BookMark, x: Float, top: Float, h: Float) {
@@ -76,17 +81,19 @@ class BookMarks(
                     ink.tag("card:${m.card}", x, top, w, h)
                 }
                 is BookMark.Deck -> {
-                    // The stack: the cover behind, up and to the right, then the cover in front on a paper edge; both
-                    // card-shaped, a step smaller than a card's mark so the two together stand as tall as one.
-                    val d = stackStep(h)
-                    val ch = h - d
-                    val cw = ch / CARD
-                    ink.card(m.cover, x + d, top, cw, ch)
-                    ink.strokeRect(x + d, top, cw, ch, INK, 0.5f)
-                    ink.fillRect(x - 0.75f, top + d - 0.75f, cw + 1.5f, ch + 1.5f, PAPER)
-                    ink.card(m.cover, x, top + d, cw, ch)
-                    ink.strokeRect(x, top + d, cw, ch, INK, 0.5f)
-                    ink.tag("deck:${m.name}", x, top, cw + d, h)
+                    // The stack (kai's mockup, 16 × 19 on a 24 line): the cover twice, each a card's mark, the one behind up
+                    // and to the right, the one in front on a paper edge — so a deck never reads as a card. It stands centred
+                    // on the line, a little taller than a card's mark.
+                    val w = h / CARD
+                    val dx = stackX(h)
+                    val dy = stackY(h)
+                    val t = top - dy / 2
+                    ink.card(m.cover, x + dx, t, w, h)
+                    ink.strokeRect(x + dx, t, w, h, INK, 0.5f)
+                    ink.fillRect(x - 0.75f, t + dy - 0.75f, w + 1.5f, h + 1.5f, PAPER)
+                    ink.card(m.cover, x, t + dy, w, h)
+                    ink.strokeRect(x, t + dy, w, h, INK, 0.5f)
+                    ink.tag("deck:${m.name}", x, t, w + dx, h + dy)
                 }
                 is BookMark.Term -> {
                     val s = h * 0.8f
@@ -95,13 +102,23 @@ class BookMarks(
             }
         }
 
-        /** [m] alone as a [Drawing], [h] tall: what the app's words set in their line, and the HTML writes as SVG. */
+        /** [m] alone as a [Drawing], [tall] high: what the app's words set in their line, and the HTML writes as SVG. */
         fun drawing(m: BookMark, h: Float): Drawing {
             val rec = RecordingInk()
-            draw(rec, m, 0f, 0f, h)
-            return rec.drawing(width(m, h), h)
+            draw(rec, m, 0f, (tall(m, h) - h) / 2, h)
+            return rec.drawing(width(m, h), tall(m, h))
         }
     }
+}
+
+/**
+ * kai's rule for how often (FORMAT.md §3): a card's art and a deck's on every mention, a term's symbol on its first mention
+ * in a paragraph only. One of these a paragraph; [keep] gives back the mark to draw, or null for a term already marked.
+ */
+class FirstMention {
+    private val seen = HashSet<String>()
+
+    fun keep(m: BookMark?): BookMark? = if (m is BookMark.Term && !seen.add(m.term.id)) null else m
 }
 
 /** One piece of a line of marked words: words at [x], or a mark at [x] before its name. */
@@ -127,11 +144,12 @@ object MarkedWords {
 
     fun tokens(text: String, marks: BookMarks): List<Pair<String, BookMark?>> = buildList<Pair<String, BookMark?>> {
         var at = 0
+        val terms = FirstMention()
         fun plain(s: String) = s.replace("**", "").split(' ').filter { it.isNotEmpty() }.forEach { add(it to null) }
         NAME.findAll(text).forEach { m ->
             plain(text.substring(at, m.range.first))
             val name = m.groupValues[1]
-            val mark = marks.resolve(name)
+            val mark = terms.keep(marks.resolve(name))
             name.split(' ').filter { it.isNotEmpty() }.forEachIndexed { i, w -> add(w to if (i == 0) mark else null) }
             at = m.range.last + 1
         }

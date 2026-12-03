@@ -104,10 +104,11 @@ object AiDocs {
         val updated = date(book.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
         val kind = kind(h)
         val marks = bookMarks(h)
+        val back = cardBack()
         // A deck named in the words is drawn with its cover: its picture fetched with the cards'.
         withContext(Dispatchers.Default) { coverPictures(h, book, marks).forEach { (name, card) -> GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.let { pictures.putIfAbsent(name, it) } } }
         return withContext(Dispatchers.Default) {
-            BookPdf.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks)
+            BookPdf.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back)
         }
     }
 
@@ -142,13 +143,14 @@ object AiDocs {
         val updated = date(book.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
         val kind = kind(h)
         val marks = bookMarks(h)
+        val back = cardBack()?.jpeg?.let { "data:image/jpeg;base64," + Base64.encode(it) }
         withContext(Dispatchers.Default) {
             coverPictures(h, book, marks).forEach { (name, card) ->
                 GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.jpeg?.let { pictures.putIfAbsent(name, "data:image/jpeg;base64," + Base64.encode(it)) }
             }
         }
         return withContext(Dispatchers.Default) {
-            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks)
+            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back)
         }
     }
 
@@ -167,6 +169,14 @@ object AiDocs {
         return named.distinct().mapNotNull { (marks.resolve(it) as? BookMark.Deck)?.cover }.distinct()
             .mapNotNull { cover -> h.builder.index.byName(cover)?.let { cover to it } }.toList()
     }
+
+    /** kai's card back as a JPEG and its size, read once: what a set card wears in an export (2026-12, FORMAT.md §3). */
+    private var backPicture: PdfImage? = null
+
+    suspend fun cardBack(): PdfImage? = backPicture ?: runCatching {
+        val bitmap = com.kaiharimoto.neue.platform.decodePicture(Res.readBytes("drawable/card_back.png")) ?: return null
+        com.kaiharimoto.neue.platform.encodeJpeg(bitmap, 85)?.let { PdfImage.jpeg(bitmap.width, bitmap.height, it) }
+    }.getOrNull().also { backPicture = it }
 
     /**
      * Every saved deck's name (lower case) to the card whose art stands for it — its first cover, else its most-played card
