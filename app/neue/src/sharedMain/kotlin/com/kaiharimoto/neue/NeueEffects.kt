@@ -136,6 +136,7 @@ fun NeueEffects(h: NeueHolders) {
                 h.prep.flush()
                 h.flushDuel()
                 h.flushPresent()
+                h.flushSeminar()
             }
         }
     }

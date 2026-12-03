@@ -53,6 +53,9 @@ class WavWriter(file: File, private val rate: Int, private val channels: Int) : 
 class WavReader private constructor(private val file: RandomAccessFile, val rate: Int, val channels: Int, private val end: Long) : Closeable {
     private var given = 0L
 
+    /** Samples per channel the file still holds past what was handed out (a seminar's sound read to its end, 2026-12). */
+    val framesLeft: Long get() = ((end - file.filePointer).coerceAtLeast(0L)) / (2L * channels.coerceAtLeast(1))
+
     /** The samples up to [through] (per channel) not handed out yet, interleaved; silence past the file's end. */
     fun take(through: Long): ShortArray {
         val want = (through - given).coerceAtLeast(0)

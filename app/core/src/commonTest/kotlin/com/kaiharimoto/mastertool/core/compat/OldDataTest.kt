@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.compat
 
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
@@ -2043,5 +2045,17 @@ class OldDataTest {
         assertEquals(3, SwarmFeed.decodePage(page).single().n)
         val m = """{"type":"swarm-reverse","campaign":"c1","n":3,"to":"undo","why":"no","print":"p"}"""
         assertEquals(RemoteMessage.SwarmReverse("c1", 3, "undo", "no", "p"), RemoteMessages.decode(m))
+    }
+
+    /** A seminar as the first build to keep one wrote it (version 1, 2026-12): it reads, and its timeline renders. */
+    @Test
+    fun aSeminarFromTheFirstBuildReads() {
+        val v1 = """{"version":1,"id":"s1764720000000","title":"","deck":"d1","deckName":"Labrynth","deckPrint":"p","startedAt":1764720000000,"durationMs":125000,"pauses":[{"at":60000,"forMs":4000}],"events":[{"at":5000,"kind":"deck-edit","words":"+1 Ash Blossom & Joyous Spring to Main (now 3)","refs":{"card":"14558127","section":"Main","before":"2","after":"3"}},{"at":70000,"kind":"mark","words":"This matters","refs":{}}],"speech":[{"from":5000,"to":9000,"text":"The third Ash."}],"transcription":{"state":"done","upToMs":125000,"model":"base.en","language":"en","at":1764720200000},"dropped":0}"""
+        val s = SeminarCodec.read(v1)!!
+        assertEquals(2, s.events.size)
+        assertEquals("done", s.transcription.state)
+        assertTrue("[00:05–00:09] You: \"The third Ash.\"" in SeminarTimeline.render(s))
+        // Written before a seminar said where its sound began: from the clock's start.
+        assertEquals(0L, s.soundFrom)
     }
 }

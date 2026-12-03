@@ -39,6 +39,12 @@ fun AiState.listen(send: Boolean) {
         if (talkMode) talkMode = false
         return
     }
+    if (Mic.seminar) {
+        // A seminar being recorded keeps the microphone (kai, 2026-12): said, never fought over.
+        h.neue.note = com.kaiharimoto.neue.Note("A seminar is recording: the microphone is its until it stops")
+        if (talkMode) talkMode = false
+        return
+    }
     if (voice.needsModel(voiceModel)) {
         voiceAsk = true
         return
@@ -101,7 +107,7 @@ fun AiState.downloadForDuel() {
 fun AiState.micTaken() {
     if (talkMode) {
         talkMode = false
-        notice = "Talk mode ended: the duel's microphone is in use."
+        notice = if (Mic.seminar) "Talk mode ended: a seminar is recording." else "Talk mode ended: the duel's microphone is in use."
     }
     stopSpeaking()
 }

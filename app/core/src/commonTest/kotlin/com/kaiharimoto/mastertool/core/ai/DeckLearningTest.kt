@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai
 
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.code.CodePaths
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
@@ -33,7 +34,7 @@ class DeckLearningTest {
         assertTrue("playbooks/d-42.md" in listed, "the playbook's words too")
         assertEquals(listed.size, listed.toSet().size)
         // Sleep's folder (W.3): marks, archive and sleep records, deleted whole.
-        assertEquals(listOf(SleepPaths.dir(deck), CodePaths.dir(deck)), DeckLearning.folders(deck))
+        assertEquals(listOf(SleepPaths.dir(deck), CodePaths.dir(deck), SeminarPaths.dir(deck)), DeckLearning.folders(deck))
         assertTrue(SleepPaths.marks(deck).startsWith(SleepPaths.dir(deck) + "/") && SleepPaths.record(deck, 3).startsWith(SleepPaths.dir(deck) + "/"))
     }
 

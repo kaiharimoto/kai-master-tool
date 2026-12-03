@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.duel.ai.ComboCodec
 
 /**
@@ -48,9 +49,10 @@ object DeckLearning {
 
     /**
      * [deckId]'s folders under `<data>/ai/`, deleted whole with it: Sleep's (W.3) marks, archive and sleep records,
-     * `brain/<deck>/` (with this device's admissions of its code), and its code library (W.4), `code/<deck>/`.
+     * `brain/<deck>/` (with this device's admissions of its code), its code library (W.4), `code/<deck>/`, and (2026-12) the
+     * person's seminars of it, `seminars/<deck>/` — their sound, in `seminar-audio/`, goes with them by their own holder.
      */
-    fun folders(deckId: String): List<String> = listOf(SleepPaths.dir(deckId), CodePaths.dir(deckId))
+    fun folders(deckId: String): List<String> = listOf(SleepPaths.dir(deckId), CodePaths.dir(deckId), SeminarPaths.dir(deckId))
 
     /** Whether [path] is one of [deckId]'s unfinished exam sittings (`exams/<deck>[.<course>][.control].sitting.json`). */
     fun sitting(deckId: String, path: String): Boolean {

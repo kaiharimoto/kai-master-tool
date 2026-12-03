@@ -10,6 +10,7 @@ that hold it.
 | [`.ydkw`](YDKW.md) | A web of decks: a `#web` header, then a complete `.ydkx` a deck | `WebCodecTest`, `DeckSidingTest` |
 | [Deck QR code](QR.md) | A deck's `.ydkx` in one code (`NMT1:`) or several (`NMT1P:i/n/tag:`) | `DeckQrTest`, `DeckQrGridTest`, `QrTest` |
 | [Duel records](REPLAY.md) | The duel in play and its replays: a header, then every action with who made it | `DuelRecordTest` and five more, `OldDataTest` |
+| [Seminar](SEMINAR.md) | A recorded seminar: what the person did and said, on one clock, as text (its sound stays on the device) | `SeminarTest`, `OldDataTest` |
 | [`.nmtbackup`](NMTBACKUP.md) | Everything the person made, in one zip, with a manifest last | `BackupRoundTripTest`, `OldDataTest` |
 
 ## The rules every stored document keeps
