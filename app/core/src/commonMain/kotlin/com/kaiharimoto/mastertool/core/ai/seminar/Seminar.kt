@@ -35,6 +35,11 @@ data class Seminar(
     val transcription: Transcription = Transcription(),
     /** Events left out once the log was full ([SeminarLog.MOST]); said, never silently. */
     val dropped: Int = 0,
+    /**
+     * Where on the seminar's clock its sound begins (ms): the microphone opens a moment after the clock starts, and the
+     * sound's own time 0 is that moment, so a segment heard at t in the sound was said at [soundFrom] + t.
+     */
+    val soundFrom: Long = 0L,
 ) {
     companion object {
         const val VERSION = 1
@@ -58,6 +63,8 @@ data class SeminarEvent(
 ) {
     companion object {
         const val PAGE = "page"
+        /** Another deck opened in the builder while it records: not an edit of the cards. */
+        const val DECK_OPENED = "deck-opened"
         const val DECK_EDIT = "deck-edit"
         const val CARD_OPENED = "card-opened"
         const val CARD_SELECTED = "card-selected"
@@ -72,7 +79,7 @@ data class SeminarEvent(
         const val RESUME = "resume"
 
         /** Every kind this build writes; a reader passes over one it does not know. */
-        val KINDS = listOf(PAGE, DECK_EDIT, CARD_OPENED, CARD_SELECTED, GROUPS, DUEL_NEW, OPENING_HAND, DUEL_MOVE, DUEL_NOTE, REPLAY, MARK, PAUSE, RESUME)
+        val KINDS = listOf(PAGE, DECK_OPENED, DECK_EDIT, CARD_OPENED, CARD_SELECTED, GROUPS, DUEL_NEW, OPENING_HAND, DUEL_MOVE, DUEL_NOTE, REPLAY, MARK, PAUSE, RESUME)
 
         // Keys of [refs].
         const val CARD = "card"
@@ -81,7 +88,6 @@ data class SeminarEvent(
         const val AFTER = "after"
         const val WHERE = "where"
         const val REPLAY_ID = "replay"
-        const val SEED = "seed"
     }
 }
 
@@ -126,8 +132,21 @@ object SeminarPaths {
     /** A seminar's timeline, under `<data>/ai/`. */
     fun path(deck: String, id: String): String = "${dir(deck)}/${AiMemory.safeId(id)}.json"
 
+    /** A deck's seminars' sound and working copies, under `<data>/`: deleted with the deck. */
+    fun audioDir(deck: String): String = "$AUDIO/${AiMemory.safeId(deck.ifBlank { "no-deck" })}"
+
     /** A seminar's sound, under `<data>/`. */
-    fun audio(deck: String, id: String): String = "$AUDIO/${AiMemory.safeId(deck.ifBlank { "no-deck" })}/${AiMemory.safeId(id)}.wav"
+    fun audio(deck: String, id: String): String = "${audioDir(deck)}/${AiMemory.safeId(id)}.wav"
+
+    /**
+     * A seminar's working copy while it records, under `<data>/` beside its sound (this device only): written every few
+     * seconds, where the synced file is written only on pause, stop and close, so sync stays quiet. One left behind is a
+     * seminar the app closed on ([SeminarRecovery]).
+     */
+    fun working(deck: String, id: String): String = "${audioDir(deck)}/${AiMemory.safeId(id)}$WORKING"
+
+    /** The ending of a working copy's name. */
+    const val WORKING = ".timeline.json"
 
     /** A seminar's id: `s` and when it began, so a listing sorts by age. */
     fun id(now: Long, salt: Int = 0): String = "s$now" + if (salt > 0) "-$salt" else ""

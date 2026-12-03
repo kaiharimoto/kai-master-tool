@@ -89,7 +89,8 @@ class SeminarDuelWatch(private val viewer: () -> Int) {
     private fun opened(game: DuelGame, lead: String): Said {
         val decks = game.header.seats.map { it.deckName.ifBlank { it.name.ifBlank { "a deck" } } }
         val words = if (game.header.solo) "$lead: ${decks.first()} alone" else "$lead: ${decks.joinToString(" against ")}"
-        return Said(SeminarEvent.DUEL_NEW, words, mapOf(SeminarEvent.SEED to game.header.seed.toString()))
+        // Never the seed: it is the duel's secret (`Seen`), and this file syncs and is read by Ai. The replay's id opens it again.
+        return Said(SeminarEvent.DUEL_NEW, words)
     }
 
     private fun replay(game: DuelGame): Said? =

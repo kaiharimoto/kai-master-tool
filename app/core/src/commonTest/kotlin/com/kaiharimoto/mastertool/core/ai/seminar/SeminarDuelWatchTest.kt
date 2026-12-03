@@ -20,6 +20,7 @@ class SeminarDuelWatchTest {
         var g = DuelGame.start(DuelFixtures.header())
         val first = w.read(g, catalog)
         assertEquals(SeminarEvent.DUEL_NEW, first[0].kind)
+        assertTrue(first.none { "seed" in it.refs }, "the seed is the duel's secret")
         assertEquals(SeminarEvent.REPLAY, first[1].kind)
         assertEquals("t", first[1].refs[SeminarEvent.REPLAY_ID])
         assertTrue(first.none { it.kind == SeminarEvent.DUEL_MOVE }, "the deal is not a move: $first")

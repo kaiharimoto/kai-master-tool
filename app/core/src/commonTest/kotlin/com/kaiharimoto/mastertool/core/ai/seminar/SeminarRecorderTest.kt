@@ -69,4 +69,36 @@ class SeminarRecorderTest {
         // Already 16 kHz: as it is.
         assertEquals(3, Resample16k(16_000).push(shortArrayOf(1, 2, 3)).size)
     }
+
+    @Test
+    fun speechIsPlacedWhereTheSoundBeganOnTheClock() {
+        // The microphone opens 900 ms after the clock starts (a slow device): a word at 1 s into the sound was said at 1.9 s.
+        val r = recorder()
+        wall += 900
+        r.soundFrom = r.elapsed
+        wall += 5_000
+        val s = r.finish()
+        assertEquals(900L, s.soundFrom)
+        val placed = SeminarListening.place(s.soundFrom + 0, s.soundFrom + 5_000, listOf(SeminarListening.Raw(100, 300, "the third Ash")))
+        assertEquals(SpeechSegment(1_900, 3_900, "the third Ash"), placed.single())
+    }
+
+    @Test
+    fun aSeminarTheAppClosedOnIsKeptWholeAndSaysSo() {
+        val r = recorder()
+        wall += 30_000
+        r.mark()
+        wall += 30_000
+        val working = r.finish()
+        // The synced file was last written at the pause, 20 s in; the working copy is newer.
+        val synced = working.copy(durationMs = 20_000, events = emptyList(), speech = listOf(SpeechSegment(0, 1_000, "hello")))
+        val kept = SeminarRecovery.promote(working, synced)
+        assertEquals(60_000, kept.durationMs)
+        assertEquals(SeminarEvent.MARK, kept.events.first().kind)
+        assertTrue(SeminarRecovery.interrupted(kept))
+        assertEquals(listOf("hello"), kept.speech.map { it.text }, "what was written out is never undone")
+        // Recovered twice: said once.
+        assertEquals(kept, SeminarRecovery.promote(kept, kept))
+        assertTrue(SeminarRecovery.interrupted(SeminarRecovery.promote(working, null)))
+    }
 }

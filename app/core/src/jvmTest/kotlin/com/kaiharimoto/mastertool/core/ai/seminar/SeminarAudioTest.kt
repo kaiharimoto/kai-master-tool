@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.seminar
 
+import com.kaiharimoto.mastertool.core.present.record.Wav
 import com.kaiharimoto.mastertool.core.present.record.WavReader
 import com.kaiharimoto.mastertool.core.present.record.WavWriter
 import java.io.File
@@ -40,6 +41,23 @@ class SeminarAudioTest {
             val junk = File(dir, "x.raw.wav").apply { writeText("not sound") }
             assertFalse(SeminarAudio.to16k(junk, File(dir, "x.wav")))
             assertTrue(junk.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aRecordingTheAppClosedOnIsStillKept() {
+        // The header was never finished (its sizes say nothing was written): every sample to the file's end is read.
+        val dir = createTempDirectory("seminar-audio").toFile()
+        try {
+            val kept = File(dir, "s2.wav")
+            val raw = SeminarAudio.rawOf(kept)
+            val b = ByteBuffer.allocate(44_100 * 2).order(ByteOrder.LITTLE_ENDIAN)
+            repeat(44_100) { b.putShort((it % 500).toShort()) }
+            raw.writeBytes(Wav.header(44_100, 1, 0) + b.array())
+            assertTrue(SeminarAudio.to16k(raw, kept))
+            WavReader.open(kept)!!.use { assertTrue(abs(it.framesLeft - 16_000) <= 2, "${it.framesLeft}") }
         } finally {
             dir.deleteRecursively()
         }

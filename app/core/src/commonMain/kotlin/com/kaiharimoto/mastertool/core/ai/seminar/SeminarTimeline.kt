@@ -2,7 +2,7 @@ package com.kaiharimoto.mastertool.core.ai.seminar
 
 /**
  * A seminar as text for Ai (and the viewer): what was said and what was done, merged in time order, one line each —
- * `[mm:ss] You: "…"` and `[mm:ss] Builder · +1 Ash Blossom to Main (now 3)` — read a part at a time ([chunks]), so a seminar
+ * `[mm:ss–mm:ss] You: "…"` and `[mm:ss] Builder · +1 Ash Blossom to Main (now 3)` — read a part at a time ([chunks]), so a seminar
  * of hours is never one prompt. Pure.
  */
 object SeminarTimeline {
@@ -14,7 +14,9 @@ object SeminarTimeline {
 
     /** Every line of [s] from [from] (inclusive) to [to] (exclusive) ms, speech before an action at the same moment. */
     fun lines(s: Seminar, from: Long = 0L, to: Long = Long.MAX_VALUE): List<Line> {
-        val said = s.speech.filter { it.text.isNotBlank() && it.from in from until to }.map { Line(it.from, "${clock(it.from)} You: \"${it.text.trim()}\"") to 0 }
+        // A line of speech says when it ends too (the review, 2026-12): a segment runs up to half a minute, and the actions
+        // inside it happened while it was being said.
+        val said = s.speech.filter { it.text.isNotBlank() && it.from in from until to }.map { Line(it.from, "${span(it.from, it.to)} You: \"${it.text.trim()}\"") to 0 }
         val done = s.events.filter { it.at in from until to }.map { Line(it.at, "${clock(it.at)} ${area(it)} · ${it.words}") to 1 }
         return (said + done).sortedWith(compareBy({ it.first.at }, { it.second })).map { it.first }
     }
@@ -56,12 +58,19 @@ object SeminarTimeline {
         return if (h > 0) "[$h:${two(m)}:${two(sec)}]" else "[${two(m)}:${two(sec)}]"
     }
 
+    /** `[mm:ss–mm:ss]`: a line of speech from its start to its end; `[mm:ss]` when they are the same second. */
+    fun span(from: Long, to: Long): String {
+        val a = moment(from)
+        val b = moment(maxOf(from, to))
+        return if (a == b) "[$a]" else "[$a–$b]"
+    }
+
     /** A moment as the sources write it: `mm:ss`, or `h:mm:ss`. */
     fun moment(ms: Long): String = clock(ms).removePrefix("[").removeSuffix("]")
 
     /** Where an event happened, in a word. */
     fun area(e: SeminarEvent): String = when (e.kind) {
-        SeminarEvent.DECK_EDIT, SeminarEvent.GROUPS -> "Builder"
+        SeminarEvent.DECK_EDIT, SeminarEvent.DECK_OPENED, SeminarEvent.GROUPS -> "Builder"
         SeminarEvent.CARD_OPENED, SeminarEvent.CARD_SELECTED -> e.refs[SeminarEvent.WHERE]?.takeIf { it.isNotBlank() } ?: "Builder"
         SeminarEvent.DUEL_NEW, SeminarEvent.OPENING_HAND, SeminarEvent.DUEL_MOVE, SeminarEvent.DUEL_NOTE, SeminarEvent.REPLAY -> "Duel"
         SeminarEvent.MARK -> "Mark"

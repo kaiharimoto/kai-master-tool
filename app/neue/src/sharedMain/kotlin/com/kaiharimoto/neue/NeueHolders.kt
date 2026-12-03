@@ -130,16 +130,18 @@ class NeueHolders(
         if (presentHolder.isInitialized()) present.flushNow()
     }
 
-    /** Seminars (kai, 2026-12): the one being recorded on this computer, its microphone and its hooks. */
-    private val seminarHolder = lazy { Seminars(this) }
-    val seminars: Seminars by seminarHolder
+    /**
+     * Seminars (kai, 2026-12): the one being recorded on this computer, its microphone and its hooks. Made with the holders, not
+     * lazily: the bar on every page reads whether one records, and a holder made later would never be read again.
+     */
+    val seminars: Seminars = Seminars(this)
 
-    /** Whether a seminar is recording, without making the holder. */
-    val seminarRecording: Boolean get() = seminarHolder.isInitialized() && seminars.recording
+    /** Whether a seminar is recording. */
+    val seminarRecording: Boolean get() = seminars.recording
 
     /** The seminar being recorded written now, when there is one: the app closing. */
     fun flushSeminar() {
-        if (seminarHolder.isInitialized()) seminars.flushNow()
+        seminars.flushNow()
     }
 
     /** Duel (1.0.74): the duel in play, its table, its log; kept in `<data>/duel/`. */

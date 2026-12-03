@@ -42,15 +42,14 @@ class SeminarLog(initial: List<SeminarEvent> = emptyList()) {
     fun deckEdit(at: Long, card: Int, name: String, section: String, before: Int, after: Int): Boolean {
         val last = out.lastOrNull()
         if (last != null && last.kind == SeminarEvent.DECK_EDIT && at - last.at <= BURST_MS &&
-            last.refs[CARD] == card.toString() && last.refs[SECTION] == section
+            last.refs[CARD] == card.toString() && last.refs[SECTION] == section && last.refs[BEFORE] != last.refs[AFTER]
         ) {
             val first = last.refs[BEFORE]?.toIntOrNull() ?: before
-            if (first == after) {
-                // Added and taken back out in a breath: nothing changed.
-                out.removeAt(out.lastIndex)
-                return true
-            }
-            out[out.lastIndex] = last.copy(words = editWords(name, section, first, after), refs = last.refs + (AFTER to after.toString()))
+            // Tried and taken straight back is kept as a trace (the review, 2026-12): in a seminar the quick in-and-out is often
+            // the lesson ("you'd think Droll here, but no"), and what was said about it must have something to point at.
+            val words = if (first == after) triedWords(name, section, first, maxOf(first, last.refs[PEAK]?.toIntOrNull() ?: first, before, after), after) else editWords(name, section, first, after)
+            val peak = maxOf(last.refs[PEAK]?.toIntOrNull() ?: maxOf(first, before), before, after)
+            out[out.lastIndex] = last.copy(words = words, refs = last.refs + (AFTER to after.toString()) + (PEAK to peak.toString()))
             return true
         }
         return add(
@@ -76,6 +75,15 @@ class SeminarLog(initial: List<SeminarEvent> = emptyList()) {
 
         /** The same card opened or page shown again within this is not news. */
         const val REPEAT_MS = 2_000L
+
+        /** The most copies a burst reached, so a card tried and taken back says what was tried. */
+        const val PEAK = "peak"
+
+        /** "Ash Blossom tried in Main, taken back (now 2)"; "2 Ash Blossom tried …" when more than one copy was. */
+        fun triedWords(name: String, section: String, first: Int, peak: Int, after: Int): String {
+            val tried = (peak - first).coerceAtLeast(1)
+            return (if (tried > 1) "$tried $name" else name) + " tried in $section, taken back (now $after)"
+        }
 
         /** "+2 Ash Blossom to Main (now 3)", "−1 Called by the Grave from Side (now 0)". */
         fun editWords(name: String, section: String, before: Int, after: Int): String {

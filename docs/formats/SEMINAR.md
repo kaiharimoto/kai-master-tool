@@ -36,6 +36,7 @@ One JSON object. Every field has a default, so a missing one reads as that.
 | `speech` | `[{from, to, text}]` | What they said, with when it began and ended on the seminar's clock |
 | `transcription` | `{state, upToMs, model, language, at}` | `none`, `partial` or `done`; how far into the sound it has read |
 | `dropped` | int | Events left out once the log was full (20,000) |
+| `soundFrom` | ms | Where on the seminar's clock its sound begins: a segment at *t* in the sound was said at `soundFrom` + *t* (0 when absent) |
 
 ### Events
 
@@ -44,18 +45,25 @@ One JSON object. Every field has a default, so a missing one reads as that.
 | `kind` | When | `refs` |
 |---|---|---|
 | `page` | The page changed | |
-| `deck-edit` | A card's copies in a section changed; a burst within 5 s is one entry, "+3 Ash Blossom to Main (now 3)" | `card` (passcode), `section`, `before`, `after` |
+| `deck-opened` | Another deck was opened in the builder while it recorded | `where` (the deck's id) |
+| `deck-edit` | A card's copies in a section changed; a burst within 5 s is one entry, "+3 Ash Blossom to Main (now 3)"; a card tried and taken straight back is kept as a trace, "Ash Blossom tried in Main, taken back (now 2)" (`before` = `after`) | `card` (passcode), `section`, `before`, `after`, `peak` (the most copies the burst reached) |
 | `card-opened`, `card-selected` | A card opened large or selected, so "this card" can be resolved | `card`, `where` |
 | `groups` | The groups changed | |
-| `duel-new` | A new duel was dealt | `seed`, the decks |
+| `duel-new` | A new duel was dealt, the decks named in its words (never its seed: that is the duel's secret) | |
 | `opening-hand` | The opening hand, as the person's seat sees it | |
 | `duel-move` | A move, in the duel log's words, through the person's own view (nothing hidden is named) | |
 | `duel-note` | A note written in the duel's log | |
 | `replay` | The duel's replay id, so it opens again | `replay` |
 | `mark` | The person pressed Mark: "this matters" | |
-| `pause`, `resume` | The recording paused or went on | |
+| `pause`, `resume` | The recording paused or went on; a `pause` saying "The app closed here" ends a seminar the app was closed on | |
 
 A reader passes over a kind it does not know and shows its words as a note.
+
+### As text
+
+The timeline Ai reads merges both, one line each in time order, speech first at the same moment:
+`[00:05–00:12] You: "…"` (a line of speech, from its start to its end) and `[00:06] Builder · +1 Ash Blossom to Main (now 3)`.
+Speech is kept as Whisper wrote it, trimmed, and nothing else.
 
 ## The rules it keeps
 

@@ -24,6 +24,9 @@ class SeminarRecorder(
     private var pausedAtWall = -1L
     private var startedAt = 0L
 
+    /** Where on the clock the sound began; set as the microphone starts writing. */
+    var soundFrom = 0L
+
     val running: Boolean get() = clock.running
     val paused: Boolean get() = clock.paused
     val elapsed: Long get() = clock.elapsed
@@ -89,6 +92,7 @@ class SeminarRecorder(
         events = log.events,
         speech = speech,
         dropped = log.dropped,
+        soundFrom = soundFrom,
     )
 
     /** One card's copies in one section, before and after. */

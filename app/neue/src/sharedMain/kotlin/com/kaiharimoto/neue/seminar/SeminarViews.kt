@@ -39,8 +39,11 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun SeminarBar(h: NeueHolders, modifier: Modifier = Modifier) {
-    if (!h.seminarRecording) return
     val s = h.seminars
+    if (!s.recording) {
+        s.listening?.let { ListeningBar(s, it, modifier) }
+        return
+    }
     val c = Mu.colors
     // The clock, read once a second while it records: nothing asks for frames otherwise.
     var shown by remember { mutableLongStateOf(s.elapsed) }
@@ -75,6 +78,23 @@ fun SeminarBar(h: NeueHolders, modifier: Modifier = Modifier) {
         }
         Tip("Stop and keep the seminar", kbd = kbd(DeskAction.SEMINAR_RECORD)) {
             MuButton("Stop", { s.stop() }, size = BtnSize.SM, variant = BtnVariant.SECONDARY)
+        }
+    }
+}
+
+/** A seminar being written out: how far, and Stop (what it read is kept; it goes on from there next time). */
+@Composable
+private fun ListeningBar(s: Seminars, l: Seminars.Listening, modifier: Modifier) {
+    val c = Mu.colors
+    Row(
+        modifier.zenQuiet().background(c.paper).border(1.dp, c.ink).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Micro("Writing the seminar out", color = c.ink70)
+        Mono("${Seminars.clock(l.doneMs)} of ${Seminars.clock(l.totalMs)}", color = c.ink, size = 13.sp)
+        Tip("Stop: what is written out is kept, and it goes on from there next time") {
+            MuButton("Stop", { s.stopTranscribing() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
         }
     }
 }

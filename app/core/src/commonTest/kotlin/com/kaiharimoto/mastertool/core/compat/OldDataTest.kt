@@ -2000,6 +2000,8 @@ class OldDataTest {
         val s = SeminarCodec.read(v1)!!
         assertEquals(2, s.events.size)
         assertEquals("done", s.transcription.state)
-        assertTrue("[00:05] You: \"The third Ash.\"" in SeminarTimeline.render(s))
+        assertTrue("[00:05–00:09] You: \"The third Ash.\"" in SeminarTimeline.render(s))
+        // Written before a seminar said where its sound began: from the clock's start.
+        assertEquals(0L, s.soundFrom)
     }
 }

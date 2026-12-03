@@ -29,10 +29,19 @@ class SeminarTest {
         log.deckEdit(3_000, 27204311, "Nibiru, the Primal Being", "Side", 2, 1)
         log.deckEdit(20_000, 14558127, "Ash Blossom & Joyous Spring", "Main", 3, 2)
         assertEquals(listOf("+3 Ash Blossom & Joyous Spring to Main (now 3)", "−1 Nibiru, the Primal Being from Side (now 1)", "−1 Ash Blossom & Joyous Spring from Main (now 2)"), log.events.map { it.words })
-        // Added and taken out in a breath: nothing changed, nothing said.
+        // Added and taken out in a breath: kept as a trace, since that is often the lesson.
         log.deckEdit(21_000, 1, "Raigeki", "Main", 0, 1)
         log.deckEdit(21_500, 1, "Raigeki", "Main", 1, 0)
-        assertEquals(3, log.size)
+        assertEquals(4, log.size)
+        assertEquals("Raigeki tried in Main, taken back (now 0)", log.events.last().words)
+        log.deckEdit(40_000, 2, "Droll & Lock Bird", "Main", 2, 3)
+        log.deckEdit(40_500, 2, "Droll & Lock Bird", "Main", 3, 4)
+        log.deckEdit(41_000, 2, "Droll & Lock Bird", "Main", 4, 2)
+        assertEquals("2 Droll & Lock Bird tried in Main, taken back (now 2)", log.events.last().words)
+        // And on again past the trace: an ordinary edit once more.
+        log.deckEdit(41_500, 2, "Droll & Lock Bird", "Main", 2, 3)
+        assertEquals("+1 Droll & Lock Bird to Main (now 3)", log.events.last().words)
+        assertEquals(6, log.size, "the trace stays: what comes after it is an entry of its own")
     }
 
     @Test
@@ -69,9 +78,9 @@ class SeminarTest {
         val text = SeminarTimeline.render(seminar)
         assertEquals(
             listOf(
-                "[00:05] You: \"The third Ash, because going second it is the out.\"",
+                "[00:05–00:09] You: \"The third Ash, because going second it is the out.\"",
                 "[00:05] Builder · +1 Ash Blossom & Joyous Spring to Main (now 3)",
-                "[01:00] You: \"Now a test hand.\"",
+                "[01:00–01:04] You: \"Now a test hand.\"",
                 "[01:05] Duel · Normal Summoned Lady Labrynth from hand 2 to monster zone 3",
                 "[01:10] Mark · This matters",
                 "[1:02:05] Duel · Kept the trap for their turn",
