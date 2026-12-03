@@ -124,7 +124,11 @@ fun SeminarStartDialog(h: NeueHolders) {
                 "then play test hands on the Duel page. Everything you do and say is stamped on one clock.",
             footer = {
                 MuButton("Not now", { s.asking = false }, size = BtnSize.MD, variant = BtnVariant.GHOST)
-                MuButton("Start recording", { s.start() }, size = BtnSize.MD, variant = BtnVariant.PRIMARY)
+                val saved = h.builder.deckId != null
+                MuButton(
+                    "Start recording", { s.start() }, size = BtnSize.MD, variant = BtnVariant.PRIMARY,
+                    enabled = saved, reason = if (saved) null else "Save the deck first: a seminar belongs to a saved deck",
+                )
             },
         ) {
             MuText("The deck: $deck")
@@ -201,13 +205,13 @@ private fun SeminarRow(h: NeueHolders, e: Seminars.Entry) {
             if (l != null) {
                 MuButton("Stop", { s.stopTranscribing() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
             } else if (e.soundBytes > 0 && SeminarSpeech.canTranscribe) {
-                val busy = s.listening != null || s.recorder?.id == sem.id
+                val busy = s.listening != null || s.recorder?.id == sem.id || "${sem.deck}/${sem.id}" in s.converting
                 Tip(if (done) "Write it out again from the start, with the model and language set now" else "Write out what you said, on this computer") {
                     MuButton(
                         if (done) "Write out again" else if (partial) "Go on writing out" else "Write out",
                         { s.transcribe(sem.deck, sem.id, again = done) },
                         size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = !busy,
-                        reason = if (busy) "Another seminar is being written out, or this one is still recording" else null,
+                        reason = if (busy) "Its sound is being prepared, another seminar is being written out, or this one is still recording" else null,
                     )
                 }
             }

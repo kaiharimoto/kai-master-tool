@@ -47,6 +47,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneId
 
@@ -69,7 +72,8 @@ class Seminars(private val h: NeueHolders) {
 
     init {
         // A seminar the app closed on is recovered: its timeline kept whole, its sound kept at 16 kHz.
-        if (canRecord) scope.launch { withContext(Dispatchers.IO) { recover() } }
+        // Then sound and duels whose seminar is gone (deleted here or on another device) are swept: they hold a voice and a seed.
+        if (canRecord) scope.launch { withContext(Dispatchers.IO) { recover(); sweep() } }
     }
 
     /** The seminar being recorded, or null. */
@@ -106,10 +110,15 @@ class Seminars(private val h: NeueHolders) {
     /** Begin: the deck in the builder is the seminar's; the microphone is taken; every hook starts listening. */
     fun start() {
         if (!canRecord || recording) return
-        asking = false
         val b = h.builder
+        // A seminar belongs to a saved deck (the review): one under no deck could never be learned from or go with its deck.
+        val deckId = b.deckId ?: run {
+            h.neue.note = Note("Save the deck first: a seminar belongs to a saved deck")
+            return
+        }
+        asking = false
         val now = System.currentTimeMillis()
-        deck = b.deckId.orEmpty()
+        deck = deckId
         var id = SeminarPaths.id(now)
         var salt = 0
         while (files.file(SeminarPaths.path(deck, id)).exists()) id = SeminarPaths.id(now, ++salt)
@@ -119,26 +128,13 @@ class Seminars(private val h: NeueHolders) {
         recorder = r
         paused = false
         soundTrouble = null
-        // The microphone is the seminar's until it stops: whoever listened is stopped and told.
-        micHold = Mic.listen(scope, Mic.SEMINAR) { awaitCancellation() }
-        scope.launch {
-            val raw = SeminarAudio.rawOf(File(dataDir, SeminarPaths.audio(deck, id)))
-            val m = withContext(Dispatchers.IO) {
-                raw.parentFile?.mkdirs()
-                Capture.openMic(h.neue.prefs.record.microphone)
-            }
-            if (recorder !== r) { m?.close(); return@launch }
-            if (m == null) {
-                soundTrouble = "No microphone could be opened: the seminar records what you do without your voice."
-                return@launch
-            }
-            mic = m
-            val from = r.elapsed
-            if (!withContext(Dispatchers.IO) { m.startRecording(raw) { r.paused } }) {
-                soundTrouble = "The sound's file could not be written: the seminar goes on without your voice."
-            } else {
-                r.soundFrom = from
-            }
+        // A working copy at once, so a crash in the first seconds leaves a seminar to recover, not a sound with no seminar.
+        saveWorking(r.finish())
+        // The microphone is the seminar's until it stops: whoever listened is stopped and told, and it is opened only once they
+        // have let go (the review: talk mode still holding the device made the open fail); a failed open is tried once more.
+        micHold = Mic.listen(scope, Mic.SEMINAR) {
+            openMic(r, id)
+            awaitCancellation()
         }
         hooks = scope.launch { listen(r) }
         scope.launch {
@@ -150,11 +146,39 @@ class Seminars(private val h: NeueHolders) {
         DiagnosticLog.event("A seminar began ($id)")
     }
 
+    /** The microphone opened and writing [r]'s sound; said at once, in a note and on the bar, when it cannot be. */
+    private suspend fun openMic(r: SeminarRecorder, id: String) {
+        val raw = SeminarAudio.rawOf(File(dataDir, SeminarPaths.audio(deck, id)))
+        var m: LiveMic? = null
+        for (attempt in 0 until MIC_TRIES) {
+            if (attempt > 0) delay(MIC_RETRY_MS)
+            m = withContext(Dispatchers.IO) {
+                raw.parentFile?.mkdirs()
+                Capture.openMic(h.neue.prefs.record.microphone)
+            }
+            if (m != null || recorder !== r) break
+        }
+        if (recorder !== r) { m?.close(); return }
+        if (m == null) {
+            soundTrouble = "No microphone could be opened: the seminar records what you do without your voice."
+            h.neue.note = Note("No microphone could be opened: the seminar is recording without your voice")
+            return
+        }
+        mic = m
+        val from = r.elapsed
+        if (!withContext(Dispatchers.IO) { m.startRecording(raw) { r.paused } }) {
+            soundTrouble = "The sound's file could not be written: the seminar goes on without your voice."
+            h.neue.note = Note("The seminar's sound could not be written: it is recording without your voice")
+        } else {
+            r.soundFrom = from
+        }
+    }
+
     fun pause() {
         val r = recorder ?: return
         r.pause()
         paused = r.paused
-        save(r.finish())
+        if (!saveIfKept(r.finish(), mustExist = false)) h.neue.note = Note("The seminar could not be written now; it is kept on this computer")
     }
 
     fun resume() {
@@ -185,16 +209,19 @@ class Seminars(private val h: NeueHolders) {
         mic = null
         micHold?.cancel()
         micHold = null
-        save(seminar)
         val deckNow = deck
-        runCatching { File(dataDir, SeminarPaths.working(deckNow, seminar.id)).delete() }
+        // The working copy goes only once the seminar is written (the review): a failed write keeps it to recover at the next start.
+        val saved = saveIfKept(seminar, mustExist = false)
+        if (saved) runCatching { File(dataDir, SeminarPaths.working(deckNow, seminar.id)).delete() }
         scope.launch {
             withContext(Dispatchers.IO) {
                 m?.stopRecording()
                 m?.close()
-                val kept = File(dataDir, SeminarPaths.audio(deckNow, seminar.id))
-                val raw = SeminarAudio.rawOf(kept)
-                if (raw.isFile && !SeminarAudio.to16k(raw, kept)) DiagnosticLog.event("A seminar's sound could not be converted (${seminar.id})")
+                convert(deckNow, seminar.id)
+            }
+            if (!saved) {
+                h.neue.note = Note("The seminar could not be written: it is kept on this computer and recovered when the app next opens")
+                return@launch
             }
             h.neue.note = Note("Seminar kept: ${clock(seminar.durationMs)}")
             // Written out at once when the speech model is here; else when the person asks (the list's Transcribe).
@@ -218,7 +245,7 @@ class Seminars(private val h: NeueHolders) {
      * where it was ([Transcription.upToMs]). Off the frame thread; one at a time.
      */
     fun transcribe(deck: String, id: String, again: Boolean = false) {
-        if (!SeminarSpeech.canTranscribe || listenJob?.isActive == true) return
+        if (!SeminarSpeech.canTranscribe || listenJob?.isActive == true || "$deck/$id" in converting) return
         val model = h.ai.voiceModel
         if (Voice.needsModel(model)) {
             h.neue.note = Note("To write a seminar out, download the voice model first (Settings › Voice)")
@@ -242,12 +269,14 @@ class Seminars(private val h: NeueHolders) {
     private suspend fun listen(deck: String, id: String, model: VoiceModel, again: Boolean) = withContext(Dispatchers.Default) {
         val path = SeminarPaths.path(deck, id)
         var s = SeminarCodec.read(files.read(path)) ?: return@withContext
-        // Again, from the start (another model, another language): what was written out goes only as the new is written.
+        // Again, from the start (another model, another language): what was written out before stays past the point the new
+        // reading has reached, so a rerun stopped early loses nothing and every citation still finds its words (the review).
+        val before = if (again) s.speech else emptyList()
         if (again) s = s.copy(speech = emptyList(), transcription = Transcription())
         val kept = File(dataDir, SeminarPaths.audio(deck, id))
         val raw = SeminarAudio.rawOf(kept)
-        // A raw recording a crash left behind is kept at 16 kHz first.
-        if (raw.isFile && recorder?.id != id) SeminarAudio.to16k(raw, kept)
+        // A raw recording a crash left behind is kept at 16 kHz first, never two conversions at once.
+        if (recorder?.id != id) convert(deck, id)
         val reader = (if (kept.isFile) WavReader.open(kept) else null)?.takeIf { it.rate == SeminarListening.RATE && it.channels == 1 }
         if (reader == null) {
             h.neue.note = Note("No sound is kept for this seminar")
@@ -267,6 +296,10 @@ class Seminars(private val h: NeueHolders) {
             var size = 0
             var speech = s.speech
             var unsaved = 0
+            // How long each window holds Whisper (the review's finding 12: push-to-talk waits for the window in hand), logged.
+            var windows = 0
+            var longest = 0L
+            var spent = 0L
             listening = Listening(deck, id, at, total)
             try {
             while (true) {
@@ -286,14 +319,19 @@ class Seminars(private val h: NeueHolders) {
                 val cut = minOf(frames.toLong() * rate * SeminarListening.FRAME_MS / 1000, size.toLong()).toInt()
                 val end = at + cut * 1000L / rate
                 if (SeminarListening.heard(levels.copyOfRange(0, minOf(frames, levels.size)))) {
+                    val began = System.currentTimeMillis()
                     val segs = SeminarSpeech.segments(model, buf.copyOf(cut), hints, language)
+                    val took = System.currentTimeMillis() - began
+                    windows++
+                    spent += took
+                    longest = maxOf(longest, took)
                     speech = SeminarListening.merge(speech, s.soundFrom + at, SeminarListening.place(s.soundFrom + at, s.soundFrom + end, segs))
                 }
                 buf.copyInto(buf, 0, cut, size)
                 size -= cut
                 at = end
                 val state = if (size == 0 && rd.framesLeft == 0L) Transcription.DONE else Transcription.PARTIAL
-                s = s.copy(speech = speech, transcription = Transcription(state, at, model.id, language, System.currentTimeMillis()))
+                s = s.copy(speech = SeminarListening.withTail(speech, before, s.soundFrom + at), transcription = Transcription(state, at, model.id, language, System.currentTimeMillis()))
                 // The synced file every few windows and at the end, not every window: each write is a whole file to sync.
                 if (++unsaved >= SAVE_WINDOWS || state == Transcription.DONE) {
                     // Deleted while it was being written out (the seminar, or its deck): it is not written back.
@@ -305,6 +343,7 @@ class Seminars(private val h: NeueHolders) {
             } finally {
                 // Stopped (the person, or the app closing): what was read is kept, and it goes on from there.
                 if (unsaved > 0) saveIfKept(s)
+                if (windows > 0) DiagnosticLog.event("A seminar written out ($id, ${model.id}): $windows windows, ${spent / windows} ms each, the longest $longest ms")
             }
         }
         if (s.transcription.state == Transcription.DONE && !h.neue.prefs.ai.seminar.keepAudio) {
@@ -314,6 +353,33 @@ class Seminars(private val h: NeueHolders) {
         }
         h.neue.note = Note("Seminar written out: ${s.speech.size} lines")
         refreshSoon()
+    }
+
+    /** Seminars whose sound is being brought to 16 kHz now ("deck/id"): Write out waits for it. */
+    var converting by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    private val soundLocks = HashMap<String, Any>()
+
+    private fun soundLock(key: String): Any = synchronized(soundLocks) { soundLocks.getOrPut(key) { Any() } }
+
+    /**
+     * [id]'s raw sound brought to 16 kHz, if there is one: one at a time a seminar (the review: Stop's conversion and a
+     * transcription's both wrote one `.part`, and one deleted the raw file under the other). Blocking; off the frame thread.
+     */
+    internal fun convert(deck: String, id: String) {
+        val key = "$deck/$id"
+        synchronized(soundLock(key)) {
+            val kept = File(dataDir, SeminarPaths.audio(deck, id))
+            val raw = SeminarAudio.rawOf(kept)
+            if (!raw.isFile) return
+            converting = converting + key
+            try {
+                if (!SeminarAudio.to16k(raw, kept)) DiagnosticLog.event("A seminar's sound could not be converted ($id)")
+            } finally {
+                converting = converting - key
+            }
+        }
     }
 
     /** The seminar's own deck: the builder's while it is open there, else the library's (the review: never another deck's). */
@@ -345,7 +411,7 @@ class Seminars(private val h: NeueHolders) {
     /** The list read again from disk. */
     fun refresh() {
         scope.launch {
-            entries = withContext(Dispatchers.IO) { readAll() }
+            entries = withContext(Dispatchers.IO) { sweep(); readAll() }
             reading = reading?.let { r -> entries.firstOrNull { it.seminar.id == r.id && it.seminar.deck == r.deck }?.seminar ?: r }
         }
     }
@@ -365,6 +431,39 @@ class Seminars(private val h: NeueHolders) {
                 Entry(s, (if (sound.isFile) sound.length() else 0L) + (if (raw.isFile) raw.length() else 0L), duels)
             }
         }.sortedByDescending { it.seminar.startedAt }
+    }
+
+    /**
+     * Sound, duel logs and raw recordings under `seminar-audio/` whose seminar is gone — deleted here, or on another device and
+     * then by sync — deleted too (the review: they hold the person's voice, a duel's seed and hidden cards, and nothing lists
+     * them). A seminar with a working copy, or the one recording, is never swept.
+     */
+    internal fun sweep() {
+        val root = File(dataDir, SeminarPaths.AUDIO)
+        root.listFiles().orEmpty().filter { it.isDirectory }.forEach { dir ->
+            val names = dir.list().orEmpty()
+            val ids = names.mapNotNull { n ->
+                when {
+                    n.startsWith(".") -> null
+                    n.endsWith(SeminarPaths.WORKING) -> n.removeSuffix(SeminarPaths.WORKING)
+                    n.endsWith(".raw.wav") -> n.removeSuffix(".raw.wav")
+                    n.endsWith(".wav") -> n.removeSuffix(".wav")
+                    n.endsWith(".duels") -> n.removeSuffix(".duels")
+                    else -> null
+                }
+            }.toSet()
+            ids.forEach { id ->
+                if (recorder?.id == id) return@forEach
+                if (File(dir, id + SeminarPaths.WORKING).exists() || File(dir, ".$id${SeminarPaths.WORKING}.tmp").exists()) return@forEach
+                val text = files.file(SeminarPaths.FOLDER + "/" + dir.name + "/" + id + ".json")
+                if (text.exists()) return@forEach
+                File(dir, "$id.wav").delete()
+                File(dir, "$id.raw.wav").delete()
+                File(dir, "$id.duels").deleteRecursively()
+                DiagnosticLog.event("A seminar's sound and duels were swept: its text is gone ($id)")
+            }
+            if (dir.list().orEmpty().isEmpty()) dir.delete()
+        }
     }
 
     /**
@@ -397,13 +496,37 @@ class Seminars(private val h: NeueHolders) {
     fun forgetDeck(deck: String) {
         forget(deck)
         if (listening?.deck == deck) listenJob?.cancel()
+        // A seminar of it being recorded stops and goes, sound and all (the review): its deck is gone, and nothing brings it back.
+        if (recorder?.deckId == deck) discard()
     }
 
-    /** [s] written to the synced file, unless it (or its deck) was deleted meanwhile; false then. */
-    internal fun saveIfKept(s: Seminar): Boolean = synchronized(gone) {
-        if ("${s.deck}/" in gone || "${s.deck}/${s.id}" in gone || !files.file(SeminarPaths.path(s.deck, s.id)).exists()) return false
+    /** The seminar recording now stopped and thrown away: nothing written, its sound and working copy deleted. */
+    private fun discard() {
+        val r = recorder ?: return
+        recorder = null
+        paused = false
+        hooks?.cancel()
+        hooks = null
+        watched = null
+        val m = mic
+        mic = null
+        micHold?.cancel()
+        micHold = null
+        scope.launch(Dispatchers.IO) {
+            runCatching { m?.stopRecording(); m?.close() }
+            File(dataDir, SeminarPaths.audioDir(r.deckId)).deleteRecursively()
+        }
+        DiagnosticLog.event("A seminar was discarded with its deck (${r.id})")
+    }
+
+    /**
+     * [s] written to the synced file, unless it (or its deck) was deleted meanwhile, or — when [mustExist], a transcription's
+     * write — its file is gone; false then, and false when the write failed. Every write of a seminar goes through here.
+     */
+    internal fun saveIfKept(s: Seminar, mustExist: Boolean = true): Boolean = synchronized(gone) {
+        if ("${s.deck}/" in gone || "${s.deck}/${s.id}" in gone) return false
+        if (mustExist && !files.file(SeminarPaths.path(s.deck, s.id)).exists()) return false
         save(s)
-        true
     }
 
     /** What [delete] removes, at once: the sound and its raw copy, the working copy; and the duels and the text unless [soundOnly]. */
@@ -450,7 +573,12 @@ class Seminars(private val h: NeueHolders) {
             f.parentFile?.mkdirs()
             val temp = File(f.parentFile, "." + f.name + ".tmp")
             temp.writeText(text)
-            if (!temp.renameTo(f)) { f.delete(); temp.renameTo(f) }
+            // Put in place in one step, the old replaced, as AiFiles.write does (never delete, then rename: a crash between left nothing).
+            try {
+                Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: IOException) {
+                Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
         }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${it.message}") }
     }
 
@@ -463,11 +591,14 @@ class Seminars(private val h: NeueHolders) {
         watched?.let { keepDuel(r, it, now = true) }
         // Both: the synced file as it stands, and the working copy that says, next time, that the app closed on it.
         saveWorking(s)
-        save(s)
+        saveIfKept(s, mustExist = false)
     }
 
     /** The working copy, device-only, beside the sound. */
-    private fun saveWorking(s: Seminar) = writeWhole(File(dataDir, SeminarPaths.working(s.deck, s.id)), SeminarCodec.write(s))
+    private fun saveWorking(s: Seminar) {
+        if (synchronized(gone) { "${s.deck}/" in gone || "${s.deck}/${s.id}" in gone }) return
+        writeWhole(File(dataDir, SeminarPaths.working(s.deck, s.id)), SeminarCodec.write(s))
+    }
 
     /**
      * Seminars the app closed on: each working copy left under `seminar-audio/` set against its synced file
@@ -476,27 +607,34 @@ class Seminars(private val h: NeueHolders) {
     internal fun recover() {
         val root = File(dataDir, SeminarPaths.AUDIO)
         root.listFiles().orEmpty().filter { it.isDirectory }.forEach { dir ->
-            dir.listFiles().orEmpty().filter { it.name.endsWith(SeminarPaths.WORKING) }.forEach { f ->
+            // A working copy, or one caught as its temporary file was put in place (the review): the newest of each seminar.
+            val copies = dir.listFiles().orEmpty().filter { it.name.endsWith(SeminarPaths.WORKING) || it.name.endsWith(SeminarPaths.WORKING + ".tmp") }
+            copies.forEach { f ->
                 runCatching {
+                    if (!f.exists()) return@runCatching
                     val working = SeminarCodec.read(f.readText())
                     if (working == null) { f.delete(); return@runCatching }
                     if (recorder?.id == working.id) return@runCatching
                     val synced = SeminarCodec.read(files.read(SeminarPaths.path(working.deck, working.id)))
-                    save(SeminarRecovery.promote(working, synced))
-                    val kept = File(dataDir, SeminarPaths.audio(working.deck, working.id))
-                    val raw = SeminarAudio.rawOf(kept)
-                    if (raw.isFile) SeminarAudio.to16k(raw, kept)
+                    // Its seminar's other copy (the working one beside its temporary one): the longer of them is the one kept.
+                    val twin = copies.firstOrNull { it != f && it.exists() && it.name.removePrefix(".").removeSuffix(".tmp") == f.name.removePrefix(".").removeSuffix(".tmp") }
+                    val other = twin?.let { runCatching { SeminarCodec.read(it.readText()) }.getOrNull() }
+                    val newest = if (other != null && other.durationMs > working.durationMs) other else working
+                    if (!saveIfKept(SeminarRecovery.promote(newest, synced), mustExist = false)) return@runCatching
+                    convert(working.deck, working.id)
                     f.delete()
+                    twin?.delete()
                     DiagnosticLog.event("A seminar the app closed on was kept (${working.id}, ${working.durationMs} ms)")
                 }.onFailure { DiagnosticLog.event("A seminar could not be recovered (${f.name}): ${it.message}") }
             }
         }
     }
 
-    private fun save(s: Seminar) {
+    /** [s] written to its synced file: true when it was. Only [saveIfKept] calls it. */
+    private fun save(s: Seminar): Boolean =
         runCatching { files.write(SeminarPaths.path(s.deck, s.id), SeminarCodec.write(s)) }
             .onFailure { DiagnosticLog.event("A seminar could not be written: ${it.message}") }
-    }
+            .isSuccess
 
     /** Every hook, on the frame thread, as the person's state changes. */
     private suspend fun listen(r: SeminarRecorder) = coroutineScope {
@@ -513,7 +651,8 @@ class Seminars(private val h: NeueHolders) {
                 last = now
                 when {
                     now.first != before.first -> r.add(SeminarEvent.DECK_OPENED, "Opened the deck ${b.deckName}", mapOf(SeminarEvent.WHERE to (now.first ?: "")))
-                    now.second != before.second -> r.deck(before.second, now.second, ::name)
+                    // Edits to another deck opened meanwhile are that deck's, not this seminar's (the review).
+                    now.second != before.second && now.first == deck -> r.deck(before.second, now.second, ::name)
                 }
             }
         }
@@ -553,6 +692,10 @@ class Seminars(private val h: NeueHolders) {
     companion object {
         /** What Whisper is told to expect, at most (its prompt is a few hundred tokens). */
         const val HINTS = 600
+
+        /** How many times the microphone is opened before the seminar goes on without it, and the wait between. */
+        const val MIC_TRIES = 2
+        const val MIC_RETRY_MS = 600L
 
         /** How long a transcription waits between windows while someone else holds the microphone. */
         const val YIELD_MS = 500L

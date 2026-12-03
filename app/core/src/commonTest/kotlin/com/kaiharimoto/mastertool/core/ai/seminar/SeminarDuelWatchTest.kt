@@ -28,11 +28,17 @@ class SeminarDuelWatchTest {
 
         val card = g.state.seats[0].hand[0]
         g = g.act(DuelAction.Move(card, Place.Zone(0, ZoneKind.MONSTER, 2)), 0).game
-        g = g.act(DuelAction.Note("this is the extender"), 0).game
+        g = g.act(DuelAction.Note("this is the extender", seat = 0), 0).game
         val said = w.read(g, catalog)
         assertEquals(listOf(SeminarEvent.DUEL_MOVE, SeminarEvent.DUEL_NOTE), said.map { it.kind }, "$said")
         assertTrue(said[0].words.isNotBlank())
-        assertEquals("this is the extender", said[1].words)
+        assertTrue(said[1].words.endsWith("'s note: this is the extender"), "a note says whose it is: ${said[1].words}")
+        // The table's own note (a seat of none) never reads as the person's.
+        val t = SeminarDuelWatch { 0 }
+        var g2 = DuelGame.start(DuelFixtures.header())
+        t.read(g2, catalog)
+        g2 = g2.act(DuelAction.Note("house ruling: it resolves"), null).game
+        assertEquals("The table's note: house ruling: it resolves", t.read(g2, catalog).single().words)
 
         g = g.undo().undo()
         val back = w.read(g, catalog)
