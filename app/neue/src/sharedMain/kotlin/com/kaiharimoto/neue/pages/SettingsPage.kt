@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
+import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
 import androidx.compose.foundation.background
@@ -52,6 +55,9 @@ import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.data.PoolCheck
 import com.kaiharimoto.mastertool.core.data.PoolProgress
 import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
+import com.kaiharimoto.neue.ai.VoiceModelChoice
+import com.kaiharimoto.neue.ai.voiceModel
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import com.kaiharimoto.mastertool.core.layout.ScreenOrientation
@@ -565,6 +571,8 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
             small = true,
         )
     }
+    // Seminars (kai, 2026-12): the desk records them; their language, the speech model, and whether the sound is kept.
+    if (ai.h.seminars.canRecord) SeminarSettings(ai, neue)
     // What Ai may do on its own, by tier (H.4, `ToolTiers`): reading the app always; the rest the person's choice alone.
     fun policyWords(p: String) = when (p) { TierPrefs.ASK -> "Ask me first"; TierPrefs.OFF -> "Off"; else -> "Allow" }
     val named = connection?.let { c -> c.label.ifBlank { provider?.label ?: c.provider } }.orEmpty()
@@ -633,6 +641,19 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         SettingRow("Studies as crews", "A course study or a self-study runs as a crew of its own, held to its deck (and its course) and kept from writing beside a sleep, an exam or another crew on that deck. What it writes is the same. Off, studies run as before.") {
             MuSwitch(prefs.studyAsCrew, { on -> neue.update { it.copy(ai = it.ai.copy(studyAsCrew = on)) } })
         }
+    }
+    // Heavy Swarm (Phase X): a standing study of a deck, its drafts kept or undone by the advisor; the desk's alone, the
+    // person's switch alone (`AiSettings.INTERNAL`). Off, nothing of it is built.
+    if (ai.crews.here) {
+        SettingRow("Heavy Swarm", "A standing study of a deck: units draft what ${ai.name} learns, the app's gates check it, and the advisor keeps or undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing of it runs.", helpLines = 3) {
+            MuSwitch(prefs.heavySwarm, { on ->
+                // Off: every campaign's loop and units end, the desk may sleep, and the start at login is taken out.
+                if (!on && ai.h.swarmStarted) ai.h.swarm.campaigns.switchedOff()
+                // switchedOff takes the login entry out, off the frame thread, and its switch with it.
+                neue.update { it.copy(ai = it.ai.copy(heavySwarm = on)) }
+            })
+        }
+        if (prefs.heavySwarm) SwarmRows(ai)
     }
     SettingRow("Test scores", "How ${ai.name} scores on questions with known answers — odds, rulings, decklists, card facts and duel puzzles — and on planted mistakes for the fact-checker, all graded by the app, each with a verdict and what a run costs.") {
         MuButton("Open", { ai.trustOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
@@ -840,6 +861,59 @@ private fun BackupsSection(b: BackupCenter) {
  * A setting: its label and help beside its control. A switch's row is one target on a
  * tablet (touch swarm, rec 27, [onToggle]): the words beside a 36×18 track were dead.
  */
+/** Heavy Swarm's rows while it is on (X.1): a unit on the open deck, started by hand, and the advisor's journal. */
+@Composable
+private fun SwarmRows(ai: AiState) {
+    val h = ai.h
+    val swarm = h.swarm
+    val deck = h.builder.deckId
+    SettingRow("Study a line", "One unit studies a line of the open deck: it drafts, runs each line on the engine, and the advisor keeps or undoes the draft after the app's gates. Nothing reaches the playbook before the advisor's Keep.") {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            MuButton("Start", { if (deck != null) swarm.studyLine(deck, "") }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = deck != null, reason = "Open a saved deck first")
+            if (swarm.lastUnit.isNotBlank()) Small(swarm.lastUnit, color = Mu.colors.ink70)
+        }
+    }
+    // X.2: a campaign on the open deck — started only by the person's click on the start card.
+    // Read and folded off the frame thread (the X.2 review): a long log is never folded while the page draws.
+    val rev = swarm.campaigns.revision
+    val shown by produceState(emptyList<Pair<Campaign, CampaignView>>(), rev) {
+        value = withContext(Dispatchers.IO) {
+            swarm.campaigns.all().map { it to swarm.campaigns.view(it.id) }.filter { it.second.state != Campaign.STOPPED }
+        }
+    }
+    val running = shown.map { it.first }
+    SettingRow("Campaigns", "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes full of units. Its spending only warns past your line.", helpLines = 3) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            shown.forEach { (c, v) ->
+                Small("${c.name}: ${v.state} · ${v.running.size} running · ${v.ended.size} ended · ${WarnLine.words(WarnLine.read(v, swarm.campaigns.day(System.currentTimeMillis()), c.warnAt))}", color = Mu.colors.ink70)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (v.state == Campaign.RUNNING) MuButton("Pause", { swarm.campaigns.pause(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                    else MuButton("Go on", { swarm.campaigns.resume(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                    MuButton("Stop", { swarm.campaigns.stop(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                }
+            }
+            if (deck != null && running.none { it.deck == deck }) {
+                MuButton("Start one on this deck", { swarm.startDeck = deck }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+            }
+        }
+    }
+    SettingRow("Keep the computer awake", "While a campaign runs, the computer is asked not to sleep; the display may. A closed laptop lid still sleeps on most computers.") {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            MuSwitch(ai.prefs.swarmKeepAwake, { on ->
+                h.neue.update { it.copy(ai = it.ai.copy(swarmKeepAwake = on)) }
+                swarm.campaigns.keepAwakeChanged(on)
+            })
+            swarm.campaigns.awakeWhy?.let { Small(it, color = Mu.colors.ink70) }
+        }
+    }
+    SettingRow("Start when you log in", "The app opens when you log in to this computer, so a running campaign is taken up.") {
+        MuSwitch(ai.prefs.swarmLoginStart, { on -> swarm.campaigns.setLoginStart(on) { why -> swarm.lastUnit = why } })
+    }
+    SettingRow("The advisor's journal", "Every decision the advisor and the gates made, with why: undo a Keep, or keep what it undid.") {
+        MuButton("Open", { swarm.journalOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+    }
+}
+
 @Composable
 private fun SettingRow(label: String, help: String, helpLines: Int = 3, onToggle: (() -> Unit)? = null, control: @Composable () -> Unit) {
     val c = Mu.colors
@@ -935,3 +1009,47 @@ private fun RouteEditor(role: String, route: Route, connections: List<AiConnecti
 /** The editor's choice of a model pinned by id. */
 private const val PINNED = "pinned"
 
+
+/** Seminars (kai, 2026-12), the desk's: the list, their language, the speech model they are written out with, and the sound. */
+@Composable
+private fun SeminarSettings(ai: AiState, neue: NeueState) {
+    val prefs = neue.prefs.ai.seminar
+    val record = chord(DeskAction.SEMINAR_RECORD).ifEmpty { "the palette" }
+    val mark = chord(DeskAction.SEMINAR_MARK).ifEmpty { "Mark on its bar" }
+    SettingRow(
+        "Seminars",
+        "Talk through a deck and play it while the app records what you do and say, for ${ai.name} to learn from. $record records or " +
+            "stops; $mark marks a moment that matters. The text travels with your decks; the sound stays on this computer.",
+    ) {
+        MuButton("Your seminars", { ai.h.seminars.listOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+    }
+    SettingRow("Seminar speech model", "What writes your seminars out, on this computer: the same model as ${ai.name}'s voice.") {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { VoiceModelChoice(ai) }
+    }
+    val anyLanguage = ai.voiceModel == VoiceModel.BASE
+    SettingRow(
+        "Seminar language",
+        if (anyLanguage) "The language you speak in your seminars. Auto lets the model tell." else "The English models hear English; choose Any language above for another.",
+    ) {
+        MuSelect(
+            if (anyLanguage) prefs.language else "en",
+            SEMINAR_LANGUAGES.keys.toList(),
+            { SEMINAR_LANGUAGES[it] ?: it },
+            { v -> if (anyLanguage) neue.update { it.copy(ai = it.ai.copy(seminar = it.ai.seminar.copy(language = v))) } },
+            small = true,
+        )
+    }
+    SettingRow(
+        "Keep a seminar's sound",
+        "On, the sound stays on this computer after it is written out, so it can be written out again. Off, it is deleted once written out. Either way it never leaves this computer.",
+        onToggle = { neue.update { it.copy(ai = it.ai.copy(seminar = it.ai.seminar.copy(keepAudio = !it.ai.seminar.keepAudio))) } },
+    ) {
+        MuSwitch(prefs.keepAudio, { on -> neue.update { it.copy(ai = it.ai.copy(seminar = it.ai.seminar.copy(keepAudio = on))) } })
+    }
+}
+
+/** The languages a seminar may be spoken in, by Whisper's code; "" lets the model tell. */
+private val SEMINAR_LANGUAGES = linkedMapOf(
+    "" to "Auto", "en" to "English", "ja" to "Japanese", "es" to "Spanish", "fr" to "French", "de" to "German", "it" to "Italian",
+    "pt" to "Portuguese", "ko" to "Korean", "zh" to "Chinese", "nl" to "Dutch", "pl" to "Polish",
+)

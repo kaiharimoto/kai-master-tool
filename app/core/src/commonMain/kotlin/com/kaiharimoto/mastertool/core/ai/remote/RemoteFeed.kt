@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.ai.remote
 
 import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -26,6 +27,8 @@ data class RemoteFeed(
     /** The deck open on the desk now (its id and name; "" for none): what a crew started from the phone works on. */
     val deck: String = "",
     val deckName: String = "",
+    /** Heavy Swarm (Phase X, `X.md` §10.2): its campaigns, journal and drafts, bounded on its own; null while it is off. */
+    val swarm: SwarmFeed? = null,
 ) {
     /** A profile a Start may name, with the minutes the person last gave it at the desk: the phone's default. */
     @Serializable

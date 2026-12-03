@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.ai.evidence
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.SeminarTools
 
 /**
  * Whether what Ai is about to write into a deck's guide has its numbers' proof in the conversation (1.0.98, the
@@ -160,15 +161,33 @@ object Evidence {
         val calls = turns.flatMap { it.toolUses }.associateBy { it.id }
         return turns.flatMap { t ->
             when {
-                t.isToolResults -> t.toolResults.filter { !it.isError }.map { r ->
+                t.isToolResults -> t.toolResults.filter { !it.isError }.flatMap { r ->
                     val call = calls[r.id]
-                    Source(r.name.removePrefix("mcp__neue__"), call?.input?.toString().orEmpty(), r.content)
+                    val name = r.name.removePrefix("mcp__neue__")
+                    val input = call?.input?.toString().orEmpty()
+                    // A seminar's answer proves nothing as a tool's (the review, 2026-12: its actions and notes are not checks); what
+                    // the person said in it is their own words, as a word in the chat is — only its lines of speech, nothing else.
+                    if (name in SeminarTools.names) spoken(r.content).takeIf { it.isNotBlank() }?.let { listOf(Source(PERSON, input, it)) }.orEmpty()
+                    else listOf(Source(name, input, r.content))
                 }
                 t.role == Role.USER && t.text.isNotBlank() -> listOf(Source(PERSON, "", t.text))
                 else -> emptyList()
             }
         }.asReversed()
     }
+
+    /**
+     * The lines of a seminar's answer the person said, and nothing they did: a line that is a line of speech from its first
+     * character — `[mm:ss–mm:ss] You: "…"`, after a search hit's own `seminar:<id>@mm:ss — ` — and never one that only holds
+     * those words (every timeline line is one line, `SeminarTimeline.flat`, and no action's area is "You:").
+     */
+    fun spoken(content: String): String = content.lineSequence()
+        .map { it.replace(HIT_PREFIX, "") }
+        .filter { SPEECH_LINE.containsMatchIn(it) }
+        .joinToString("\n")
+
+    private val HIT_PREFIX = Regex("""^seminar:[^ ]+ — """)
+    private val SPEECH_LINE = Regex("""^\[[0-9]+(:[0-9][0-9])+(–[0-9]+(:[0-9][0-9])+)?\] You: """")
 
     sealed interface Verdict {
         /** No number in it that needs a proof: words. */

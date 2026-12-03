@@ -1207,6 +1207,38 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     desk's server bound to the LAN alone; a phone signs only after its owner's own yes (`ApprovalPrompt`).
 - **One release at the end for W and O** (kai, 2026-12): their work rides `claude/deck-brain-design` and ships as one
   release (neue-v1.2.11 / v1.4.88, after neue-v1.2.10 / v1.4.87 shipped from `main`) when kai says so — never a release per slice.
+- **Seminars** (kai, 2026-12, `NEUE.md` §4χ, `docs/formats/SEMINAR.md`): the person teaches a deck by doing it, and the app
+  writes it down on one clock. That means what they say (Whisper on the desk) and what they do: the builder by card, cards
+  opened, and the duel through their own seat.
+  - **Where it lives.** The timeline is `ai/seminars/<deck>/<id>.json`, synced, backed up and deleted with the deck.
+    The sound, the working copy and the duels' logs are `seminar-audio/<deck>/`, this device only, never synced.
+  - **Recording.** The desk alone (`Seminars.canRecord`). It owns the microphone (`Mic.SEMINAR`). The synced file is written
+    only on pause, stop and close. A working copy left behind is recovered at start.
+  - **Never in a seminar:** the duel's seed, or a card the person's seat cannot see.
+  - **Ai.** `seminar_search` and `seminar_read` only read. They are closed from the card text alone and in blind work
+    (`AiModes.blind`). What the person said counts as their own words in the evidence ledger.
+  - **`MODE_SEMINAR`** writes the guide and playbook, each entry citing `seminar:<id>@mm:ss`.
+  - **Names are stable:** these names and `SpeechSegment.text` (kept verbatim) are read by Heavy Swarm; renaming one means
+    telling it.
+- **Heavy Swarm** (Phase X, `docs/phases/X.md`; behind `AiPrefs.heavySwarm`, off, device-only, the person's alone): a
+  standing study of a deck and its field, its units ordinary crews in conversations named `swarm-…`.
+  - **Drafts never enter the stores before Keep.** A unit's playbook writes go to a draft in `ai/swarm/<campaign>/drafts/`;
+    the host refuses its other writes, and a `swarm-` crew with no unit at work here writes nothing. The table, the search,
+    Teach Ai and sync read kept items only.
+  - **Code gates first** (`KeepGates` G1–G11), then the advisor (`Roles.KEEPER`, `swarm_verdict` alone on its own tool
+    server; anything else is a Hold). A gate's refusal is final, and the person's reversal runs the gates again.
+  - **No synced file is an authority for a decision**: drafts, verdicts, the journal and ratings live under `ai/swarm/`
+    (`InboundPath.aiPrivate`). A backup carries a campaign's record by name (`SwarmPaths.backedUp`).
+  - **What chooses work never reads the exam** (`SwarmLawTest`), and a rating rises only on a newer reading (`Competency`).
+  - **Every phone action that decides is signed** over what the phone showed (`RemoteMessage.Swarm*`), and the desk
+    checks it again.
+  - **Taint means Keep still holds for crews**; Heavy Swarm's outside-sourced drafts are kai's one exception (D2): two
+    advisors of different makers must both keep one, else it is held for the person.
+  - **The guide book is never written over unread** (`SwarmBook`): a book this build cannot read is left byte for byte, a
+    chapter is written only when it changed, under the deck's `BookLocks` (which `reader_guide` takes too); an export goes
+    through `SwarmBook.shared`, which leaves every `swarm-` chapter home (`VIEW_PREFIX`, never renamed).
+  - **One instance runs campaigns** (`swarm/desk.lock`); a campaign from another desk or a restored backup is paused until
+    the person's Go on (`CampaignDecisions`). An outage is read from typed signals only, never a model's words.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's
   learning and real-world intelligence, its research and the roadmap: `docs/AI-INTELLIGENCE.md`.

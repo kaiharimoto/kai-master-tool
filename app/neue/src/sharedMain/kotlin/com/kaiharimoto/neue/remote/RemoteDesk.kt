@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.remote
 
+import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
@@ -10,6 +11,8 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.neue.ai.AiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,6 +53,8 @@ class RemoteDesk(private val ai: AiState) {
             reviews = crews.shown.keys.flatMap { conversation ->
                 crews.reviews.of(conversation).filter { it.pending }.map { w -> change(conversation, w) }
             },
+            // Heavy Swarm (Phase X): only while its switch is on and it was built; off, the phone is shown nothing of it.
+            swarm = if (ai.prefs.heavySwarm && ai.h.swarmStarted) SwarmFeed.decode(SwarmFeed.encode(ai.h.swarm.shownFeed())) else null,
         )
     }
 
@@ -124,6 +129,8 @@ class RemoteDesk(private val ai: AiState) {
                 reviews.undo(m.conversation, n)?.let { error(it) } ?: "Undone."
             }
         }
+        is RemoteMessage.SwarmReverse, is RemoteMessage.SwarmReverseBatch, is RemoteMessage.SwarmSteer,
+        is RemoteMessage.SwarmRoute, is RemoteMessage.SwarmClass, is RemoteMessage.SwarmStart -> swarm(device, m)
         is RemoteMessage.Schedule -> {
             val s = ai.crews.schedules
             when (m.op) {
@@ -131,6 +138,56 @@ class RemoteDesk(private val ai: AiState) {
                 "resume" -> s.pause(m.id, false).let { "Resumed." }
                 else -> s.confirmFromRemote(m.id, m.print, device.name)?.let { error(it) } ?: "Confirmed to run on this desk."
             }
+        }
+    }
+
+    /**
+     * Heavy Swarm from the phone (Phase X, `X.md` §5.7, §10.3, §10.4): each kind signed after the phone's unlock, its print
+     * worked out again here from the live journal or campaign before it is applied — a stale or planted screen changes nothing.
+     */
+    private suspend fun swarm(device: RemoteDevice, m: RemoteMessage): String {
+        if (!ai.prefs.heavySwarm || !ai.h.swarmStarted) error("Heavy Swarm is off on the desk: turn it on there.")
+        val s = ai.h.swarm
+        return when (m) {
+            is RemoteMessage.SwarmReverse -> {
+                // The phone's signed `sampled`, as it showed the row (the X.4 review); the print is checked under the journal's
+                // lock, so a decision that moved since is refused there.
+                if (m.to == "agree") {
+                    // Checked and written under the journal's lock (the on-path review), as a reversal is.
+                    return s.agreeSigned(m.campaign, m.n, device.fingerprint.take(16), m.sampled, m.print).getOrElse { error(it.message ?: Swarms.STALE) }
+                }
+                s.reverse(m.campaign, m.n, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why, sampled = m.sampled, print = m.print)
+            }
+            is RemoteMessage.SwarmReverseBatch ->
+                s.reverseBatch(m.campaign, m.ns, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why, m.print, m.sampled.toSet())
+            is RemoteMessage.SwarmSteer -> {
+                val card = s.feed().campaigns.firstOrNull { it.id == m.campaign } ?: error("No campaign ${m.campaign} on this desk.")
+                if (card.print != m.print) error("That campaign is not as your phone showed it: open it again.")
+                withContext(Dispatchers.Main) { s.steer(m.campaign, m.deck, m.target, m.mark, m.words) }
+            }
+            is RemoteMessage.SwarmRoute -> {
+                val card = s.feed().campaigns.firstOrNull { it.id == m.campaign } ?: error("No campaign ${m.campaign} on this desk.")
+                if (card.print != m.print) error("That campaign is not as your phone showed it: open it again.")
+                withContext(Dispatchers.IO) { s.route(m.campaign, m.order) }
+            }
+            is RemoteMessage.SwarmClass -> {
+                if (s.campaigns.campaign(m.campaign) == null) error("No campaign ${m.campaign} on this desk.")
+                val card = s.feed().classes.firstOrNull { it.campaign == m.campaign && it.cls == m.cls } ?: error("No class ${m.cls} in that campaign.")
+                if (card.print != m.print) error("That class is not as your phone showed it: open it again. If this keeps happening, update Neue on your phone.")
+                withContext(Dispatchers.IO) { s.cls(m.campaign, m.cls, m.op) }
+            }
+            is RemoteMessage.SwarmStart -> {
+                val card = s.feed().campaigns.firstOrNull { it.id == m.campaign } ?: error("A campaign is saved on the desk before the phone starts it.")
+                if (card.print != m.print) error("That campaign is not as your phone showed it: open it again.")
+                withContext(Dispatchers.IO) {
+                    when (m.op) {
+                        "pause" -> s.campaigns.pause(m.campaign).let { "Paused." }
+                        "stop" -> s.campaigns.stop(m.campaign).let { "Stopped." }
+                        else -> s.campaigns.resume(m.campaign).let { "Running." }
+                    }
+                }
+            }
+            else -> error("Not a Heavy Swarm message.")
         }
     }
 

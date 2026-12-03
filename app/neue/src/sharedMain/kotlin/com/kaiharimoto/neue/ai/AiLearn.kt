@@ -31,6 +31,8 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.course.StudyRun
+import com.kaiharimoto.neue.ai.swarm.SwarmUnit
+import com.kaiharimoto.neue.ai.swarm.Swarms
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -73,6 +75,27 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         if (name !in NAMES) return null
         // The replay library is every deck's: no deck needed (1.1.51).
         if (name == "replay_library") return replayLibrary(ToolArgs.string(i, "query").orEmpty(), ToolArgs.string(i, "open"), ToolArgs.string(i, "what") ?: "text", ToolArgs.int(i, "from") ?: 0)
+        // Heavy Swarm (Phase X, `X.md` §5.2): a unit's writes are drafts, and it reads kept knowledge plus its own drafts. A
+        // swarm crew with no unit at work here writes nothing at all. Its deck is its unit's, whatever deck is open: a unit
+        // claims nothing (its writes are its draft's), so no claim pins the deck for it.
+        val swarmCrew = Swarms.crewHere()
+        if (swarmCrew != null) {
+            val unit = if (h.ai.prefs.heavySwarm && h.swarmStarted) h.swarm.unitOf(swarmCrew) else null
+            if (unit == null) return fail(Swarms.ORPHAN)
+            val named = ToolArgs.string(i, "deck_id")?.trim()?.takeIf { it.isNotEmpty() && it != "open" }
+            if (named != null && named != unit.deck) return fail("This unit studies ${deckName(unit.deck)} alone.")
+            val deck = unit.deck
+            return when (name) {
+                "playbook_search" -> search(deck, i, unit)
+                "playbook_read" -> read(deck, ToolArgs.strings(i, "ids"), unit)
+                "playbook_write" -> write(deck, i, sources, sourced, unit)
+                "playbook_check" -> check(deck, ToolArgs.strings(i, "ids"), unit)
+                "playbook_gaps" -> gaps(deck)
+                "course_search" -> courseSearch(deck, ToolArgs.string(i, "query").orEmpty(), ToolArgs.int(i, "limit") ?: 20)
+                "course_open" -> courseOpen(deck, ToolArgs.string(i, "ref").orEmpty(), ToolArgs.int(i, "from") ?: 0, ToolArgs.string(i, "course"))
+                else -> null
+            }
+        }
         // A course study keeps to its own deck, whatever deck it names (1.1.52: it could write another deck's playbook).
         val deck = currentCoroutineContext()[StudyRun]?.deckId ?: ToolArgs.string(i, "deck_id")?.trim()?.takeIf { it.isNotEmpty() } ?: deckId
             ?: return fail("No deck in view: open one, or name it with deck_id.")
@@ -95,6 +118,9 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
 
     /** The playbook as read: a check on another version of the deck read as none (`AiState.playbook`). */
     private fun view(deckId: String): Playbook? = ai.playbook(deckId)
+
+    /** What a unit reads: the kept playbook with its own drafts on top, never another unit's. */
+    private fun view(deckId: String, unit: SwarmUnit?): Playbook? = if (unit == null) view(deckId) else view(deckId)?.let(unit::overlay)
 
     internal fun save(book: Playbook) {
         files.write(PlaybookPaths.of(book.deckId), PlaybookCodec.write(book))
@@ -129,8 +155,8 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         }
     }
 
-    private fun search(deck: String, i: JsonObject): MetaAnswer {
-        val book = view(deck) ?: return fail(UNREADABLE)
+    private fun search(deck: String, i: JsonObject, unit: SwarmUnit? = null): MetaAnswer {
+        val book = view(deck, unit) ?: return fail(UNREADABLE)
         if (book.entries.isEmpty()) return ok("The playbook for ${deckName(deck)} is empty: nothing has been learned into it yet.", "Searched the playbook")
         val kind = ToolArgs.string(i, "kind")?.let { Play.Kind.of(it) }
         val page = PlaybookSearch.page(
@@ -146,6 +172,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         }
         val counts = Play.Kind.entries.mapNotNull { k -> book.entries.count { it.kind == k }.takeIf { it > 0 }?.let { "$it ${k.word}s" } }.joinToString()
         val end = page.from + hits.size
+        unit?.saw(hits.map { it.play.id }, this.book(deck) ?: book)
         // Every match is reachable: the rest a page at a time, said, never silently left out.
         val more = if (end < page.total) "\n(${page.total - end} more: playbook_search again with from = $end.)" else ""
         // Learned from courses and replays: someone else's words, enveloped as any outside text is (1.1.52).
@@ -153,15 +180,21 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             "Searched the playbook: ${page.total} found")
     }
 
-    private fun read(deck: String, ids: List<String>): MetaAnswer {
-        val book = view(deck) ?: return fail(UNREADABLE)
+    private fun read(deck: String, ids: List<String>, unit: SwarmUnit? = null): MetaAnswer {
+        val book = view(deck, unit) ?: return fail(UNREADABLE)
         if (ids.isEmpty()) return fail("Name the entries to read (ids from playbook_search).")
+        unit?.saw(ids.take(20), this.book(deck) ?: book)
         val found = ids.take(20).map { id -> book.entry(id)?.let(PlaybookSearch::render) ?: "No entry $id." }
         return ok(Untrusted.wrap("the playbook for ${deckName(deck)}", found.joinToString("\n\n")), "Read ${ids.size} playbook ${if (ids.size == 1) "entry" else "entries"}")
     }
 
-    private suspend fun write(deck: String, i: JsonObject, sources: () -> List<Evidence.Source>, sourced: Boolean): MetaAnswer {
-        val book = book(deck) ?: return fail(UNREADABLE)
+    private suspend fun write(deck: String, i: JsonObject, sources: () -> List<Evidence.Source>, sourced: Boolean, unit: SwarmUnit? = null): MetaAnswer {
+        val stored = book(deck) ?: return fail(UNREADABLE)
+        val book = unit?.overlay(stored) ?: stored
+        // A unit adds and edits; merging and removing are the person's and Sleep's, never a campaign's (`X.md` §4.8).
+        if (unit != null && ToolArgs.string(i, "op") in setOf("merge", "remove")) {
+            return fail("A Heavy Swarm unit adds and updates entries; merging and removing are left to the person and Sleep.")
+        }
         val now = ai.now()
         // Wave 1: each entry as the model may write it — its card names read as the cards they mean, "verified" left to a run,
         // and the deck it is against tied to the library's — with what that changed said in the answer.
@@ -200,6 +233,21 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         if (refused.isNotEmpty()) {
             return fail("Not written — " + refused.joinToString("; ") { (id, why) -> "$id: $why" })
         }
+        if (unit != null) {
+            // A decision or a ruling needs a DecisionCheck/RulingCheck run before Keep (G10, `X.md` §5.3), and no unit holds
+            // one in this release: refused here, said why, rather than drafted only for G10 to refuse (the on-path review).
+            out.changed.mapNotNull { out.book.entry(it) }.firstOrNull { it.kind in Swarms.UNCHECKABLE_HERE }?.let { p ->
+                return fail("Not drafted — ${p.id} is a ${p.kind.word}, and a Heavy Swarm unit cannot run its check yet, so it would never be kept. Write it as a line (checked with playbook_check), a card note or a principle.")
+            }
+            // Drafted, never saved: what its numbers rest on is kept with the draft, as the host saw it.
+            val proofs = out.changed.mapNotNull { out.book.entry(it) }
+                .mapNotNull { p -> (Evidence.judge(text(p), pool, "", now) as? Evidence.Verdict.Proved)?.proven?.proofs }.flatten()
+            val evidence = if (proofs.isEmpty()) emptyList() else pool.filter { s -> proofs.any { it.tool == s.tool && it.input == s.input } }
+            unit.drafted(stored, out.book, out.changed, evidence)
+            val said = (if (notes.isEmpty()) out.message else out.message + "\n" + notes.joinToString("\n")) +
+                "\n(A draft for the advisor's Keep: it is not in the playbook until kept. Check each line with playbook_check.)"
+            return ok(said, "Drafted ${out.changed.size} playbook ${if (out.changed.size == 1) "entry" else "entries"}")
+        }
         save(out.book)
         val said = if (notes.isEmpty()) out.message else out.message + "\n" + notes.joinToString("\n")
         return ok(said, out.said.firstOrNull()?.let { if (out.said.size > 1) "Playbook: ${out.changed.size} entries written" else it } ?: "Wrote the playbook")
@@ -211,11 +259,11 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
      * it ran keeps nothing. Never while the Mapper runs: the two would share the computer's cores.
      */
     /** Wave 1's verifying run, also `brain_check`'s first half (W.2a): the only writer of `Play.check`. */
-    internal suspend fun check(deck: String, ids: List<String>): MetaAnswer {
+    internal suspend fun check(deck: String, ids: List<String>, unit: SwarmUnit? = null): MetaAnswer {
         val asked = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
         if (asked.isEmpty()) return fail("Name the lines to check (ids from playbook_search, kind line).")
         if (asked.size > LineCheck.MOST) return fail("At most ${LineCheck.MOST} lines a call: check ${asked.take(LineCheck.MOST).joinToString()} first.")
-        val book = book(deck) ?: return fail(UNREADABLE)
+        val book = (book(deck) ?: return fail(UNREADABLE)).let { b -> unit?.overlay(b) ?: b }
         h.mapper.running?.let { return fail("The Mapper is busy on page 10 (${it.kind.words.lowercase()}): check the lines once it is done, or the person stops it.") }
         val fx = h.effects
         // Read before the kit is made, or every card would play as one with no written effect.
@@ -253,7 +301,16 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             if (out.words.isNotBlank()) said += out.words
             if (out.changed) after = out.book
         }
-        if (moved) said += "The deck changed while they ran: nothing was kept — check them again."
+        if (moved) said += DECK_MOVED
+        if (unit != null) {
+            // A unit's check is kept beside its draft (`X.md` §5.2), never on a stored entry; the store's own is run at Keep.
+            for ((_, p, v) in ran) {
+                if (p == null || v == null || moved) continue
+                val c = (v as? LineCheck.Verdict.Verified)?.let { LineCheck.check(p, it, print, now, kit::name) }
+                unit.ran(p, v is LineCheck.Verdict.Verified, v::class.simpleName.orEmpty().lowercase(), LineCheck.words(p, v, kit::name), c, now)
+            }
+            return ok(said.joinToString("\n"), "Checked ${ran.size} drafted line${if (ran.size == 1) "" else "s"} on the engine: $verified verified")
+        }
         if (after !== before) save(after)
         return ok(said.joinToString("\n"), "Checked ${ran.size} line${if (ran.size == 1) "" else "s"} on the engine: $verified verified")
     }
@@ -463,6 +520,9 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
     companion object {
+        /** Said when the deck changed while lines were checked: nothing of the run is kept (Heavy Swarm's Keep waits on it). */
+        const val DECK_MOVED = "The deck changed while they ran: nothing was kept — check them again."
+
         val NAMES = LearnTools.names
         const val UNREADABLE = "The playbook file could not be read: it is left as it is, never written over. Tell the person."
     }

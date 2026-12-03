@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import com.kaiharimoto.neue.platform.LoginStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -136,6 +137,7 @@ fun NeueEffects(h: NeueHolders) {
                 h.prep.flush()
                 h.flushDuel()
                 h.flushPresent()
+                h.flushSeminar()
             }
         }
     }
@@ -188,6 +190,17 @@ fun NeueEffects(h: NeueHolders) {
         // Standing schedules (O.2c): this desk's clock, once the app is open with Ai on. A phone never runs them.
         LaunchedEffect(neue.ready, neue.prefs.ai.enabled) {
             if (neue.ready && neue.prefs.ai.enabled) h.ai.crews.schedules.start()
+        }
+        // Heavy Swarm (Phase X, X.md §11): a campaign left running is taken up as the app opens — only while the person's
+        // switch is on; off, its holder is never built.
+        // Taken up once a run of the app (`restore` keeps to that); either switch off ends what runs, built or not.
+        LaunchedEffect(neue.ready, neue.prefs.ai.enabled, neue.prefs.ai.heavySwarm) {
+            if (neue.ready && neue.prefs.ai.enabled && neue.prefs.ai.heavySwarm && h.ai.crews.here) h.swarm.campaigns.restore()
+            else if (h.swarmStarted && (!neue.prefs.ai.enabled || !neue.prefs.ai.heavySwarm)) h.swarm.campaigns.switchedOff()
+            // Never built this run, the start at login still goes with the switch (the independent review), off the frame thread.
+            else if (!h.swarmStarted && neue.prefs.ai.swarmLoginStart && (!neue.prefs.ai.enabled || !neue.prefs.ai.heavySwarm)) {
+                if (withContext(Dispatchers.IO) { LoginStart.set(false) } == null) neue.update { it.copy(ai = it.ai.copy(swarmLoginStart = false)) }
+            }
         }
         LaunchedEffect(neue.inspected) { neue.inspected?.let(h.art::want) }
         // As the app opens (1.0.69): a backup first when this version is new here, then the setup still to do.

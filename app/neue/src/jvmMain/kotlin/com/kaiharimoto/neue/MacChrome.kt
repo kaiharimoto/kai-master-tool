@@ -45,6 +45,7 @@ object MacChrome {
                 h.neue.flush()
                 h.flushDuel()
                 h.flushPresent()
+                h.flushSeminar()
                 response.cancelQuit()
                 quit()
             }

@@ -121,6 +121,15 @@ enum class DeskAction {
     /** Talk mode (1.0.57): a conversation out loud, listen, answer aloud, listen again. */
     AI_TALK,
 
+    /**
+     * A seminar (kai, 2026-12): recording begun, or stopped and kept — what the person does and says, stamped on one clock. The
+     * desk alone; the person's own (the microphone is theirs), never Ai's.
+     */
+    SEMINAR_RECORD,
+
+    /** This moment marked in the seminar being recorded: "this matters". */
+    SEMINAR_MARK,
+
     /** Present (1.0.70): deck profiles as slides, presented and recorded. */
     GO_PRESENT,
 
@@ -514,7 +523,7 @@ enum class DeskAction {
             SHOOTOUT_LEFT, SHOOTOUT_RIGHT, SHOOTOUT_ACCEPT, SHOOTOUT_DRAW_MINE, SHOOTOUT_DRAW_THEIRS,
             SHOOTOUT_TAG_BRICKED, SHOOTOUT_TAG_INTERRUPTED, SHOOTOUT_TAG_OUT_RESOURCED, SHOOTOUT_TAG_THEY_BRICKED, SHOOTOUT_DECIDING,
             DUEL_DRAW, DUEL_SHUFFLE, DUEL_NEXT_PHASE, DUEL_END_TURN, DUEL_THINK, DUEL_CHAT, DUEL_RESOLVE, DUEL_RESOLVE_ALL, DUEL_PASS,
-            DUEL_ORDER_EARLIER, DUEL_ORDER_LATER,
+            DUEL_ORDER_EARLIER, DUEL_ORDER_LATER, SEMINAR_RECORD, SEMINAR_MARK,
             DUEL_DEFAULT, DUEL_ACTIVATE, DUEL_SUMMON, DUEL_SPECIAL, DUEL_SET, DUEL_POSITION, DUEL_FLIP, DUEL_GRAVE, DUEL_BANISH,
             DUEL_BANISH_DOWN, DUEL_HAND, DUEL_DECK_TOP, DUEL_DECK_BOTTOM, DUEL_DECK_SHUFFLE, DUEL_EXTRA, DUEL_ATTACH, DUEL_REVEAL,
             DUEL_COUNTER_UP, DUEL_COUNTER_DOWN, DUEL_TARGET, DUEL_ATTACK, DUEL_SHORTCUT,
@@ -661,6 +670,8 @@ object DeskShortcuts {
         DeskShortcut(ctrl("i"), DeskAction.AI_PANEL, DeskScope.APP, "Open or close the assistant", allowedInTextInput = true),
         DeskShortcut(ctrl("space", shift = true), DeskAction.AI_VOICE, DeskScope.APP, "Speak to the assistant", allowedInTextInput = true),
         DeskShortcut(ctrl("t", shift = true), DeskAction.AI_TALK, DeskScope.APP, "Talk mode: a conversation out loud", allowedInTextInput = true),
+        DeskShortcut(ctrl("period", shift = true), DeskAction.SEMINAR_RECORD, DeskScope.APP, "Record a seminar, or stop and keep it", allowedInTextInput = true),
+        DeskShortcut(ctrl("b", shift = true), DeskAction.SEMINAR_MARK, DeskScope.APP, "Mark this moment in the seminar", allowedInTextInput = true),
         DeskShortcut(KeyChord("f11"), DeskAction.IMMERSIVE, DeskScope.APP, "Immersive mode", allowedInTextInput = true),
         DeskShortcut(ctrl("s", shift = true), DeskAction.SCREENSHOT, DeskScope.APP, "Screenshot of the deck", allowedInTextInput = true),
 

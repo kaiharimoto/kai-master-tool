@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.neue.duel.BrainPairsRunner
 import com.kaiharimoto.neue.ai.PlaybookSeries
 import androidx.compose.runtime.getValue
@@ -67,6 +68,7 @@ import com.kaiharimoto.neue.banlist.BanlistCenter
 import com.kaiharimoto.neue.shootout.Shootouts
 import com.kaiharimoto.mastertool.core.duel.Shortcuts
 import com.kaiharimoto.neue.effects.Effects
+import com.kaiharimoto.neue.seminar.Seminars
 import com.kaiharimoto.neue.shootout.dismissShootout
 import com.kaiharimoto.neue.world.WorldSnapshot
 import com.kaiharimoto.neue.world.Worlds
@@ -127,6 +129,20 @@ class NeueHolders(
     /** The presentation being made written now, when Present was opened: the app closing (the editor's audit, B12). */
     fun flushPresent() {
         if (presentHolder.isInitialized()) present.flushNow()
+    }
+
+    /**
+     * Seminars (kai, 2026-12): the one being recorded on this computer, its microphone and its hooks. Made with the holders, not
+     * lazily: the bar on every page reads whether one records, and a holder made later would never be read again.
+     */
+    val seminars: Seminars = Seminars(this)
+
+    /** Whether a seminar is recording. */
+    val seminarRecording: Boolean get() = seminars.recording
+
+    /** The seminar being recorded written now, when there is one: the app closing. */
+    fun flushSeminar() {
+        seminars.flushNow()
     }
 
     /** Duel (1.0.74): the duel in play, its table, its log; kept in `<data>/duel/`. */
@@ -207,6 +223,19 @@ class NeueHolders(
     /** Whether the mapper has been opened this run. */
     val mapperStarted: Boolean get() = mapperHolder.isInitialized()
 
+    /**
+     * Heavy Swarm (Phase X, `docs/phases/X.md`): the desk's campaigns, their drafts and the advisor's Keep. Built only while
+     * `AiPrefs.heavySwarm` is on — ask [swarmStarted] (or the switch) before touching it, so with it off nothing is built.
+     */
+    private val swarmHolder = lazy { Swarms(this).also { swarmBuilt = true } }
+    val swarm: Swarms by swarmHolder
+
+    /** Set as the holder is first built: snapshot state, so a dialog that returned early recomposes when it is (the off-path review). */
+    private var swarmBuilt by mutableStateOf(false)
+
+    /** Whether Heavy Swarm has been built this run; read in composition, it recomposes the reader once it is. */
+    val swarmStarted: Boolean get() = swarmBuilt || swarmHolder.isInitialized()
+
     /** Gameplay Mapper's training (Phase I, I.10): the switch, the person's Python, the open deck's run and its network. */
     private val trainingHolder = lazy { MapperTraining(this) }
     val training: MapperTraining by trainingHolder
@@ -248,6 +277,7 @@ class NeueHolders(
         prep.flush()
         if (duelHolder.isInitialized()) duel.flush()
         flushPresent()
+        flushSeminar()
     }
 
     /** The duel in play written now, when there is one: the app closing (1.0.85; the last moves were lost in the save's debounce). */

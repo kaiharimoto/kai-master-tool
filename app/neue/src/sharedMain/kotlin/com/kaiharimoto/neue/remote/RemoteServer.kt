@@ -369,7 +369,7 @@ class RemoteServer(
             if (synchronized(lock) { RemoteDevices.of(loadDevices(), device.fingerprint) } == null) return
             val m = RemoteMessages.decode(line)
             val refused = if (m == null) {
-                "not a message the desk reads"
+                RemoteMessages.unreadable(line)
             } else {
                 synchronized(lock) { RemoteMessages.refusal(m, key, Base64.getDecoder().decode(device.approvalKey), profiles(), nonces, now(), ECDSA) }
             }

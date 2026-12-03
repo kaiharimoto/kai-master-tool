@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
@@ -121,6 +122,8 @@ class AiFiles(val root: File) {
     fun deleteLearning(deckId: String) {
         DeckLearning.paths(deckId, file(ExamLog.DIR).list()?.toList().orEmpty()).forEach(::delete)
         DeckLearning.folders(deckId).forEach { runCatching { file(it).deleteRecursively() } }
+        // Its seminars' sound and working copies, kept on this device beside Ai's folder (kai, 2026-12).
+        root.parentFile?.let { data -> runCatching { File(data, SeminarPaths.audioDir(deckId)).deleteRecursively() } }
     }
 
     /** Everything Ai remembers gone: memory, skills it wrote, conversations. The folder stays. */

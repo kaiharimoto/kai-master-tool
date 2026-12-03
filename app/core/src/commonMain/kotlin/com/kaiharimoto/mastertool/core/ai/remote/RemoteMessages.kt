@@ -63,6 +63,45 @@ sealed interface RemoteMessage {
     @Serializable
     @SerialName("schedule")
     data class Schedule(val id: String, val op: String, val print: String = "", val approval: Approval? = null) : RemoteMessage
+
+    /**
+     * Heavy Swarm (Phase X, `X.md` §5.7): reverse one decision of the advisor's journal to [to] (keep or undo), with the
+     * person's [why]. Always signed, over the entry's [print] as the phone showed it (`SwarmFeed.print`).
+     */
+    @Serializable
+    @SerialName("swarm-reverse")
+    data class SwarmReverse(val campaign: String, val n: Int, val to: String, val why: String = "", val print: String = "", val approval: Approval? = null, /** It was in the day's spot check (§5.8): what the rate counts. */ val sampled: Boolean = false) : RemoteMessage
+
+    /**
+     * Up to [SWARM_BATCH] decisions of one filter reversed at once (§5.7): signed over [print], the SHA-256 of their prints
+     * joined in order, on a card listing every title.
+     */
+    @Serializable
+    @SerialName("swarm-reverse-batch")
+    data class SwarmReverseBatch(val campaign: String, val ns: List<Int>, val to: String, val why: String = "", val print: String = "", val approval: Approval? = null, /** The ones of [ns] in the day's spot check. */ val sampled: List<Int> = emptyList()) : RemoteMessage
+
+    /**
+     * A steer mark on the guide (§10.3): [target] a block, an item, a matchup or a chapter; [mark] one of [STEER_MARKS]; a
+     * WRONG with [words] is the person's correction. Always signed: it will count as what the person said.
+     */
+    @Serializable
+    @SerialName("swarm-steer")
+    data class SwarmSteer(val campaign: String, val deck: String, val target: String, val mark: String, val words: String = "", val print: String = "", val approval: Approval? = null) : RemoteMessage
+
+    /** A failover order saved on the desk, chosen by its [order] name (§9): it carries no connection and no key. Signed. */
+    @Serializable
+    @SerialName("swarm-route")
+    data class SwarmRoute(val campaign: String, val order: String, val print: String = "", val approval: Approval? = null) : RemoteMessage
+
+    /** A calibration class paused or resumed (§5.8). Signed. */
+    @Serializable
+    @SerialName("swarm-class")
+    data class SwarmClass(val campaign: String, val cls: String, val op: String, val print: String = "", val approval: Approval? = null) : RemoteMessage
+
+    /** A campaign saved on the desk started, paused or stopped by name (§6, §10.4): never one carried here. Signed. */
+    @Serializable
+    @SerialName("swarm-start")
+    data class SwarmStart(val campaign: String, val op: String = "start", val print: String = "", val approval: Approval? = null) : RemoteMessage
 }
 
 object RemoteMessages {
@@ -71,6 +110,22 @@ object RemoteMessages {
     const val ASSUME = "assume"
     val REPLIES = setOf(YES, NO, ASSUME)
     val SCHEDULE_OPS = setOf("pause", "resume", "confirm")
+
+    /** Heavy Swarm's words (Phase X). */
+    /** Reverse to keep or undo; "agree" marks a decision looked at and agreed with (§5.8), which counts for calibration. */
+    val SWARM_TO = setOf("keep", "undo", "agree")
+    val STEER_MARKS = setOf("PRIORITY", "DEEPER", "QUESTION", "WRONG", "ENOUGH")
+    val CLASS_OPS = setOf("pause", "resume")
+    val CAMPAIGN_OPS = setOf("start", "pause", "stop")
+    const val SWARM_BATCH = 20
+
+    /** Said to an older desk's phone, and by an older desk, for a kind it does not read: in words, never silently dropped. */
+    const val UNKNOWN_KIND = "a message of a kind this desk does not read: update Neue on the desk"
+
+    /** Why [text] did not decode, in words: a kind this build does not know is said as one. */
+    fun unreadable(text: String): String =
+        if (text.length <= MOST && Regex("\"type\"\\s*:\\s*\"[a-z-]+\"").containsMatchIn(text)) UNKNOWN_KIND else "not a message the desk reads"
+
 
     /** The most a message may be, in characters: a brief is short; anything longer is refused unread. */
     const val MOST = 8_000
@@ -101,6 +156,13 @@ object RemoteMessages {
             // The whole card is the prompt (the red team on 680dbe9c): what it does, how often, under what, within what.
             else -> "Confirm this schedule to run on the desk?" + asked.trim().let { if (it.isBlank()) "" else "\n$it" }
         }
+        // Heavy Swarm: what is decided is on the prompt, as the phone showed it.
+        is RemoteMessage.SwarmReverse -> (when (m.to) { "keep" -> "Keep this"; "agree" -> "Agree with the advisor on this"; else -> "Undo this" }) + asked.trim().take(200).let { if (it.isBlank()) "?" else ": $it?" }
+        is RemoteMessage.SwarmReverseBatch -> (if (m.to == "keep") "Keep these ${m.ns.size}" else "Undo these ${m.ns.size}") + asked.trim().take(1_600).let { if (it.isBlank()) "?" else ":\n$it" }
+        is RemoteMessage.SwarmSteer -> "Mark ${m.target.take(80)} ${m.mark.lowercase()}" + (if (m.words.isBlank()) "?" else ": ${m.words.trim().take(300)}?")
+        is RemoteMessage.SwarmRoute -> "Use the order '${m.order.take(60)}' for this campaign?"
+        is RemoteMessage.SwarmClass -> "${m.op.replaceFirstChar { it.uppercase() }} the advisor's ${m.cls.take(60)}?"
+        is RemoteMessage.SwarmStart -> "${m.op.replaceFirstChar { it.uppercase() }} the campaign" + asked.trim().take(200).let { if (it.isBlank()) "?" else " $it?" }
     }
 
     /**
@@ -137,6 +199,13 @@ object RemoteMessages {
         // The change as the phone showed it is signed with its number (the review of slice 10).
         is RemoteMessage.Review -> "review" to "${m.conversation}/${m.change}/${if (m.keep) "keep" else "undo"}/${m.print}"
         is RemoteMessage.Schedule -> "schedule" to "${m.id}/${m.op}/${m.print}"
+        // Heavy Swarm: every one is signed, over what its card showed.
+        is RemoteMessage.SwarmReverse -> "swarm-reverse" to "${m.campaign}/${m.n}/${m.to}/${m.print}/${Sha256.hex(m.why)}" + (if (m.sampled) "/sampled" else "")
+        is RemoteMessage.SwarmReverseBatch -> "swarm-reverse-batch" to "${m.campaign}/${m.ns.joinToString(",")}/${m.to}/${m.print}/${Sha256.hex(m.why)}" + (if (m.sampled.isNotEmpty()) "/sampled:" + m.sampled.joinToString(",") else "")
+        is RemoteMessage.SwarmSteer -> "swarm-steer" to "${m.campaign}/${Sha256.hex(m.deck)}/${Sha256.hex(m.target)}/${m.mark}/${Sha256.hex(m.words)}/${m.print}"
+        is RemoteMessage.SwarmRoute -> "swarm-route" to "${m.campaign}/${Sha256.hex(m.order)}/${m.print}"
+        is RemoteMessage.SwarmClass -> "swarm-class" to "${m.campaign}/${Sha256.hex(m.cls)}/${m.op}/${m.print}"
+        is RemoteMessage.SwarmStart -> "swarm-start" to "${m.campaign}/${m.op}/${m.print}"
     }
 
     /**
@@ -150,6 +219,12 @@ object RemoteMessages {
             is RemoteMessage.Review -> listOf(m.conversation, m.change, m.print)
             is RemoteMessage.Schedule -> listOf(m.id, m.op, m.print)
             is RemoteMessage.Start, is RemoteMessage.Stop -> emptyList()
+            is RemoteMessage.SwarmReverse -> listOf(m.campaign, m.to, m.print)
+            is RemoteMessage.SwarmReverseBatch -> listOf(m.campaign, m.to, m.print)
+            is RemoteMessage.SwarmSteer -> listOf(m.campaign, m.mark, m.print)
+            is RemoteMessage.SwarmRoute -> listOf(m.campaign, m.print)
+            is RemoteMessage.SwarmClass -> listOf(m.campaign, m.op, m.print)
+            is RemoteMessage.SwarmStart -> listOf(m.campaign, m.op, m.print)
         }
         return if (parts.any { '/' in it }) "an id in a signed message holds a '/'" else null
     }
@@ -168,6 +243,12 @@ object RemoteMessages {
             is RemoteMessage.Review -> m.approval
             is RemoteMessage.Schedule -> m.approval
             is RemoteMessage.Stop -> null
+            is RemoteMessage.SwarmReverse -> m.approval
+            is RemoteMessage.SwarmReverseBatch -> m.approval
+            is RemoteMessage.SwarmSteer -> m.approval
+            is RemoteMessage.SwarmRoute -> m.approval
+            is RemoteMessage.SwarmClass -> m.approval
+            is RemoteMessage.SwarmStart -> m.approval
         }
         return RemoteApproval.refusal(a, kind, id, device, publicKey, nonces, now, check)
     }
@@ -198,6 +279,31 @@ object RemoteMessages {
                 else -> null
             }
             is RemoteMessage.Schedule -> if (m.op !in SCHEDULE_OPS) "a schedule is paused, resumed or confirmed from the phone" else null
+            is RemoteMessage.SwarmReverse -> when {
+                m.to !in SWARM_TO -> "a decision is kept, undone or agreed with"
+                m.n <= 0 -> "a decision is named by its number"
+                m.print.isBlank() -> "a decision is signed as the phone showed it"
+                m.why.length > 600 -> "say why in 600 characters or fewer"
+                else -> null
+            }
+            is RemoteMessage.SwarmReverseBatch -> when {
+                m.to !in setOf("keep", "undo") -> "decisions are reversed to keep or undo"
+                m.ns.isEmpty() || m.ns.size > SWARM_BATCH -> "a batch is 1 to $SWARM_BATCH decisions"
+                m.ns.any { it <= 0 } || m.ns.toSet().size != m.ns.size -> "each decision of a batch once, by its number"
+                m.print.isBlank() -> "a batch is signed as the phone showed it"
+                m.why.length > 600 -> "say why in 600 characters or fewer"
+                else -> null
+            }
+            is RemoteMessage.SwarmSteer -> when {
+                m.mark !in STEER_MARKS -> "a mark is priority, deeper, question, wrong or enough"
+                m.target.isBlank() || m.target.length > 200 -> "a mark names what it is on"
+                m.words.length > 2_000 -> "a mark's words are at most 2,000 characters"
+                m.print.isBlank() -> "a mark is signed as the phone showed it"
+                else -> null
+            }
+            is RemoteMessage.SwarmRoute -> if (m.order.isBlank() || m.order.length > 60) "an order is named as it is saved on the desk" else if (m.print.isBlank()) "an order is signed as the phone showed it" else null
+            is RemoteMessage.SwarmClass -> if (m.op !in CLASS_OPS) "a class is paused or resumed" else if (m.print.isBlank()) "a class is signed as the phone showed it" else null
+            is RemoteMessage.SwarmStart -> if (m.op !in CAMPAIGN_OPS) "a campaign is started, paused or stopped from the phone" else if (m.print.isBlank()) "a campaign is signed as the phone showed it" else null
         }
         return shape ?: ambiguity(m)
     }

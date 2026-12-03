@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import io.github.givimad.whisperjni.WhisperContext
 import io.github.givimad.whisperjni.WhisperFullParams
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarListening
 import io.github.givimad.whisperjni.WhisperJNI
 import io.github.givimad.whisperjni.WhisperSamplingStrategy
 import kotlinx.coroutines.Dispatchers
@@ -133,6 +134,36 @@ actual object Voice {
         if (result != 0) error("The speech model could not read it ($result).")
         return (0 until w.fullNSegments(ctx)).joinToString("") { w.fullGetSegmentText(ctx, it) }.trim()
     }
+
+    /**
+     * A seminar's window (16 kHz mono [samples], at most 30 s) written out with each segment's times, in centiseconds into the
+     * window (kai, 2026-12: "it records the timestamp of when I say it"). [language] a code ("en"), or blank for the model's own
+     * guess where it can tell languages apart; [hints] the deck's words, so card names are heard as cards.
+     */
+    @Synchronized
+    internal fun segments(file: File, anyLanguage: Boolean, samples: FloatArray, hints: String, language: String): List<SeminarListening.Raw> {
+        val (w, ctx) = contextFor(file)
+        val params = WhisperFullParams(WhisperSamplingStrategy.GREEDY).apply {
+            // Half the cores: it runs by itself after every Stop while the person goes on using the app.
+            nThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+            if (hints.isNotBlank()) initialPrompt = hints
+            if (anyLanguage) {
+                if (language.isBlank()) detectLanguage = true else this.language = language
+            }
+            suppressNonSpeechTokens = true
+            noTimestamps = false
+            // Each window stands alone: what the last one heard is not carried (a window can begin after a pause).
+            noContext = true
+        }
+        val result = w.full(ctx, params, samples, samples.size)
+        if (result != 0) error("The speech model could not read it ($result).")
+        return (0 until w.fullNSegments(ctx)).map { i ->
+            SeminarListening.Raw(w.fullGetSegmentTimestamp0(ctx, i), w.fullGetSegmentTimestamp1(ctx, i), w.fullGetSegmentText(ctx, i))
+        }
+    }
+
+    /** A seminar's speech model file: Ai's voice's own. */
+    internal fun modelFile(model: VoiceModel): File = fileOf(model)
 
     // ---- listening -----------------------------------------------------------
 

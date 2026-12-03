@@ -101,11 +101,52 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
         return field to lines.size
     }
 
+    /**
+     * A plan for [deck]'s playbook-lines arm, made for Heavy Swarm's gate (the X.5 review): its own deck, never the person's
+     * prepared [plan] (which may be another deck's), and nothing on the page touched.
+     */
+    suspend fun planFor(deck: String): Result<PlayerSeries.Plan> {
+        val (field, lines) = inputs(deck) ?: return Result.failure(IllegalStateException(problem ?: "the deck cannot be read"))
+        if (field.isEmpty()) return Result.failure(IllegalStateException("the deck is in no web with other decks"))
+        if (lines == 0) return Result.failure(IllegalStateException("no line of the playbook is checked yet"))
+        val attempt = PlaybookSeriesRecord.next(record(deck), printNow(deck))
+        return Result.success(PlayerSeries.plan(field, attempts = attempt, candidate = "the same search reading the deck's $lines checked lines"))
+    }
+
+    /**
+     * Heavy Swarm's declared run of [deck] (the X.5 review): exactly [declared] — the plan made when the question was declared,
+     * its seeds fixed there — and [done] told the verdict and the deck's print as it ran, or null when it stopped. Refused
+     * while another run plays; why, or null.
+     */
+    fun startDeclared(deck: String, declared: PlayerSeries.Plan, done: suspend (PlayerSeries.Verdict?, String?) -> Unit): String? {
+        if (running) return "a series is already playing on this desk"
+        launchRun(deck, declared, usePrior = false, done = done)
+        swarmRun = true
+        return null
+    }
+
+    /** The run playing is Heavy Swarm's declared one. */
+    @Volatile var swarmRun: Boolean = false
+        private set
+
+    /**
+     * Heavy Swarm switched off (§17, the independent review): its declared run stops — no verdict is made from part of a run,
+     * and nothing of it is written. The person's own run is left playing.
+     */
+    fun stopDeclared() {
+        if (running && swarmRun) stopping = true
+    }
+
     /** Starts the run of [deck] as [plan] says: the person's press only. */
     fun start(deck: String) {
         val p = plan ?: return
         if (running) return
+        launchRun(deck, p, usePrior = true, done = null)
+    }
+
+    private fun launchRun(deck: String, p: PlayerSeries.Plan, usePrior: Boolean, done: (suspend (PlayerSeries.Verdict?, String?) -> Unit)?) {
         running = true
+        swarmRun = false
         stopping = false
         played = 0
         verdict = null
@@ -120,7 +161,7 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
                 val field = h.series.field(deck, stored.entry.name, mine, mine, null, kit).opponents.map { PlayerSeries.Opponent(it.deck, it.share) }
                 val lines = h.ai.playbook(deck)?.let { LineHints.of(it, { n -> index.byName(n)?.id?.value }, kit::canonical, checkedOnly = true) }.orEmpty()
                 val version = h.ladder.inUse
-                val pkgPrior = priorPackage?.let { priorOf(deck, it).getOrThrow() }
+                val pkgPrior = if (usePrior) priorPackage?.let { priorOf(deck, it).getOrThrow() } else null
                 fun seat(reads: Boolean, guess: Prior? = null) = { against: com.kaiharimoto.mastertool.core.model.Deck ->
                     val prior = guess ?: Prior.Decklist(against.main.map { it.value })
                     SearchPlayer({ prior }, SearchPlayer.Strength.FAST, cancelled = { stopping }, version = version, lines = reads)
@@ -135,6 +176,9 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
                     )
                 }
                 verdict = v
+                done?.let { tell -> withContext(NonCancellable) { runCatching { tell(v, Ledger.fingerprint(d, index::byId)) } } }
+                // A declared run stopped by the switch writes nothing of its own either (§17).
+                if (done != null && stopping) return@launch
                 if (v == null) problem = "Stopped before every deal was played: no verdict, and none is ever made from part of a run."
                 else withContext(Dispatchers.IO + NonCancellable) {
                     // Kept with the deck's print: a pass offers "Use it at the table" for this version alone (the review of f).
@@ -151,6 +195,7 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
                 problem = "The series stopped: ${t.message ?: t::class.simpleName}"
             } finally {
                 running = false
+                swarmRun = false
             }
         }
     }

@@ -94,7 +94,14 @@ class CrewReviews(private val ai: AiState) {
         if (sources.isEmpty()) return@synchronized
         val all = taints(conversation)
         ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (task to Taint.add(all[task].orEmpty(), sources))))
+        runCatching { onTaint?.invoke(conversation, sources) }
     }
+
+    /**
+     * Told of every outside read as it is recorded (the on-path review): Heavy Swarm puts it on the unit's draft at once, so
+     * a unit the app stopped mid-run carries its taint on — never only at its end.
+     */
+    @Volatile var onTaint: ((conversation: String, sources: List<String>) -> Unit)? = null
 
     /** [task] read the reports of [read] (its own agents): their outside sources are its too. */
     fun inherit(conversation: String, task: String, read: List<String>) {

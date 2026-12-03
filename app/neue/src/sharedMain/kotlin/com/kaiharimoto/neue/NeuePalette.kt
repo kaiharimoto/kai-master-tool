@@ -245,6 +245,13 @@ fun NeueHolders.commands(query: String): List<Command> {
         *(if (QrSource.CAMERA in Platform.scanSources) arrayOf(Command("Deck", "Scan a deck's QR code") { CardActions.scan(QrSource.CAMERA, builder, neue) }) else emptyArray()),
         *(if (QrSource.PICTURE in Platform.scanSources) arrayOf(Command("Deck", "Import a picture of a QR code") { CardActions.scan(QrSource.PICTURE, builder, neue) }) else emptyArray()),
         Command("App", "Refresh the card pool") { builder.refreshCardPool(force = true) },
+        // A seminar (kai, 2026-12): what you do and say, recorded for Ai to learn from; the desk alone.
+        *(if (seminars.canRecord) arrayOf(
+            cmd("Seminar", if (seminarRecording) "Stop the seminar and keep it" else "Record a seminar", DeskAction.SEMINAR_RECORD,
+                words = listOf("record", "teach", "lesson", "explain")),
+            *(if (seminarRecording) arrayOf(cmd("Seminar", "Mark this moment", DeskAction.SEMINAR_MARK)) else emptyArray()),
+            Command("Seminar", "Seminars: read, write out or delete the ones kept", words = listOf("transcribe", "recordings")) { seminars.listOpen = true },
+        ) else emptyArray()),
     )
     // The assistant's own, while it is on (1.0.43).
     val assistant = listOf<Command>(

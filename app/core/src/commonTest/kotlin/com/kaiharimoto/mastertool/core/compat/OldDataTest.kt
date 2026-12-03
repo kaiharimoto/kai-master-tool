@@ -1,6 +1,18 @@
 package com.kaiharimoto.mastertool.core.compat
 
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignFold
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
+import com.kaiharimoto.mastertool.core.ai.swarm.measure.GateLedger
+import com.kaiharimoto.mastertool.core.ai.swarm.rate.Rating
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import kotlinx.serialization.json.jsonObject
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.duel.effects.Negation
@@ -90,6 +102,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
@@ -2002,5 +2015,134 @@ class OldDataTest {
         assertEquals("", p.ai.sleepConnection)
         assertEquals(emptyMap(), p.ai.routeConnections)
         assertEquals("c2", p.ai.routes.roles["scout"]?.connection)
+    }
+
+    /** Heavy Swarm (Phase X, X.1): a draft and a journal line as X.1 writes them; every later version reads them. */
+    @Test
+    fun heavySwarmsDraftAndJournalFromX1Read() {
+        val draft = """{"id":"u1","campaign":"desk-d1","unit":"u1","role":"worker","at":5,"resource":"playbook:d1","ops":[{"op":"add","id":"line-3","after":"{\"id\":\"line-3\",\"kind\":\"LINE\",\"title\":\"A\"}"}],"kind":"line","deck":"d1","runs":[{"n":1,"kind":"playbook_check","key":"line-3","entry":"abc","ok":true}],"writer":{"connection":"c1","provider":"anthropic","model":"m"},"state":"waiting"}"""
+        val d = DraftCodec.read(draft)!!
+        assertEquals("line-3", d.after.single().id)
+        assertEquals(emptyList(), d.evidence)
+        val line = """{"n":1,"at":5,"campaign":"desk-d1","draft":"u1","outcome":"KEPT","by":{"keepers":[{"connection":"c2","provider":"openai","model":"g"}]},"undo":[{"id":"line-3","after":"{}"}],"items":["p:line-3"]}"""
+        val e = KeepJournal.read(line).single()
+        assertEquals(listOf("p:line-3"), e.items)
+        assertEquals(null, e.reverses)
+        // The switch's preference from before it existed reads as off.
+        assertEquals(false, prefs.decodeFromString(NeuePreferences.serializer(), """{"ai":{}}""").ai.heavySwarm)
+    }
+
+    /** Heavy Swarm (Phase X, X.2): a campaign and its log as X.2 writes them. */
+    @Test
+    fun heavySwarmsCampaignAndLogFromX2Read() {
+        val campaign = """{"id":"c1","deck":"d1","failover":{"worker":[{"connection":"a"}]},"warnAt":150.0,"state":"running"}"""
+        val c = CampaignCodec.read(campaign)!!
+        assertEquals("d1", c.deck)
+        assertEquals(listOf("a"), c.failover["worker"]?.map { it.connection })
+        val log = """{"n":1,"at":5,"kind":"unit-queued","unit":"u1","unitKind":"study-line"}""" + "\n" +
+            """{"n":2,"at":6,"kind":"spent","connection":"a","dollars":1.5}""" + "\n"
+        val v = CampaignFold.fold(CampaignLog.read(log)) { "2026-12-03" }
+        assertEquals(listOf("u1"), v.queued.map { it.unit })
+        assertEquals(1.5, v.spent["2026-12-03"])
+        val p = prefs.decodeFromString(NeuePreferences.serializer(), """{"ai":{"heavySwarm":true}}""").ai
+        assertEquals(false, p.swarmKeepAwake)
+        assertEquals(false, p.swarmLoginStart)
+    }
+
+    /**
+     * Heavy Swarm's hardening (the X.1–X.3 review): every kind of campaign log line, a draft carried over with its writers,
+     * and a Keep's intent line — as this build writes them, read by every later one.
+     */
+    @Test
+    fun heavySwarmsHardenedShapesRead() {
+        val kinds = listOf(
+            "made", "cycle-began", "board", "parts", "planned", "admitted", "refused", "unit-queued", "unit-began", "unit-ended",
+            "requeued", "handover", "gate-declared", "gate-verdict", "exam-sat", "steer", "paused", "resumed", "stopped", "spent",
+            "warned", "rated", "failed", "class", "exam-hold", "spot",
+        )
+        val log = kinds.mapIndexed { i, k -> """{"n":${i + 1},"at":${i + 5},"kind":"$k","unit":"u1","why":"w"}""" }.joinToString("\n") + "\n"
+        val read = CampaignLog.read(log)
+        assertEquals(kinds, read.map { it.kind })
+        // A cut last line (a crash mid-write) is skipped, never the rest; the next number follows the largest read.
+        val cut = log + """{"n":99,"at":1,"ki"""
+        assertEquals(kinds.size, CampaignLog.read(cut).size)
+        assertEquals(kinds.size + 1, CampaignLog.next(CampaignLog.read(cut)))
+        CampaignFold.fold(read) { "2026-12-03" }
+        val draft = """{"id":"u1","resource":"playbook:d1","writer":{"connection":"b","provider":"openai","model":"g"},"writers":[{"connection":"a","provider":"anthropic","model":"m"}],"state":"open"}"""
+        assertEquals(listOf("a", "b"), DraftCodec.read(draft)!!.allWriters.map { it.connection })
+        val intent = """{"n":7,"at":5,"campaign":"c1","draft":"u1","outcome":"WAITING","reasons":["${KeepJournal.KEEPING}"],"undo":[{"id":"line-3","after":"{}"}]}"""
+        val all = KeepJournal.read(intent)
+        assertEquals(7, KeepJournal.keeping(all, "u1")?.n)
+        // A WAITING line decides nothing: no standing decision is read from it.
+        assertEquals(null, KeepJournal.standing(all)["u1"])
+    }
+
+    /** Heavy Swarm (the X.5 review): a waiting draft with its decision kept, and a deck's gate declared with its deals fixed. */
+    @Test
+    fun heavySwarmsWaitingDraftAndDeckGateRead() {
+        val draft = """{"id":"u1","resource":"playbook:d1","state":"waiting","waitFor":"engine","waitedAt":5,"decided":{"n":0,"at":0,"campaign":"c1","draft":"u1","outcome":"KEPT","reverses":3,"by":{"person":"desk"}}}"""
+        val d = DraftCodec.read(draft)!!
+        assertEquals("engine", d.waitFor)
+        assertEquals(3, d.decided?.reverses)
+        // A draft from before waits on nothing in particular: judged as it always was.
+        assertEquals("", DraftCodec.read("""{"id":"u2","resource":"playbook:d1","state":"waiting"}""")!!.waitFor)
+        val gate = """{"n":1,"at":5,"kind":"declared","key":"k","print":"p","seeds":[1,2],"deals":2,"week":"2026-W49","book":"b"}"""
+        assertEquals("b", GateLedger.read(gate).single().book)
+        assertEquals("", GateLedger.read("""{"n":1,"at":5,"kind":"declared","key":"k"}""").single().book)
+    }
+
+    /** Heavy Swarm (Phase X, X.3): the feed a phone reads, a sealed page and a reversal as X.3 writes them. */
+    @Test
+    fun heavySwarmsFeedAndMessagesFromX3Read() {
+        val feed = """{"crews":[],"swarm":{"at":5,"campaigns":[{"id":"c1","name":"L","deck":"d1","state":"running","spot":[3]}],"journal":[{"campaign":"c1","n":3,"title":"Line: A","outcome":"kept","by":"the advisor (g)","print":"p"}]}}"""
+        val f = RemoteFeed.decode(feed)!!
+        assertEquals(listOf(3), f.swarm!!.campaigns.single().spot)
+        // A feed from before Heavy Swarm reads with none.
+        assertEquals(null, RemoteFeed.decode("""{"crews":[]}""")!!.swarm)
+        val page = """[{"campaign":"c1","n":3,"title":"Line: A","outcome":"kept","by":"x"}]"""
+        assertEquals(3, SwarmFeed.decodePage(page).single().n)
+        val m = """{"type":"swarm-reverse","campaign":"c1","n":3,"to":"undo","why":"no","print":"p"}"""
+        assertEquals(RemoteMessage.SwarmReverse("c1", 3, "undo", "no", "p"), RemoteMessages.decode(m))
+    }
+
+    /** A seminar as the first build to keep one wrote it (version 1, 2026-12): it reads, and its timeline renders. */
+    @Test
+    fun aSeminarFromTheFirstBuildReads() {
+        val v1 = """{"version":1,"id":"s1764720000000","title":"","deck":"d1","deckName":"Labrynth","deckPrint":"p","startedAt":1764720000000,"durationMs":125000,"pauses":[{"at":60000,"forMs":4000}],"events":[{"at":5000,"kind":"deck-edit","words":"+1 Ash Blossom & Joyous Spring to Main (now 3)","refs":{"card":"14558127","section":"Main","before":"2","after":"3"}},{"at":70000,"kind":"mark","words":"This matters","refs":{}}],"speech":[{"from":5000,"to":9000,"text":"The third Ash."}],"transcription":{"state":"done","upToMs":125000,"model":"base.en","language":"en","at":1764720200000},"dropped":0}"""
+        val s = SeminarCodec.read(v1)!!
+        assertEquals(2, s.events.size)
+        assertEquals("done", s.transcription.state)
+        assertTrue("[00:05–00:09] You: \"The third Ash.\"" in SeminarTimeline.render(s))
+        // Written before a seminar said where its sound began: from the clock's start.
+        assertEquals(0L, s.soundFrom)
+    }
+
+    /** Heavy Swarm (Phase X, X.4): a unit's end with what it did, a kept rating, and a seminar reading's draft. */
+    @Test
+    fun heavySwarmsRatingsAndUnitResultsFromX4Read() {
+        val log = """{"n":1,"at":5,"kind":"unit-ended","unit":"u1","unitKind":"study-line","part":"lines","hours":0.5,"gain":0.1}""" + "\n"
+        val e = CampaignLog.read(log).single()
+        assertEquals(0.5, e.hours)
+        assertEquals(0.1, e.gain)
+        // An X.2 line, from before units said what they did, reads with none.
+        assertEquals(null, CampaignLog.read("""{"n":1,"at":5,"kind":"unit-ended","unit":"u1"}""").single().gain)
+        val ratings = """[{"part":"lines","low":0.2,"point":0.3,"high":0.4,"kind":"measured","readings":[{"what":"checked","value":0.3,"low":0.2,"high":0.4,"n":9,"source":"the brain's states","at":3}],"at":4}]"""
+        val r = Json { ignoreUnknownKeys = true }.decodeFromString(ListSerializer(Rating.serializer()), ratings).single()
+        assertEquals(9, r.readings.single().n)
+        assertEquals("seminar-read", DraftCodec.read("""{"id":"u1","resource":"playbook:d1","unitKind":"seminar-read"}""")!!.unitKind)
+        assertEquals("", DraftCodec.read("""{"id":"u1","resource":"playbook:d1"}""")!!.unitKind)
+    }
+
+    /** Heavy Swarm (Phase X, X.5): a gate's declaration and verdict as X.5 writes them. */
+    @Test
+    fun heavySwarmsGateLedgerFromX5Reads() {
+        val text = """{"n":1,"at":5,"kind":"declared","key":"k1","question":"q","armA":"a","armB":"b","print":"p","week":"2026-W49"}""" + "\n" +
+            """{"n":2,"at":9,"kind":"verdict","key":"k1","question":"q","week":"2026-W49","pass":true}""" + "\n"
+        val all = GateLedger.read(text)
+        assertEquals(2, all.size)
+        assertEquals(true, all.last().pass)
+        assertEquals(null, all.last().p)
+        // A question with its verdict is never declared again, however an older build wrote it.
+        assertTrue(GateLedger.refusal(all, "k1", "2026-W50") != null)
     }
 }

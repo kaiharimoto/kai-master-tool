@@ -51,6 +51,12 @@ enum class StartStep(
      * set here. The desk only: a phone or tablet has no door, so the APK's release never offers it.
      */
     LOUNGE("lounge", "1.1.45", "1.4.23"),
+
+    /**
+     * Seminars (kai, 2026-12): talk through a deck and play it while the app records what you do and say, for Ai to learn
+     * from. The desk only, and it needs the speech model; a phone or tablet is settled at once.
+     */
+    SEMINAR("seminar", "1.2.14", "1.4.91"),
     ;
 
     companion object {
@@ -82,6 +88,8 @@ data class StartState(
     val recordReady: Boolean = true,
     /** The Lounge needs nothing more here (1.1.45): a passcode is kept, or this device cannot open a door (Android). */
     val loungeReady: Boolean = true,
+    /** Seminars need nothing more here (2026-12): the speech model is here, or this device does not record them (Android). */
+    val seminarReady: Boolean = true,
 )
 
 /** This device's own record of the setup (a field of `NeuePreferences`, never synced). */
@@ -127,5 +135,6 @@ object StartSteps {
         StartStep.WORLD -> s.worldReady || !s.aiEnabled
         StartStep.RECORD -> s.recordReady
         StartStep.LOUNGE -> s.loungeReady
+        StartStep.SEMINAR -> s.seminarReady
     }
 }

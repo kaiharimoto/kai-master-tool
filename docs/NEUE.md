@@ -6393,6 +6393,69 @@ this app be a fully fledged harness". O.1 is the mechanism, with agents that onl
 
   A task's transcript is not kept yet; its report and progress are in the log.
 
+### 4χ. Seminars: teaching Ai by doing (kai, 2026-12)
+
+kai: "record a seminar within the program that would log every action and what I say as text … in the deck builder
+explaining my card choices, then … the duel page where I do test hands and play them out so the Ai gets a feel for what the
+deck is trying to do … it records the timestamp of when I say it so it can match it to the actions … the AI should get a text
+file … of the session rather than a video." kai's decisions: the desk first (Whisper on the computer, the tablet later); the
+sound stays on the computer, never synced or backed up and deletable, while the JSON timeline syncs and backs up; a Fine
+Tuning mode writes the guide and playbook for the person's Keep, each entry citing its moment; `seminar_search` finds past
+seminars.
+
+**The model** (`core/ai/seminar`, `docs/formats/SEMINAR.md`). A `Seminar` holds its events (`SeminarEvent`, by kind: page,
+deck-opened, deck-edit, card opened and selected, groups, duel-new, opening-hand, duel-move, duel-note, replay, mark, pause,
+resume), its speech (`SpeechSegment(from, to, text)`, Whisper's text trimmed and nothing else), where its sound begins on its
+clock (`soundFrom`), its pauses and its transcription's state. `SeminarLog` coalesces a burst on one card into one entry,
+keeps a card tried and taken straight back as a trace, and is bounded at 20,000 events (`dropped`). `SeminarTimeline` is the
+text Ai reads: `[00:05–00:12] You: "…"` beside `[00:06] Builder · +1 Ash Blossom to Main (now 3)`, in parts of whole lines.
+
+**Where it lives.** The timeline is `ai/seminars/<deck>/<id>.json` (synced, backed up, deleted with its deck:
+`DeckLearning.folders`). Everything else of a seminar is this device's, under `seminar-audio/<deck>/`
+(`InboundPath.DEVICE_FOLDERS`, also deleted with the deck): the sound (`<id>.wav`, 16 kHz mono; `<id>.raw.wav` while it
+records, at the microphone's rate), the working copy (`<id>.timeline.json`) and the duels it played (`<id>.duels/`, whole
+logs that hold each duel's seed and hidden cards).
+
+**Recording** (`neue/seminar/Seminars`, made with the holders). The desk alone (`canRecord`), of a saved deck. Ctrl Shift . records or stops,
+Ctrl Shift B marks a moment; both are `DeskAction.PERSON_ONLY`. The palette, the Ai panel and Settings › Assistant ›
+Seminars offer it too. While it records:
+- It owns the microphone (`Mic.SEMINAR`): Ai's voice, talk mode and the duel's push-to-talk refuse with a reason.
+- The bar at the foot of every page says `REC mm:ss` with Pause, Mark and Stop (`SeminarBar`, `zenQuiet`).
+- The hooks read the person's state: the page, the builder's deck by card, the card opened or selected, the groups, and the
+  duel through the person's own seat (`SeminarDuelWatch`, the log's own words, so nothing hidden is named, never the seed).
+- The timeline goes to the working copy every 20 s. The synced file is written only on pause, stop and close, so sync stays
+  quiet.
+- A working copy left behind is a seminar the app closed on. `recover` keeps it whole at the next start, with a pause "The app
+  closed here", and converts its unfinished raw sound.
+
+**Writing it out** (`SeminarListening`, `SeminarSpeech`). After Stop, when the speech model is here:
+- Whisper reads windows of 20–28 s, each cut at its quietest 100 ms so nothing is cut in two or heard twice. Silent windows
+  are skipped.
+- Each segment's centiseconds are offset by its window and by `soundFrom`.
+- The synced file is written every 8 windows and at the end. A stop goes on later from `upToMs`.
+- It waits while someone else holds the microphone, and uses half the cores.
+- A seminar or deck deleted meanwhile is never written back (`saveIfKept`, which every write of a seminar goes through).
+  A deck deleted while one of its seminars records discards it, sound and all.
+- One conversion of a sound at a time (`convert`, a lock a seminar); Write out waits for it. Sound and duels whose seminar is
+  gone are swept at start and on the list's refresh (`sweep`).
+
+**The list** (`SeminarsDialog`): Read, Write out (again), Delete sound, Delete. The reader opens each duel kept as a replay
+that is not saved, and starts Learn from a seminar.
+
+**Ai** (`SeminarTools`, `AiSeminarTools`):
+- `seminar_search` and `seminar_read` only read, in the reading tier.
+- They are closed from the card text alone (`FIRST_PRINCIPLES_BARRED`) and where the person's answers are held out
+  (`AiModes.blind`: Shootout's judging, Sleep).
+- What the person said in a seminar answer is their own words in the evidence ledger (`Evidence.spoken`: only lines of
+  speech from their first character; every timeline line is one line, `SeminarTimeline.flat`). A seminar answer is never a
+  tool's proof, so what was done or noted at the table proves nothing.
+- **Learn from a seminar** (`AiSession.MODE_SEMINAR`, a deck mode, skill `learn-from-seminar`) reads a part at a time. It
+  writes the guide and playbook as it goes, each entry citing `seminar:<id>@mm:ss` (`SeminarSource`), checks the lines it
+  wrote with `playbook_check`, and ends with `session_report`. The review's Keep and Undo hold every change.
+- These names are stable: Heavy Swarm reads them.
+
+`tools/shoot.sh --seminar=recording|list|review` photographs it.
+
 ## 5. Releases, updates and feedback — the permanent numbers
 
 `release-neue.yml`, dispatched with a version, builds a `.msi` (Windows), two

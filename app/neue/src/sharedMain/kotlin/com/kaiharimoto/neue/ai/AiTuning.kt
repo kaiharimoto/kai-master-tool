@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
+import com.kaiharimoto.neue.seminar.Seminars
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.neue.platform.Platform
 
@@ -229,7 +231,7 @@ fun AiState.askTune(mode: String? = null) {
  * online"): a conversation of its own about the deck open in the builder, [study] or
  * taught, at [intensity]; what it learns goes to the deck's guide.
  */
-fun AiState.startTuning(mode: String, intensity: TuneIntensity, against: Pair<String, String>? = null) {
+fun AiState.startTuning(mode: String, intensity: TuneIntensity, against: Pair<String, String>? = null, seminar: Seminar? = null) {
     if (AiState.PHASE < 3) return
     tuneAsk = false
     val connection = prefs.connection ?: run {
@@ -268,9 +270,19 @@ fun AiState.startTuning(mode: String, intensity: TuneIntensity, against: Pair<St
                 "interact and connect, and think out loud so I can learn with you. Intensity: ${intensity.label} — about ${intensity.steps} rounds. $room"
             AiSession.MODE_REFACTOR -> refactorBrief(deck, deckId, intensity)
             AiSession.MODE_WRITE -> writeBrief(deck, deckId, intensity)
+            AiSession.MODE_SEMINAR -> seminarBrief(deck, seminar, intensity, room)
             else -> "Let's do Fine Tuning on “$deck”: I'll teach you how I play it. Intensity: ${intensity.label}, about ${intensity.questions} questions. $room"
         },
     )
+}
+
+/** The first message of Learn from a seminar (kai, 2026-12): which seminar, how long, and that it is read a part at a time. */
+internal fun seminarBrief(deck: String, s: Seminar?, intensity: TuneIntensity, room: String): String {
+    val which = s?.let { "seminar ${it.id} (${Seminars.day(it.startedAt)}, ${Seminars.clock(it.durationMs)}, ${it.speech.size} lines said, ${it.events.size} things done)" }
+        ?: "the newest seminar of it (find it with seminar_search)"
+    return "Learn “$deck” from my $which: what I said while I explained my card choices and what I did in the builder and at the table. " +
+        "Read it a part at a time with seminar_read and write what you learn as you go, every entry citing its moment as seminar:<id>@mm:ss. " +
+        "Intensity: ${intensity.label} — about ${intensity.steps * 2} rounds. $room"
 }
 
 /**
@@ -381,7 +393,7 @@ val AiState.writing: Boolean get() = session?.mode == AiSession.MODE_WRITE
 val AiState.refactoring: Boolean get() = session?.mode == AiSession.MODE_REFACTOR
 
 /** Studying on its own rather than being taught. */
-val AiState.studying: Boolean get() = session?.mode == AiSession.MODE_STUDY || session?.mode == AiSession.MODE_PRINCIPLES
+val AiState.studying: Boolean get() = session?.mode == AiSession.MODE_STUDY || session?.mode == AiSession.MODE_PRINCIPLES || session?.mode == AiSession.MODE_SEMINAR
 
 /** Learning about the person rather than a deck. */
 val AiState.profiling: Boolean get() = session?.mode == AiSession.MODE_PROFILE
@@ -621,6 +633,8 @@ fun AiState.carryLearning(from: String, to: String) {
  * which live with the duel's files. The Mapper's, the goldfish's, Shootout's and the versions are their holders' to forget.
  */
 fun AiState.forgetDeckLearning(deckId: String) {
+    // A seminar of it being written out stops, and is never written back (the review, 2026-12).
+    h.seminars.forgetDeck(deckId)
     files.deleteLearning(deckId)
     DeckLearning.outside(deckId).forEach { File(Platform.dataDir, it).delete() }
 }

@@ -1,0 +1,182 @@
+package com.kaiharimoto.neue.seminar
+
+import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarEvent
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarRecovery
+import com.kaiharimoto.mastertool.core.present.record.Wav
+import com.kaiharimoto.mastertool.core.present.record.WavReader
+import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.ai.AiFiles
+import com.kaiharimoto.neue.platform.Platform
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** A seminar's files on the desk: one the app closed on is kept whole, and a deck's seminars go with it, sound and all. */
+class SeminarFilesTest {
+    @Test
+    fun aSeminarTheAppClosedOnIsRecoveredWithItsSound() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val deck = "recover-deck"
+        val id = "s1"
+        val working = Seminar(id = id, deck = deck, durationMs = 90_000, events = listOf(SeminarEvent(80_000, SeminarEvent.MARK, "This matters")))
+        val wf = File(Platform.dataDir, SeminarPaths.working(deck, id)).apply { parentFile.mkdirs(); writeText(SeminarCodec.write(working)) }
+        // The synced file, written at the last pause, is older; the raw sound's header was never finished.
+        val ai = AiFiles(File(Platform.dataDir, "ai"))
+        ai.write(SeminarPaths.path(deck, id), SeminarCodec.write(working.copy(durationMs = 30_000, events = emptyList())))
+        val kept = File(Platform.dataDir, SeminarPaths.audio(deck, id))
+        val raw = File(kept.parentFile, "$id.raw.wav")
+        raw.writeBytes(Wav.header(48_000, 1, 0) + ByteArray(96_000))
+
+        h.seminars.recover()
+
+        val s = SeminarCodec.read(ai.read(SeminarPaths.path(deck, id)))!!
+        assertEquals(90_000, s.durationMs)
+        assertTrue(SeminarRecovery.interrupted(s))
+        assertFalse(wf.exists(), "the working copy is gone once kept")
+        assertTrue(kept.isFile && !raw.exists(), "the sound is kept at 16 kHz")
+
+        // The deck deleted: its seminars go, text and sound.
+        ai.deleteLearning(deck)
+        assertFalse(ai.file(SeminarPaths.path(deck, id)).exists())
+        assertFalse(File(Platform.dataDir, SeminarPaths.audioDir(deck)).exists())
+    }
+
+    @Test
+    fun aSeminarLosesItsSoundAloneOrGoesAltogether() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val deck = "delete-deck"
+        val s = Seminar(id = "s9", deck = deck, deckName = "Labrynth", startedAt = 5, durationMs = 1_000)
+        val ai = AiFiles(File(Platform.dataDir, "ai"))
+        ai.write(SeminarPaths.path(deck, s.id), SeminarCodec.write(s))
+        val sound = File(Platform.dataDir, SeminarPaths.audio(deck, s.id)).apply { parentFile.mkdirs(); writeBytes(Wav.header(16_000, 1, 32_000) + ByteArray(32_000)) }
+        val duel = File(Platform.dataDir, SeminarPaths.duel(deck, s.id, "d1")).apply { parentFile.mkdirs(); writeText("{}") }
+        val listed = h.seminars.readAll().single { it.seminar.id == s.id }
+        assertTrue(listed.soundBytes > 0)
+        assertEquals(listOf("d1"), listed.duels)
+
+        h.seminars.deleteFiles(s, soundOnly = true)
+        assertFalse(sound.exists())
+        assertTrue(ai.file(SeminarPaths.path(deck, s.id)).exists() && duel.exists(), "the text and the duels stay")
+        assertEquals(0L, h.seminars.readAll().single { it.seminar.id == s.id }.soundBytes)
+
+        h.seminars.deleteFiles(s, soundOnly = false)
+        assertFalse(ai.file(SeminarPaths.path(deck, s.id)).exists())
+        assertFalse(duel.exists())
+        assertTrue(h.seminars.readAll().none { it.seminar.id == s.id })
+    }
+
+    @Test
+    fun aSeminarDeletedWhileItIsWrittenOutIsNotWrittenBack() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val ai = AiFiles(File(Platform.dataDir, "ai"))
+        val one = Seminar(id = "s20", deck = "gone-deck", durationMs = 1_000)
+        val two = Seminar(id = "s21", deck = "kept-deck", durationMs = 1_000)
+        listOf(one, two).forEach { ai.write(SeminarPaths.path(it.deck, it.id), SeminarCodec.write(it)) }
+        assertTrue(h.seminars.saveIfKept(two))
+        // The seminar deleted: a transcription's save does not bring it back.
+        h.seminars.forget(one.deck, one.id)
+        h.seminars.deleteFiles(one, soundOnly = false)
+        assertFalse(h.seminars.saveIfKept(one))
+        assertFalse(ai.file(SeminarPaths.path(one.deck, one.id)).exists())
+        // Its deck deleted: the same, for every seminar of it.
+        h.seminars.forgetDeck(two.deck)
+        assertFalse(h.seminars.saveIfKept(two))
+    }
+
+    @Test
+    fun aFileIsWrittenWholeOrNotAtAll() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val f = File(Platform.dataDir, SeminarPaths.duel("whole-deck", "s30", "d1"))
+        h.seminars.writeWhole(f, "{\"first\":1}")
+        h.seminars.writeWhole(f, "{\"second\":2}")
+        assertEquals("{\"second\":2}", f.readText())
+        assertTrue(f.parentFile.listFiles().orEmpty().none { it.name.endsWith(".tmp") }, "no temporary file is left behind")
+    }
+
+    private fun rawWav(f: File, seconds: Int = 1) {
+        f.parentFile.mkdirs()
+        f.writeBytes(Wav.header(48_000, 1, 0) + ByteArray(96_000 * seconds))
+    }
+
+    @Test
+    fun aFailedWriteKeepsTheWorkingCopyToRecover() {
+        // The review: a failed save deleted the only other copy. Here the synced file cannot be written (a folder stands there).
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val deck = "fail-deck"
+        val s = Seminar(id = "s40", deck = deck, durationMs = 5_000)
+        val wf = File(Platform.dataDir, SeminarPaths.working(deck, s.id)).apply { parentFile.mkdirs(); writeText(SeminarCodec.write(s)) }
+        // A folder with something in it: a move cannot replace it.
+        val blocked = File(File(Platform.dataDir, "ai"), SeminarPaths.path(deck, s.id)).apply { deleteRecursively(); mkdirs(); File(this, "in-the-way").writeText("x") }
+        h.seminars.recover()
+        assertTrue(wf.exists(), "kept for the next start")
+        blocked.deleteRecursively()
+        h.seminars.recover()
+        assertFalse(wf.exists())
+        assertTrue(File(File(Platform.dataDir, "ai"), SeminarPaths.path(deck, s.id)).isFile)
+    }
+
+    @Test
+    fun aWorkingCopyCaughtAsItsTemporaryFileIsRecovered() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val deck = "tmp-deck"
+        val s = Seminar(id = "s41", deck = deck, durationMs = 7_000)
+        val tmp = File(Platform.dataDir, SeminarPaths.audioDir(deck) + "/.s41" + SeminarPaths.WORKING + ".tmp")
+        tmp.parentFile.mkdirs()
+        tmp.writeText(SeminarCodec.write(s))
+        h.seminars.recover()
+        assertFalse(tmp.exists())
+        assertEquals(7_000, SeminarCodec.read(AiFiles(File(Platform.dataDir, "ai")).read(SeminarPaths.path(deck, s.id)))!!.durationMs)
+    }
+
+    @Test
+    fun oneSoundIsConvertedOnceAtATime() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val deck = "convert-deck"
+        val kept = File(Platform.dataDir, SeminarPaths.audio(deck, "s42"))
+        rawWav(File(kept.parentFile, "s42.raw.wav"), seconds = 4)
+        val threads = List(3) { Thread { h.seminars.convert(deck, "s42") } }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        WavReader.open(kept)!!.use { assertTrue(kotlin.math.abs(it.framesLeft - 64_000) <= 2, "${it.framesLeft}") }
+        assertTrue(h.seminars.converting.isEmpty())
+    }
+
+    @Test
+    fun soundAndDuelsWhoseSeminarIsGoneAreSwept() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val deck = "sweep-deck"
+        val ai = AiFiles(File(Platform.dataDir, "ai"))
+        ai.write(SeminarPaths.path(deck, "kept"), SeminarCodec.write(Seminar(id = "kept", deck = deck)))
+        val keptSound = File(Platform.dataDir, SeminarPaths.audio(deck, "kept")).apply { parentFile.mkdirs(); writeText("x") }
+        val goneSound = File(Platform.dataDir, SeminarPaths.audio(deck, "gone")).apply { writeText("x") }
+        val goneDuel = File(Platform.dataDir, SeminarPaths.duel(deck, "gone", "d1")).apply { parentFile.mkdirs(); writeText("{}") }
+        val working = File(Platform.dataDir, SeminarPaths.working(deck, "live")).apply { writeText("{}") }
+        val liveSound = File(Platform.dataDir, SeminarPaths.audio(deck, "live")).apply { writeText("x") }
+        h.seminars.sweep()
+        assertTrue(keptSound.exists() && liveSound.exists() && working.exists())
+        assertFalse(goneSound.exists())
+        assertFalse(goneDuel.parentFile.exists())
+    }
+
+    @Test
+    fun aSeminarNeedsASavedDeckAndADeletedDeckWritesNothing() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        if (h.builder.deckId == null) {
+            h.seminars.start()
+            assertFalse(h.seminars.recording, "no seminar of an unsaved deck")
+        }
+        // A deck deleted: no write of a seminar of it, the first one included.
+        val s = Seminar(id = "s43", deck = "deleted-deck")
+        h.seminars.forgetDeck("deleted-deck")
+        assertFalse(h.seminars.saveIfKept(s, mustExist = false))
+        assertFalse(AiFiles(File(Platform.dataDir, "ai")).file(SeminarPaths.path(s.deck, s.id)).exists())
+    }
+}

@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
+import com.kaiharimoto.mastertool.core.ai.crew.CrewFailure
 import java.util.Collections
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import androidx.compose.runtime.mutableStateMapOf
@@ -559,6 +560,20 @@ class Crews(private val ai: AiState) {
         writer.launch { repeat(2) { runCatching { File(ai.files.root, CrewLog.FOLDER).deleteRecursively() } } }
     }
 
+    /**
+     * Lets an ended crew go (Heavy Swarm, the X.2 review): its engine out of this run's memory once every task of it has
+     * ended, so a campaign's many short crews do not pile up. Its log stays on disk; [of] reads it again if asked.
+     */
+    fun forgetCrew(conversation: String) {
+        val e = synchronized(engines) { engines[conversation] } ?: return
+        if (e.snapshot().tasks.any { it.state == TaskState.QUEUED || it.state == TaskState.RUNNING }) return
+        synchronized(engines) {
+            engines.remove(conversation)
+            profiles.remove(conversation)
+        }
+        e.close()
+    }
+
     fun stop(conversation: String?) {
         val engine = conversation?.let { synchronized(engines) { engines[it] } } ?: return
         work.launch { engine.cancelAll() }
@@ -723,7 +738,8 @@ class Crews(private val ai: AiState) {
                             w.draft(report)
                         }
                         is AgentEvent.Round -> w.spent(priced(e.usage, connection))
-                        is AgentEvent.Failed -> failed = e.message
+                        // The backend's typed reason kept in front of its words: a campaign's failover reads it (CrewFailure).
+                        is AgentEvent.Failed -> failed = CrewFailure.word(e.message, e.auth, e.retryable)
                         is AgentEvent.Done -> cut = e.outOfSteps
                         else -> Unit
                     }

@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.prefs
 
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPrefs
 import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftCollection
 import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.deck.GenesysRules
@@ -251,6 +252,8 @@ data class AiPrefs(
      * parts. A safeguard: the person's alone (`AiSettings.GUARDS`), since it chooses what a sleep spends.
      */
     val sleep: SleepProfile = SleepProfile(),
+    /** Seminars (2026-12, `SeminarPrefs`): their language and whether their sound is kept once written out. */
+    val seminar: SeminarPrefs = SeminarPrefs(),
     /**
      * Sleep's connection on this device (the review of the brain's finish): connections are each device's own, so the choice is
      * too, never synced. "" for the panel's, or for [sleep]'s own as an older build wrote it.
@@ -258,6 +261,19 @@ data class AiPrefs(
     val sleepConnection: String = "",
     /** Each agent role's connection on this device (role to connection id), never synced; the synced routes keep the rest. */
     val routeConnections: Map<String, String> = emptyMap(),
+    /**
+     * Heavy Swarm (Phase X, `docs/phases/X.md` §17): a standing study of a deck and its field, the advisor keeping or undoing
+     * what it drafts after the app's gates. Off by default; this desk's alone (`SyncedPrefs.AI_DEVICE`) and the person's alone
+     * (`AiSettings.INTERNAL`): Ai never turns it on. Off, nothing of it is built or written.
+     */
+    val heavySwarm: Boolean = false,
+    /**
+     * Heavy Swarm (`X.md` §11): while a campaign runs, this desk asks its system not to sleep (the display may). Device-only
+     * and the person's alone (`AiSettings.INTERNAL`).
+     */
+    val swarmKeepAwake: Boolean = false,
+    /** Heavy Swarm (`X.md` §11): the app starts when the person logs in, so a campaign is taken up. Device-only, the person's alone. */
+    val swarmLoginStart: Boolean = false,
 ) {
     /** The connection in use, if any is set up. */
     val connection: AiConnection? get() = connections.firstOrNull { it.id == active } ?: connections.firstOrNull()

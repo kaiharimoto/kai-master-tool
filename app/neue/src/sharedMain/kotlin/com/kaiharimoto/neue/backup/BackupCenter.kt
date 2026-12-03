@@ -2,6 +2,10 @@ package com.kaiharimoto.neue.backup
 
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.sync.InboundPath
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
+import com.kaiharimoto.neue.ai.swarm.SwarmFiles
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.neue.ai.bookChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -146,6 +150,7 @@ class BackupCenter(private val h: NeueHolders) {
             // was happening while the files went back).
             working = "Restoring"
             var decks = 0
+            val restoredCampaigns = LinkedHashSet<String>()
             entries.forEach { (name, data) ->
                 when {
                     // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
@@ -155,6 +160,11 @@ class BackupCenter(private val h: NeueHolders) {
                         decks++
                     }
                     name.startsWith("ai/") && safe(name) -> put(File(h.ai.files.root, name.removePrefix("ai/")), data)
+                    // Heavy Swarm's record (Phase X, X.md §5.7): a campaign, its log, its journal and its gates, by name.
+                    name.startsWith("ai/") && InboundPath.restorable(name) != null -> {
+                        put(File(h.ai.files.root, name.removePrefix("ai/")), data)
+                        SwarmPaths.campaignOfLog(name.removePrefix("ai/"))?.let { restoredCampaigns += it }
+                    }
                     name.startsWith("custom-art/") && safe(name) -> put(File(Platform.dataDir, name), data)
                     name.startsWith("present/") && safe(name) && TakePaths.syncs(name.removePrefix("present/")) -> put(File(Platform.dataDir, name), data)
                     name.startsWith("duel/") && safe(name) -> put(File(Platform.dataDir, name), data)
@@ -163,13 +173,29 @@ class BackupCenter(private val h: NeueHolders) {
                     name.startsWith("${FxPaths.FOLDER}/") && safe(name) && FxPaths.syncs(name.removePrefix("${FxPaths.FOLDER}/")) -> put(File(Platform.dataDir, name), data)
                 }
             }
+            // A campaign restored from a backup never runs from a file: it waits, paused, for the person's Go on (the X.2 review).
+            // Through the campaigns' own lock when they are running here, so no two lines share a number.
+            restoredCampaigns.forEach { id ->
+                runCatching {
+                    if (h.swarmStarted) h.swarm.campaigns.append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = SwarmFiles.RESTORED) }
+                    else SwarmFiles.pauseRestored(h.ai.files.root, id)
+                }
+            }
             val neue = entries[NEUE]?.let { runCatching { Backups.json.decodeFromString(NeuePreferences.serializer(), it.decodeToString()) }.getOrNull() }
             val ui = entries[LAYOUT]?.let { runCatching { Backups.json.decodeFromString(UiPreferences.serializer(), it.decodeToString()) }.getOrNull() }
             val webs = entries[WEBS]?.let { runCatching { Backups.json.decodeFromString(WebLibrary.serializer(), it.decodeToString()) }.getOrNull() }
             val prep = entries[PREP]?.let { PrepCodec.decode(it.decodeToString()) }
             withContext(Dispatchers.Main) {
                 // This device's own sync and setup stay: a backup from another device must not move them.
-                neue?.let { restored -> h.neue.update { restored.copy(sync = it.sync, start = it.start, window = it.window) } }
+                // So do Heavy Swarm's three switches: this device's own, never turned on (or its login entry claimed) by a backup.
+                neue?.let { restored ->
+                    h.neue.update {
+                        restored.copy(
+                            sync = it.sync, start = it.start, window = it.window,
+                            ai = restored.ai.copy(heavySwarm = it.ai.heavySwarm, swarmKeepAwake = it.ai.swarmKeepAwake, swarmLoginStart = it.ai.swarmLoginStart),
+                        )
+                    }
+                }
                 ui?.let { restored ->
                     h.layout.update { restored }
                     h.setFormat(restored.format)
@@ -239,7 +265,7 @@ class BackupCenter(private val h: NeueHolders) {
                         add(PREP, PrepCodec.encode(h.deps.preferencesRepository.loadPrep()).encodeToByteArray())
                         // Never the keys or the CLIs' folder: `secrets/` and `cli-run/` (1.0.99) are not walked, and
                         // their pre-1.0.99 places in Ai's folder are left out here for a device not yet migrated.
-                        tree(h.ai.files.root).filter { !NeueSyncLocal.privateToDevice(it.first) }.forEach { (rel, f) -> add("ai/$rel", f.readBytes()); files++ }
+                        tree(h.ai.files.root).filter { !NeueSyncLocal.privateToDevice(it.first) || SwarmPaths.backedUp(it.first) }.forEach { (rel, f) -> add("ai/$rel", f.readBytes()); files++ }
                         tree(File(Platform.dataDir, "custom-art")).forEach { (rel, f) -> add("custom-art/$rel", f.readBytes()); files++ }
                         // Takes (1.1.13) never: minutes of camera each, and this device's own (`TakePaths.syncs`).
                         tree(File(Platform.dataDir, "present")).filter { !it.first.endsWith(".tmp") && TakePaths.syncs(it.first) }.forEach { (rel, f) -> add("present/$rel", f.readBytes()); files++ }

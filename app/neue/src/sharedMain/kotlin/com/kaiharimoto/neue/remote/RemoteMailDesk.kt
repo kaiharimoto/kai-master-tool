@@ -3,6 +3,9 @@ package com.kaiharimoto.neue.remote
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.SecretStore
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +56,24 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
     }
     // The feed is written only while Ai is on: off, the phone is shown nothing of it.
     if (!h.neue.prefs.ai.enabled) return
-    val feed = withContext(Dispatchers.Main) { desk.feed() }
+    // Heavy Swarm's part of the sealed feed is read fresh, off the frame thread (the X.4 review): never the last one the
+    // phone's live feed happened to read, which is empty on the first sync after launch.
+    val feed = withContext(Dispatchers.Main) { desk.feed() }.let { f ->
+        if (h.neue.prefs.ai.heavySwarm && h.swarmStarted) f.copy(swarm = SwarmFeed.decode(SwarmFeed.encode(h.swarm.feed()))) else f
+    }
     files.write(RemoteMail.FEED, MailSeal.seal(identity, RemoteMail.FEED, RemoteFeed.encode(feed)))
+    // Heavy Swarm's journal in sealed pages (Phase X, X.md §5.7): 50 entries a page, the newest 400; each file one writer.
+    if (h.neue.prefs.ai.heavySwarm && h.swarmStarted) {
+        val swarm = h.swarm
+        swarm.campaignIds().forEach { c ->
+            val all = swarm.journal(c)
+            val reversed = all.mapNotNull { it.reverses }.toSet()
+            val standing = KeepJournal.standing(all)
+            val rows = KeepJournal.decisions(all).map { e -> SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed, standing[e.draft]) }
+            SwarmFeed.pages(rows).forEachIndexed { k, page ->
+                val path = SwarmFeed.pagePath(c, k)
+                files.write(path, MailSeal.seal(identity, path, SwarmFeed.encodePage(page)))
+            }
+        }
+    }
 }
