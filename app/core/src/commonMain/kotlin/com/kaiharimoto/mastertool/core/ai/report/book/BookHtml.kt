@@ -6,14 +6,21 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.math.roundToInt
 
 /**
- * A book as one HTML page (Phase H, H.6; `docs/NEUE.md` §4k): the cover, the contents with a link to every chapter and
- * section, then each chapter and section in order, words as text a browser sets and searches, pictures as the very
- * [Drawing]s the app and the PDF paint, written out as SVG ([SvgInk]). One file — the fonts and the card art inside it —
- * that opens in any browser, offline, on any screen width: the pictures scale to the reading column.
+ * A book as one HTML page (Phase H, H.6; on the grid since 2026-12, `docs/guide/FORMAT.md`): the cover, the contents with a
+ * link to every chapter and section, then each chapter and section in order, words as text a browser sets and searches,
+ * pictures as the very [Drawing]s the app and the PDF paint, written out as SVG ([SvgInk]). One file — the fonts and the
+ * card art inside it, each picture once — that opens in any browser, offline.
+ *
+ * On a phone it is [BookGrid.PHONE]'s column: body 16/24, a chapter's bar sticking to the top while it is read, pictures at
+ * the six columns' width they were laid out for, never scaled down. At a desk the contents stand in a rail on columns 1–3 of
+ * twelve, sticking as the page scrolls, and the reading column beside them. Every chapter, section and block has its id.
  */
 object BookHtml {
-    /** The reading column, in CSS pixels: what the pictures are laid out to, and scale from. */
-    const val COLUMN = 600f
+    /** The width pictures are laid out to, in CSS pixels: the phone's six columns, drawn at their own size everywhere. */
+    val COLUMN = BookGrid.PHONE.content
+
+    /** A line's frames, two across: three of the phone's columns each. */
+    val FRAME = BookGrid.PHONE.span(3)
 
     /**
      * [book] as HTML. [fonts] are the app's own (embedded, so the pictures' measured text sets as it was measured); [art] a
@@ -41,28 +48,27 @@ object BookHtml {
             append("@font-face{font-family:").append(SvgInk.family(w)).append(";font-weight:").append(SvgInk.weight(w))
                 .append(";src:url(data:font/ttf;base64,").append(Base64.encode(bytes)).append(") format(\"truetype\")}")
         }
-        append(STYLE).append("</style></head><body><main>")
+        append(STYLE).append("</style></head><body><div class=\"page\">")
+
+        // The desk's rail: the contents again, sticking beside the column (hidden on a phone, where the cover has them).
+        append("<nav class=\"rail\" aria-label=\"Contents\"><p class=\"micro\">").append(esc(book.title)).append("</p>")
+        contents(book)
+        append("</nav><main>")
 
         // The cover: the hub's art, the name, the big idea; then the contents, every chapter and section a link.
         BookPdf.hero(book)?.let { name -> (hero(name) ?: art(name))?.let { append("<img class=\"hero\" alt=\"").append(attr(name)).append("\" src=\"").append(attr(it)).append("\">") } }
         append("<p class=\"micro\">A deck guide</p><h1>").append(esc(book.title)).append("</h1>")
         if (book.subtitle.isNotBlank()) append("<p class=\"sub\">").append(esc(book.subtitle)).append("</p>")
         if (book.bigIdea.isNotBlank()) append("<p class=\"big\">").append(esc(book.bigIdea)).append("</p>")
-        append("<nav><p class=\"micro\">Contents</p><ol>")
-        book.chapters.forEachIndexed { ci, c ->
-            append("<li><a href=\"#").append(attr(c.id)).append("\"><span class=\"n\">").append(two(ci + 1)).append("</span>").append(esc(c.title)).append("</a>")
-            if (!c.written) append(" <span class=\"planned\">planned</span>")
-            if (c.sections.isNotEmpty()) {
-                append("<ol>")
-                c.sections.forEach { s -> append("<li><a href=\"#").append(attr(s.id)).append("\">").append(esc(s.title)).append("</a></li>") }
-                append("</ol>")
-            }
-            append("</li>")
-        }
-        append("</ol></nav>")
+        append("<nav class=\"contents\"><p class=\"micro\">Contents</p>")
+        contents(book)
+        append("</nav>")
 
         book.chapters.forEachIndexed { ci, c ->
-            append("<section class=\"chapter\" id=\"").append(attr(c.id)).append("\"><p class=\"micro\">Chapter</p><p class=\"cn\">").append(two(ci + 1)).append("</p>")
+            append("<section class=\"chapter\" id=\"").append(attr(c.id)).append("\">")
+            // The phone's sticky bar: which chapter this is, while it is read.
+            append("<div class=\"bar\"><span class=\"n\">").append(two(ci + 1)).append("</span>").append(esc(c.title)).append("</div>")
+            append("<p class=\"micro\">Chapter</p><p class=\"cn\">").append(two(ci + 1)).append("</p>")
             append("<h2>").append(esc(c.title)).append("</h2>")
             if (c.summary.isNotBlank()) append("<p class=\"summary\">").append(esc(c.summary)).append("</p>")
             if (!c.written) {
@@ -74,11 +80,14 @@ object BookHtml {
                     .append("</span> — ").append(esc(c.title)).append("</p>")
                 if (s.blocks.firstOrNull() !is Block.Lesson) append("<h3>").append(esc(s.title)).append("</h3>")
                 s.blocks.forEach { b ->
-                    // The person's marks (H.6): a highlighted block barred in the margin, their note boxed under it.
+                    if (b is Block.Unknown) return@forEach
+                    // Every block a place (its id), and the person's marks (H.6): a highlighted block barred, their note boxed under it.
                     val mark = notes.of(b.id)
-                    if (mark?.highlight == true) append("<div class=\"hl\">")
+                    append("<div class=\"").append(if (mark?.highlight == true) "b hl" else "b").append('"')
+                    if (b.id.isNotBlank()) append(" id=\"").append(attr(b.id)).append('"')
+                    append('>')
                     block(b, bookArt, svg)
-                    if (mark?.highlight == true) append("</div>")
+                    append("</div>")
                     mark?.note?.takeIf { it.isNotBlank() }?.let { append("<aside class=\"note\"><p class=\"micro\">Your note</p><p>").append(esc(it)).append("</p></aside>") }
                 }
                 append("</article>")
@@ -91,7 +100,26 @@ object BookHtml {
             if (updated.isNotBlank()) append("<p class=\"sub\">Updated ").append(esc(updated)).append("</p>")
             append("</footer>")
         }
-        append("<p class=\"made\">Made with Neue Master Tool</p></main></body></html>")
+        append("<p class=\"made\">Made with Neue Master Tool</p></main></div>")
+        // Every card's picture, once: the drawings use it where they show the card.
+        append(svg.library())
+        append("</body></html>")
+    }
+
+    /** The contents as a list: chapters numbered, each a link, their sections under them. */
+    private fun StringBuilder.contents(book: GuideBook) {
+        append("<ol>")
+        book.chapters.forEachIndexed { ci, c ->
+            append("<li><a href=\"#").append(attr(c.id)).append("\"><span class=\"n\">").append(two(ci + 1)).append("</span>").append(esc(c.title)).append("</a>")
+            if (!c.written) append(" <span class=\"planned\">planned</span>")
+            if (c.sections.isNotEmpty()) {
+                append("<ol>")
+                c.sections.forEach { s -> append("<li><a href=\"#").append(attr(s.id)).append("\">").append(esc(s.title)).append("</a></li>") }
+                append("</ol>")
+            }
+            append("</li>")
+        }
+        append("</ol>")
     }
 
     private fun StringBuilder.block(b: Block, art: BookArt, svg: SvgInk.Writer) {
@@ -103,11 +131,12 @@ object BookHtml {
                 b.text.split('\n').filter { it.isNotBlank() }.forEach { append("<p>").append(esc(it)).append("</p>") }
                 append("</div>")
             }
+            is Block.Unknown -> Unit
             is Block.Line -> {
                 art.drawings(b, COLUMN).forEach { append(svg.figure(it)) }
                 if (b.frames && b.line.steps.isNotEmpty()) {
                     append("<p class=\"micro rule\">The board after each play</p><div class=\"frames\">")
-                    art.frames(b.line, (COLUMN - 18f) / 2).forEach { append(svg.figure(it.drawing)) }
+                    art.frames(b.line, FRAME).forEach { append(svg.figure(it.drawing)) }
                     append("</div>")
                 } else if (b.line.endBoard.isNotEmpty() || b.line.endSet.isNotEmpty()) {
                     val end = Block.Board(b.line.endBoard, b.line.endSet, "Ends on: " + (b.line.endBoard + b.line.endSet.map { "$it (set)" }).joinToString(", "))
@@ -123,47 +152,71 @@ object BookHtml {
 
     internal fun attr(s: String): String = esc(s).replace("\"", "&quot;")
 
-    /** The book's look: Master UI's paper and ink, the app's own faces, one column that a phone reads too. */
+    private val G = BookGrid.PHONE
+    private val D = BookGrid.DESK
+    private fun px(v: Float) = "${SvgInk.n(v)}px"
+    private fun type(t: BookGrid.Type) = "font-size:${px(t.size)};line-height:${px(t.lead)}"
+
+    /**
+     * The book's look: Master UI's paper and ink, the app's own faces, on the grid — the phone's column, and at a desk
+     * ([D]'s twelve columns from 1024 px) the rail on columns 1–3 and the reading column on 4–9.
+     */
     private val STYLE = """
         :root{color-scheme:light}
-        body{margin:0;background:#fff;color:#111;font-family:${SvgInk.family(Weight.REGULAR)},system-ui,sans-serif;font-size:17px;line-height:1.55}
-        main{max-width:${COLUMN.roundToInt()}px;margin:0 auto;padding:0 20px 48px}
-        .hero{display:block;width:calc(100% + 40px);margin:0 -20px;height:330px;object-fit:cover;border-bottom:4px solid #111}
-        h1{font-weight:700;font-size:44px;line-height:1.05;letter-spacing:-0.02em;margin:8px 0 12px}
-        h2{font-weight:700;font-size:32px;line-height:1.1;letter-spacing:-0.01em;margin:4px 0 12px}
-        h3{font-weight:700;font-size:23px;line-height:1.2;margin:4px 0 14px}
-        .micro{font-family:${SvgInk.family(Weight.MONO)},monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#737373;margin:28px 0 6px}
-        .sub{font-family:${SvgInk.family(Weight.MONO)},monospace;font-size:12px;color:#737373}
-        .big{font-weight:500;font-size:21px;line-height:1.35}
-        nav{border-top:1.5px solid #111;margin-top:24px}
+        *{box-sizing:border-box}
+        body{margin:0;background:#fff;color:#111;font-family:${SvgInk.family(Weight.REGULAR)},system-ui,sans-serif;${type(G.type.body)}}
+        .page{max-width:${px(COLUMN + 2 * G.margin)};margin:0 auto;padding:0 ${px(G.margin)} ${px(6 * G.unit)}}
+        main{min-width:0}
+        .rail{display:none}
+        p{margin:0 0 ${px(G.unit)}}
+        .hero{display:block;width:calc(100% + ${px(2 * G.margin)});margin:0 -${px(G.margin)};height:${px(41 * G.unit)};object-fit:cover;border-bottom:4px solid #111}
+        h1{font-weight:700;${type(G.type.display)};letter-spacing:-0.025em;margin:${px(G.unit)} 0 ${px(2 * G.unit)}}
+        h2{font-weight:700;${type(G.type.chapter)};letter-spacing:-0.02em;margin:${px(G.unit)} 0 ${px(2 * G.unit)}}
+        h3{font-weight:700;${type(G.type.head)};margin:0 0 ${px(2 * G.unit)}}
+        .micro{font-family:${SvgInk.family(Weight.REGULAR)},sans-serif;${type(G.type.micro)};letter-spacing:0.08em;text-transform:uppercase;color:#737373;margin:${px(3 * G.unit)} 0 ${px(G.unit)}}
+        .sub{font-family:${SvgInk.family(Weight.MONO)},monospace;${type(G.type.caption)};color:#737373}
+        .big{font-weight:500;${type(G.type.head)}}
         nav ol{list-style:none;padding:0;margin:0}
-        nav>ol>li{margin:12px 0;font-weight:500;font-size:18px}
-        nav ol ol li{font-weight:400;font-size:15px;margin:4px 0 4px 34px}
         nav a{color:inherit;text-decoration:none}
         nav a:hover{text-decoration:underline}
-        .n{display:inline-block;width:34px;font-family:${SvgInk.family(Weight.MONO)},monospace}
-        .planned{color:#737373;font-size:14px}
-        .chapter{border-top:4px solid #111;margin-top:64px;padding-top:8px}
-        .cn{font-family:${SvgInk.family(Weight.MONO)},monospace;font-size:72px;line-height:1;letter-spacing:-0.03em;margin:0}
-        .summary{font-weight:500;font-size:18px;color:#444}
-        article{border-top:1px solid #ddd;margin-top:40px;padding-top:10px}
-        .kicker{font-size:12px;color:#737373;margin:0 0 8px}
+        .contents{border-top:1px solid #111;margin-top:${px(3 * G.unit)}}
+        .contents>ol>li{margin:${px(G.unit)} 0;font-weight:500;${type(G.type.head)}}
+        .contents ol ol li{font-weight:400;${type(G.type.caption)};color:#444;margin:0 0 0 ${px(G.column + G.gutter)}}
+        .n{display:inline-block;width:${px(G.column + G.gutter)};font-family:${SvgInk.family(Weight.MONO)},monospace;font-weight:400}
+        .planned{color:#737373;${type(G.type.caption)}}
+        .chapter{border-top:4px solid #111;margin-top:${px(8 * G.unit)}}
+        .bar{position:sticky;top:0;z-index:1;background:#fff;border-bottom:1px solid #ddd;font-weight:500;${type(G.type.caption)};padding:${px(G.unit)} 0;margin:0 0 ${px(2 * G.unit)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .cn{font-family:${SvgInk.family(Weight.MONO)},monospace;${type(G.type.display)};letter-spacing:-0.035em;margin:0}
+        .summary{font-weight:500;${type(G.type.head)};color:#444}
+        article{border-top:1px solid #ddd;margin-top:${px(4 * G.unit)};padding-top:${px(G.unit)}}
+        .kicker{font-family:${SvgInk.family(Weight.REGULAR)},sans-serif;${type(G.type.micro)};letter-spacing:0.08em;text-transform:uppercase;color:#737373;margin:0 0 ${px(G.unit)}}
         .kicker span{font-family:${SvgInk.family(Weight.MONO)},monospace;color:#111}
-        .text{margin:12px 0}
-        .text p{margin:0 0 10px}
-        .label{font-family:${SvgInk.family(Weight.MONO)},monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase}
-        figure{margin:14px 0}
-        figure svg{display:block;width:100%;height:auto}
-        .frames{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
+        .b{margin:${px(2 * G.unit)} 0;scroll-margin-top:${px(6 * G.unit)}}
+        .text p{margin:0 0 ${px(G.unit)}}
+        .label{${type(G.type.micro)};letter-spacing:0.08em;text-transform:uppercase}
+        figure{margin:${px(G.unit)} 0}
+        figure svg{display:block;max-width:100%;height:auto}
+        .frames{display:grid;grid-template-columns:repeat(2,${px(FRAME)});gap:${px(2 * G.unit)} ${px(G.gutter)}}
         .frames figure{margin:0}
-        .rule{border-top:1.5px solid #111;padding-top:8px}
-        footer{border-top:1px solid #ddd;margin-top:48px}
-        .source{font-size:14px;color:#444}
-        .made{font-size:12px;color:#737373;margin-top:32px}
-        .hl{border-left:3px solid #111;padding-left:13px;margin-left:-16px}
-        .note{border:1px solid #111;padding:2px 12px 10px;margin:8px 0 16px}
-        .note p{margin:4px 0}
-        .note .micro{margin-top:8px}
+        .rule{border-top:2px solid #111;padding-top:${px(G.unit)}}
+        footer{border-top:1px solid #ddd;margin-top:${px(6 * G.unit)}}
+        .source{${type(G.type.caption)};color:#444}
+        .made{${type(G.type.micro)};color:#737373;margin-top:${px(4 * G.unit)}}
+        .hl{border-left:3px solid #111;padding-left:${px(G.margin - 3)};margin-left:-${px(G.margin)}}
+        .note{border:1px solid #111;padding:0 ${px(G.unit)} ${px(G.unit)};margin:${px(G.unit)} 0 ${px(2 * G.unit)}}
+        .note .micro{margin-top:${px(G.unit)}}
+        @media (max-width:${px(COLUMN + 2 * G.margin - 1)}){.frames{grid-template-columns:1fr 1fr}}
+        @media (min-width:1024px){
+        .page{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:${px(D.gutter)};max-width:${px(D.width)};padding:0 ${px(D.margin)} ${px(6 * D.unit)}}
+        .rail{display:block;grid-column:1/4;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:${px(4 * D.unit)} 0}
+        .rail>ol>li{margin:${px(D.unit)} 0;font-weight:500;${type(D.type.caption)}}
+        .rail ol ol li{font-weight:400;${type(D.type.caption)};color:#444;margin-left:${px(4 * D.unit)}}
+        .rail .n{width:${px(4 * D.unit)}}
+        main{grid-column:4/10}
+        .bar{display:none}
+        .hero{width:100%;margin:0}
+        .hl{margin-left:-${px(D.gutter)};padding-left:${px(D.gutter - 3)}}
+        }
     """.trimIndent().replace("\n", "")
 }
 
@@ -190,6 +243,21 @@ object SvgInk {
      */
     class Writer(private val mono: Face, private val art: (String) -> String?, private val hero: (String) -> String? = art) {
         private var clips = 0
+
+        /** Each picture's address to its id in [library]: a card drawn forty times is one picture in the file (2026-12). */
+        private val pictures = LinkedHashMap<String, String>()
+
+        /**
+         * The pictures the drawings used, each once, as one hidden SVG of unit-square images the drawings `use`, scaled to
+         * their boxes. Empty when none was drawn. Put it once in the page, after the drawings.
+         */
+        fun library(): String = if (pictures.isEmpty()) "" else buildString {
+            append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\" style=\"position:absolute\" aria-hidden=\"true\"><defs>")
+            pictures.forEach { (href, id) ->
+                append("<image id=\"").append(id).append("\" href=\"").append(BookHtml.attr(href)).append("\" width=\"1\" height=\"1\" preserveAspectRatio=\"none\"/>")
+            }
+            append("</defs></svg>")
+        }
 
         /** [d] as an SVG in a figure, scaling to the width it is given. */
         fun figure(d: Drawing): String = "<figure>" + svg(d) + "</figure>"
@@ -270,9 +338,11 @@ object SvgInk {
             append("</g>")
         }
 
+        /** A picture in its box: a use of its one copy in [library], moved and scaled there. */
         private fun StringBuilder.image(href: String, x: Float, top: Float, w: Float, h: Float) {
-            append("<image href=\"").append(BookHtml.attr(href)).append("\" x=\"").append(n(x)).append("\" y=\"").append(n(top))
-                .append("\" width=\"").append(n(w)).append("\" height=\"").append(n(h)).append("\" preserveAspectRatio=\"none\"/>")
+            val id = pictures.getOrPut(href) { "p${pictures.size + 1}" }
+            append("<use href=\"#").append(id).append("\" transform=\"translate(").append(n(x)).append(' ').append(n(top))
+                .append(") scale(").append(n(w)).append(' ').append(n(h)).append(")\"/>")
         }
 
         private fun stroke(g: Float, width: Float, dash: Float?, round: Boolean): String = buildString {

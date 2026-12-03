@@ -44,14 +44,15 @@ class BookHtmlTest {
             when (b) {
                 is Block.Text -> 0
                 is Block.Line -> art.drawings(b, BookHtml.COLUMN).size + when {
-                    b.frames && b.line.steps.isNotEmpty() -> art.frames(b.line, (BookHtml.COLUMN - 18f) / 2).size
+                    b.frames && b.line.steps.isNotEmpty() -> art.frames(b.line, BookHtml.FRAME).size
                     b.line.endBoard.isNotEmpty() || b.line.endSet.isNotEmpty() -> 1
                     else -> 0
                 }
                 else -> art.drawings(b, BookHtml.COLUMN).size
             }
         }
-        val svgs = Regex("<svg .*?</svg>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { it.value }.toList()
+        // The drawings, without the one hidden library of pictures they use.
+        val svgs = Regex("<svg .*?</svg>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { it.value }.filter { "<defs>" !in it }.toList()
         assertTrue(expected > 0)
         assertEquals(expected, svgs.size)
         // Each is well-formed XML, with no number a browser cannot read, and clip paths never collide.
@@ -62,9 +63,20 @@ class BookHtmlTest {
         numbers.forEach { assertTrue(Regex("-?\\d+(\\.\\d+)?").matches(it), "a number a browser cannot read: $it") }
         val clips = Regex("clipPath id=\"(c\\d+)\"").findAll(html).map { it.groupValues[1] }.toList()
         assertEquals(clips.size, clips.toSet().size)
-        // A card with no picture is a quiet box with its name, as in the PDF; one with a picture is an image.
-        assertTrue("<image href=\"data:image/jpeg;base64,AAAA\"" in html)
+        // A card with no picture is a quiet box with its name, as in the PDF; one with a picture is an image, once in the
+        // file however often it is drawn (2026-12), and every use of it names a picture that is there.
+        assertEquals(1, Regex("href=\"data:image/jpeg;base64,AAAA\"").findAll(html).count(), "each picture once")
+        val uses = Regex("<use href=\"#(p\\d+)\"").findAll(html).map { it.groupValues[1] }.toList()
+        assertTrue(uses.size > 10, "the drawings use it: ${uses.size}")
+        uses.toSet().forEach { assertTrue("<image id=\"$it\"" in html, it) }
         assertTrue("fill=\"#f2f2f2\"" in html)
+        // Every block is a place.
+        book.chapters.flatMap { it.sections }.flatMap { it.blocks }.forEach { b -> assertTrue("id=\"${b.id}\"" in html, b.id) }
+        // The pictures are laid out at the phone's six columns and drawn at that size: none scaled down.
+        svgs.forEach { svg ->
+            val w = Regex("width=\"([\\d.]+)\"").find(svg)!!.groupValues[1].toFloat()
+            assertTrue(w <= BookHtml.COLUMN + 0.5f, "a picture wider than the phone's column: $w")
+        }
     }
 
     @Test
@@ -72,9 +84,9 @@ class BookHtmlTest {
         val block = book.chapters.first().sections.first().blocks.first().id
         val notes = BookNotes().highlight(block, true, 1).note(block, "Mine & <yours>", 2)
         val html = BookHtml.render(book, raw, faces, art, notes = notes)
-        assertTrue("<div class=\"hl\">" in html)
+        assertTrue("<div class=\"b hl\" id=\"$block\">" in html)
         assertTrue("<aside class=\"note\"><p class=\"micro\">Your note</p><p>Mine &amp; &lt;yours&gt;</p></aside>" in html)
-        assertTrue("<div class=\"hl\">" !in BookHtml.render(book, raw, faces, art), "no marks, no bars")
+        assertTrue("b hl" !in BookHtml.render(book, raw, faces, art), "no marks, no bars")
     }
 
     @Test
@@ -88,6 +100,25 @@ class BookHtmlTest {
         assertTrue("<p>Go &lt;now&gt; &amp; win.</p>" in html)
         assertTrue("<p class=\"label\">Why</p>" in html)
         assertTrue("&quot;first&quot;" in html || "\"first\"" in html)
+    }
+
+    @Test
+    fun noWordsInAPictureUnderElevenPoints() {
+        // The grid (2026-12): pictures drawn at the size they are read, so their words are on the scale too.
+        val art = BookArt.of(faces, book)
+        val drawings = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.flatMap { b ->
+            art.drawings(b, BookHtml.COLUMN) + if (b is Block.Line) art.frames(b.line, BookHtml.FRAME).map { it.drawing } else emptyList()
+        }
+        assertTrue(drawings.isNotEmpty())
+        fun texts(ops: List<Drawing.Op>): List<Drawing.Text> = ops.flatMap { o ->
+            when (o) {
+                is Drawing.Text -> listOf(o)
+                is Drawing.Clip -> texts(o.ops)
+                is Drawing.Faded -> texts(o.ops)
+                else -> emptyList()
+            }
+        }
+        drawings.flatMap { texts(it.ops) }.forEach { t -> assertTrue(t.size >= 11f, "“${t.text}” at ${t.size}") }
     }
 
     @Test

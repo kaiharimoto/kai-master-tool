@@ -2586,11 +2586,23 @@ and extensive, which is good, and why we need Ai").
 - **The PDF** (`BookPdf`, phone pages, 400 × 866 pt): the cover kai chose — the engine's hub as a
   picture (`BookPdf.hero`), the name, the big idea — and **the table of contents** under it, every
   chapter and section with its page, each a link. Laid out twice: once to learn where each section
-  lands, once to write the pages in. Each chapter opens on a page of its own with its sections; each
+  lands, once to write the pages in. Each chapter opens on a page of its own with its sections, which run on after it; each
   section has a numbered kicker and a headline (a lesson's maxim instead when it opens with one), then
   its blocks; a line's board after each play two across under its steps. The PDF's bookmarks are the
   contents again, so a phone's viewer lists them (`PdfDocument.link`, `bookmarks`, `/Outlines`).
   Card art goes in as JPEG (240 px, the cover's hero 600), so a long book still sends in a chat.
+- **The grid** (2026-12, kai's "Column", `docs/guide/FORMAT.md`): `BookGrid` is one Swiss grid in three shapes — the
+  phone (six columns, 8 gutter, 16 margins), the desk (twelve, 16, 32) and the slides (1280 × 720, twelve) — with an
+  8-point unit every leading sits on and six type sizes (phone and desk: body 16/24, caption 13/16, micro 11/16, head
+  20/24, chapter 32/40, display 56/56). `Pen.set` sets words on it; every picture in `Graphics.kt`/`BookDrawings.kt` is
+  laid out on its own six columns (`col`, `colX`, `cols`), its cards a whole number of them wide, nothing under 11. The
+  phone PDF is the phone scroll cut into its 400 × 866 pages: chapters start a page, sections run on. The HTML lays its
+  pictures out at the phone's 368 points and draws them at that size, every block with its id, each card's picture once
+  (`SvgInk.Writer.library`, `<use>`); the reader sets a point as a dp, with no zoom. **A block this build cannot read is
+  kept** (`BlockList`, `Block.Unknown`: drawn as nothing, written back as it came), and `GuideBook.readForWrite` refuses
+  to start afresh over a file that is there but does not read — so no new block kind may be stored until every shipped
+  build keeps unknown ones. `BookMargin` is B's margin's seam (block number, state, steer marks), empty until the Heavy
+  Swarm fills it.
 - **Ai writes it a chapter at a time** (`AiSession.MODE_WRITE`, the `write-guide` skill, the
   `reader_guide` tool): "Write the reader's guide" is the fifth way into Fine Tuning, and in the
   palette. It reads its notes, the deck, the web and the siding plans; sets the front and the outline

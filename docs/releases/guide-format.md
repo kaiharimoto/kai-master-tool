@@ -10,8 +10,19 @@ and Neue's shared code, so it ships on both tracks.
   phone. Sections no longer start a page: chapters do, and sections run on after them, a head never left at a page's foot.
   Every left edge is a column's (heads, words and labels on the first; the contents' titles on the second), one type scale
   of six sizes, nothing under 11 pt in the page's own words. A labelled passage puts its label over it rather than in a
-  margin. Pictures are laid out at the column's full width; their own type joins the grid in the next slice. Each card's
-  picture is one object in the file, drawn wherever it appears.
+  margin. Each card's picture is one object in the file, drawn wherever it appears.
+- **The pictures are on the grid too** (slice 2): laid out at the width they are read at and never scaled down, their
+  cards a whole number of columns wide, their words at the grid's sizes — nothing under 11. A line's steps put each card
+  on the first column with its number on it and the words beside it at 16/24; a board is five zones on columns 2–6 with
+  no empty Extra Monster row, what changed framed 3 points and a set card hatched and tagged; a range is a bar on a 0–100
+  axis with a tick at 50; tables have a heavy rule on top, rows 32 points tall at least, and on a phone a row too wide
+  stacks into two lines instead of scrolling.
+- **The HTML is on the grid** (slice 2): body 16/24, a chapter's bar sticking to the top on a phone, at a desk the
+  contents in a rail on the left of twelve columns. Every block has its id, so a link can point at it. Each card's
+  picture is in the file once, however often it is drawn (it was in 102 times for 27 pictures in the sample).
+- **The reader in the app is on the grid** (slice 2): the same sizes, a point a dp, pictures laid out at the reading
+  column's own width — the zoom that blew a phone's pictures up by a third is gone. A labelled passage has its label over
+  it, as in the PDF and the HTML.
 
 ## Stored data
 - **A guide with a block from a later version still reads.** Until now a book was read in one piece, so one block of a kind

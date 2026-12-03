@@ -70,10 +70,10 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
         lead * minOf(wrap(text, face, size, width, tracking).size, max)
 
     /** Micro caps: small, upper case, tracked open (MuType's micro, +0.08 em). */
-    fun micro(text: String, x: Float, baseline: Float, gray: Float = INK45, size: Float = 7f) =
+    fun micro(text: String, x: Float, baseline: Float, gray: Float = INK45, size: Float = grid.type.micro.size) =
         ink.text(regular, size, x, baseline, text.uppercase(), gray, tracking = size * 0.08f)
 
-    fun microWidth(text: String, size: Float = 7f) = regular.width(text.uppercase(), size, size * 0.08f)
+    fun microWidth(text: String, size: Float = grid.type.micro.size) = regular.width(text.uppercase(), size, size * 0.08f)
 
     /** A headline that makes a claim: display type, tight. The height it took. */
     fun headline(text: String, x: Float, top: Float, width: Float, size: Float = 26f, gray: Float = INK): Float =

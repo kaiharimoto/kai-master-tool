@@ -40,9 +40,9 @@ class BookArt(
         is Block.Line -> lineRows(block.line, width)
         is Block.Lanes -> listOf(pen.record(width) { lanes(block.line, 0f, 0f, width) })
         is Block.Board -> listOf(pen.record(width) {
-            val bw = minOf(width, 300f)
-            var h = board(block.up, block.down, 0f, 0f, bw)
-            if (block.caption.isNotBlank()) h += 8f + para(block.caption, 0f, h + 8f, width, regular, 9f, 13f, INK70)
+            // The five zones on columns 2–6, as a line's board after each play stands: column 1 is the step's.
+            var h = board(block.up, block.down, colX(width, 2), 0f, cols(width, 5))
+            if (block.caption.isNotBlank()) h = grid.snap(h) + grid.unit + set(block.caption, 0f, grid.snap(h) + grid.unit, width, grid.type.caption, gray = INK70)
             h
         })
         is Block.Ledger -> listOf(pen.record(width) {
@@ -109,67 +109,79 @@ class BookArt(
         return pen.record(width) {
             var y = 0f
             if (block.title.isNotBlank()) {
-                micro(block.title, 0f, 7f, INK45)
-                y += 14f
+                microLine(block.title, 0f, y, INK45)
+                y += grid.type.micro.lead + grid.unit
             }
-            y + if (values.size == 1) bigNumber(values[0].second, values[0].first, 0f, y, width, size = 46f) else compareBars(values, 0f, y, width, bar = 14f)
+            y + if (values.size == 1) bigNumber(values[0].second, values[0].first, 0f, y, width) else compareBars(values, 0f, y, width)
         }
     }
 }
 
 // ---- the pieces the blocks are made of -------------------------------------------------------
 
-/** A lesson's head: its maxim in display type, its card beside it, its number under a rule. */
+/** A lesson's head: its maxim at the chapter's size, its card beside it on a column, its number under a rule. */
 fun Pen.lessonHead(l: Block.Lesson, width: Float): Float {
-    val tile = 72f
-    val textW = if (l.card.isNotBlank()) width - tile - 16f else width
-    val size = if (wrap(l.maxim, bold, 36f, textW, -0.9f).size <= 3) 36f else 30f
-    var y = para(l.maxim, 0f, 0f, textW, bold, size, size * 1.04f, INK, tracking = -size * 0.025f)
+    val t = grid.type
+    val tile = col(width)
+    val textW = if (l.card.isNotBlank()) width - tile - grid.gutter else width
+    var y = set(l.maxim, 0f, 0f, textW, t.chapter, bold, tracking = -t.chapter.size * 0.02f)
     if (l.card.isNotBlank()) {
         card(l.card, width - tile, 0f, tile)
         y = maxOf(y, tile * CARD)
     }
-    y += 16f
+    y = grid.snap(y) + 2 * grid.unit
     if (l.number.isNotBlank()) {
-        ink.fillRect(0f, y, width, 1.5f, INK)
-        val size2 = minOf(46f, 46f * width / mono.width(l.number, 46f, -1.6f))
-        ink.text(mono, size2, -1f, y + 8f + size2 * 0.95f, l.number, INK, tracking = -size2 * 0.035f)
-        val nw = mono.width(l.number, size2, -size2 * 0.035f)
-        val lw = width - nw - 14f
-        if (lw > 90f) {
-            para(l.label, nw + 14f, y + 22f, lw, regular, 10f, 13f, INK70)
-            y += 18f + size2 * 1.1f
+        ink.fillRect(0f, y, width, 2f, INK)
+        y += grid.unit
+        val size = minOf(t.display.size, t.display.size * width / mono.width(l.number, t.display.size, -t.display.size * 0.035f))
+        ink.text(mono, size, -1f, y + size * 0.86f, l.number, INK, tracking = -size * 0.035f)
+        val nw = mono.width(l.number, size, -size * 0.035f)
+        val lw = width - nw - 2 * grid.gutter
+        if (l.label.isBlank()) {
+            y += size + grid.unit
+        } else if (lw > 120f) {
+            val h = set(l.label, nw + 2 * grid.gutter, y + (size - t.caption.lead) / 2, lw, t.caption, gray = INK70)
+            y += maxOf(size, h) + grid.unit
         } else {
-            y += 14f + size2 * 1.1f
-            y += para(l.label, 0f, y, width, regular, 10f, 13f, INK70) + 8f
+            y += size + grid.unit
+            y += set(l.label, 0f, y, width, t.caption, gray = INK70) + grid.unit
         }
     }
     return y
 }
 
-/** One step of a line: its number on the spine, its card, its words; their turn shaded; its choke point under it. */
-fun Pen.flowRow(line: ReaderGuide.Line, i: Int, showPhase: Boolean, w: Float, tile: Float = 28f): Float {
+/**
+ * One step of a line: column 1 its card with its number on it, the rest its words; their turn shaded; its choke point
+ * under it, a heavy bar across.
+ */
+fun Pen.flowRow(line: ReaderGuide.Line, i: Int, showPhase: Boolean, w: Float): Float {
+    val t = grid.type
     val s = line.steps[i]
+    val tile = col(w)
     val th = tile * CARD
-    val textX = 26f + tile + 10f
+    val textX = colX(w, 2)
     val textW = w - textX
     val theirs = s.phase.startsWith("Their", ignoreCase = true)
-    val phaseH = if (showPhase) 16f else 0f
-    val rowH = maxOf(th, height(s.action, textW, medium, 10f, 13.5f) + 4f) + 10f
+    val phaseH = if (showPhase) t.micro.lead + grid.unit else 0f
+    val rowH = grid.snap(maxOf(th, setHeight(s.action, textW, t.body, medium))) + 2 * grid.unit
     val chokeH = if (s.stoppedBy.isNotEmpty()) chokeHeightAt(s, w) else 0f
     val total = phaseH + rowH + chokeH
     if (theirs) ink.fillRect(0f, 0f, w, total, INK06)
-    // The spine: through this row, from the first number and to the last.
-    val spineTop = if (i == 0) phaseH + 7f else 0f
-    val spineBottom = if (i == line.steps.lastIndex) phaseH + 7f else total
-    if (spineBottom > spineTop) ink.line(10.5f, spineTop, 10.5f, spineBottom, INK25, 0.8f)
-    if (showPhase) micro(s.phase, textX, 11f, if (theirs) INK else INK45)
+    // The spine: through this row's column, from the first card and to the last.
+    val spineX = tile / 2
+    val spineTop = if (i == 0) phaseH + th / 2 else 0f
+    val spineBottom = if (i == line.steps.lastIndex) phaseH + th / 2 else total
+    if (spineBottom > spineTop) ink.line(spineX, spineTop, spineX, spineBottom, INK25, 1f)
+    if (showPhase) microLine(s.phase, 0f, 0f, if (theirs) INK else INK45)
     val ry = phaseH
-    ink.fillRect(2f, ry + 1f, 17f, 13f, if (theirs) INK else PAPER)
-    ink.strokeRect(2f, ry + 1f, 17f, 13f, INK, 0.8f)
-    centre(mono, 7.5f, 10.5f, ry + 10.5f, two(i + 1), if (theirs) PAPER else INK)
-    card(s.card, 26f, ry, tile)
-    para(s.action, textX, ry, textW, medium, 10f, 13.5f, INK)
+    card(s.card, 0f, ry, tile)
+    // The number on the card's corner, ink on paper — paper on ink for their turn.
+    val num = two(i + 1)
+    val nw = mono.width(num, t.micro.size) + 8f
+    ink.fillRect(0f, ry, nw, t.micro.lead, if (theirs) INK else PAPER)
+    ink.strokeRect(0f, ry, nw, t.micro.lead, INK, 1f)
+    centre(mono, t.micro.size, nw / 2, grid.baseline(ry, t.micro), num, if (theirs) PAPER else INK)
+    set(s.action, textX, ry, textW, t.body, medium)
     ink.tag("step:$i", 0f, 0f, w, phaseH + rowH)
     if (chokeH > 0) {
         chokeAt(s, ry + rowH, w)
@@ -178,24 +190,26 @@ fun Pen.flowRow(line: ReaderGuide.Line, i: Int, showPhase: Boolean, w: Float, ti
     return total
 }
 
+/** Where a choke point's words begin: after its stoppers, a column each from column 2. */
+private fun Pen.chokeText(s: ReaderGuide.Step, w: Float): Float = colX(w, 2 + minOf(s.stoppedBy.size, 3))
+
 private fun Pen.chokeHeightAt(s: ReaderGuide.Step, w: Float): Float {
-    val tx = 26f + microWidth("Choke point", 6.5f) + 8f + s.stoppedBy.size * 25f
-    val h = if (s.ifStopped.isBlank()) 0f else height("If stopped: " + s.ifStopped, w - tx - 4f, regular, 8.5f, 11.5f)
-    return maxOf(22f * CARD + 10f, 22f + h) + 8f
+    val t = grid.type
+    val tx = chokeText(s, w)
+    val words = t.caption.lead + if (s.ifStopped.isBlank()) 0f else setHeight("If stopped: " + s.ifStopped, w - tx, t.caption)
+    return grid.snap(t.micro.lead + maxOf(col(w) * CARD, words)) + 3 * grid.unit
 }
 
 private fun Pen.chokeAt(s: ReaderGuide.Step, top: Float, w: Float) {
-    val t = 22f
-    ink.fillRect(0f, top, w, 2.5f, INK)
-    micro("Choke point", 26f, top + 13f, INK, 6.5f)
-    var tx = 26f + microWidth("Choke point", 6.5f) + 8f
-    s.stoppedBy.forEach { c ->
-        card(c, tx, top + 6f, t)
-        tx += t + 3f
-    }
-    val names = s.stoppedBy.joinToString(" · ") { short(it) }
-    ink.text(bold, 8f, tx + 4f, top + 15f, fit(names, bold, 8f, w - tx - 4f), INK)
-    if (s.ifStopped.isNotBlank()) para("If stopped: " + s.ifStopped, tx + 4f, top + 20f, w - tx - 4f, regular, 8.5f, 11.5f, INK70)
+    val t = grid.type
+    val tile = col(w)
+    ink.fillRect(0f, top, w, 3f, INK)
+    microLine("Choke point", colX(w, 2), top + grid.unit, INK)
+    val y = top + grid.unit + t.micro.lead
+    s.stoppedBy.take(3).forEachIndexed { k, c -> card(c, colX(w, 2 + k), y, tile) }
+    val tx = chokeText(s, w)
+    label(fit(s.stoppedBy.joinToString(" · ") { short(it) }, bold, t.caption.size, w - tx), tx, y, t.caption, bold)
+    if (s.ifStopped.isNotBlank()) set("If stopped: " + s.ifStopped, tx, y + t.caption.lead, w - tx, t.caption, gray = INK70)
 }
 
 /** The field after one step, as one frame of a line's small multiples. */
@@ -229,113 +243,147 @@ fun frameStates(line: ReaderGuide.Line, kind: CardKind): List<FrameState> {
     }
 }
 
-/** One frame: its number, the card that moved, the field, the step's words under it. */
+/** One frame: its number and the card that moved on a line, the field, the step's words under it. */
 fun Pen.frame(line: ReaderGuide.Line, f: FrameState, i: Int, w: Float): Float {
+    val t = grid.type
     val s = line.steps[i]
-    ink.text(mono, 8f, 0f, 8f, two(i + 1), INK)
-    ink.text(regular, 7.5f, 16f, 8f, fit(short(s.card), regular, 7.5f, w - 16f), INK70)
-    val bh = board(f.up, f.down, 0f, 14f, w, mark = f.changed, active = f.active)
-    val words = para(s.action, 0f, 18f + bh, w, regular, 7.5f, 10f, INK70, max = 3)
-    return 18f + bh + words
+    label(two(i + 1), 0f, 0f, t.caption, mono)
+    val nx = mono.width("00", t.caption.size) + grid.gutter
+    label(fit(short(s.card), medium, t.caption.size, w - nx), nx, 0f, t.caption, medium, INK70)
+    val boardTop = t.caption.lead + grid.unit
+    val bh = board(f.up, f.down, 0f, boardTop, w, mark = f.changed, active = f.active)
+    val wordsTop = grid.snap(boardTop + bh) + grid.unit
+    val words = set(s.action, 0f, wordsTop, w, t.caption, gray = INK70, max = 3)
+    return wordsTop + words
 }
 
 /**
- * A hand written out: its cards, its verdict, and the answer to "what do you do with it?" — or, with [answer] false, the
- * question alone (the reader keeps the answer back until the person asks for it, H.6).
+ * A hand written out: its cards a column each, its verdict, and the answer to "what do you do with it?" — or, with
+ * [answer] false, the question alone (the reader keeps the answer back until the person asks for it, H.6).
  */
 fun Pen.puzzle(h: Block.Hands.Hand, w: Float, answer: Boolean = true): Float {
-    val tile = minOf(56f, (w - 4 * 6f) / 5)
-    h.cards.take(6).forEachIndexed { i, c -> card(c, i * (tile + 6f), 0f, tile) }
-    var y = tile * CARD + 10f
+    val t = grid.type
+    val tile = col(w)
+    h.cards.take(6).forEachIndexed { i, c -> card(c, colX(w, i + 1), 0f, tile) }
+    var y = grid.snap(tile * CARD) + grid.unit
     if (!answer) {
-        micro("What do you do with it?", 0f, y + 7f, INK)
-        return y + 18f
+        microLine("What do you do with it?", 0f, y, INK)
+        return y + t.micro.lead
     }
     if (h.verdict.isNotBlank()) {
         chip(h.verdict, 0f, y, solid = h.verdict.equals("brick", ignoreCase = true))
-        y += 20f
+        y += t.micro.lead + grid.unit
     }
     if (h.answer.isNotBlank()) {
-        micro("The answer", 0f, y + 7f, INK)
-        y += 12f
-        y += para(h.answer, 0f, y, w, regular, 10f, 14.5f, INK)
+        microLine("The answer", 0f, y, INK)
+        y += t.micro.lead
+        y += set(h.answer, 0f, y, w, t.body)
     }
-    return y + 6f
+    return y + grid.unit
 }
+
+/** The side of a checklist's box, and where it sits in its item's first line: the reader draws a tick in the same place. */
+const val CHECK_BOX = 14f
+fun checkBoxTop(lead: Float): Float = (lead - CHECK_BOX) / 2
 
 /** "Before you pass": boxes to tick, a hairline between them, its title over them. */
 fun Pen.checklistBlock(c: Block.Checklist, w: Float): Float {
+    val t = grid.type
     var y = 0f
     if (c.title.isNotBlank()) {
-        micro(c.title, 0f, 7f, INK45)
-        y += 14f
+        microLine(c.title, 0f, y, INK45)
+        y += t.micro.lead + grid.unit
     }
+    val textX = CHECK_BOX + grid.gutter + 2f
     c.items.forEachIndexed { i, item ->
-        ink.strokeRect(0f, y + 2f, 9f, 9f, INK, 0.9f)
-        ink.tag("check:$i", 0f, y, w, 14f)
-        val h = para(item, 18f, y, w - 18f, regular, 10f, 14f, INK)
-        y += h + 6f
-        if (i < c.items.lastIndex) ink.line(18f, y - 3f, w, y - 3f, INK12, 0.4f)
+        ink.strokeRect(0f, y + checkBoxTop(t.body.lead), CHECK_BOX, CHECK_BOX, INK, 1f)
+        val h = set(item, textX, y, w - textX, t.body)
+        ink.tag("check:$i", 0f, y, w, h)
+        y += h + grid.unit
+        if (i < c.items.lastIndex) ink.line(textX, y - grid.unit / 2, w, y - grid.unit / 2, INK12, 0.5f)
     }
     return y
 }
 
-/** A table: its header in micro caps over a rule, its cells wrapped to columns sized by what they hold. */
+/**
+ * A table: a heavy rule on top, its header in micro caps, rows at the caption's size at least 32 points tall with hairlines
+ * between. Where its columns cannot each have room on a phone, a row stacks: its first cell, then the rest under it.
+ */
 fun Pen.table(t: Block.Table, w: Float): Float {
+    val type = grid.type
     val cols = maxOf(t.header.size, t.rows.maxOfOrNull { it.size } ?: 0)
     if (cols == 0) return 0f
-    val gap = 10f
-    val natural = (0 until cols).map { c -> (listOf(t.header.getOrElse(c) { "" }) + t.rows.map { it.getOrElse(c) { "" } }).maxOf { regular.width(Pen.clean(it), 9f) } + 2f }
+    val gap = grid.gutter
+    val natural = (0 until cols).map { c -> (listOf(t.header.getOrElse(c) { "" }) + t.rows.map { it.getOrElse(c) { "" } }).maxOf { regular.width(Pen.clean(it), type.caption.size) } + 2f }
     val room = w - gap * (cols - 1)
-    val widths = if (natural.sum() <= room) natural.map { it * room / natural.sum() } else natural.map { maxOf(40f, it * room / natural.sum()) }.let { ws -> ws.map { it * room / ws.sum() } }
-    fun x(c: Int) = widths.take(c).sum() + gap * c
+    val stacks = cols > 2 && room / cols < 72f && natural.sum() > room
+    val rowMin = 4 * grid.unit
     var y = 0f
-    t.header.forEachIndexed { c, h -> micro(h, x(c), y + 7f, INK45, 6.5f) }
-    y += 12f
-    ink.fillRect(0f, y, w, 1f, INK)
-    y += 5f
+    ink.fillRect(0f, y, w, 2f, INK)
+    y += grid.unit
+    if (stacks) {
+        microLine(t.header.firstOrNull().orEmpty(), 0f, y, INK45)
+        y += type.micro.lead + grid.unit
+        t.rows.forEach { row ->
+            val top = y
+            y += set(row.firstOrNull().orEmpty(), 0f, y, w, type.caption, medium)
+            val rest = (1 until cols).mapNotNull { c -> row.getOrNull(c)?.takeIf { it.isNotBlank() }?.let { v -> t.header.getOrNull(c)?.takeIf { it.isNotBlank() }?.let { "$it: $v" } ?: v } }
+            if (rest.isNotEmpty()) y += set(rest.joinToString(" · "), 0f, y, w, type.caption, gray = INK70)
+            y = maxOf(y + grid.unit, top + rowMin)
+            ink.line(0f, y, w, y, INK12, 0.5f)
+        }
+        return y
+    }
+    val widths = if (natural.sum() <= room) natural.map { it * room / natural.sum() } else natural.map { maxOf(48f, it * room / natural.sum()) }.let { ws -> ws.map { it * room / ws.sum() } }
+    fun x(c: Int) = widths.take(c).sum() + gap * c
+    t.header.forEachIndexed { c, h -> microLine(fit(h.uppercase(), regular, type.micro.size, widths[c]), x(c), y, INK45) }
+    y += type.micro.lead + grid.unit
     t.rows.forEach { row ->
-        val h = (0 until cols).maxOf { c -> height(row.getOrElse(c) { "" }, widths[c], regular, 9f, 12.5f) }
-        (0 until cols).forEach { c -> para(row.getOrElse(c) { "" }, x(c), y, widths[c], if (c == 0) medium else regular, 9f, 12.5f, INK) }
-        y += h + 5f
-        ink.line(0f, y - 2.5f, w, y - 2.5f, INK12, 0.5f)
+        val h = (0 until cols).maxOf { c -> setHeight(row.getOrElse(c) { "" }, widths[c], type.caption) }
+        val rowH = maxOf(rowMin, h + 2 * grid.unit)
+        val top = y + (rowH - h) / 2
+        (0 until cols).forEach { c -> set(row.getOrElse(c) { "" }, x(c), top, widths[c], type.caption, if (c == 0) medium else regular) }
+        y += rowH
+        ink.line(0f, y, w, y, INK12, 0.5f)
     }
     return y
 }
 
-/** A card as a museum label: its tile, its name and copies, what it is for. */
+/** A card as a museum label: its tile on column 1, its name and copies, what it is for. */
 fun Pen.cardNote(c: ReaderGuide.RoleCard, w: Float): Float {
-    val tile = 34f
-    val textW = w - tile - 12f - 24f
-    var t = para(c.card, tile + 12f, 0f, textW, medium, 10f, 13f, INK)
-    if (c.copies > 0) right(mono, 9f, w, 10f, "×${c.copies}", INK)
-    t += para(c.note, tile + 12f, t, w - tile - 12f, regular, 9f, 12.5f, INK70)
+    val t = grid.type
+    val tile = col(w)
+    val textX = colX(w, 2)
+    val copies = if (c.copies > 0) "×${c.copies}" else ""
+    val cw = if (copies.isEmpty()) 0f else mono.width(copies, t.caption.size) + grid.gutter
+    var y = set(c.card, textX, 0f, w - textX - cw, t.body, medium)
+    if (copies.isNotEmpty()) right(mono, t.caption.size, w, grid.baseline(0f, t.body), copies, INK)
+    y += set(c.note, textX, y, w - textX, t.caption, gray = INK70)
     card(c.card, 0f, 0f, tile)
-    return maxOf(tile * CARD, t) + 8f
+    return grid.snap(maxOf(tile * CARD, y)) + grid.unit
 }
 
-/** A boxed aside: a thick rule on its left, its kind in micro caps, its card beside it. */
+/** A boxed aside: a thick rule on its left, its kind in micro caps, its card beside it on a column. */
 fun Pen.callout(c: Block.Callout, w: Float): Float {
-    val tile = if (c.card.isNotBlank()) 34f else 0f
-    val textX = 14f + if (tile > 0) tile + 12f else 0f
-    val label = when (c.kind.lowercase()) {
+    val t = grid.type
+    val tile = if (c.card.isNotBlank()) col(w) else 0f
+    val textX = 2 * grid.gutter + if (tile > 0) tile + grid.gutter else 0f
+    val name = when (c.kind.lowercase()) {
         "misplay" -> "Common misplay"
         "ruling" -> "Ruling"
         "choke" -> "Choke point"
         "note" -> "Note"
         else -> "Tip"
     }
-    var y = 4f
-    micro(label, textX, y + 7f, INK)
-    y += 14f
-    if (c.card.isNotBlank()) {
-        y += para(c.card, textX, y, w - textX, bold, 11f, 14f, INK) + 2f
-    }
-    y += para(c.text, textX, y, w - textX, regular, 10f, 14.5f, INK70) + 6f
+    var y = grid.unit
+    microLine(name, textX, y, INK)
+    y += t.micro.lead
+    if (c.card.isNotBlank()) y += set(c.card, textX, y, w - textX, t.body, bold)
+    y += set(c.text, textX, y, w - textX, t.body, gray = INK70) + grid.unit
     if (tile > 0) {
-        card(c.card, 14f, 4f, tile)
-        y = maxOf(y, 4f + tile * CARD + 6f)
+        card(c.card, 2 * grid.gutter, grid.unit, tile)
+        y = maxOf(y, grid.unit + tile * CARD + grid.unit)
     }
     ink.fillRect(0f, 0f, 3f, y, INK)
-    return y + 4f
+    return y
 }

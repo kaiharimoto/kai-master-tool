@@ -65,6 +65,10 @@ import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookArt
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFreshness
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMargin
+import com.kaiharimoto.mastertool.core.ai.report.book.CHECK_BOX
+import com.kaiharimoto.mastertool.core.ai.report.book.checkBoxTop
 import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
@@ -114,9 +118,12 @@ import kotlinx.coroutines.withContext
  * The contents stand beside the page on a wide window and slide in on a narrow one; the place is
  * kept per deck while the app runs. A card anywhere opens large; a line's steps show the board after
  * each play, the cards sliding from zone to zone; checklists tick. PDF and JSON from the bar.
+ *
+ * [margin] is B's margin (`docs/guide/FORMAT.md` §5 step 5): each block's number, state and steer marks, filled by the Heavy
+ * Swarm. Empty until its feed exists, and the reader draws nothing of it until then.
  */
 @Composable
-fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier) {
+fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") margin: BookMargin = BookMargin.None) {
     val ai = h.ai
     val c = Mu.colors
     val phone = LocalPhone.current
@@ -232,11 +239,13 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier) {
                     VRule(color = c.ink12)
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                    val gutter = if (phone) 16.dp else 32.dp
-                    val column = minOf(maxWidth - gutter * 2, 600.dp)
-                    // A point is a dp on a phone, a little more on a wide column: the pictures were set for a phone's page.
-                    val z = (column.value / 360f).coerceIn(1.05f, 1.35f)
-                    val width = column.value / z
+                    // The grid (2026-12, `docs/guide/FORMAT.md`): the phone's column is the window less its margins; at a
+                    // desk the reading column is six of twelve columns. A point is a dp, and the pictures are laid out at the
+                    // column's width — never drawn for another and zoomed to fit.
+                    val grid = if (phone) BookGrid.PHONE else BookGrid.DESK
+                    val column = minOf(maxWidth - grid.margin.dp * 2, if (phone) maxWidth else BookGrid.DESK.span(6).dp)
+                    val z = 1f
+                    val width = column.value
                     CompositionLocalProvider(LocalCardLink provides open) {
                         LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                             itemsIndexed(items, key = { _, it -> it.id }) { _, item ->
@@ -253,7 +262,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier) {
                                                 onNote = { text -> keep(notes.note(block, text, System.currentTimeMillis())) },
                                             ) {
                                                 Column {
-                                                    Piece(art, item.block, z, width, column, cards, open, notes, keep)
+                                                    Piece(art, item.block, z, width, cards, open, notes, keep)
                                                     if (item.chapter in older) TypedOnOlderDeck(item.block, ai.name)
                                                 }
                                             }
@@ -487,36 +496,37 @@ private fun Cover(book: GuideBook, column: Dp, jump: (String) -> Unit, cards: (S
     val c = Mu.colors
     val f = LocalMuFonts.current
     val phone = LocalPhone.current
+    val t = BookGrid.PHONE.type
     Column(Modifier.fillMaxWidth().padding(top = if (phone) 16.dp else 32.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         BookPdf.hero(book)?.let { hero ->
             Artwork(hero, column.value, column.value * 0.72f, cards)
             Box(Modifier.fillMaxWidth().height(4.dp).background(c.ink))
-            Box(Modifier.height(22.dp))
+            Box(Modifier.height(20.dp))
         }
         Micro("A deck guide", color = c.ink45)
-        Box(Modifier.height(6.dp))
-        MuText(book.title, style = MuType.display(f).copy(fontSize = if (phone) 40.sp else 52.sp, lineHeight = if (phone) 40.sp else 50.sp), color = c.ink)
+        Box(Modifier.height(8.dp))
+        MuText(book.title, style = MuType.display(f).copy(fontSize = t.display.size.sp, lineHeight = t.display.lead.sp, letterSpacing = (-0.025).em), color = c.ink)
         if (book.subtitle.isNotBlank()) {
             Box(Modifier.height(8.dp))
             Mono(book.subtitle, color = c.ink45)
         }
         if (book.bigIdea.isNotBlank()) {
-            Box(Modifier.height(14.dp))
-            MuText(book.bigIdea, style = MuType.h2(f).copy(fontSize = 20.sp, lineHeight = 26.sp), color = c.ink)
+            Box(Modifier.height(16.dp))
+            MuText(book.bigIdea, style = MuType.h2(f).copy(fontSize = t.head.size.sp, lineHeight = t.head.lead.sp, fontWeight = FontWeight.Medium), color = c.ink)
         }
         Box(Modifier.height(24.dp))
         HRule(color = c.ink)
-        Box(Modifier.height(10.dp))
+        Box(Modifier.height(8.dp))
         Micro("Contents", color = c.ink45)
         Box(Modifier.height(8.dp))
         book.chapters.forEachIndexed { ci, ch ->
             Row(
-                Modifier.fillMaxWidth().cursorPointer(caption = "Go").muClickable { jump(ch.id) }.padding(vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxWidth().cursorPointer(caption = "Go").muClickable { jump(ch.id) }.padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Mono(two(ci + 1), color = c.ink, size = 13.sp)
-                MuText(ch.title, Modifier.weight(1f), style = MuType.body(f).copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), color = if (ch.written) c.ink else c.ink45)
+                Mono(two(ci + 1), color = c.ink, size = t.caption.size.sp)
+                MuText(ch.title, Modifier.weight(1f), style = MuType.body(f).copy(fontSize = t.head.size.sp, lineHeight = t.head.lead.sp, fontWeight = FontWeight.Medium), color = if (ch.written) c.ink else c.ink45)
                 Mono(if (ch.written) "${ch.sections.size} ${if (ch.sections.size == 1) "section" else "sections"}" else "planned", color = c.ink45)
             }
         }
@@ -529,21 +539,23 @@ private fun Opener(book: GuideBook, ci: Int, jump: (String) -> Unit, onBuilder: 
     val c = Mu.colors
     val f = LocalMuFonts.current
     val ch = book.chapters[ci]
+    val t = BookGrid.PHONE.type
     Column(Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 16.dp)) {
         HRule(strong = true)
-        Box(Modifier.height(14.dp))
+        Box(Modifier.height(16.dp))
         Micro("Chapter", color = c.ink45)
-        MuText(two(ci + 1), style = MuType.mono(f, 72.sp).copy(lineHeight = 76.sp, letterSpacing = (-0.04).em), color = c.ink)
-        MuText(ch.title, style = MuType.h1(f).copy(fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 36.sp, letterSpacing = (-0.025).em), color = c.ink)
+        MuText(two(ci + 1), style = MuType.mono(f, t.display.size.sp).copy(lineHeight = t.display.lead.sp, letterSpacing = (-0.035).em), color = c.ink)
+        Box(Modifier.height(8.dp))
+        MuText(ch.title, style = MuType.h1(f).copy(fontWeight = FontWeight.Bold, fontSize = t.chapter.size.sp, lineHeight = t.chapter.lead.sp, letterSpacing = (-0.02).em), color = c.ink)
         if (olderDeck) {
             Box(Modifier.height(10.dp))
             InkNote("Written on an older deck. The numbers $name typed here are from that deck; the pictures' are worked out from the deck as it is.")
         }
         if (ch.summary.isNotBlank()) {
             Box(Modifier.height(10.dp))
-            MuText(ch.summary, style = MuType.body(f).copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium), color = c.ink70)
+            MuText(ch.summary, style = MuType.body(f).copy(fontSize = t.head.size.sp, lineHeight = t.head.lead.sp, fontWeight = FontWeight.Medium), color = c.ink70)
         }
-        Box(Modifier.height(18.dp))
+        Box(Modifier.height(16.dp))
         if (!ch.written) {
             Help("Not written yet: $name writes it in its next writing session.", color = c.ink45)
             if (onBuilder) {
@@ -560,7 +572,7 @@ private fun Opener(book: GuideBook, ci: Int, jump: (String) -> Unit, onBuilder: 
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Mono("${ci + 1}.${si + 1}", color = c.ink45)
-                MuText(s.title, Modifier.weight(1f), style = MuType.body(f).copy(fontSize = 15.sp), color = c.ink)
+                MuText(s.title, Modifier.weight(1f), style = MuType.body(f).copy(fontSize = t.caption.size.sp, lineHeight = t.caption.lead.sp), color = c.ink)
             }
         }
     }
@@ -593,14 +605,15 @@ private fun Head(book: GuideBook, ci: Int, si: Int) {
     val f = LocalMuFonts.current
     val ch = book.chapters[ci]
     val s = ch.sections[si]
-    Column(Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 12.dp)) {
+    val head = BookGrid.PHONE.type.head
+    Column(Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Mono("${two(ci + 1)}.${si + 1}", color = c.ink)
             Micro("— ${ch.title}", color = c.ink45)
         }
         if (s.blocks.firstOrNull() !is Block.Lesson) {
             Box(Modifier.height(8.dp))
-            MuText(s.title, style = MuType.h1(f).copy(fontWeight = FontWeight.Bold, fontSize = 27.sp, lineHeight = 29.sp, letterSpacing = (-0.025).em), color = c.ink)
+            MuText(s.title, style = MuType.h1(f).copy(fontWeight = FontWeight.Bold, fontSize = head.size.sp, lineHeight = head.lead.sp, letterSpacing = (-0.01).em), color = c.ink)
         }
     }
 }
@@ -611,11 +624,11 @@ private fun Head(book: GuideBook, ci: Int, si: Int) {
  * and graded by the person, and the odds for going first or second — the ticks and grades kept in the person's marks.
  */
 @Composable
-private fun Piece(art: BookArt, b: Block, z: Float, width: Float, column: Dp, cards: (String) -> Card?, open: (String) -> Unit, notes: BookNotes, keep: (BookNotes) -> Unit) {
+private fun Piece(art: BookArt, b: Block, z: Float, width: Float, cards: (String) -> Card?, open: (String) -> Unit, notes: BookNotes, keep: (BookNotes) -> Unit) {
     val onTag: (String) -> Unit = { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         when (b) {
-            is Block.Text -> Words(b, column)
+            is Block.Text -> Words(b)
             is Block.Line -> LineView(art, b, z, width, cards, open)
             is Block.Checklist -> {
                 val d = remember(art, b, width) { art.drawings(b, width) }
@@ -631,14 +644,17 @@ private fun Piece(art: BookArt, b: Block, z: Float, width: Float, column: Dp, ca
                             if (item != null) keep(notes.tick(b.id, item, item !in ticks, System.currentTimeMillis())) else onTag(tag)
                         },
                         overlay = { s ->
+                            // The box where the drawing put it (`checklistBlock`), filled, a tick in paper.
+                            val k = CHECK_BOX / 9f
                             tags.filter { it.tag.substringAfter(':').toIntOrNull() in ticks }.forEach { t ->
-                                drawRect(ink, Offset(0f, (t.top + 2f) * s), Size(9f * s, 9f * s))
+                                val top = t.top + checkBoxTop(BookGrid.PHONE.type.body.lead)
+                                drawRect(ink, Offset(0f, top * s), Size(CHECK_BOX * s, CHECK_BOX * s))
                                 val p = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(2f * s, (t.top + 6.5f) * s)
-                                    lineTo(4f * s, (t.top + 8.6f) * s)
-                                    lineTo(7.2f * s, (t.top + 4f) * s)
+                                    moveTo(2f * k * s, (top + 4.5f * k) * s)
+                                    lineTo(4f * k * s, (top + 6.6f * k) * s)
+                                    lineTo(7.2f * k * s, (top + 2f * k) * s)
                                 }
-                                drawPath(p, paper, style = Stroke(1.3f * s))
+                                drawPath(p, paper, style = Stroke(1.6f * s))
                             }
                         },
                     )
@@ -720,28 +736,17 @@ private fun OddsView(art: BookArt, b: Block.Odds, z: Float, width: Float, cards:
     }
 }
 
-/** Words, a paragraph at a line of the text; a label in the margin on a wide column, over the words on a narrow one. */
+/** Words at the grid's body, 16/24, a paragraph at a line of the text; a label in micro caps over them, as the PDF sets it. */
 @Composable
-private fun Words(t: Block.Text, column: Dp) {
+private fun Words(t: Block.Text) {
     val c = Mu.colors
     val f = LocalMuFonts.current
-    val style = MuType.body(f).copy(fontSize = 16.sp, lineHeight = 25.sp)
+    val body = BookGrid.PHONE.type.body
+    val style = MuType.body(f).copy(fontSize = body.size.sp, lineHeight = body.lead.sp)
     val paragraphs = remember(t.text) { t.text.split('\n').filter { it.isNotBlank() } }
-    val body: @Composable (Modifier) -> Unit = { m ->
-        Column(m, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            paragraphs.forEach { MuText(styled(ChatMarkdown.inline(it)), style = style, color = c.ink) }
-        }
-    }
-    when {
-        t.label.isBlank() -> body(Modifier.fillMaxWidth())
-        column >= 520.dp -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Micro(t.label, Modifier.width(96.dp).padding(top = 6.dp), color = c.ink, maxLines = 2)
-            body(Modifier.weight(1f))
-        }
-        else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Micro(t.label, color = c.ink)
-            body(Modifier.fillMaxWidth())
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (t.label.isNotBlank()) Micro(t.label, color = c.ink)
+        paragraphs.forEach { MuText(styled(ChatMarkdown.inline(it)), style = style, color = c.ink) }
     }
 }
 
