@@ -139,7 +139,9 @@ class BookHtmlTest {
     @Test
     fun aPlannedChapterSaysSoAndANumberIsShort() {
         val planned = GuideBook("Empty", chapters = listOf(GuideBook.Chapter(title = "Lines"))).withIds()
-        assertTrue("Not written yet" in BookHtml.render(planned, raw, faces, { null }))
+        // An export carries kept chapters only (2026-12): a planned one is left out, unless the caller keeps it.
+        assertTrue("Lines" !in BookHtml.render(planned, raw, faces, { null }).substringAfter("<main>"))
+        assertTrue("Not written yet" in BookHtml.render(planned, raw, faces, { null }, kept = { true }))
         assertEquals("12.5", SvgInk.n(12.5f))
         assertEquals("-3", SvgInk.n(-3.001f))
         assertEquals("0.05", SvgInk.n(0.05f))

@@ -26,8 +26,10 @@ class BookArt(
     val copies: (String) -> Int,
     /** Who the names in the words are (2026-12): their marks set before them. */
     val marks: BookMarks = BookMarks.NONE,
+    /** The grid the pictures' words and gutters are set on: the phone's, or the slides' larger type. */
+    val grid: BookGrid = BookGrid.PHONE,
 ) {
-    private val pen = Pen(faces, RecordingInk(), book.title).also { it.marks = marks }
+    private val pen = Pen(faces, RecordingInk(), book.title, grid).also { it.marks = marks }
 
     /** One frame of a line's board, with which card each tile is: what an animation moves. */
     data class Frame(val step: Int, val drawing: Drawing)
@@ -83,7 +85,7 @@ class BookArt(
          * The pictures of [book] worked out from [deck] (its main deck by name) when there is one, else
          * from the book's roles; [kind] from the card pool, else guessed.
          */
-        fun of(faces: Faces, book: GuideBook, deck: List<String>? = null, kind: CardKind? = null, marks: BookMarks = BookMarks.NONE): BookArt {
+        fun of(faces: Faces, book: GuideBook, deck: List<String>? = null, kind: CardKind? = null, marks: BookMarks = BookMarks.NONE, grid: BookGrid = BookGrid.PHONE): BookArt {
             val facts = GuideFacts.of(book.roles, deck)
             val counts: (String) -> Int = if (deck != null) {
                 val byName = deck.groupingBy { it.lowercase() }.eachCount()
@@ -93,7 +95,7 @@ class BookArt(
                 ({ byName[it.lowercase()] ?: 0 })
             }
             val guessed = guess(book)
-            return BookArt(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks)
+            return BookArt(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks, grid)
         }
 
         /** Without the card pool: a set card, or a card in a role named for traps, is a trap; the rest monsters. */
@@ -318,10 +320,12 @@ fun Pen.checklistBlock(c: Block.Checklist, w: Float): Float {
  */
 fun Pen.table(t: Block.Table, w: Float): Float {
     val type = grid.type
+    // A slide's table is set at its body size: the caption reads small on a slide (kai's mockup).
+    val cell = if (grid == BookGrid.SLIDES) type.body else type.caption
     val cols = maxOf(t.header.size, t.rows.maxOfOrNull { it.size } ?: 0)
     if (cols == 0) return 0f
     val gap = grid.gutter
-    val natural = (0 until cols).map { c -> (listOf(t.header.getOrElse(c) { "" }) + t.rows.map { it.getOrElse(c) { "" } }).maxOf { regular.width(Pen.clean(it), type.caption.size) } + 2f }
+    val natural = (0 until cols).map { c -> (listOf(t.header.getOrElse(c) { "" }) + t.rows.map { it.getOrElse(c) { "" } }).maxOf { regular.width(Pen.clean(it), cell.size) } + 2f }
     val room = w - gap * (cols - 1)
     val stacks = cols > 2 && room / cols < 72f && natural.sum() > room
     val rowMin = 4 * grid.unit
@@ -333,9 +337,9 @@ fun Pen.table(t: Block.Table, w: Float): Float {
         y += type.micro.lead + grid.unit
         t.rows.forEach { row ->
             val top = y
-            y += set(row.firstOrNull().orEmpty(), 0f, y, w, type.caption, medium)
+            y += set(row.firstOrNull().orEmpty(), 0f, y, w, cell, medium)
             val rest = (1 until cols).mapNotNull { c -> row.getOrNull(c)?.takeIf { it.isNotBlank() }?.let { v -> t.header.getOrNull(c)?.takeIf { it.isNotBlank() }?.let { "$it: $v" } ?: v } }
-            if (rest.isNotEmpty()) y += set(rest.joinToString(" · "), 0f, y, w, type.caption, gray = INK70)
+            if (rest.isNotEmpty()) y += set(rest.joinToString(" · "), 0f, y, w, cell, gray = INK70)
             y = maxOf(y + grid.unit, top + rowMin)
             ink.line(0f, y, w, y, INK12, 0.5f)
         }
@@ -346,10 +350,10 @@ fun Pen.table(t: Block.Table, w: Float): Float {
     t.header.forEachIndexed { c, h -> microLine(fit(h.uppercase(), regular, type.micro.size, widths[c]), x(c), y, INK45) }
     y += type.micro.lead + grid.unit
     t.rows.forEach { row ->
-        val h = (0 until cols).maxOf { c -> setHeight(row.getOrElse(c) { "" }, widths[c], type.caption) }
+        val h = (0 until cols).maxOf { c -> setHeight(row.getOrElse(c) { "" }, widths[c], cell) }
         val rowH = maxOf(rowMin, h + 2 * grid.unit)
         val top = y + (rowH - h) / 2
-        (0 until cols).forEach { c -> set(row.getOrElse(c) { "" }, x(c), top, widths[c], type.caption, if (c == 0) medium else regular) }
+        (0 until cols).forEach { c -> set(row.getOrElse(c) { "" }, x(c), top, widths[c], cell, if (c == 0) medium else regular) }
         y += rowH
         ink.line(0f, y, w, y, INK12, 0.5f)
     }

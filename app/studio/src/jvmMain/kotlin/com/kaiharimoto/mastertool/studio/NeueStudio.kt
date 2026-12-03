@@ -763,7 +763,7 @@ fun neueMain(args: Array<String>) {
                 println("[neue-studio] sync: ${decks.size} decks here: ${decks.joinToString { it.entry.name }}")
                 println("[neue-studio] sync: theme ${h.neue.prefs.theme}, ${h.webs.library.webs.size} webs, ai files ${java.io.File(com.kaiharimoto.neue.platform.Platform.dataDir, "ai").walkTopDown().count { it.isFile }}")
             }
-            // --book=pdf|json|all: the sample reader's guide (the Las Vegas Labrynth as a book) written to shots/ (1.0.67).
+            // --book=pdf|slides|json|all: the sample reader's guide (the Las Vegas Labrynth as a book) written to shots/ (1.0.67).
             map["book"]?.let { which ->
                 val book = BookSample.labrynth
                 val dir = java.io.File(map["out"] ?: "shots").also { it.mkdirs() }
@@ -771,6 +771,11 @@ fun neueMain(args: Array<String>) {
                     val bytes = kotlinx.coroutines.runBlocking { AiDocs.bookBytes(h, book) }
                     java.io.File(dir, "book.pdf").writeBytes(bytes)
                     println("[neue-studio] book: ${bytes.size / 1024} KiB to ${dir}/book.pdf")
+                }
+                if (which == "slides" || which == "all") {
+                    val bytes = kotlinx.coroutines.runBlocking { AiDocs.bookBytes(h, book, slides = true) }
+                    java.io.File(dir, "book-slides.pdf").writeBytes(bytes)
+                    println("[neue-studio] book: ${bytes.size / 1024} KiB to ${dir}/book-slides.pdf")
                 }
                 if (which == "json" || which == "all") {
                     java.io.File(dir, "book.json").writeText(GuideBook.write(book))

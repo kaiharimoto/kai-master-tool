@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.report.GuideDoc
 import com.kaiharimoto.mastertool.core.ai.report.ReportPdf
 import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSlides
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.model.CardCategory
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -88,7 +89,7 @@ object AiDocs {
      * A reader's guide as a PDF (1.0.67): every card it names drawn in the artwork the person chose,
      * as JPEGs small enough to send in a chat — the cover's hero at 600 pixels, every other tile at 240.
      */
-    suspend fun bookBytes(h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes()): ByteArray {
+    suspend fun bookBytes(h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes(), slides: Boolean = false): ByteArray {
         val hero = BookPdf.hero(book)
         val pictures = HashMap<String, PdfImage>()
         val large = HashMap<String, PdfImage>()
@@ -108,7 +109,9 @@ object AiDocs {
         // A deck named in the words is drawn with its cover: its picture fetched with the cards'.
         withContext(Dispatchers.Default) { coverPictures(h, book, marks).forEach { (name, card) -> GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.let { pictures.putIfAbsent(name, it) } } }
         return withContext(Dispatchers.Default) {
-            BookPdf.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back)
+            // The slides (2026-12): the same book, kept chapters only, on 16 : 9 pages — and never the person's notes.
+            if (slides) BookSlides.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, marks, back = back)
+            else BookPdf.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back)
         }
     }
 
@@ -118,6 +121,15 @@ object AiDocs {
             return
         }
         deliverFile("${safe(book.title)} · reader's guide.pdf", "application/pdf", bytes)?.let { h.neue.note = Note(it) }
+    }
+
+    /** A reader's guide as desktop slides (2026-12): 16 : 9 pages to present from, offered beside the phone's PDF. */
+    suspend fun deliverBookSlides(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {
+        val bytes = runCatching { bookBytes(h, book, deck, slides = true) }.getOrElse {
+            h.neue.note = Note("The slides could not be made")
+            return
+        }
+        deliverFile("${safe(book.title)} · slides.pdf", "application/pdf", bytes)?.let { h.neue.note = Note(it) }
     }
 
     /**

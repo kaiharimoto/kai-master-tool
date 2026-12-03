@@ -54,7 +54,10 @@ object BookPdf {
         marks: BookMarks = BookMarks(card = { n -> n.takeIf { art(it) != null } }),
         /** kai's card back (`card_back.png`), what a set card wears at half opacity; without it, a dark card. */
         back: PdfImage? = null,
+        /** Which chapters a shared PDF carries (2026-12): kept ones only — never a planned one, a draft or a progress view. */
+        kept: (GuideBook.Chapter) -> Boolean = GuideBook::kept,
     ): ByteArray {
+        val book = GuideBook.forExport(book, kept)
         val bookArt = BookArt.of(Faces.of(fonts), book, deck, kind, marks)
         // First to learn where each section lands, then for real.
         val first = Paper(fonts, art, hero, null, book.title, back).also { it.pen.marks = marks }

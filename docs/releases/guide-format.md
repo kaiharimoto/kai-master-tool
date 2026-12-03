@@ -35,6 +35,12 @@ and Neue's shared code, so it ships on both tracks.
 - **Fixes from review**: a section's head never ends a page (it keeps with its first block, and a picture that fits a page
   moves to the next one whole); every type size in the PDF and the HTML is one of the six, big numbers included; at a desk
   the HTML's pictures fill the reading column; long labels wrap instead of being cut; micro caps keep Ai's name as written.
+- **The guide as desktop slides** (slice 4): **Slides** beside PDF in the reader's bar makes a 16 : 9 PDF of
+  1280 × 720 pages to present from — the cover with the deck's art, contents that link to each chapter, a chapter's
+  opener with its sections, then one block a slide on twelve columns at 24/32 (tables too), a line as a film strip of up
+  to five boards a slide on columns 3–12, each step's stops under its own board, a running head and `03 / 18` on each.
+- **Shared exports carry kept chapters only** (slice 4): the phone PDF, the slides and the HTML leave out a planned
+  chapter, which is not written yet — the reader in the app still shows it. The slides never carry your own notes.
 
 ## Stored data
 - **A guide with a block from a later version still reads.** Until now a book was read in one piece, so one block of a kind

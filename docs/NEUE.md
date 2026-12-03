@@ -2612,6 +2612,13 @@ and extensive, which is good, and why we need Ai").
   and the PDF's page-breaking words; the HTML writes each mark as a small SVG (`SvgInk.Writer.mark`, card art from the one
   library), and the reader sets `BookMarks.drawing` as inline content. A pen without marks (`BookMarks.NONE`) sets words as
   before. No markup is added: shipped builds strip `[[`, `]]` and `**` only.
+- **The slides** (2026-12, `BookSlides`, `AiDocs.deliverBookSlides`, the reader's **Slides**): the book on
+  `BookGrid.SLIDES`, 1280 × 720 pt — a cover, contents that link, an opener a chapter, then a slide a block (words on eight
+  columns at 24/32 running on under the same head; pictures from `BookArt` laid out on the slide grid, a column narrower at
+  a time when one is too tall, tables at body size; a line a film strip of up to `STRIP` boards, two columns each on
+  columns 3–12, each step's stops under its own board). **Every export passes `GuideBook.kept`** (`forExport`: written
+  chapters; the Heavy Swarm's drafts and progress chapter join that one rule) — the PDF, the slides and the HTML; the reader
+  shows every chapter. `--book=slides`.
 - **Ai writes it a chapter at a time** (`AiSession.MODE_WRITE`, the `write-guide` skill, the
   `reader_guide` tool): "Write the reader's guide" is the fifth way into Fine Tuning, and in the
   palette. It reads its notes, the deck, the web and the siding plans; sets the front and the outline

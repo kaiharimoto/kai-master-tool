@@ -50,7 +50,10 @@ object BookHtml {
         marks: BookMarks = BookMarks(card = { n -> n.takeIf { art(it) != null } }),
         /** kai's card back as a `data:` address: a set card wears it at half opacity, in the page once. */
         back: String? = null,
+        /** Which chapters the page carries: an export's kept ones ([GuideBook.kept]), as the PDF and the slides. */
+        kept: (GuideBook.Chapter) -> Boolean = GuideBook::kept,
     ): String = buildString {
+        @Suppress("NAME_SHADOWING") val book = GuideBook.forExport(book, kept)
         val bookArt = BookArt.of(faces, book, deck, kind, marks)
         val svg = SvgInk.Writer(faces.mono, art, hero, back)
         val words = Words(marks, svg)

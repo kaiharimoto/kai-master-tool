@@ -434,6 +434,17 @@ private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<
             }
         }
     }, variant = BtnVariant.GHOST, size = BtnSize.SM, icon = Icons.Export, enabled = !making, reason = "The PDF is being made")
+    // The slides (2026-12): kept chapters on 16 : 9 pages, to present from a desk.
+    MuButton("Slides", {
+        making = true
+        scope.launch {
+            try {
+                AiDocs.deliverBookSlides(h, deckId, book, deck)
+            } finally {
+                making = false
+            }
+        }
+    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !making, reason = "A file is being made")
     MuButton("HTML", {
         making = true
         scope.launch {

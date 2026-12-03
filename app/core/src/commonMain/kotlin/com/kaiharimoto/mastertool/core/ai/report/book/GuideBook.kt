@@ -131,6 +131,16 @@ data class GuideBook(
 
         fun write(book: GuideBook): String = pretty.encodeToString(serializer(), book)
 
+        /**
+         * Whether [chapter] goes into a shared export — the phone PDF, the slides, the HTML (2026-12, kai: "kept chapters
+         * only"): written, so never a planned one. The one rule every export calls; the Heavy Swarm's drafts and progress
+         * chapter join it at integration. The reader in the app shows every chapter, planned ones too.
+         */
+        fun kept(chapter: Chapter): Boolean = chapter.written
+
+        /** [book] as an export carries it: its [kept] chapters only. */
+        fun forExport(book: GuideBook, kept: (Chapter) -> Boolean = ::kept): GuideBook = book.copy(chapters = book.chapters.filter(kept))
+
         /** "Where it breaks" as an id: lower case, words joined by dashes. */
         fun slug(text: String): String =
             text.lowercase().map { if (it.isLetterOrDigit()) it else '-' }.joinToString("").split('-').filter { it.isNotEmpty() }.joinToString("-").take(40)
