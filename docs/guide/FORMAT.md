@@ -40,13 +40,13 @@ phone, twelve on the desk. Every leading is a multiple of the unit; three captio
   what he shares look the same. Its measured faults go: a section no longer starts a page (chapters do), one left edge
   per role (heads, text, labels on the columns — not 20, 46, 50 and 106 pt), and one type scale.
 - **The slides** are the desk's grid on a landscape page, one idea per slide: a chapter opener, a lesson, a line as a
-  film strip of up to five boards, a matchup with its art, a table. Kept chapters only. Contents, links and bookmarks as
+  film strip of five boards (kai's pick over three larger ones), a matchup with its art, a table. Kept chapters only. Contents, links and bookmarks as
   the phone PDF has them.
 - **Pictures are laid out at the width they are drawn**: at the phone's six columns on the phone (no 600 px drawing
   scaled to 58 %), on the columns at the desk. No text inside a picture under 11 px.
 - **Cards** keep their shape (1 : 1.4583) and are a whole number of columns wide.
 - **Boards**: column 1 the step and phase, columns 2–6 the five zones; the Extra Monster row only when a card is in it;
-  what changed framed 3 px; a Set card hatched and tagged, never coloured.
+  what changed framed 3 px; a Set card is its art under the duel table's card back at half opacity (§3).
 - **Numbers with a range** are a bar on a 0–100 axis with a tick at 50; an estimate is hatched with a dashed edge; every
   number names its source under it.
 - **Tables**: caption size, 32 px rows, a heavy rule on top, hairlines between; on the phone a wide row stacks into two
@@ -61,6 +61,19 @@ phone, twelve on the desk. Every leading is a multiple of the unit; three captio
   never reads as a card. Wherever a matchup is named — a heading, a table row, a front-page card — its art is there.
 - **A term** (a phase, a zone, an action such as Normal Summon or negate, a role such as starter, extender, hand trap,
   brick) gets its own symbol from a fixed glossary in `:core`, **ink only**: card art is the only colour allowed.
+- **How often** (kai, 3 Dec, after the mockups): a card's thumbnail and a deck's art on **every** mention; a term's symbol
+  on its **first mention in a paragraph** only (term symbols were 17 of 31 marks in a dense paragraph marked every time).
+- **The glossary, as kai approved it** (16 terms, ink only unless said): *phases* — Main Phase, Battle Phase, End Phase,
+  each a boxed letter (M, B, E), outlined on your turn and solid on theirs; *zones* — Hand (a fan of cards), Deck (two
+  cards stacked), Graveyard (a card with a cross); *actions* — Normal Summon (an open triangle), Special Summon (a solid
+  triangle), **Set (the duel table's card back, below)**, Search (an arrow down into a tray), Activate (a solid diamond),
+  Negate (a struck circle); *roles* — Starter (a play triangle in a circle), Extender (a plus), Hand trap (a bolt), Brick
+  (a brick wall). More may be added later; none may take a steer mark's shape where both are shown together.
+- **A Set card is drawn with the duel table's card back** (kai: "more recognizable than the lines. I still want to know
+  what card is set though so it should still be translucent"): kai's own back (`card_back.png`, `CardBackArt`) over the
+  card's art at half opacity, as the Duel table draws a set card (1.0.93) — in boards, in film strips, and as the Set
+  term's symbol. It replaces the hatching the mockups used. The back is card art, so its colour is allowed; it is
+  embedded once per document like every picture.
 - **Resolved when drawn, from what is already written.** A name in `[[…]]` is looked up in order card → deck → term; no
   new markup. Shipped builds strip `[[`, `]]` and `**` only, so a prefix such as `[[deck:…]]` would print raw on them.
 - **Each picture is embedded once per document**: the HTML defines each card's art once and reuses it (today the sample
