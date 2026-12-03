@@ -67,6 +67,23 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookArt
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFreshness
 import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.BookMargin
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMark
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
+import com.kaiharimoto.mastertool.core.ai.text.Inline
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import com.kaiharimoto.mastertool.core.ai.report.book.CHECK_BOX
 import com.kaiharimoto.mastertool.core.ai.report.book.checkBoxTop
 import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
@@ -139,11 +156,17 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     val current = if (onBuilder) h.builder.deck else saved
     // The numbers the pictures draw are worked out from that deck, never the one the book was written on.
     val deck = remember(current, h.builder.index) { current?.main?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
-    val art = remember(fonts, book, deck) {
-        val f = fonts
-        if (f != null && book != null) BookArt.of(f, book, deck, AiDocs.kind(h)) else null
-    }
     val cards: (String) -> Card? = remember(h.builder.index) { { name -> h.builder.index.byName(name) } }
+    // Who the names in the words are (2026-12, `docs/guide/FORMAT.md` §3): a card the pool knows, a deck of the library by
+    // its cover, else a term of the glossary — each a mark before its name.
+    val covers by produceState(emptyMap<String, String>(), deckId) {
+        value = withContext(Dispatchers.IO) { AiDocs.deckCovers(h) }
+    }
+    val marks = remember(cards, covers) { BookMarks(card = { n -> cards(n)?.name }, deck = { n -> covers[n.lowercase()] }) }
+    val art = remember(fonts, book, deck, marks) {
+        val f = fonts
+        if (f != null && book != null) BookArt.of(f, book, deck, AiDocs.kind(h), marks) else null
+    }
     val open: (String) -> Unit = { name -> cards(name)?.let { h.neue.viewing = Viewing(it, null, 0) } }
     val write = {
         h.neue.reading = null
@@ -246,7 +269,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                     val column = minOf(maxWidth - grid.margin.dp * 2, if (phone) maxWidth else BookGrid.DESK.span(6).dp)
                     val z = 1f
                     val width = column.value
-                    CompositionLocalProvider(LocalCardLink provides open) {
+                    CompositionLocalProvider(LocalCardLink provides open, LocalBookMarks provides marks, LocalBookCards provides cards) {
                         LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                             itemsIndexed(items, key = { _, it -> it.id }) { _, item ->
                                 Box(Modifier.width(column)) {
@@ -736,7 +759,15 @@ private fun OddsView(art: BookArt, b: Block.Odds, z: Float, width: Float, cards:
     }
 }
 
-/** Words at the grid's body, 16/24, a paragraph at a line of the text; a label in micro caps over them, as the PDF sets it. */
+/** Who the names in the reader's words are, and the pool their art comes from: given by [BookReader]. */
+private val LocalBookMarks = compositionLocalOf { BookMarks.NONE }
+private val LocalBookCards = compositionLocalOf<(String) -> Card?> { { null } }
+
+/**
+ * Words at the grid's body, 16/24, a paragraph at a line of the text; a label in micro caps over them, as the PDF sets it.
+ * A card, deck or term named in `[[…]]` has its mark set in the line before its name (2026-12), drawn from the same
+ * [BookMarks.drawing] the PDF and the HTML paint; a card's name still opens the card.
+ */
 @Composable
 private fun Words(t: Block.Text) {
     val c = Mu.colors
@@ -744,9 +775,67 @@ private fun Words(t: Block.Text) {
     val body = BookGrid.PHONE.type.body
     val style = MuType.body(f).copy(fontSize = body.size.sp, lineHeight = body.lead.sp)
     val paragraphs = remember(t.text) { t.text.split('\n').filter { it.isNotBlank() } }
+    val marks = LocalBookMarks.current
+    val cards = LocalBookCards.current
+    val density = LocalDensity.current
+    val h = BookMarks.height(body.size)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (t.label.isNotBlank()) Micro(t.label, color = c.ink)
-        paragraphs.forEach { MuText(styled(ChatMarkdown.inline(it)), style = style, color = c.ink) }
+        paragraphs.forEach { para ->
+            val inlines = remember(para) { ChatMarkdown.inline(para) }
+            val found = remember(inlines, marks) {
+                inlines.filterIsInstance<Inline.Card>().map { it.name }.distinct().mapNotNull { n -> marks.resolve(n)?.let { n to it } }.toMap()
+            }
+            if (found.isEmpty()) {
+                MuText(styled(inlines), style = style, color = c.ink)
+            } else {
+                val text = markedText(inlines, found)
+                // The mark's box in sp, as the words' size is; its drawing scaled to fill it whatever the font scale.
+                val content = remember(found, density) {
+                    found.map { (name, m) ->
+                        val d = BookMarks.drawing(m, h)
+                        val gap = BookMarks.gap(h)
+                        "mk:$name" to InlineTextContent(Placeholder((d.width + gap).sp, h.sp, PlaceholderVerticalAlign.TextCenter)) {
+                            val z = with(density) { h.sp.toDp().value } / h
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) { DrawingView(d, z, cards) }
+                        }
+                    }.toMap()
+                }
+                MuText(text, style = style, color = c.ink, inlineContent = content)
+            }
+        }
+    }
+}
+
+/** [styled]'s words with a mark's place before each name in [found]: a card's name a link that opens it, as [styled] has it. */
+@Composable
+private fun markedText(inlines: List<Inline>, found: Map<String, BookMark>): AnnotatedString {
+    val plain = styled(inlines.map { if (it is Inline.Card && it.name in found) Inline.Text("\u0000") else it })
+    val names = inlines.filterIsInstance<Inline.Card>().filter { it.name in found }.map { it.name }
+    val link = LocalCardLink.current
+    val card = SpanStyle(fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline)
+    var k = 0
+    return buildAnnotatedString {
+        // [styled] set every other piece; each stand-in becomes the mark and its name.
+        var at = 0
+        val raw = plain.text
+        while (true) {
+            val next = raw.indexOf('\u0000', at)
+            if (next < 0) {
+                append(plain.subSequence(at, raw.length))
+                break
+            }
+            append(plain.subSequence(at, next))
+            val name = names[k++]
+            appendInlineContent("mk:$name", "▪")
+            val m = found.getValue(name)
+            if (m is BookMark.Card && link != null) {
+                withLink(LinkAnnotation.Clickable("card:${m.card}", TextLinkStyles(style = card, hoveredStyle = card.copy(fontWeight = FontWeight.Bold))) { link(m.card) }) { append(name) }
+            } else {
+                withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(name) }
+            }
+            at = next + 1
+        }
     }
 }
 

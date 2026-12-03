@@ -350,7 +350,9 @@ fun Pen.ledger(side: ReaderGuide.Side, facts: GuideFacts.Side, x: Float, top: Fl
     var y = top + grid.unit
     val moved = "±${facts.moved}"
     val mw = mono.width(moved, cap.size) + grid.gutter
-    y += set(side.matchup, x, y, w - mw, head, bold, tracking = -0.3f)
+    // The matchup with its deck's art before it (2026-12), when the pen knows who names are and the matchup is one.
+    val title = if (marks !== BookMarks.NONE && marks.resolve(side.matchup) != null) "[[${side.matchup}]]" else side.matchup
+    y += set(title, x, y, w - mw, head, bold, tracking = -0.3f)
     right(mono, cap.size, x + w, grid.baseline(top + grid.unit, head), moved, INK45)
     y += grid.unit
     val base = y

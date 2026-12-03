@@ -23,6 +23,12 @@ and Neue's shared code, so it ships on both tracks.
 - **The reader in the app is on the grid** (slice 2): the same sizes, a point a dp, pictures laid out at the reading
   column's own width — the zoom that blew a phone's pictures up by a third is gone. A labelled passage has its label over
   it, as in the PDF and the HTML.
+- **A mark beside every card, deck and term named in the guide's words** (slice 3): a card its chosen art, card-shaped and
+  as tall as a capital and its descenders; a deck — a matchup, a deck of the library — its cover art as a little stack, so
+  it never reads as a card; a term (a phase, a zone, an action such as Normal Summon or negate, a role such as starter or
+  hand trap) its own symbol, in ink only, from a fixed glossary of 34. In the reader, the PDF and the HTML alike, from the
+  `[[Name]]` the guide already writes — looked up card first, then deck, then term, when it is drawn, so nothing new is
+  stored and older builds still read the words as they were. A matchup's siding shows its deck's art beside its name.
 
 ## Stored data
 - **A guide with a block from a later version still reads.** Until now a book was read in one piece, so one block of a kind

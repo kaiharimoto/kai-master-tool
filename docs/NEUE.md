@@ -2603,6 +2603,13 @@ and extensive, which is good, and why we need Ai").
   to start afresh over a file that is there but does not read — so no new block kind may be stored until every shipped
   build keeps unknown ones. `BookMargin` is B's margin's seam (block number, state, steer marks), empty until the Heavy
   Swarm fills it.
+- **Marks in the words** (2026-12, `FORMAT.md` §3): a `[[Name]]` is resolved when drawn by `BookMarks` — a card the pool
+  knows (`BookMark.Card`, its art), then a deck (`Deck`, its cover drawn twice as a stack; `AiDocs.deckCovers` reads the
+  library), then a term of `BookGlossary` (`Term`: phases, zones, actions, roles, each an ink-only symbol in a square) — and
+  set before its name, `BookMarks.height` tall (17 on body's 16). `MarkedWords` lays marked words out once, for `Pen.set`
+  and the PDF's page-breaking words; the HTML writes each mark as a small SVG (`SvgInk.Writer.mark`, card art from the one
+  library), and the reader sets `BookMarks.drawing` as inline content. A pen without marks (`BookMarks.NONE`) sets words as
+  before. No markup is added: shipped builds strip `[[`, `]]` and `**` only.
 - **Ai writes it a chapter at a time** (`AiSession.MODE_WRITE`, the `write-guide` skill, the
   `reader_guide` tool): "Write the reader's guide" is the fifth way into Fine Tuning, and in the
   palette. It reads its notes, the deck, the web and the siding plans; sets the front and the outline

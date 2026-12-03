@@ -47,12 +47,14 @@ object BookPdf {
         kind: CardKind? = null,
         hero: (String) -> PdfImage? = art,
         notes: BookNotes = BookNotes(),
+        /** Who the names in the words are; by default a card is a name with a picture, and terms are the glossary's. */
+        marks: BookMarks = BookMarks(card = { n -> n.takeIf { art(it) != null } }),
     ): ByteArray {
-        val bookArt = BookArt.of(Faces.of(fonts), book, deck, kind)
+        val bookArt = BookArt.of(Faces.of(fonts), book, deck, kind, marks)
         // First to learn where each section lands, then for real.
-        val first = Paper(fonts, art, hero, null, book.title)
+        val first = Paper(fonts, art, hero, null, book.title).also { it.pen.marks = marks }
         Layout(first, book, bookArt, updated, null, notes).run()
-        val second = Paper(fonts, art, hero, zlib, book.title)
+        val second = Paper(fonts, art, hero, zlib, book.title).also { it.pen.marks = marks }
         Layout(second, book, bookArt, updated, first.landed, notes).run()
         return second.finish()
     }
@@ -314,7 +316,13 @@ object BookPdf {
             if (t.text.isBlank()) return
             var first = true
             t.text.split('\n').filter { it.isNotBlank() }.forEach { para ->
-                pen.wrap(para, faces.regular, T.body.size, CW).forEach { line ->
+                // A line at a time, so a page can break between any two; a named card, deck or term with its mark.
+                val draws: List<(Float) -> Unit> = if (pen.marked(para)) {
+                    pen.markedLines(para, faces.regular, T.body, CW).map { l -> { top: Float -> pen.line(l, MARGIN, top, T.body) } }
+                } else {
+                    pen.wrap(para, faces.regular, T.body.size, CW).map { l -> { top: Float -> pen.ink.text(faces.regular, T.body.size, MARGIN, GRID.baseline(top, T.body), l, INK) } }
+                }
+                draws.forEach { draw ->
                     val label = first && t.label.isNotBlank()
                     paper.room(T.body.lead + if (label) T.micro.lead else 0f)
                     if (label) {
@@ -322,7 +330,7 @@ object BookPdf {
                         paper.y += T.micro.lead
                     }
                     first = false
-                    pen.ink.text(faces.regular, T.body.size, MARGIN, GRID.baseline(paper.y, T.body), line, INK)
+                    draw(paper.y)
                     paper.y += T.body.lead
                 }
                 paper.y += U

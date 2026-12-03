@@ -24,8 +24,10 @@ class BookArt(
     val kind: CardKind,
     /** How many copies of a card the deck runs: the deck's own count, or the roles'. */
     val copies: (String) -> Int,
+    /** Who the names in the words are (2026-12): their marks set before them. */
+    val marks: BookMarks = BookMarks.NONE,
 ) {
-    private val pen = Pen(faces, RecordingInk(), book.title)
+    private val pen = Pen(faces, RecordingInk(), book.title).also { it.marks = marks }
 
     /** One frame of a line's board, with which card each tile is: what an animation moves. */
     data class Frame(val step: Int, val drawing: Drawing)
@@ -46,6 +48,7 @@ class BookArt(
             h
         })
         is Block.Ledger -> listOf(pen.record(width) {
+            // The matchup with its deck's art (FORMAT.md §3), when the name is a deck the app knows.
             ledger(block.side, GuideFacts.Side(block.side.matchup, GuideFacts.counted(block.side.sideIn), GuideFacts.counted(block.side.sideOut)), 0f, 0f, width)
         })
         is Block.Hands -> if (block.hands.isEmpty()) listOf(pen.record(width) { hands(facts, 0f, 0f, width) }) else block.hands.map { h -> pen.record(width) { puzzle(h, width) } }
@@ -80,7 +83,7 @@ class BookArt(
          * The pictures of [book] worked out from [deck] (its main deck by name) when there is one, else
          * from the book's roles; [kind] from the card pool, else guessed.
          */
-        fun of(faces: Faces, book: GuideBook, deck: List<String>? = null, kind: CardKind? = null): BookArt {
+        fun of(faces: Faces, book: GuideBook, deck: List<String>? = null, kind: CardKind? = null, marks: BookMarks = BookMarks.NONE): BookArt {
             val facts = GuideFacts.of(book.roles, deck)
             val counts: (String) -> Int = if (deck != null) {
                 val byName = deck.groupingBy { it.lowercase() }.eachCount()
@@ -90,7 +93,7 @@ class BookArt(
                 ({ byName[it.lowercase()] ?: 0 })
             }
             val guessed = guess(book)
-            return BookArt(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts)
+            return BookArt(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks)
         }
 
         /** Without the card pool: a set card, or a card in a role named for traps, is a trap; the rest monsters. */

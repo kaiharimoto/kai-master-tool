@@ -24,6 +24,9 @@ class Faces(val regular: Face, val medium: Face, val bold: Face, val mono: Face)
  * The scale is the app's own (`MuType`) brought to a phone's page; ink is three weights.
  */
 class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid = BookGrid.PHONE) {
+    /** Who the names in `[[…]]` are (2026-12): words [set] with a name draw its mark before it. None by default. */
+    var marks: BookMarks = BookMarks.NONE
+
     val regular get() = faces.regular
     val medium get() = faces.medium
     val bold get() = faces.bold
@@ -51,6 +54,11 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
         text: String, x: Float, top: Float, width: Float, type: BookGrid.Type,
         face: Face = regular, gray: Float = INK, max: Int = Int.MAX_VALUE, tracking: Float = 0f,
     ): Float {
+        if (marked(text)) {
+            val lines = text.split('\n').filter { it.isNotBlank() }.flatMap { MarkedWords.lines(it, marks, face, type.size, width, tracking) }.take(max)
+            lines.forEachIndexed { i, l -> line(l, x, top + type.lead * i, type, face, gray, tracking) }
+            return type.lead * lines.size
+        }
         val lines = wrap(text, face, type.size, width, tracking).let { if (it.size > max) it.take(max - 1) + fit(it.drop(max - 1).joinToString(" "), face, type.size, width) else it }
         lines.forEachIndexed { i, l -> ink.text(face, type.size, x, grid.baseline(top + type.lead * i, type), l, gray, tracking) }
         return type.lead * lines.size
@@ -58,7 +66,28 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
 
     /** The height [text] takes [set] at [type] in [width]. */
     fun setHeight(text: String, width: Float, type: BookGrid.Type, face: Face = regular, max: Int = Int.MAX_VALUE, tracking: Float = 0f): Float =
-        type.lead * minOf(wrap(text, face, type.size, width, tracking).size, max)
+        if (marked(text)) type.lead * minOf(text.split('\n').filter { it.isNotBlank() }.sumOf { MarkedWords.lines(it, marks, face, type.size, width, tracking).size }, max)
+        else type.lead * minOf(wrap(text, face, type.size, width, tracking).size, max)
+
+    /** Whether [text] is set with marks: it names something, and this pen knows who names are. */
+    fun marked(text: String): Boolean = marks !== BookMarks.NONE && MarkedWords.named(text)
+
+    /** [text] (one paragraph) as lines of words and marks, for a painter that breaks pages between them. */
+    fun markedLines(text: String, face: Face, type: BookGrid.Type, width: Float, tracking: Float = 0f): List<MarkedLine> =
+        MarkedWords.lines(text, marks, face, type.size, width, tracking)
+
+    /** One laid-out line of marked words in the line box from [top]: each mark centred on the line, then its words. */
+    fun line(l: MarkedLine, x: Float, top: Float, type: BookGrid.Type, face: Face = regular, gray: Float = INK, tracking: Float = 0f) {
+        val h = BookMarks.height(type.size)
+        val baseline = grid.baseline(top, type)
+        l.runs.forEach { r ->
+            when (r) {
+                is MarkedRun.Words -> ink.text(face, type.size, x + r.x, baseline, r.text, gray, tracking)
+                // On the line's capitals: its middle where the capitals' middle is.
+                is MarkedRun.Mark -> BookMarks.draw(ink, r.mark, x + r.x, baseline - type.size * BookGrid.HALF_CAP - h / 2, h)
+            }
+        }
+    }
 
     /** One line of micro caps on the grid, in the line box from [top]. */
     fun microLine(text: String, x: Float, top: Float, gray: Float = INK45) {
@@ -114,7 +143,7 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
     /** [draw] recorded at (0, 0) for [width]: the picture as a [Drawing], its height what [draw] returns. */
     fun record(width: Float, draw: Pen.() -> Float): Drawing {
         val rec = RecordingInk()
-        val pen = Pen(faces, rec, deck, grid)
+        val pen = Pen(faces, rec, deck, grid).also { it.marks = marks }
         val h = pen.draw()
         return rec.drawing(width, h)
     }

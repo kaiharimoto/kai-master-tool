@@ -1,6 +1,9 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMark
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
@@ -100,8 +103,11 @@ object AiDocs {
         val f = fonts()
         val updated = date(book.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
         val kind = kind(h)
+        val marks = bookMarks(h)
+        // A deck named in the words is drawn with its cover: its picture fetched with the cards'.
+        withContext(Dispatchers.Default) { coverPictures(h, book, marks).forEach { (name, card) -> GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.let { pictures.putIfAbsent(name, it) } } }
         return withContext(Dispatchers.Default) {
-            BookPdf.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, notes)
+            BookPdf.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks)
         }
     }
 
@@ -135,8 +141,14 @@ object AiDocs {
         val raw = mapOf(Weight.REGULAR to f.regular.bytes, Weight.MEDIUM to f.medium.bytes, Weight.BOLD to f.bold.bytes, Weight.MONO to f.mono.bytes)
         val updated = date(book.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
         val kind = kind(h)
+        val marks = bookMarks(h)
+        withContext(Dispatchers.Default) {
+            coverPictures(h, book, marks).forEach { (name, card) ->
+                GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.jpeg?.let { pictures.putIfAbsent(name, "data:image/jpeg;base64," + Base64.encode(it)) }
+            }
+        }
         return withContext(Dispatchers.Default) {
-            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes)
+            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks)
         }
     }
 
@@ -146,6 +158,30 @@ object AiDocs {
             return
         }
         deliverFile("${safe(book.title)} · reader's guide.html", "text/html", text.encodeToByteArray())?.let { h.neue.note = Note(it) }
+    }
+
+    /** The cover card of every deck [book] names in `[[…]]` or as a matchup, by the cover's own name, so its art is fetched. */
+    private fun coverPictures(h: NeueHolders, book: GuideBook, marks: BookMarks): List<Pair<String, com.kaiharimoto.mastertool.core.model.Card>> {
+        val named = Regex("""\[\[([^\]]+)]]""").findAll(GuideBook.write(book)).map { it.groupValues[1] } +
+            book.chapters.asSequence().flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Ledger>().map { it.side.matchup }
+        return named.distinct().mapNotNull { (marks.resolve(it) as? BookMark.Deck)?.cover }.distinct()
+            .mapNotNull { cover -> h.builder.index.byName(cover)?.let { cover to it } }.toList()
+    }
+
+    /**
+     * Every saved deck's name (lower case) to the card whose art stands for it — its first cover, else its most-played card
+     * (2026-12): what a deck named in the reader's guide is drawn with, a little stack beside its name.
+     */
+    suspend fun deckCovers(h: NeueHolders): Map<String, String> = runCatching {
+        h.deps.deckRepository.all().mapNotNull { stored ->
+            com.kaiharimoto.neue.pages.faces(stored, h.neue, h.builder).firstOrNull()?.let { stored.entry.name.trim().lowercase() to it.name }
+        }.filter { it.first.isNotEmpty() }.toMap()
+    }.getOrDefault(emptyMap())
+
+    /** Who the names in [book]'s words are, for an export: a card the pool knows, a saved deck by its cover, else a term. */
+    suspend fun bookMarks(h: NeueHolders): BookMarks {
+        val covers = deckCovers(h)
+        return BookMarks(card = { n -> h.builder.index.byName(n)?.name }, deck = { n -> covers[n.trim().lowercase()] })
     }
 
     /** The person's marks on [deckId]'s book (H.6), read from beside it. */

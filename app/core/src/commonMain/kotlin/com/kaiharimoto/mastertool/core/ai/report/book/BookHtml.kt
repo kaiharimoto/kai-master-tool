@@ -37,9 +37,12 @@ object BookHtml {
         kind: CardKind? = null,
         hero: (String) -> String? = art,
         notes: BookNotes = BookNotes(),
+        /** Who the names in the words are; by default a card is a name with a picture, and terms are the glossary's. */
+        marks: BookMarks = BookMarks(card = { n -> n.takeIf { art(it) != null } }),
     ): String = buildString {
-        val bookArt = BookArt.of(faces, book, deck, kind)
+        val bookArt = BookArt.of(faces, book, deck, kind, marks)
         val svg = SvgInk.Writer(faces.mono, art, hero)
+        val words = Words(marks, svg)
         append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">")
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         append("<meta name=\"generator\" content=\"Neue Master Tool\">")
@@ -86,7 +89,7 @@ object BookHtml {
                     append("<div class=\"").append(if (mark?.highlight == true) "b hl" else "b").append('"')
                     if (b.id.isNotBlank()) append(" id=\"").append(attr(b.id)).append('"')
                     append('>')
-                    block(b, bookArt, svg)
+                    block(b, bookArt, svg, words)
                     append("</div>")
                     mark?.note?.takeIf { it.isNotBlank() }?.let { append("<aside class=\"note\"><p class=\"micro\">Your note</p><p>").append(esc(it)).append("</p></aside>") }
                 }
@@ -122,13 +125,13 @@ object BookHtml {
         append("</ol>")
     }
 
-    private fun StringBuilder.block(b: Block, art: BookArt, svg: SvgInk.Writer) {
+    private fun StringBuilder.block(b: Block, art: BookArt, svg: SvgInk.Writer, words: Words) {
         when (b) {
             is Block.Text -> {
                 if (b.text.isBlank()) return
                 append("<div class=\"text\">")
                 if (b.label.isNotBlank()) append("<p class=\"label\">").append(esc(b.label)).append("</p>")
-                b.text.split('\n').filter { it.isNotBlank() }.forEach { append("<p>").append(esc(it)).append("</p>") }
+                b.text.split('\n').filter { it.isNotBlank() }.forEach { append("<p>").append(words.html(it)).append("</p>") }
                 append("</div>")
             }
             is Block.Unknown -> Unit
@@ -145,6 +148,30 @@ object BookHtml {
                 }
             }
             else -> art.drawings(b, COLUMN).forEach { append(svg.figure(it)) }
+        }
+    }
+
+    /**
+     * Words as HTML (2026-12): `**bold**` strong, and each `[[name]]` its name with its mark before it — a card's art or a
+     * deck's stack used from the page's one copy of each picture, a term's symbol in ink — set on the line's capitals.
+     */
+    internal class Words(private val marks: BookMarks, private val svg: SvgInk.Writer) {
+        private val name = Regex("""\[\[([^\]]+)]]""")
+        private val bold = Regex("""\*\*(.+?)\*\*""")
+        private val h = BookMarks.height(G.type.body.size)
+
+        fun html(text: String): String = buildString {
+            var at = 0
+            fun plain(t: String) = append(bold.replace(esc(t)) { "<strong>${it.groupValues[1]}</strong>" }.replace("**", ""))
+            name.findAll(text).forEach { m ->
+                plain(text.substring(at, m.range.first))
+                val n = m.groupValues[1]
+                val mark = marks.resolve(n)
+                if (mark != null) append("<span class=\"named\">").append(svg.mark(BookMarks.drawing(mark, h))).append(esc(n)).append("</span>")
+                else append(esc(n))
+                at = m.range.last + 1
+            }
+            plain(text.substring(at))
         }
     }
 
@@ -194,6 +221,8 @@ object BookHtml {
         .b{margin:${px(2 * G.unit)} 0;scroll-margin-top:${px(6 * G.unit)}}
         .text p{margin:0 0 ${px(G.unit)}}
         .label{${type(G.type.micro)};letter-spacing:0.08em;text-transform:uppercase}
+        .named{white-space:nowrap}
+        .mk{display:inline-block;vertical-align:-0.2em;margin-right:0.25em}
         figure{margin:${px(G.unit)} 0}
         figure svg{display:block;max-width:100%;height:auto}
         .frames{display:grid;grid-template-columns:repeat(2,${px(FRAME)});gap:${px(2 * G.unit)} ${px(G.gutter)}}
@@ -262,8 +291,13 @@ object SvgInk {
         /** [d] as an SVG in a figure, scaling to the width it is given. */
         fun figure(d: Drawing): String = "<figure>" + svg(d) + "</figure>"
 
-        fun svg(d: Drawing): String = buildString {
-            append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ").append(n(d.width)).append(' ').append(n(d.height))
+        /** A mark beside a name in the words ([BookMarks.drawing]): an SVG set in the line. */
+        fun mark(d: Drawing): String = svg(d, "mk")
+
+        fun svg(d: Drawing, cls: String? = null): String = buildString {
+            append("<svg xmlns=\"http://www.w3.org/2000/svg\"")
+            if (cls != null) append(" class=\"").append(cls).append('"')
+            append(" viewBox=\"0 0 ").append(n(d.width)).append(' ').append(n(d.height))
                 .append("\" width=\"").append(n(d.width)).append("\" height=\"").append(n(d.height)).append("\">")
             ops(d.ops)
             append("</svg>")

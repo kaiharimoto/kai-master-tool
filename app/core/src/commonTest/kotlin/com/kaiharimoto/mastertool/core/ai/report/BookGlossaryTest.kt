@@ -1,0 +1,95 @@
+package com.kaiharimoto.mastertool.core.ai.report
+
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGlossary
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMark
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
+import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
+import com.kaiharimoto.mastertool.core.ai.report.book.RecordingInk
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The guide's terms and their symbols (2026-12, `docs/guide/FORMAT.md` §3): ink only, found by name, cards first. */
+class BookGlossaryTest {
+    @Test
+    fun everyNameIsOneTermAndEveryIdOne() {
+        val names = BookGlossary.terms.flatMap { t -> t.names.map { it.lowercase() } }
+        assertEquals(names.size, names.toSet().size, "a name is one term: ${names.groupBy { it }.filter { it.value.size > 1 }.keys}")
+        val ids = BookGlossary.terms.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        BookGlossary.Kind.entries.forEach { k -> assertTrue(BookGlossary.terms.any { it.kind == k }, "a $k at least") }
+    }
+
+    @Test
+    fun aTermIsFoundByAnyOfItsNamesCaseAndPluralAside() {
+        assertEquals("hand-trap", BookGlossary.find("Hand Trap")?.id)
+        assertEquals("hand-trap", BookGlossary.find("hand traps")?.id)
+        assertEquals("starter", BookGlossary.find("Starters")?.id)
+        assertEquals("graveyard", BookGlossary.find("GY")?.id)
+        assertEquals("special-summon", BookGlossary.find("special  summon")?.id)
+        assertEquals("main-phase-1", BookGlossary.find("Main Phase 1")?.id)
+        assertEquals("negate", BookGlossary.find("negates")?.id)
+        assertNull(BookGlossary.find("Arianna the Labrynth Servant"))
+        assertNull(BookGlossary.find(""))
+    }
+
+    @Test
+    fun everySymbolIsInkOnlyAndInsideItsSquare() {
+        BookGlossary.terms.forEach { t ->
+            val ink = RecordingInk()
+            t.draw(ink, 10f, 20f, 14f)
+            val d = ink.drawing(40f, 40f)
+            assertTrue(d.ops.isNotEmpty(), "${t.id} draws something")
+            fun walk(ops: List<Drawing.Op>): List<Drawing.Op> = ops.flatMap { o ->
+                when (o) {
+                    // What is clipped is held by its clip: the clip itself must be inside the square.
+                    is Drawing.Clip -> listOf(Drawing.StrokeRect(o.x, o.top, o.w, o.h, 0f, 1f, null)) + walk(o.ops).filter { it is Drawing.Card || it is Drawing.Artwork || it is Drawing.Text }
+                    is Drawing.Faded -> walk(o.ops)
+                    else -> listOf(o)
+                }
+            }
+            val all = walk(d.ops)
+            // Card art is the guide's only colour: a symbol has none, and no words (none under 11, none at all).
+            assertTrue(all.none { it is Drawing.Card || it is Drawing.Artwork || it is Drawing.Text }, "${t.id}: ink only")
+            all.forEach { o ->
+                val box = when (o) {
+                    is Drawing.FillRect -> listOf(o.x, o.top, o.x + o.w, o.top + o.h)
+                    is Drawing.StrokeRect -> listOf(o.x, o.top, o.x + o.w, o.top + o.h)
+                    is Drawing.Line -> listOf(minOf(o.x1, o.x2), minOf(o.top1, o.top2), maxOf(o.x1, o.x2), maxOf(o.top1, o.top2))
+                    else -> null
+                } ?: return@forEach
+                assertTrue(box[0] >= 9.5f && box[1] >= 19.5f && box[2] <= 24.5f + 3f && box[3] <= 34.5f + 3f, "${t.id}: $o outside its square")
+            }
+        }
+    }
+
+    @Test
+    fun aNameIsACardFirstThenADeckThenATerm() {
+        val marks = BookMarks(
+            card = { n -> if (n.equals("ash blossom", true)) "Ash Blossom & Joyous Spring" else if (n == "Set") "Set (a card named so)" else null },
+            deck = { n -> if (n == "Snake-Eye") "Snake-Eye Ash" else null },
+        )
+        assertEquals(BookMark.Card("ash blossom", "Ash Blossom & Joyous Spring"), marks.resolve("ash blossom"))
+        assertEquals(BookMark.Deck("Snake-Eye", "Snake-Eye Ash"), marks.resolve("Snake-Eye"))
+        assertEquals("hand-trap", (marks.resolve("hand trap") as BookMark.Term).term.id)
+        // A card named like a term is a card.
+        assertTrue(marks.resolve("Set") is BookMark.Card)
+        assertNull(marks.resolve("Nothing at all"))
+        assertNull(BookMarks.NONE.resolve("hand trap"), "no marks: words as they were")
+        assertNotNull(BookMarks.TERMS.resolve("hand trap"))
+    }
+
+    @Test
+    fun aMarkIsACapitalAndItsDescendersTallAndADeckNeverReadsAsACard() {
+        assertEquals(17f, BookMarks.height(16f))
+        val card = BookMarks.drawing(BookMark.Card("A", "A"), 17f)
+        assertEquals(1, card.cards().size)
+        assertTrue(card.width < 12f, "about 12 wide: ${card.width}")
+        val deck = BookMarks.drawing(BookMark.Deck("Labrynth", "Lady Labrynth of the Silver Castle"), 17f)
+        assertEquals(2, deck.cards().size, "a deck's cover twice, as a stack")
+        assertTrue(deck.width > card.width)
+        assertTrue(deck.cards().all { it.x + it.w <= deck.width + 0.01f && it.top + it.h <= 17.01f }, "the stack inside its box")
+    }
+}

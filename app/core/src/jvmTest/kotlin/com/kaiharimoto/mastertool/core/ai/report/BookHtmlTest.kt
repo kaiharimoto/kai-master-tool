@@ -52,7 +52,7 @@ class BookHtmlTest {
             }
         }
         // The drawings, without the one hidden library of pictures they use.
-        val svgs = Regex("<svg .*?</svg>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { it.value }.filter { "<defs>" !in it }.toList()
+        val svgs = Regex("<svg .*?</svg>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { it.value }.filter { "<defs>" !in it && "class=\"mk\"" !in it }.toList()
         assertTrue(expected > 0)
         assertEquals(expected, svgs.size)
         // Each is well-formed XML, with no number a browser cannot read, and clip paths never collide.
