@@ -23,4 +23,21 @@ class SwarmLawTest {
             }
         }
     }
+
+    /**
+     * The desk's scheduler and campaign loop (the X.4 review) choose work too: they read no exam either. The sealed exam is
+     * `SwarmMeasures`' alone, which chooses no work and rates no part, so it is left out of this read on purpose.
+     */
+    @Test
+    fun theDesksSchedulerAndLoopNeverReadTheExam() {
+        val desk = File("../neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm")
+        val files = listOf("SwarmScheduler.kt", "SwarmCampaigns.kt").map { File(desk, it) }
+        files.forEach { f ->
+            assertTrue(f.isFile, "${f.path} is not there to read")
+            val text = f.readText()
+            listOf("core.ai.exam", "ExamLog", "AuthorExam", "CourseExams", "ReplayExam", "SealedExam", "exams.results", "ai.exams").forEach { word ->
+                assertTrue(word !in text, "${f.name} reads $word")
+            }
+        }
+    }
 }

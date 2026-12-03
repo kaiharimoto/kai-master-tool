@@ -86,14 +86,20 @@ private fun Guide(c: SwarmFeed.CampaignCard, f: SwarmFeed, busy: Boolean, send: 
     var target by remember { mutableStateOf("") }
     var words by remember { mutableStateOf("") }
     FieldLabel("Steer", hint = "Marks move where the swarm works next; they never change a rating. Wrong with words is kept as your own words.")
-    MuInput(target, { target = it }, Modifier.fillMaxWidth(), placeholder = "What: a matchup, a line, a chapter")
+    // A mark goes on one of the campaign's parts, chosen from the desk's list (the X.4 review): the desk refuses any other.
+    if (c.targets.isEmpty()) Small("The desk has not listed what this campaign studies yet.")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        c.targets.forEach { t ->
+            MuButton(t.words.take(40), { target = t.id }, variant = if (target == t.id) BtnVariant.SUBTLE else BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+        }
+    }
     MuInput(words, { words = it }, Modifier.fillMaxWidth(), placeholder = "Your words (for Wrong or Question)")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(Steer.PRIORITY, Steer.DEEPER, Steer.QUESTION, Steer.WRONG, Steer.ENOUGH).forEach { mark ->
             MuButton(mark.lowercase().replaceFirstChar { it.uppercase() }, {
                 send(RemoteMessage.SwarmSteer(c.id, c.deck, target.trim(), mark, words.trim(), print = SwarmFeed.print(c)), target.trim())
                 words = ""
-            }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy && target.isNotBlank(), reason = "Say what it is on first")
+            }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy && c.targets.any { it.id == target }, reason = "Choose what it is on first")
         }
     }
 }
@@ -121,7 +127,7 @@ private fun Decisions(c: SwarmFeed.CampaignCard, f: SwarmFeed, busy: Boolean, se
     }
     if (shown.isEmpty()) Small("Nothing here.")
     shown.filter { filter != ALL || it.n !in c.spot }.take(40).forEach { r -> DecisionRow(c, r, busy, send) }
-    f.classes.filter { it.paused }.forEach { k ->
+    f.classes.filter { it.paused && (it.campaign == c.id || it.campaign.isBlank()) }.forEach { k ->
         Small(k.words, color = Mu.colors.ink)
         MuButton("Let the advisor decide these again", { send(RemoteMessage.SwarmClass(c.id, k.cls, "resume", print = SwarmFeed.print(k)), k.words) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
     }
@@ -141,9 +147,9 @@ private fun DecisionRow(c: SwarmFeed.CampaignCard, r: SwarmFeed.Row, busy: Boole
         if (!r.reversed && (r.outcome == "kept" || r.outcome == "undone" || r.outcome == "held")) {
             MuInput(why, { why = it }, Modifier.fillMaxWidth(), placeholder = "Why (the advisor reads it next time)", dense = true)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Agree", { send(RemoteMessage.SwarmReverse(c.id, r.n, "agree", "", print), r.title) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
-                if (r.outcome == "kept") MuButton("Undo", { send(RemoteMessage.SwarmReverse(c.id, r.n, "undo", why.trim(), print), r.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
-                else MuButton("Keep", { send(RemoteMessage.SwarmReverse(c.id, r.n, "keep", why.trim(), print), r.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+                MuButton("Agree", { send(RemoteMessage.SwarmReverse(c.id, r.n, "agree", "", print, sampled = r.n in c.spot), r.title) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+                if (r.outcome == "kept") MuButton("Undo", { send(RemoteMessage.SwarmReverse(c.id, r.n, "undo", why.trim(), print, sampled = r.n in c.spot), r.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+                else MuButton("Keep", { send(RemoteMessage.SwarmReverse(c.id, r.n, "keep", why.trim(), print, sampled = r.n in c.spot), r.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
             }
         }
     }
@@ -165,8 +171,8 @@ private fun Held(c: SwarmFeed.CampaignCard, f: SwarmFeed, busy: Boolean, send: (
     val titles = held.joinToString("\n") { "${it.n}. ${it.title}" }
     val print = SwarmFeed.batchPrint(held)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MuButton("Keep these ${held.size}", { send(RemoteMessage.SwarmReverseBatch(c.id, held.map { it.n }, "keep", print = print), titles) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
-        MuButton("Undo these ${held.size}", { send(RemoteMessage.SwarmReverseBatch(c.id, held.map { it.n }, "undo", print = print), titles) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+        MuButton("Keep these ${held.size}", { send(RemoteMessage.SwarmReverseBatch(c.id, held.map { it.n }, "keep", print = print, sampled = held.map { it.n }.filter { it in c.spot }), titles) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+        MuButton("Undo these ${held.size}", { send(RemoteMessage.SwarmReverseBatch(c.id, held.map { it.n }, "undo", print = print, sampled = held.map { it.n }.filter { it in c.spot }), titles) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
     }
 }
 

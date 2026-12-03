@@ -79,6 +79,16 @@ object Allocation {
         val runnable: Set<String>,
         /** Whether writing units may start (the advisor's backlog, §5.4): if not, only measuring units go. */
         val writing: Boolean = true,
+        /**
+         * Whether [String] (a unit kind) can move part [Part] now (the X.4 review): a check with no line to check, say, cannot.
+         * A kind that cannot is never chosen, however its gain reads.
+         */
+        val moves: (Part, String) -> Boolean = { _, _ -> true },
+        /** The lanes the whole cycle has (every campaign's on this desk): what the starve and planner shares are of. */
+        val cycleLanes: Int = 0,
+        /** Units already queued this cycle for the fewest-readings share, and for the planner: their shares are of the cycle. */
+        val starvedThisCycle: Int = 0,
+        val plannedThisCycle: Int = 0,
     )
 
     /** The part's gain per hour for [unitKind], before diminishing. */
@@ -98,40 +108,46 @@ object Allocation {
         fun dim(part: String) = power(DIMINISH, busy[part] ?: 0)
         fun take(c: Choice) { out += c; busy[c.part] = (busy[c.part] ?: 0) + 1 }
         val parts = i.parts.filter { (i.marks[it.id] ?: 1.0) > 0.0 }
+        val total = maxOf(lanes, i.cycleLanes)
         // 1. A part not read for three cycles: a measuring unit before anything else of its own.
         parts.filter { (i.unread[it.id] ?: 0) >= STALE_CYCLES }.forEach { p ->
             val k = MEASURING[p.kind] ?: return@forEach
-            if (out.size < lanes && k in i.runnable) take(Choice(p.id, p.kind, k, gain(p, i.ratings[p.id], k, i), "not read for ${i.unread[p.id]} cycles"))
+            if (out.size < lanes && k in i.runnable && i.moves(p, k)) take(Choice(p.id, p.kind, k, gain(p, i.ratings[p.id], k, i), "not read for ${i.unread[p.id]} cycles"))
         }
-        // 2. Never starved: a tenth of the lanes, at least one, round-robin to the parts with the fewest readings.
-        val starve = maxOf(1, (lanes * STARVE_SHARE).toInt())
+        // 2. Never starved: a tenth of the cycle's lanes, at least one, round-robin to the parts with the fewest readings —
+        // less what this cycle already gave them.
+        val starve = (maxOf(1, (total * STARVE_SHARE).toInt()) - i.starvedThisCycle).coerceAtLeast(0)
         parts.sortedWith(compareBy<Part>({ i.ratings[it.id]?.readings?.size ?: 0 }, { it.id })).filter { busy[it.id] == null }.take(starve).forEach { p ->
             if (out.size >= lanes) return@forEach
             val k = best(p, i) ?: return@forEach
-            take(Choice(p.id, p.kind, k.first, k.second, "fewest readings"))
+            take(Choice(p.id, p.kind, k.first, k.second, FEWEST))
         }
-        // 3. The planner's items, at most a third of the lanes, at their own gain × 1.5.
-        val plannerMost = maxOf(0, (lanes * PLANNER_SHARE).toInt())
+        // 3. The planner's items, at most a third of the cycle's lanes, at their own gain × 1.5.
+        val plannerMost = (maxOf(0, (total * PLANNER_SHARE).toInt()) - i.plannedThisCycle).coerceAtLeast(0)
         var plannerTaken = 0
         // 4. The rest by gain per hour, diminishing as each unit is queued on a part.
         while (out.size < lanes) {
             val candidates = parts.flatMap { p -> kindsFor(p, i).map { k -> Triple(p, k, gain(p, i.ratings[p.id], k, i) * dim(p.id)) } } +
                 if (plannerTaken < plannerMost) i.planned.mapNotNull { pl ->
                     val p = parts.firstOrNull { it.id == pl.part } ?: return@mapNotNull null
-                    if (pl.unitKind !in i.runnable) return@mapNotNull null
+                    if (pl.unitKind !in i.runnable || !i.moves(p, pl.unitKind)) return@mapNotNull null
                     Triple(p.copy(), "planner:${pl.unitKind}", gain(p, i.ratings[p.id], pl.unitKind, i) * PLANNER_BOOST * dim(p.id))
                 } else emptyList()
             val top = candidates.maxByOrNull { it.third } ?: break
             if (top.third <= 0.0) break
             val planner = top.second.startsWith("planner:")
             if (planner) plannerTaken++
-            take(Choice(top.first.id, top.first.kind, top.second.removePrefix("planner:"), top.third, if (planner) "the planner proposed it" else "the largest gain per hour", planner))
+            take(Choice(top.first.id, top.first.kind, top.second.removePrefix("planner:"), top.third, if (planner) PLANNED else "the largest gain per hour", planner))
         }
         return out
     }
 
     private fun kindsFor(p: Part, i: Inputs): List<String> =
-        ((if (i.writing) WRITING[p.kind].orEmpty() else emptyList()) + listOfNotNull(MEASURING[p.kind])).filter { it in i.runnable }
+        ((if (i.writing) WRITING[p.kind].orEmpty() else emptyList()) + listOfNotNull(MEASURING[p.kind])).filter { it in i.runnable && i.moves(p, it) }
+
+    /** Why a unit was queued, as the log keeps it: the shares of a cycle are counted from these words. */
+    const val FEWEST = "fewest readings"
+    const val PLANNED = "the planner proposed it"
 
     private fun best(p: Part, i: Inputs): Pair<String, Double>? =
         kindsFor(p, i).map { it to gain(p, i.ratings[p.id], it, i) }.maxByOrNull { it.second }

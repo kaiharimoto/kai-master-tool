@@ -124,10 +124,10 @@ object KeepJournal {
         standing(all).values.groupingBy { it.outcome }.eachCount()
 
     /** A reversal of [of] to [to] by the person on [device], with their [why]. */
-    fun reversal(all: List<JournalEntry>, of: JournalEntry, to: JournalOutcome, device: String, why: String, now: Long, undo: List<CrewWrite.EntryChange> = emptyList(), items: List<String> = emptyList()): JournalEntry =
+    fun reversal(all: List<JournalEntry>, of: JournalEntry, to: JournalOutcome, device: String, why: String, now: Long, undo: List<CrewWrite.EntryChange> = emptyList(), items: List<String> = emptyList(), sampled: Boolean = false): JournalEntry =
         of.copy(
             n = next(all), at = now, outcome = to, by = DecidedBy(person = device), reasons = emptyList(), relied = emptyList(),
-            sure = 0, undo = undo, items = items, reverses = of.n, why = why.trim().take(600), agrees = null, sampled = false,
+            sure = 0, undo = undo, items = items, reverses = of.n, why = why.trim().take(600), agrees = null, sampled = sampled,
         )
 
     /** The person agreed with [of], as a line of its own (never an edit). */

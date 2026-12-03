@@ -53,7 +53,7 @@ class RemoteDesk(private val ai: AiState) {
                 crews.reviews.of(conversation).filter { it.pending }.map { w -> change(conversation, w) }
             },
             // Heavy Swarm (Phase X): only while its switch is on and it was built; off, the phone is shown nothing of it.
-            swarm = if (ai.prefs.heavySwarm && ai.h.swarmStarted) SwarmFeed.decode(SwarmFeed.encode(ai.h.swarm.feed())) else null,
+            swarm = if (ai.prefs.heavySwarm && ai.h.swarmStarted) SwarmFeed.decode(SwarmFeed.encode(ai.h.swarm.shownFeed())) else null,
         )
     }
 
@@ -151,15 +151,16 @@ class RemoteDesk(private val ai: AiState) {
             is RemoteMessage.SwarmReverse -> {
                 val row = s.rowOf(m.campaign, m.n) ?: error("No decision ${m.n} in that campaign.")
                 if (row.print != m.print) error("That decision is not the one your phone showed: open the journal again.")
+                // Whether it was in the day's spot check is the desk's own reading, never the phone's word.
+                val spot = s.spot(m.campaign)
                 if (m.to == "agree") {
-                    val spot = s.feed().campaigns.firstOrNull { it.id == m.campaign }?.spot.orEmpty()
                     s.agree(m.campaign, m.n, device.fingerprint.take(16), sampled = m.n in spot)
                     return "Agreed."
                 }
-                s.reverse(m.campaign, m.n, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why)
+                s.reverse(m.campaign, m.n, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why, sampled = m.n in spot)
             }
             is RemoteMessage.SwarmReverseBatch ->
-                s.reverseBatch(m.campaign, m.ns, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why, m.print)
+                s.reverseBatch(m.campaign, m.ns, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why, m.print, s.spot(m.campaign))
             is RemoteMessage.SwarmSteer -> {
                 val card = s.feed().campaigns.firstOrNull { it.id == m.campaign } ?: error("No campaign ${m.campaign} on this desk.")
                 if (card.print != m.print) error("That campaign is not as your phone showed it: open it again.")
@@ -171,7 +172,8 @@ class RemoteDesk(private val ai: AiState) {
                 s.route(m.campaign, m.order)
             }
             is RemoteMessage.SwarmClass -> {
-                val card = s.feed().classes.firstOrNull { it.cls == m.cls } ?: error("No class ${m.cls}.")
+                if (s.campaigns.campaign(m.campaign) == null) error("No campaign ${m.campaign} on this desk.")
+                val card = s.feed().classes.firstOrNull { it.campaign == m.campaign && it.cls == m.cls } ?: error("No class ${m.cls} in that campaign.")
                 if (card.print != m.print) error("That class is not as your phone showed it: open it again.")
                 s.cls(m.campaign, m.cls, m.op)
             }

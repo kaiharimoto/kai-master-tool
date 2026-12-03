@@ -556,6 +556,34 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
   runs in `MODE_SWARM`, not `MODE_SEMINAR`: its writes are drafts. G11 (`SeminarCite`) resolves every
   `seminar:<id>@mm:ss` citation and its quote against the seminar on this desk.
 
+### 7.9 As built (the X.3/X.4 review)
+
+- **Lanes are chosen together.** Every free lane is chosen in one call. The starve share (a tenth) and the planner's share
+  (a third) are of the cycle's lanes, counted from the units queued since the cycle began (`Allocation.FEWEST`, `PLANNED`).
+  A kind that cannot move its part is never chosen (`Inputs.moves`): `check` goes only to the lines part, and only while
+  it has said lines.
+- **The planner plans the cycle that begins next.** It runs once per cycle, remembered by a `planned` line in the log,
+  and its admissions are logged under that cycle. No model is asked in quiet hours: not a unit, the advisor or the planner.
+- **Coverage is a target the app set**, and every reading says so in its source; the regional view shows it there. Plan
+  coverage counts the game plan's own principles: no matchup's, and none of the person's corrections. Held-up readings
+  are dated by their own decisions, and a field part reads both field classes.
+- **The spot check is drawn from a keeper's own decisions** (`KeeperCalibration.byAdvisor`), ranked by a hash of the
+  day's seed and the entry's number, so it stays put as the journal grows. Only reviews of what a keeper kept or undid
+  count (`advisorReviews`). Keeping or undoing a hold is the person's decision on it, so it neither counts against the
+  advisor nor resets the run of agreed holds.
+- **A reversal carries whether it was sampled,** and the desk decides that from its own spot list, never the phone's word.
+  A row's print includes the draft's standing decision, so a decision that moved since is refused.
+- **Classes are per campaign:** the campaign is in the class card's print, and an unknown campaign is refused. The
+  feed, the progress chapter and H4 all read one `Swarms.classReadings`, which honours resumes and hand pauses.
+- **A steer mark names one of the campaign's parts** from the feed's `targets`; the desk refuses any other. A WRONG's
+  lines are re-checked first.
+- **G11:** a quote of speech is four words or more, matched on word boundaries. An event is quoted whole. A quote kept
+  before this rule is still read by its words when marking stale.
+- **Off the frame thread:** the feed is read on IO (the remote's own feed takes the last one read), the judge's reads
+  are on IO, and the drafts are cached by revision.
+- `SwarmLawTest` also reads `SwarmScheduler.kt` and `SwarmCampaigns.kt`. `SwarmMeasures` is left out on purpose: it
+  holds the exam, which chooses no work.
+
 ## 8. The planner (`Roles.PLANNER`, `core/ai/swarm/PlanAdmit.kt`)
 
 - One task a cycle on the strongest route, look-only, with the board, the steer marks, the last progress chapter and

@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.SwarmRestore
 import com.kaiharimoto.mastertool.core.ai.swarm.UnitView
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
 import com.kaiharimoto.mastertool.core.ai.swarm.Steer
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
 import com.kaiharimoto.mastertool.core.ai.swarm.measure.ThreeWay
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
 import com.kaiharimoto.mastertool.core.ai.swarm.rate.Rating
@@ -302,7 +303,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             "${k.model.ifBlank { k.provider }} on ${k.label.ifBlank { k.id }}: " + if (out != null) "out for now" else "answering"
         }
         val chapter = ProgressChapter.build(ProgressChapter.Input(
-            c, v, journal, since, KeeperCalibration.read(journal, c.bar), WarnLine.read(v, day(now), c.warnAt), providers,
+            c, v, journal, since, swarms.classReadings(c.id), WarnLine.read(v, day(now), c.warnAt), providers,
         ))
         SwarmFiles.intoBook(ai, c.deck, c.name, "the progress chapter") { b -> ProgressChapter.into(b, chapter, c.name) }
         if (!cycleEnds) return
@@ -333,7 +334,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         // The planner on the first step of the keeper's order that answers: the strongest route the campaign has.
         val conns = ai.prefs.connections.map { Failover.Conn(it.id, it.provider, it.model) }
         val step = Failover.choose(c.failover["keeper"].orEmpty().ifEmpty { defaultOrder() }, conns, outUntil.keys, blind = false) as? Failover.Choice.On
-        val planner = step?.let { s -> ai.prefs.connections.firstOrNull { it.id == s.conn.id } }
+        // Once a cycle, remembered in the log, so a restart does not ask the planner again (the X.4 review).
+        val planned = log(c.id).any { it.kind == CampaignKinds.PLANNED && it.cycle == v.cycle + 1 }
+        val planner = step?.takeIf { !planned }?.let { s -> ai.prefs.connections.firstOrNull { it.id == s.conn.id } }
         val admission = planner?.let { p -> runCatching { scheduler.plan(c, parts, ratings, board, p) { u, measured -> spentOn(c.id, p, u, !measured, "the planner") } }.getOrNull() }
         if (admission != null && admission.estimates.isNotEmpty()) ratings = scheduler.rate(c, parts, admission.estimates.associate { it.part to (it.value to it.why) })
         parts.forEach { p -> ratings[p.id]?.let { r -> append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.RATED, part = p.id, why = "${r.kind} ${r.low}–${r.high}", cycle = v.cycle + 1) } } }
@@ -348,20 +351,22 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     private val measures by lazy { SwarmMeasures(swarms, ai) }
 
     private suspend fun tick(scope: CoroutineScope, c: Campaign, v: CampaignView) {
+        // Quiet hours first (the X.4 review): no model is asked in them — not a unit, the advisor or the planner.
+        val hour = Instant.now().atZone(ZoneId.systemDefault()).hour
+        if (c.quiet?.quiet(hour) == true) return
         val began = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.at
         if (began == null || System.currentTimeMillis() - began >= c.cycleHours * 3_600_000L || cycleRead[c.id] == null) cycle(c)
         // Drafts waiting for the advisor are tried again: only a keeper or the person ever settles one.
-        swarms.drafts(c.id).filter { it.state == DraftState.AWAITING_KEEPER || it.state == DraftState.WAITING }.take(4).forEach {
+        swarms.draftsOf(c.id).filter { it.state == DraftState.AWAITING_KEEPER || it.state == DraftState.WAITING }.take(4).forEach {
             if (!CampaignDecisions.mayStep(view(c.id).state, ai.prefs.heavySwarm, ai.prefs.enabled)) return
             swarms.judge(c.id, it.id)
         }
-        val hour = Instant.now().atZone(ZoneId.systemDefault()).hour
-        if (c.quiet?.quiet(hour) == true) return
         // Lanes are the desk's, shared by every campaign on it: units at work here, of any campaign, and their checks.
-        val running = swarms.units.size + all().sumOf { o -> view(o.id).running.count { it.kind == SwarmScheduler.CHECK } }
+        val others = all()
+        var running = swarms.units.size + others.sumOf { o -> view(o.id).running.count { it.kind == SwarmScheduler.CHECK } }
         val lanes = c.lanes.perConnection * maxOf(1, ai.prefs.connections.size)
         if (running >= lanes) return
-        val waiting = Backlog.waiting(swarms.drafts(c.id))
+        val waiting = Backlog.waiting(swarms.draftsOf(c.id))
         // Past the advisor's backlog only units that need no model start (§5.4); while the sealed exam is due or sitting,
         // the deck's writers drain first (§14.2).
         val sitting = runCatching { measures.exam(c) }.getOrDefault(false)
@@ -373,25 +378,37 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
                 val unit = "u" + System.currentTimeMillis()
                 append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_QUEUED, unit = unit, unitKind = SwarmScheduler.SEMINAR_READ, part = Parts.PLAN, target = target, why = "the seminar is read first", draft = unit) }
                 launchUnit(scope, c, view(c.id).queued.first { it.unit == unit })
-                return
+                running++
             }
         }
-        val queued = v.queued.firstOrNull()
-        if (queued != null && (writing || queued.kind == SwarmScheduler.CHECK)) {
+        // Units queued before (a restart, a handover) go first, as lanes allow.
+        for (queued in view(c.id).queued) {
+            if (running >= lanes) return
+            if (!writing && queued.kind != SwarmScheduler.CHECK) continue
             launchUnit(scope, c, queued)
-            return
+            running++
         }
-        // Lanes go to the highest gain per hour, re-read as each unit ends.
-        scheduler.choose(c, parts, ratings, 1, writing).firstOrNull()?.let { ch ->
+        if (running >= lanes) return
+        // Every free lane chosen at once (the X.4 review), its shares counted across the cycle; re-read as each unit ends.
+        val said = runCatching { scheduler.saidLines(c) }.getOrDefault(0)
+        val marks = Steer.marks(log(c.id))
+        for (ch in scheduler.choose(c, parts, ratings, lanes - running, writing, cycleLanes = lanes, saidLines = said)) {
+            if (running >= lanes) break
             val part = parts.firstOrNull { it.id == ch.part }
-            val mark = Steer.marks(log(c.id)).lastOrNull { it.target == ch.part }?.mark
+            val mark = marks.lastOrNull { it.target == ch.part }?.mark
             if (ch.unitKind == SwarmScheduler.MATCHUP_STUDY && ThreeWay.wanted(mark, part?.weight, heldBySingle = false) && running + 3 <= lanes) {
                 launchThree(scope, c, queue(c, ch), part)
+                running += 3
             } else {
                 launchUnit(scope, c, queue(c, ch))
+                running++
             }
         }
     }
+
+    /** What a steer mark may name in [c] (§10.3): its parts as the cycle last read them, else read now. */
+    fun targets(c: Campaign): List<SwarmFeed.Target> =
+        (cycleRead[c.id]?.first ?: runCatching { scheduler.parts(c) }.getOrDefault(emptyList())).map { SwarmFeed.Target(it.id, it.words) }
 
     private fun queue(c: Campaign, ch: Allocation.Choice): UnitView {
         val unit = "u" + System.currentTimeMillis()

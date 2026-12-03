@@ -40,7 +40,13 @@ data class SwarmFeed(
         val providers: String = "",
         val counts: Map<String, Int> = emptyMap(),
         val print: String = "",
+        /** What a steer mark may name (the X.4 review): the campaign's parts, by id and in words. The desk refuses any other. */
+        val targets: List<Target> = emptyList(),
     )
+
+    /** A part a steer mark may be put on. */
+    @Serializable
+    data class Target(val id: String, val words: String)
 
     /** One journal entry as the phone shows it, with its [print]: what a reversal signs. */
     @Serializable
@@ -60,6 +66,12 @@ data class SwarmFeed(
         val at: Long = 0,
         val cls: String = "",
         val print: String = "",
+        /**
+         * The draft's standing decision when this row was shown (the X.3 review): its number and outcome. A reversal is signed
+         * over them, so a decision that moved since (another reversal, a keep from the desk) is refused, never applied on top.
+         */
+        val standing: Int = 0,
+        val standingOutcome: String = "",
     )
 
     /** A draft's status by item, for the reader's overlay (§10.2): drawn from the feed, never from a synced file. */
@@ -67,7 +79,7 @@ data class SwarmFeed(
     data class DraftStatus(val campaign: String, val draft: String, val title: String, val outcome: String, val entry: Int = 0, val chapter: String = "")
 
     @Serializable
-    data class ClassCard(val cls: String, val words: String, val paused: Boolean, val print: String = "")
+    data class ClassCard(val cls: String, val words: String, val paused: Boolean, val print: String = "", val campaign: String = "")
 
     companion object {
         const val MOST_ROWS = 60
@@ -78,23 +90,27 @@ data class SwarmFeed(
         private val JSON = Json { ignoreUnknownKeys = true }
 
         /** A journal entry as a row, with its print. */
-        fun row(e: JournalEntry, cls: String, reversed: Boolean): Row {
+        fun row(e: JournalEntry, cls: String, reversed: Boolean, standing: JournalEntry? = null): Row {
             val r = Row(
                 e.campaign, e.n, e.title.take(200), e.outcome.word, e.by.words.take(120), e.kind, e.reasons.take(4).map { it.take(REASON_CHARS) },
                 e.sure, e.outsideSourced, e.sameModel, reversed, e.why.take(300), e.at, cls,
+                standing = standing?.n ?: 0, standingOutcome = standing?.outcome?.word.orEmpty(),
             )
             return r.copy(print = print(r))
         }
 
         /** What the phone signs for [r]: worked out on the phone from what it shows, never taken on the desk's word. */
-        fun print(r: Row): String = Sha256.hex(listOf(r.campaign, r.n, r.title, r.outcome, r.by, r.reasons.joinToString("\n"), r.outside, r.sameModel).joinToString("\n"))
+        fun print(r: Row): String = Sha256.hex(
+            (listOf(r.campaign, r.n, r.title, r.outcome, r.by, r.reasons.joinToString("\n"), r.outside, r.sameModel) +
+                if (r.standing != 0) listOf(r.standing, r.standingOutcome) else emptyList()).joinToString("\n"),
+        )
 
         /** A batch's print: the SHA-256 of its rows' prints joined in order. */
         fun batchPrint(rows: List<Row>): String = Sha256.hex(rows.joinToString("\n") { print(it) })
 
         fun print(c: CampaignCard): String = Sha256.hex(listOf(c.id, c.name, c.deck, c.state).joinToString("\n"))
 
-        fun print(c: ClassCard): String = Sha256.hex(listOf(c.cls, c.words, c.paused).joinToString("\n"))
+        fun print(c: ClassCard): String = Sha256.hex((listOf(c.cls, c.words, c.paused) + if (c.campaign.isNotBlank()) listOf(c.campaign) else emptyList()).joinToString("\n"))
 
         /** [f] bounded: the newest rows and drafts first, fewer until the whole fits [BYTES_MOST]. */
         fun encode(f: SwarmFeed): String {

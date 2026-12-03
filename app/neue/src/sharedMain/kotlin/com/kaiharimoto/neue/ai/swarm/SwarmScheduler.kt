@@ -109,16 +109,22 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
             return Reading(Reading.CHECKED, k.toDouble() / countable.size, lo, hi, countable.size, "the brain's states: $k of ${countable.size} $what checked", at(countable))
         }
         fun coverage(have: Int, of: Int, what: String, ps: List<Play>): Reading {
+            // A share of a number the app set, not a measurement of play (the X.4 review): said so wherever it is shown.
             val v = if (of == 0) 0.0 else have.coerceAtMost(of).toDouble() / of
-            return Reading(Reading.COVERAGE, v, v, v, of, "kept entries: $have of $of $what", at(ps))
+            return Reading(Reading.COVERAGE, v, v, v, of, "against a target the app set: $have of $of $what kept", at(ps))
         }
-        fun heldUp(cls: String): Reading? {
-            val k = KeeperCalibration.of(cls) ?: return null
+        fun heldUp(area: String): Reading? {
+            // Both of the area's classes, from inside the app and read from outside: a field part is read from outside most.
+            val classes = listOf(KeeperCalibration.Cls(area, false), KeeperCalibration.Cls(area, true))
             val contradicted = states.filterValues { it == BrainState.CONTRADICTED }.keys
-            val (held, kept) = KeeperCalibration.heldUp(journal, k, contradicted)
+            val counts = classes.map { KeeperCalibration.heldUp(journal, it, contradicted) }
+            val held = counts.sumOf { it.first }
+            val kept = counts.sumOf { it.second }
             if (kept == 0) return null
             val (lo, hi) = WorldStats.wilson(held, kept, Z80)
-            return Reading(Reading.HELD_UP, held.toDouble() / kept, lo, hi, kept, "the journal: $held of $kept the advisor kept still hold", journal.maxOf { it.at })
+            // Dated by its own decisions, so it reads as new only when they change (the X.4 review).
+            val at = classes.maxOf { KeeperCalibration.heldUpAt(journal, it) }
+            return Reading(Reading.HELD_UP, held.toDouble() / kept, lo, hi, kept, "the journal: $held of $kept the advisor kept still hold", at)
         }
         val teach = swarms.campaigns.log(c.id).filter { it.kind == CampaignKinds.RATED && it.unitKind == "teach-back" }
         return parts.associate { p ->
@@ -142,7 +148,8 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
                     listOfNotNull(coverage(have, 3, "targets against this deck (their plan, their choke points, your line)", against), heldUp(KeeperCalibration.FIELD))
                 }
                 else -> {
-                    val principles = book.entries.filter { it.kind == Play.Kind.PRINCIPLE }
+                    // The game plan's own principles: not a matchup's, and not the person's corrections, which are theirs, not coverage.
+                    val principles = book.entries.filter { p -> p.kind == Play.Kind.PRINCIPLE && p.againstId.isBlank() && p.sources.none { it.note.startsWith("steer:") } }
                     listOfNotNull(coverage(principles.size, TARGET_PRINCIPLES, "principles of the game plan", principles), heldUp(KeeperCalibration.OWN_WORDS))
                 }
             } + teach.filter { it.part == p.id }.mapNotNull { e -> e.gain?.let { v -> Reading(Reading.TEACH_BACK, v, v, v, 1, e.why, e.at) } }
@@ -165,7 +172,7 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         .map { UnitResult(it.part.substringBefore(':'), it.unitKind, it.hours ?: 1.0, it.gain ?: 0.0, it.at) }
 
     /** The units to start now in [lanes] free lanes (§7.5). */
-    fun choose(c: Campaign, parts: List<Part>, ratings: Map<String, Rating>, lanes: Int, writing: Boolean): List<Allocation.Choice> {
+    fun choose(c: Campaign, parts: List<Part>, ratings: Map<String, Rating>, lanes: Int, writing: Boolean, cycleLanes: Int = lanes, saidLines: Int = 0): List<Allocation.Choice> {
         val log = swarms.campaigns.log(c.id)
         val view = swarms.campaigns.view(c.id)
         val marks = Steer.marks(log)
@@ -177,6 +184,9 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
             p.id to cycles.count { it > newest }
         }
         val planned = log.filter { it.kind == CampaignKinds.ADMITTED && it.cycle == view.cycle }.map { Allocation.Planned(it.part, it.unitKind, it.target) }
+        // Units queued since this cycle began: the shares of a cycle are counted across it, not per call (the X.4 review).
+        val began = log.lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.n ?: 0
+        val thisCycle = log.filter { it.n > began && it.kind == CampaignKinds.UNIT_QUEUED }
         val paused = swarms.pausedClasses(c.id).flatMap { id ->
             when (id.substringBefore('+')) {
                 KeeperCalibration.OWN_PLAY -> listOf(Parts.LINES, Parts.DECISIONS, Parts.RULINGS)
@@ -188,9 +198,21 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
             Allocation.Inputs(
                 parts, ratings, results(c), parts.associate { it.id to Steer.multiplier(marks, it.id, view.cycle) },
                 busy, unread, planned, paused, runnable, writing,
+                // A kind that cannot move its part is never chosen (the X.4 review): the app's check runs said lines alone.
+                moves = { p, k -> k != CHECK || (p.kind == Parts.LINES && saidLines > 0) },
+                cycleLanes = cycleLanes,
+                starvedThisCycle = thisCycle.count { it.why == Allocation.FEWEST },
+                plannedThisCycle = thisCycle.count { it.why == Allocation.PLANNED },
             ),
             lanes,
         )
+    }
+
+    /** The deck's said lines now: what a `check` unit can move (§7.1). */
+    suspend fun saidLines(c: Campaign): Int {
+        val read = ai.brainRead(c.deck) ?: return 0
+        val states = read.items().associate { it.id to it.state }
+        return read.book.entries.count { it.kind == Play.Kind.LINE && states["p:${it.id}"] == BrainState.SAID }
     }
 
     /** A unit's brief in the app's words, by its kind and part (what the advisor is told it was asked). */
@@ -254,7 +276,14 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         val read = ai.brainRead(c.deck) ?: return 0
         val states = read.items().associate { it.id to it.state }
         val (ids, _) = SwarmRecheck.plan(BrainView(read.book, states = states))
-        val lines = ids.map { it.removePrefix("p:") }.filter { read.book.entry(it)?.kind == Play.Kind.LINE }.take(LineCheck.MOST)
+        // The person's WRONG marks go first (§10.3, `Steer.recheckFirst`): the lines of a part they said is wrong.
+        val wrong = Steer.recheckFirst(Steer.marks(swarms.campaigns.log(c.id))).toSet()
+        val parts = parts(c)
+        fun marked(p: Play?): Boolean = p != null && parts.any { part ->
+            part.id in wrong && ((part.kind == Parts.LINES && p.againstId.isBlank()) || (part.target.isNotBlank() && part.target == p.againstId))
+        }
+        val lines = ids.map { it.removePrefix("p:") }.filter { read.book.entry(it)?.kind == Play.Kind.LINE }
+            .sortedBy { if (marked(read.book.entry(it))) 0 else 1 }.take(LineCheck.MOST)
         if (lines.isEmpty()) return 0
         withContext(Dispatchers.Main) { AiLearn(h = ai.h, ai = ai).check(c.deck, lines) }
         return lines.size
@@ -321,8 +350,11 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         val queued = (view.queued + view.running).map { it.kind to it.part }.toSet()
         val a = PlanAdmit.admit(synchronized(calls) { calls.toList() }, parts, targets, queued, ratings)
         val now = System.currentTimeMillis()
-        a.admitted.forEach { i -> swarms.campaigns.append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.ADMITTED, unitKind = i.kind, part = i.part, target = i.target, why = i.why, cycle = view.cycle) } }
-        a.refused.forEach { r -> swarms.campaigns.append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.REFUSED, unitKind = r.item.kind, part = r.item.part, target = r.item.target, why = r.why, cycle = view.cycle) } }
+        // The planner runs as a cycle ends, for the cycle that begins next: its items are that cycle's (the X.4 review).
+        val next = view.cycle + 1
+        swarms.campaigns.append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.PLANNED, cycle = next, why = "${a.admitted.size} admitted, ${a.refused.size} refused") }
+        a.admitted.forEach { i -> swarms.campaigns.append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.ADMITTED, unitKind = i.kind, part = i.part, target = i.target, why = i.why, cycle = next) } }
+        a.refused.forEach { r -> swarms.campaigns.append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.REFUSED, unitKind = r.item.kind, part = r.item.part, target = r.item.target, why = r.why, cycle = next) } }
         return a
     }
 

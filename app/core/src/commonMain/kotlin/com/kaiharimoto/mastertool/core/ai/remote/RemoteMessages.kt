@@ -70,7 +70,7 @@ sealed interface RemoteMessage {
      */
     @Serializable
     @SerialName("swarm-reverse")
-    data class SwarmReverse(val campaign: String, val n: Int, val to: String, val why: String = "", val print: String = "", val approval: Approval? = null) : RemoteMessage
+    data class SwarmReverse(val campaign: String, val n: Int, val to: String, val why: String = "", val print: String = "", val approval: Approval? = null, /** It was in the day's spot check (§5.8): what the rate counts. */ val sampled: Boolean = false) : RemoteMessage
 
     /**
      * Up to [SWARM_BATCH] decisions of one filter reversed at once (§5.7): signed over [print], the SHA-256 of their prints
@@ -78,7 +78,7 @@ sealed interface RemoteMessage {
      */
     @Serializable
     @SerialName("swarm-reverse-batch")
-    data class SwarmReverseBatch(val campaign: String, val ns: List<Int>, val to: String, val why: String = "", val print: String = "", val approval: Approval? = null) : RemoteMessage
+    data class SwarmReverseBatch(val campaign: String, val ns: List<Int>, val to: String, val why: String = "", val print: String = "", val approval: Approval? = null, /** The ones of [ns] in the day's spot check. */ val sampled: List<Int> = emptyList()) : RemoteMessage
 
     /**
      * A steer mark on the guide (§10.3): [target] a block, an item, a matchup or a chapter; [mark] one of [STEER_MARKS]; a
@@ -200,8 +200,8 @@ object RemoteMessages {
         is RemoteMessage.Review -> "review" to "${m.conversation}/${m.change}/${if (m.keep) "keep" else "undo"}/${m.print}"
         is RemoteMessage.Schedule -> "schedule" to "${m.id}/${m.op}/${m.print}"
         // Heavy Swarm: every one is signed, over what its card showed.
-        is RemoteMessage.SwarmReverse -> "swarm-reverse" to "${m.campaign}/${m.n}/${m.to}/${m.print}/${Sha256.hex(m.why)}"
-        is RemoteMessage.SwarmReverseBatch -> "swarm-reverse-batch" to "${m.campaign}/${m.ns.joinToString(",")}/${m.to}/${m.print}/${Sha256.hex(m.why)}"
+        is RemoteMessage.SwarmReverse -> "swarm-reverse" to "${m.campaign}/${m.n}/${m.to}/${m.print}/${Sha256.hex(m.why)}" + (if (m.sampled) "/sampled" else "")
+        is RemoteMessage.SwarmReverseBatch -> "swarm-reverse-batch" to "${m.campaign}/${m.ns.joinToString(",")}/${m.to}/${m.print}/${Sha256.hex(m.why)}" + (if (m.sampled.isNotEmpty()) "/sampled:" + m.sampled.joinToString(",") else "")
         is RemoteMessage.SwarmSteer -> "swarm-steer" to "${m.campaign}/${Sha256.hex(m.deck)}/${Sha256.hex(m.target)}/${m.mark}/${Sha256.hex(m.words)}/${m.print}"
         is RemoteMessage.SwarmRoute -> "swarm-route" to "${m.campaign}/${Sha256.hex(m.order)}/${m.print}"
         is RemoteMessage.SwarmClass -> "swarm-class" to "${m.campaign}/${Sha256.hex(m.cls)}/${m.op}/${m.print}"

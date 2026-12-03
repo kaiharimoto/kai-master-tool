@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.neue.ai.sleepView
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
@@ -115,7 +116,19 @@ class Swarms(private val h: NeueHolders) {
 
     internal fun saveDraft(d: Draft) {
         synchronized(fileLock) { ai.files.write(SwarmPaths.draft(d.campaign, d.id), DraftCodec.write(d)) }
+        draftRev.incrementAndGet()
         revision++
+    }
+
+    /** Bumped on every draft saved: [draftsOf]'s cache is read again after it (the X.4 review). */
+    private val draftRev = java.util.concurrent.atomic.AtomicInteger()
+    private val draftCache = ConcurrentHashMap<String, Pair<Int, List<Draft>>>()
+
+    /** [drafts] of [campaign], read from the disk again only when a draft was saved since. */
+    fun draftsOf(campaign: String): List<Draft> {
+        val rev = draftRev.get()
+        draftCache[campaign]?.takeIf { it.first == rev }?.let { return it.second }
+        return drafts(campaign).also { draftCache[campaign] = rev to it }
     }
 
     fun journal(campaign: String): List<JournalEntry> = KeepJournal.read(ai.files.read(SwarmPaths.journal(campaign)))
@@ -303,7 +316,8 @@ class Swarms(private val h: NeueHolders) {
 
     private suspend fun judgeNow(d: Draft): String {
         if (!on()) return "Heavy Swarm is off: the draft waits."
-        val stored = ai.playbookStored(d.deck) ?: return waits(d, DraftState.WAITING, "the playbook of ${d.deck} could not be read: the draft waits")
+        // Files are read off the frame thread (the X.4 review); only the stores' writes come back to it.
+        val stored = withContext(Dispatchers.IO) { ai.playbookStored(d.deck) } ?: return waits(d, DraftState.WAITING, "the playbook of ${d.deck} could not be read: the draft waits")
         // A Keep the app stopped between its save and its journal: finished in the journal, never applied twice.
         KeepJournal.keeping(journal(d.campaign), d.id)?.let { intent ->
             if (KeepApply.landed(stored, intent.undo)) {
@@ -311,7 +325,7 @@ class Swarms(private val h: NeueHolders) {
                 return "Kept by the advisor (its save was found after a restart)."
             }
         }
-        val ctx = gateContext(d, stored) ?: return waits(d, DraftState.WAITING, "the deck's brain could not be read whole, so the gates cannot run: the draft waits")
+        val ctx = withContext(Dispatchers.IO) { gateContext(d, stored) } ?: return waits(d, DraftState.WAITING, "the deck's brain could not be read whole, so the gates cannot run: the draft waits")
         val gates = KeepGates.judge(d, ctx)
         val base = entryOf(d, JournalOutcome.REFUSED)
         if (gates.isNotEmpty()) {
@@ -579,49 +593,74 @@ class Swarms(private val h: NeueHolders) {
 
     // ---- calibration and the phone (X.3) --------------------------------------------------------------------------
 
-    /** The classes paused now: by the person's checks, or by the person's own word (`Class(pause)`), until resumed. */
-    fun pausedClasses(campaign: String): Set<String> {
+    /**
+     * [campaign]'s calibration classes as they read now (§5.8): the person's resumes lift a pause from before them, and a
+     * class the person paused by hand (`Class(pause)`) stays paused until they resume it. What the feed, the progress chapter
+     * and H4 all read (the X.4 review), so the three never disagree.
+     */
+    fun classReadings(campaign: String): List<KeeperCalibration.Reading> {
         val log = campaigns.log(campaign)
+        val all = journal(campaign)
         val classLog = log.filter { it.kind == CLASS_KIND }
-        val resumed = classLog.filter { it.why == "resume" }.groupBy { it.part }.mapValues { (_, es) -> journalAt(campaign, es.maxOf { it.at }) }
+        val resumed = classLog.filter { it.why == "resume" }.groupBy { it.part }.mapValues { (_, es) -> all.filter { it.at <= es.maxOf { e -> e.at } }.maxOfOrNull { it.n } ?: 0 }
         val byHand = classLog.groupBy { it.part }.mapValues { (_, es) -> es.maxBy { it.n }.why == "pause" }.filterValues { it }.keys
         val bar = campaigns.campaign(campaign)?.bar ?: 0.85
-        return KeeperCalibration.read(journal(campaign), bar, resumed).filter { it.paused }.map { it.cls.id }.toSet() + byHand
+        return KeeperCalibration.read(all, bar, resumed).map { r ->
+            if (r.cls.id in byHand && !r.paused) r.copy(paused = true, why = "you paused it") else r
+        }
     }
 
-    /** The journal's last entry number at [at]: where a resume lifts a class's past from. */
-    private fun journalAt(campaign: String, at: Long): Int = journal(campaign).filter { it.at <= at }.maxOfOrNull { it.n } ?: 0
+    /** The classes paused now: by the person's checks, or by the person's own word, until resumed. */
+    fun pausedClasses(campaign: String): Set<String> = classReadings(campaign).filter { it.paused }.map { it.cls.id }.toSet()
 
-    /** Heavy Swarm as a paired phone is shown it (§10.2): bounded, words and states only. */
-    fun feed(): SwarmFeed {
+    /** Today's spot check of [campaign], as the desk draws it: what a reversal or an agreement counts as sampled. */
+    fun spot(campaign: String): Set<Int> {
+        val c = campaigns.campaign(campaign) ?: return emptySet()
+        return KeeperCalibration.sample(journal(campaign), c.id, campaigns.day(System.currentTimeMillis()), c.spotCheck).map { it.n }.toSet()
+    }
+
+    /** Heavy Swarm as a paired phone is shown it (§10.2): bounded, words and states only. Read off the frame thread. */
+    suspend fun feed(): SwarmFeed = withContext(Dispatchers.IO) { feedNow() }.also { shown = it }
+
+    @Volatile private var shown: SwarmFeed? = null
+
+    /**
+     * The feed for a caller on the frame thread (the remote's own feed, built there): the last one read, and a fresh read
+     * started off it (the X.4 review). What a phone signs is checked against [feed] read fresh, never this.
+     */
+    fun shownFeed(): SwarmFeed {
+        work.launch { runCatching { feed() } }
+        return shown ?: SwarmFeed(System.currentTimeMillis())
+    }
+
+    private fun feedNow(): SwarmFeed {
         val cs = campaigns.all()
         val rows = ArrayList<SwarmFeed.Row>()
         val drafts = ArrayList<SwarmFeed.DraftStatus>()
+        val classes = ArrayList<SwarmFeed.ClassCard>()
         val cards = cs.map { c ->
             val v = campaigns.view(c.id)
             val all = journal(c.id)
             val standing = KeepJournal.standing(all)
             val reversed = all.mapNotNull { it.reverses }.toSet()
-            all.filter { it.agrees == null }.takeLast(SwarmFeed.MOST_ROWS).forEach { e -> rows += SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed) }
-            drafts(c.id).filter { it.state in setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER, DraftState.HELD, DraftState.REFUSED) }
+            KeepJournal.decisions(all).takeLast(SwarmFeed.MOST_ROWS).forEach { e -> rows += SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed, standing[e.draft]) }
+            val ds = draftsOf(c.id)
+            ds.filter { it.state in setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER, DraftState.HELD, DraftState.REFUSED) }
                 .takeLast(SwarmFeed.MOST_DRAFTS).forEach { d -> drafts += SwarmFeed.DraftStatus(c.id, d.id, KeepJournal.title(d), d.state, d.entry) }
-            val spot = KeeperCalibration.sample(all, c.id, campaigns.day(System.currentTimeMillis()), c.spotCheck).map { it.n }
+            classReadings(c.id).forEach { r ->
+                val card = SwarmFeed.ClassCard(r.cls.id, r.words, r.paused, campaign = c.id)
+                classes += card.copy(print = SwarmFeed.print(card))
+            }
             val card = SwarmFeed.CampaignCard(
-                c.id, c.name, c.deck, v.state, v.running.size, v.queued.size, spot = spot,
-                waiting = drafts(c.id).count { it.state == DraftState.WAITING || it.state == DraftState.AWAITING_KEEPER },
+                c.id, c.name, c.deck, v.state, v.running.size, v.queued.size, spot = spot(c.id).sorted(),
+                waiting = ds.count { it.state == DraftState.WAITING || it.state == DraftState.AWAITING_KEEPER },
                 held = standing.values.count { it.outcome == JournalOutcome.HELD },
                 spend = campaigns.today(c),
                 counts = KeepJournal.counts(all).mapKeys { it.key.word },
+                targets = campaigns.targets(c),
             )
             card.copy(print = SwarmFeed.print(card))
         }
-        val classes = cs.firstOrNull()?.let { c ->
-            val paused = pausedClasses(c.id)
-            KeeperCalibration.read(journal(c.id), c.bar).map { r ->
-                val card = SwarmFeed.ClassCard(r.cls.id, r.words, r.cls.id in paused)
-                card.copy(print = SwarmFeed.print(card))
-            }
-        }.orEmpty()
         return SwarmFeed(System.currentTimeMillis(), cards, rows, drafts, classes, orders().keys.toList())
     }
 
@@ -636,19 +675,19 @@ class Swarms(private val h: NeueHolders) {
         ).filterValues { it.isNotEmpty() }
     }
 
-    /** The row entry [n] of [campaign] is shown as now: what a phone's signature must match. */
+    /** The row entry [n] of [campaign] is shown as now, with its draft's standing decision: what a phone's signature must match. */
     fun rowOf(campaign: String, n: Int): SwarmFeed.Row? {
         val all = journal(campaign)
         val e = all.firstOrNull { it.n == n } ?: return null
-        return SwarmFeed.row(e, KeeperCalibration.of(e).id, all.any { it.reverses == n })
+        return SwarmFeed.row(e, KeeperCalibration.of(e).id, all.any { it.reverses == n }, KeepJournal.standing(all)[e.draft])
     }
 
     /** Up to twenty decisions reversed together, signed over their rows as shown (§5.7). */
-    suspend fun reverseBatch(campaign: String, ns: List<Int>, to: JournalOutcome, device: String, why: String, print: String): String {
+    suspend fun reverseBatch(campaign: String, ns: List<Int>, to: JournalOutcome, device: String, why: String, print: String, spot: Set<Int> = emptySet()): String {
         val rows = ns.map { rowOf(campaign, it) ?: return "No entry $it." }
         if (SwarmFeed.batchPrint(rows) != print) return "Those decisions are not the ones your phone showed: open the journal again."
         val said = ArrayList<String>()
-        for (n in ns) said += "$n: " + reverse(campaign, n, to, device, why)
+        for (n in ns) said += "$n: " + reverse(campaign, n, to, device, why, sampled = n in spot)
         return said.joinToString("\n")
     }
 
@@ -659,6 +698,8 @@ class Swarms(private val h: NeueHolders) {
     fun steer(campaign: String, deck: String, target: String, mark: String, words: String): String {
         val c = campaigns.campaign(campaign) ?: return "No campaign $campaign on this desk."
         if (c.deck != deck) return "That campaign studies another deck."
+        if (mark !in RemoteMessages.STEER_MARKS) return "No mark '$mark'."
+        if (campaigns.targets(c).none { it.id == target }) return "Nothing called '${target.take(80)}' is studied in that campaign: choose one of its parts."
         val view = campaigns.view(campaign)
         val e = campaigns.append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.STEER, target = target.take(200), part = mark, why = words.take(2_000), cycle = view.cycle) }
         if (mark == Steer.WRONG && words.isNotBlank()) {
@@ -678,6 +719,7 @@ class Swarms(private val h: NeueHolders) {
 
     /** A class paused or resumed by the person (§5.8): a line of the campaign's log, never a threshold moved. */
     fun cls(campaign: String, cls: String, op: String): String {
+        if (campaigns.campaign(campaign) == null) return "No campaign $campaign on this desk."
         val k = KeeperCalibration.of(cls) ?: return "No class '$cls'."
         campaigns.append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CLASS_KIND, part = k.id, why = op) }
         return if (op == "resume") "${k.words}: the advisor decides again." else "${k.words}: held for you."
@@ -690,11 +732,11 @@ class Swarms(private val h: NeueHolders) {
      * Keep takes the undo back if the store allows and flags what was built on it; a reversed Undo or Hold runs the gates on
      * today's stores before it applies — the person's word never lifts G1–G5. Its outcome in words.
      */
-    suspend fun reverse(campaign: String, n: Int, to: JournalOutcome, device: String, why: String): String = judging.withLock {
-        withContext(Dispatchers.Main) { reverseNow(campaign, n, to, device, why) }
+    suspend fun reverse(campaign: String, n: Int, to: JournalOutcome, device: String, why: String, sampled: Boolean = false): String = judging.withLock {
+        withContext(Dispatchers.Main) { reverseNow(campaign, n, to, device, why, sampled) }
     }
 
-    private suspend fun reverseNow(campaign: String, n: Int, to: JournalOutcome, device: String, why: String): String {
+    private suspend fun reverseNow(campaign: String, n: Int, to: JournalOutcome, device: String, why: String, sampled: Boolean = false): String {
         val all = journal(campaign)
         val e = all.firstOrNull { it.n == n } ?: return "No entry $n."
         val standing = KeepJournal.standing(all)[e.draft] ?: e
@@ -705,7 +747,7 @@ class Swarms(private val h: NeueHolders) {
         if (!writes) {
             // A held or refused draft the person undoes: settled as undone, nothing written to a store.
             if (to != JournalOutcome.UNDONE) return "Entry $n is ${standing.outcome.word}: keep it or undo it."
-            val r = journalNow(campaign, KeepJournal.reversal(all, standing, JournalOutcome.UNDONE, device, why, System.currentTimeMillis()))
+            val r = journalNow(campaign, KeepJournal.reversal(all, standing, JournalOutcome.UNDONE, device, why, System.currentTimeMillis(), sampled = sampled))
             saveDraft(d.copy(state = DraftState.UNDONE, entry = r.n))
             return "Undone."
         }
@@ -714,7 +756,7 @@ class Swarms(private val h: NeueHolders) {
             ai.crews.jobsAlive += holder
             try {
                 ai.crews.board.take(holder, listOf(Claim("playbook:${d.deck}", write = true)), wait = true)?.let { return@withContext "The playbook is being written by another job: try again. ($it)" }
-                if (to == JournalOutcome.UNDONE) undoKeep(campaign, d, standing, device, why) else keepByHand(campaign, d, standing, device, why)
+                if (to == JournalOutcome.UNDONE) undoKeep(campaign, d, standing, device, why, sampled) else keepByHand(campaign, d, standing, device, why, sampled)
             } finally {
                 ai.crews.board.release(holder)
                 ai.crews.jobsAlive -= holder
@@ -723,7 +765,7 @@ class Swarms(private val h: NeueHolders) {
     }
 
     /** The person takes back a Keep (§5.7): its undo, if the store allows, and what was built on it flagged. */
-    private fun undoKeep(campaign: String, d: Draft, standing: JournalEntry, device: String, why: String): String {
+    private fun undoKeep(campaign: String, d: Draft, standing: JournalEntry, device: String, why: String, sampled: Boolean = false): String {
         val learn = AiLearn(h, ai)
         val all = journal(campaign)
         val now = System.currentTimeMillis()
@@ -734,7 +776,7 @@ class Swarms(private val h: NeueHolders) {
             return "Could not undo cleanly: ${err.message}"
         }
         learn.save(back)
-        val r = journalNow(campaign, KeepJournal.reversal(all, standing, JournalOutcome.UNDONE, device, why, now))
+        val r = journalNow(campaign, KeepJournal.reversal(all, standing, JournalOutcome.UNDONE, device, why, now, sampled = sampled))
         saveDraft(d.copy(state = DraftState.UNDONE, entry = r.n))
         val built = KeepJournal.builtOn(all, standing.n)
         return "Undone." + if (built.isNotEmpty()) " Built on it: entries ${built.joinToString()} — they are flagged to check again." else ""
@@ -744,7 +786,7 @@ class Swarms(private val h: NeueHolders) {
      * The person keeps what the advisor undid or held (§5.7): the gates run again on today's stores — their word never lifts
      * one — and the kept lines are checked again on the stored entries, as the advisor's Keep is (the X.1 review).
      */
-    private suspend fun keepByHand(campaign: String, d: Draft, standing: JournalEntry, device: String, why: String): String {
+    private suspend fun keepByHand(campaign: String, d: Draft, standing: JournalEntry, device: String, why: String, sampled: Boolean = false): String {
         val learn = AiLearn(h, ai)
         val stored = ai.playbookStored(d.deck) ?: return "The playbook cannot be read."
         // An undo that failed left its entries in the playbook: keeping it again would write them twice.
@@ -758,7 +800,7 @@ class Swarms(private val h: NeueHolders) {
         journalNow(campaign, intent.copy(reasons = listOf(KeepJournal.KEEPING)))
         learn.save(applied.book)
         return proveAndSettle(d, intent.copy(outcome = JournalOutcome.REFUSED, reasons = emptyList(), reverses = null), applied.undo, applied.items, applied.ids.values.toList(), learn) { u ->
-            KeepJournal.reversal(journal(campaign), standing, JournalOutcome.KEPT, device, why, System.currentTimeMillis(), u, applied.items)
+            KeepJournal.reversal(journal(campaign), standing, JournalOutcome.KEPT, device, why, System.currentTimeMillis(), u, applied.items, sampled)
         }
     }
 

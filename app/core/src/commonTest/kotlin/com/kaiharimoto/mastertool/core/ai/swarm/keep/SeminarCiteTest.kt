@@ -63,4 +63,15 @@ class SeminarCiteTest {
     fun aMarkEventCanBeCited() {
         assertTrue(KeepGates.judge(draft(reading("seminar:s1@12:50", "this matters")), ctx).isEmpty())
     }
+
+    @Test
+    fun aQuoteIsFourWordsOrMoreMatchedOnWordBoundaries() {
+        // Too short to show what was said, though it is in there.
+        assertTrue(KeepGates.judge(draft(reading("seminar:s1@12:42", "Arianna because")), ctx).any { it.gate == KeepGates.G11 && "too short" in it.words })
+        // Part of a word is not a word: "pen with arianna because" is inside "Open with Arianna because" only as letters.
+        assertTrue(KeepGates.judge(draft(reading("seminar:s1@12:42", "pen with arianna because")), ctx).any { it.gate == KeepGates.G11 })
+        // Punctuation is a break, not a word.
+        assertTrue(KeepGates.judge(draft(reading("seminar:s1@12:42", "Welcome follows her!")), ctx).any { it.gate == KeepGates.G11 && "too short" in it.words })
+        assertTrue(KeepGates.judge(draft(reading("seminar:s1@12:42", "because welcome follows her")), ctx).isEmpty())
+    }
 }

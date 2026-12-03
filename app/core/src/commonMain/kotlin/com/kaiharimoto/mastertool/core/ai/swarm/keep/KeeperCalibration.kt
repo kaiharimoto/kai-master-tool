@@ -73,7 +73,8 @@ object KeeperCalibration {
      * resumed by a signed message, each with the journal number it was resumed at: a pause before that is lifted.
      */
     fun read(all: List<JournalEntry>, bar: Double, resumed: Map<String, Int> = emptyMap()): List<Reading> {
-        val reviewed = reviews(all)
+        val reviewed = advisorReviews(all)
+        val holds = reviews(all).filter { (e, _) -> e.outcome == JournalOutcome.HELD }
         return ALL.map { cls ->
             val since = resumed[cls.id] ?: 0
             val mine = reviewed.filter { (e, _) -> e.n > since && of(e) == cls }
@@ -82,7 +83,8 @@ object KeeperCalibration {
             val (low, high) = if (sampled.isEmpty()) 0.0 to 1.0 else WorldStats.wilson(agreed, sampled.size, Z80)
             val lastTen = mine.sortedBy { (e, _) -> e.n }.takeLast(LAST)
             val reversed = lastTen.count { (_, r) -> !r.agreed }
-            val heldRun = runOfAgreedHolds(mine.map { it.first }, mine.toMap())
+            val myHolds = holds.filter { (e, _) -> e.n > since && of(e) == cls }
+            val heldRun = runOfAgreedHolds(myHolds.map { it.first }, myHolds.toMap())
             val byRate = sampled.size >= MIN_SAMPLED && low < bar
             val byReversals = reversed >= REVERSALS
             val paused = (byRate || byReversals) && heldRun < RESUME_RUN
@@ -97,6 +99,18 @@ object KeeperCalibration {
 
     /** What the person did with a decision: agreed or reversed, and whether it was in a spot check. */
     data class Review(val agreed: Boolean, val sampled: Boolean)
+
+    /**
+     * The reviews that judge the advisor (the X.3 review): of what a keeper itself kept or undid. A hold is the advisor asking
+     * the person, so keeping or undoing one disagrees with nothing; a gate's refusal and the person's own reversals are not
+     * the advisor's either.
+     */
+    fun advisorReviews(all: List<JournalEntry>): List<Pair<JournalEntry, Review>> =
+        reviews(all).filter { (e, _) -> byAdvisor(e) && e.outcome != JournalOutcome.HELD }
+
+    /** Whether [e] is a keeper's own decision: decided by keepers, not a reversal, not a wait. */
+    fun byAdvisor(e: JournalEntry): Boolean =
+        e.by.keepers.isNotEmpty() && e.by.person.isBlank() && e.reverses == null && e.agrees == null && e.outcome != JournalOutcome.WAITING
 
     /** Each decision the person looked at, with what they did (the latest word on it). */
     fun reviews(all: List<JournalEntry>): List<Pair<JournalEntry, Review>> {
@@ -113,15 +127,12 @@ object KeeperCalibration {
         return out.values.toList()
     }
 
-    /** How many held drafts in a row, newest last, the person agreed with. */
-    private fun runOfAgreedHolds(entries: List<JournalEntry>, reviewed: Map<JournalEntry, Review>): Int {
-        var run = 0
-        entries.sortedBy { it.n }.forEach { e ->
-            if (e.outcome != JournalOutcome.HELD) return@forEach
-            run = if (reviewed[e]?.agreed == true) run + 1 else 0
-        }
-        return run
-    }
+    /**
+     * How many held drafts the person agreed should be held, since the class was last resumed. A hold the person then kept or
+     * undid is their decision on it, not a disagreement with holding it, so it neither counts nor resets the run.
+     */
+    private fun runOfAgreedHolds(entries: List<JournalEntry>, reviewed: Map<JournalEntry, Review>): Int =
+        entries.count { e -> e.outcome == JournalOutcome.HELD && reviewed[e]?.agreed == true }
 
     /**
      * The spot check (§5.8): [k] of the unreviewed decisions in [all], drawn by code from a seed of the campaign and the day —
@@ -129,26 +140,22 @@ object KeeperCalibration {
      */
     fun sample(all: List<JournalEntry>, campaign: String, day: String, k: Int): List<JournalEntry> {
         val looked = reviews(all).map { it.first.n }.toSet()
-        val reversedOrAgreement = all.filter { it.reverses != null || it.agrees != null }.map { it.n }.toSet()
-        val open = all.filter { it.n !in looked && it.n !in reversedOrAgreement && it.by.person.isBlank() && it.outcome != JournalOutcome.WAITING }
-        var seed = seedOf("$campaign|$day")
-        fun next(): Long {
-            seed = seed xor (seed shl 13)
-            seed = seed xor (seed ushr 7)
-            seed = seed xor (seed shl 17)
-            return seed
-        }
-        fun shuffled(list: List<JournalEntry>): List<JournalEntry> {
-            val a = list.sortedBy { it.n }.toMutableList()
-            for (i in a.indices.reversed()) {
-                val j = ((next() ushr 1) % (i + 1)).toInt()
-                val t = a[i]; a[i] = a[j]; a[j] = t
-            }
-            return a
-        }
-        val same = shuffled(open.filter { it.sameModel })
-        val rest = shuffled(open.filter { !it.sameModel })
+        // Only a keeper's own decisions are the advisor's to check; ranked by a hash of the day's seed and the entry's number,
+        // so the day's sample stays the same as the journal grows (the X.3 review), same-model decisions first (D7).
+        val open = all.filter { it.n !in looked && byAdvisor(it) }
+        val seed = seedOf("$campaign|$day")
+        fun rank(e: JournalEntry): Long = mix(seed xor (e.n.toLong() * -0x61c8864680b583ebL))
+        val same = open.filter { it.sameModel }.sortedBy(::rank)
+        val rest = open.filter { !it.sameModel }.sortedBy(::rank)
         return (same + rest).take(k)
+    }
+
+    /** A 64-bit mix (splitmix's finaliser): the same number for the same input on every device. */
+    private fun mix(x0: Long): Long {
+        var x = x0
+        x = (x xor (x ushr 30)) * -0x40a7b892e31b1a47L
+        x = (x xor (x ushr 27)) * -0x6b2fb644ecceee15L
+        return x xor (x ushr 31)
     }
 
     private fun seedOf(s: String): Long {
@@ -168,7 +175,13 @@ object KeeperCalibration {
      * [contradicted] names. The share, and how many kept.
      */
     fun heldUp(all: List<JournalEntry>, cls: Cls, contradicted: Set<String>): Pair<Int, Int> {
-        val kept = KeepJournal.standing(all).values.filter { it.outcome == JournalOutcome.KEPT && it.by.keepers.isNotEmpty() && of(it) == cls }
+        val kept = keptBy(all, cls)
         return kept.count { e -> e.items.none { it in contradicted } } to kept.size
     }
+
+    /** When [heldUp] for [cls] last changed: its newest decision (the X.3 review), never the journal's newest line. */
+    fun heldUpAt(all: List<JournalEntry>, cls: Cls): Long = keptBy(all, cls).maxOfOrNull { it.at } ?: 0L
+
+    private fun keptBy(all: List<JournalEntry>, cls: Cls): List<JournalEntry> =
+        KeepJournal.standing(all).values.filter { it.outcome == JournalOutcome.KEPT && it.by.keepers.isNotEmpty() && of(it) == cls }
 }

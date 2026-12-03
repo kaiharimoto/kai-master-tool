@@ -30,18 +30,32 @@ object SeminarCite {
         return Cite(id, secs * 1000, quote.trim())
     }
 
-    private fun norm(s: String) = s.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").trim('"', '“', '”', '\'')
+    /** [s] as words: lowercased, every run of what is not a letter or digit one break (the X.4 review: matched by words). */
+    private fun words(s: String): List<String> = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+
+    /** Whether [quote]'s words stand together, whole, in [said]: never part of a word. */
+    fun saidIn(quote: List<String>, said: String): Boolean {
+        val w = words(said)
+        if (quote.isEmpty() || quote.size > w.size) return false
+        return (0..w.size - quote.size).any { i -> quote.indices.all { k -> w[i + k] == quote[k] } }
+    }
+
+    /** The fewest words a quote must hold: shorter, it could be found anywhere (the X.4 review). */
+    const val MIN_WORDS = 4
 
     /** Why [c] does not resolve against [s] (null when it does): no such moment, or the quote is not what was said there. */
-    fun refusal(c: Cite, s: Seminar?): String? {
+    fun refusal(c: Cite, s: Seminar?, minWords: Int = MIN_WORDS): String? {
         if (s == null) return "no seminar ${c.seminar}"
         if (c.quote.isBlank()) return "it cites ${PREFIX}${c.seminar}@${SeminarTimeline.moment(c.at)} without the words it rests on"
-        val q = norm(c.quote)
+        val q = words(c.quote)
         // The moment is read to the second: a segment that spans it, or one that starts or an event that happens in it.
-        val near = s.speech.filter { c.at in (it.from - SLACK)..(it.to + SLACK) }.map { it.text } +
-            s.events.filter { abs(it.at - c.at) <= SLACK }.map { it.words }
-        if (near.isEmpty()) return "nothing was said or done at ${SeminarTimeline.moment(c.at)} in ${c.seminar}"
-        return if (near.any { q in norm(it) }) null else "“${c.quote.take(60)}” is not what was said at ${SeminarTimeline.moment(c.at)}"
+        val said = s.speech.filter { c.at in (it.from - SLACK)..(it.to + SLACK) }.map { it.text }
+        val done = s.events.filter { abs(it.at - c.at) <= SLACK }.map { it.words }
+        if (said.isEmpty() && done.isEmpty()) return "nothing was said or done at ${SeminarTimeline.moment(c.at)} in ${c.seminar}"
+        // An event's words are the app's own, short and whole: quoted whole. Speech is quoted in [MIN_WORDS] words or more.
+        if (done.any { words(it) == q }) return null
+        if (q.size < minWords) return "“${c.quote.take(60)}” is too short to show what was said: quote $MIN_WORDS words or more"
+        return if (said.any { saidIn(q, it) }) null else "“${c.quote.take(60)}” is not what was said at ${SeminarTimeline.moment(c.at)}"
     }
 
     /** G11 on [draft]: every seminar citation resolves; a seminar-read draft cites one at least, and is never the person's. */
@@ -64,10 +78,10 @@ object SeminarCite {
 
     /**
      * After the seminar [s] is transcribed again: the kept entries of [book] whose seminar quotes no longer resolve — marked
-     * for a re-read, **never rewritten** (`X.md` §16).
+     * for a re-read, **never rewritten** (`X.md` §16). A quote kept before quotes needed four words is still read by its words.
      */
     fun stale(book: List<Play>, s: Seminar): List<String> = book.filter { p ->
-        p.sources.mapNotNull { parse(it.ref, it.note) }.any { it.seminar == s.id && refusal(it, s) != null }
+        p.sources.mapNotNull { parse(it.ref, it.note) }.any { it.seminar == s.id && refusal(it, s, minWords = 1) != null }
     }.map { it.id }
 
     const val SEMINAR_READ = "seminar-read"

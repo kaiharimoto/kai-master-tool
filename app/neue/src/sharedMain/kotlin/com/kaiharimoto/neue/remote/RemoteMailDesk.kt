@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.SecretStore
@@ -63,7 +64,8 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
         swarm.campaignIds().forEach { c ->
             val all = swarm.journal(c)
             val reversed = all.mapNotNull { it.reverses }.toSet()
-            val rows = all.filter { it.agrees == null }.map { e -> SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed) }
+            val standing = KeepJournal.standing(all)
+            val rows = KeepJournal.decisions(all).map { e -> SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed, standing[e.draft]) }
             SwarmFeed.pages(rows).forEachIndexed { k, page ->
                 val path = SwarmFeed.pagePath(c, k)
                 files.write(path, MailSeal.seal(identity, path, SwarmFeed.encodePage(page)))
