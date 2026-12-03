@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.neue.duel.BrainPairsRunner
 import com.kaiharimoto.neue.ai.PlaybookSeries
 import androidx.compose.runtime.getValue
@@ -206,6 +207,16 @@ class NeueHolders(
 
     /** Whether the mapper has been opened this run. */
     val mapperStarted: Boolean get() = mapperHolder.isInitialized()
+
+    /**
+     * Heavy Swarm (Phase X, `docs/phases/X.md`): the desk's campaigns, their drafts and the advisor's Keep. Built only while
+     * `AiPrefs.heavySwarm` is on — ask [swarmStarted] (or the switch) before touching it, so with it off nothing is built.
+     */
+    private val swarmHolder = lazy { Swarms(this) }
+    val swarm: Swarms by swarmHolder
+
+    /** Whether Heavy Swarm has been built this run. */
+    val swarmStarted: Boolean get() = swarmHolder.isInitialized()
 
     /** Gameplay Mapper's training (Phase I, I.10): the switch, the person's Python, the open deck's run and its network. */
     private val trainingHolder = lazy { MapperTraining(this) }

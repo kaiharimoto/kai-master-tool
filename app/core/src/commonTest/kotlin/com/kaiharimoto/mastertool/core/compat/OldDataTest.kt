@@ -1,6 +1,8 @@
 package com.kaiharimoto.mastertool.core.compat
 
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import kotlinx.serialization.json.jsonObject
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.duel.effects.Negation
@@ -1989,5 +1991,20 @@ class OldDataTest {
         assertEquals("", p.ai.sleepConnection)
         assertEquals(emptyMap(), p.ai.routeConnections)
         assertEquals("c2", p.ai.routes.roles["scout"]?.connection)
+    }
+
+    /** Heavy Swarm (Phase X, X.1): a draft and a journal line as X.1 writes them; every later version reads them. */
+    @Test
+    fun heavySwarmsDraftAndJournalFromX1Read() {
+        val draft = """{"id":"u1","campaign":"desk-d1","unit":"u1","role":"worker","at":5,"resource":"playbook:d1","ops":[{"op":"add","id":"line-3","after":"{\"id\":\"line-3\",\"kind\":\"LINE\",\"title\":\"A\"}"}],"kind":"line","deck":"d1","runs":[{"n":1,"kind":"playbook_check","key":"line-3","entry":"abc","ok":true}],"writer":{"connection":"c1","provider":"anthropic","model":"m"},"state":"waiting"}"""
+        val d = DraftCodec.read(draft)!!
+        assertEquals("line-3", d.after.single().id)
+        assertEquals(emptyList(), d.evidence)
+        val line = """{"n":1,"at":5,"campaign":"desk-d1","draft":"u1","outcome":"KEPT","by":{"keepers":[{"connection":"c2","provider":"openai","model":"g"}]},"undo":[{"id":"line-3","after":"{}"}],"items":["p:line-3"]}"""
+        val e = KeepJournal.read(line).single()
+        assertEquals(listOf("p:line-3"), e.items)
+        assertEquals(null, e.reverses)
+        // The switch's preference from before it existed reads as off.
+        assertEquals(false, prefs.decodeFromString(NeuePreferences.serializer(), """{"ai":{}}""").ai.heavySwarm)
     }
 }

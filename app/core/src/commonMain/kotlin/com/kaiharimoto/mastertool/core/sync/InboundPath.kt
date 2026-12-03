@@ -30,6 +30,9 @@ object InboundPath {
             (rel.startsWith("brain/") && !brainSynced(rel)) ||
             // The phones paired with this desk (O.3e): their pins are this desk's alone — never synced, never backed up.
             rel.startsWith("remote/") ||
+            // Heavy Swarm (Phase X, `X.md` §4.6): drafts, verdicts, the journal and reversals are the desk's own; no synced file
+            // is an authority for a decision. A backup carries the campaign's record by name (`SwarmPaths.backedUp`).
+            rel.startsWith("swarm/") ||
             // A seat's conversation (O.5c): its reasoning about its own hidden hand stays on the device that played it.
             rel.startsWith("sessions/seat-")
 

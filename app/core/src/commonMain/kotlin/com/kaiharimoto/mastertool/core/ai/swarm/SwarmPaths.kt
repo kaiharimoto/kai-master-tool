@@ -1,0 +1,28 @@
+package com.kaiharimoto.mastertool.core.ai.swarm
+
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+
+/**
+ * Where Heavy Swarm keeps its files (Phase X, `X.md` §5.2, §5.7, §6), inside Ai's folder: `swarm/<campaign>/…`, this desk's
+ * own — never a sync item (`InboundPath.aiPrivate`), since no synced file is an authority for a decision (§4.6). The
+ * campaign, its log, the journal and the gates are backed up by name ([backedUp]); drafts and a unit's scratch never are.
+ */
+object SwarmPaths {
+    const val ROOT = "swarm"
+
+    fun dir(campaign: String) = "$ROOT/${AiMemory.safeId(campaign)}"
+    fun campaign(campaign: String) = dir(campaign) + "/campaign.json"
+    fun log(campaign: String) = dir(campaign) + "/log.jsonl"
+    fun journal(campaign: String) = dir(campaign) + "/journal.jsonl"
+    fun gates(campaign: String) = dir(campaign) + "/gates.jsonl"
+    fun drafts(campaign: String) = dir(campaign) + "/drafts"
+    fun draft(campaign: String, id: String) = drafts(campaign) + "/${AiMemory.safeId(id)}.json"
+
+    /** The files under `swarm/` a backup carries ([rel] inside Ai's folder): a campaign's record, never its drafts. */
+    fun backedUp(rel: String): Boolean {
+        val parts = rel.split('/')
+        return parts.size == 3 && parts[0] == ROOT && parts[1].isNotEmpty() && parts[2] in BACKED_UP
+    }
+
+    val BACKED_UP = setOf("campaign.json", "log.jsonl", "journal.jsonl", "gates.jsonl")
+}

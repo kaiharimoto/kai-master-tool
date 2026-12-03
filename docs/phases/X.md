@@ -123,6 +123,11 @@ Draft(
   `CrewWrite`. The edit functions are the same ones (`PlaybookEdits`, the memory tool's writes, `BookWriter`); only the
   sink differs.
 - **Where.** `<data>/ai/swarm/<campaign>/drafts/<id>.json`, device-only (`InboundPath.aiPrivate` grows `swarm/`).
+- **As built (X.1).** A unit runs as a crew in a conversation named `swarm-…`; the host finds its `SwarmUnit` by that
+  name (no change to `CrewEngine`), so a `SwarmRun` element is not needed. Only playbook writes are drafted in this
+  version; a unit's other writes are refused by the host, and a `swarm-` crew with no unit at work writes nothing. A unit
+  adds and edits; merge and remove are refused (§4.8). The unit's evidence (the tool answers its numbers rest on) is kept
+  on the draft (`Draft.evidence`), so G1 judges it after the conversation is gone.
 - **A task sees kept knowledge plus its own drafts**, nothing else. Units do not build on each other's drafts. This is
   the choice that keeps taint from spreading through pending work (`CrewReviews.kt`, lines 105–108): once a draft is
   kept it is knowledge; until then no one else reads it.
@@ -197,6 +202,11 @@ material, or anything from `crewhistory/`.
 cached, the deck, the brain, check records and the ledger. It reaches nothing outside the app, so a poisoned draft
 cannot send it anywhere. **It reads check records; it runs no check.** A keeper that wants one says `hold` with its
 reason, and the scheduler may queue the check and ask again once.
+
+**As built (X.1).** The keeper holds `swarm_verdict` alone, on its own tool server, as the code critic does: what it
+would read with tools — the cards' text, the kept entries on the same cards, the edited entries as kept, the runs and
+proofs — is put in its brief by code (`KeeperBrief.of`). That is stricter than the list above (it reaches nothing), and
+a keeper that wants more says `hold`.
 
 **The verdict** is the one tool `swarm_verdict`, accepted once per draft:
 

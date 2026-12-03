@@ -258,6 +258,12 @@ data class AiPrefs(
     val sleepConnection: String = "",
     /** Each agent role's connection on this device (role to connection id), never synced; the synced routes keep the rest. */
     val routeConnections: Map<String, String> = emptyMap(),
+    /**
+     * Heavy Swarm (Phase X, `docs/phases/X.md` §17): a standing study of a deck and its field, the advisor keeping or undoing
+     * what it drafts after the app's gates. Off by default; this desk's alone (`SyncedPrefs.AI_DEVICE`) and the person's alone
+     * (`AiSettings.INTERNAL`): Ai never turns it on. Off, nothing of it is built or written.
+     */
+    val heavySwarm: Boolean = false,
 ) {
     /** The connection in use, if any is set up. */
     val connection: AiConnection? get() = connections.firstOrNull { it.id == active } ?: connections.firstOrNull()

@@ -21,6 +21,8 @@ class AiModesTest {
             AiSession.MODE_AGENT to deckWork,
             // Sleep's Ai part (W.3c): no deck, no other deck, no advisor.
             AiSession.MODE_SLEEP to deckWork + "consult",
+            // Heavy Swarm (Phase X): a unit and the advisor — no deck, no other deck, no advisor of their own.
+            AiSession.MODE_SWARM to deckWork + "consult", AiSession.MODE_KEEPER to deckWork + "consult",
             AiSession.MODE_CHAT to emptySet(), AiSession.MODE_PRESENT to emptySet(), AiSession.MODE_RESTYLE to emptySet(),
             // O.3a: no advisor at a seat — the duel's or an Ai vs Ai match's.
             AiSession.MODE_DUEL to setOf("consult"), AiSession.MODE_WORLD to emptySet(), AiSession.MODE_MATCH to setOf("consult"),

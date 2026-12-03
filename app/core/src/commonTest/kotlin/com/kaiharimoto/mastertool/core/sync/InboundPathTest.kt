@@ -42,4 +42,11 @@ class InboundPathTest {
         listOf("banlists/tcg.json", "banlists/ocg.json", "banlists/tcg.json.tmp").forEach { assertNull(InboundPath.safe(it), it) }
         assertEquals("ai/banlists.md", InboundPath.safe("ai/banlists.md"))
     }
+
+    @Test
+    fun heavySwarmsFilesNeverArriveBySync() {
+        // Phase X (X.md §4.6): drafts, verdicts and the journal are the desk's own; no synced file decides anything.
+        listOf("ai/swarm/c1/drafts/u1.json", "ai/swarm/c1/journal.jsonl", "ai/swarm/c1/campaign.json").forEach { assertNull(InboundPath.safe(it), it) }
+        assertEquals("ai/swarmnotes.md", InboundPath.safe("ai/swarmnotes.md"))
+    }
 }

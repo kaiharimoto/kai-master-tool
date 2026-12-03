@@ -49,6 +49,10 @@ object AiModes {
         Mode(AiSession.MODE_AGENT, heading = "An agent", changesDecks = false, opensOtherDecks = false),
         // Sleep's Ai part (W.3c): proposes changes to one deck's brain for the person's Keep; no deck, no other deck, no advisor.
         Mode(AiSession.MODE_SLEEP, heading = "Sleep", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
+        // Heavy Swarm (Phase X): a unit drafts for the advisor's Keep and the advisor judges one draft — no deck, no other deck,
+        // and no advisor of their own (a draft is judged by the app's keeper alone).
+        Mode(AiSession.MODE_SWARM, heading = "Heavy Swarm", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
+        Mode(AiSession.MODE_KEEPER, heading = "The advisor", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
     )
 
     private val byId: Map<String, Mode> = ALL.associateBy { it.id }

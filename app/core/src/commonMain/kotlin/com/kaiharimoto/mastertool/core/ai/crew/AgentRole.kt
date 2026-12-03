@@ -201,6 +201,22 @@ object Roles {
         mostSteps = 3,
     )
 
+    /**
+     * The advisor's Keep (Phase X, `X.md` §5.4; kai's word for it is "the advisor"): in a Heavy Swarm campaign it decides keep,
+     * undo or hold on a draft that passed the code gates, through its one tool `swarm_verdict`, served by a tool server of
+     * its own. It reaches nothing outside the app, writes nothing, starts no one, and its Keep never raises a state. Not
+     * `consult`'s advisor, and not among [ALL]: only a campaign starts one. Never on Codex for blind work.
+     */
+    val KEEPER = AgentRole(
+        name = "keeper",
+        summary = "The advisor: keeps, undoes or holds what a Heavy Swarm campaign drafted, after the app's gates.",
+        instructions = "",
+        tools = emptySet(),
+        effort = "high",
+        steps = 3,
+        mostSteps = 3,
+    )
+
     val ALL: List<AgentRole> = listOf(SCOUT, WORKER)
 
     fun named(name: String?): AgentRole? = ALL.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) }

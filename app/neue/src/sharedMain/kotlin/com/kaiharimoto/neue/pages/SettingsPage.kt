@@ -634,6 +634,14 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
             MuSwitch(prefs.studyAsCrew, { on -> neue.update { it.copy(ai = it.ai.copy(studyAsCrew = on)) } })
         }
     }
+    // Heavy Swarm (Phase X): a standing study of a deck, its drafts kept or undone by the advisor; the desk's alone, the
+    // person's switch alone (`AiSettings.INTERNAL`). Off, nothing of it is built.
+    if (ai.crews.here) {
+        SettingRow("Heavy Swarm", "A standing study of a deck: units draft what ${ai.name} learns, the app's gates check it, and the advisor keeps or undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing of it runs.", helpLines = 3) {
+            MuSwitch(prefs.heavySwarm, { on -> neue.update { it.copy(ai = it.ai.copy(heavySwarm = on)) } })
+        }
+        if (prefs.heavySwarm) SwarmRows(ai)
+    }
     SettingRow("Test scores", "How ${ai.name} scores on questions with known answers — odds, rulings, decklists, card facts and duel puzzles — and on planted mistakes for the fact-checker, all graded by the app, each with a verdict and what a run costs.") {
         MuButton("Open", { ai.trustOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
     }
@@ -840,6 +848,23 @@ private fun BackupsSection(b: BackupCenter) {
  * A setting: its label and help beside its control. A switch's row is one target on a
  * tablet (touch swarm, rec 27, [onToggle]): the words beside a 36×18 track were dead.
  */
+/** Heavy Swarm's rows while it is on (X.1): a unit on the open deck, started by hand, and the advisor's journal. */
+@Composable
+private fun SwarmRows(ai: AiState) {
+    val h = ai.h
+    val swarm = h.swarm
+    val deck = h.builder.deckId
+    SettingRow("Study a line", "One unit studies a line of the open deck: it drafts, runs each line on the engine, and the advisor keeps or undoes the draft after the app's gates. Nothing reaches the playbook before the advisor's Keep.") {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            MuButton("Start", { if (deck != null) swarm.studyLine(deck, "") }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = deck != null, reason = "Open a saved deck first")
+            if (swarm.lastUnit.isNotBlank()) Small(swarm.lastUnit, color = Mu.colors.ink70)
+        }
+    }
+    SettingRow("The advisor's journal", "Every decision the advisor and the gates made, with why: undo a Keep, or keep what it undid.") {
+        MuButton("Open", { swarm.journalOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+    }
+}
+
 @Composable
 private fun SettingRow(label: String, help: String, helpLines: Int = 3, onToggle: (() -> Unit)? = null, control: @Composable () -> Unit) {
     val c = Mu.colors

@@ -85,6 +85,7 @@ import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.crew.AiCrewTools
 import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.neue.run
 import java.time.LocalDate
@@ -153,6 +154,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             if (spec.name in ClaimScope.HEADLESS) return result(call, fail("${spec.name} moves the screen, which is the conversation's alone: an agent works without it."))
             // A worker writes only inside what it claimed at its start (and its starter's claim, one line of work).
             val writes = !agent.role.looksOnly && ToolTiers.tiersOf(spec, input).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }
+            // Heavy Swarm (Phase X, `X.md` §5.2): a unit's writes are drafts, and only the playbook's are drafted in this
+            // version — every other write of a swarm crew is refused, so nothing it does reaches a store before the Keep.
+            if (writes && agent.crew.startsWith(Swarms.PREFIX) && spec.name !in Swarms.DRAFTED) {
+                return result(call, fail("${spec.name} is not drafted in a Heavy Swarm unit: write to the playbook with playbook_write."))
+            }
             val needs = if (writes) claimNeeds(spec.name, input) else null
             if (writes) ClaimScope.writeRefusal(spec.name, needs, claimsOf(agent))?.let { return result(call, fail(it)) }
             AiTools.barredWhy(AiSession.MODE_AGENT, spec.name)?.let { return result(call, fail(it)) }
