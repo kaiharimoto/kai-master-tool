@@ -515,7 +515,7 @@ private fun Contents(book: GuideBook, at: Int, jump: (String) -> Unit, modifier:
                         Modifier.fillMaxWidth().cursorPointer(caption = "Go").muClickable { jump(s.id) }.padding(start = 64.dp, end = 20.dp, top = 3.dp, bottom = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Mono("${ci + 1}.${si + 1}", color = c.ink45)
+                        Mono("${two(ci + 1)}.${si + 1}", color = c.ink45)
                         Small(s.title, Modifier.weight(1f), color = c.ink70)
                     }
                 }
@@ -606,7 +606,7 @@ private fun Opener(book: GuideBook, ci: Int, jump: (String) -> Unit, onBuilder: 
                 Modifier.fillMaxWidth().cursorPointer(caption = "Go").muClickable { jump(s.id) }.padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Mono("${ci + 1}.${si + 1}", color = c.ink45)
+                Mono("${two(ci + 1)}.${si + 1}", color = c.ink45)
                 MuText(s.title, Modifier.weight(1f), style = MuType.body(f).copy(fontSize = t.caption.size.sp, lineHeight = t.caption.lead.sp), color = c.ink)
             }
         }

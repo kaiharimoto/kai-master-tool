@@ -186,28 +186,87 @@ object BookSlides {
             val sw = GRID.span(4)
             var sy = TOP + 2 * U
             c.sections.forEachIndexed { si, s ->
-                val h = pen.setHeight(s.title, sw - 3 * U - GRID.gutter, T.caption)
+                val title = pen.marks.titled(s.title)
+                val nw = faces.mono.width("00.0", T.caption.size) + GRID.gutter
+                val h = pen.setHeight(title, sw - nw, T.caption)
                 if (sy + h > BOTTOM) return@forEachIndexed
-                pen.ink.text(faces.mono, T.caption.size, sx, GRID.baseline(sy, T.caption), "${ci + 1}.${si + 1}", INK45)
-                pen.set(s.title, sx + 3 * U + GRID.gutter, sy, sw - 3 * U - GRID.gutter, T.caption)
+                pen.ink.text(faces.mono, T.caption.size, sx, GRID.baseline(sy, T.caption), "${two(ci + 1)}.${si + 1}", INK45)
+                pen.set(title, sx + nw, sy, sw - nw, T.caption)
                 sy += h + U
             }
             c.sections.forEachIndexed { si, s -> s.blocks.forEach { b -> block(ci, si, c, s, b) } }
         }
 
-        /** A slide's head: the section's number and title, the chapter beside them in micro caps. */
-        private fun head(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section, more: Boolean) {
+        /**
+         * A slide's head: the section's number and title (a matchup's with its deck's stack), the chapter beside them in micro
+         * caps. Without [titled] the number line alone — a lesson whose maxim is the section's title says it once.
+         */
+        private fun head(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section, more: Boolean, titled: Boolean = true) {
             deck.slide(c.title)
             pen.ink.text(faces.mono, T.micro.size, M, GRID.baseline(deck.y, T.micro), "${two(ci + 1)}.${si + 1}", INK)
             pen.microLine(if (more) "— continued" else "— ${c.title}", GRID.x(2), deck.y, INK45)
             deck.y += T.micro.lead
-            deck.y += pen.set(s.title, M, deck.y, READ, T.head, faces.bold, max = 2) + 2 * U
+            if (titled) deck.y += pen.set(pen.marks.titled(s.title), M, deck.y, READ, T.head, faces.bold, max = 2) + 2 * U else deck.y += U
+        }
+
+        /** Two words the same, case, spaces and punctuation aside. */
+        private fun same(a: String, b: String): Boolean {
+            fun k(t: String) = t.lowercase().filter { it.isLetterOrDigit() }
+            return k(a) == k(b)
+        }
+
+        /** Card art large on columns 9–12, as tall as the slide holds from [top]: the card, its [label] over it. */
+        private fun aside(name: String, label: String, top: Float, maxW: Float = GRID.span(4)): Float {
+            val x = GRID.x(9)
+            pen.microLine(label, x, top, INK45)
+            val y = top + T.micro.lead
+            val w = minOf(maxW, (BOTTOM - y) / Pen.CARD)
+            if (w < GRID.column) return 0f
+            pen.card(name, x, y, w, line = 1f)
+            return T.micro.lead + w * Pen.CARD
+        }
+
+        /** A lesson: its maxim on the reading columns, its number under it, its card at full size on columns 9–12. */
+        private fun lesson(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section, b: Block.Lesson) {
+            head(ci, si, c, s, false, titled = !same(b.maxim, s.title))
+            val top = deck.y
+            art.drawings(b.copy(card = ""), READ).forEach { d ->
+                pen.ink.clip(M, deck.y, READ, BOTTOM - deck.y) { d.paint(pen.ink, faces.byWeight, M, deck.y) }
+                deck.y = GRID.snap(deck.y + d.height) + 2 * U
+            }
+            if (b.card.isNotBlank()) aside(b.card, "The card", top)
+        }
+
+        /** A matchup: its siding on the reading columns, its deck's art and their key card large on columns 9–12. */
+        private fun matchup(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section, b: Block.Ledger) {
+            head(ci, si, c, s, false)
+            val top = deck.y
+            art.drawings(b, READ, s.title, keyCard = false).forEach { d ->
+                pen.ink.clip(M, deck.y, READ, BOTTOM - deck.y) { d.paint(pen.ink, faces.byWeight, M, deck.y) }
+                deck.y = GRID.snap(deck.y + d.height) + 2 * U
+            }
+            val cover = (pen.marks.resolve(b.side.matchup) as? BookMark.Deck)?.cover
+            val key = b.side.theirChoke.takeIf { it.isNotBlank() }
+            when {
+                cover != null && key != null -> {
+                    // Side by side: their deck and their key card, two columns each.
+                    aside(cover, "Their deck", top, GRID.span(2))
+                    val x = GRID.x(11)
+                    pen.microLine("Their key card", x, top, INK45)
+                    val w = minOf(GRID.span(2), (BOTTOM - top - T.micro.lead) / Pen.CARD)
+                    pen.card(key, x, top + T.micro.lead, w, line = 1f)
+                }
+                cover != null -> aside(cover, "Their deck", top)
+                key != null -> aside(key, "Their key card", top)
+            }
         }
 
         private fun block(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section, b: Block) {
             when (b) {
                 is Block.Unknown -> Unit
                 is Block.Text -> if (b.text.isNotBlank()) text(ci, si, c, s, b)
+                is Block.Lesson -> lesson(ci, si, c, s, b)
+                is Block.Ledger -> matchup(ci, si, c, s, b)
                 is Block.Line -> if (b.frames && b.line.steps.isNotEmpty()) strip(ci, si, c, s, b) else pictures(ci, si, c, s, READ) { art.drawings(b, it) }
                 is Block.Table -> pictures(ci, si, c, s, CW) { art.drawings(b, it) }
                 else -> pictures(ci, si, c, s, READ) { art.drawings(b, it) }

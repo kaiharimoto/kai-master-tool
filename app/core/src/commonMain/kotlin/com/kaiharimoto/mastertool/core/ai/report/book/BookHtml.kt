@@ -69,7 +69,7 @@ object BookHtml {
 
         // The desk's rail: the contents again, sticking beside the column (hidden on a phone, where the cover has them).
         append("<nav class=\"rail\" aria-label=\"Contents\"><p class=\"micro\">").append(caps(book.title)).append("</p>")
-        contents(book)
+        contents(book, words)
         append("</nav><main>")
 
         // The cover: the hub's art, the name, the big idea; then the contents, every chapter and section a link.
@@ -78,7 +78,7 @@ object BookHtml {
         if (book.subtitle.isNotBlank()) append("<p class=\"sub\">").append(esc(book.subtitle)).append("</p>")
         if (book.bigIdea.isNotBlank()) append("<p class=\"big\">").append(esc(book.bigIdea)).append("</p>")
         append("<nav class=\"contents\"><p class=\"micro\">Contents</p>")
-        contents(book)
+        contents(book, words)
         append("</nav>")
 
         book.chapters.forEachIndexed { ci, c ->
@@ -95,7 +95,8 @@ object BookHtml {
             c.sections.forEachIndexed { si, s ->
                 append("<article id=\"").append(attr(s.id)).append("\"><p class=\"kicker\"><span>").append(two(ci + 1)).append('.').append(si + 1)
                     .append("</span> — ").append(caps(c.title)).append("</p>")
-                if (s.blocks.firstOrNull() !is Block.Lesson) append("<h3>").append(esc(s.title)).append("</h3>")
+                // A head that names a matchup carries its deck's stack (FORMAT.md §3).
+                if (s.blocks.firstOrNull() !is Block.Lesson) append("<h3>").append(words.html(marks.titled(s.title))).append("</h3>")
                 s.blocks.forEach { b ->
                     if (b is Block.Unknown) return@forEach
                     // Every block a place (its id), and the person's marks (H.6): a highlighted block barred, their note boxed under it.
@@ -103,7 +104,7 @@ object BookHtml {
                     append("<div class=\"").append(if (mark?.highlight == true) "b hl" else "b").append('"')
                     if (b.id.isNotBlank()) append(" id=\"").append(attr(b.id)).append('"')
                     append('>')
-                    block(b, bookArt, svg, words)
+                    block(b, bookArt, svg, words, s.title)
                     append("</div>")
                     mark?.note?.takeIf { it.isNotBlank() }?.let { append("<aside class=\"note\"><p class=\"micro\">Your note</p><p>").append(esc(it)).append("</p></aside>") }
                 }
@@ -124,14 +125,14 @@ object BookHtml {
     }
 
     /** The contents as a list: chapters numbered, each a link, their sections under them. */
-    private fun StringBuilder.contents(book: GuideBook) {
+    private fun StringBuilder.contents(book: GuideBook, words: Words) {
         append("<ol>")
         book.chapters.forEachIndexed { ci, c ->
             append("<li><a href=\"#").append(attr(c.id)).append("\"><span class=\"n\">").append(two(ci + 1)).append("</span>").append(esc(c.title)).append("</a>")
             if (!c.written) append(" <span class=\"planned\">planned</span>")
             if (c.sections.isNotEmpty()) {
                 append("<ol>")
-                c.sections.forEach { s -> append("<li><a href=\"#").append(attr(s.id)).append("\">").append(esc(s.title)).append("</a></li>") }
+                c.sections.forEach { s -> append("<li><a href=\"#").append(attr(s.id)).append("\">").append(words.titled(s.title)).append("</a></li>") }
                 append("</ol>")
             }
             append("</li>")
@@ -139,7 +140,7 @@ object BookHtml {
         append("</ol>")
     }
 
-    private fun StringBuilder.block(b: Block, art: BookArt, svg: SvgInk.Writer, words: Words) {
+    private fun StringBuilder.block(b: Block, art: BookArt, svg: SvgInk.Writer, words: Words, head: String) {
         when (b) {
             is Block.Text -> {
                 if (b.text.isBlank()) return
@@ -164,7 +165,7 @@ object BookHtml {
                     both { w, cls -> art.drawings(end, w).forEach { append(svg.figure(it, cls)) } }
                 }
             }
-            else -> both { w, cls -> art.drawings(b, w).forEach { append(svg.figure(it, cls)) } }
+            else -> both { w, cls -> art.drawings(b, w, head).forEach { append(svg.figure(it, cls)) } }
         }
     }
 
@@ -176,6 +177,9 @@ object BookHtml {
         private val name = Regex("""\[\[([^\]]+)]]""")
         private val bold = Regex("""\*\*(.+?)\*\*""")
         private val h = BookMarks.height(G.type.body.size)
+
+        /** A head or a contents row: a matchup's deck marked, else the words escaped. */
+        fun titled(title: String): String = marks.titled(title).let { if ("[[" in it) html(it) else esc(title) }
 
         fun html(text: String): String = buildString {
             var at = 0

@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.report
 
 import com.kaiharimoto.mastertool.core.ai.report.book.BookArt
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGlossary
 import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml
 import com.kaiharimoto.mastertool.core.ai.report.book.BookMark
@@ -71,6 +72,29 @@ class BookMarksTest {
         val back = PdfImage(2, 3, ByteArray(18) { 1 })
         val pdf = String(BookPdf.render(book, fonts, { null }, null, back = back), Charsets.ISO_8859_1)
         assertEquals(1, Regex("/Subtype /Image").findAll(pdf).count())
+    }
+
+    @Test
+    fun aMatchupIsNamedOnceAndCarriesItsDecksArtWhereverItIsNamed() {
+        // The sample's matchups, each covered by a real card of the sample (the review, 2026-12: FORMAT.md §3's rule tested).
+        val book = BookSample.labrynth
+        val covers = mapOf("maliss" to "Maliss <P> Dormouse", "spell-heavy decks" to "Lady Labrynth of the Silver Castle")
+        val decks = BookMarks(card = { n -> n.takeIf { BookGlossary.find(it) == null && it in book.cards() } }, deck = { n -> covers[n.lowercase()] })
+        assertEquals("vs [[Maliss]]", decks.titled("vs Maliss"))
+        assertEquals("Maliss", decks.deckIn("vs Maliss")?.name)
+        assertEquals("vs Nobody", decks.titled("vs Nobody"))
+        // The head says it with the stack; the ledger under it does not say it again.
+        val html = BookHtml.render(book, raw, faces, { n -> if (n in book.cards() || n in covers.values) "data:image/jpeg;base64,${n.length}" else null }, marks = decks)
+        val h3 = Regex("<h3>vs .*?</h3>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { it.value }.toList()
+        assertTrue(h3.size >= 2, "the matchup heads")
+        h3.forEach { assertEquals(2, Regex("<use ").findAll(it).count(), "a deck's cover twice in its head: $it") }
+        val section = book.chapters.flatMap { it.sections }.first { it.title == "vs Maliss" }
+        val ledger = BookArt.of(faces, book, marks = decks).drawings(section.blocks.single(), 368f, section.title).single()
+        val words = ledger.ops.filterIsInstance<com.kaiharimoto.mastertool.core.ai.report.book.Drawing.Text>().map { it.text }
+        assertTrue(words.none { it == "Maliss" }, "not named again under its head: $words")
+        // The phone PDF and the slides render with it, the slides drawing their deck and key card large.
+        assertTrue(String(BookPdf.render(book, fonts, { null }, null, marks = decks), Charsets.ISO_8859_1).startsWith("%PDF-"))
+        assertTrue(String(com.kaiharimoto.mastertool.core.ai.report.book.BookSlides.render(book, fonts, { null }, null, marks = decks), Charsets.ISO_8859_1).startsWith("%PDF-"))
     }
 
     @Test

@@ -39,6 +39,18 @@ class BookArt(
     /** One frame of a line's board, with which card each tile is: what an animation moves. */
     data class Frame(val step: Int, val drawing: Drawing)
 
+    /**
+     * The block's drawings at [width], under a section's [head]: a ledger under a head that names its matchup does not
+     * name it again (the review, 2026-12); [keyCard] false where the page shows their key card large itself.
+     */
+    fun drawings(block: Block, width: Float, head: String, keyCard: Boolean = true): List<Drawing> =
+        if (block is Block.Ledger) listOf(
+            pen.record(width) {
+                val titled = !head.contains(block.side.matchup, ignoreCase = true)
+                ledger(block.side, GuideFacts.Side(block.side.matchup, GuideFacts.counted(block.side.sideIn), GuideFacts.counted(block.side.sideOut)), 0f, 0f, width, titled, keyCard)
+            },
+        ) else drawings(block, width)
+
     /** The block's drawings at [width]; empty for words, which each painter sets itself. */
     fun drawings(block: Block, width: Float): List<Drawing> = when (block) {
         is Block.Text -> emptyList()

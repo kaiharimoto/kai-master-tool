@@ -39,6 +39,9 @@ and Neue's shared code, so it ships on both tracks.
   1280 × 720 pages to present from — the cover with the deck's art, contents that link to each chapter, a chapter's
   opener with its sections, then one block a slide on twelve columns at 24/32 (tables too), a line as a film strip of up
   to five boards a slide on columns 3–12, each step's stops under its own board, a running head and `03 / 18` on each.
+  Card art fills the last four columns: a lesson's card at full size, a matchup's deck and their key card.
+- **A matchup is named once, with its deck's art**: a head such as "vs Maliss" carries the deck's cover stack (in the
+  PDF, the slides, the HTML and their contents), and the siding under it no longer repeats the name.
 - **Shared exports carry kept chapters only** (slice 4): the phone PDF, the slides and the HTML leave out a planned
   chapter, which is not written yet — the reader in the app still shows it. The slides never carry your own notes.
 

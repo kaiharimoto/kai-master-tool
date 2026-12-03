@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.Pen.Companion.PAPER
 import com.kaiharimoto.mastertool.core.ai.report.book.Pen.Companion.two
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
 
 /**
@@ -219,14 +220,16 @@ fun Pen.compareBars(rows: List<Pair<String, Double>>, x: Float, top: Float, w: F
 /** How the cards find each other: rows of tiles down the page, arrows with their verbs, hubs heavier. */
 fun Pen.engineMap(layout: EngineLayout, x: Float, top: Float, w: Float, maxHeight: Float = Float.MAX_VALUE): Float {
     val widest = maxOf(1, layout.rows.maxOfOrNull { it.size } ?: 1)
-    val labelH = 2 * mic.lead
+    val labelH = 3 * mic.lead
     val rows = maxOf(1, layout.rows.size)
-    // Within [maxHeight] (a page under its head): the tiles smaller, never the words — they stay at the grid's sizes.
+    // Within [maxHeight] (a page under its head): the tiles smaller, never the words — they stay at the grid's sizes. Past
+    // a dozen rows or so the tiles reach their least (12) and it can run over; the lanes and the ledger are not bounded
+    // yet either (FORMAT.md §2 notes it).
     val roomTh = ((maxHeight + 3 * grid.unit) / rows - labelH - 5 * grid.unit).let { if (it.isFinite()) it else Float.MAX_VALUE }
     val tile = minOf(col(w), w / widest - grid.gutter, roomTh / CARD).coerceAtLeast(12f)
     val th = tile * CARD
     val fits = (maxHeight + 3 * grid.unit) / rows
-    val rowH = grid.snap(th + labelH + 5 * grid.unit).let { if (it > fits) kotlin.math.floor(fits / grid.unit) * grid.unit else it }
+    val rowH = grid.snap(th + labelH + 5 * grid.unit).let { if (it > fits) floor(fits / grid.unit) * grid.unit else it }
     val at = HashMap<String, Pair<Float, Float>>()
     layout.rows.forEachIndexed { r, row ->
         val slot = w / row.size
@@ -256,7 +259,9 @@ fun Pen.engineMap(layout: EngineLayout, x: Float, top: Float, w: Float, maxHeigh
         val (cx, cy) = pos
         val hub = name in layout.hubs
         card(name, cx - tile / 2, cy, tile, line = if (hub) 3f else 0.5f, gray = if (hub) INK else INK12)
-        val lines = wrap(short(name), if (hub) bold else regular, mic.size, w / widest - 4f).take(2)
+        // A name wraps to three lines; one longer ends with "…" — never cut to another card's name.
+        val all = wrap(short(name), if (hub) bold else regular, mic.size, w / widest - 4f)
+        val lines = if (all.size <= 3) all else all.take(2) + fit(all.drop(2).joinToString(" ") + " …", if (hub) bold else regular, mic.size, w / widest - 4f)
         lines.forEachIndexed { i, l -> centre(if (hub) bold else regular, mic.size, cx, grid.baseline(cy + th + i * mic.lead, mic), l, INK) }
     }
     return layout.rows.size * rowH - 3 * grid.unit
@@ -357,16 +362,28 @@ private fun Pen.tag(word: String, x: Float, bottom: Float, w: Float) {
 // ---- siding, hands -----------------------------------------------------------------------------
 
 /** A matchup's siding: its name, the signed counts in and out, their key card, your plan. */
-fun Pen.ledger(side: ReaderGuide.Side, facts: GuideFacts.Side, x: Float, top: Float, w: Float): Float {
+fun Pen.ledger(
+    side: ReaderGuide.Side, facts: GuideFacts.Side, x: Float, top: Float, w: Float,
+    /** False under a head that already names the matchup: it is never said twice (the review, 2026-12). */
+    titled: Boolean = true,
+    /** False where the page shows their key card's art large beside the ledger (a slide's columns 9–12). */
+    keyCard: Boolean = true,
+): Float {
     val head = grid.type.head
     ink.fillRect(x, top, w, 2f, INK)
     var y = top + grid.unit
     val moved = "±${facts.moved}"
     val mw = mono.width(moved, cap.size) + grid.gutter
-    // The matchup with its deck's art before it (2026-12), when the pen knows who names are and the matchup is one.
-    val title = if (marks !== BookMarks.NONE && marks.resolve(side.matchup) != null) "[[${side.matchup}]]" else side.matchup
-    y += set(title, x, y, w - mw, head, bold, tracking = -0.3f)
-    right(mono, cap.size, x + w, grid.baseline(top + grid.unit, head), moved, INK45)
+    if (titled) {
+        // The matchup with its deck's art before it (2026-12), when the pen knows who names are and the matchup is one.
+        val title = if (marks !== BookMarks.NONE && marks.resolve(side.matchup) != null) "[[${side.matchup}]]" else side.matchup
+        y += set(title, x, y, w - mw, head, bold, tracking = -0.3f)
+        right(mono, cap.size, x + w, grid.baseline(top + grid.unit, head), moved, INK45)
+    } else {
+        microLine("Siding", x, y, INK45)
+        right(mono, cap.size, x + w, grid.baseline(y, mic), moved, INK45)
+        y += mic.lead
+    }
     y += grid.unit
     val base = y
     val colW = (w - grid.gutter) / 2
@@ -385,18 +402,19 @@ fun Pen.ledger(side: ReaderGuide.Side, facts: GuideFacts.Side, x: Float, top: Fl
     if (side.theirChoke.isNotBlank() || side.plan.isNotBlank()) {
         ink.line(x, y, x + w, y, INK12, 0.5f)
         y += grid.unit
-        val tile = col(w)
-        val textX = x + tile + grid.gutter
+        val shown = keyCard && side.theirChoke.isNotBlank()
+        val tile = if (shown) col(w) else 0f
+        val textX = if (shown) x + tile + grid.gutter else x
         var ty = y
         if (side.theirChoke.isNotBlank()) {
-            card(side.theirChoke, x, y, tile)
+            if (shown) card(side.theirChoke, x, y, tile)
             microLine("Their key card", textX, ty, INK45)
             ty += mic.lead
             ty += set(side.theirChoke, textX, ty, x + w - textX, cap, medium)
             ty += grid.unit
         }
         if (side.plan.isNotBlank()) ty += set(side.plan, textX, ty, x + w - textX, bod)
-        y = maxOf(if (side.theirChoke.isNotBlank()) y + tile * CARD else y, ty) + grid.unit
+        y = maxOf(if (shown) y + tile * CARD else y, ty) + grid.unit
     }
     if (side.why.isNotBlank()) y += set(side.why, x, y, w, cap, gray = INK70) + grid.unit
     return y - top

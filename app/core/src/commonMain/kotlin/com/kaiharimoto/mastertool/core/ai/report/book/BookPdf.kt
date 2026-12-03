@@ -178,6 +178,12 @@ object BookPdf {
 
         fun pageOf(id: String): String = pages?.get(id)?.first?.let(::two) ?: "00"
 
+        /** The section being laid out's title: a ledger under a head that names its matchup does not name it again. */
+        var sectionTitle = ""
+
+        /** [b]'s drawings at the column's width, under the section's head. */
+        fun pics(b: Block): List<Drawing> = art.drawings(b, CW, sectionTitle)
+
         fun run() {
             cover()
             book.chapters.forEachIndexed { ci, c -> chapter(ci, c) }
@@ -232,10 +238,11 @@ object BookPdf {
                 paper.links += Triple(paper.page, floatArrayOf(MARGIN, top, CW, titleH), c.id)
                 paper.y += titleH
                 c.sections.forEach { s ->
-                    val h = pen.setHeight(s.title, titleW, T.caption)
+                    val title = pen.marks.titled(s.title)
+                    val h = pen.setHeight(title, titleW, T.caption)
                     paper.room(h)
                     val st = paper.y
-                    pen.set(s.title, col2, st, titleW, T.caption, gray = INK70)
+                    pen.set(title, col2, st, titleW, T.caption, gray = INK70)
                     pen.right(faces.mono, T.caption.size, W - MARGIN, GRID.baseline(st, T.caption), pageOf(s.id), INK45)
                     paper.links += Triple(paper.page, floatArrayOf(MARGIN, st, CW, h), s.id)
                     paper.y += h
@@ -263,11 +270,12 @@ object BookPdf {
             paper.page.line(MARGIN, paper.y, W - MARGIN, paper.y, INK, 1f)
             paper.y += U
             c.sections.forEachIndexed { si, s ->
-                val h = pen.setHeight(s.title, titleW, T.caption)
+                val title = pen.marks.titled(s.title)
+                val h = pen.setHeight(title, titleW, T.caption)
                 paper.room(h)
                 val st = paper.y
-                pen.ink.text(faces.mono, T.caption.size, MARGIN, GRID.baseline(st, T.caption), "${ci + 1}.${si + 1}", INK45)
-                pen.set(s.title, col2, st, titleW, T.caption)
+                pen.ink.text(faces.mono, T.caption.size, MARGIN, GRID.baseline(st, T.caption), "${two(ci + 1)}.${si + 1}", INK45)
+                pen.set(title, col2, st, titleW, T.caption)
                 pen.right(faces.mono, T.caption.size, W - MARGIN, GRID.baseline(st, T.caption), pageOf(s.id), INK45)
                 paper.links += Triple(paper.page, floatArrayOf(MARGIN, st, CW, h), s.id)
                 paper.y += h
@@ -278,8 +286,11 @@ object BookPdf {
 
         /** A section, run on after the last: its kicker, its head (or its lesson's maxim), then its blocks. */
         private fun section(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section) {
+            sectionTitle = s.title
             val headed = s.blocks.firstOrNull() !is Block.Lesson
-            val headH = if (headed) pen.setHeight(s.title, CW, T.head, faces.bold) + U else 0f
+            // A head that names a matchup carries its deck's stack (FORMAT.md §3).
+            val headText = pen.marks.titled(s.title)
+            val headH = if (headed) pen.setHeight(headText, CW, T.head, faces.bold) + U else 0f
             // A head is never the last thing on a page: it keeps with what its first block needs before it draws — the
             // whole picture when it moves whole, its first drawing when it cannot, three lines of words.
             val first = s.blocks.firstOrNull { it !is Block.Unknown }
@@ -294,7 +305,7 @@ object BookPdf {
             pen.ink.text(faces.mono, T.micro.size, MARGIN, GRID.baseline(paper.y, T.micro), "${two(ci + 1)}.${si + 1}", INK)
             pen.microLine("— ${c.title}", col2, paper.y, INK45)
             paper.y += T.micro.lead
-            if (headed) paper.y += pen.set(s.title, MARGIN, paper.y, CW, T.head, faces.bold, tracking = -0.2f) + U
+            if (headed) paper.y += pen.set(headText, MARGIN, paper.y, CW, T.head, faces.bold, tracking = -0.2f) + U
             var pending: String? = s.id
             s.blocks.forEach { b ->
                 // The person's marks (H.6): a highlighted block barred in the margin beside it, on the page it ends on;
@@ -332,13 +343,13 @@ object BookPdf {
                 is Block.Text -> text(b)
                 is Block.Unknown -> Unit
                 is Block.Line -> {
-                    art.drawings(b, CW).forEach { place(it, 0f) }
+                    pics(b).forEach { place(it, 0f) }
                     if (b.frames && b.line.steps.isNotEmpty()) frames(b)
                     else if (b.line.endBoard.isNotEmpty() || b.line.endSet.isNotEmpty()) endBoard(b)
                     paper.y += U
                 }
                 else -> {
-                    art.drawings(b, CW).forEach { place(it, U) }
+                    pics(b).forEach { place(it, U) }
                     paper.y += U
                 }
             }
@@ -358,7 +369,7 @@ object BookPdf {
         private fun firstPiece(b: Block): Float = when (b) {
             is Block.Text -> minOf(height(b), T.body.lead + if (b.label.isNotBlank()) T.micro.lead else 0f)
             is Block.Unknown -> 0f
-            else -> art.drawings(b, CW).firstOrNull()?.height?.let { minOf(it, PAGE) } ?: 0f
+            else -> pics(b).firstOrNull()?.height?.let { minOf(it, PAGE) } ?: 0f
         }
 
         /** The whole height [b] takes on a page, as [block] will lay it out. */
@@ -372,13 +383,13 @@ object BookPdf {
                 } + U
             }
             is Block.Line -> {
-                var h = art.drawings(b, CW).fold(0f) { a, d -> a + GRID.snap(d.height) }
+                var h = pics(b).fold(0f) { a, d -> a + GRID.snap(d.height) }
                 if (b.frames && b.line.steps.isNotEmpty()) {
                     h += 3 * U + T.micro.lead + art.frames(b.line, GRID.span(3)).chunked(2).fold(0f) { a, pair -> a + GRID.snap(pair.maxOf { it.drawing.height }) + 2 * U }
                 }
                 h + U
             }
-            else -> art.drawings(b, CW).fold(0f) { a, d -> a + GRID.snap(d.height) + U } + U
+            else -> pics(b).fold(0f) { a, d -> a + GRID.snap(d.height) + U } + U
         }
 
         /** A drawing where the page has room for it, else at the top of the next; it takes whole units. */

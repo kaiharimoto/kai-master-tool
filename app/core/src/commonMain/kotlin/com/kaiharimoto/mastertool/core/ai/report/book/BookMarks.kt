@@ -44,7 +44,30 @@ class BookMarks(
         return null
     }
 
+    /**
+     * A head that names a matchup, with its deck marked (FORMAT.md §3: "wherever a matchup is named — a heading, a table
+     * row …"): "vs Maliss" as "vs [[Maliss]]" when Maliss is a deck. Only a deck: a card or a term in a head is left as it is.
+     */
+    fun titled(title: String): String {
+        if ("[[" in title) return title
+        val t = title.trim()
+        if (resolve(t) is BookMark.Deck) return "[[$t]]"
+        val m = VERSUS.find(t) ?: return title
+        val name = m.groupValues[2].trim()
+        return if (resolve(name) is BookMark.Deck) "${m.groupValues[1]} [[$name]]" else title
+    }
+
+    /** The deck a head names, as [titled] finds it. */
+    fun deckIn(title: String): BookMark.Deck? {
+        val t = title.trim()
+        (resolve(t) as? BookMark.Deck)?.let { return it }
+        val m = VERSUS.find(t) ?: return null
+        return resolve(m.groupValues[2].trim()) as? BookMark.Deck
+    }
+
     companion object {
+        private val VERSUS = Regex("""^(vs\.?|versus|against)\s+(.+)$""", RegexOption.IGNORE_CASE)
+
         /** Terms only: a book drawn with no pool and no decks to look names up in. */
         val TERMS = BookMarks()
 
