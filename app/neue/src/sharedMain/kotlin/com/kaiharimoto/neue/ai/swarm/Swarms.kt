@@ -444,7 +444,9 @@ class Swarms(private val h: NeueHolders) {
     suspend fun reverseBatch(campaign: String, ns: List<Int>, to: JournalOutcome, device: String, why: String, print: String): String {
         val rows = ns.map { rowOf(campaign, it) ?: return "No entry $it." }
         if (SwarmFeed.batchPrint(rows) != print) return "Those decisions are not the ones your phone showed: open the journal again."
-        return ns.joinToString("\n") { n -> "$n: " + reverse(campaign, n, to, device, why) }
+        val said = ArrayList<String>()
+        for (n in ns) said += "$n: " + reverse(campaign, n, to, device, why)
+        return said.joinToString("\n")
     }
 
     /**
