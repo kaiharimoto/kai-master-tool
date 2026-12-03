@@ -67,6 +67,7 @@ import com.kaiharimoto.neue.banlist.BanlistCenter
 import com.kaiharimoto.neue.shootout.Shootouts
 import com.kaiharimoto.mastertool.core.duel.Shortcuts
 import com.kaiharimoto.neue.effects.Effects
+import com.kaiharimoto.neue.seminar.Seminars
 import com.kaiharimoto.neue.shootout.dismissShootout
 import com.kaiharimoto.neue.world.WorldSnapshot
 import com.kaiharimoto.neue.world.Worlds
@@ -127,6 +128,18 @@ class NeueHolders(
     /** The presentation being made written now, when Present was opened: the app closing (the editor's audit, B12). */
     fun flushPresent() {
         if (presentHolder.isInitialized()) present.flushNow()
+    }
+
+    /** Seminars (kai, 2026-12): the one being recorded on this computer, its microphone and its hooks. */
+    private val seminarHolder = lazy { Seminars(this) }
+    val seminars: Seminars by seminarHolder
+
+    /** Whether a seminar is recording, without making the holder. */
+    val seminarRecording: Boolean get() = seminarHolder.isInitialized() && seminars.recording
+
+    /** The seminar being recorded written now, when there is one: the app closing. */
+    fun flushSeminar() {
+        if (seminarHolder.isInitialized()) seminars.flushNow()
     }
 
     /** Duel (1.0.74): the duel in play, its table, its log; kept in `<data>/duel/`. */
@@ -248,6 +261,7 @@ class NeueHolders(
         prep.flush()
         if (duelHolder.isInitialized()) duel.flush()
         flushPresent()
+        flushSeminar()
     }
 
     /** The duel in play written now, when there is one: the app closing (1.0.85; the last moves were lost in the save's debounce). */

@@ -270,6 +270,7 @@ private fun MainWindow(deps: AppDependencies, exit: () -> Unit) {
                 h.prep.flush()
                 h.flushDuel()
                 h.flushPresent()
+                h.flushSeminar()
                 exit()
             }
         }
@@ -342,6 +343,7 @@ private fun MainWindow(deps: AppDependencies, exit: () -> Unit) {
                 h.prep.flush()
                 h.flushDuel()
                 h.flushPresent()
+                h.flushSeminar()
                 exit()
             },
             title = "Neue Master Tool",

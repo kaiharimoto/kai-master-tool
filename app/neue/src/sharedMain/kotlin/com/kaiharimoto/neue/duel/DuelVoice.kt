@@ -122,6 +122,11 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
             fail("No microphone could be found")
             return
         }
+        if (Mic.seminar) {
+            // A seminar being recorded keeps the microphone (kai, 2026-12).
+            fail("A seminar is recording: the microphone is its until it stops")
+            return
+        }
         if (Voice.needsModel(model)) {
             // The model is downloaded once, after asking (Ai's own dialog, in the duel's words).
             h.ai.askVoiceModel(forDuel = true)

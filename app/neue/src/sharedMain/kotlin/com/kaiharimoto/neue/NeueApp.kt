@@ -153,6 +153,8 @@ import com.kaiharimoto.neue.qr.QrDialog
 import com.kaiharimoto.neue.shell.CommandPalette
 import com.kaiharimoto.neue.shell.Drawers
 import com.kaiharimoto.neue.shell.FoldedBars
+import com.kaiharimoto.neue.seminar.SeminarBar
+import com.kaiharimoto.neue.seminar.SeminarStartDialog
 import com.kaiharimoto.neue.shell.FrameMeter
 import com.kaiharimoto.neue.shell.HelpDialog
 import com.kaiharimoto.neue.shell.PhoneBar
@@ -506,6 +508,7 @@ private fun Shell(h: NeueHolders) {
                 ProfileLauncher(h.ai)
                 LivingDocDialog(h.ai)
                 TrustDialog(h.ai)
+                SeminarStartDialog(h)
                 CrewStartDialog(h.ai)
                 RemotePanel(h.ai)
                 PictureDialog(h.ai)
@@ -655,6 +658,8 @@ private fun Shell(h: NeueHolders) {
             val overTabs = neue.phone && neue.posture.isTall && !neue.immersive
             Toasts(h, Modifier.align(Alignment.BottomEnd).imePadding().padding(end = if (neue.phone) 12.dp else 24.dp, bottom = if (overTabs) PHONE_TABS + 12.dp else 24.dp))
             if (neue.frameMeter) FrameMeter(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp))
+            // A seminar recording (kai, 2026-12): its bar on every page, under the window's bar.
+            SeminarBar(h, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
             // The deck picture, drawn out of sight where the platform draws it in the window (the tablet and phone, I.2).
             h.shots.Host()
 

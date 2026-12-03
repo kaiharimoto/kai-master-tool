@@ -199,6 +199,13 @@ private fun Head(ai: AiState, phone: Boolean) {
                     MicroLink("Crew", { ai.crewStartOpen = true })
                 }
             }
+            // A seminar (kai, 2026-12): what the person does and says, recorded for Ai to learn from; the desk's alone.
+            if (ai.h.seminars.canRecord) {
+                val recording = ai.h.seminarRecording
+                Tip(if (recording) "Stop the seminar and keep it" else "Record a seminar: talk through the deck and play it, for ${ai.name} to learn from") {
+                    MicroLink(if (recording) "Stop seminar" else "Seminar", { ai.h.seminars.let { if (it.recording) it.stop() else it.asking = true } })
+                }
+            }
             Tip("Past conversations") {
                 IconButton(Icons.History, { ai.historyOpen = !ai.historyOpen }, size = size, toggled = ai.historyOpen, label = "History")
             }
