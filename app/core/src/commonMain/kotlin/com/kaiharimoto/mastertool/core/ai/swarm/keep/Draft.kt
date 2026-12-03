@@ -94,6 +94,8 @@ data class Draft(
      */
     val evidence: List<DraftSource> = emptyList(),
     val writer: Who = Who(),
+    /** The unit's kind (`study-line`, `seminar-read` …): what G11 asks of a seminar's reading. "" for X.1's units. */
+    val unitKind: String = "",
     /** Whether the unit's work is blind (its test held on this desk): never written or judged on Codex. */
     val blind: Boolean = false,
     /** [DraftState]'s word. */

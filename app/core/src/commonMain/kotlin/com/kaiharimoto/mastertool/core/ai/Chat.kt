@@ -380,6 +380,9 @@ data class AiSession(
         /** Heavy Swarm's advisor (`X.md` §5.4): one draft judged through `swarm_verdict` alone; no deck, no advisor of its own. */
         const val MODE_KEEPER = "keeper"
 
+        /** Heavy Swarm's planner (`X.md` §8): one look-only task a cycle proposing work through `swarm_propose` alone. */
+        const val MODE_PLANNER = "planner"
+
         /** What an old tool result is cut to once the person clears them. */
         const val CLEARED = 200
 

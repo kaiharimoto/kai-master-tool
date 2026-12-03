@@ -11,12 +11,12 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
+import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
 
 /**
  * The code gates before the advisor (Phase X, `X.md` §5.3; D3): each a pure function of the draft and the stores, every one
  * run, every refusal journalled. **A refusal is final for that draft** — the advisor never sees it, and no model's words lift
- * it; a reversal by the person runs them again on that day's stores (§5.7). G11 (a seminar's citation) is the seminar's,
- * added with `seminar-read`.
+ * it; a reversal by the person runs them again on that day's stores (§5.7). G11 resolves a seminar's citations ([SeminarCite]).
  */
 object KeepGates {
     data class Refusal(val gate: String, val words: String) {
@@ -36,6 +36,8 @@ object KeepGates {
         /** The stored items' states, as `BrainItems` computes them: what G5's "kept" and "runs" rules weigh. */
         val states: Map<String, BrainState> = emptyMap(),
         val now: Long = 0,
+        /** The person's seminars by id (G11): what a `seminar:` citation is resolved against. */
+        val seminars: (String) -> Seminar? = { null },
     )
 
     const val G1 = "G1 Numbers"
@@ -48,6 +50,7 @@ object KeepGates {
     const val G8 = "G8 Scope"
     const val G9 = "G9 Shape"
     const val G10 = "G10 Checked"
+    const val G11 = "G11 Cited"
 
     /** Every gate's refusals of [draft] under [c]; empty, it passes to the advisor. */
     fun judge(draft: Draft, c: Context): List<Refusal> {
@@ -66,6 +69,7 @@ object KeepGates {
         out += shape(draft)
         out += checked(draft)
         out += person(draft, c)
+        out += SeminarCite.judge(draft, c.seminars)
         // G5 and G6 diff the store before and after: only where every op could be placed (G7 passed).
         if (out.none { it.gate == G7 }) out += setDiff(draft, c)
         return out

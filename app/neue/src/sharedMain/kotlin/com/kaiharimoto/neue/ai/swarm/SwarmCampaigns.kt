@@ -19,6 +19,12 @@ import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmRestore
 import com.kaiharimoto.mastertool.core.ai.swarm.UnitView
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
+import com.kaiharimoto.mastertool.core.ai.swarm.rate.Rating
+import com.kaiharimoto.mastertool.core.ai.swarm.rate.Parts
+import com.kaiharimoto.mastertool.core.ai.swarm.rate.Part
+import com.kaiharimoto.mastertool.core.ai.swarm.rate.Allocation
+import com.kaiharimoto.mastertool.core.ai.swarm.GapBoard
 import com.kaiharimoto.mastertool.core.ai.swarm.ProgressChapter
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
@@ -200,31 +206,83 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.CYCLE_BEGAN, cycle = v.cycle + 1, drafts = listOf(top.toString())) }
     }
 
+    /** The scheduler (X.4): parts, ratings, the planner and the allocation. */
+    private val scheduler by lazy { SwarmScheduler(swarms, ai) }
+
+    /** Each campaign's parts and ratings as its cycle last read them. */
+    private val cycleRead = ConcurrentHashMap<String, Pair<List<Part>, Map<String, Rating>>>()
+
+    /**
+     * A cycle (§7.6): the code-only re-check (§12), the parts and their ratings, the planner once, the regional view and the
+     * progress chapter; then the lanes are filled by the allocation until the cycle's end.
+     */
+    private suspend fun cycle(c: Campaign) {
+        val v = view(c.id)
+        val now = System.currentTimeMillis()
+        val rechecked = runCatching { scheduler.recheck(c) }.getOrDefault(0)
+        if (rechecked > 0) append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.BOARD, why = "re-checked $rechecked stale lines (not a sleep)", cycle = v.cycle + 1) }
+        val before = cycleRead[c.id]?.first.orEmpty()
+        val parts = scheduler.parts(c)
+        Parts.changes(before, parts).takeIf { before.isNotEmpty() }?.forEach { w -> append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.PARTS, why = w, cycle = v.cycle + 1) } }
+        var ratings = scheduler.rate(c, parts)
+        val board = GapBoard.compute(parts, ratings, emptyList())
+        // The planner on the first step of the keeper's order that answers: the strongest route the campaign has.
+        val conns = ai.prefs.connections.map { Failover.Conn(it.id, it.provider, it.model) }
+        val step = Failover.choose(c.failover["keeper"].orEmpty().ifEmpty { defaultOrder() }, conns, outUntil.keys, blind = false) as? Failover.Choice.On
+        val planner = step?.let { s -> ai.prefs.connections.firstOrNull { it.id == s.conn.id } }
+        val admission = planner?.let { runCatching { scheduler.plan(c, parts, ratings, board, it) }.getOrNull() }
+        if (admission != null && admission.estimates.isNotEmpty()) ratings = scheduler.rate(c, parts, admission.estimates.associate { it.part to (it.value to it.why) })
+        parts.forEach { p -> ratings[p.id]?.let { r -> append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.RATED, part = p.id, why = "${r.kind} ${r.low}–${r.high}", cycle = v.cycle + 1) } } }
+        cycleRead[c.id] = parts to ratings
+        runCatching { scheduler.regional(c, parts, ratings) }
+        writeProgress(c, cycleEnds = true)
+    }
+
     private suspend fun tick(c: Campaign, v: CampaignView) {
-        val began = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.at ?: log(c.id).firstOrNull()?.at ?: 0L
-        if (System.currentTimeMillis() - began >= c.cycleHours * 3_600_000L) writeProgress(c, cycleEnds = true)
+        val began = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.at
+        if (began == null || System.currentTimeMillis() - began >= c.cycleHours * 3_600_000L || cycleRead[c.id] == null) cycle(c)
         // Drafts waiting for the advisor are tried again: only a keeper or the person ever settles one.
         swarms.drafts(c.id).filter { it.state == DraftState.AWAITING_KEEPER || it.state == DraftState.WAITING }.take(4).forEach { swarms.judge(c.id, it.id) }
         val hour = Instant.now().atZone(ZoneId.systemDefault()).hour
         if (c.quiet?.quiet(hour) == true) return
-        val running = swarms.units.values.count { it.campaign == c.id }
+        val running = swarms.units.values.count { it.campaign == c.id } + v.running.count { it.kind == SwarmScheduler.CHECK }
         val lanes = c.lanes.perConnection * maxOf(1, ai.prefs.connections.size)
         if (running >= lanes) return
         val waiting = Backlog.waiting(swarms.drafts(c.id))
-        if (!Backlog.writingAllowed(waiting, c)) return
-        // In this slice a campaign's only unit kind is study-line; the gap board chooses from X.4 on.
-        val next = v.queued.firstOrNull() ?: queue(c)
-        launchUnit(c, next)
+        // Past the advisor's backlog only units that need no model start (§5.4).
+        val writing = Backlog.writingAllowed(waiting, c)
+        val (parts, ratings) = cycleRead[c.id] ?: return
+        // The seminar first (§16): while any part of it is unread, a seminar-read unit goes ahead of the allocation.
+        if (writing && v.queued.none { it.kind == SwarmScheduler.SEMINAR_READ }) {
+            scheduler.nextSeminarPart(c)?.let { (target, _) ->
+                val unit = "u" + System.currentTimeMillis()
+                append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_QUEUED, unit = unit, unitKind = SwarmScheduler.SEMINAR_READ, part = Parts.PLAN, target = target, why = "the seminar is read first", draft = unit) }
+                launchUnit(c, view(c.id).queued.first { it.unit == unit })
+                return
+            }
+        }
+        val queued = v.queued.firstOrNull()
+        if (queued != null && (writing || queued.kind == SwarmScheduler.CHECK)) {
+            launchUnit(c, queued)
+            return
+        }
+        // Lanes go to the highest gain per hour, re-read as each unit ends.
+        scheduler.choose(c, parts, ratings, 1, writing).firstOrNull()?.let { ch -> launchUnit(c, queue(c, ch)) }
     }
 
-    private fun queue(c: Campaign): UnitView {
+    private fun queue(c: Campaign, ch: Allocation.Choice): UnitView {
         val unit = "u" + System.currentTimeMillis()
-        val e = append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_QUEUED, unit = unit, unitKind = STUDY_LINE, draft = unit) }
-        return UnitView(e.unit, e.unitKind, state = UnitView.QUEUED, draft = unit)
+        val e = append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_QUEUED, unit = unit, unitKind = ch.unitKind, part = ch.part, why = ch.why, draft = unit) }
+        return UnitView(e.unit, e.unitKind, e.part, state = UnitView.QUEUED, draft = unit)
     }
 
     private fun launchUnit(c: Campaign, u: UnitView) {
         val now = System.currentTimeMillis()
+        if (u.kind == SwarmScheduler.CHECK) {
+            append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind) }
+            work.launch { runCheck(c, u) }
+            return
+        }
         outUntil.entries.removeIf { it.value <= now }
         val conns = ai.prefs.connections.map { Failover.Conn(it.id, it.provider, it.model) }
         val order = c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }
@@ -239,10 +297,13 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     private suspend fun runOne(c: Campaign, u: UnitView, connection: AiConnection) {
         val carried = swarms.draft(c.id, u.draft.ifBlank { u.unit })?.takeIf { it.state == DraftState.OPEN }
         val handed = u.handovers > 0 || carried != null
-        val base = swarms.studyLineBrief("")
+        val part = cycleRead[c.id]?.first?.firstOrNull { it.id == u.part }
+        val base = if (u.kind == SwarmScheduler.SEMINAR_READ) seminarPart(c, u.target) ?: return else scheduler.brief(u.kind, part)
+        val lowBefore = cycleRead[c.id]?.second?.get(u.part)?.low ?: 0.0
+        val startedAt = System.currentTimeMillis()
         val brief = if (handed) Handover.brief(base, listOfNotNull(carried), "Check each line you write with playbook_check.", "another connection", "the connection it was on was out") else base
         val r = try {
-            swarms.runUnit(c.id, c.deck, u.draft.ifBlank { u.unit }, brief, connection, carried) { crew, task ->
+            swarms.runUnit(c.id, c.deck, u.draft.ifBlank { u.unit }, brief, connection, carried, against = part?.takeIf { it.kind in AGAINST }?.target.orEmpty(), unitKind = u.kind) { crew, task ->
                 append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, connection = connection.id, crew = crew, task = task) }
             }
         } catch (e: CancellationException) {
@@ -261,13 +322,40 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             return
         }
         val d = r.draft
-        append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_ENDED, unit = u.unit, drafts = listOfNotNull(d?.id), why = r.state?.name?.lowercase().orEmpty()) }
-        if (d == null || d.ops.isEmpty()) {
+        if (d != null && d.ops.isNotEmpty()) {
+            swarms.saveDraft(d.copy(state = DraftState.WAITING))
+            swarms.judge(c.id, d.id)
+        } else {
             d?.let { swarms.saveDraft(it.copy(state = DraftState.UNDONE)) }
-            return
         }
-        swarms.saveDraft(d.copy(state = DraftState.WAITING))
-        swarms.judge(c.id, d.id)
+        ended(c, u, startedAt, lowBefore, listOfNotNull(d?.id), r.state?.name?.lowercase().orEmpty())
+    }
+
+    /** A seminar-read unit's brief for [target] (`<id>#<part>`): the part's text, as the timeline renders it now. */
+    private fun seminarPart(c: Campaign, target: String): String? {
+        val id = target.substringBefore('#')
+        val k = target.substringAfter('#').toIntOrNull() ?: return null
+        val s = scheduler.seminars(c.deck).firstOrNull { it.id == id } ?: return null
+        val chunk = SeminarTimeline.chunks(s).getOrNull(k) ?: return null
+        return scheduler.seminarBrief(s, chunk.text)
+    }
+
+    /** A `check` unit (§7.1): the app's own run of the deck's said lines; no model, no connection. */
+    private suspend fun runCheck(c: Campaign, u: UnitView) {
+        val startedAt = System.currentTimeMillis()
+        val lowBefore = cycleRead[c.id]?.second?.get(u.part)?.low ?: 0.0
+        val n = runCatching { scheduler.check(c) }.getOrDefault(0)
+        ended(c, u, startedAt, lowBefore, emptyList(), "checked $n lines")
+    }
+
+    /** A unit's end, with what it did to its part (§7.5): hours and the rise of the part's low end, for the yield. */
+    private suspend fun ended(c: Campaign, u: UnitView, startedAt: Long, lowBefore: Double, drafts: List<String>, why: String) {
+        val hours = (System.currentTimeMillis() - startedAt) / 3_600_000.0
+        val parts = cycleRead[c.id]?.first.orEmpty()
+        val after = runCatching { scheduler.rate(c, parts) }.getOrNull()
+        after?.let { r -> cycleRead[c.id] = parts to r }
+        val gain = ((after?.get(u.part)?.low ?: lowBefore) - lowBefore).coerceAtLeast(0.0)
+        append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_ENDED, unit = u.unit, unitKind = u.kind, part = u.part, drafts = drafts, why = why, hours = hours, gain = gain) }
     }
 
     /** What a unit's model rounds cost, logged for the warning line: priced at list, said as unpriced when it cannot be. */
@@ -296,6 +384,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
 
     companion object {
         const val STUDY_LINE = "study-line"
+
+        /** The part kinds whose units work against another deck: their drafts carry it. */
+        val AGAINST = setOf(Parts.FIELD, Parts.MATCHUP, Parts.SIDING)
         const val TICK_MS = 30_000L
 
         /** A failure's words read as a connection out (§9), or null: an ordinary failure ends the unit. */

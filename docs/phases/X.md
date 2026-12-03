@@ -512,6 +512,28 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
 - `PartsTest.thePartsFollowTheWebAndTheDeck` (a share moved, a deck added, a starter family found).
 - Every `Reading` carries a `source` that resolves; `RegionalViewTest.everyNumberHasItsSource` (§10.1).
 
+### 7.8 As built (X.4)
+
+- **Parts** come from the deck's web (shares as the web holds them) and its book's chapters. Starter families and decision
+  kinds are not wired to the Mapper and the reviews yet, so `lines` and `decisions` are one part each.
+- **Readings** come from the stores: coverage and checked share from the brain's states over the playbook as stored, the
+  advisor's "kept that held" by calibration class, and teach-back records. Each reading is dated by the newest entry or check
+  it counts, so a reading is new only when what it measures changed. Ratings are kept per campaign in
+  `swarm/<campaign>/ratings.json` (the desk's own, not backed up).
+- **Units this desk runs** in this release: `study-line`, `opponent-read`, `matchup-study`, `seminar-read` (writing; playbook
+  drafts only) and `check` (the app's own line checks). The allocation chooses only among these (`SwarmScheduler.runnable`).
+  `study-decision`, `chapter`, `map`, `series`, `teach-back` and `effects` are designed in core (`Allocation`, `TeachBack`,
+  `EffectsPlan`) but no unit of them runs yet. Decisions and rulings need `DecisionCheck`/`RulingCheck` runs on a draft (G10),
+  and a chapter is a book draft, which X.1 does not hold.
+- **The regional view** is written each cycle with readiness by part, what to read first and what is weak. Its match-win
+  rows (`EventOdds`, `SeriesReading`) and the sealed exam are not wired yet: a row with no source is not drawn, so the page
+  says nothing is measured rather than guessing.
+- **The planner** runs once a cycle on the first answering step of the keeper's order, with `swarm_propose` alone on a
+  tool server of its own (`MODE_PLANNER`, `Roles.PLANNER`), traced. Code admits each item.
+- **The seminar** (§16) has no `seminar_read` tool on its branch yet. A `seminar-read` unit is handed its part of the
+  timeline in its brief (`SeminarTimeline.chunks`), and G11 (`SeminarCite`) resolves every `seminar:<id>@mm:ss` citation
+  and its quote against the seminar on this desk.
+
 ## 8. The planner (`Roles.PLANNER`, `core/ai/swarm/PlanAdmit.kt`)
 
 - One task a cycle on the strongest route, look-only, with the board, the steer marks, the last progress chapter and

@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignFold
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
+import com.kaiharimoto.mastertool.core.ai.swarm.rate.Rating
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import kotlinx.serialization.json.jsonObject
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
@@ -100,6 +101,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
@@ -2057,5 +2059,21 @@ class OldDataTest {
         assertTrue("[00:05–00:09] You: \"The third Ash.\"" in SeminarTimeline.render(s))
         // Written before a seminar said where its sound began: from the clock's start.
         assertEquals(0L, s.soundFrom)
+    }
+
+    /** Heavy Swarm (Phase X, X.4): a unit's end with what it did, a kept rating, and a seminar reading's draft. */
+    @Test
+    fun heavySwarmsRatingsAndUnitResultsFromX4Read() {
+        val log = """{"n":1,"at":5,"kind":"unit-ended","unit":"u1","unitKind":"study-line","part":"lines","hours":0.5,"gain":0.1}""" + "\n"
+        val e = CampaignLog.read(log).single()
+        assertEquals(0.5, e.hours)
+        assertEquals(0.1, e.gain)
+        // An X.2 line, from before units said what they did, reads with none.
+        assertEquals(null, CampaignLog.read("""{"n":1,"at":5,"kind":"unit-ended","unit":"u1"}""").single().gain)
+        val ratings = """[{"part":"lines","low":0.2,"point":0.3,"high":0.4,"kind":"measured","readings":[{"what":"checked","value":0.3,"low":0.2,"high":0.4,"n":9,"source":"the brain's states","at":3}],"at":4}]"""
+        val r = Json { ignoreUnknownKeys = true }.decodeFromString(ListSerializer(Rating.serializer()), ratings).single()
+        assertEquals(9, r.readings.single().n)
+        assertEquals("seminar-read", DraftCodec.read("""{"id":"u1","resource":"playbook:d1","unitKind":"seminar-read"}""")!!.unitKind)
+        assertEquals("", DraftCodec.read("""{"id":"u1","resource":"playbook:d1"}""")!!.unitKind)
     }
 }

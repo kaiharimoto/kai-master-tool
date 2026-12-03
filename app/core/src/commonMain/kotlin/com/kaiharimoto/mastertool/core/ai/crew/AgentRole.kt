@@ -217,6 +217,21 @@ object Roles {
         mostSteps = 3,
     )
 
+    /**
+     * Heavy Swarm's planner (`X.md` §8): once a cycle it reads the app's board and proposes work through `swarm_propose`, on a
+     * tool server of its own; code admits or refuses each item. It reads nothing else, writes nothing, starts no one. Not
+     * among [ALL]: only a campaign starts one.
+     */
+    val PLANNER = AgentRole(
+        name = "planner",
+        summary = "Proposes a Heavy Swarm cycle's work from the app's board; the app admits or refuses each item.",
+        instructions = "",
+        tools = emptySet(),
+        effort = "high",
+        steps = 3,
+        mostSteps = 3,
+    )
+
     val ALL: List<AgentRole> = listOf(SCOUT, WORKER)
 
     fun named(name: String?): AgentRole? = ALL.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) }

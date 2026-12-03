@@ -32,6 +32,9 @@ data class CampaignEntry(
     val task: String = "",
     /** The unit's draft. */
     val draft: String = "",
+    /** X.4: how long a unit worked, and how far its part's rating (its low end) rose: what [rate.Yield] reads. */
+    val hours: Double? = null,
+    val gain: Double? = null,
 )
 
 /** The kinds of [CampaignEntry] (`X.md` §6). */

@@ -17,6 +17,8 @@ import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.usage.Spend
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
@@ -181,13 +183,15 @@ class Swarms(private val h: NeueHolders) {
      */
     internal suspend fun runUnit(
         campaign: String, deck: String, unitId: String, brief: String, connection: AiConnection, carried: Draft?,
+        against: String = "",
+        unitKind: String = "",
         began: (crew: String, task: String) -> Unit = { _, _ -> },
     ): UnitResult {
         val at = System.currentTimeMillis()
         val conversation = PREFIX + AiMemory.safeId(campaign) + "-" + AiMemory.safeId(unitId) + "-" + at
         val start = (carried ?: Draft(
             id = unitId, campaign = campaign, unit = unitId, role = Roles.WORKER.name, at = at, resource = "playbook:$deck", deck = deck,
-        )).copy(writer = Who(connection.id, connection.provider, connection.model), state = DraftState.OPEN)
+        )).copy(writer = Who(connection.id, connection.provider, connection.model), state = DraftState.OPEN, against = against.ifBlank { carried?.against.orEmpty() }, unitKind = unitKind.ifBlank { carried?.unitKind.orEmpty() })
         val unit = SwarmUnit(campaign, unitId, deck, conversation, brief, start, ::saveDraft)
         saveDraft(start)
         units[conversation] = unit
@@ -347,6 +351,8 @@ class Swarms(private val h: NeueHolders) {
             },
             scope = setOf("playbook:${d.deck}"),
             now = System.currentTimeMillis(),
+            // G11: a seminar citation resolved against the deck's seminar as it is on this desk.
+            seminars = { id -> SeminarCodec.read(ai.files.read(SeminarPaths.path(d.deck, id))) },
         )
     }
 

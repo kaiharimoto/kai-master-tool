@@ -53,6 +53,7 @@ object AiModes {
         // and no advisor of their own (a draft is judged by the app's keeper alone).
         Mode(AiSession.MODE_SWARM, heading = "Heavy Swarm", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
         Mode(AiSession.MODE_KEEPER, heading = "The advisor", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
+        Mode(AiSession.MODE_PLANNER, heading = "The planner", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
     )
 
     private val byId: Map<String, Mode> = ALL.associateBy { it.id }
