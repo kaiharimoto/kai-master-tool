@@ -217,12 +217,16 @@ fun Pen.compareBars(rows: List<Pair<String, Double>>, x: Float, top: Float, w: F
 // ---- the engine -----------------------------------------------------------------------------
 
 /** How the cards find each other: rows of tiles down the page, arrows with their verbs, hubs heavier. */
-fun Pen.engineMap(layout: EngineLayout, x: Float, top: Float, w: Float): Float {
+fun Pen.engineMap(layout: EngineLayout, x: Float, top: Float, w: Float, maxHeight: Float = Float.MAX_VALUE): Float {
     val widest = maxOf(1, layout.rows.maxOfOrNull { it.size } ?: 1)
-    val tile = minOf(col(w), w / widest - grid.gutter)
-    val th = tile * CARD
     val labelH = 2 * mic.lead
-    val rowH = grid.snap(th + labelH + 5 * grid.unit)
+    val rows = maxOf(1, layout.rows.size)
+    // Within [maxHeight] (a page under its head): the tiles smaller, never the words — they stay at the grid's sizes.
+    val roomTh = ((maxHeight + 3 * grid.unit) / rows - labelH - 5 * grid.unit).let { if (it.isFinite()) it else Float.MAX_VALUE }
+    val tile = minOf(col(w), w / widest - grid.gutter, roomTh / CARD).coerceAtLeast(12f)
+    val th = tile * CARD
+    val fits = (maxHeight + 3 * grid.unit) / rows
+    val rowH = grid.snap(th + labelH + 5 * grid.unit).let { if (it > fits) kotlin.math.floor(fits / grid.unit) * grid.unit else it }
     val at = HashMap<String, Pair<Float, Float>>()
     layout.rows.forEachIndexed { r, row ->
         val slot = w / row.size

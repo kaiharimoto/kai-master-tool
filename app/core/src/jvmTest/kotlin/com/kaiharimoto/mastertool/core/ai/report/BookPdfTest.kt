@@ -62,6 +62,24 @@ class BookPdfTest {
     }
 
     @Test
+    fun noDrawingIsTallerThanAPageUnderItsHead() {
+        // A head and its picture always fit one fresh page (the review, 2026-12): the hub graph's tiles shrink, a table splits.
+        val chain = (1..12).map { ReaderGuide.Edge("Card $it", "Card ${it + 1}", "searches") }
+        val long = book.copy(chapters = book.chapters + GuideBook.Chapter(id = "long", title = "Long", sections = listOf(GuideBook.Section(id = "long/s", title = "S", blocks = listOf(
+            Block.Engine(chain, id = "long/s/1"),
+            Block.Table(listOf("Card", "Why"), (1..60).map { listOf("Card $it", "A reason that takes a line or two to say in full.") }, id = "long/s/2"),
+        )))))
+        val art = BookArt.of(Faces.of(fonts), long, maxHeight = BookPdf.MAX_DRAWING)
+        long.chapters.flatMap { it.sections }.flatMap { it.blocks }.forEach { b ->
+            art.drawings(b, BookPdf.CW).forEach { d -> assertTrue(d.height <= BookPdf.MAX_DRAWING + 0.5f, "${b.id}: ${d.height} over ${BookPdf.MAX_DRAWING}") }
+        }
+        // The table's parts keep every row.
+        val parts = art.drawings(long.chapters.last().sections.single().blocks[1], BookPdf.CW)
+        assertTrue(parts.size > 1)
+        BookPdf.sections(long, fonts) { pictures[it] }.forEach { (id, pages) -> assertEquals(pages.first, pages.second, id) }
+    }
+
+    @Test
     fun noPageEndsOnASectionHead() {
         // A head keeps with its first block (2026-12, the review): the page its head is on is the page its first block begins.
         val placed = BookPdf.sections(book, fonts) { pictures[it] }

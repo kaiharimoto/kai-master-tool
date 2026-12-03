@@ -57,7 +57,7 @@ object BookSlides {
         back: PdfImage? = null,
     ): ByteArray {
         val shown = GuideBook.forExport(book) { kept(it) && it.written }
-        val bookArt = BookArt.of(Faces.of(fonts), shown, deck, kind, marks, GRID)
+        val bookArt = BookArt.of(Faces.of(fonts), shown, deck, kind, marks, GRID, maxHeight = BOTTOM - TOP - T.micro.lead - T.head.lead - 2 * U)
         val first = Deck(fonts, art, hero, null, shown.title, marks, back)
         Layout(first, shown, bookArt, updated, null).run()
         val second = Deck(fonts, art, hero, zlib, shown.title, marks, back)

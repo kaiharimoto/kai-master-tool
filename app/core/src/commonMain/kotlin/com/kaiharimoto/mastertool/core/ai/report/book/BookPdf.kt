@@ -37,6 +37,12 @@ object BookPdf {
 
     /** A page's room for blocks, under the running head. */
     private val PAGE = BOTTOM - GRID.marginTop
+
+    /**
+     * The tallest one drawing may be on a page: its room less a section's kicker, a head of two lines and a gap — so a head
+     * and the picture under it always fit one fresh page together (the review, 2026-12).
+     */
+    internal val MAX_DRAWING = PAGE - (GRID.type.micro.lead + 2 * GRID.type.head.lead + GRID.unit)
     private val U = GRID.unit
     private val T = GRID.type
 
@@ -58,7 +64,7 @@ object BookPdf {
         kept: (GuideBook.Chapter) -> Boolean = GuideBook::kept,
     ): ByteArray {
         val book = GuideBook.forExport(book, kept)
-        val bookArt = BookArt.of(Faces.of(fonts), book, deck, kind, marks)
+        val bookArt = BookArt.of(Faces.of(fonts), book, deck, kind, marks, maxHeight = MAX_DRAWING)
         // First to learn where each section lands, then for real.
         val first = Paper(fonts, art, hero, null, book.title, back).also { it.pen.marks = marks }
         Layout(first, book, bookArt, updated, null, notes).run()
@@ -74,7 +80,7 @@ object BookPdf {
     internal fun sections(book: GuideBook, fonts: GuideFonts, art: (String) -> PdfImage?): Map<String, Pair<Int, Int>> {
         val shown = book.copy(chapters = book.chapters.filter { it.written })
         val paper = Paper(fonts, art, art, null, shown.title)
-        Layout(paper, shown, BookArt.of(Faces.of(fonts), shown), "", null, BookNotes()).run()
+        Layout(paper, shown, BookArt.of(Faces.of(fonts), shown, maxHeight = MAX_DRAWING), "", null, BookNotes()).run()
         return shown.chapters.flatMap { it.sections }.mapNotNull { s ->
             val head = paper.landed[s.id]?.first ?: return@mapNotNull null
             s.id to (head to (paper.firstAt[s.id] ?: head))

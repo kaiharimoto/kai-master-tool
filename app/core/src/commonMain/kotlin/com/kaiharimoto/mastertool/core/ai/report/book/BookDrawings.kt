@@ -28,6 +28,11 @@ class BookArt(
     val marks: BookMarks = BookMarks.NONE,
     /** The grid the pictures' words and gutters are set on: the phone's, or the slides' larger type. */
     val grid: BookGrid = BookGrid.PHONE,
+    /**
+     * The tallest one drawing may be (2026-12): a page's room under a section's head, so a head never parts from its
+     * picture. A tall picture lays itself out within it — the hub graph's tiles smaller, a table split between rows.
+     */
+    val maxHeight: Float = Float.MAX_VALUE,
 ) {
     private val pen = Pen(faces, RecordingInk(), book.title, grid).also { it.marks = marks }
 
@@ -40,7 +45,7 @@ class BookArt(
         is Block.Lesson -> listOf(pen.record(width) { lessonHead(block, width) })
         is Block.Odds -> listOf(odds(block, width))
         is Block.Cells -> if (facts.deckSize > 0) listOf(pen.record(width) { unitChart(facts, 0f, 0f, width) }) else emptyList()
-        is Block.Engine -> if (block.edges.isEmpty()) emptyList() else listOf(pen.record(width) { engineMap(EngineLayout.of(block.edges), 0f, 0f, width) })
+        is Block.Engine -> if (block.edges.isEmpty()) emptyList() else listOf(pen.record(width) { engineMap(EngineLayout.of(block.edges), 0f, 0f, width, maxHeight) })
         is Block.Line -> lineRows(block.line, width)
         is Block.Lanes -> listOf(pen.record(width) { lanes(block.line, 0f, 0f, width) })
         is Block.Board -> listOf(pen.record(width) {
@@ -55,10 +60,29 @@ class BookArt(
         })
         is Block.Hands -> if (block.hands.isEmpty()) listOf(pen.record(width) { hands(facts, 0f, 0f, width) }) else block.hands.map { h -> pen.record(width) { puzzle(h, width) } }
         is Block.Checklist -> listOf(pen.record(width) { checklistBlock(block, width) })
-        is Block.Table -> listOf(pen.record(width) { table(block, width) })
+        is Block.Table -> tableParts(block, width)
         is Block.CardNotes -> block.cards.map { c -> pen.record(width) { cardNote(c, width) } }
         is Block.Callout -> listOf(pen.record(width) { callout(block, width) })
         is Block.Unknown -> emptyList()
+    }
+
+    /** A table as drawings no taller than [maxHeight]: split between rows, the header over each part. */
+    private fun tableParts(t: Block.Table, width: Float): List<Drawing> {
+        val whole = pen.record(width) { table(t, width) }
+        if (whole.height <= maxHeight || t.rows.size < 2) return listOf(whole)
+        val parts = mutableListOf<Drawing>()
+        var rows = t.rows
+        while (rows.isNotEmpty()) {
+            var n = rows.size
+            var d = pen.record(width) { table(t.copy(rows = rows.take(n)), width) }
+            while (d.height > maxHeight && n > 1) {
+                n--
+                d = pen.record(width) { table(t.copy(rows = rows.take(n)), width) }
+            }
+            parts += d
+            rows = rows.drop(n)
+        }
+        return parts
     }
 
     /** A puzzle hand on its own, with its answer or with the question alone ([Pen.puzzle]). */
@@ -85,7 +109,10 @@ class BookArt(
          * The pictures of [book] worked out from [deck] (its main deck by name) when there is one, else
          * from the book's roles; [kind] from the card pool, else guessed.
          */
-        fun of(faces: Faces, book: GuideBook, deck: List<String>? = null, kind: CardKind? = null, marks: BookMarks = BookMarks.NONE, grid: BookGrid = BookGrid.PHONE): BookArt {
+        fun of(
+            faces: Faces, book: GuideBook, deck: List<String>? = null, kind: CardKind? = null, marks: BookMarks = BookMarks.NONE,
+            grid: BookGrid = BookGrid.PHONE, maxHeight: Float = Float.MAX_VALUE,
+        ): BookArt {
             val facts = GuideFacts.of(book.roles, deck)
             val counts: (String) -> Int = if (deck != null) {
                 val byName = deck.groupingBy { it.lowercase() }.eachCount()
@@ -95,7 +122,7 @@ class BookArt(
                 ({ byName[it.lowercase()] ?: 0 })
             }
             val guessed = guess(book)
-            return BookArt(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks, grid)
+            return BookArt(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks, grid, maxHeight)
         }
 
         /** Without the card pool: a set card, or a card in a role named for traps, is a trap; the rest monsters. */
