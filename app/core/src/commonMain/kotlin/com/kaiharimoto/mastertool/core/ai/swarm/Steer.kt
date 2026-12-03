@@ -56,10 +56,14 @@ object Steer {
     fun wrongLines(marks: List<Mark>, linesOf: (String) -> List<Pair<String, Long>>): List<String> =
         marks.filter { it.mark == WRONG }.flatMap { m -> linesOf(m.target).filter { (_, checkedAt) -> checkedAt < m.at }.map { it.first } }.distinct()
 
-    /** A WRONG's words as the person's own playbook entry, never reworded: a principle about [target]. */
+    /**
+     * A WRONG's words as the person's own playbook entry, never reworded: a principle about [target]. Its title names the day
+     * and the mark (the on-path review): a second correction on the same part is its own entry, never a twin the playbook
+     * drops.
+     */
     fun correction(words: String, target: String, steer: Int, day: String): PlaybookEdits.Draft = PlaybookEdits.Draft(
         kind = Play.Kind.PRINCIPLE,
-        title = "Your correction on ${target.take(80)}",
+        title = "Your correction on ${target.take(80)}, $day (mark $steer)",
         body = words.trim(),
         sources = listOf(Source("the person, $day", "steer:$steer")),
         confidence = Play.Confidence.STATED,

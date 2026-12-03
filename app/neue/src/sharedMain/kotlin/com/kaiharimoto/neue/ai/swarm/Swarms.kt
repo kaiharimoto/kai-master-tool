@@ -36,6 +36,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.Conflicts
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignDecisions
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
@@ -65,6 +66,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
@@ -118,10 +121,18 @@ class Swarms(private val h: NeueHolders) {
     fun draft(campaign: String, id: String): Draft? = DraftCodec.read(ai.files.read(SwarmPaths.draft(campaign, id)))
 
     internal fun saveDraft(d: Draft) {
-        synchronized(fileLock) { ai.files.write(SwarmPaths.draft(d.campaign, d.id), DraftCodec.write(d)) }
+        synchronized(fileLock) {
+            // An open draft never replaces a settled one (the on-path review): a unit queued again after a restart, or a call
+            // still in flight, cannot write over a draft already waiting, kept, held or refused.
+            if (d.state == DraftState.OPEN && settled(draft(d.campaign, d.id))) return
+            ai.files.write(SwarmPaths.draft(d.campaign, d.id), DraftCodec.write(d))
+        }
         draftRev.incrementAndGet()
         revision++
     }
+
+    /** Whether [d] is past its unit: waiting for the advisor, or decided. */
+    private fun settled(d: Draft?): Boolean = d != null && d.state != DraftState.OPEN
 
     /** Bumped on every draft saved: [draftsOf]'s cache is read again after it (the X.4 review). */
     private val draftRev = AtomicInteger()
@@ -154,7 +165,36 @@ class Swarms(private val h: NeueHolders) {
     // ---- a unit, started by hand (X.1) ---------------------------------------------------------------------------
 
     /** The campaign a unit started by hand at the desk belongs to, one a deck. */
-    fun handCampaign(deck: String) = "desk-" + AiMemory.safeId(deck)
+    fun handCampaign(deck: String) = HAND + AiMemory.safeId(deck)
+
+    /**
+     * Drafts of units started by hand left waiting (the advisor out, a claim, a sitting) judged again once what each waited on
+     * changed, as a campaign's tick does (the on-path review): one loop, ending when none waits or Heavy Swarm is off.
+     */
+    fun judgeHandWaiting() {
+        if (handLoop?.isActive == true) return
+        handLoop = work.launch {
+            while (on()) {
+                if (judgeHandOnce() == 0) break
+                delay(WaitFor.RETRY_MS)
+            }
+        }
+    }
+
+    @Volatile private var handLoop: Job? = null
+
+    private suspend fun judgeHandOnce(): Int {
+        var left = 0
+        for (id in campaignIds().filter { it.startsWith(HAND) }) {
+            val waiting = draftsOf(id).filter { it.state == DraftState.WAITING || it.state == DraftState.AWAITING_KEEPER }
+            left += waiting.size
+            for (d in waiting.filter { readyAgain(it) }.take(4)) {
+                if (!on()) return left
+                judge(id, d.id)
+            }
+        }
+        return left
+    }
 
     /**
      * One `study-line` unit on [deck], started by the person at the desk (X.1): an ordinary crew of one worker in a
@@ -180,7 +220,12 @@ class Swarms(private val h: NeueHolders) {
         if (ai.exams.sitsOn(deck)) return "The deck's exam is sitting: a unit starts once it ends."
         val connection = ai.prefs.connection ?: return "No connection is set up."
         val at = System.currentTimeMillis()
-        val r = runUnit(campaign, deck, "u$at", studyLineBrief(focus), connection, null)
+        val r = runUnit(
+            campaign, deck, "u$at", studyLineBrief(focus), connection, null,
+            cancelled = { used, unpriced, on -> campaigns.spentOn(campaign, on, used, unpriced, "a unit stopped") },
+        )
+        // What it cost, in the hand campaign's log like a campaign's unit (the on-path review).
+        campaigns.spentOn(campaign, r.connection, r.spent, r.unpriced, "a unit")
         r.failure.takeIf { it.isNotBlank() && r.draft == null }?.let { return it }
         val ended = r.draft ?: return "The unit drafted nothing."
         if (ended.ops.isEmpty()) {
@@ -188,7 +233,7 @@ class Swarms(private val h: NeueHolders) {
             return "The unit drafted nothing."
         }
         saveDraft(ended.copy(state = DraftState.WAITING))
-        return judge(campaign, ended.id)
+        return judge(campaign, ended.id).also { if (draft(campaign, ended.id)?.state in WAITS) judgeHandWaiting() }
     }
 
     /** What came of one unit's crew: its draft as it stands, how its task ended, and what it spent. */
@@ -220,6 +265,11 @@ class Swarms(private val h: NeueHolders) {
         cancelled: (Usage, Boolean, AiConnection) -> Unit = { _, _, _ -> },
     ): UnitResult {
         val at = System.currentTimeMillis()
+        // A unit whose draft is already settled never runs again over it (the on-path review: a unit queued again after a
+        // restart between its draft's save and its end): it ends with no draft of its own, and the settled one stands.
+        if (carried == null && settled(draft(campaign, unitId))) {
+            return UnitResult(null, null, SETTLED, Usage(), false, "", "", connection)
+        }
         val conversation = PREFIX + AiMemory.safeId(campaign) + "-" + AiMemory.safeId(unitId) + "-" + at
         val crews = ai.crews
         // The worker's route resolved now, as the spawn resolves it: the connection it really runs on is its writer.
@@ -236,6 +286,8 @@ class Swarms(private val h: NeueHolders) {
         val unit = SwarmUnit(campaign, unitId, deck, conversation, brief, start, ::saveDraft)
         saveDraft(start)
         units[conversation] = unit
+        // Taint recorded on the draft as it happens (the on-path review), not only at the unit's end.
+        crews.reviews.onTaint = { conv, sources -> units[conv]?.outside(sources) }
         var state: TaskState? = null
         var failure = ""
         var task = ""
@@ -247,7 +299,7 @@ class Swarms(private val h: NeueHolders) {
                 caller = null, conversation = conversation, role = Roles.WORKER, brief = brief, steps = null, mode = AiSession.MODE_SWARM,
                 connection = connection,
             )
-            task = s.task ?: return UnitResult(unit.draft, null, "The unit could not start: ${s.refused ?: "no reason given"}.", Usage(), false, conversation, "", on)
+            task = s.task ?: return UnitResult(unit.draft, null, "${CampaignDecisions.COULD_NOT_START}: ${s.refused ?: "no reason given"}.", Usage(), false, conversation, "", on)
             began(conversation, task)
             val v = try {
                 crews.of(conversation).wait(listOf(task), all = true, timeoutMs = UNIT_WAIT, waiter = CrewEntry.ROOT).singleOrNull()
@@ -334,6 +386,26 @@ class Swarms(private val h: NeueHolders) {
     /** Whether a sitting of [deck]'s exam runs now: the swarm writes nothing into the playbook while it does. */
     fun sitting(deck: String): Boolean = ai.exams.sitsOn(deck)
 
+    /**
+     * The app's own check of [deck]'s [lines] for the scheduler (a check unit, a cycle's re-check), as a Keep writes (the
+     * on-path review): never during a sitting of the deck's exam, and only under the playbook's claim, never waiting on it —
+     * busy, it is skipped (false) and runs next time. A check writes the entries' Check records, so it is a playbook write.
+     */
+    internal suspend fun checkLines(deck: String, holder: String, lines: List<String>): Boolean {
+        if (sitting(deck) || !on()) return false
+        val crews = ai.crews
+        crews.jobsAlive += holder
+        try {
+            if (crews.board.take(holder, listOf(Claim("playbook:$deck", write = true)), wait = false) != null) return false
+            if (sitting(deck)) return false
+            withContext(Dispatchers.Main) { AiLearn(h, ai).check(deck, lines) }
+            return true
+        } finally {
+            withContext(NonCancellable) { crews.board.release(holder) }
+            crews.jobsAlive -= holder
+        }
+    }
+
     /** Whether [d], waiting, may be judged again now (the X.1–X.3 review): only once what it waited on has changed. */
     internal suspend fun readyAgain(d: Draft): Boolean {
         val busy = ai.crews.board.holders().values.any { cs -> cs.any { it.write && it.resource == "playbook:${d.deck}" } }
@@ -348,8 +420,9 @@ class Swarms(private val h: NeueHolders) {
         // and settled — never applied twice, never journalled KEPT without its check.
         KeepJournal.keeping(journal(d.campaign), d.id)?.let { intent ->
             if (KeepApply.landed(stored, intent.undo)) {
-                val decided = intent.copy(reasons = intent.reasons.drop(1))
-                return proveAndSettle(d, decided, intent.undo, intent.items, intent.undo.map { it.id }, AiLearn(h, ai)) { u -> decided.copy(outcome = JournalOutcome.KEPT, undo = u) }
+                // Settled as any Keep lands (the on-path review): under the playbook's claim, never during a sitting, past a
+                // cancellation.
+                return landKeep(d, intent.copy(reasons = intent.reasons.drop(1)), recovered = intent)
             }
         }
         val ctx = withContext(Dispatchers.IO) { gateContext(d, stored) } ?: return waits(d, DraftState.WAITING, "the deck's brain could not be read whole, so the gates cannot run: the draft waits")
@@ -504,7 +577,7 @@ class Swarms(private val h: NeueHolders) {
      * its decision kept, nothing applied, judged again only once that has changed. Once it may land, the intent is journalled
      * first and the save, the check and the journal run past a cancellation under a brief claim on the playbook.
      */
-    private suspend fun landKeep(d: Draft, decided: JournalEntry): String {
+    private suspend fun landKeep(d: Draft, decided: JournalEntry, recovered: JournalEntry? = null): String {
         if (!on()) return waits(d, DraftState.WAITING, "Heavy Swarm is off: the Keep lands when it is on again", WaitFor.READ, decided)
         if (ai.exams.sitsOn(d.deck)) return waits(d, DraftState.WAITING, "the deck's exam is sitting: the Keep waits until it ends", WaitFor.SITTING, decided)
         val checked = d.after.any { it.kind in CHECKED_KINDS }
@@ -519,12 +592,23 @@ class Swarms(private val h: NeueHolders) {
             return withContext(NonCancellable) {
                 // The switch read again with the claim held: a Keep never lands after Heavy Swarm was turned off.
                 if (!on()) return@withContext waits(d, DraftState.WAITING, "Heavy Swarm is off: the Keep lands when it is on again", WaitFor.READ, decided)
-                keepHeld(d.copy(decided = null, waitFor = ""), decided)
+                if (recovered != null) recoverHeld(d.copy(decided = null, waitFor = ""), decided, recovered)
+                else keepHeld(d.copy(decided = null, waitFor = ""), decided)
             }
         } finally {
             withContext(NonCancellable) { crews.board.release(holder) }
             crews.jobsAlive -= holder
         }
+    }
+
+    /**
+     * A Keep whose entries landed before the app stopped (its KEEPING intent journalled), settled with the claim held: read
+     * again under it, its lines checked as any Keep's; gone since, it is judged afresh.
+     */
+    private suspend fun recoverHeld(d: Draft, decided: JournalEntry, intent: JournalEntry): String {
+        val stored = ai.playbookStored(d.deck) ?: return waits(d, DraftState.WAITING, "the playbook could not be read at Keep: the draft waits", WaitFor.READ)
+        if (!KeepApply.landed(stored, intent.undo)) return waits(d, DraftState.WAITING, "its Keep's entries changed while it waited: judged again", WaitFor.READ)
+        return proveAndSettle(d, decided, intent.undo, intent.items, intent.undo.map { it.id }, AiLearn(h, ai)) { u -> decided.copy(outcome = JournalOutcome.KEPT, undo = u) }
     }
 
     private suspend fun keepHeld(d: Draft, decided: JournalEntry): String {
@@ -618,7 +702,9 @@ class Swarms(private val h: NeueHolders) {
             heldOut = { ref ->
                 ref.startsWith("exam:") || ref.startsWith("sitting:") || (DbReplays.id(ref) != null && ReplayExam.heldFor(ref, courses))
             },
-            scope = setOf("playbook:${d.deck}"),
+            // G8 against what the draft does not say of itself (the on-path review): the campaign's own deck, as its file holds
+            // it — or, for a unit started by hand, the deck its hand campaign is named for. A draft naming another deck fails.
+            scope = setOfNotNull((campaigns.campaign(d.campaign)?.deck ?: d.deck.takeIf { handCampaign(it) == d.campaign })?.let { "playbook:$it" }),
             states = reread(brain.copy(book = stored)).first.states,
             now = System.currentTimeMillis(),
             // G11: a seminar citation resolved against the deck's seminar as it is on this desk.
@@ -791,8 +877,11 @@ class Swarms(private val h: NeueHolders) {
         val view = campaigns.view(campaign)
         val e = campaigns.append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.STEER, target = target.take(200), part = mark, why = words.take(2_000), cycle = view.cycle) }
         if (mark == Steer.WRONG && words.isNotBlank()) {
-            val said = AiLearn(h, ai).keep(deck, listOf(Steer.correction(words, target, e.n, campaigns.day(e.at))))
-            return "Marked wrong; your words are kept as your own: $said"
+            val draft = Steer.correction(words, target, e.n, campaigns.day(e.at))
+            val said = AiLearn(h, ai).keep(deck, listOf(draft))
+            // Said as kept only when the playbook holds them (the on-path review): never claimed from the call alone.
+            val kept = ai.playbookStored(deck)?.entries?.any { it.title == draft.title && it.body == draft.body } == true
+            return if (kept) "Marked wrong; your words are kept as your own." else "Marked wrong. Your words could not be kept in the playbook: $said"
         }
         return "Marked ${mark.lowercase()}."
     }
@@ -834,10 +923,27 @@ class Swarms(private val h: NeueHolders) {
         val all = journal(campaign)
         val e = all.firstOrNull { it.n == n } ?: return "No entry $n."
         val standing = KeepJournal.standing(all)[e.draft] ?: e
-        val d = draft(campaign, e.draft) ?: return "The draft of entry $n is gone."
+        var d = draft(campaign, e.draft) ?: return "The draft of entry $n is gone."
+        // The person's own Keep still waiting to land (a sitting, the claim, the engine) is theirs to withdraw (the on-path
+        // review): it goes back to where it stood, and lands no more.
+        if (to != JournalOutcome.KEPT && d.decided?.reverses != null && d.state in WAITS) {
+            val back = when (standing.outcome) {
+                JournalOutcome.UNDONE -> DraftState.UNDONE
+                JournalOutcome.REFUSED -> DraftState.REFUSED
+                JournalOutcome.KEPT -> DraftState.KEPT
+                else -> DraftState.HELD
+            }
+            saveDraft(d.copy(state = back, decided = null, waitFor = ""))
+            d = draft(campaign, e.draft) ?: return "The draft of entry $n is gone."
+            if (to == standing.outcome) return "Your Keep is withdrawn before it landed: entry $n stays ${standing.outcome.word}."
+        }
         if (to == standing.outcome) return "Entry $n is already ${standing.outcome.word}."
         // A store write (an undo of a Keep, a Keep) under the playbook's claim and past a cancellation, like the advisor's.
-        val writes = (to == JournalOutcome.UNDONE && standing.outcome == JournalOutcome.KEPT) || to == JournalOutcome.KEPT
+        // A HELD row from an undo that failed (or a Keep that could not be taken back) left its entries in the playbook:
+        // undoing it takes them out, or says it could not (the on-path review) — never "Undone" with them still there.
+        val left = to == JournalOutcome.UNDONE && standing.outcome == JournalOutcome.HELD && standing.undo.isNotEmpty() &&
+            withContext(Dispatchers.IO) { ai.playbookStored(d.deck) }.let { it == null || KeepApply.leftIn(it, standing.undo) }
+        val writes = (to == JournalOutcome.UNDONE && standing.outcome == JournalOutcome.KEPT) || to == JournalOutcome.KEPT || left
         if (!writes) {
             // A held or refused draft the person undoes: settled as undone, nothing written to a store.
             if (to != JournalOutcome.UNDONE) return "Entry $n is ${standing.outcome.word}: keep it or undo it."
@@ -896,6 +1002,19 @@ class Swarms(private val h: NeueHolders) {
         return landKeep(d, decided)
     }
 
+    /**
+     * A phone's agreement, signed over the row it showed: the print worked out again and the line written under the journal's
+     * lock (the on-path review), so a decision that moved since is refused, never agreed with on top of what the phone showed.
+     */
+    suspend fun agreeSigned(campaign: String, n: Int, device: String, sampled: Boolean, print: String): Result<String> = judging.withLock {
+        withContext(Dispatchers.IO) {
+            val row = rowOf(campaign, n) ?: return@withContext Result.failure(IllegalStateException("No decision $n in that campaign."))
+            if (row.print != print) return@withContext Result.failure(IllegalStateException(STALE))
+            agree(campaign, n, device, sampled)
+            Result.success("Agreed.")
+        }
+    }
+
     /** The person opened entry [n] and agreed with it: a line of its own, counted for calibration. */
     fun agree(campaign: String, n: Int, device: String = DecidedBy.DESK, sampled: Boolean = false) {
         val all = journal(campaign)
@@ -906,6 +1025,14 @@ class Swarms(private val h: NeueHolders) {
     companion object {
         /** The start of every unit's crew conversation: what the host knows a swarm's writes by. */
         const val PREFIX = "swarm-"
+
+        /** The start of a hand campaign's id: a unit started at the desk by hand, with a log and no campaign file. */
+        const val HAND = "desk-"
+
+        private val WAITS = setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER)
+
+        /** A unit that did not run because its draft was already settled. */
+        const val SETTLED = "its draft was already settled, so it was not written again"
 
         /** Said when a phone's signed screen no longer matches the desk: it moved, or the phone shows it as an older version does. */
         const val STALE = "That decision is not as your phone showed it: open the journal again. If this keeps happening, update Neue on your phone."
@@ -918,6 +1045,9 @@ class Swarms(private val h: NeueHolders) {
         const val UNIT_MINUTES = 60
         const val UNIT_WAIT = 75L * 60_000L
         val CHECKED_KINDS = setOf(Play.Kind.LINE)
+
+        /** Kinds G10 holds to a check no unit can run in this release: a unit's write of one is refused at once. */
+        val UNCHECKABLE_HERE = setOf(Play.Kind.DECISION, Play.Kind.RULING)
 
         /** Said when a unit's crew writes with no unit at work: a campaign stopped, an app restarted. */
         const val ORPHAN = "This Heavy Swarm unit's campaign is not running here: nothing is written."

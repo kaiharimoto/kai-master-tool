@@ -151,4 +151,13 @@ class HardeningTest {
         assertFalse(WaitFor.ready(WaitFor.READ, now, now + 60_000, engineBusy = false, claimBusy = false, sitting = false))
         assertTrue(WaitFor.ready(WaitFor.READ, now, now + WaitFor.RETRY_MS, engineBusy = false, claimBusy = false, sitting = false))
     }
+
+    @Test
+    fun aUnitThatCouldNeverRunPausesItsCampaign() {
+        assertTrue(CampaignDecisions.pauses(CampaignDecisions.COULD_NOT_START + ": the profile refused it."))
+        assertTrue(CampaignDecisions.pauses("HTTP 404: model not found"))
+        assertTrue(CampaignDecisions.pauses("Anthropic answered 400: invalid_request_error"))
+        assertFalse(CampaignDecisions.pauses("HTTP 429: too many requests"))
+        assertFalse(CampaignDecisions.pauses("I found 404 lines that could not start the combo"))
+    }
 }

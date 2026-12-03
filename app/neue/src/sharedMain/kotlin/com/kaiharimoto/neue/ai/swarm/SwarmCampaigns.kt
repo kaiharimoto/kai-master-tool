@@ -227,6 +227,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
                 }
             }
         }
+        // Drafts of units started by hand that were left waiting are judged again here too (the on-path review).
+        if (holds) swarms.judgeHandWaiting()
     }
 
     private val restored = AtomicBoolean(false)
@@ -486,7 +488,16 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     }
 
     private suspend fun runOne(c: Campaign, u: UnitView, connection: AiConnection) {
-        val carried = swarms.draft(c.id, u.draft.ifBlank { u.unit })?.takeIf { it.state == DraftState.OPEN }
+        val stored = swarms.draft(c.id, u.draft.ifBlank { u.unit })
+        if (stored != null && stored.state != DraftState.OPEN) {
+            // Queued again after a restart that fell between its draft's save and its end (the on-path review): the unit ends
+            // here, its settled draft untouched — a waiting one is judged where it waits, never written again.
+            if (stored.state == DraftState.WAITING && !quiet(c)) swarms.judge(c.id, stored.id)
+            val low = cycleRead[c.id]?.second?.get(u.part)?.low ?: 0.0
+            ended(c, u, System.currentTimeMillis(), low, listOf(stored.id), Swarms.SETTLED)
+            return
+        }
+        val carried = stored
         val handed = u.handovers > 0 || carried != null
         val part = cycleRead[c.id]?.first?.firstOrNull { it.id == u.part }
         val base = if (u.kind == SwarmScheduler.SEMINAR_READ) seminarPart(c, u.target) else scheduler.brief(u.kind, part)
@@ -515,6 +526,12 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             return
         }
         spent(c, r.connection, r)
+        if (CampaignDecisions.pauses(r.failure)) {
+            // The same refusal would come on every relaunch: the campaign pauses for the person, the reason said.
+            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, drafts = listOfNotNull(r.draft?.id), connection = r.connection.id, why = "its campaign paused") }
+            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = "paused: " + CampaignDecisions.why(r.failure)) }
+            return
+        }
         val e = ended(r)
         val out = CampaignDecisions.outage(e)
         if (!e.limited) busySince.remove(r.connection.id)
@@ -637,7 +654,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
      * warning line: priced at list on the model it ran, said as unpriced when it cannot be.
      */
     internal fun spentOn(campaign: String, connection: AiConnection, used: Usage, unpriced: Boolean, who: String) {
-        val c = campaign(campaign) ?: return
+        // A unit started by hand has a log and no campaign file (`Swarms.handCampaign`): its spend is logged all the same
+        // (the on-path review), with no warning line to read it against.
+        val c = campaign(campaign)
+        if (c == null && !campaign.startsWith(Swarms.HAND)) return
         if (used.input + used.output + used.cacheRead + used.cacheWrite == 0L && used.costUsd == null) return
         val plan = Spend.isPlan(connection.provider)
         val price = Prices.of(connection.provider, connection.model)
@@ -648,7 +668,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             else -> null
         }
         val now = System.currentTimeMillis()
-        append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.SPENT, unit = "", connection = connection.id, provider = connection.provider, model = connection.model, dollars = dollars, plan = plan, why = who) }
+        append(campaign) { n -> CampaignEntry(n, now, CampaignKinds.SPENT, unit = "", connection = connection.id, provider = connection.provider, model = connection.model, dollars = dollars, plan = plan, why = who) }
+        if (c == null) return
         val reading = WarnLine.read(view(c.id), day(now), c.warnAt)
         if (WarnLine.notify(reading, view(c.id))) {
             append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.WARNED, why = WarnLine.words(reading)) }

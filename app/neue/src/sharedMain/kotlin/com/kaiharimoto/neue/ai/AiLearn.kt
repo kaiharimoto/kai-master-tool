@@ -234,6 +234,11 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             return fail("Not written — " + refused.joinToString("; ") { (id, why) -> "$id: $why" })
         }
         if (unit != null) {
+            // A decision or a ruling needs a DecisionCheck/RulingCheck run before Keep (G10, `X.md` §5.3), and no unit holds
+            // one in this release: refused here, said why, rather than drafted only for G10 to refuse (the on-path review).
+            out.changed.mapNotNull { out.book.entry(it) }.firstOrNull { it.kind in Swarms.UNCHECKABLE_HERE }?.let { p ->
+                return fail("Not drafted — ${p.id} is a ${p.kind.word}, and a Heavy Swarm unit cannot run its check yet, so it would never be kept. Write it as a line (checked with playbook_check), a card note or a principle.")
+            }
             // Drafted, never saved: what its numbers rest on is kept with the draft, as the host saw it.
             val proofs = out.changed.mapNotNull { out.book.entry(it) }
                 .mapNotNull { p -> (Evidence.judge(text(p), pool, "", now) as? Evidence.Verdict.Proved)?.proven?.proofs }.flatten()

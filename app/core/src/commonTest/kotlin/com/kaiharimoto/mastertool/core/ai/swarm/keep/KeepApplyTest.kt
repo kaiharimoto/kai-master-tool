@@ -69,4 +69,30 @@ class KeepApplyTest {
         assertTrue(KeepApply.stillIn(edited, KeepJournal.lastUndo(listOf(kept, held), "d1")))
         assertFalse(KeepApply.stillIn(book, held.undo))
     }
+
+    @Test
+    fun aKeepRecheckedSinceIsStillUndoneAndGoesWithItsCheck() {
+        val book = Fx.book()
+        val applied = KeepApply.apply(book, Fx.draft(DraftCodec.add(Fx.line())), 50L).getOrThrow()
+        val id = applied.ids.values.single()
+        // The app's re-check proves the kept line: its check, confidence and stamp move, its words do not.
+        val checked = applied.book.with(applied.book.entry(id)!!.copy(
+            check = com.kaiharimoto.mastertool.core.ai.playbook.Check("playbook_check", 70L), confidence = com.kaiharimoto.mastertool.core.ai.playbook.Play.Confidence.VERIFIED, updatedAt = 70L,
+        ))
+        assertTrue(KeepApply.landed(checked, applied.undo))
+        val back = KeepApply.undo(checked, applied.undo).getOrThrow()
+        assertEquals(book.entries, back.entries)
+        // A change of the words is still never written over.
+        val edited = checked.with(checked.entry(id)!!.copy(body = "Edited by hand"))
+        assertTrue(KeepApply.undo(edited, applied.undo).isFailure)
+        assertFalse(KeepApply.landed(edited, applied.undo))
+    }
+
+    @Test
+    fun landedReadsTheWholeEntryTheKeepSet() {
+        val applied = KeepApply.apply(Fx.book(), Fx.draft(DraftCodec.add(Fx.line())), 50L).getOrThrow()
+        val id = applied.ids.values.single()
+        val other = applied.book.with(applied.book.entry(id)!!.copy(cards = listOf("Another card")))
+        assertFalse(KeepApply.landed(other, applied.undo), "the same title and words with other cards is not what the Keep wrote")
+    }
 }

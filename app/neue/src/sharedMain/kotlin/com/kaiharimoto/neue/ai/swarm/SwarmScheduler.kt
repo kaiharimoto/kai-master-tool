@@ -42,7 +42,6 @@ import com.kaiharimoto.mastertool.core.ai.swarm.rate.Reading
 import com.kaiharimoto.mastertool.core.ai.swarm.rate.UnitResult
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.world.WorldStats
-import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.brainRead
 import com.kaiharimoto.neue.ai.budgetFor
@@ -294,8 +293,7 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         val stale = ids.map { it.removePrefix("p:") }.filter { read.book.entry(it)?.kind == Play.Kind.LINE }
         val lines = (wrong + stale).distinct().take(LineCheck.MOST)
         if (lines.isEmpty()) return 0
-        withContext(Dispatchers.Main) { AiLearn(h = ai.h, ai = ai).check(c.deck, lines) }
-        return lines.size
+        return if (swarms.checkLines(c.deck, "swarm-recheck/${c.id}", lines)) lines.size else 0
     }
 
     /** A `check` unit (§7.1): the deck's said lines run on the engine by the app — no model; a check moves states only. */
@@ -304,8 +302,7 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         val states = read.items().associate { it.id to it.state }
         val lines = read.book.entries.filter { it.kind == Play.Kind.LINE && states["p:${it.id}"] == BrainState.SAID }.map { it.id }.take(LineCheck.MOST)
         if (lines.isEmpty()) return 0
-        withContext(Dispatchers.Main) { AiLearn(h = ai.h, ai = ai).check(c.deck, lines) }
-        return lines.size
+        return if (swarms.checkLines(c.deck, "swarm-check/${c.id}", lines)) lines.size else 0
     }
 
     /**

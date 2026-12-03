@@ -124,6 +124,16 @@ class SteerTest {
         // Unsigned, the desk never reads it: a WRONG always carries a print to sign.
         assertNotNull(RemoteMessages.approves(RemoteMessage.SwarmSteer("c1", "d1", "line-4", Steer.WRONG, "x", print = "p")))
     }
+
+    @Test
+    fun aSecondCorrectionOnTheSamePartIsKeptBesideTheFirst() {
+        val first = Steer.correction("Ash does stop it at step 2.", "line-4", 7, "2026-12-03")
+        val second = Steer.correction("And Imperm stops step 3.", "line-4", 9, "2026-12-03")
+        val one = com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits.add(com.kaiharimoto.mastertool.core.ai.playbook.Playbook("d"), listOf(first), 1L).book
+        val two = com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits.add(one, listOf(second), 2L)
+        assertEquals(2, two.book.entries.size, two.message)
+        assertEquals(listOf(first.body, second.body), two.book.entries.map { it.body })
+    }
 }
 
 class KeeperCalibrationTest {

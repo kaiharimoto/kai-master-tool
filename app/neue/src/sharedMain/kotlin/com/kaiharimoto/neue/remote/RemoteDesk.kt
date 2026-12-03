@@ -153,10 +153,8 @@ class RemoteDesk(private val ai: AiState) {
                 // The phone's signed `sampled`, as it showed the row (the X.4 review); the print is checked under the journal's
                 // lock, so a decision that moved since is refused there.
                 if (m.to == "agree") {
-                    val row = withContext(Dispatchers.IO) { s.rowOf(m.campaign, m.n) } ?: error("No decision ${m.n} in that campaign.")
-                    if (row.print != m.print) error(Swarms.STALE)
-                    withContext(Dispatchers.IO) { s.agree(m.campaign, m.n, device.fingerprint.take(16), sampled = m.sampled) }
-                    return "Agreed."
+                    // Checked and written under the journal's lock (the on-path review), as a reversal is.
+                    return s.agreeSigned(m.campaign, m.n, device.fingerprint.take(16), m.sampled, m.print).getOrElse { error(it.message ?: Swarms.STALE) }
                 }
                 s.reverse(m.campaign, m.n, if (m.to == "keep") JournalOutcome.KEPT else JournalOutcome.UNDONE, device.fingerprint.take(16), m.why, sampled = m.sampled, print = m.print)
             }

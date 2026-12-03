@@ -606,6 +606,32 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
 - **No model is asked in quiet hours**, the advisor included: a draft finished then waits unjudged.
 - **Held-up readings are dated by every change that moves them.**
 
+### 7.11 As built (the on-path review)
+
+- **A settled draft is never written over.** A unit queued again after a restart that fell between its draft's save and its
+  end ends at once (`Swarms.SETTLED`); a waiting draft is judged where it waits. `saveDraft` refuses an open draft over a
+  settled one, whatever wrote it. The unit's `unit-ended` still follows its judging, so its gain counts what was kept.
+- **A Keep a re-check proved since is still undone** (`KeepApply.same`: its check, confidence and stamp are not words), and
+  goes with its check. `landed` reads the whole entry the Keep set, not its title and body alone.
+- **Undoing a hold whose entries stayed** (an undo or a take-back that failed) takes them out under the claim, or says it
+  could not (`KeepApply.leftIn`). The person may withdraw their own Keep while it waits to land.
+- **Taint is put on a unit's draft as the crew records it** (`CrewReviews.onTaint`), not only at the unit's end.
+- **A Keep found landed after a restart settles as any Keep lands**: under the playbook's claim, never during a sitting,
+  past a cancellation.
+- **Units started by hand** log their spend in their hand campaign's log, and their waiting drafts are judged again once
+  what each waited on changed, at launch and after each such unit.
+- **A second WRONG on one part is its own entry** (the day and the mark in its title), and the desk says the words were kept
+  only when the playbook holds them.
+- **The scheduler's checks** (a check unit, a cycle's re-check) write Check records, so they take the playbook's claim and
+  never run during a sitting; busy, they are skipped until next time.
+- **G10 stays as §5.3 has it.** No unit runs `DecisionCheck` or `RulingCheck` yet, so a unit's write of a decision or a
+  ruling is refused when it is written, with why, rather than drafted for G10 to refuse.
+- **A unit that could never run pauses its campaign**, with the reason in its log: its crew refused to start it, or the
+  provider answered 400 or 404 (`CampaignDecisions.pauses`).
+- **G8 reads the campaign's own deck** from its file (a hand campaign: the deck it is named for), never the draft's word.
+- A second advisor of the writer's own make and family is marked same-model, and a phone's agreement is checked and
+  written under the journal's lock.
+
 ## 8. The planner (`Roles.PLANNER`, `core/ai/swarm/PlanAdmit.kt`)
 
 - One task a cycle on the strongest route, look-only, with the board, the steer marks, the last progress chapter and

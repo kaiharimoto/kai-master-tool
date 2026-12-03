@@ -88,6 +88,20 @@ object CampaignDecisions {
         "(?i)(?:\\bhttp(?:/[0-9.]+)?\\s*|\\bstatus(?:\\s*code)?[:= ]\\s*)([1-5][0-9]{2})\\b|^\\s*([1-5][0-9]{2})\\s+[A-Z][a-z]|\\b(?:Anthropic|OpenAI|The provider) answered ([1-5][0-9]{2})\\b",
     )
 
+    /**
+     * Whether a unit's end pauses its campaign for the person (the on-path review): a unit that could not start (its crew
+     * refused it) or a provider's 400 or 404 (a request it will never accept, a model it does not have) would fail the same
+     * way on every relaunch — the campaign pauses, the reason said, never relaunched into the same refusal every tick.
+     */
+    fun pauses(failure: String): Boolean {
+        if (failure.startsWith(COULD_NOT_START)) return true
+        val s = status(failure)
+        return s == 400 || s == 404
+    }
+
+    /** How a unit that could not start says so: what [pauses] reads, typed by the desk, never a model's words. */
+    const val COULD_NOT_START = "The unit could not start"
+
     /** How long a campaign's loop waits after [failures] failed steps in a row: doubling from a tick, capped at an hour. */
     fun backoffMs(failures: Int, tickMs: Long): Long {
         if (failures <= 0) return tickMs

@@ -54,7 +54,8 @@ object KeeperPick {
             // A maker neither the writer's nor the first keeper's, else any other than the first keeper's.
             val others = usable.filter { it != first && maker(it.provider, it.model) != firstMaker }
             val second = others.firstOrNull { maker(it.provider, it.model) !in wMakers } ?: others.firstOrNull()
-            if (second != null) return Result.Chosen(Pick(listOf(first, second), sameModel = false))
+            // The second may be the writer's own make and family when no other is set up: marked so (the on-path review).
+            if (second != null) return Result.Chosen(Pick(listOf(first, second), sameModel = (maker(second.provider, second.model) to family(second.model)) in wFamilies))
         }
         return Result.Chosen(Pick(listOf(first), sameModel = false))
     }

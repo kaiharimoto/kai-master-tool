@@ -52,4 +52,14 @@ class KeeperPickTest {
         val gem = KeeperPick.Candidate("e", "gemini", "gemini-3-pro")
         assertEquals(listOf(gpt, gem), picked(d, sonnet, gpt, gem).keepers)
     }
+
+    @Test
+    fun aSecondKeeperOfTheWritersOwnModelIsMarkedSo() {
+        // The writer is Anthropic; the only other make is OpenAI: the second keeper is the writer's own, and said so.
+        val d = Fx.draft(DraftCodec.add(Fx.line()), outside = listOf("web_fetch x"))
+        val p = picked(d, gpt, sonnet)
+        assertEquals(listOf(gpt, sonnet), p.keepers)
+        assertEquals(true, p.sameModel)
+        assertEquals(false, picked(d, sonnet, gpt, KeeperPick.Candidate("e", "gemini", "gemini-3-pro")).sameModel)
+    }
 }
