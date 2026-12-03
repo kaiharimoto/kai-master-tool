@@ -56,6 +56,15 @@ class HardeningTest {
     }
 
     @Test
+    fun aPersonsChapterWhoseIdStartsLikeTheSwarmsIsExported() {
+        // A chapter titled "Swarm of Scarabs loops" has the id swarm-of-scarabs-loops: the person's, and exported.
+        val theirs = GuideBook.Chapter(GuideBook.slug("Swarm of Scarabs loops"), "Swarm of Scarabs loops", "", emptyList())
+        assertTrue(theirs.id.startsWith(SwarmBook.VIEW_PREFIX))
+        val book = GuideBook(title = "Deck", chapters = listOf(GuideBook.Chapter("opening", "Opening", "", emptyList()), theirs, chapter))
+        assertEquals(listOf("opening", theirs.id), SwarmBook.shared(book).chapters.map { it.id })
+    }
+
+    @Test
     fun anExportLeavesBothViewsHome() {
         val regional = GuideBook.Chapter(RegionalView.ID, "Winning", "", emptyList())
         val own = GuideBook.Chapter("ch-1", "Opening", "", emptyList())

@@ -1,8 +1,13 @@
 # Release notes — Heavy Swarm (Phase X), for the coordinator to merge with the seminar's
 
 From `claude/heavy-swarm`. The design is `docs/phases/X.md`; where the build differs from it, the spec says so under "As
-built". **Heavy Swarm is off by default and changes nothing until you turn it on.** It runs on the desk only; the phone
-supervises it.
+built". **Heavy Swarm is off by default, and while it is off no campaign runs.** It runs on the desk only; the phone supervises it.
+A few things change for everyone, switch on or off:
+- An exam sitting stops if its connection or model changes partway through.
+- The reader's guide tool refuses to write over a guide book it cannot read.
+- A crew task's failure words begin with what went wrong ("The connection refused its key: …").
+- Restoring a backup can bring Heavy Swarm's records back into its folder. It never turns the switch on: the switch, keep
+  awake and start at login stay as this device has them.
 
 ## How to turn it on
 
@@ -116,7 +121,8 @@ Both are in the app's code and switched off. While off, a campaign never uses th
 - **The deck's guide book** gains two chapters written by code while a campaign runs (`swarm-regional`, `swarm-progress`).
   The desk is the book's only writer then.
 - **The remote's feed** gains `swarm` (absent while Heavy Swarm is off), and the phone sends six new kinds of signed
-  message. An older desk answers them with "a message of a kind this desk does not read: update Neue on the desk".
+  message. An older desk refuses them as a message it does not read. In practice it never offers them: an older desk sends
+  no Heavy Swarm feed, so the phone shows nothing to sign.
 - Every shape written is held in `OldDataTest`.
 
 ## Devices on different versions

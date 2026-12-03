@@ -350,7 +350,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         if (text == null && ai.files.file(path).isFile) return fail("This deck's guide book could not be read from the disk just now: nothing is written. Try again.")
         // A book this version cannot read (a newer build's) is never written over: the person keeps it whole.
         val book = GuideBook.read(text) ?: if (!text.isNullOrBlank()) {
-            return fail("This deck's guide book was written by a newer version of Neue and cannot be read here: nothing is written. Update Neue on this device.")
+            return fail("This deck's guide book cannot be read by this version: it may have been written by a newer one, or be damaged. Nothing is written over it. Update Neue on this device, or restore the book from a backup.")
         } else GuideBook(aboutName)
         // Heavy Swarm (Phase X, the X.3 review): while a campaign runs on the desk the desk is the book's one writer; a phone
         // or tablet that knows it from the desk's feed reads the book and writes nothing.
@@ -476,8 +476,16 @@ private val BOOK_WRITES = setOf("set_outline", "set_front", "write_chapter", "re
  * Whether the desk writes [deckId]'s book now (the X.3 review): on a phone or tablet, the desk's feed — live, or as it last
  * synced — says a campaign on this deck runs. On the desk itself its own chapters take the book's lock instead.
  */
-private fun swarmWritesOnDesk(ai: AiState, deckId: String): Boolean {
+private suspend fun swarmWritesOnDesk(ai: AiState, deckId: String): Boolean {
     val remote = ai.phoneRemote ?: return false
-    val feed = remote.feed ?: runCatching { remote.synced().feed }.getOrNull() ?: return false
-    return feed.swarm?.campaigns.orEmpty().any { it.deck == deckId && it.state == Campaign.RUNNING }
+    // The live feed while connected; else the sealed one sync carries, read off the tool's thread and believed only while
+    // fresh (the off-path review): the desk stops rewriting it when Ai is off or the app is closed, and a campaign left
+    // RUNNING in a stale feed must not hold this deck's book for ever.
+    val feed = remote.feed ?: withContext(Dispatchers.IO) { runCatching { remote.synced().feed }.getOrNull() } ?: return false
+    val swarm = feed.swarm ?: return false
+    if (remote.feed == null && System.currentTimeMillis() - swarm.at > SWARM_FEED_FRESH_MS) return false
+    return swarm.campaigns.any { it.deck == deckId && it.state == Campaign.RUNNING }
 }
+
+/** How long a synced Heavy Swarm feed is believed: ten sync rounds of the desk's (every three minutes). */
+private const val SWARM_FEED_FRESH_MS = 30L * 60_000L

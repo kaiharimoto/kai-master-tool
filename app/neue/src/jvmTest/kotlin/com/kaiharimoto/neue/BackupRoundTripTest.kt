@@ -67,7 +67,8 @@ class BackupRoundTripTest {
         val secret = File(Platform.dataDir, "secrets/rt-$stamp.bin").apply { parentFile.mkdirs(); writeText("key") }
         val cli = File(Platform.dataDir, "cli-run/rt-$stamp.txt").apply { parentFile.mkdirs(); writeText("run") }
         val oldKey = File(h.ai.files.root, "credentials.rt-$stamp").apply { writeText("key") }
-        h.neue.update { it.copy(foil = "rt-$stamp") }
+        // Heavy Swarm on when the backup was made: its three switches are this device's, never brought back by a restore.
+        h.neue.update { it.copy(foil = "rt-$stamp", ai = it.ai.copy(heavySwarm = true, swarmKeepAwake = true, swarmLoginStart = true)) }
         val before = b.list().size
 
         b.backUpNow()
@@ -84,7 +85,7 @@ class BackupRoundTripTest {
         memory.writeText("- changed\n")
         replay.delete()
         trials.writeText("{}")
-        h.neue.update { it.copy(foil = "changed", start = StartPrefs(seen = "after-$stamp")) }
+        h.neue.update { it.copy(foil = "changed", start = StartPrefs(seen = "after-$stamp"), ai = it.ai.copy(heavySwarm = false, swarmKeepAwake = false, swarmLoginStart = false)) }
 
         b.restore(made)
         waitFor("the backup was restored") { runBlocking { h.deps.deckRepository.byId(id) } != null && b.working == null }
@@ -98,6 +99,9 @@ class BackupRoundTripTest {
         assertEquals("""{"stamp":"$stamp"}""", trials.readText())
         waitFor("the settings were restored") { h.neue.prefs.foil == "rt-$stamp" }
         assertEquals("after-$stamp", h.neue.prefs.start.seen, "this device's own setup is never taken from a backup")
+        assertFalse(h.neue.prefs.ai.heavySwarm, "a backup never turns Heavy Swarm on")
+        assertFalse(h.neue.prefs.ai.swarmKeepAwake)
+        assertFalse(h.neue.prefs.ai.swarmLoginStart, "nor claims a login entry this device does not have")
         // Restoring made a backup of the work as it stood first, so a restore can be undone.
         assertTrue(b.list().any { it.manifest.reason == "Before restoring" })
         assertFalse(names.any { it.endsWith(".tmp") })

@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.pages
 
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
-import com.kaiharimoto.neue.platform.LoginStart
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
@@ -650,7 +649,8 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
             MuSwitch(prefs.heavySwarm, { on ->
                 // Off: every campaign's loop and units end, the desk may sleep, and the start at login is taken out.
                 if (!on && ai.h.swarmStarted) ai.h.swarm.campaigns.switchedOff()
-                neue.update { it.copy(ai = it.ai.copy(heavySwarm = on, swarmLoginStart = if (on) it.ai.swarmLoginStart else false)) }
+                // switchedOff takes the login entry out, off the frame thread, and its switch with it.
+                neue.update { it.copy(ai = it.ai.copy(heavySwarm = on)) }
             })
         }
         if (prefs.heavySwarm) SwarmRows(ai)
@@ -907,10 +907,7 @@ private fun SwarmRows(ai: AiState) {
         }
     }
     SettingRow("Start when you log in", "The app opens when you log in to this computer, so a running campaign is taken up.") {
-        MuSwitch(ai.prefs.swarmLoginStart, { on ->
-            val why = LoginStart.set(on)
-            if (why == null) h.neue.update { it.copy(ai = it.ai.copy(swarmLoginStart = on)) } else swarm.lastUnit = why
-        })
+        MuSwitch(ai.prefs.swarmLoginStart, { on -> swarm.campaigns.setLoginStart(on) { why -> swarm.lastUnit = why } })
     }
     SettingRow("The advisor's journal", "Every decision the advisor and the gates made, with why: undo a Keep, or keep what it undid.") {
         MuButton("Open", { swarm.journalOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)

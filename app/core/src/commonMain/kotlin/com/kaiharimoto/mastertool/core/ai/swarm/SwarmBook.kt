@@ -51,12 +51,16 @@ object SwarmBook {
     const val NEWER = "the deck's guide book holds things a newer version wrote, so this version leaves it as it is"
 
     /**
-     * The book as it leaves the desk in an export (a PDF, a page, its JSON): Heavy Swarm's views — every chapter whose id
-     * starts with [VIEW_PREFIX], the regional view and the progress chapter — are the desk's working notes and stay home.
+     * The book as it leaves the desk in an export (a PDF, a page, its JSON): Heavy Swarm's two views — the regional view and
+     * the progress chapter, by their exact ids ([VIEWS]) — are the desk's working notes and stay home. Never by the prefix
+     * alone: a person's own chapter titled "Swarm of …" has an id that starts with it too (the off-path review).
      */
-    fun shared(book: GuideBook): GuideBook = book.copy(chapters = book.chapters.filter { !it.id.startsWith(VIEW_PREFIX) })
+    fun shared(book: GuideBook): GuideBook = book.copy(chapters = book.chapters.filter { it.id !in VIEWS })
 
-    /** The prefix of every chapter id Heavy Swarm writes; never renamed (the guide format's export filter reads it). */
+    /** Heavy Swarm's chapter ids, exactly. */
+    val VIEWS: Set<String> = setOf(RegionalView.ID, ProgressChapter.ID)
+
+    /** The prefix both of Heavy Swarm's chapter ids keep; never renamed. Exports filter [VIEWS], the ids themselves. */
     const val VIEW_PREFIX = "swarm-"
 
     const val UNREADABLE = "the deck's guide book could not be read by this version, so it was left as it is"

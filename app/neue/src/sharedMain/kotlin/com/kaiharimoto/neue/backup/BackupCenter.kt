@@ -187,7 +187,15 @@ class BackupCenter(private val h: NeueHolders) {
             val prep = entries[PREP]?.let { PrepCodec.decode(it.decodeToString()) }
             withContext(Dispatchers.Main) {
                 // This device's own sync and setup stay: a backup from another device must not move them.
-                neue?.let { restored -> h.neue.update { restored.copy(sync = it.sync, start = it.start, window = it.window) } }
+                // So do Heavy Swarm's three switches: this device's own, never turned on (or its login entry claimed) by a backup.
+                neue?.let { restored ->
+                    h.neue.update {
+                        restored.copy(
+                            sync = it.sync, start = it.start, window = it.window,
+                            ai = restored.ai.copy(heavySwarm = it.ai.heavySwarm, swarmKeepAwake = it.ai.swarmKeepAwake, swarmLoginStart = it.ai.swarmLoginStart),
+                        )
+                    }
+                }
                 ui?.let { restored ->
                     h.layout.update { restored }
                     h.setFormat(restored.format)

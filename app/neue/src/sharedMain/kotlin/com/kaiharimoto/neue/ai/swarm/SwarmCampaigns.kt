@@ -153,12 +153,28 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         loops.values.toList().forEach { it.cancel() }
         loops.clear()
         swarms.units.keys.toList().forEach { ai.crews.stop(it) }
-        KeepAwake.release()
-        awakeAsked.set(false)
-        if (ai.prefs.swarmLoginStart) LoginStart.set(false)
         awakeWhy = null
+        awakeAsked.set(false)
         // Switched on again, the campaigns left running are taken up as at launch.
         restored.set(false)
+        // The OS's own calls (PowerShell on Windows waits for its word) never on the frame thread (the off-path review); the
+        // login entry and its switch go together, so the switch never says on while the entry is gone.
+        work.launch {
+            KeepAwake.release()
+            if (ai.prefs.swarmLoginStart && LoginStart.set(false) == null) {
+                withContext(Dispatchers.Main) { ai.h.neue.update { it.copy(ai = it.ai.copy(swarmLoginStart = false)) } }
+            }
+        }
+    }
+
+    /** The person's "Start when you log in": the OS's entry set off the frame thread, the switch saved when it took. */
+    fun setLoginStart(on: Boolean, said: (String) -> Unit) {
+        work.launch {
+            val why = LoginStart.set(on)
+            withContext(Dispatchers.Main) {
+                if (why == null) ai.h.neue.update { it.copy(ai = it.ai.copy(swarmLoginStart = on)) } else said(why)
+            }
+        }
     }
 
     /** Why the desk could not be held awake, said in Settings; null when it is, or when it was not asked. */

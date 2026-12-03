@@ -98,7 +98,6 @@ class CourseExams(private val ai: AiState) {
         else -> BlindWork.refusal(ai.prefs.connection?.provider, "The exam")
     }
 
-    /** Sits [course]'s exam; [control]: the control, the same positions with nothing learned. */
     /** The deck a sitting runs on now, or null: what Heavy Swarm's Keep and units wait on (the X.5 review). */
     @Volatile
     internal var sittingDeck: String? = null
@@ -106,6 +105,7 @@ class CourseExams(private val ai: AiState) {
     /** Whether a sitting of [deck]'s exam runs now. */
     fun sitsOn(deck: String): Boolean = sittingDeck == deck
 
+    /** Sits [course]'s exam; [control]: the control, the same positions with nothing learned. */
     fun start(course: Course, control: Boolean = false) {
         if (running) return
         lineCourse = course.id

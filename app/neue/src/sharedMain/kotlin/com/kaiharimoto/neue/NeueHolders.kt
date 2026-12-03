@@ -227,11 +227,14 @@ class NeueHolders(
      * Heavy Swarm (Phase X, `docs/phases/X.md`): the desk's campaigns, their drafts and the advisor's Keep. Built only while
      * `AiPrefs.heavySwarm` is on — ask [swarmStarted] (or the switch) before touching it, so with it off nothing is built.
      */
-    private val swarmHolder = lazy { Swarms(this) }
+    private val swarmHolder = lazy { Swarms(this).also { swarmBuilt = true } }
     val swarm: Swarms by swarmHolder
 
-    /** Whether Heavy Swarm has been built this run. */
-    val swarmStarted: Boolean get() = swarmHolder.isInitialized()
+    /** Set as the holder is first built: snapshot state, so a dialog that returned early recomposes when it is (the off-path review). */
+    private var swarmBuilt by mutableStateOf(false)
+
+    /** Whether Heavy Swarm has been built this run; read in composition, it recomposes the reader once it is. */
+    val swarmStarted: Boolean get() = swarmBuilt || swarmHolder.isInitialized()
 
     /** Gameplay Mapper's training (Phase I, I.10): the switch, the person's Python, the open deck's run and its network. */
     private val trainingHolder = lazy { MapperTraining(this) }
