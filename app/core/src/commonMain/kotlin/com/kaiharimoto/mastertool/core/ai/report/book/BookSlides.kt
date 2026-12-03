@@ -68,12 +68,13 @@ object BookSlides {
     /** The slides being written, and where each chapter's opener landed. */
     private class Deck(fonts: GuideFonts, art: (String) -> PdfImage?, hero: (String) -> PdfImage?, zlib: Zlib?, title: String, marks: BookMarks, private val back: PdfImage?) {
         val pdf = PdfDocument(zlib, title = "$title · slides", author = "Neue Master Tool")
-        val fontsBy: Map<Weight, PdfFont> = mapOf(
-            Weight.REGULAR to pdf.font(fonts.regular),
-            Weight.MEDIUM to pdf.font(fonts.medium),
-            Weight.BOLD to pdf.font(fonts.bold),
-            Weight.MONO to pdf.font(fonts.mono),
-        )
+        /** The book's one family, each file embedded once: figures and a missing medium are faces it already has. */
+        val type = BookType.of(fonts)
+        val fontsBy: Map<Weight, PdfFont> = pdf.font(type.regular).let { regular ->
+            val bold = pdf.font(type.bold)
+            val medium = if (type.medium === type.bold) bold else pdf.font(type.medium)
+            mapOf(Weight.REGULAR to regular, Weight.MEDIUM to medium, Weight.BOLD to bold, Weight.MONO to regular)
+        }
         val faces = Faces.of(fonts)
         private val artFn = art
         private val heroFn = hero

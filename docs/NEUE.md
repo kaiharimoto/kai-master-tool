@@ -2603,6 +2603,10 @@ and extensive, which is good, and why we need Ai").
   to start afresh over a file that is there but does not read — so no new block kind may be stored until every shipped
   build keeps unknown ones. `BookMargin` is B's margin's seam (block number, state, steer marks), empty until the Heavy
   Swarm fills it.
+- **One family** (2026-12, kai): the book is set in `BookType` alone — a regular, a bold, a medium or the bold — and its
+  figures (`Weight.MONO`, kept by that name) in the family's regular face, tabular in the HTML (`tabular-nums`) and the
+  reader (`tnum`); no monospace is embedded or drawn. The family is chosen where the book's fonts are read
+  (`BookType.of`); Inter until kai settles a licensed face — no font file is committed for it.
 - **Marks in the words** (2026-12, `FORMAT.md` §3): a `[[Name]]` is resolved when drawn by `BookMarks` — a card the pool
   knows (`BookMark.Card`, its art), then a deck (`Deck`, its cover drawn twice as a stack; `AiDocs.deckCovers` reads the
   library), then a term of `BookGlossary` (`Term`: kai's sixteen, each an ink-only symbol in a square — never one kai has

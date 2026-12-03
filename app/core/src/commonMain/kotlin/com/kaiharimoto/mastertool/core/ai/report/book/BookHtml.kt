@@ -61,7 +61,8 @@ object BookHtml {
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         append("<meta name=\"generator\" content=\"Neue Master Tool\">")
         append("<title>").append(esc(book.title)).append(" · a guide</title><style>")
-        fonts.forEach { (w, bytes) ->
+        // The book's one family: a figures' face handed in (an older caller's monospace) is left out, never embedded.
+        fonts.filterKeys { it != Weight.MONO }.forEach { (w, bytes) ->
             append("@font-face{font-family:").append(SvgInk.family(w)).append(";font-weight:").append(SvgInk.weight(w))
                 .append(";src:url(data:font/ttf;base64,").append(Base64.encode(bytes)).append(") format(\"truetype\")}")
         }
@@ -232,7 +233,7 @@ object BookHtml {
         h2{font-weight:700;${type(G.type.chapter)};letter-spacing:-0.02em;margin:${px(G.unit)} 0 ${px(2 * G.unit)}}
         h3{font-weight:700;${type(G.type.head)};margin:0 0 ${px(2 * G.unit)}}
         .micro{font-family:${SvgInk.family(Weight.REGULAR)},sans-serif;${type(G.type.micro)};letter-spacing:0.08em;text-transform:uppercase;color:#737373;margin:${px(3 * G.unit)} 0 ${px(G.unit)}}
-        .sub{font-family:${SvgInk.family(Weight.MONO)},monospace;${type(G.type.caption)};color:#737373}
+        .sub{font-family:${SvgInk.family(Weight.MONO)},sans-serif;font-variant-numeric:tabular-nums;${type(G.type.caption)};color:#737373}
         .big{font-weight:500;${type(G.type.head)}}
         nav ol{list-style:none;padding:0;margin:0}
         nav a{color:inherit;text-decoration:none}
@@ -240,15 +241,15 @@ object BookHtml {
         .contents{border-top:1px solid #111;margin-top:${px(3 * G.unit)}}
         .contents>ol>li{margin:${px(G.unit)} 0;font-weight:500;${type(G.type.head)}}
         .contents ol ol li{font-weight:400;${type(G.type.caption)};color:#444;margin:0 0 0 ${px(G.column + G.gutter)}}
-        .n{display:inline-block;width:${px(G.column + G.gutter)};font-family:${SvgInk.family(Weight.MONO)},monospace;font-weight:400}
+        .n{display:inline-block;width:${px(G.column + G.gutter)};font-family:${SvgInk.family(Weight.MONO)},sans-serif;font-variant-numeric:tabular-nums;font-weight:400}
         .planned{color:#737373;${type(G.type.caption)}}
         .chapter{border-top:4px solid #111;margin-top:${px(8 * G.unit)}}
         .bar{position:sticky;top:0;z-index:1;background:#fff;border-bottom:1px solid #ddd;font-weight:500;${type(G.type.caption)};padding:${px(G.unit)} 0;margin:0 0 ${px(2 * G.unit)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .cn{font-family:${SvgInk.family(Weight.MONO)},monospace;${type(G.type.display)};letter-spacing:-0.035em;margin:0}
+        .cn{font-family:${SvgInk.family(Weight.MONO)},sans-serif;font-variant-numeric:tabular-nums;${type(G.type.display)};letter-spacing:-0.035em;margin:0}
         .summary{font-weight:500;${type(G.type.head)};color:#444}
         article{border-top:1px solid #ddd;margin-top:${px(4 * G.unit)};padding-top:${px(G.unit)}}
         .kicker{font-family:${SvgInk.family(Weight.REGULAR)},sans-serif;${type(G.type.micro)};letter-spacing:0.08em;text-transform:uppercase;color:#737373;margin:0 0 ${px(G.unit)}}
-        .kicker span{font-family:${SvgInk.family(Weight.MONO)},monospace;color:#111}
+        .kicker span{font-family:${SvgInk.family(Weight.MONO)},sans-serif;font-variant-numeric:tabular-nums;color:#111}
         .b{margin:${px(2 * G.unit)} 0;scroll-margin-top:${px(6 * G.unit)}}
         .text p{margin:0 0 ${px(G.unit)}}
         .label{${type(G.type.micro)};letter-spacing:0.08em;text-transform:uppercase}
@@ -287,7 +288,8 @@ object BookHtml {
 
 /** A [Drawing] written out as SVG (H.6): the same marks the app and the PDF paint, for a browser. */
 object SvgInk {
-    fun family(w: Weight): String = if (w == Weight.MONO) "BookMono" else "BookSans"
+    /** The book's one family for every face (2026-12): figures are its own, tabular where the font has them. */
+    fun family(@Suppress("UNUSED_PARAMETER") w: Weight): String = "BookSans"
 
     fun weight(w: Weight): Int = when (w) {
         Weight.REGULAR, Weight.MONO -> 400
@@ -376,6 +378,7 @@ object SvgInk {
             append("<text x=\"").append(n(x)).append("\" y=\"").append(n(baseline)).append("\" font-family=\"").append(family(w))
                 .append("\" font-weight=\"").append(weight(w)).append("\" font-size=\"").append(n(size)).append('"')
             if (tracking != 0f) append(" letter-spacing=\"").append(n(tracking)).append('"')
+            if (w == Weight.MONO) append(" style=\"font-variant-numeric:tabular-nums\"")
             append(" fill=\"").append(gray(g)).append("\" xml:space=\"preserve\">").append(BookHtml.esc(text)).append("</text>")
         }
 

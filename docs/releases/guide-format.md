@@ -45,6 +45,9 @@ and Neue's shared code, so it ships on both tracks.
 - **Shared exports carry kept chapters only** (slice 4): the phone PDF, the slides and the HTML leave out a planned
   chapter, which is not written yet, and the Heavy Swarm's front page and progress chapter, which are views of the
   campaign — the reader in the app still shows them all. The slides never carry your own notes.
+- **One typeface family for the whole guide** (kai, ahead of the new look): every word, number and label in the PDF, the
+  slides, the HTML and the reader is set in one family — Inter for now — with no monospace; numbers use the family's
+  tabular figures in the HTML and the reader. The family is one line to change (`BookType`); no font files were added.
 
 ## Stored data
 - **A guide with a block from a later version still reads.** Until now a book was read in one piece, so one block of a kind

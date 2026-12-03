@@ -34,6 +34,9 @@ class BookHtmlTest {
         File("build/report-samples").apply { mkdirs() }.resolve("book.html").writeText(html)
         assertTrue(html.startsWith("<!doctype html>"))
         assertTrue("@font-face{font-family:BookSans;font-weight:700;src:url(data:font/ttf;base64," in html, "the fonts inside")
+        // One family (2026-12): the fixture hands in a monospace too, and the page embeds three faces of the sans alone.
+        assertEquals(3, Regex("@font-face").findAll(html).count())
+        assertTrue("BookMono" !in html && "monospace" !in html)
         // Every chapter and section is a place, and the contents link to each.
         book.chapters.forEach { c ->
             assertTrue("id=\"${c.id}\"" in html && "href=\"#${c.id}\"" in html, c.title)

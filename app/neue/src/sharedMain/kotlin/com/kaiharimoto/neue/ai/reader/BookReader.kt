@@ -109,7 +109,6 @@ import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuInput
@@ -225,7 +224,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                     MuText(book?.title ?: h.builder.deckName, style = MuType.row(LocalMuFonts.current).copy(fontWeight = FontWeight.Medium), color = c.ink, maxLines = 1)
                 }
                 if (book != null && book.chapters.isNotEmpty()) {
-                    Mono("${two(chapter + 1)}/${two(book.chapters.size)}".takeIf { chapter >= 0 } ?: "––/${two(book.chapters.size)}", color = c.ink45)
+                    Figures("${two(chapter + 1)}/${two(book.chapters.size)}".takeIf { chapter >= 0 } ?: "––/${two(book.chapters.size)}", color = c.ink45)
                 }
                 if (book != null && !phone) Exports(h, deckId, book, deck)
                 // With nothing written the page's own button says it; the bar's would repeat it.
@@ -501,15 +500,15 @@ private fun Contents(book: GuideBook, at: Int, jump: (String) -> Unit, modifier:
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(Modifier.width(2.dp).height(18.dp).background(if (here) c.ink else c.paper))
-                Mono(two(ci + 1), color = if (here) c.ink else c.ink45)
+                Figures(two(ci + 1), color = if (here) c.ink else c.ink45)
                 MuText(
                     ch.title,
                     Modifier.weight(1f),
                     style = MuType.row(f).copy(fontWeight = if (here) FontWeight.Bold else FontWeight.Medium),
                     color = if (ch.written) c.ink else c.ink45,
                 )
-                if (!ch.written) Mono("planned", color = c.ink45)
-                if (ci in older) Mono("older deck", color = c.ink)
+                if (!ch.written) Figures("planned", color = c.ink45)
+                if (ci in older) Figures("older deck", color = c.ink)
             }
             if (here) {
                 ch.sections.forEachIndexed { si, s ->
@@ -517,7 +516,7 @@ private fun Contents(book: GuideBook, at: Int, jump: (String) -> Unit, modifier:
                         Modifier.fillMaxWidth().cursorPointer(caption = "Go").muClickable { jump(s.id) }.padding(start = 64.dp, end = 20.dp, top = 3.dp, bottom = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Mono("${two(ci + 1)}.${si + 1}", color = c.ink45)
+                        Figures("${two(ci + 1)}.${si + 1}", color = c.ink45)
                         Titled(s.title, Modifier.weight(1f), MuType.row(f), c.ink70)
                     }
                 }
@@ -545,7 +544,7 @@ private fun Cover(book: GuideBook, column: Dp, jump: (String) -> Unit, cards: (S
         MuText(book.title, style = MuType.display(f).copy(fontSize = t.display.size.sp, lineHeight = t.display.lead.sp, letterSpacing = (-0.025).em), color = c.ink)
         if (book.subtitle.isNotBlank()) {
             Box(Modifier.height(8.dp))
-            Mono(book.subtitle, color = c.ink45)
+            Figures(book.subtitle, color = c.ink45)
         }
         if (book.bigIdea.isNotBlank()) {
             Box(Modifier.height(16.dp))
@@ -562,9 +561,9 @@ private fun Cover(book: GuideBook, column: Dp, jump: (String) -> Unit, cards: (S
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Mono(two(ci + 1), color = c.ink, size = t.caption.size.sp)
+                Figures(two(ci + 1), color = c.ink, size = t.caption.size.sp)
                 MuText(ch.title, Modifier.weight(1f), style = MuType.body(f).copy(fontSize = t.head.size.sp, lineHeight = t.head.lead.sp, fontWeight = FontWeight.Medium), color = if (ch.written) c.ink else c.ink45)
-                Mono(if (ch.written) "${ch.sections.size} ${if (ch.sections.size == 1) "section" else "sections"}" else "planned", color = c.ink45)
+                Figures(if (ch.written) "${ch.sections.size} ${if (ch.sections.size == 1) "section" else "sections"}" else "planned", color = c.ink45)
             }
         }
     }
@@ -581,7 +580,7 @@ private fun Opener(book: GuideBook, ci: Int, jump: (String) -> Unit, onBuilder: 
         HRule(strong = true)
         Box(Modifier.height(16.dp))
         Micro("Chapter", color = c.ink45)
-        MuText(two(ci + 1), style = MuType.mono(f, t.display.size.sp).copy(lineHeight = t.display.lead.sp, letterSpacing = (-0.035).em), color = c.ink)
+        MuText(two(ci + 1), style = MuType.body(f).copy(fontSize = t.display.size.sp, lineHeight = t.display.lead.sp, letterSpacing = (-0.035).em, fontFeatureSettings = "tnum"), color = c.ink)
         Box(Modifier.height(8.dp))
         MuText(ch.title, style = MuType.h1(f).copy(fontWeight = FontWeight.Bold, fontSize = t.chapter.size.sp, lineHeight = t.chapter.lead.sp, letterSpacing = (-0.02).em), color = c.ink)
         if (olderDeck) {
@@ -608,7 +607,7 @@ private fun Opener(book: GuideBook, ci: Int, jump: (String) -> Unit, onBuilder: 
                 Modifier.fillMaxWidth().cursorPointer(caption = "Go").muClickable { jump(s.id) }.padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Mono("${two(ci + 1)}.${si + 1}", color = c.ink45)
+                Figures("${two(ci + 1)}.${si + 1}", color = c.ink45)
                 Titled(s.title, Modifier.weight(1f), MuType.body(f).copy(fontSize = t.caption.size.sp, lineHeight = t.caption.lead.sp), c.ink)
             }
         }
@@ -645,7 +644,7 @@ private fun Head(book: GuideBook, ci: Int, si: Int) {
     val head = BookGrid.PHONE.type.head
     Column(Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Mono("${two(ci + 1)}.${si + 1}", color = c.ink)
+            Figures("${two(ci + 1)}.${si + 1}", color = c.ink)
             Micro("— ${ch.title}", color = c.ink45)
         }
         if (s.blocks.firstOrNull() !is Block.Lesson) {
@@ -772,6 +771,20 @@ private fun OddsView(art: BookArt, b: Block.Odds, z: Float, width: Float, cards:
         }
         d.forEach { DrawingView(it, z, cards, onTag = onTag) }
     }
+}
+
+/**
+ * Numbers, folios and counts in the book's one family (2026-12: no monospace in the book), with tabular figures so they
+ * line up; the reader's stand-in for the kit's `Mono`.
+ */
+@Composable
+private fun Figures(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: androidx.compose.ui.graphics.Color = Mu.colors.ink45,
+    size: androidx.compose.ui.unit.TextUnit = BookGrid.PHONE.type.micro.size.sp,
+) {
+    MuText(text, modifier, style = MuType.body(LocalMuFonts.current).copy(fontSize = size, fontFeatureSettings = "tnum"), color = color, maxLines = 1)
 }
 
 /** Who the names in the reader's words are, and the pool their art comes from: given by [BookReader]. */
@@ -948,7 +961,7 @@ private fun FramesPlayer(frames: List<BookArt.Frame>, step: Int, onStep: (Int) -
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Micro("The board after each play", Modifier.weight(1f), color = c.ink)
             IconButton(Icons.ChevronLeft, { playing = false; onStep((step - 1).coerceAtLeast(0)) }, enabled = step > 0, label = "Back a play")
-            Mono("${two(step + 1)}/${two(frames.size)}", color = c.ink)
+            Figures("${two(step + 1)}/${two(frames.size)}", color = c.ink)
             IconButton(Icons.ChevronRight, { playing = false; onStep((step + 1).coerceAtMost(frames.lastIndex)) }, enabled = step < frames.lastIndex, label = "Next play")
             MuButton(if (playing) "Pause" else "Play", { playing = !playing }, variant = BtnVariant.GHOST, size = BtnSize.SM)
         }

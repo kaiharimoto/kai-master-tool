@@ -43,7 +43,10 @@ interface Ink {
     fun shape(build: Shape.() -> Unit): Shape = Shape().apply(build)
 }
 
-/** One of the guide's four faces: Inter at three weights and JetBrains Mono for numbers. */
+/**
+ * One of the guide's faces: the book's family ([BookType]) at three weights, and [MONO] — kept by that name, since every
+ * drawing stores it — the figures' role, set in the family's regular face. No monospace enters the book.
+ */
 enum class Weight { REGULAR, MEDIUM, BOLD, MONO }
 
 /** A face and its metrics, so a picture can be measured the same wherever it is painted. */

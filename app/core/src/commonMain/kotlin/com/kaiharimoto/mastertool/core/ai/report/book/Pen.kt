@@ -2,19 +2,41 @@ package com.kaiharimoto.mastertool.core.ai.report.book
 
 import com.kaiharimoto.mastertool.core.layout.ArtFrame
 import com.kaiharimoto.mastertool.core.layout.ArtWindow
+import com.kaiharimoto.mastertool.core.pdf.TrueType
 import com.kaiharimoto.mastertool.core.siding.GuideFonts
 
-/** The guide's four faces, measured from the app's own fonts. */
+/**
+ * The book's one typeface family (2026-12, kai: "just one grotesk for everything, using layout and blocking and grid to
+ * organize information"): a regular and a bold, a medium if the family has one (else the bold). Every word, number and
+ * label in the PDF, the slides, the HTML, the drawings and the reader is set in it — no monospace. Inter for now, behind
+ * this seam: the face kai chooses is one line where the book's fonts are read ([of]). No font file is added for it here.
+ */
+class BookType(val regular: TrueType, val bold: TrueType, val medium: TrueType = bold) {
+    companion object {
+        /** The book's family from the app's guide fonts: their sans alone — their monospace never enters the book. */
+        fun of(fonts: GuideFonts) = BookType(fonts.regular, fonts.bold, fonts.medium)
+    }
+}
+
+/**
+ * The guide's faces, measured from the book's one family ([BookType]). [mono] is the figures' role — numbers, folios,
+ * counts — set in the family's regular face (tabular where a painter can ask the font for it: the HTML and the reader).
+ */
 class Faces(val regular: Face, val medium: Face, val bold: Face, val mono: Face) {
     val byWeight: Map<Weight, Face> = mapOf(Weight.REGULAR to regular, Weight.MEDIUM to medium, Weight.BOLD to bold, Weight.MONO to mono)
 
+    /** The figures' face: the family's own, under the name every drawing already uses for them. */
+    val figures: Face get() = mono
+
     companion object {
-        fun of(fonts: GuideFonts) = Faces(
-            Face(Weight.REGULAR, fonts.regular),
-            Face(Weight.MEDIUM, fonts.medium),
-            Face(Weight.BOLD, fonts.bold),
-            Face(Weight.MONO, fonts.mono),
+        fun of(type: BookType) = Faces(
+            Face(Weight.REGULAR, type.regular),
+            Face(Weight.MEDIUM, type.medium),
+            Face(Weight.BOLD, type.bold),
+            Face(Weight.MONO, type.regular),
         )
+
+        fun of(fonts: GuideFonts) = of(BookType.of(fonts))
     }
 }
 

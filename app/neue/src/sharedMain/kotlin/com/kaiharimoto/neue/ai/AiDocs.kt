@@ -151,7 +151,8 @@ object AiDocs {
             }
         }
         val f = fonts()
-        val raw = mapOf(Weight.REGULAR to f.regular.bytes, Weight.MEDIUM to f.medium.bytes, Weight.BOLD to f.bold.bytes, Weight.MONO to f.mono.bytes)
+        // The book's one family (2026-12): no monospace goes into the page.
+        val raw = mapOf(Weight.REGULAR to f.regular.bytes, Weight.MEDIUM to f.medium.bytes, Weight.BOLD to f.bold.bytes)
         val updated = date(book.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
         val kind = kind(h)
         val marks = bookMarks(h)

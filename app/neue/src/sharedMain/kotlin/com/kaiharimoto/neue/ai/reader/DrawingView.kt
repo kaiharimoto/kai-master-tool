@@ -307,12 +307,16 @@ private fun path(shape: Shape, s: Float): Path = Path().apply {
     }
 }
 
-/** Words set as the PDF sets them, Inter at its three weights or the mono; never at the system's text scale, since the picture was measured without it. */
+/**
+ * Words set as the PDF sets them, in the book's one family at its three weights, figures in its own face with tabular
+ * figures (2026-12: no monospace in the book); never at the system's text scale, since the picture was measured without it.
+ */
 private fun text(o: Drawing.Text, s: Float, color: Color, fonts: MuFonts, measurer: TextMeasurer, d: DrawScope) {
     val density = Density(d.density, 1f)
     val style = with(density) {
         TextStyle(
-            fontFamily = if (o.weight == Weight.MONO) fonts.mono else fonts.sans,
+            fontFamily = fonts.sans,
+            fontFeatureSettings = if (o.weight == Weight.MONO) "tnum" else null,
             fontWeight = when (o.weight) {
                 Weight.BOLD -> FontWeight.Bold
                 Weight.MEDIUM -> FontWeight.Medium

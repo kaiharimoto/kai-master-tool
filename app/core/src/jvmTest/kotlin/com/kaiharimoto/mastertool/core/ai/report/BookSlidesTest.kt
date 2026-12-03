@@ -57,6 +57,22 @@ class BookSlidesTest {
     }
 
     @Test
+    fun oneTypefaceFamilyAndNoMonospace() {
+        // kai (2026-12): one family for everything. The fixture's fonts carry JetBrains Mono; the book never embeds it.
+        val mono = fonts.mono
+        listOf(BookSlides.render(book, fonts, { pictures[it] }, null), BookPdf.render(book, fonts, { pictures[it] }, null)).forEach { bytes ->
+            val pdf = String(bytes, Charsets.ISO_8859_1)
+            assertEquals(3, Regex("/FontFile2").findAll(pdf).count(), "regular, medium and bold, each once")
+            assertTrue("JetBrains" !in pdf, "no monospace in the book")
+        }
+        val faces = com.kaiharimoto.mastertool.core.ai.report.book.Faces.of(fonts)
+        assertTrue(faces.figures.metrics === fonts.regular && faces.figures.metrics !== mono, "figures are the family's own")
+        // A family without a medium sets it in its bold.
+        val two = com.kaiharimoto.mastertool.core.ai.report.book.BookType(fonts.regular, fonts.bold)
+        assertTrue(com.kaiharimoto.mastertool.core.ai.report.book.Faces.of(two).medium.metrics === fonts.bold)
+    }
+
+    @Test
     fun keptChaptersOnlyAndNeverAPlannedOne() {
         val planned = book.copy(chapters = book.chapters + GuideBook.Chapter(id = "later", title = "Planned for later")).withIds()
         val pdf = String(BookSlides.render(planned, fonts, { pictures[it] }, null), Charsets.ISO_8859_1)
