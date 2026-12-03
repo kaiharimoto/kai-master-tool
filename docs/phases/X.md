@@ -530,9 +530,10 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
   says nothing is measured rather than guessing.
 - **The planner** runs once a cycle on the first answering step of the keeper's order, with `swarm_propose` alone on a
   tool server of its own (`MODE_PLANNER`, `Roles.PLANNER`), traced. Code admits each item.
-- **The seminar** (§16) has no `seminar_read` tool on its branch yet. A `seminar-read` unit is handed its part of the
-  timeline in its brief (`SeminarTimeline.chunks`), and G11 (`SeminarCite`) resolves every `seminar:<id>@mm:ss` citation
-  and its quote against the seminar on this desk.
+- **The seminar** (§16): a `seminar-read` unit is handed its part of the timeline in its brief (`SeminarTimeline.chunks`).
+  It holds `seminar_read`/`seminar_search` as a worker, since they are in `AiTools.readOnly`, to read around a moment. It
+  runs in `MODE_SWARM`, not `MODE_SEMINAR`: its writes are drafts. G11 (`SeminarCite`) resolves every
+  `seminar:<id>@mm:ss` citation and its quote against the seminar on this desk.
 
 ## 8. The planner (`Roles.PLANNER`, `core/ai/swarm/PlanAdmit.kt`)
 

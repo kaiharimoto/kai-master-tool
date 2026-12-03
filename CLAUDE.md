@@ -1220,6 +1220,18 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   - **`MODE_SEMINAR`** writes the guide and playbook, each entry citing `seminar:<id>@mm:ss`.
   - **Names are stable:** these names and `SpeechSegment.text` (kept verbatim) are read by Heavy Swarm; renaming one means
     telling it.
+- **Heavy Swarm** (Phase X, `docs/phases/X.md`; behind `AiPrefs.heavySwarm`, off, device-only, the person's alone): a
+  standing study of a deck and its field, its units ordinary crews in conversations named `swarm-…`.
+  - **Drafts never enter the stores before Keep.** A unit's playbook writes go to a draft in `ai/swarm/<campaign>/drafts/`;
+    the host refuses its other writes, and a `swarm-` crew with no unit at work here writes nothing. The table, the search,
+    Teach Ai and sync read kept items only.
+  - **Code gates first** (`KeepGates` G1–G11), then the advisor (`Roles.KEEPER`, `swarm_verdict` alone on its own tool
+    server; anything else is a Hold). A gate's refusal is final, and the person's reversal runs the gates again.
+  - **No synced file is an authority for a decision**: drafts, verdicts, the journal and ratings live under `ai/swarm/`
+    (`InboundPath.aiPrivate`). A backup carries a campaign's record by name (`SwarmPaths.backedUp`).
+  - **What chooses work never reads the exam** (`SwarmLawTest`), and a rating rises only on a newer reading (`Competency`).
+  - **Every phone action that decides is signed** over what the phone showed (`RemoteMessage.Swarm*`), and the desk
+    checks it again.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's
   learning and real-world intelligence, its research and the roadmap: `docs/AI-INTELLIGENCE.md`.
