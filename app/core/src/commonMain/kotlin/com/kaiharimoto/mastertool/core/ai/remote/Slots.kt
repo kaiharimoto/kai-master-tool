@@ -2,8 +2,8 @@ package com.kaiharimoto.mastertool.core.ai.remote
 
 /**
  * A listener's connections at once (the red team on 680dbe9c): at most [most], each listener its own (the LAN's and the
- * door end's never share). A connection is **unproved** until its handshake ends — the desk's trust manager lets only a pinned
- * certificate through, or one in the person's pairing window. When every slot is
+ * door end's never share). A connection is **unproved** until its handshake ends on a pinned certificate (one in the person's
+ * pairing window stays unproved until its request is read, then lets its place go). When every slot is
  * taken, a new connection takes the place of the oldest unproved one — so connections that never finish a handshake cannot
  * hold the door shut against a pinned phone — and is refused only when every slot holds a proved phone. Pure, not thread-safe:
  * the caller holds a lock.

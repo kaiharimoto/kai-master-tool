@@ -644,6 +644,13 @@ Six fixes, each with tests:
 6. *Letters* are checked for size before reading (`RemoteMail.LETTER_BYTES`) and read thirty at a time, those past the last
    applied first (`RemoteMail.toRead`), so made-up high numbers cannot crowd out the phone's next letters.
 
+**Checked again** (the independent re-check of f3caf14a, 3c45f2e0): the card and the print read one field list
+(`Schedules.fields`); one reaper for handshake deadlines and at most two unproved connections a LAN address (`Slots.perSource`);
+the gate twice the door end's places; a bounded feed whose too-long items carry nothing to sign; sized synced reads; exact
+letter names in their own folder; Ai off however it happens; whole-length prints. A handshake in the pairing window stays
+unproved until its request is read (then its place is let go before the reply), so a neighbour on the Wi-Fi cannot crowd the
+LAN pool while the person has the window open.
+
 ## 11. Watching and measuring it
 
 - **The traces** gain a crew id and task id. Each task is a `RunTrace`, so the context panel's costs and the diagnostics

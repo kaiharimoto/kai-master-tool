@@ -271,9 +271,6 @@ class RemoteServer(
         try {
             s.soTimeout = HANDSHAKE_MS.toInt()
             s.startHandshake()
-            // The handshake is done, on a pinned certificate or in the person's pairing window (nothing else gets through the
-            // trust manager): no longer an unfinished handshake that a newcomer may push out, or its address's cap counts.
-            synchronized(lock) { slots.proved(s) }
             // The certificate the session presented: the one thing a pin or a proof is ever about (the review, rule 1).
             fp = DeskCertificate.fingerprint(s.session.peerCertificates[0] as X509Certificate)
             val reader = s.inputStream.bufferedReader()
@@ -286,7 +283,10 @@ class RemoteServer(
                 device != null -> talk(device, Nonces.connection(fp, n), s, reader, writer)
                 // Through the door, a phone this desk has not pinned gets nothing: pairing is on the LAN alone.
                 door -> log(RemoteDevices.logLine(null, accepted = false, why = "an unpaired phone through the door: pairing is on the home network only"))
-                else -> pair(fp, reader, writer)
+                // An unpinned handshake in the pairing window stays unproved (the reviewer's note on 3c45f2e0): it may be pushed
+                // out and counts against its address until its request is read; then its place is let go before the reply, so
+                // a pairing phone's quick retry never meets its own last connection.
+                else -> pair(fp, reader, writer) { synchronized(lock) { slots.ended(s) } }
             }
         } catch (e: Exception) {
             if (e !is SocketException) log(RemoteDevices.logLine(null, accepted = false, why = "the connection failed: ${e.javaClass.simpleName}"))
@@ -300,8 +300,9 @@ class RemoteServer(
     }
 
     /** An unpinned phone in the window: its pairing request and nothing else, then closed either way. */
-    private fun pair(fp: String, reader: BufferedReader, writer: Writer) {
+    private fun pair(fp: String, reader: BufferedReader, writer: Writer, read: () -> Unit = {}) {
         val line = lineOf(reader, RemotePairing.MOST)
+        read()
         val request = line?.let(RemotePairing::request)
         val outcome = synchronized(lock) {
             if (request == null) {

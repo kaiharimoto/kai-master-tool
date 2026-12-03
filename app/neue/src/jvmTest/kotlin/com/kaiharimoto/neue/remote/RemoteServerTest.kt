@@ -333,4 +333,24 @@ class RemoteServerTest {
         assertTrue(connect(p).read()!!.containsKey("nonce"))
         flood.forEach { runCatching { it?.close() } }
     }
+
+    /**
+     * The reviewer's note on 3c45f2e0: in the pairing window a stranger's handshake completes, yet it stays unproved: it counts
+     * against its address and may be pushed out, so a neighbour cannot crowd the LAN while the window is open.
+     */
+    @Test
+    fun aStrangerInThePairingWindowStaysUnproved() {
+        server.openWindow(InetAddress.getLoopbackAddress())
+        val strangers = (0 until 4).map {
+            runCatching {
+                val p = Phone(desk.fingerprint)
+                (p.ctx.socketFactory.createSocket(InetAddress.getLoopbackAddress(), server.port, InetAddress.getByName("127.0.0.7"), 0) as SSLSocket)
+                    .also { it.soTimeout = 3_000; it.startHandshake() }
+            }.getOrNull()
+        }
+        Thread.sleep(300)
+        val held = strangers.filterNotNull().count { s -> runCatching { s.inputStream.read() }.fold({ it >= 0 }, { it is SocketTimeoutException }) }
+        assertTrue(held <= RemoteServer.UNPROVED_PER_ADDRESS, "at most a few from one address, window or not: $held")
+        strangers.forEach { runCatching { it?.close() } }
+    }
 }
