@@ -136,7 +136,7 @@ object CampaignFold {
                 CampaignKinds.RESUMED -> if (state != Campaign.STOPPED) state = Campaign.RUNNING
                 CampaignKinds.STOPPED -> {
                     state = Campaign.STOPPED
-                    units.replaceAll { _, u -> if (u.state == UnitView.ENDED) u else u.copy(state = UnitView.CANCELLED) }
+                    units.keys.toList().forEach { k -> units.getValue(k).let { u -> if (u.state != UnitView.ENDED) units[k] = u.copy(state = UnitView.CANCELLED) } }
                 }
                 CampaignKinds.SPENT -> {
                     val d = day(e.at)
