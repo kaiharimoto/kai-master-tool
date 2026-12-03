@@ -25,7 +25,8 @@ class BookHtmlTest {
     private val fonts = GuideFonts(TrueType(raw.getValue(Weight.REGULAR)), TrueType(raw.getValue(Weight.BOLD)), TrueType(raw.getValue(Weight.MONO)), TrueType(raw.getValue(Weight.MEDIUM)))
     private val faces = Faces.of(fonts)
     private val book = BookSample.labrynth
-    private val art: (String) -> String? = { name -> if (name.length % 3 == 0) null else "data:image/jpeg;base64,AAAA" }
+    // Art for real cards only (a glossary term in `[[…]]` is its symbol), and not for every one: a card with none is a quiet box.
+    private val art: (String) -> String? = { name -> if (name.length % 3 == 0 || com.kaiharimoto.mastertool.core.ai.report.book.BookGlossary.find(name) != null) null else "data:image/jpeg;base64,AAAA" }
 
     @Test
     fun theBookIsOnePageWithContentsThatLinkAndTheSameDrawings() {
@@ -79,6 +80,14 @@ class BookHtmlTest {
             val w = Regex("width=\"([\\d.]+)\"").find(svg)!!.groupValues[1].toFloat()
             assertTrue(w <= BookHtml.DESK + 0.5f, "a picture wider than the desk's column: $w")
         }
+    }
+
+    @Test
+    fun theSampleDrawsATermsSymbolAndACardsThumbnailInItsWords() {
+        val html = BookHtml.render(book, raw, faces, art)
+        val marks = Regex("<svg [^>]*class=\"mk\".*?</svg>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { it.value }.toList()
+        assertTrue(marks.any { "<use " in it }, "a card's thumbnail: its art used from the page's one copy")
+        assertTrue(marks.any { "<use " !in it && "<path" in it || "<rect" in it }, "a term's ink symbol")
     }
 
     @Test

@@ -17,7 +17,8 @@ class BookSlidesTest {
     private fun font(name: String) = TrueType(File("../table/src/commonMain/composeResources/font/$name.ttf").readBytes())
     private val fonts = GuideFonts(font("inter_regular"), font("inter_bold"), font("jetbrainsmono_regular"), font("inter_medium"))
     private val book = BookSample.labrynth
-    private val pictures = book.cards().associateWith { name -> PdfImage(4, 6, ByteArray(4 * 6 * 3) { (name.length * 7).toByte() }) }
+    // Art for real cards only: a glossary term in `[[…]]` is drawn as its symbol, never a card's thumbnail.
+    private val pictures = book.cards().filter { com.kaiharimoto.mastertool.core.ai.report.book.BookGlossary.find(it) == null }.associateWith { name -> PdfImage(4, 6, ByteArray(4 * 6 * 3) { (name.length * 7).toByte() }) }
 
     private fun pages(pdf: String) = Regex("/Type\\s*/Page[^s]").findAll(pdf).count()
 
