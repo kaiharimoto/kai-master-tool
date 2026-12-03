@@ -145,6 +145,7 @@ object BookWriter {
         is Block.Table -> "table"
         is Block.CardNotes -> "cards"
         is Block.Callout -> "callout"
+        is Block.Unknown -> b.kind
     }
 
     /** What is wrong with a chapter: names that are not cards, steps without a card, empty sections. */
@@ -158,6 +159,8 @@ object BookWriter {
                     is Block.Lanes -> if (b.line.steps.isEmpty()) add("Section \"${s.title}\": lanes with no steps.")
                     is Block.Table -> if (b.header.isEmpty()) add("Section \"${s.title}\": a table needs a header.")
                     is Block.Odds -> if (b.rows.isEmpty() || b.rows.any { it.cards.isEmpty() && it.role.isBlank() }) add("Section \"${s.title}\": each odds row needs cards or a role.")
+                    // Kept when read from a later version's file; never written new (2026-12).
+                    is Block.Unknown -> add("Section \"${s.title}\": \"${b.kind}\" is not a block this version can draw — use one of ${TYPES.joinToString()}, with its fields.")
                     else -> Unit
                 }
             }

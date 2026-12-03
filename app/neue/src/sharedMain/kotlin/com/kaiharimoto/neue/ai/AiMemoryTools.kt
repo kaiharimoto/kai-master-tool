@@ -345,8 +345,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
     private suspend fun readerGuide(i: JsonObject, agent: List<ChatTurn>? = null): MetaAnswer {
         val deckId = aboutId ?: return fail("Save the deck first: the guide belongs to a saved deck.")
         val path = GuideBook.path(deckId)
-        val book = GuideBook.read(ai.files.read(path))
-            ?: GuideBook(aboutName)
+        // A file that is there but does not read is never started afresh over (2026-12): the empty book would be synced over it.
+        val book = GuideBook.readForWrite(ai.files.read(path)) { GuideBook(aboutName) }.getOrElse { return fail(it.message.orEmpty()) }
         val deck = if (deckId == state.deckId) state.deck else stored(deckId)?.entry?.deck ?: return fail("The deck this guide is about is gone.")
         val main = deck.main.mapNotNull { state.index.byId(it)?.name }
         // What a write is stamped with (1.0.99): the deck and Ai's notes it was written on, for the reader to check against.

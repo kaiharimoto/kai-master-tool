@@ -210,6 +210,19 @@ class OldDataTest {
     }
 
     @Test
+    fun aReadersGuideWithABlockKindFromALaterVersionStillReads() {
+        // 2026-12, the guide's format: builds up to now decoded a book in one piece, so a block kind they did not know lost
+        // the whole book. A later kind is kept as it was written, and written back the same.
+        val later = """{"title":"Labrynth","chapters":[{"id":"lessons","title":"Lessons","sections":[{"id":"lessons/a","title":"A","blocks":[
+            {"type":"text","id":"lessons/a/1","text":"Words"},{"type":"progress","id":"lessons/a/2","rounds":[3,1]}]}]}]}"""
+        val book = assertNotNull(GuideBook.read(later))
+        val blocks = book.chapters.single().sections.single().blocks
+        assertEquals(2, blocks.size)
+        assertEquals("progress", (blocks[1] as com.kaiharimoto.mastertool.core.ai.report.book.Block.Unknown).kind)
+        assertEquals(book, GuideBook.read(GuideBook.write(book)))
+    }
+
+    @Test
     fun aReadersGuideFrom1098WithoutItsDeckReadsDeckUnknown() {
         // 1.0.98: the book as `reader_guide` stamped it, the notes' hash only; 1.0.99 records the deck per chapter.
         val old = """{"title":"Labrynth","bigIdea":"Set and pass.","updatedAt":1759000000000,"notesHash":"1x2y3z","chapters":[

@@ -23,7 +23,7 @@ class Faces(val regular: Face, val medium: Face, val bold: Face, val mono: Face)
  * — and its card tiles, the same arithmetic whether the ink is a PDF page or a recording for the app.
  * The scale is the app's own (`MuType`) brought to a phone's page; ink is three weights.
  */
-class Pen(val faces: Faces, var ink: Ink, val deck: String) {
+class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid = BookGrid.PHONE) {
     val regular get() = faces.regular
     val medium get() = faces.medium
     val bold get() = faces.bold
@@ -41,6 +41,29 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String) {
         val lines = wrap(text, face, size, width, tracking).let { if (it.size > max) it.take(max - 1) + fit(it.drop(max - 1).joinToString(" "), face, size, width) else it }
         lines.forEachIndexed { i, l -> ink.text(face, size, x, top + lead * i + size * 0.94f, l, gray, tracking) }
         return lead * lines.size
+    }
+
+    /**
+     * [text] set on the grid (2026-12): at [type]'s size and leading, each line's capitals centred in its line box, so every
+     * baseline sits on the grid's unit. The height it took, a whole number of leadings.
+     */
+    fun set(
+        text: String, x: Float, top: Float, width: Float, type: BookGrid.Type,
+        face: Face = regular, gray: Float = INK, max: Int = Int.MAX_VALUE, tracking: Float = 0f,
+    ): Float {
+        val lines = wrap(text, face, type.size, width, tracking).let { if (it.size > max) it.take(max - 1) + fit(it.drop(max - 1).joinToString(" "), face, type.size, width) else it }
+        lines.forEachIndexed { i, l -> ink.text(face, type.size, x, grid.baseline(top + type.lead * i, type), l, gray, tracking) }
+        return type.lead * lines.size
+    }
+
+    /** The height [text] takes [set] at [type] in [width]. */
+    fun setHeight(text: String, width: Float, type: BookGrid.Type, face: Face = regular, max: Int = Int.MAX_VALUE, tracking: Float = 0f): Float =
+        type.lead * minOf(wrap(text, face, type.size, width, tracking).size, max)
+
+    /** One line of micro caps on the grid, in the line box from [top]. */
+    fun microLine(text: String, x: Float, top: Float, gray: Float = INK45) {
+        val t = grid.type.micro
+        ink.text(regular, t.size, x, grid.baseline(top, t), text.uppercase(), gray, tracking = t.size * 0.08f)
     }
 
     fun height(text: String, width: Float, face: Face = regular, size: Float = BODY, lead: Float = LEAD, max: Int = Int.MAX_VALUE, tracking: Float = 0f): Float =
@@ -91,7 +114,7 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String) {
     /** [draw] recorded at (0, 0) for [width]: the picture as a [Drawing], its height what [draw] returns. */
     fun record(width: Float, draw: Pen.() -> Float): Drawing {
         val rec = RecordingInk()
-        val pen = Pen(faces, rec, deck)
+        val pen = Pen(faces, rec, deck, grid)
         val h = pen.draw()
         return rec.drawing(width, h)
     }

@@ -53,6 +53,7 @@ class BookArt(
         is Block.Table -> listOf(pen.record(width) { table(block, width) })
         is Block.CardNotes -> block.cards.map { c -> pen.record(width) { cardNote(c, width) } }
         is Block.Callout -> listOf(pen.record(width) { callout(block, width) })
+        is Block.Unknown -> emptyList()
     }
 
     /** A puzzle hand on its own, with its answer or with the question alone ([Pen.puzzle]). */

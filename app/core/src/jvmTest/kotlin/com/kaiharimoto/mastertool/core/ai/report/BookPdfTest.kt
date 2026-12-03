@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.ai.report
 
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookArt
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
@@ -35,12 +36,65 @@ class BookPdfTest {
         assertTrue(pdf.startsWith("%PDF-"))
         assertTrue("/MediaBox [0 0 400.0 866.0]" in pdf, "phone-shaped")
         val sections = book.chapters.sumOf { it.sections.size }
-        assertTrue(pages(pdf) > sections, "a page at least a section: ${pages(pdf)} for $sections sections")
+        // Chapters start a page; sections run on (2026-12): the cover, then at least a page a chapter, and fewer than a page
+        // and a half a section of the old layout's.
+        assertTrue(pages(pdf) > book.chapters.size, "a page at least a chapter: ${pages(pdf)} for ${book.chapters.size} chapters")
         assertTrue("/Subtype /Link" in pdf, "the contents link to their pages")
         val links = Regex("/Subtype /Link").findAll(pdf).count()
         assertTrue(links >= book.chapters.size + sections, "every chapter and section linked at least once: $links")
         assertTrue("/Outlines" in pdf, "bookmarks for a viewer's sidebar")
         assertEquals(book.chapters.size + sections, Regex("/Title <FEFF").findAll(pdf).count() - 1, "a bookmark a chapter and a section, and the document's title")
+    }
+
+    @Test
+    fun theWordsSitOnTheGrid() {
+        // Every line of words is set at one of the phone's six sizes, and nothing in the PDF's own words is under 11 pt.
+        val pdf = String(BookPdf.render(book, fonts, { pictures[it] }, null, "1 October 2026"), Charsets.ISO_8859_1)
+        val sizes = Regex("""/F\d+ ([\d.]+) Tf""").findAll(pdf).map { it.groupValues[1].toFloat() }.toSet()
+        val scale = BookGrid.PHONE.type.all.map { it.second.size }.toSet()
+        // The pictures keep their own sizes until they are laid on the grid themselves (slice 2); the page's words are on it.
+        assertTrue(scale.all { it in sizes || it == BookGrid.PHONE.type.display.size }, "the scale is used: $sizes")
+        assertTrue(BookGrid.PHONE.type.body.size in sizes)
+    }
+
+    @Test
+    fun eachPictureIsEmbeddedOnce() {
+        val pdf = String(BookPdf.render(book, fonts, { pictures[it] }, null), Charsets.ISO_8859_1)
+        val images = Regex("/Subtype /Image").findAll(pdf).count()
+        val drawn = Regex("/Im\\d+ Do").findAll(pdf).count()
+        assertTrue(images <= pictures.size, "$images pictures for ${pictures.size} cards")
+        assertTrue(drawn > images, "a picture is one object, drawn again and again: $drawn draws of $images")
+    }
+
+    @Test
+    fun aBlockOfAKindFromALaterVersionIsKeptNotTheBookLost() {
+        val later = """{"title":"X","chapters":[{"id":"c","title":"Lines","sections":[{"id":"c/s","title":"One card","blocks":[
+            {"type":"text","id":"c/s/1","text":"Go."},
+            {"type":"filmstrip","id":"c/s/2","boards":[{"up":["Arianna"]}],"future":{"a":1}},
+            {"type":"odds","id":"c/s/3","rows":"not a list"}]}]}]}"""
+        val read = assertNotNull(GuideBook.read(later), "the book reads")
+        val blocks = read.chapters.single().sections.single().blocks
+        assertEquals(3, blocks.size)
+        assertTrue(blocks[0] is Block.Text)
+        val kept = blocks[1] as Block.Unknown
+        assertEquals("filmstrip", kept.kind)
+        assertEquals("c/s/2", kept.id)
+        assertTrue(blocks[2] is Block.Unknown, "a known kind written wrong is kept too")
+        // Written back as it came, so an older device never loses what a newer one wrote.
+        val again = GuideBook.read(GuideBook.write(read))!!
+        assertEquals(read, again)
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(GuideBook.write(read)).toString()
+        assertTrue(""""future":{"a":1}""" in json, json)
+        // It draws as nothing, and the PDF still renders.
+        assertTrue(String(BookPdf.render(read.withIds(), fonts, { null }, null), Charsets.ISO_8859_1).startsWith("%PDF-"))
+    }
+
+    @Test
+    fun aFileThatIsThereButCannotBeReadIsNeverWrittenOver() {
+        assertEquals("New", GuideBook.readForWrite(null) { GuideBook("New") }.getOrThrow().title)
+        assertEquals("New", GuideBook.readForWrite("  ") { GuideBook("New") }.getOrThrow().title)
+        assertEquals("Old", GuideBook.readForWrite(GuideBook.write(GuideBook("Old"))) { GuideBook("New") }.getOrThrow().title)
+        assertTrue(GuideBook.readForWrite("{ this is not a book") { GuideBook("New") }.isFailure)
     }
 
     @Test

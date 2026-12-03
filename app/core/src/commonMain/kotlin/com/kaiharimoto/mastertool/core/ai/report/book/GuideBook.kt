@@ -3,7 +3,19 @@ package com.kaiharimoto.mastertool.core.ai.report.book
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * A deck's guide written for people, as a book (1.0.67, kai: "There should be no limit to the
@@ -53,7 +65,12 @@ data class GuideBook(
     }
 
     @Serializable
-    data class Section(val id: String = "", val title: String, val blocks: List<Block> = emptyList())
+    data class Section(
+        val id: String = "",
+        val title: String,
+        /** Read one at a time ([BlockList]): a kind this build does not know is kept as it was written, never the book lost. */
+        @Serializable(with = BlockList::class) val blocks: List<Block> = emptyList(),
+    )
 
     val isEmpty: Boolean get() = chapters.none { it.written } && bigIdea.isBlank()
 
@@ -101,6 +118,16 @@ data class GuideBook(
         fun path(deckId: String): String = "guides/${com.kaiharimoto.mastertool.core.ai.memory.AiMemory.safeId(deckId)}.book.json"
 
         fun read(text: String?): GuideBook? = text?.takeIf { it.isNotBlank() }?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
+
+        /**
+         * The book in the file [text], or a reason not to write over it (2026-12, the guide's format): an empty or missing file
+         * is a new book ([fresh]), one that reads is itself, and one that is there but cannot be read is never started afresh
+         * over — that would put an empty book in its place and sync it to every device.
+         */
+        fun readForWrite(text: String?, fresh: () -> GuideBook): Result<GuideBook> =
+            if (text.isNullOrBlank()) Result.success(fresh())
+            else read(text)?.let { Result.success(it) }
+                ?: Result.failure(IllegalStateException("The guide's file is there but this version cannot read it, so nothing was written over it. Update the app, or move the file aside."))
 
         fun write(book: GuideBook): String = pretty.encodeToString(serializer(), book)
 
@@ -227,6 +254,19 @@ sealed interface Block {
     }
 
     /** A boxed aside: a tip, a misplay, a ruling, a note; about [card] when there is one. */
+    /**
+     * A block this build cannot read — a kind from a later version, or one written wrong — kept as the JSON it was
+     * (2026-12, the guide's format): drawn as nothing, written back unchanged, so an older device never loses it.
+     */
+    @Serializable
+    @SerialName("unknown")
+    data class Unknown(val json: JsonObject) : Block {
+        override val id: String get() = (json["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val kind: String get() = (json["type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+        override fun withId(id: String) = Unknown(JsonObject(json + ("id" to JsonPrimitive(id))))
+    }
+
     @Serializable
     @SerialName("callout")
     data class Callout(val text: String, val kind: String = "tip", val card: String = "", override val id: String = "") : Block {
@@ -236,5 +276,32 @@ sealed interface Block {
 
     companion object {
         private val CARD = Regex("""\[\[([^\]]+)]]""")
+    }
+}
+
+/**
+ * A section's blocks, read one at a time (2026-12): a shipped build decoded the book in one piece, so one block of a kind
+ * it did not know made the whole book read as nothing. Here a block that does not decode is [Block.Unknown], its JSON kept,
+ * and written back exactly as it came.
+ */
+object BlockList : KSerializer<List<Block>> {
+    private val known = ListSerializer(Block.serializer())
+    override val descriptor: SerialDescriptor = known.descriptor
+
+    override fun deserialize(decoder: Decoder): List<Block> {
+        val json = (decoder as? JsonDecoder) ?: return known.deserialize(decoder)
+        val array = json.decodeJsonElement() as? JsonArray ?: return emptyList()
+        return array.mapNotNull { e -> one(json.json, e) }
+    }
+
+    private fun one(json: Json, e: JsonElement): Block? {
+        val o = e as? JsonObject ?: return null
+        if ((o["type"] as? JsonPrimitive)?.contentOrNull == "unknown") return Block.Unknown(o)
+        return runCatching { json.decodeFromJsonElement(Block.serializer(), o) }.getOrElse { Block.Unknown(o) }
+    }
+
+    override fun serialize(encoder: Encoder, value: List<Block>) {
+        val json = (encoder as? JsonEncoder) ?: return known.serialize(encoder, value)
+        json.encodeJsonElement(JsonArray(value.map { b -> if (b is Block.Unknown) b.json else json.json.encodeToJsonElement(Block.serializer(), b) }))
     }
 }

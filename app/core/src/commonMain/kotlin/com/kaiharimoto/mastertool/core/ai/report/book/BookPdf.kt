@@ -13,23 +13,29 @@ import com.kaiharimoto.mastertool.core.siding.GuideFonts
 import com.kaiharimoto.mastertool.core.ydk.Zlib
 
 /**
- * A book as a PDF for a phone (1.0.67): 400 × 866 points, one section to a screen at least.
+ * A book as a PDF for a phone (1.0.67; on the grid since 2026-12, `docs/guide/FORMAT.md`): the phone's scroll cut into
+ * 400 × 866 pt pages — [BookGrid.PHONE], six columns, an 8-point unit, body 16/24 — so a page shared is the page kai
+ * reads on his phone, 1 pt to 1 px.
  *
- * The cover is the one kai chose from the second exploration — the deck's hub as a picture, its name,
- * the big idea — and the **table of contents** under it, every chapter and section with its page,
- * each a link. Each chapter opens on its own page with its sections listed; each section opens with a
- * numbered kicker and a headline (or a lesson's maxim), then its blocks: words, and the pictures
- * [BookArt] lays out, a line's board after each play two across under it. The PDF's bookmarks are the
- * contents again, so a phone's viewer lists them. Laid out twice: once to learn where each section
- * lands, once to write the contents with those pages.
+ * The cover is the one kai chose from the second exploration — the deck's hub as a picture, its name, the big idea — and
+ * the **table of contents** under it, every chapter and section with its page, each a link. A chapter opens a page with
+ * its sections listed; its sections run on after it, each with a numbered kicker and a head (or a lesson's maxim), then
+ * its blocks: words, and the pictures [BookArt] lays out at the column's width, a line's board after each play two
+ * across under it. Every left edge is a column's: heads, words and labels on column 1, a contents' titles on column 2.
+ * The PDF's bookmarks are the contents again, so a phone's viewer lists them. Laid out twice: once to learn where each
+ * section lands, once to write the contents with those pages.
  */
 object BookPdf {
-    const val W = 400f
-    const val H = 866f
-    const val MARGIN = 20f
-    const val CW = W - 2 * MARGIN
-    private const val TOP = 52f
-    private const val BOTTOM = H - 34f
+    val GRID = BookGrid.PHONE
+    val W = GRID.width
+    val H = GRID.height
+    val MARGIN = GRID.margin
+    val CW = GRID.content
+    private val TOP = GRID.marginTop
+    /** The last line a page's words may end on: the bottom margin, on the unit. */
+    private val BOTTOM = GRID.snap(H - GRID.marginBottom) - GRID.unit
+    private val U = GRID.unit
+    private val T = GRID.type
 
     fun render(
         book: GuideBook,
@@ -70,7 +76,7 @@ object BookPdf {
         val faces = Faces.of(fonts)
         private val artFn = art
         private val heroFn = hero
-        val pen = Pen(faces, RecordingInk(), title)
+        val pen = Pen(faces, RecordingInk(), title, GRID)
 
         class Screen(val page: PdfPage, val head: String, val running: Boolean)
 
@@ -88,11 +94,19 @@ object BookPdf {
             page = pdf.page(W, H)
             pen.ink = PdfInk(page, fontsBy, artFn, heroFn)
             screens += Screen(page, head, running)
-            y = if (running) TOP else MARGIN
+            y = if (running) TOP else 0f
         }
 
-        fun room(h: Float) {
-            if (y + h > BOTTOM) screen()
+        /** Room for [h] more on this page, else the next; true when a page was turned. */
+        fun room(h: Float): Boolean {
+            if (y + h <= BOTTOM) return false
+            screen()
+            return true
+        }
+
+        /** Down to the grid's next line. */
+        fun snap() {
+            y = GRID.snap(y)
         }
 
         fun land(id: String) {
@@ -104,13 +118,14 @@ object BookPdf {
             val faces = faces
             screens.forEachIndexed { i, s ->
                 val ink = PdfInk(s.page, fontsBy, artFn, heroFn)
-                val p = Pen(faces, ink, "")
+                val p = Pen(faces, ink, "", GRID)
+                // The running head: the chapter on the left, the folio on the right, a hairline under them.
                 if (s.running) {
-                    p.micro(s.head, MARGIN, 26f, INK45)
-                    p.right(faces.mono, 7.5f, W - MARGIN, 26f, "${two(i + 1)}/${two(n)}", INK45)
-                    ink.line(MARGIN, 34f, W - MARGIN, 34f, INK12, 0.5f)
+                    p.microLine(s.head, MARGIN, 2 * U, INK45)
+                    p.right(faces.mono, T.micro.size, W - MARGIN, GRID.baseline(2 * U, T.micro), "${two(i + 1)} / ${two(n)}", INK45)
+                    ink.line(MARGIN, 5 * U, W - MARGIN, 5 * U, INK12, 0.5f)
                 }
-                ink.text(faces.regular, 6.5f, MARGIN, H - 18f, "Made with Neue Master Tool", INK45)
+                p.microLine("Made with Neue Master Tool", MARGIN, H - 4 * U, INK45)
             }
             // Links and bookmarks now every page exists.
             links.forEach { (from, r, id) -> landed[id]?.let { (pageNo, top) -> from.link(r[0], r[1], r[2], r[3], screens[pageNo - 1].page, top) } }
@@ -121,6 +136,12 @@ object BookPdf {
     private class Layout(val paper: Paper, val book: GuideBook, val art: BookArt, val updated: String, val pages: Map<String, Pair<Int, Float>>?, val notes: BookNotes) {
         val pen get() = paper.pen
         val faces get() = paper.faces
+
+        /** Column 2: where a contents' titles begin, after their numbers. */
+        val col2 = GRID.x(2)
+
+        /** From column 2 to the end of column 5: the folio has column 6. */
+        val titleW = GRID.span(4)
 
         fun pageOf(id: String): String = pages?.get(id)?.first?.let(::two) ?: "00"
 
@@ -146,94 +167,96 @@ object BookPdf {
         private fun cover() {
             paper.screen("Contents", running = false)
             val hub = hero(book)
-            val heroH = if (hub != null) 330f else 0f
+            val heroH = if (hub != null) 41 * U else 0f
             if (hub != null) {
                 pen.ink.artwork(hub, 0f, 0f, W, heroH)
                 pen.ink.fillRect(0f, heroH, W, 4f, INK)
             }
-            var y = heroH + 26f
-            pen.micro("A deck guide", MARGIN, y, INK45)
-            y += 8f
-            y += pen.headline(book.title, MARGIN, y, CW, 46f) + 10f
-            if (book.subtitle.isNotBlank()) {
-                pen.ink.text(faces.mono, 7.5f, MARGIN, y + 8f, book.subtitle, INK45)
-                y += 18f
-            }
-            if (book.bigIdea.isNotBlank()) y += pen.para(book.bigIdea, MARGIN, y, CW, faces.medium, 16f, 21f, INK, tracking = -0.2f) + 16f
-            paper.y = y
+            var y = heroH + 3 * U
+            pen.microLine("A deck guide", MARGIN, y, INK45)
+            y += T.micro.lead
+            val display = if (pen.wrap(book.title, faces.bold, T.display.size, CW, -T.display.size * 0.025f).size <= 2) T.display else T.chapter
+            y += pen.set(book.title, MARGIN, y, CW, display, faces.bold, tracking = -display.size * 0.025f) + U
+            if (book.subtitle.isNotBlank()) y += pen.set(book.subtitle, MARGIN, y, CW, T.caption, faces.mono, INK45) + U
+            if (book.bigIdea.isNotBlank()) y += pen.set(book.bigIdea, MARGIN, y, CW, T.head, faces.medium) + 2 * U
+            paper.y = GRID.snap(y)
             contents()
         }
 
         /** The table of contents: chapters numbered, their sections under them, each with its page and a link. */
         private fun contents() {
-            fun rule() {
-                paper.page.line(MARGIN, paper.y, W - MARGIN, paper.y, INK, 0.8f)
-                paper.y += 10f
-            }
-            rule()
-            pen.micro("Contents", MARGIN, paper.y + 7f, INK45)
-            paper.y += 16f
+            paper.page.line(MARGIN, paper.y, W - MARGIN, paper.y, INK, 1f)
+            paper.y += U
+            pen.microLine("Contents", MARGIN, paper.y, INK45)
+            paper.y += T.micro.lead + U
             book.chapters.forEachIndexed { ci, c ->
-                val titleH = pen.height(c.title, CW - 60f, faces.medium, 13f, 17f)
-                paper.room(titleH + 6f)
+                val titleH = pen.setHeight(c.title, titleW, T.head, faces.medium)
+                paper.room(titleH)
                 val top = paper.y
-                pen.ink.text(faces.mono, 10f, MARGIN, top + 12f, two(ci + 1), INK)
-                pen.para(c.title, MARGIN + 26f, top, CW - 60f, faces.medium, 13f, 17f, if (c.written) INK else INK45)
-                pen.right(faces.mono, 8f, W - MARGIN, top + 12f, if (c.written) "p. ${pageOf(c.id)}" else "planned", INK45)
+                pen.ink.text(faces.mono, T.caption.size, MARGIN, GRID.baseline(top, T.head), two(ci + 1), INK)
+                pen.set(c.title, col2, top, titleW, T.head, faces.medium, if (c.written) INK else INK45)
+                pen.right(faces.mono, T.caption.size, W - MARGIN, GRID.baseline(top, T.head), if (c.written) "p. ${pageOf(c.id)}" else "planned", INK45)
                 paper.links += Triple(paper.page, floatArrayOf(MARGIN, top, CW, titleH), c.id)
-                paper.y += titleH + 2f
+                paper.y += titleH
                 c.sections.forEach { s ->
-                    val h = pen.height(s.title, CW - 70f, faces.regular, 9.5f, 13f)
-                    paper.room(h + 2f)
+                    val h = pen.setHeight(s.title, titleW, T.caption)
+                    paper.room(h)
                     val st = paper.y
-                    pen.para(s.title, MARGIN + 26f, st, CW - 70f, faces.regular, 9.5f, 13f, INK70)
-                    pen.right(faces.mono, 7.5f, W - MARGIN, st + 10f, pageOf(s.id), INK45)
+                    pen.set(s.title, col2, st, titleW, T.caption, gray = INK70)
+                    pen.right(faces.mono, T.caption.size, W - MARGIN, GRID.baseline(st, T.caption), pageOf(s.id), INK45)
                     paper.links += Triple(paper.page, floatArrayOf(MARGIN, st, CW, h), s.id)
-                    paper.y += h + 1f
+                    paper.y += h
                 }
-                paper.y += 8f
+                paper.y += U
             }
         }
 
-        /** A chapter's opening page: its number large, its title, what it holds, its sections with their pages. */
+        /** A chapter's opening: a page of its own, its number large, its title, what it holds, its sections; then they run on. */
         private fun chapter(ci: Int, c: GuideBook.Chapter) {
             paper.screen(c.title)
             paper.land(c.id)
-            var y = paper.y + 20f
-            pen.micro("Chapter", MARGIN, y + 7f, INK45)
-            y += 12f
-            pen.ink.text(faces.mono, 72f, MARGIN - 3f, y + 66f, two(ci + 1), INK, tracking = -2.5f)
-            y += 84f
-            y += pen.headline(c.title, MARGIN, y, CW, 34f) + 10f
-            if (c.summary.isNotBlank()) y += pen.para(c.summary, MARGIN, y, CW, faces.medium, 13f, 18f, INK70) + 18f
-            paper.y = y
+            var y = paper.y + 2 * U
+            pen.microLine("Chapter", MARGIN, y, INK45)
+            y += T.micro.lead
+            pen.ink.text(faces.mono, T.display.size, MARGIN - 2f, GRID.baseline(y, T.display), two(ci + 1), INK, tracking = -T.display.size * 0.035f)
+            y += T.display.lead + U
+            y += pen.set(c.title, MARGIN, y, CW, T.chapter, faces.bold, tracking = -T.chapter.size * 0.02f) + U
+            if (c.summary.isNotBlank()) y += pen.set(c.summary, MARGIN, y, CW, T.head, faces.medium, INK70) + 2 * U
+            paper.y = GRID.snap(y)
             if (!c.written) {
-                pen.para("Not written yet. Ai writes it in its next writing session.", MARGIN, paper.y, CW, faces.regular, 10f, 14f, INK45)
+                pen.set("Not written yet. Ai writes it in its next writing session.", MARGIN, paper.y, CW, T.body, gray = INK45)
                 return
             }
-            paper.page.line(MARGIN, paper.y, W - MARGIN, paper.y, INK, 0.8f)
-            paper.y += 12f
+            paper.page.line(MARGIN, paper.y, W - MARGIN, paper.y, INK, 1f)
+            paper.y += U
             c.sections.forEachIndexed { si, s ->
-                val h = pen.height(s.title, CW - 70f, faces.regular, 11f, 15f)
-                paper.room(h + 4f)
+                val h = pen.setHeight(s.title, titleW, T.caption)
+                paper.room(h)
                 val st = paper.y
-                pen.ink.text(faces.mono, 8f, MARGIN, st + 10f, "${ci + 1}.${si + 1}", INK45)
-                pen.para(s.title, MARGIN + 30f, st, CW - 70f, faces.regular, 11f, 15f, INK)
-                pen.right(faces.mono, 7.5f, W - MARGIN, st + 10f, pageOf(s.id), INK45)
+                pen.ink.text(faces.mono, T.caption.size, MARGIN, GRID.baseline(st, T.caption), "${ci + 1}.${si + 1}", INK45)
+                pen.set(s.title, col2, st, titleW, T.caption)
+                pen.right(faces.mono, T.caption.size, W - MARGIN, GRID.baseline(st, T.caption), pageOf(s.id), INK45)
                 paper.links += Triple(paper.page, floatArrayOf(MARGIN, st, CW, h), s.id)
-                paper.y += h + 4f
+                paper.y += h
             }
+            paper.y += 2 * U
             c.sections.forEachIndexed { si, s -> section(ci, si, c, s) }
         }
 
-        /** A section: a page of its own, its kicker, its headline or lesson, then its blocks. */
+        /** A section, run on after the last: its kicker, its head (or its lesson's maxim), then its blocks. */
         private fun section(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section) {
-            paper.screen(c.title)
+            val headed = s.blocks.firstOrNull() !is Block.Lesson
+            val headH = if (headed) pen.setHeight(s.title, CW, T.head, faces.bold) else 0f
+            // A head is never the last thing on a page: it keeps its kicker and three lines of what follows.
+            if (!paper.room(T.micro.lead + headH + 3 * T.body.lead) && paper.y > TOP) {
+                paper.page.line(MARGIN, paper.y, W - MARGIN, paper.y, INK, 1f)
+                paper.y += 2 * U
+            }
             paper.land(s.id)
-            pen.ink.text(faces.mono, 7.5f, MARGIN, paper.y + 7f, "${two(ci + 1)}.${si + 1}", INK)
-            pen.micro("— ${c.title}", MARGIN + 26f, paper.y + 7f, INK45)
-            paper.y += 18f
-            if (s.blocks.firstOrNull() !is Block.Lesson) paper.y += pen.headline(s.title, MARGIN, paper.y, CW, 24f) + 12f
+            pen.ink.text(faces.mono, T.micro.size, MARGIN, GRID.baseline(paper.y, T.micro), "${two(ci + 1)}.${si + 1}", INK)
+            pen.microLine("— ${c.title}", col2, paper.y, INK45)
+            paper.y += T.micro.lead
+            if (headed) paper.y += pen.set(s.title, MARGIN, paper.y, CW, T.head, faces.bold, tracking = -0.2f) + U
             s.blocks.forEach { b ->
                 // The person's marks (H.6): a highlighted block barred in the margin beside it, on the page it ends on;
                 // their note boxed under it.
@@ -243,99 +266,105 @@ object BookPdf {
                 block(b)
                 if (mark?.highlight == true) {
                     val top = if (paper.page === startPage) startY else TOP
-                    paper.page.fillRect(MARGIN - 9f, top, 2.5f, (paper.y - top - 8f).coerceAtLeast(4f), INK)
+                    paper.page.fillRect(MARGIN - 10f, top, 3f, (paper.y - top - 2 * U).coerceAtLeast(U), INK)
                 }
                 mark?.note?.takeIf { it.isNotBlank() }?.let { note(it) }
             }
+            paper.y += 2 * U
         }
 
         /** The person's note, boxed: "Your note", then their words. */
         private fun note(text: String) {
-            val h = pen.height(text, CW - 20f, faces.regular, 10f, 14f)
-            paper.room(h + 30f)
+            val w = CW - 2 * U
+            val h = pen.setHeight(text, w, T.body)
+            paper.room(h + T.micro.lead + 2 * U)
             val top = paper.y
-            pen.micro("Your note", MARGIN + 10f, top + 13f, INK45)
-            pen.para(text, MARGIN + 10f, top + 20f, CW - 20f, faces.regular, 10f, 14f, INK)
-            paper.page.strokeRect(MARGIN, top, CW, h + 28f, INK, 0.8f)
-            paper.y += h + 38f
+            pen.microLine("Your note", MARGIN + U, top + U, INK45)
+            pen.set(text, MARGIN + U, top + U + T.micro.lead, w, T.body)
+            paper.page.strokeRect(MARGIN, top, CW, h + T.micro.lead + 2 * U, INK, 1f)
+            paper.y += h + T.micro.lead + 4 * U
         }
 
         private fun block(b: Block) {
             when (b) {
                 is Block.Text -> text(b)
+                is Block.Unknown -> Unit
                 is Block.Line -> {
                     art.drawings(b, CW).forEach { place(it, 0f) }
                     if (b.frames && b.line.steps.isNotEmpty()) frames(b)
                     else if (b.line.endBoard.isNotEmpty() || b.line.endSet.isNotEmpty()) endBoard(b)
-                    paper.y += 10f
+                    paper.y += U
                 }
                 else -> {
-                    art.drawings(b, CW).forEach { place(it, 6f) }
-                    paper.y += 8f
+                    art.drawings(b, CW).forEach { place(it, U) }
+                    paper.y += U
                 }
             }
         }
 
-        /** A drawing where the page has room for it, else at the top of the next. */
+        /** A drawing where the page has room for it, else at the top of the next; it takes whole units. */
         private fun place(d: Drawing, gap: Float) {
             paper.room(d.height)
             d.paint(pen.ink, faces.byWeight, MARGIN, paper.y)
-            paper.y += d.height + gap
+            paper.y = GRID.snap(paper.y + d.height) + gap
         }
 
-        /** Words, broken across pages where they must; a label sits in the margin to their left. */
+        /** Words, broken across pages where they must, at the body's 16/24; a label in micro caps over them. */
         private fun text(t: Block.Text) {
             if (t.text.isBlank()) return
-            val labelled = t.label.isNotBlank()
-            val x = if (labelled) MARGIN + 86f else MARGIN
-            val w = W - MARGIN - x
-            val size = if (labelled) 11f else 11.5f
-            val lead = size * 1.5f
             var first = true
             t.text.split('\n').filter { it.isNotBlank() }.forEach { para ->
-                pen.wrap(para, faces.regular, size, w).forEach { line ->
-                    paper.room(lead)
-                    if (first && labelled) pen.micro(t.label, MARGIN, paper.y + 9f, INK)
+                pen.wrap(para, faces.regular, T.body.size, CW).forEach { line ->
+                    val label = first && t.label.isNotBlank()
+                    paper.room(T.body.lead + if (label) T.micro.lead else 0f)
+                    if (label) {
+                        pen.microLine(t.label, MARGIN, paper.y, INK)
+                        paper.y += T.micro.lead
+                    }
                     first = false
-                    pen.ink.text(faces.regular, size, x, paper.y + size * 0.94f, line, INK)
-                    paper.y += lead
+                    pen.ink.text(faces.regular, T.body.size, MARGIN, GRID.baseline(paper.y, T.body), line, INK)
+                    paper.y += T.body.lead
                 }
-                paper.y += 5f
+                paper.y += U
             }
-            paper.y += 8f
+            paper.y += U
         }
 
-        /** A line's board after each play, two across, what changed framed. */
+        /** A line's board after each play, two across on three columns each, what changed framed. */
         private fun frames(b: Block.Line) {
-            val fw = (CW - 18f) / 2
+            val fw = GRID.span(3)
             val frames = art.frames(b.line, fw)
-            paper.room(30f + (frames.firstOrNull()?.drawing?.height ?: 0f))
-            paper.page.fillRect(MARGIN, paper.y, CW, 1.5f, INK)
-            pen.micro("The board after each play", MARGIN, paper.y + 14f, INK)
-            paper.y += 24f
+            paper.room(3 * U + (frames.firstOrNull()?.drawing?.height ?: 0f))
+            paper.page.fillRect(MARGIN, paper.y, CW, 2f, INK)
+            paper.y += U
+            pen.microLine("The board after each play", MARGIN, paper.y, INK)
+            paper.y += T.micro.lead + U
             frames.chunked(2).forEach { pair ->
                 val h = pair.maxOf { it.drawing.height }
                 paper.room(h)
-                pair.forEachIndexed { k, f -> f.drawing.paint(pen.ink, faces.byWeight, MARGIN + k * (fw + 18f), paper.y) }
-                paper.y += h + 14f
+                pair.forEachIndexed { k, f -> f.drawing.paint(pen.ink, faces.byWeight, GRID.x(1 + 3 * k), paper.y) }
+                paper.y = GRID.snap(paper.y + h) + 2 * U
             }
         }
 
         private fun endBoard(b: Block.Line) {
             val d = art.drawings(Block.Board(b.line.endBoard, b.line.endSet, "Ends on: " + (b.line.endBoard + b.line.endSet.map { "$it (set)" }).joinToString(", ")), CW).first()
-            paper.room(d.height + 20f)
-            pen.micro("Ends on", MARGIN, paper.y + 7f, INK)
-            paper.y += 14f
-            place(d, 6f)
+            paper.room(d.height + T.micro.lead)
+            pen.microLine("Ends on", MARGIN, paper.y, INK)
+            paper.y += T.micro.lead
+            place(d, U)
         }
 
         private fun sources() {
             if (book.sources.isEmpty() && updated.isBlank()) return
             paper.screen("Sources")
-            pen.micro("Sources", MARGIN, paper.y + 7f, INK45)
-            paper.y += 16f
-            book.sources.forEach { paper.y += pen.para(it, MARGIN, paper.y, CW, faces.regular, 9f, 13f, INK70) + 4f }
-            if (updated.isNotBlank()) pen.ink.text(faces.mono, 7f, MARGIN, paper.y + 10f, "Updated $updated", INK45)
+            pen.microLine("Sources", MARGIN, paper.y, INK45)
+            paper.y += T.micro.lead + U
+            book.sources.forEach {
+                paper.room(pen.setHeight(it, CW, T.caption))
+                paper.y += pen.set(it, MARGIN, paper.y, CW, T.caption, gray = INK70) + U
+            }
+            if (updated.isNotBlank()) pen.set("Updated $updated", MARGIN, paper.y + U, CW, T.caption, faces.mono, INK45)
         }
     }
 }
