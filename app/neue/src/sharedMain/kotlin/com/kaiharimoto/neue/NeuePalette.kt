@@ -250,6 +250,7 @@ fun NeueHolders.commands(query: String): List<Command> {
             cmd("Seminar", if (seminarRecording) "Stop the seminar and keep it" else "Record a seminar", DeskAction.SEMINAR_RECORD,
                 words = listOf("record", "teach", "lesson", "explain")),
             *(if (seminarRecording) arrayOf(cmd("Seminar", "Mark this moment", DeskAction.SEMINAR_MARK)) else emptyArray()),
+            Command("Seminar", "Seminars: read, write out or delete the ones kept", words = listOf("transcribe", "recordings")) { seminars.listOpen = true },
         ) else emptyArray()),
     )
     // The assistant's own, while it is on (1.0.43).

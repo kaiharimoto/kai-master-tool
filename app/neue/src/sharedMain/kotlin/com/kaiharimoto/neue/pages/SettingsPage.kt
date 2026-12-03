@@ -52,6 +52,9 @@ import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.data.PoolCheck
 import com.kaiharimoto.mastertool.core.data.PoolProgress
 import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
+import com.kaiharimoto.neue.ai.VoiceModelChoice
+import com.kaiharimoto.neue.ai.voiceModel
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import com.kaiharimoto.mastertool.core.layout.ScreenOrientation
@@ -565,6 +568,8 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
             small = true,
         )
     }
+    // Seminars (kai, 2026-12): the desk records them; their language, the speech model, and whether the sound is kept.
+    if (ai.h.seminars.canRecord) SeminarSettings(ai, neue)
     // What Ai may do on its own, by tier (H.4, `ToolTiers`): reading the app always; the rest the person's choice alone.
     fun policyWords(p: String) = when (p) { TierPrefs.ASK -> "Ask me first"; TierPrefs.OFF -> "Off"; else -> "Allow" }
     val named = connection?.let { c -> c.label.ifBlank { provider?.label ?: c.provider } }.orEmpty()
@@ -935,3 +940,47 @@ private fun RouteEditor(role: String, route: Route, connections: List<AiConnecti
 /** The editor's choice of a model pinned by id. */
 private const val PINNED = "pinned"
 
+
+/** Seminars (kai, 2026-12), the desk's: the list, their language, the speech model they are written out with, and the sound. */
+@Composable
+private fun SeminarSettings(ai: AiState, neue: NeueState) {
+    val prefs = neue.prefs.ai.seminar
+    val record = chord(DeskAction.SEMINAR_RECORD).ifEmpty { "the palette" }
+    val mark = chord(DeskAction.SEMINAR_MARK).ifEmpty { "Mark on its bar" }
+    SettingRow(
+        "Seminars",
+        "Talk through a deck and play it while the app records what you do and say, for ${ai.name} to learn from. $record records or " +
+            "stops; $mark marks a moment that matters. The text travels with your decks; the sound stays on this computer.",
+    ) {
+        MuButton("Your seminars", { ai.h.seminars.listOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+    }
+    SettingRow("Seminar speech model", "What writes your seminars out, on this computer: the same model as ${ai.name}'s voice.") {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { VoiceModelChoice(ai) }
+    }
+    val anyLanguage = ai.voiceModel == VoiceModel.BASE
+    SettingRow(
+        "Seminar language",
+        if (anyLanguage) "The language you speak in your seminars. Auto lets the model tell." else "The English models hear English; choose Any language above for another.",
+    ) {
+        MuSelect(
+            if (anyLanguage) prefs.language else "en",
+            SEMINAR_LANGUAGES.keys.toList(),
+            { SEMINAR_LANGUAGES[it] ?: it },
+            { v -> if (anyLanguage) neue.update { it.copy(ai = it.ai.copy(seminar = it.ai.seminar.copy(language = v))) } },
+            small = true,
+        )
+    }
+    SettingRow(
+        "Keep a seminar's sound",
+        "On, the sound stays on this computer after it is written out, so it can be written out again. Off, it is deleted once written out. Either way it never leaves this computer.",
+        onToggle = { neue.update { it.copy(ai = it.ai.copy(seminar = it.ai.seminar.copy(keepAudio = !it.ai.seminar.keepAudio))) } },
+    ) {
+        MuSwitch(prefs.keepAudio, { on -> neue.update { it.copy(ai = it.ai.copy(seminar = it.ai.seminar.copy(keepAudio = on))) } })
+    }
+}
+
+/** The languages a seminar may be spoken in, by Whisper's code; "" lets the model tell. */
+private val SEMINAR_LANGUAGES = linkedMapOf(
+    "" to "Auto", "en" to "English", "ja" to "Japanese", "es" to "Spanish", "fr" to "French", "de" to "German", "it" to "Italian",
+    "pt" to "Portuguese", "ko" to "Korean", "zh" to "Chinese", "nl" to "Dutch", "pl" to "Polish",
+)

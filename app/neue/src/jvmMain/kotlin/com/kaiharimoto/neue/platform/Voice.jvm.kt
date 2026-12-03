@@ -144,7 +144,8 @@ actual object Voice {
     internal fun segments(file: File, anyLanguage: Boolean, samples: FloatArray, hints: String, language: String): List<SeminarListening.Raw> {
         val (w, ctx) = contextFor(file)
         val params = WhisperFullParams(WhisperSamplingStrategy.GREEDY).apply {
-            nThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
+            // Half the cores: it runs by itself after every Stop while the person goes on using the app.
+            nThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
             if (hints.isNotBlank()) initialPrompt = hints
             if (anyLanguage) {
                 if (language.isBlank()) detectLanguage = true else this.language = language

@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StartStepsTest {
-    private val nothing = StartState(hasDecks = false, syncOn = false, aiEnabled = true, aiConnected = false, artSettled = false, voiceReady = false, worldReady = false, recordReady = false, loungeReady = false)
+    private val nothing = StartState(hasDecks = false, syncOn = false, aiEnabled = true, aiConnected = false, artSettled = false, voiceReady = false, worldReady = false, recordReady = false, loungeReady = false, seminarReady = false)
     private val someone = nothing.copy(hasDecks = true)
 
     @Test
@@ -35,6 +35,15 @@ class StartStepsTest {
         assertEquals(listOf(StartStep.RECORD), StartSteps.pending("1.4.76", StartPrefs(seen = "1.4.75"), ready.copy(recordReady = false), android = true))
         assertEquals(emptyList(), StartSteps.pending("1.4.75", StartPrefs(seen = "1.4.74"), ready.copy(recordReady = false), android = true))
         assertEquals(emptyList(), StartSteps.pending("1.1.13", StartPrefs(seen = "1.1.12", done = listOf("record")), ready.copy(recordReady = false), android = false))
+    }
+
+    @Test
+    fun seminarsAskForTheSpeechModelOnTheDeskOnly() {
+        // 2026-12: the desk offers the speech model a seminar is written out with; the APK records none, so it is ready.
+        val ready = someone.copy(voiceReady = true, worldReady = true, recordReady = true, loungeReady = true)
+        assertEquals(listOf(StartStep.SEMINAR), StartSteps.pending("1.2.14", StartPrefs(seen = "1.2.13"), ready.copy(seminarReady = false), android = false))
+        assertEquals(emptyList(), StartSteps.pending("1.2.14", StartPrefs(seen = "1.2.13"), ready.copy(seminarReady = true), android = false))
+        assertEquals(emptyList(), StartSteps.pending("1.4.91", StartPrefs(seen = "1.4.90"), ready.copy(seminarReady = true), android = true))
     }
 
     @Test

@@ -13,7 +13,7 @@ import com.kaiharimoto.mastertool.core.present.record.TakeClock
  */
 class SeminarRecorder(
     val id: String,
-    private val deck: String,
+    val deckId: String,
     private val deckName: String,
     private val deckPrint: String,
     private val now: () -> Long,
@@ -83,7 +83,7 @@ class SeminarRecorder(
     /** The seminar as it stands, its [speech] beside it (empty until it is transcribed). */
     fun finish(speech: List<SpeechSegment> = emptyList()): Seminar = Seminar(
         id = id,
-        deck = deck,
+        deck = deckId,
         deckName = deckName,
         deckPrint = deckPrint,
         startedAt = startedAt,

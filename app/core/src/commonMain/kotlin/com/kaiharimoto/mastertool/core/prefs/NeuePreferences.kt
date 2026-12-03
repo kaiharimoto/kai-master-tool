@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.prefs
 
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPrefs
 import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftCollection
 import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.deck.GenesysRules
@@ -251,6 +252,8 @@ data class AiPrefs(
      * parts. A safeguard: the person's alone (`AiSettings.GUARDS`), since it chooses what a sleep spends.
      */
     val sleep: SleepProfile = SleepProfile(),
+    /** Seminars (2026-12, `SeminarPrefs`): their language and whether their sound is kept once written out. */
+    val seminar: SeminarPrefs = SeminarPrefs(),
     /**
      * Sleep's connection on this device (the review of the brain's finish): connections are each device's own, so the choice is
      * too, never synced. "" for the panel's, or for [sleep]'s own as an older build wrote it.

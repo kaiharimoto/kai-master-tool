@@ -90,6 +90,7 @@ object AiSettings {
         "ai.sleep" to "Sleep with Ai's own profile: the minutes it may run, a spending cap in dollars at list prices (0 none), its connection (\"\" the panel's), how hard it thinks, and whether it proposes merges and distils. The person sets it, never Ai; every op of a sleep still waits for the person's Keep.",
         "ai.sleepConnection" to "Sleep's connection on this device (\"\" the panel's): each device its own, never synced. The person sets it, never Ai.",
         "ai.routeConnections" to "Each kind of agent's connection on this device, by role: each device its own, never synced, while the routes' families and models travel. The person sets it, never Ai.",
+        "ai.seminar" to "Seminars the person records on the desk: the language they speak in them (\"\" the speech model's own guess) and whether a seminar's sound is kept on this computer once it is written out (on by default).",
         "ai.factCheck" to "Whether each answer's claims about cards, rulings and numbers are checked against the card text once written, and corrected if wrong.",
         FORMAT to "What the builder plays, as its bar offers it: TCG, OCG or Genesys. Genesys turns genesys on and keeps the region TCG; TCG or OCG turns genesys off.",
         "legalAsOf" to "The day the builder checks legality on, yyyy-MM-dd: that day's Forbidden & Limited list and the cards released by then. \"\" is today.",

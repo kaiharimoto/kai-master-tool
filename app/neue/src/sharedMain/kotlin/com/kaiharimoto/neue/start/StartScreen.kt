@@ -168,6 +168,7 @@ fun startState(h: NeueHolders) = StartState(
     rulesChosen = h.neue.prefs.genesys || h.neue.prefs.legalAsOf.isNotBlank(),
     recordReady = !com.kaiharimoto.neue.platform.Capture.canRecord || h.neue.prefs.record.chosen,
     loungeReady = !h.lounge.available || h.lounge.hasPasscode,
+    seminarReady = !h.seminars.canRecord || !Voice.usesModels || !Voice.needsModel(h.ai.voiceModel),
 )
 
 private fun short(step: StartStep, h: NeueHolders) = when (step) {
@@ -181,6 +182,7 @@ private fun short(step: StartStep, h: NeueHolders) = when (step) {
     StartStep.WORLD -> "Ai World"
     StartStep.RECORD -> "Camera"
     StartStep.LOUNGE -> "The Lounge"
+    StartStep.SEMINAR -> "Seminars"
 }
 
 private fun title(step: StartStep, h: NeueHolders) = when (step) {
@@ -194,6 +196,7 @@ private fun title(step: StartStep, h: NeueHolders) = when (step) {
     StartStep.WORLD -> "${h.neue.prefs.ai.name}'s own computer"
     StartStep.RECORD -> "Record deck profiles with your camera"
     StartStep.LOUNGE -> "Duel friends from their browsers"
+    StartStep.SEMINAR -> "Teach ${h.neue.prefs.ai.name} in a seminar"
 }
 
 @Composable
@@ -351,6 +354,25 @@ private fun Body(h: NeueHolders, step: StartStep, next: () -> Unit) {
                 MuButton("Later", { next() }, variant = BtnVariant.GHOST, size = BtnSize.SM)
             }
             Help("The address friends open and Cloudflare's tunnel are in Settings › The Lounge; docs/LOUNGE.md walks through them. Open it from Duel › New duel › The Lounge.")
+        }
+        // Seminars (kai, 2026-12): only offered on the desk while the speech model is still to download.
+        StartStep.SEMINAR -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Small(
+                "Teach ${prefs.ai.name} a deck the way you would teach a friend: talk through your card choices in the builder, then " +
+                    "play test hands on the Duel page. The app writes down everything you do and say on one clock, so " +
+                    "${prefs.ai.name} can learn what the deck is trying to do from your own words.",
+                color = c.ink70,
+            )
+            Small("Your voice is written out on this computer, never sent anywhere. That needs a speech model, downloaded once.", color = c.ink70)
+            VoiceModelChoice(h.ai)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MuButton("Download ${h.ai.voiceModel.megabytes} MB", {
+                    h.ai.downloadForDuel()
+                    next()
+                }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
+                MuButton("Later", { next() }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            }
+            Help("Record one from the palette or ${prefs.ai.name}'s panel; Settings › Assistant › Seminars has the rest.")
         }
         StartStep.ART -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Small(

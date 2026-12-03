@@ -621,6 +621,8 @@ fun AiState.carryLearning(from: String, to: String) {
  * which live with the duel's files. The Mapper's, the goldfish's, Shootout's and the versions are their holders' to forget.
  */
 fun AiState.forgetDeckLearning(deckId: String) {
+    // A seminar of it being written out stops, and is never written back (the review, 2026-12).
+    h.seminars.forgetDeck(deckId)
     files.deleteLearning(deckId)
     DeckLearning.outside(deckId).forEach { File(Platform.dataDir, it).delete() }
 }

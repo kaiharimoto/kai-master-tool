@@ -233,6 +233,8 @@ private fun headMenu(ai: AiState): List<MenuEntry> = listOf(
         enabled = ai.configured && !ai.running,
         reason = if (ai.running) "Answering" else "Set up first",
     ) { ai.newChat() },
+    // The seminars kept (kai, 2026-12): read, written out, deleted; the desk's alone.
+    *(if (ai.h.seminars.canRecord) arrayOf(MenuEntry("Seminars", hint = "What you recorded for ${ai.name} to learn from") { ai.h.seminars.listOpen = true }) else emptyArray()),
 )
 
 /**

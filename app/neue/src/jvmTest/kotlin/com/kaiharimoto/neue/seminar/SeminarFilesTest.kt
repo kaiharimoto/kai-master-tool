@@ -47,4 +47,46 @@ class SeminarFilesTest {
         assertFalse(ai.file(SeminarPaths.path(deck, id)).exists())
         assertFalse(File(Platform.dataDir, SeminarPaths.audioDir(deck)).exists())
     }
+
+    @Test
+    fun aSeminarLosesItsSoundAloneOrGoesAltogether() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val deck = "delete-deck"
+        val s = Seminar(id = "s9", deck = deck, deckName = "Labrynth", startedAt = 5, durationMs = 1_000)
+        val ai = AiFiles(File(Platform.dataDir, "ai"))
+        ai.write(SeminarPaths.path(deck, s.id), SeminarCodec.write(s))
+        val sound = File(Platform.dataDir, SeminarPaths.audio(deck, s.id)).apply { parentFile.mkdirs(); writeBytes(Wav.header(16_000, 1, 32_000) + ByteArray(32_000)) }
+        val duel = File(Platform.dataDir, SeminarPaths.duel(deck, s.id, "d1")).apply { parentFile.mkdirs(); writeText("{}") }
+        val listed = h.seminars.readAll().single { it.seminar.id == s.id }
+        assertTrue(listed.soundBytes > 0)
+        assertEquals(listOf("d1"), listed.duels)
+
+        h.seminars.deleteFiles(s, soundOnly = true)
+        assertFalse(sound.exists())
+        assertTrue(ai.file(SeminarPaths.path(deck, s.id)).exists() && duel.exists(), "the text and the duels stay")
+        assertEquals(0L, h.seminars.readAll().single { it.seminar.id == s.id }.soundBytes)
+
+        h.seminars.deleteFiles(s, soundOnly = false)
+        assertFalse(ai.file(SeminarPaths.path(deck, s.id)).exists())
+        assertFalse(duel.exists())
+        assertTrue(h.seminars.readAll().none { it.seminar.id == s.id })
+    }
+
+    @Test
+    fun aSeminarDeletedWhileItIsWrittenOutIsNotWrittenBack() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val ai = AiFiles(File(Platform.dataDir, "ai"))
+        val one = Seminar(id = "s20", deck = "gone-deck", durationMs = 1_000)
+        val two = Seminar(id = "s21", deck = "kept-deck", durationMs = 1_000)
+        listOf(one, two).forEach { ai.write(SeminarPaths.path(it.deck, it.id), SeminarCodec.write(it)) }
+        assertTrue(h.seminars.saveIfKept(two))
+        // The seminar deleted: a transcription's save does not bring it back.
+        h.seminars.forget(one.deck, one.id)
+        h.seminars.deleteFiles(one, soundOnly = false)
+        assertFalse(h.seminars.saveIfKept(one))
+        assertFalse(ai.file(SeminarPaths.path(one.deck, one.id)).exists())
+        // Its deck deleted: the same, for every seminar of it.
+        h.seminars.forgetDeck(two.deck)
+        assertFalse(h.seminars.saveIfKept(two))
+    }
 }

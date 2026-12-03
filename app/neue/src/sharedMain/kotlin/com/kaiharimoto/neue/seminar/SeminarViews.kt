@@ -4,19 +4,27 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
+import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskScope
 import com.kaiharimoto.neue.NeueHolders
@@ -28,6 +36,7 @@ import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.platform.SeminarSpeech
 import com.kaiharimoto.neue.present.record.keyFor
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.zen.zenQuiet
@@ -127,6 +136,122 @@ fun SeminarStartDialog(h: NeueHolders) {
             )
             MuText("While it records, the microphone is the seminar's: Ai's voice and the duel's push-to-talk wait until it stops.")
             MuText("Pause, Mark and Stop are on the bar at the top of the window.")
+        }
+    }
+}
+
+/**
+ * The seminars kept (slice 4): each with its length, what was said and done, and whether it is written out; Read opens the
+ * timeline, Write out runs Whisper on this computer, and each can lose its sound or go altogether. The desk's list.
+ */
+@Composable
+fun SeminarsDialog(h: NeueHolders) {
+    val s = h.seminars
+    if (!s.listOpen) return
+    LaunchedEffect(Unit) { s.refresh() }
+    val reading = s.reading
+    if (reading != null) {
+        SeminarReader(h, reading)
+        return
+    }
+    val c = Mu.colors
+    MuDialog(
+        title = "Seminars",
+        onDismiss = { s.listOpen = false },
+        width = 720.dp,
+        description = "What you did and said, recorded for ${h.neue.prefs.ai.name} to learn from. The text travels with your decks; " +
+            "the sound stays on this computer.",
+        footer = {
+            if (s.canRecord && !s.recording) MuButton("Record a seminar", { s.listOpen = false; s.asking = true }, size = BtnSize.MD, variant = BtnVariant.PRIMARY)
+            MuButton("Close", { s.listOpen = false }, size = BtnSize.MD, variant = BtnVariant.GHOST)
+        },
+    ) {
+        if (s.entries.isEmpty()) MuText("None yet. Record one from here, the palette, or ${h.neue.prefs.ai.name}'s panel.", color = c.ink70)
+        s.entries.forEach { e -> SeminarRow(h, e) }
+    }
+}
+
+@Composable
+private fun SeminarRow(h: NeueHolders, e: Seminars.Entry) {
+    val s = h.seminars
+    val c = Mu.colors
+    val sem = e.seminar
+    var confirming by remember(sem.id) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MuText(sem.title.ifBlank { sem.deckName.ifBlank { "A seminar" } }, color = c.ink)
+            Mono(Seminars.clock(sem.durationMs), color = c.ink70, size = 12.sp)
+            Micro(Seminars.day(sem.startedAt), color = c.ink70)
+        }
+        val l = s.listening?.takeIf { it.id == sem.id }
+        Micro(
+            when {
+                l != null -> "Writing out · ${Seminars.clock(l.doneMs)} of ${Seminars.clock(l.totalMs)}"
+                else -> Seminars.state(sem, e.soundBytes > 0)
+            },
+            color = c.ink70,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MuButton("Read", { s.reading = sem }, size = BtnSize.SM, variant = BtnVariant.SECONDARY)
+            val done = sem.transcription.state == Transcription.DONE
+            val partial = sem.transcription.state == Transcription.PARTIAL
+            if (l != null) {
+                MuButton("Stop", { s.stopTranscribing() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+            } else if (e.soundBytes > 0 && SeminarSpeech.canTranscribe) {
+                val busy = s.listening != null || s.recorder?.id == sem.id
+                Tip(if (done) "Write it out again from the start, with the model and language set now" else "Write out what you said, on this computer") {
+                    MuButton(
+                        if (done) "Write out again" else if (partial) "Go on writing out" else "Write out",
+                        { s.transcribe(sem.deck, sem.id, again = done) },
+                        size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = !busy,
+                        reason = if (busy) "Another seminar is being written out, or this one is still recording" else null,
+                    )
+                }
+            }
+            if (e.soundBytes > 0) {
+                Tip("Delete the sound from this computer; the text is kept") {
+                    MuButton("Delete sound", { s.delete(sem, soundOnly = true) }, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = l == null)
+                }
+            }
+            if (confirming) {
+                MuButton("Delete it for good", { s.delete(sem, soundOnly = false); confirming = false }, size = BtnSize.SM, variant = BtnVariant.SECONDARY)
+                MuButton("Keep it", { confirming = false }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+            } else {
+                MuButton("Delete", { confirming = true }, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = l == null && s.recorder?.id != sem.id)
+            }
+        }
+    }
+}
+
+/** One seminar's timeline, as Ai reads it: what was said and done, in time order; its duels open as replays. */
+@Composable
+private fun SeminarReader(h: NeueHolders, sem: Seminar) {
+    val s = h.seminars
+    val c = Mu.colors
+    val lines = remember(sem) { SeminarTimeline.lines(sem) }
+    val duels = s.entries.firstOrNull { it.seminar.id == sem.id }?.duels.orEmpty()
+    MuDialog(
+        title = sem.title.ifBlank { sem.deckName.ifBlank { "A seminar" } },
+        onDismiss = { s.reading = null },
+        width = 760.dp,
+        description = "${Seminars.clock(sem.durationMs)} · ${Seminars.day(sem.startedAt)} · ${Seminars.state(sem, true)}",
+        scrolls = false,
+        footer = {
+            MuButton("Back", { s.reading = null }, size = BtnSize.MD, variant = BtnVariant.GHOST)
+        },
+    ) {
+        if (duels.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Micro("Its duels", color = c.ink70)
+                duels.forEachIndexed { i, d ->
+                    Tip("Open it on the Duel page as a replay; Keep puts it in the library") {
+                        MuButton("Duel ${i + 1}", { s.openDuel(sem, d) }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                    }
+                }
+            }
+        }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(lines.size) { i -> MuText(lines[i].text, color = c.ink) }
         }
     }
 }

@@ -155,6 +155,7 @@ import com.kaiharimoto.neue.shell.Drawers
 import com.kaiharimoto.neue.shell.FoldedBars
 import com.kaiharimoto.neue.seminar.SeminarBar
 import com.kaiharimoto.neue.seminar.SeminarStartDialog
+import com.kaiharimoto.neue.seminar.SeminarsDialog
 import com.kaiharimoto.neue.shell.FrameMeter
 import com.kaiharimoto.neue.shell.HelpDialog
 import com.kaiharimoto.neue.shell.PhoneBar
@@ -509,6 +510,7 @@ private fun Shell(h: NeueHolders) {
                 LivingDocDialog(h.ai)
                 TrustDialog(h.ai)
                 SeminarStartDialog(h)
+                SeminarsDialog(h)
                 CrewStartDialog(h.ai)
                 RemotePanel(h.ai)
                 PictureDialog(h.ai)

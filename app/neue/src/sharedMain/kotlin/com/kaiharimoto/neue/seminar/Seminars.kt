@@ -18,6 +18,8 @@ import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
+import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.present.record.WavReader
@@ -45,6 +47,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Seminars (kai, 2026-12: "record a seminar within the program that would log every action and what I say as text"): the one
@@ -87,6 +91,9 @@ class Seminars(private val h: NeueHolders) {
     private var micHold: Job? = null
     private var hooks: Job? = null
     private var deck = ""
+
+    /** The duel the seminar is watching, as last seen: kept when another is dealt and when it stops. */
+    private var watched: DuelGame? = null
 
     val recording: Boolean get() = recorder != null
 
@@ -172,6 +179,8 @@ class Seminars(private val h: NeueHolders) {
         paused = false
         hooks?.cancel()
         hooks = null
+        watched?.let { keepDuel(r, it) }
+        watched = null
         val m = mic
         mic = null
         micHold?.cancel()
@@ -208,7 +217,7 @@ class Seminars(private val h: NeueHolders) {
      * cut between words ([SeminarListening.cut]), saved after each, so a stop — the person's, or the app closing — goes on from
      * where it was ([Transcription.upToMs]). Off the frame thread; one at a time.
      */
-    fun transcribe(deck: String, id: String) {
+    fun transcribe(deck: String, id: String, again: Boolean = false) {
         if (!SeminarSpeech.canTranscribe || listenJob?.isActive == true) return
         val model = h.ai.voiceModel
         if (Voice.needsModel(model)) {
@@ -217,9 +226,10 @@ class Seminars(private val h: NeueHolders) {
         }
         listenJob = scope.launch {
             try {
-                    listen(deck, id, model)
+                    listen(deck, id, model, again)
             } finally {
                 listening = null
+                refreshSoon()
             }
         }
     }
@@ -229,9 +239,11 @@ class Seminars(private val h: NeueHolders) {
         listenJob?.cancel()
     }
 
-    private suspend fun listen(deck: String, id: String, model: VoiceModel) = withContext(Dispatchers.Default) {
+    private suspend fun listen(deck: String, id: String, model: VoiceModel, again: Boolean) = withContext(Dispatchers.Default) {
         val path = SeminarPaths.path(deck, id)
         var s = SeminarCodec.read(files.read(path)) ?: return@withContext
+        // Again, from the start (another model, another language): what was written out goes only as the new is written.
+        if (again) s = s.copy(speech = emptyList(), transcription = Transcription())
         val kept = File(dataDir, SeminarPaths.audio(deck, id))
         val raw = SeminarAudio.rawOf(kept)
         // A raw recording a crash left behind is kept at 16 kHz first.
@@ -241,8 +253,8 @@ class Seminars(private val h: NeueHolders) {
             h.neue.note = Note("No sound is kept for this seminar")
             return@withContext
         }
-        val language = ""
-        val hints = hints(s)
+        val language = h.neue.prefs.ai.seminar.language
+        val hints = hints(s, deckOf(s.deck))
         reader.use { rd ->
             val rate = SeminarListening.RATE.toLong()
             val total = rd.framesLeft * 1000 / rate
@@ -259,6 +271,8 @@ class Seminars(private val h: NeueHolders) {
             try {
             while (true) {
                 ensureActive()
+                // The microphone in use (the duel's push-to-talk, Ai's voice) shares Whisper: it goes first.
+                while (Mic.owner != null && Mic.owner != Mic.SEMINAR) delay(YIELD_MS)
                 val n = minOf((buf.size - size).toLong(), rd.framesLeft)
                 if (n > 0) {
                     given += n
@@ -281,22 +295,154 @@ class Seminars(private val h: NeueHolders) {
                 val state = if (size == 0 && rd.framesLeft == 0L) Transcription.DONE else Transcription.PARTIAL
                 s = s.copy(speech = speech, transcription = Transcription(state, at, model.id, language, System.currentTimeMillis()))
                 // The synced file every few windows and at the end, not every window: each write is a whole file to sync.
-                if (++unsaved >= SAVE_WINDOWS || state == Transcription.DONE) { save(s); unsaved = 0 }
+                if (++unsaved >= SAVE_WINDOWS || state == Transcription.DONE) {
+                    // Deleted while it was being written out (the seminar, or its deck): it is not written back.
+                    if (!saveIfKept(s)) return@withContext
+                    unsaved = 0
+                }
                 listening = Listening(deck, id, at, total)
             }
             } finally {
                 // Stopped (the person, or the app closing): what was read is kept, and it goes on from there.
-                if (unsaved > 0) save(s)
+                if (unsaved > 0) saveIfKept(s)
             }
         }
+        if (s.transcription.state == Transcription.DONE && !h.neue.prefs.ai.seminar.keepAudio) {
+            // Settings › Assistant › Seminars: the sound goes once it is written out.
+            kept.delete()
+            raw.delete()
+        }
         h.neue.note = Note("Seminar written out: ${s.speech.size} lines")
+        refreshSoon()
     }
 
-    /** What Whisper is told to expect: the deck's card names, so they are heard as cards. */
-    private fun hints(s: Seminar): String {
-        val names = h.builder.deck.let { d -> (d.main + d.extra + d.side).distinct().mapNotNull { h.builder.index.byId(it)?.name } }
+    /** The seminar's own deck: the builder's while it is open there, else the library's (the review: never another deck's). */
+    private suspend fun deckOf(deck: String): Deck? =
+        if (deck.isNotBlank() && deck == h.builder.deckId) h.builder.deck else if (deck.isBlank()) null else h.deps.deckRepository.byId(deck)?.entry?.deck
+
+    /** What Whisper is told to expect: the seminar's deck's card names, so they are heard as cards. */
+    private fun hints(s: Seminar, d: Deck?): String {
+        val names = d?.let { (it.main + it.extra + it.side).distinct().mapNotNull { id -> h.builder.index.byId(id)?.name } }.orEmpty()
         val lead = "A Yu-Gi-Oh! deck seminar" + (if (s.deckName.isNotBlank()) " about ${s.deckName}" else "") + "."
         return (lead + " " + names.joinToString(", ")).take(HINTS)
+    }
+
+    // ---- the list ---------------------------------------------------------------
+
+    /** A kept seminar as the list shows it: the seminar, its sound's size on this device (0 none), its duels kept here. */
+    data class Entry(val seminar: Seminar, val soundBytes: Long, val duels: List<String>)
+
+    /** The list, open. */
+    var listOpen by mutableStateOf(false)
+
+    /** The seminar open in the viewer, or null. */
+    var reading by mutableStateOf<Seminar?>(null)
+
+    /** Every kept seminar, newest first; read off the frame thread by [refresh]. */
+    var entries by mutableStateOf<List<Entry>>(emptyList())
+        private set
+
+    /** The list read again from disk. */
+    fun refresh() {
+        scope.launch {
+            entries = withContext(Dispatchers.IO) { readAll() }
+            reading = reading?.let { r -> entries.firstOrNull { it.seminar.id == r.id && it.seminar.deck == r.deck }?.seminar ?: r }
+        }
+    }
+
+    private fun refreshSoon() {
+        if (listOpen) refresh()
+    }
+
+    internal fun readAll(): List<Entry> {
+        val root = files.file(SeminarPaths.FOLDER)
+        return root.listFiles().orEmpty().filter { it.isDirectory }.flatMap { dir ->
+            dir.listFiles().orEmpty().filter { it.name.endsWith(".json") && !it.name.startsWith(".") }.mapNotNull { f ->
+                val s = runCatching { SeminarCodec.read(f.readText()) }.getOrNull() ?: return@mapNotNull null
+                val sound = File(dataDir, SeminarPaths.audio(s.deck, s.id))
+                val raw = SeminarAudio.rawOf(sound)
+                val duels = File(dataDir, SeminarPaths.duelsDir(s.deck, s.id)).list()?.filter { it.endsWith(".json") }?.map { it.removeSuffix(".json") }.orEmpty()
+                Entry(s, (if (sound.isFile) sound.length() else 0L) + (if (raw.isFile) raw.length() else 0L), duels)
+            }
+        }.sortedByDescending { it.seminar.startedAt }
+    }
+
+    /**
+     * [s] deleted: its sound, its working copy and its duels on this device, and — unless [soundOnly] — its text too (which
+     * every device then lets go of through sync). Never the one recording.
+     */
+    fun delete(s: Seminar, soundOnly: Boolean) {
+        if (recorder?.id == s.id) return
+        if (!soundOnly) forget(s.deck, s.id)
+        val running = listenJob?.takeIf { listening?.id == s.id }
+        running?.cancel()
+        scope.launch {
+            running?.join()
+            withContext(Dispatchers.IO) { deleteFiles(s, soundOnly) }
+            if (!soundOnly && reading?.id == s.id) reading = null
+            h.neue.note = Note(if (soundOnly) "The seminar's sound is deleted; its text is kept" else "Seminar deleted")
+            refresh()
+        }
+    }
+
+    /** Seminars deleted this run ("deck/id"), and decks ("deck/"): a transcription never writes one back. */
+    private val gone = HashSet<String>()
+
+    /** [id] of [deck] (every seminar of it, when [id] is null) is deleted: nothing writes it again. */
+    internal fun forget(deck: String, id: String? = null) {
+        synchronized(gone) { gone += if (id == null) "$deck/" else "$deck/$id" }
+    }
+
+    /** A deck deleted (`AiState.forgetDeckLearning`): its seminars forgotten and a transcription of one stopped. */
+    fun forgetDeck(deck: String) {
+        forget(deck)
+        if (listening?.deck == deck) listenJob?.cancel()
+    }
+
+    /** [s] written to the synced file, unless it (or its deck) was deleted meanwhile; false then. */
+    internal fun saveIfKept(s: Seminar): Boolean = synchronized(gone) {
+        if ("${s.deck}/" in gone || "${s.deck}/${s.id}" in gone || !files.file(SeminarPaths.path(s.deck, s.id)).exists()) return false
+        save(s)
+        true
+    }
+
+    /** What [delete] removes, at once: the sound and its raw copy, the working copy; and the duels and the text unless [soundOnly]. */
+    internal fun deleteFiles(s: Seminar, soundOnly: Boolean) {
+        val sound = File(dataDir, SeminarPaths.audio(s.deck, s.id))
+        sound.delete()
+        SeminarAudio.rawOf(sound).delete()
+        File(dataDir, SeminarPaths.working(s.deck, s.id)).delete()
+        if (!soundOnly) {
+            File(dataDir, SeminarPaths.duelsDir(s.deck, s.id)).deleteRecursively()
+            files.delete(SeminarPaths.path(s.deck, s.id))
+        }
+    }
+
+    /** A duel [s] played, opened on the Duel page as a replay that is not saved (Keep puts it in the library). */
+    fun openDuel(s: Seminar, duelId: String) {
+        scope.launch {
+            val record = withContext(Dispatchers.IO) {
+                File(dataDir, SeminarPaths.duel(s.deck, s.id, duelId)).takeIf { it.isFile }?.readText()?.let(DuelCodec::decode)
+            }
+            if (record == null) {
+                h.neue.note = Note("That duel is not kept on this computer")
+                return@launch
+            }
+            h.duel.openGame("Seminar · ${s.deckName.ifBlank { "a deck" }}", DuelGame.of(record))
+            listOpen = false
+            reading = null
+            h.neue.go(Page.DUEL)
+        }
+    }
+
+    /** The duel [g] kept beside [r]'s sound: its whole log, this device's only (it holds the seed and every hidden card). */
+    private fun keepDuel(r: SeminarRecorder, g: DuelGame) {
+        if (g.played.size <= g.floor) return
+        val f = File(dataDir, SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank { "duel" }))
+        val text = DuelCodec.encode(g.record(name = "Seminar", saved = System.currentTimeMillis()))
+        scope.launch(Dispatchers.IO) {
+            runCatching { f.parentFile?.mkdirs(); f.writeText(text) }.onFailure { DiagnosticLog.event("A seminar's duel could not be kept: ${it.message}") }
+        }
     }
 
     /** The app closing: what is recorded written now; the raw sound is converted when the seminar is next opened. */
@@ -391,6 +537,9 @@ class Seminars(private val h: NeueHolders) {
             var adopted = false
             snapshotFlow { if (neue.page == Page.DUEL || h.duelStarted) h.duel.game else null }.collect { g ->
                 if (g == null) return@collect
+                // A new deal: the duel before it is kept beside the seminar's sound, so it opens again as a replay.
+                watched?.takeIf { it.header.id != g.header.id }?.let { keepDuel(r, it) }
+                watched = g
                 val said = if (!adopted) watch.adopt(g, h.duel.catalog) else watch.read(g, h.duel.catalog)
                 adopted = true
                 said.forEach { r.add(it.kind, it.words, it.refs) }
@@ -402,11 +551,31 @@ class Seminars(private val h: NeueHolders) {
         /** What Whisper is told to expect, at most (its prompt is a few hundred tokens). */
         const val HINTS = 600
 
+        /** How long a transcription waits between windows while someone else holds the microphone. */
+        const val YIELD_MS = 500L
+
         /** A transcription writes the synced file after this many windows (a few minutes of sound), and at its end. */
         const val SAVE_WINDOWS = 8
 
         /** How often the timeline is written while it records. */
         const val SAVE_MS = 20_000L
+
+        /** The day a seminar began, as the list says it. */
+        fun day(at: Long): String = if (at <= 0L) "" else
+            Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+
+        /** Where a seminar stands, in words: written out or not, its sound here or not, cut short by the app closing. */
+        fun state(s: Seminar, sound: Boolean): String {
+            val t = s.transcription
+            val written = when (t.state) {
+                Transcription.DONE -> "written out, ${s.speech.size} lines"
+                Transcription.PARTIAL -> "written out to ${clock(t.upToMs)}"
+                else -> "not written out"
+            }
+            val soundWords = if (sound) "its sound on this computer" else "no sound here"
+            val cut = if (SeminarRecovery.interrupted(s)) " · the app closed during it" else ""
+            return "${s.events.size} things done · ${written.replaceFirstChar { it.uppercase() }} · $soundWords$cut"
+        }
 
         fun clock(ms: Long): String {
             val s = ms / 1000

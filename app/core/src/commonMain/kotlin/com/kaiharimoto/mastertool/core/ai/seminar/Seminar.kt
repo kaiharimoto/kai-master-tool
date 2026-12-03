@@ -115,6 +115,16 @@ data class Transcription(
 }
 
 /**
+ * How seminars are recorded and kept (kai, 2026-12; `AiPrefs.seminar`, synced): the language they are spoken in ("" the speech
+ * model's own guess, where it can tell languages apart) and whether the sound is kept once it is written out.
+ */
+@Serializable
+data class SeminarPrefs(
+    val language: String = "",
+    val keepAudio: Boolean = true,
+)
+
+/**
  * Where a seminar lives. Its text under Ai's folder — synced, backed up, deleted with its deck (`DeckLearning.folders`) —
  * and its sound in [AUDIO], a folder of the data folder that is this device's alone (`InboundPath.DEVICE_FOLDERS`): never
  * synced, never backed up, deleted with its seminar.
@@ -144,6 +154,15 @@ object SeminarPaths {
      * seminar the app closed on ([SeminarRecovery]).
      */
     fun working(deck: String, id: String): String = "${audioDir(deck)}/${AiMemory.safeId(id)}$WORKING"
+
+    /**
+     * The duels a seminar played, kept as their logs beside its sound (this device only: a log holds the duel's seed and every
+     * hidden card), so each opens again on the Duel page as a replay that is not saved.
+     */
+    fun duel(deck: String, id: String, duelId: String): String = "${duelsDir(deck, id)}/${AiMemory.safeId(duelId)}.json"
+
+    /** The folder of [duel]. */
+    fun duelsDir(deck: String, id: String): String = "${audioDir(deck)}/${AiMemory.safeId(id)}.duels"
 
     /** The ending of a working copy's name. */
     const val WORKING = ".timeline.json"
