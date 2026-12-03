@@ -728,6 +728,8 @@ fun neueMain(args: Array<String>) {
             // --shootout=demo: Shootout's page with answers given (1.1.2, `ShootoutStudio.kt`): --shootout-target=alone|matchup,
             // --shootout-view=trial|results|setup, --shootout-answers=N.
             if (map["shootout"] == "demo") studioShootout(h, map, clock)
+            // --seminar=recording|list|review: a seminar recorded, the list, the reader (2026-12), on any page.
+            studioSeminar(h, map, clock)
             // --mapper=demo: Gameplay Mapper on our own scripts for a few of the deck's cards (Phase M, `MapperStudio.kt`):
             // --mapper-look=gallery|table|map, --mapper-tab=starters, --mapper-hands=N, --mapper-weights=negates:2,hand:1.
             if (map["mapper"] == "demo") studioMapper(h, map, clock)
