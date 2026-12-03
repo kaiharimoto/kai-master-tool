@@ -76,6 +76,12 @@ class PhoneLink private constructor(
                 is RemoteMessage.Review -> m.copy(approval = a)
                 is RemoteMessage.Schedule -> m.copy(approval = a)
                 is RemoteMessage.Stop -> m
+                is RemoteMessage.SwarmReverse -> m.copy(approval = a)
+                is RemoteMessage.SwarmReverseBatch -> m.copy(approval = a)
+                is RemoteMessage.SwarmSteer -> m.copy(approval = a)
+                is RemoteMessage.SwarmRoute -> m.copy(approval = a)
+                is RemoteMessage.SwarmClass -> m.copy(approval = a)
+                is RemoteMessage.SwarmStart -> m.copy(approval = a)
             }
         } ?: m
         nonce = null

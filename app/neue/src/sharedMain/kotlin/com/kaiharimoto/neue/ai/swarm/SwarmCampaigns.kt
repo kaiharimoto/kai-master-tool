@@ -19,6 +19,9 @@ import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmRestore
 import com.kaiharimoto.mastertool.core.ai.swarm.UnitView
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
+import com.kaiharimoto.mastertool.core.ai.swarm.ProgressChapter
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
 import com.kaiharimoto.mastertool.core.ai.usage.Spend
 import com.kaiharimoto.mastertool.core.async.Background
@@ -75,7 +78,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         entry
     }
 
-    private fun save(c: Campaign) = synchronized(fileLock) {
+    internal fun save(c: Campaign) = synchronized(fileLock) {
         ai.files.write(SwarmPaths.campaign(c.id), CampaignCodec.write(c))
         revision++
     }
@@ -172,7 +175,34 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         }
     }
 
+    /**
+     * A cycle's end (§7.6, §10.1): a `cycle-began` line, and the progress chapter written whole by code into the deck's book.
+     * Also called when a hold is raised. The desk is the book's only writer while a campaign runs.
+     */
+    fun writeProgress(c: Campaign, cycleEnds: Boolean = false) {
+        val log = log(c.id)
+        val since = log.lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.drafts?.firstOrNull()?.toIntOrNull() ?: 0
+        val journal = swarms.journal(c.id)
+        val v = view(c.id)
+        val now = System.currentTimeMillis()
+        val providers = ai.prefs.connections.map { k ->
+            val out = outUntil[k.id]?.takeIf { it > now }
+            "${k.model.ifBlank { k.provider }} on ${k.label.ifBlank { k.id }}: " + if (out != null) "out for now" else "answering"
+        }
+        val chapter = ProgressChapter.build(ProgressChapter.Input(
+            c, v, journal, since, KeeperCalibration.read(journal, c.bar), WarnLine.read(v, day(now), c.warnAt), providers,
+        ))
+        val path = GuideBook.path(c.deck)
+        val book = ProgressChapter.into(GuideBook.read(ai.files.read(path)), chapter, c.name)
+        ai.files.write(path, GuideBook.write(book))
+        if (!cycleEnds) return
+        val top = journal.maxOfOrNull { it.n } ?: 0
+        append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.CYCLE_BEGAN, cycle = v.cycle + 1, drafts = listOf(top.toString())) }
+    }
+
     private suspend fun tick(c: Campaign, v: CampaignView) {
+        val began = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.at ?: log(c.id).firstOrNull()?.at ?: 0L
+        if (System.currentTimeMillis() - began >= c.cycleHours * 3_600_000L) writeProgress(c, cycleEnds = true)
         // Drafts waiting for the advisor are tried again: only a keeper or the person ever settles one.
         swarms.drafts(c.id).filter { it.state == DraftState.AWAITING_KEEPER || it.state == DraftState.WAITING }.take(4).forEach { swarms.judge(c.id, it.id) }
         val hour = Instant.now().atZone(ZoneId.systemDefault()).hour

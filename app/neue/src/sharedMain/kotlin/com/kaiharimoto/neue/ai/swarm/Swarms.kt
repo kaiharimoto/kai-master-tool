@@ -17,6 +17,13 @@ import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
+import com.kaiharimoto.mastertool.core.ai.usage.Spend
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
+import com.kaiharimoto.mastertool.core.ai.swarm.Steer
+import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Conflicts
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
@@ -251,6 +258,12 @@ class Swarms(private val h: NeueHolders) {
             return "Refused by ${gates.first()}"
         }
         val candidates = Conflicts.candidates(d, stored)
+        // H4: a class the person's checks paused holds its drafts for them (§5.8).
+        val cls = KeeperCalibration.of(base)
+        if (pausedClasses(d.campaign).contains(cls.id)) {
+            settle(d, DraftState.HELD, base.copy(outcome = JournalOutcome.HELD, reasons = listOf("${cls.words} is paused by your checks: held for you")))
+            return "Held for you: its class is paused."
+        }
         val pick = KeeperPick.choose(d, keeperCandidates())
         if (pick is KeeperPick.Result.None) {
             // When the advisor's connections run out, drafts wait: nothing is auto-kept, by time or by count.
@@ -273,7 +286,12 @@ class Swarms(private val h: NeueHolders) {
         )
         return when (outcome) {
             Outcome.UNDO -> { settle(d, DraftState.UNDONE, decided.copy(outcome = JournalOutcome.UNDONE)); "Undone by the advisor." }
-            Outcome.HOLD -> { settle(d, DraftState.HELD, decided.copy(outcome = JournalOutcome.HELD)); "Held for you: ${why.ifBlank { "the advisor held it" }}." }
+            Outcome.HOLD -> {
+                settle(d, DraftState.HELD, decided.copy(outcome = JournalOutcome.HELD))
+                // A hold raised: the progress chapter says so now, not at the cycle's end (§10.1).
+                campaigns.campaign(d.campaign)?.let { c -> runCatching { campaigns.writeProgress(c) } }
+                "Held for you: ${why.ifBlank { "the advisor held it" }}."
+            }
             Outcome.KEEP -> keep(d, decided)
         }
     }
@@ -354,7 +372,111 @@ class Swarms(private val h: NeueHolders) {
 
     /** The person's reasons when they reversed the advisor on drafts of the same kind: precedents, their words. */
     private fun precedents(d: Draft): List<String> =
-        journal(d.campaign).filter { it.reverses != null && it.why.isNotBlank() && it.kind == d.kind }.map { it.why }
+        journal(d.campaign).let { all -> KeeperCalibration.precedents(all, KeeperCalibration.of(entryOf(d, JournalOutcome.WAITING))) }
+
+    // ---- calibration and the phone (X.3) --------------------------------------------------------------------------
+
+    /** The classes paused now: by the person's checks, or by the person's own word (`Class(pause)`), until resumed. */
+    fun pausedClasses(campaign: String): Set<String> {
+        val log = campaigns.log(campaign)
+        val classLog = log.filter { it.kind == CLASS_KIND }
+        val resumed = classLog.filter { it.why == "resume" }.groupBy { it.part }.mapValues { (_, es) -> journalAt(campaign, es.maxOf { it.at }) }
+        val byHand = classLog.groupBy { it.part }.mapValues { (_, es) -> es.maxBy { it.n }.why == "pause" }.filterValues { it }.keys
+        val bar = campaigns.campaign(campaign)?.bar ?: 0.85
+        return KeeperCalibration.read(journal(campaign), bar, resumed).filter { it.paused }.map { it.cls.id }.toSet() + byHand
+    }
+
+    /** The journal's last entry number at [at]: where a resume lifts a class's past from. */
+    private fun journalAt(campaign: String, at: Long): Int = journal(campaign).filter { it.at <= at }.maxOfOrNull { it.n } ?: 0
+
+    /** Heavy Swarm as a paired phone is shown it (§10.2): bounded, words and states only. */
+    fun feed(): SwarmFeed {
+        val cs = campaigns.all()
+        val rows = ArrayList<SwarmFeed.Row>()
+        val drafts = ArrayList<SwarmFeed.DraftStatus>()
+        val cards = cs.map { c ->
+            val v = campaigns.view(c.id)
+            val all = journal(c.id)
+            val standing = KeepJournal.standing(all)
+            val reversed = all.mapNotNull { it.reverses }.toSet()
+            all.filter { it.agrees == null }.takeLast(SwarmFeed.MOST_ROWS).forEach { e -> rows += SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed) }
+            drafts(c.id).filter { it.state in setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER, DraftState.HELD, DraftState.REFUSED) }
+                .takeLast(SwarmFeed.MOST_DRAFTS).forEach { d -> drafts += SwarmFeed.DraftStatus(c.id, d.id, KeepJournal.title(d), d.state, d.entry) }
+            val spot = KeeperCalibration.sample(all, c.id, campaigns.day(System.currentTimeMillis()), c.spotCheck).map { it.n }
+            val card = SwarmFeed.CampaignCard(
+                c.id, c.name, c.deck, v.state, v.running.size, v.queued.size, spot = spot,
+                waiting = drafts(c.id).count { it.state == DraftState.WAITING || it.state == DraftState.AWAITING_KEEPER },
+                held = standing.values.count { it.outcome == JournalOutcome.HELD },
+                spend = campaigns.today(c),
+                counts = KeepJournal.counts(all).mapKeys { it.key.word },
+            )
+            card.copy(print = SwarmFeed.print(card))
+        }
+        val classes = cs.firstOrNull()?.let { c ->
+            val paused = pausedClasses(c.id)
+            KeeperCalibration.read(journal(c.id), c.bar).map { r ->
+                val card = SwarmFeed.ClassCard(r.cls.id, r.words, r.cls.id in paused)
+                card.copy(print = SwarmFeed.print(card))
+            }
+        }.orEmpty()
+        return SwarmFeed(System.currentTimeMillis(), cards, rows, drafts, classes, orders().keys.toList())
+    }
+
+    /** The failover orders saved on the desk, by name (§9): what a phone's Route may name. Connections only, never a key. */
+    fun orders(): Map<String, List<RouteStep>> {
+        val all = ai.prefs.connections
+        fun first(maker: String) = (all.filter { KeeperPick.maker(it.provider, it.model) == maker } + all.filter { KeeperPick.maker(it.provider, it.model) != maker }).map { RouteStep(it.id) }
+        return linkedMapOf(
+            "Claude first" to first("anthropic"),
+            "OpenAI first" to first("openai"),
+            "Plans only" to all.filter { Spend.isPlan(it.provider) }.map { RouteStep(it.id) },
+        ).filterValues { it.isNotEmpty() }
+    }
+
+    /** The row entry [n] of [campaign] is shown as now: what a phone's signature must match. */
+    fun rowOf(campaign: String, n: Int): SwarmFeed.Row? {
+        val all = journal(campaign)
+        val e = all.firstOrNull { it.n == n } ?: return null
+        return SwarmFeed.row(e, KeeperCalibration.of(e).id, all.any { it.reverses == n })
+    }
+
+    /** Up to twenty decisions reversed together, signed over their rows as shown (§5.7). */
+    suspend fun reverseBatch(campaign: String, ns: List<Int>, to: JournalOutcome, device: String, why: String, print: String): String {
+        val rows = ns.map { rowOf(campaign, it) ?: return "No entry $it." }
+        if (SwarmFeed.batchPrint(rows) != print) return "Those decisions are not the ones your phone showed: open the journal again."
+        return ns.joinToString("\n") { n -> "$n: " + reverse(campaign, n, to, device, why) }
+    }
+
+    /**
+     * A steer mark from the person (§10.3), applied by the desk: a `steer` line in the campaign's log, a gain where work goes,
+     * and a WRONG with words kept as the person's own correction in the playbook — their words, never reworded.
+     */
+    fun steer(campaign: String, deck: String, target: String, mark: String, words: String): String {
+        val c = campaigns.campaign(campaign) ?: return "No campaign $campaign on this desk."
+        if (c.deck != deck) return "That campaign studies another deck."
+        val view = campaigns.view(campaign)
+        val e = campaigns.append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.STEER, target = target.take(200), part = mark, why = words.take(2_000), cycle = view.cycle) }
+        if (mark == Steer.WRONG && words.isNotBlank()) {
+            val said = AiLearn(h, ai).keep(deck, listOf(Steer.correction(words, target, e.n, campaigns.day(e.at))))
+            return "Marked wrong; your words are kept as your own: $said"
+        }
+        return "Marked ${mark.lowercase()}."
+    }
+
+    /** A saved order named by the phone (§9): the campaign's units start on it from now; running ones finish where they are. */
+    fun route(campaign: String, order: String): String {
+        val c = campaigns.campaign(campaign) ?: return "No campaign $campaign on this desk."
+        val steps = orders()[order] ?: return "No order called '$order' is saved on this desk."
+        campaigns.save(c.copy(failover = c.failover + ("worker" to steps) + ("keeper" to steps)))
+        return "Units start on '$order' from now."
+    }
+
+    /** A class paused or resumed by the person (§5.8): a line of the campaign's log, never a threshold moved. */
+    fun cls(campaign: String, cls: String, op: String): String {
+        val k = KeeperCalibration.of(cls) ?: return "No class '$cls'."
+        campaigns.append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CLASS_KIND, part = k.id, why = op) }
+        return if (op == "resume") "${k.words}: the advisor decides again." else "${k.words}: held for you."
+    }
 
     // ---- the person's review --------------------------------------------------------------------------------------
 
@@ -400,6 +522,13 @@ class Swarms(private val h: NeueHolders) {
                 saveDraft(d.copy(state = DraftState.KEPT, entry = r.n))
                 "Kept."
             }
+            // A held or refused draft the person undoes: settled as undone, nothing written to a store.
+            to == JournalOutcome.UNDONE && standing.outcome != JournalOutcome.UNDONE && standing.outcome != JournalOutcome.KEPT -> {
+                val r = KeepJournal.reversal(all, standing, JournalOutcome.UNDONE, device, why, now)
+                append(r)
+                saveDraft(d.copy(state = DraftState.UNDONE, entry = r.n))
+                "Undone."
+            }
             else -> "Entry $n is already ${standing.outcome.word}."
         }
     }
@@ -414,6 +543,9 @@ class Swarms(private val h: NeueHolders) {
     companion object {
         /** The start of every unit's crew conversation: what the host knows a swarm's writes by. */
         const val PREFIX = "swarm-"
+
+        /** A class paused or resumed by the person, in the campaign's log. */
+        const val CLASS_KIND = "class"
 
         /** The writes a unit makes that become drafts; every other write of a unit's crew is refused by the host. */
         val DRAFTED = setOf("playbook_write", "playbook_check")

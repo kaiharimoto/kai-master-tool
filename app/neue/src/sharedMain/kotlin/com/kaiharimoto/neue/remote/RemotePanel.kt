@@ -94,6 +94,7 @@ fun RemotePanel(ai: AiState) {
             Crews(feed, remote.busy, send)
             StartCrew(feed, remote.busy, send)
             Schedules(feed, remote.busy, send)
+            feed.swarm?.let { SwarmSection(it, remote.busy, send) }
         }
     }
 }

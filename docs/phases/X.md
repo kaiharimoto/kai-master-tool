@@ -615,6 +615,22 @@ Review note B2. Marks from the phone do not edit `*.notes.json`.
 - kai's ordinary notes and highlights on the phone stay `BookNotes` as today, newer wins; only steering goes by
   message.
 
+### 10.3½ As built (X.3)
+
+- The phone's six kinds are `SwarmReverse`, `SwarmReverseBatch`, `SwarmSteer`, `SwarmRoute`, `SwarmClass` and `SwarmStart`
+  (the crews' `Start` keeps its name). Each is signed over a print the phone works out from what it shows, and the desk
+  works the same print out again from the live journal or campaign before it applies anything. `SwarmReverse` also takes
+  `to = agree`: the person's Agree on a decision, which is how calibration counts what they looked at. An older desk
+  answers an unknown kind with "a message of a kind this desk does not read: update Neue on the desk".
+- The journal reaches the phone as the feed's newest 60 rows (over the door and in the sealed feed) and as sealed pages
+  in the desk's mail folder (`mail/desk/swarm/<campaign>/page-<k>.json`). Paging the door on request is left for later.
+- A steer mark is a line of the campaign's log and a gain. It is not merged into the deck's `notes.json`. A WRONG with
+  words goes into the playbook as the person's own entry (`Steer.correction`, source "the person", `steer:<n>`).
+- The drafts overlay is the panel's Guide tab: drafts by status under "Draft · not kept", from the signed feed. The book
+  reader itself is unchanged.
+- There is no `NeueSmokeTest` walk for a signed reversal: the emulator has no paired desk. `SwarmMessagesTest` covers what
+  a reversal signs, and `RemoteDesk.swarm` checks it again.
+
 ### 10.4 Batched views (`neue/remote/SwarmPanel.kt`)
 
 One screen, four tabs: **Now** (state, lanes, provider, today's spend against the line, Stop and Pause), **Guide**

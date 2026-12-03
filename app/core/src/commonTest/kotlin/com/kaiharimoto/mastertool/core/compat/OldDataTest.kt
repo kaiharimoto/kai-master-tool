@@ -1,6 +1,9 @@
 package com.kaiharimoto.mastertool.core.compat
 
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignFold
@@ -2026,5 +2029,19 @@ class OldDataTest {
         val p = prefs.decodeFromString(NeuePreferences.serializer(), """{"ai":{"heavySwarm":true}}""").ai
         assertEquals(false, p.swarmKeepAwake)
         assertEquals(false, p.swarmLoginStart)
+    }
+
+    /** Heavy Swarm (Phase X, X.3): the feed a phone reads, a sealed page and a reversal as X.3 writes them. */
+    @Test
+    fun heavySwarmsFeedAndMessagesFromX3Read() {
+        val feed = """{"crews":[],"swarm":{"at":5,"campaigns":[{"id":"c1","name":"L","deck":"d1","state":"running","spot":[3]}],"journal":[{"campaign":"c1","n":3,"title":"Line: A","outcome":"kept","by":"the advisor (g)","print":"p"}]}}"""
+        val f = RemoteFeed.decode(feed)!!
+        assertEquals(listOf(3), f.swarm!!.campaigns.single().spot)
+        // A feed from before Heavy Swarm reads with none.
+        assertEquals(null, RemoteFeed.decode("""{"crews":[]}""")!!.swarm)
+        val page = """[{"campaign":"c1","n":3,"title":"Line: A","outcome":"kept","by":"x"}]"""
+        assertEquals(3, SwarmFeed.decodePage(page).single().n)
+        val m = """{"type":"swarm-reverse","campaign":"c1","n":3,"to":"undo","why":"no","print":"p"}"""
+        assertEquals(RemoteMessage.SwarmReverse("c1", 3, "undo", "no", "p"), RemoteMessages.decode(m))
     }
 }
