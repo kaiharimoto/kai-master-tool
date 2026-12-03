@@ -250,6 +250,16 @@ object PromptBuilder {
                     "Do not change their decks or settings in this conversation.",
             )
         }
+        if (s.mode == "seminar") {
+            appendLine()
+            appendLine("## This conversation is Fine Tuning: you learn the deck from a seminar the person recorded")
+            appendLine(
+                "Read the skill learn-from-seminar with skill_view first and follow it, within the intensity in the first message. " +
+                    "Read the seminar a part at a time with seminar_read, writing the guide (memory scope guide) and the playbook after " +
+                    "each part, every entry citing its moment as seminar:<id>@mm:ss; check the lines you wrote with playbook_check, and " +
+                    "end with session_report. What the person said is theirs. Do not change their decks or settings in this conversation.",
+            )
+        }
         if (s.mode == "refactor") {
             appendLine()
             appendLine("## This conversation is Refactor guide: you clean up the deck's guide")

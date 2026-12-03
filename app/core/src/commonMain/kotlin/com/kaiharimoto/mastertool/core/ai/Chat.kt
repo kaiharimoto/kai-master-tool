@@ -374,7 +374,13 @@ data class AiSession(
         /** What an old tool result is cut to once the person clears them. */
         const val CLEARED = 200
 
+        /**
+         * Learn from a seminar (kai, 2026-12): what the person did and said while teaching the deck, read a part at a time, written
+         * into its guide and playbook for the person's Keep, every entry citing its moment (`seminar:<id>@mm:ss`).
+         */
+        const val MODE_SEMINAR = "seminar"
+
         /** The modes that are Fine Tuning of a deck, and end on a session report. */
-        val DECK_MODES = setOf(MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES)
+        val DECK_MODES = setOf(MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_SEMINAR)
     }
 }

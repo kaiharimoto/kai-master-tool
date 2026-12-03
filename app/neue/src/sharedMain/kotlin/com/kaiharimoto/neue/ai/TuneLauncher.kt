@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.seminar.Seminars
 import com.kaiharimoto.mastertool.core.ai.course.Course
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,6 +62,11 @@ fun TuneLauncher(ai: AiState) {
     val course = mode == AiSession.MODE_COURSE
     // A matchup learned with the deck (wave 1, 2026-11, kai: "understand a certain matchup to the tee"): another deck of the
     // library, for the three ways of learning the deck.
+    // The seminars kept for this deck, newest first (kai, 2026-12): Learn from a seminar is offered when there is one.
+    LaunchedEffect(Unit) { ai.h.seminars.refresh() }
+    val seminars = ai.h.seminars.entries.map { it.seminar }.filter { it.deck == ai.h.builder.deckId }
+    var picked by remember { mutableStateOf<String?>(null) }
+    val seminar = seminars.firstOrNull { it.id == picked } ?: seminars.firstOrNull()
     val matchupOffered = mode == AiSession.MODE_TUNE || mode == AiSession.MODE_STUDY || mode == AiSession.MODE_PRINCIPLES
     var against by remember { mutableStateOf<Pair<String, String>?>(null) }
     var others by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
@@ -89,6 +95,7 @@ fun TuneLauncher(ai: AiState) {
                     AiSession.MODE_PRINCIPLES -> "Start learning"
                     AiSession.MODE_REFACTOR -> "Start refactoring"
                     AiSession.MODE_WRITE -> "Start writing"
+                    AiSession.MODE_SEMINAR -> "Start learning"
                     AiSession.MODE_COURSE -> "Open the course"
                     else -> "Start teaching"
                 },
@@ -99,7 +106,7 @@ fun TuneLauncher(ai: AiState) {
                             ai.setOpen(true)
                         }
                     } else {
-                        ai.startTuning(mode, intensity, against.takeIf { matchupOffered })
+                        ai.startTuning(mode, intensity, against.takeIf { matchupOffered }, seminar = seminar.takeIf { mode == AiSession.MODE_SEMINAR })
                     }
                 },
                 variant = BtnVariant.PRIMARY,
@@ -147,6 +154,18 @@ fun TuneLauncher(ai: AiState) {
                         "generic, repeated, vague — sharpens the rest and puts it in order. You see every change before it is kept.",
                     selected = mode == AiSession.MODE_REFACTOR,
                 ) { mode = AiSession.MODE_REFACTOR }
+            }
+            // Learn from a seminar (kai, 2026-12): what the person recorded teaching this deck, when one is kept.
+            if (seminars.isNotEmpty()) {
+                Choice(
+                    "Learn from a seminar",
+                    "${ai.name} reads a seminar you recorded — what you said about your card choices and the hands you played — part by " +
+                        "part, and writes it into the guide and the playbook, each entry citing its moment. You see every change before it is kept.",
+                    selected = mode == AiSession.MODE_SEMINAR,
+                ) { mode = AiSession.MODE_SEMINAR }
+                if (mode == AiSession.MODE_SEMINAR && seminars.size > 1) {
+                    MuSelect(seminar, seminars, { s -> "${Seminars.day(s?.startedAt ?: 0)} · ${Seminars.clock(s?.durationMs ?: 0)}" }, { picked = it?.id }, small = true)
+                }
             }
             // Study a course (kai, 2026-10): a guide someone wrote, studied on its own in the person's browser.
             Choice(
@@ -220,6 +239,7 @@ fun TuneLauncher(ai: AiState) {
                 when (mode) {
                     AiSession.MODE_STUDY -> intensity.studies
                     AiSession.MODE_PRINCIPLES -> "About ${intensity.steps} rounds of reading and reasoning, from the card text alone."
+                    AiSession.MODE_SEMINAR -> "About ${intensity.steps * 2} rounds: the seminar read a part at a time, each written up as it goes."
                     AiSession.MODE_REFACTOR -> when (intensity) {
                         TuneIntensity.QUICK -> "A quick pass: drops and merges, checking only what looks wrong."
                         TuneIntensity.STANDARD -> "Checks the claims that matter against the cards."

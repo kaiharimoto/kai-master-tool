@@ -212,6 +212,27 @@ Narrate in short plain lines as you go — what you read, what it connects to, w
 3. 3–5 open questions only a pilot can answer, for Fine Tuning.
 """ + REPORT_STEP
 
+    const val SEMINAR_NAME = "learn-from-seminar"
+    const val SEMINAR_DESCRIPTION = "Learn the deck from a seminar the person recorded: what they said and did, written into the guide and playbook."
+
+    const val SEMINAR: String = """# Learn from a seminar
+
+The person recorded a seminar (kai: "explaining my card choices, then … test hands and play them out so the Ai gets a feel for what the deck is trying to do"): what they said, as Whisper wrote it on their computer, and what they did — deck edits in the builder, cards opened, and on the Duel page each deal, their opening hand, every move in the duel log's own words and their notes — all on one clock. The seminar's id is in the first message. Learn the deck from it the way a student learns from a teacher, and write down what you learn so that it lasts.
+
+## How to read it
+1. **Plan** with `todo_write`: one item per part of the seminar (the first `seminar_read` answer says how many there are).
+2. **Read a part at a time** with `seminar_read` (part 1, 2, …). After each part, write what it taught before reading the next, so nothing is lost if the run stops.
+3. **Match words to actions.** A line `[00:05–00:12] You: "…"` was said from 00:05 to 00:12; the actions stamped inside that span happened while it was said, so "this card" is the card opened or added there. A `Mark` is the person saying "this matters": give it weight.
+4. **The person's words are theirs**: their reasons for a card, a ratio or a line are evidence, cited, never improved upon in silence. Where you disagree or something is unclear, say so as an open question; do not change it.
+5. A speech line may be misheard (card names especially): check a name with `card_info` or `search_cards` before writing it; where you cannot tell, write "(heard as …)".
+
+## What to write
+- **The guide** with `memory`, scope "guide", each entry starting with its section's label (**Goals**, **Game plan**, **Card roles**, **Card choices** — why each card and its count, in the person's reasons —, **Lines**, **Weak points**, **Open questions**), and **every entry ends with its source**: `(seminar:<id>@mm:ss)`, the moment it was said or played. Several moments are fine.
+- **The playbook**: each card choice the person explained is a card-role entry; each line they played at the table, from its opening hand to the board they ended on, is a line entry — its needs (the cards in hand it used), its steps card by card from the duel's words, its end board — with the source `seminar:<id>@mm:ss`. Then check the lines you wrote with `playbook_check`: a line is verified only by a run.
+- Numbers the person said are theirs: write them with their source. A number of yours needs `calculate` or `hand_odds`.
+""" + PLAYBOOK_STEP + """
+""" + REPORT_STEP
+
     const val ABOUT_YOU_NAME = "learn-about-you"
     const val ABOUT_YOU_DESCRIPTION = "Learn About You — interview the person to build their profile: goals, preferences, workflow."
 

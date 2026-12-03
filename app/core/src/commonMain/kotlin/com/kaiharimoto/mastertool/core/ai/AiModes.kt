@@ -21,6 +21,11 @@ object AiModes {
          * alone, a seat at a table (which must never learn more than the seat sees), an Ai vs Ai seat.
          */
         val takesAdvice: Boolean = true,
+        /**
+         * Blind work (`BlindWork`): a judgment the person's own answers are held out from — Shootout's hands judged, Sleep's ops
+         * tested. The person's seminars are closed there ([SeminarTools]): what they said about a hand is their answer.
+         */
+        val blind: Boolean = false,
     )
 
     val ALL: List<Mode> = listOf(
@@ -31,6 +36,8 @@ object AiModes {
         Mode(AiSession.MODE_PRINCIPLES, changesDecks = false, opensOtherDecks = false, textAlone = true, takesAdvice = false),
         Mode(AiSession.MODE_REFACTOR, changesDecks = false, opensOtherDecks = false),
         Mode(AiSession.MODE_WRITE, changesDecks = false, opensOtherDecks = false),
+        // Learn from a seminar (2026-12): the person's own play, read and written into the deck's guide and playbook.
+        Mode(AiSession.MODE_SEMINAR, heading = "Learning from a seminar", changesDecks = false, opensOtherDecks = false),
         // Learn About You: no deck changed, any deck read.
         Mode(AiSession.MODE_PROFILE, changesDecks = false),
         Mode(AiSession.MODE_PRESENT),
@@ -38,7 +45,7 @@ object AiModes {
         Mode(AiSession.MODE_DUEL, heading = "At the duel table", takesAdvice = false),
         Mode(AiSession.MODE_WORLD, heading = "In Ai World"),
         // Shootout (Phase S stage 3): a hand judged and the rubric's interview change no deck and stay on the matchup.
-        Mode(AiSession.MODE_SHOOTOUT, changesDecks = false, opensOtherDecks = false),
+        Mode(AiSession.MODE_SHOOTOUT, changesDecks = false, opensOtherDecks = false, blind = true),
         Mode(AiSession.MODE_RUBRIC, heading = "Shootout interview", changesDecks = false, opensOtherDecks = false),
         // Writing effects (Phase D step 2): the asked cards' scripts and nothing else.
         Mode(AiSession.MODE_EFFECTS, heading = "Writing effects", changesDecks = false, opensOtherDecks = false),
@@ -48,7 +55,7 @@ object AiModes {
         // An agent of a crew (Phase O): its role's tools alone; a scout changes no deck and opens none on the screen.
         Mode(AiSession.MODE_AGENT, heading = "An agent", changesDecks = false, opensOtherDecks = false),
         // Sleep's Ai part (W.3c): proposes changes to one deck's brain for the person's Keep; no deck, no other deck, no advisor.
-        Mode(AiSession.MODE_SLEEP, heading = "Sleep", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
+        Mode(AiSession.MODE_SLEEP, heading = "Sleep", changesDecks = false, opensOtherDecks = false, takesAdvice = false, blind = true),
     )
 
     private val byId: Map<String, Mode> = ALL.associateBy { it.id }
