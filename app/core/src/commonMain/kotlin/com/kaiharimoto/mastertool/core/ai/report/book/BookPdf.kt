@@ -275,7 +275,9 @@ object BookPdf {
             // whole picture when it moves whole, its first drawing when it cannot, three lines of words.
             val first = s.blocks.firstOrNull { it !is Block.Unknown }
             val keep = first?.let { b -> need(b).let { if (T.micro.lead + headH + it > PAGE) firstPiece(b) else it } } ?: 0f
-            if (!paper.room(T.micro.lead + headH + keep) && paper.y > TOP) {
+            // The rule over a section that runs on is part of what must fit with it.
+            val ruleH = if (paper.y > TOP) 2 * U else 0f
+            if (!paper.room(ruleH + T.micro.lead + headH + keep) && paper.y > TOP) {
                 paper.page.line(MARGIN, paper.y, W - MARGIN, paper.y, INK, 1f)
                 paper.y += 2 * U
             }

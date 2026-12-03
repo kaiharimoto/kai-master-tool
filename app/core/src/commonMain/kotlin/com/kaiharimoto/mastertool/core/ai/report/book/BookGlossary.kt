@@ -104,7 +104,7 @@ object BookGlossary {
             fill(shape { polygon(listOf(x + s / 2 to top + s * 0.1f, x + s * 0.92f to top + s * 0.88f, x + s * 0.08f to top + s * 0.88f)) }, INK)
         },
         // Set: the Duel table's card back, card-shaped (kai's own artwork, handed in by the painter).
-        term("set", Kind.ACTION, "Set", "set") { x, top, s ->
+        term("set", Kind.ACTION, "Set") { x, top, s ->
             val h = s
             val w = h / Pen.CARD
             back(x + (s - w) / 2, top, w, h)
