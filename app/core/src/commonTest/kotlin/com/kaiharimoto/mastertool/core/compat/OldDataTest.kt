@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignFold
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
+import com.kaiharimoto.mastertool.core.ai.swarm.measure.GateLedger
 import com.kaiharimoto.mastertool.core.ai.swarm.rate.Rating
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import kotlinx.serialization.json.jsonObject
@@ -2075,5 +2076,18 @@ class OldDataTest {
         assertEquals(9, r.readings.single().n)
         assertEquals("seminar-read", DraftCodec.read("""{"id":"u1","resource":"playbook:d1","unitKind":"seminar-read"}""")!!.unitKind)
         assertEquals("", DraftCodec.read("""{"id":"u1","resource":"playbook:d1"}""")!!.unitKind)
+    }
+
+    /** Heavy Swarm (Phase X, X.5): a gate's declaration and verdict as X.5 writes them. */
+    @Test
+    fun heavySwarmsGateLedgerFromX5Reads() {
+        val text = """{"n":1,"at":5,"kind":"declared","key":"k1","question":"q","armA":"a","armB":"b","print":"p","week":"2026-W49"}""" + "\n" +
+            """{"n":2,"at":9,"kind":"verdict","key":"k1","question":"q","week":"2026-W49","pass":true}""" + "\n"
+        val all = GateLedger.read(text)
+        assertEquals(2, all.size)
+        assertEquals(true, all.last().pass)
+        assertEquals(null, all.last().p)
+        // A question with its verdict is never declared again, however an older build wrote it.
+        assertTrue(GateLedger.refusal(all, "k1", "2026-W50") != null)
     }
 }

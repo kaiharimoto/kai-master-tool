@@ -729,6 +729,23 @@ is still never scheduled, and its ops still wait for the person's Keep."
 - G5 on every draft.
 - A gate that reads worse than the last under the same question's successor is said at the chapter's head.
 
+### 14.4 As built (X.5)
+
+- **The gate ledger** (`core/ai/swarm/measure/GateLedger`, `neue/ai/swarm/SwarmMeasures`). The standing question is the
+  search seat with the kept playbook as its order, against without it (`W.md` §9). It is declared by code when five kept
+  lines are new since the last gate, then `PlaybookSeries` is started. Its verdict is the series' own declared sign test,
+  read from `PlaybookSeriesRecord` once that record is newer than the declaration, and is written with no p-value (Holm
+  steps over the verdicts that have one). Brain-versus-none at the table (`BrainSeries`) is not declared: the profile has no
+  `matches` switch to allow it.
+- **The weekly sealed exam** runs through `CourseExams`, which already refuses Codex and an open study. A sitting is read
+  back from `ExamLog` as a score: the share of the author's turns with recall of at least half. Two falls in a row write
+  an `exam-hold` line to the campaign's log. The exam's score is written to the log alone; nothing in `rate/` or the
+  scheduler reads it (`SwarmLawTest`). While a sitting is due, writing units do not start (the writers drain).
+- **Three-way drafting** runs for a matchup study whose share of the field is above a tenth, or which the person marked
+  deeper or priority. The "a draft a single keeper held" trigger is not wired. The three writers run on the order's steps,
+  as many as answer. `swarm_verdict` takes `pick`. The pick goes in through the ordinary Keep, and the others are journalled
+  as undone, "not picked". `none` queues one merged-draft unit.
+
 ## 15. Three-way drafting
 
 - For a target kai marked `DEEPER` or `PRIORITY`, every `matchup-study` of a field deck above 10 % share, and any draft

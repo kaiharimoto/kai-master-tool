@@ -24,6 +24,8 @@ data class Verdict(
     val contradicts: Map<String, Boolean> = emptyMap(),
     val void: String = "",
     val keeper: Who = Who(),
+    /** A three-way pick (`X.md` §15): the label it kept, `NONE`, or "" when the brief held one draft. */
+    val pick: String = "",
 )
 
 /**
@@ -49,6 +51,7 @@ object KeeperVerdict {
                 string("id", "The item's id", required = true)
                 enum("answer", "yes if the draft contradicts it, else no", listOf("yes", "no"), required = true)
             }
+            enum("pick", "Only when the brief shows three drafts: the one to keep, or none", listOf("A", "B", "C", "none"))
         },
         ToolGroup.META,
         phase = 3,
@@ -81,7 +84,8 @@ object KeeperVerdict {
         val sure = ToolArgs.int(c, "sure")?.takeIf { it in 1..5 } ?: return hold("$UNREAD: no sureness from 1 to 5")
         val reasons = ToolArgs.strings(c, "reasons").map { it.trim().take(REASON_CHARS) }.filter { it.isNotEmpty() }.take(MOST_REASONS)
         val relied = ToolArgs.strings(c, "relied").map { it.trim() }.filter { it.isNotEmpty() }
-        val said = Verdict(outcome, sure, reasons, relied, keeper = keeper)
+        val pick = ToolArgs.string(c, "pick")?.trim()?.uppercase().orEmpty()
+        val said = Verdict(outcome, sure, reasons, relied, keeper = keeper, pick = pick)
         relied.firstOrNull { it !in facts.refs }?.let { return said.copy(outcome = Outcome.HOLD, void = "it relied on $it, which is not this draft's") }
         val answers = HashMap<String, Boolean>()
         ToolArgs.objects(c, "contradicts").forEach { o ->

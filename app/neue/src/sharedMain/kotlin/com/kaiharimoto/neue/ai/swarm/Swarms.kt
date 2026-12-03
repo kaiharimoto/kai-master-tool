@@ -42,6 +42,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperVerdict
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Outcome
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Verdict
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Who
+import com.kaiharimoto.mastertool.core.ai.swarm.measure.ThreeWay
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
@@ -297,6 +298,58 @@ class Swarms(private val h: NeueHolders) {
                 "Held for you: ${why.ifBlank { "the advisor held it" }}."
             }
             Outcome.KEEP -> keep(d, decided)
+        }
+    }
+
+    /**
+     * Three drafts of one piece of work judged together (`X.md` §15): each gated alone; the survivors shown to one keeper as A,
+     * B, C in an order code shuffles, writers withheld; the pick kept through the ordinary Keep, the others undone as not
+     * picked. `none` undoes all three and says a merged draft is wanted (true); a hold holds them all.
+     */
+    suspend fun judgeThree(campaign: String, ids: List<String>, unitBrief: String): Boolean = judging.withLock {
+        withContext(Dispatchers.Main) { judgeThreeNow(campaign, ids, unitBrief) }
+    }
+
+    private suspend fun judgeThreeNow(campaign: String, ids: List<String>, unitBrief: String): Boolean {
+        val drafts = ids.mapNotNull { draft(campaign, it) }.filter { it.state !in DraftState.SETTLED && it.ops.isNotEmpty() }
+        if (drafts.isEmpty()) return false
+        val stored = ai.playbookStored(drafts.first().deck) ?: return false
+        val survivors = drafts.filter { d ->
+            val gates = KeepGates.judge(d, gateContext(d, stored))
+            if (gates.isNotEmpty()) settle(d, DraftState.REFUSED, entryOf(d, JournalOutcome.REFUSED).copy(by = DecidedBy(gate = gates.first().gate), reasons = gates.map { it.toString().take(300) }.take(6)))
+            gates.isEmpty()
+        }
+        if (survivors.size <= 1) {
+            survivors.forEach { judgeNow(it) }
+            return false
+        }
+        val labelled = ThreeWay.labelled(survivors, survivors.first().at)
+        val pick = KeeperPick.choose(survivors.first(), keeperCandidates())
+        val keeper = (pick as? KeeperPick.Result.Chosen)?.pick?.keepers?.firstOrNull()?.let { k -> ai.prefs.connections.firstOrNull { it.id == k.connection } }
+        if (keeper == null) {
+            survivors.forEach { saveDraft(it.copy(state = DraftState.AWAITING_KEEPER)) }
+            return false
+        }
+        val facts = KeeperVerdict.Facts("three-${survivors.first().unit}", survivors.flatMap { d -> d.runs.map { it.ref } }.toSet(), emptySet(), settled = true)
+        val v = withContext(Dispatchers.Default) { ai.keepVerdict(survivors.first(), KeeperBrief.Brief(ThreeWay.brief(labelled, unitBrief), facts), keeper) }
+        val chosen = labelled.firstOrNull { it.first == v.pick }?.second
+        val by = DecidedBy(keepers = listOf(v.keeper))
+        when {
+            v.outcome == Outcome.KEEP && chosen != null -> {
+                keep(chosen, entryOf(chosen, JournalOutcome.KEPT).copy(by = by, reasons = v.reasons, relied = v.relied, sure = v.sure, sameModel = (pick as KeeperPick.Result.Chosen).pick.sameModel))
+                labelled.filter { it.second !== chosen }.forEach { (label, d) ->
+                    settle(d, DraftState.UNDONE, entryOf(d, JournalOutcome.UNDONE).copy(by = by, reasons = listOf("not picked: the advisor kept draft ${labelled.first { it.second === chosen }.first} of three; this was $label")))
+                }
+                return false
+            }
+            v.pick == "NONE" && v.void.isBlank() -> {
+                survivors.forEach { d -> settle(d, DraftState.UNDONE, entryOf(d, JournalOutcome.UNDONE).copy(by = by, reasons = listOf("none of three picked: a merged draft is written next") + v.reasons.take(2))) }
+                return true
+            }
+            else -> {
+                survivors.forEach { d -> settle(d, DraftState.HELD, entryOf(d, JournalOutcome.HELD).copy(by = by, reasons = listOf(v.void.ifBlank { "the advisor held the three drafts" }) + v.reasons.take(2))) }
+                return false
+            }
         }
     }
 

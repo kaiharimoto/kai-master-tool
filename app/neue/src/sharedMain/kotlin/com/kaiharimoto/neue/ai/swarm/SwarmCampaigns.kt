@@ -19,6 +19,8 @@ import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmRestore
 import com.kaiharimoto.mastertool.core.ai.swarm.UnitView
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
+import com.kaiharimoto.mastertool.core.ai.swarm.Steer
+import com.kaiharimoto.mastertool.core.ai.swarm.measure.ThreeWay
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
 import com.kaiharimoto.mastertool.core.ai.swarm.rate.Rating
 import com.kaiharimoto.mastertool.core.ai.swarm.rate.Parts
@@ -42,6 +44,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -235,8 +238,13 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         parts.forEach { p -> ratings[p.id]?.let { r -> append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.RATED, part = p.id, why = "${r.kind} ${r.low}–${r.high}", cycle = v.cycle + 1) } } }
         cycleRead[c.id] = parts to ratings
         runCatching { scheduler.regional(c, parts, ratings) }
+        // Measurement (§14): a gate declared before its series plays; the weekly sealed exam, which chooses no work.
+        runCatching { measures.gate(c) }
         writeProgress(c, cycleEnds = true)
     }
+
+    /** The gate ledger and the sealed exam (X.5). */
+    private val measures by lazy { SwarmMeasures(swarms, ai) }
 
     private suspend fun tick(c: Campaign, v: CampaignView) {
         val began = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.at
@@ -249,8 +257,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val lanes = c.lanes.perConnection * maxOf(1, ai.prefs.connections.size)
         if (running >= lanes) return
         val waiting = Backlog.waiting(swarms.drafts(c.id))
-        // Past the advisor's backlog only units that need no model start (§5.4).
-        val writing = Backlog.writingAllowed(waiting, c)
+        // Past the advisor's backlog only units that need no model start (§5.4); while the sealed exam is due or sitting,
+        // the deck's writers drain first (§14.2).
+        val sitting = runCatching { measures.exam(c) }.getOrDefault(false)
+        val writing = Backlog.writingAllowed(waiting, c) && !sitting
         val (parts, ratings) = cycleRead[c.id] ?: return
         // The seminar first (§16): while any part of it is unread, a seminar-read unit goes ahead of the allocation.
         if (writing && v.queued.none { it.kind == SwarmScheduler.SEMINAR_READ }) {
@@ -267,7 +277,15 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             return
         }
         // Lanes go to the highest gain per hour, re-read as each unit ends.
-        scheduler.choose(c, parts, ratings, 1, writing).firstOrNull()?.let { ch -> launchUnit(c, queue(c, ch)) }
+        scheduler.choose(c, parts, ratings, 1, writing).firstOrNull()?.let { ch ->
+            val part = parts.firstOrNull { it.id == ch.part }
+            val mark = Steer.marks(log(c.id)).lastOrNull { it.target == ch.part }?.mark
+            if (ch.unitKind == SwarmScheduler.MATCHUP_STUDY && ThreeWay.wanted(mark, part?.weight, heldBySingle = false) && running + 3 <= lanes) {
+                launchThree(c, queue(c, ch), part)
+            } else {
+                launchUnit(c, queue(c, ch))
+            }
+        }
     }
 
     private fun queue(c: Campaign, ch: Allocation.Choice): UnitView {
@@ -329,6 +347,38 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             d?.let { swarms.saveDraft(it.copy(state = DraftState.UNDONE)) }
         }
         ended(c, u, startedAt, lowBefore, listOfNotNull(d?.id), r.state?.name?.lowercase().orEmpty())
+    }
+
+    /**
+     * Three writers on one piece of work (§15), each its own crew on its own step of the failover order where there are three
+     * (else the steps there are, said in the journal as one model), none seeing another's draft; judged together.
+     */
+    private fun launchThree(c: Campaign, u: UnitView, part: Part?) {
+        val conns = ai.prefs.connections.map { Failover.Conn(it.id, it.provider, it.model) }
+        val order = c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }
+        val steps = order.filter { s -> conns.any { it.id == s.connection } && s.connection !in outUntil.keys }.mapNotNull { s -> ai.prefs.connections.firstOrNull { it.id == s.connection } }
+        if (steps.isEmpty()) return
+        val now = System.currentTimeMillis()
+        append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, why = "three ways") }
+        work.launch {
+            val brief = scheduler.brief(u.kind, part)
+            val lowBefore = cycleRead[c.id]?.second?.get(u.part)?.low ?: 0.0
+            val ids = ThreeWay.LABELS.indices.map { i -> "${u.unit}-${i + 1}" }
+            val results = ids.mapIndexed { i, id ->
+                async {
+                    runCatching { swarms.runUnit(c.id, c.deck, id, brief, steps[i % steps.size], null, against = part?.target.orEmpty(), unitKind = u.kind) }.getOrNull()
+                }
+            }.map { it.await() }
+            results.filterNotNull().forEach { r -> spent(c, ai.prefs.connections.firstOrNull { it.id == r.draft?.writer?.connection } ?: steps.first(), r) }
+            val drafts = results.mapNotNull { it?.draft }.filter { it.ops.isNotEmpty() }
+            drafts.forEach { swarms.saveDraft(it.copy(state = DraftState.WAITING)) }
+            val merge = swarms.judgeThree(c.id, drafts.map { it.id }, brief)
+            if (merge) {
+                val merged = "u" + System.currentTimeMillis()
+                append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_QUEUED, unit = merged, unitKind = u.kind, part = u.part, why = "a merged draft: the advisor picked none of three", draft = merged) }
+            }
+            ended(c, u, now, lowBefore, drafts.map { it.id }, "three ways")
+        }
     }
 
     /** A seminar-read unit's brief for [target] (`<id>#<part>`): the part's text, as the timeline renders it now. */
