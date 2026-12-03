@@ -48,13 +48,27 @@ class BookPdfTest {
 
     @Test
     fun theWordsSitOnTheGrid() {
-        // Every line of words is set at one of the phone's six sizes, and nothing in the PDF's own words is under 11 pt.
-        val pdf = String(BookPdf.render(book, fonts, { pictures[it] }, null, "1 October 2026"), Charsets.ISO_8859_1)
-        val sizes = Regex("""/F\d+ ([\d.]+) Tf""").findAll(pdf).map { it.groupValues[1].toFloat() }.toSet()
+        // Every size in the whole PDF is one of the phone's six, and none is under 11 (FORMAT.md §2) — the pictures' words,
+        // the big numbers and a card with no art included.
+        val noArt = String(BookPdf.render(book, fonts, { null }, null, "1 October 2026"), Charsets.ISO_8859_1)
+        val withArt = String(BookPdf.render(book, fonts, { pictures[it] }, null, "1 October 2026"), Charsets.ISO_8859_1)
         val scale = BookGrid.PHONE.type.all.map { it.second.size }.toSet()
-        // The pictures keep their own sizes until they are laid on the grid themselves (slice 2); the page's words are on it.
-        assertTrue(scale.all { it in sizes || it == BookGrid.PHONE.type.display.size }, "the scale is used: $sizes")
-        assertTrue(BookGrid.PHONE.type.body.size in sizes)
+        listOf(noArt, withArt).forEach { pdf ->
+            val sizes = Regex("""/F\d+ ([\d.]+) Tf""").findAll(pdf).map { it.groupValues[1].toFloat() }.toSet()
+            assertTrue(sizes.isNotEmpty())
+            assertTrue(sizes.all { it in scale }, "off the scale: ${sizes - scale}")
+        }
+    }
+
+    @Test
+    fun noPageEndsOnASectionHead() {
+        // A head keeps with its first block (2026-12, the review): the page its head is on is the page its first block begins.
+        val placed = BookPdf.sections(book, fonts) { pictures[it] }
+        assertEquals(book.chapters.filter { it.written }.sumOf { it.sections.size }, placed.size)
+        placed.forEach { (id, pages) -> assertEquals(pages.first, pages.second, "$id: its head on page ${pages.first}, its first block on ${pages.second}") }
+        // And with every block a long note, a long book still keeps them.
+        val long = book.copy(chapters = book.chapters.map { c -> c.copy(sections = c.sections.map { s -> s.copy(blocks = listOf(Block.Text("Words. ".repeat(300))) + s.blocks) }) })
+        BookPdf.sections(long, fonts) { pictures[it] }.forEach { (id, pages) -> assertEquals(pages.first, pages.second, id) }
     }
 
     @Test

@@ -92,7 +92,7 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
     /** One line of micro caps on the grid, in the line box from [top]. */
     fun microLine(text: String, x: Float, top: Float, gray: Float = INK45) {
         val t = grid.type.micro
-        ink.text(regular, t.size, x, grid.baseline(top, t), text.uppercase(), gray, tracking = t.size * 0.08f)
+        ink.text(regular, t.size, x, grid.baseline(top, t), caps(text), gray, tracking = t.size * 0.08f)
     }
 
     fun height(text: String, width: Float, face: Face = regular, size: Float = BODY, lead: Float = LEAD, max: Int = Int.MAX_VALUE, tracking: Float = 0f): Float =
@@ -100,9 +100,9 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
 
     /** Micro caps: small, upper case, tracked open (MuType's micro, +0.08 em). */
     fun micro(text: String, x: Float, baseline: Float, gray: Float = INK45, size: Float = grid.type.micro.size) =
-        ink.text(regular, size, x, baseline, text.uppercase(), gray, tracking = size * 0.08f)
+        ink.text(regular, size, x, baseline, caps(text), gray, tracking = size * 0.08f)
 
-    fun microWidth(text: String, size: Float = grid.type.micro.size) = regular.width(text.uppercase(), size, size * 0.08f)
+    fun microWidth(text: String, size: Float = grid.type.micro.size) = regular.width(caps(text), size, size * 0.08f)
 
     /** A headline that makes a claim: display type, tight. The height it took. */
     fun headline(text: String, x: Float, top: Float, width: Float, size: Float = 26f, gray: Float = INK): Float =
@@ -164,8 +164,37 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
 
         fun two(n: Int) = n.toString().padStart(2, '0')
 
+        private val AI = Regex("""\bAi\b""")
+
+        /** [text] in capitals for micro caps — but Ai's name as it is written: it is never set in capitals (`MicroCaps`). */
+        fun caps(text: String): String {
+            var at = 0
+            return buildString {
+                AI.findAll(text).forEach { m ->
+                    append(text.substring(at, m.range.first).uppercase())
+                    append(m.value)
+                    at = m.range.last + 1
+                }
+                append(text.substring(at).uppercase())
+            }
+        }
+
         /** Markup a reader should not see: `[[Card]]` is the card's name, `**x**` is x. */
         fun clean(text: String): String = text.replace("[[", "").replace("]]", "").replace("**", "")
+
+        /** A card with no picture writes its name at this size — the grid's micro — or not at all. */
+        const val PLACEHOLDER = 11f
+
+        /**
+         * The lines of [name] a card with no picture writes in its [w] × [h] box, at [PLACEHOLDER] (2026-12: nothing under 11):
+         * every word whole and every line inside the box, or none at all — the name is beside the tile already.
+         */
+        fun placeholder(name: String, measure: (String) -> Float, w: Float, h: Float): List<String> {
+            val room = w - 6
+            if (name.split(' ').any { it.isNotEmpty() && measure(it) > room }) return emptyList()
+            val lines = wrapWith(name, measure, room)
+            return if (lines.size * 13f + 4f <= h) lines else emptyList()
+        }
 
         /** Words broken into lines no wider than [width] as [measure] measures them. */
         fun wrapWith(text: String, measure: (String) -> Float, width: Float): List<String> {

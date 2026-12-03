@@ -34,6 +34,9 @@ object BookPdf {
     private val TOP = GRID.marginTop
     /** The last line a page's words may end on: the bottom margin, on the unit. */
     private val BOTTOM = GRID.snap(H - GRID.marginBottom) - GRID.unit
+
+    /** A page's room for blocks, under the running head. */
+    private val PAGE = BOTTOM - GRID.marginTop
     private val U = GRID.unit
     private val T = GRID.type
 
@@ -57,6 +60,20 @@ object BookPdf {
         val second = Paper(fonts, art, hero, zlib, book.title).also { it.pen.marks = marks }
         Layout(second, book, bookArt, updated, first.landed, notes).run()
         return second.finish()
+    }
+
+    /**
+     * Where each section landed, laid out as [render] lays it: its id to the page of its head and the page its first block
+     * began on (2026-12). For the test that a head never ends a page.
+     */
+    internal fun sections(book: GuideBook, fonts: GuideFonts, art: (String) -> PdfImage?): Map<String, Pair<Int, Int>> {
+        val shown = book.copy(chapters = book.chapters.filter { it.written })
+        val paper = Paper(fonts, art, art, null, shown.title)
+        Layout(paper, shown, BookArt.of(Faces.of(fonts), shown), "", null, BookNotes()).run()
+        return shown.chapters.flatMap { it.sections }.mapNotNull { s ->
+            val head = paper.landed[s.id]?.first ?: return@mapNotNull null
+            s.id to (head to (paper.firstAt[s.id] ?: head))
+        }.toMap()
     }
 
     /** The card the cover sets large: the engine's first hub, else the first lesson's card, else the first role's. */
@@ -89,6 +106,9 @@ object BookPdf {
 
         /** Chapter and section ids to the page (1-based) and the place they begin. */
         val landed = LinkedHashMap<String, Pair<Int, Float>>()
+
+        /** A section's id to the page its first block began on: a head never ends a page, so it is the head's page. */
+        val firstAt = LinkedHashMap<String, Int>()
         val links = mutableListOf<Triple<PdfPage, FloatArray, String>>()
 
         fun screen(head: String = this.head, running: Boolean = true) {
@@ -248,9 +268,12 @@ object BookPdf {
         /** A section, run on after the last: its kicker, its head (or its lesson's maxim), then its blocks. */
         private fun section(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section) {
             val headed = s.blocks.firstOrNull() !is Block.Lesson
-            val headH = if (headed) pen.setHeight(s.title, CW, T.head, faces.bold) else 0f
-            // A head is never the last thing on a page: it keeps its kicker and three lines of what follows.
-            if (!paper.room(T.micro.lead + headH + 3 * T.body.lead) && paper.y > TOP) {
+            val headH = if (headed) pen.setHeight(s.title, CW, T.head, faces.bold) + U else 0f
+            // A head is never the last thing on a page: it keeps with what its first block needs before it draws — the
+            // whole picture when it moves whole, its first drawing when it cannot, three lines of words.
+            val first = s.blocks.firstOrNull { it !is Block.Unknown }
+            val keep = first?.let { b -> need(b).let { if (T.micro.lead + headH + it > PAGE) firstPiece(b) else it } } ?: 0f
+            if (!paper.room(T.micro.lead + headH + keep) && paper.y > TOP) {
                 paper.page.line(MARGIN, paper.y, W - MARGIN, paper.y, INK, 1f)
                 paper.y += 2 * U
             }
@@ -259,10 +282,14 @@ object BookPdf {
             pen.microLine("— ${c.title}", col2, paper.y, INK45)
             paper.y += T.micro.lead
             if (headed) paper.y += pen.set(s.title, MARGIN, paper.y, CW, T.head, faces.bold, tracking = -0.2f) + U
+            var pending: String? = s.id
             s.blocks.forEach { b ->
                 // The person's marks (H.6): a highlighted block barred in the margin beside it, on the page it ends on;
                 // their note boxed under it.
                 val mark = notes.of(b.id)
+                // Before it draws, the room it needs: what a section's head kept for its first block.
+                if (b !is Block.Unknown) paper.room(if (b === first) keep else need(b))
+                pending?.let { id -> if (b !is Block.Unknown) { paper.firstAt[id] = paper.screens.size; pending = null } }
                 val startPage = paper.page
                 val startY = paper.y
                 block(b)
@@ -302,6 +329,43 @@ object BookPdf {
                     paper.y += U
                 }
             }
+        }
+
+        /**
+         * The room [b] asks for before it draws (2026-12): a picture block that fits a page moves to the next one whole
+         * rather than break; one longer than a page, its first drawing; words, three lines (they break between any two).
+         */
+        private fun need(b: Block): Float = when (b) {
+            is Block.Unknown -> 0f
+            is Block.Text -> minOf(height(b), 3 * T.body.lead + if (b.label.isNotBlank()) T.micro.lead else 0f)
+            else -> height(b).let { if (it <= PAGE) it else firstPiece(b) }
+        }
+
+        /** What [b] draws first: its first drawing, or its first lines of words. */
+        private fun firstPiece(b: Block): Float = when (b) {
+            is Block.Text -> minOf(height(b), T.body.lead + if (b.label.isNotBlank()) T.micro.lead else 0f)
+            is Block.Unknown -> 0f
+            else -> art.drawings(b, CW).firstOrNull()?.height?.let { minOf(it, PAGE) } ?: 0f
+        }
+
+        /** The whole height [b] takes on a page, as [block] will lay it out. */
+        private fun height(b: Block): Float = when (b) {
+            is Block.Unknown -> 0f
+            is Block.Text -> {
+                val paras = b.text.split('\n').filter { it.isNotBlank() }
+                (if (b.label.isNotBlank()) T.micro.lead else 0f) + paras.fold(0f) { h, p ->
+                    val lines = if (pen.marked(p)) pen.markedLines(p, faces.regular, T.body, CW).size else pen.wrap(p, faces.regular, T.body.size, CW).size
+                    h + lines * T.body.lead + U
+                } + U
+            }
+            is Block.Line -> {
+                var h = art.drawings(b, CW).fold(0f) { a, d -> a + GRID.snap(d.height) }
+                if (b.frames && b.line.steps.isNotEmpty()) {
+                    h += 3 * U + T.micro.lead + art.frames(b.line, GRID.span(3)).chunked(2).fold(0f) { a, pair -> a + GRID.snap(pair.maxOf { it.drawing.height }) + 2 * U }
+                }
+                h + U
+            }
+            else -> art.drawings(b, CW).fold(0f) { a, d -> a + GRID.snap(d.height) + U } + U
         }
 
         /** A drawing where the page has room for it, else at the top of the next; it takes whole units. */

@@ -136,7 +136,8 @@ fun Pen.lessonHead(l: Block.Lesson, width: Float): Float {
     if (l.number.isNotBlank()) {
         ink.fillRect(0f, y, width, 2f, INK)
         y += grid.unit
-        val size = minOf(t.display.size, t.display.size * width / mono.width(l.number, t.display.size, -t.display.size * 0.035f))
+        // On the scale: display when it fits the width, else the chapter's size — never fitted to an odd size.
+        val size = if (mono.width(l.number, t.display.size, -t.display.size * 0.035f) <= width) t.display.size else t.chapter.size
         ink.text(mono, size, -1f, y + size * 0.86f, l.number, INK, tracking = -size * 0.035f)
         val nw = mono.width(l.number, size, -size * 0.035f)
         val lw = width - nw - 2 * grid.gutter
@@ -199,7 +200,7 @@ private fun Pen.chokeText(s: ReaderGuide.Step, w: Float): Float = colX(w, 2 + mi
 private fun Pen.chokeHeightAt(s: ReaderGuide.Step, w: Float): Float {
     val t = grid.type
     val tx = chokeText(s, w)
-    val words = t.caption.lead + if (s.ifStopped.isBlank()) 0f else setHeight("If stopped: " + s.ifStopped, w - tx, t.caption)
+    val words = setHeight(stoppers(s), w - tx, t.caption, bold) + if (s.ifStopped.isBlank()) 0f else setHeight("If stopped: " + s.ifStopped, w - tx, t.caption)
     return grid.snap(t.micro.lead + maxOf(col(w) * CARD, words)) + 3 * grid.unit
 }
 
@@ -211,9 +212,12 @@ private fun Pen.chokeAt(s: ReaderGuide.Step, top: Float, w: Float) {
     val y = top + grid.unit + t.micro.lead
     s.stoppedBy.take(3).forEachIndexed { k, c -> card(c, colX(w, 2 + k), y, tile) }
     val tx = chokeText(s, w)
-    label(fit(s.stoppedBy.joinToString(" · ") { short(it) }, bold, t.caption.size, w - tx), tx, y, t.caption, bold)
-    if (s.ifStopped.isNotBlank()) set("If stopped: " + s.ifStopped, tx, y + t.caption.lead, w - tx, t.caption, gray = INK70)
+    // The stoppers' names wrap rather than cut: a reader needs every one.
+    val names = set(stoppers(s), tx, y, w - tx, t.caption, bold)
+    if (s.ifStopped.isNotBlank()) set("If stopped: " + s.ifStopped, tx, y + names, w - tx, t.caption, gray = INK70)
 }
+
+private fun Pen.stoppers(s: ReaderGuide.Step) = s.stoppedBy.joinToString(" · ") { short(it) }
 
 /** The field after one step, as one frame of a line's small multiples. */
 data class FrameState(val up: List<String>, val down: List<String>, val active: List<String>, val changed: Set<String>)

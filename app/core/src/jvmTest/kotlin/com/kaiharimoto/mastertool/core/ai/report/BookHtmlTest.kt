@@ -54,7 +54,9 @@ class BookHtmlTest {
         // The drawings, without the one hidden library of pictures they use.
         val svgs = Regex("<svg .*?</svg>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { it.value }.filter { "<defs>" !in it && "class=\"mk\"" !in it }.toList()
         assertTrue(expected > 0)
-        assertEquals(expected, svgs.size)
+        // Each laid out twice: at the phone's column and the desk's (the review, 2026-12).
+        assertEquals(expected * 2, svgs.size)
+        assertEquals(expected, Regex("<figure class=\"ph\">").findAll(html).count() + Regex("<div class=\"frames ph\">.*?</div>", RegexOption.DOT_MATCHES_ALL).findAll(html).sumOf { Regex("<figure>").findAll(it.value).count() })
         // Each is well-formed XML, with no number a browser cannot read, and clip paths never collide.
         val parser = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
         svgs.forEach { parser.parse(it.byteInputStream()) }
@@ -75,7 +77,7 @@ class BookHtmlTest {
         // The pictures are laid out at the phone's six columns and drawn at that size: none scaled down.
         svgs.forEach { svg ->
             val w = Regex("width=\"([\\d.]+)\"").find(svg)!!.groupValues[1].toFloat()
-            assertTrue(w <= BookHtml.COLUMN + 0.5f, "a picture wider than the phone's column: $w")
+            assertTrue(w <= BookHtml.DESK + 0.5f, "a picture wider than the desk's column: $w")
         }
     }
 
@@ -100,6 +102,19 @@ class BookHtmlTest {
         assertTrue("<p>Go &lt;now&gt; &amp; win.</p>" in html)
         assertTrue("<p class=\"label\">Why</p>" in html)
         assertTrue("&quot;first&quot;" in html || "\"first\"" in html)
+    }
+
+    @Test
+    fun everySizeInThePageIsOnTheScale() {
+        // The twin of the PDF's check (the review): every font-size the SVGs set is one of the six, none under 11 — with art
+        // and with none, where a card's tile writes its name or nothing.
+        val scale = com.kaiharimoto.mastertool.core.ai.report.book.BookGrid.PHONE.type.all.map { it.second.size }.toSet()
+        listOf(art, { _: String -> null }).forEach { a ->
+            val html = BookHtml.render(book, raw, faces, a)
+            val sizes = Regex("font-size=\"([\\d.]+)\"").findAll(html).map { it.groupValues[1].toFloat() }.toSet()
+            assertTrue(sizes.isNotEmpty())
+            assertTrue(sizes.all { it in scale }, "off the scale: ${sizes - scale}")
+        }
     }
 
     @Test

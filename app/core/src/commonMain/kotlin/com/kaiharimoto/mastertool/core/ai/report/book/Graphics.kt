@@ -156,14 +156,21 @@ fun Pen.hatch(x: Float, y: Float, w: Float, h: Float, gray: Float = INK, width: 
 }
 
 /** One number to remember: its label, the numeral, a 0–100 bar with a tick at 50 and [target] marked. */
-fun Pen.bigNumber(value: Double, label: String, x: Float, top: Float, w: Float, target: Double? = 0.75, size: Float = 48f): Float {
+fun Pen.bigNumber(value: Double, label: String, x: Float, top: Float, w: Float, target: Double? = 0.75): Float {
     microLine(label, x, top, INK45)
     val text = GuideFacts.percent(value)
     val numTop = top + mic.lead
+    val size = numberSize(text, w)
     ink.text(mono, size, x - size * 0.04f, numTop + size * 0.86f, text, INK, tracking = -size * 0.04f)
     val by = grid.snap(numTop + size) + grid.unit
     axis(x, by, w, value, target)
     return by + 4f + grid.unit + mic.lead - top
+}
+
+/** A number to remember at the scale's display size when it fits [w], else the chapter's: never a size fitted to the width. */
+fun Pen.numberSize(text: String, w: Float): Float {
+    val display = grid.type.display.size
+    return if (mono.width(text, display, -display * 0.04f) <= w) display else grid.type.chapter.size
 }
 
 /** A 0–100 axis: the bar to [value], a tick at 50, the [target] marked and named under it. */
@@ -185,16 +192,18 @@ fun Pen.compareBars(rows: List<Pair<String, Double>>, x: Float, top: Float, w: F
     val numW = mono.width("100%", cap.size) + grid.gutter
     val labelW = minOf(w * 0.4f, (rows.maxOfOrNull { regular.width(it.first, cap.size) } ?: 0f) + grid.gutter)
     val barW = w - labelW - numW
-    val step = bar + 2 * grid.unit
     var y = top
     rows.forEachIndexed { i, (name, v) ->
         val strong = i == rows.lastIndex
-        val rowTop = y + (bar - cap.lead) / 2
-        label(fit(name, if (strong) medium else regular, cap.size, labelW - grid.gutter), x, rowTop, cap, if (strong) medium else regular, if (strong) INK else INK70)
+        val face = if (strong) medium else regular
+        // A label too long for its column wraps under itself: a reader needs all of it.
+        val words = setHeight(name, labelW - grid.gutter, cap, face)
+        val rowTop = y + maxOf(0f, (bar - cap.lead) / 2)
+        set(name, x, rowTop, labelW - grid.gutter, cap, face, if (strong) INK else INK70)
         ink.fillRect(x + labelW, y, barW, bar, INK06)
         ink.fillRect(x + labelW, y, barW * v.toFloat().coerceIn(0f, 1f), bar, if (strong) INK else INK45)
-        right(mono, cap.size, x + w, grid.baseline(rowTop, cap), GuideFacts.percent(v), if (strong) INK else INK70)
-        y += step
+        right(mono, cap.size, x + w, grid.baseline(y + (bar - cap.lead) / 2, cap), GuideFacts.percent(v), if (strong) INK else INK70)
+        y += grid.snap(maxOf(bar, rowTop - y + words)) + 2 * grid.unit
     }
     if (target != null) {
         val tx = x + labelW + barW * target.toFloat()
@@ -401,8 +410,8 @@ fun Pen.hands(facts: GuideFacts, x: Float, top: Float, w: Float): Float {
             // Named by the guide's first role, which is what the number counts (the starters, as the guide is told).
             GuideFacts.Verdict.BRICK -> "No ${facts.roles.firstOrNull()?.name?.lowercase() ?: "starter"}. ${GuideFacts.percent(facts.brick)} of hands."
         }
-        label(fit(verdict, regular, cap.size, w - cw - grid.gutter), x + cw + grid.gutter, y, cap, gray = INK70)
-        y += mic.lead + grid.unit
+        val said = set(verdict, x + cw + grid.gutter, y, w - cw - grid.gutter, cap, gray = INK70)
+        y += maxOf(mic.lead, said) + grid.unit
         hand.cards.take(6).forEachIndexed { i, c ->
             val cx = x + colX(w, i + 1)
             if (hand.verdict != GuideFacts.Verdict.BRICK && c == hand.starter) card(c, cx, y, tile, line = 3f, gray = INK) else card(c, cx, y, tile)

@@ -23,6 +23,15 @@ object BookHtml {
     val FRAME = BookGrid.PHONE.span(3)
 
     /**
+     * The desk's reading column (six of twelve): at a desk a picture is laid out again at this width, so it fills the column
+     * the words fill (the review, 2026-12). Only the vectors are doubled; every card's art stays one picture.
+     */
+    val DESK = BookGrid.DESK.span(6)
+
+    /** A line's frames at a desk, two across the desk's column. */
+    val DESK_FRAME = (DESK - BookGrid.DESK.gutter) / 2
+
+    /**
      * [book] as HTML. [fonts] are the app's own (embedded, so the pictures' measured text sets as it was measured); [art] a
      * card's art by name as a `data:` address or a link, [hero] the cover's larger one.
      */
@@ -54,7 +63,7 @@ object BookHtml {
         append(STYLE).append("</style></head><body><div class=\"page\">")
 
         // The desk's rail: the contents again, sticking beside the column (hidden on a phone, where the cover has them).
-        append("<nav class=\"rail\" aria-label=\"Contents\"><p class=\"micro\">").append(esc(book.title)).append("</p>")
+        append("<nav class=\"rail\" aria-label=\"Contents\"><p class=\"micro\">").append(caps(book.title)).append("</p>")
         contents(book)
         append("</nav><main>")
 
@@ -80,7 +89,7 @@ object BookHtml {
             }
             c.sections.forEachIndexed { si, s ->
                 append("<article id=\"").append(attr(s.id)).append("\"><p class=\"kicker\"><span>").append(two(ci + 1)).append('.').append(si + 1)
-                    .append("</span> — ").append(esc(c.title)).append("</p>")
+                    .append("</span> — ").append(caps(c.title)).append("</p>")
                 if (s.blocks.firstOrNull() !is Block.Lesson) append("<h3>").append(esc(s.title)).append("</h3>")
                 s.blocks.forEach { b ->
                     if (b is Block.Unknown) return@forEach
@@ -130,24 +139,27 @@ object BookHtml {
             is Block.Text -> {
                 if (b.text.isBlank()) return
                 append("<div class=\"text\">")
-                if (b.label.isNotBlank()) append("<p class=\"label\">").append(esc(b.label)).append("</p>")
+                if (b.label.isNotBlank()) append("<p class=\"label\">").append(caps(b.label)).append("</p>")
                 b.text.split('\n').filter { it.isNotBlank() }.forEach { append("<p>").append(words.html(it)).append("</p>") }
                 append("</div>")
             }
             is Block.Unknown -> Unit
             is Block.Line -> {
-                art.drawings(b, COLUMN).forEach { append(svg.figure(it)) }
+                both { w, cls -> art.drawings(b, w).forEach { append(svg.figure(it, cls)) } }
                 if (b.frames && b.line.steps.isNotEmpty()) {
-                    append("<p class=\"micro rule\">The board after each play</p><div class=\"frames\">")
+                    append("<p class=\"micro rule\">The board after each play</p>")
+                    append("<div class=\"frames ph\">")
                     art.frames(b.line, FRAME).forEach { append(svg.figure(it.drawing)) }
+                    append("</div><div class=\"frames dk\">")
+                    art.frames(b.line, DESK_FRAME).forEach { append(svg.figure(it.drawing)) }
                     append("</div>")
                 } else if (b.line.endBoard.isNotEmpty() || b.line.endSet.isNotEmpty()) {
                     val end = Block.Board(b.line.endBoard, b.line.endSet, "Ends on: " + (b.line.endBoard + b.line.endSet.map { "$it (set)" }).joinToString(", "))
                     append("<p class=\"micro\">Ends on</p>")
-                    art.drawings(end, COLUMN).forEach { append(svg.figure(it)) }
+                    both { w, cls -> art.drawings(end, w).forEach { append(svg.figure(it, cls)) } }
                 }
             }
-            else -> art.drawings(b, COLUMN).forEach { append(svg.figure(it)) }
+            else -> both { w, cls -> art.drawings(b, w).forEach { append(svg.figure(it, cls)) } }
         }
     }
 
@@ -174,6 +186,15 @@ object BookHtml {
             plain(text.substring(at))
         }
     }
+
+    /** A picture laid out twice: at the phone's column (class `ph`) and the desk's (`dk`); the page shows the one that fits. */
+    private inline fun both(draw: (Float, String) -> Unit) {
+        draw(COLUMN, "ph")
+        draw(DESK, "dk")
+    }
+
+    /** Words set in micro caps by the page's style, escaped — but Ai's name kept as it is written, never in capitals. */
+    private fun caps(s: String): String = esc(s).replace(Regex("""\bAi\b"""), "<span class=\"ai\">Ai</span>")
 
     internal fun esc(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -222,6 +243,7 @@ object BookHtml {
         .text p{margin:0 0 ${px(G.unit)}}
         .label{${type(G.type.micro)};letter-spacing:0.08em;text-transform:uppercase}
         .named{white-space:nowrap}
+        .ai{text-transform:none}
         .mk{display:inline-block;vertical-align:-0.2em;margin-right:0.25em}
         figure{margin:${px(G.unit)} 0}
         figure svg{display:block;max-width:100%;height:auto}
@@ -235,6 +257,7 @@ object BookHtml {
         .note{border:1px solid #111;padding:0 ${px(G.unit)} ${px(G.unit)};margin:${px(G.unit)} 0 ${px(2 * G.unit)}}
         .note .micro{margin-top:${px(G.unit)}}
         @media (max-width:${px(COLUMN + 2 * G.margin - 1)}){.frames{grid-template-columns:1fr 1fr}}
+        .dk{display:none}
         @media (min-width:1024px){
         .page{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:${px(D.gutter)};max-width:${px(D.width)};padding:0 ${px(D.margin)} ${px(6 * D.unit)}}
         .rail{display:block;grid-column:1/4;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:${px(4 * D.unit)} 0}
@@ -242,6 +265,9 @@ object BookHtml {
         .rail ol ol li{font-weight:400;${type(D.type.caption)};color:#444;margin-left:${px(4 * D.unit)}}
         .rail .n{width:${px(4 * D.unit)}}
         main{grid-column:4/10}
+        .ph{display:none}
+        figure.dk{display:block}
+        .frames.dk{display:grid;grid-template-columns:repeat(2,${px(DESK_FRAME)});gap:${px(2 * D.unit)} ${px(D.gutter)}}
         .bar{display:none}
         .hero{width:100%;margin:0}
         .hl{margin-left:-${px(D.gutter)};padding-left:${px(D.gutter - 3)}}
@@ -288,8 +314,8 @@ object SvgInk {
             append("</defs></svg>")
         }
 
-        /** [d] as an SVG in a figure, scaling to the width it is given. */
-        fun figure(d: Drawing): String = "<figure>" + svg(d) + "</figure>"
+        /** [d] as an SVG in a figure, drawn at its own width; [cls] says which layout it is for (`ph`, `dk`). */
+        fun figure(d: Drawing, cls: String? = null): String = (if (cls == null) "<figure>" else "<figure class=\"$cls\">") + svg(d) + "</figure>"
 
         /** A mark beside a name in the words ([BookMarks.drawing]): an SVG set in the line. */
         fun mark(d: Drawing): String = svg(d, "mk")
@@ -350,9 +376,8 @@ object SvgInk {
             }
             append("<rect x=\"").append(n(o.x)).append("\" y=\"").append(n(o.top)).append("\" width=\"").append(n(o.w)).append("\" height=\"").append(n(o.h))
                 .append("\" fill=\"").append(gray(0.95f)).append("\"/>")
-            val size = if (o.w > 40) 6.5f else 5f
-            Pen.wrapWith(o.name, { s -> mono.width(s, size) }, o.w - 6).take(5).forEachIndexed { i, l ->
-                text(Weight.MONO, size, o.x + 3, o.top + 9 + i * (size + 2), l, 0.55f, 0f)
+            Pen.placeholder(o.name, { s -> mono.width(s, Pen.PLACEHOLDER) }, o.w, o.h).forEachIndexed { i, l ->
+                text(Weight.MONO, Pen.PLACEHOLDER, o.x + 3, o.top + 13 + i * 13, l, 0.55f, 0f)
             }
         }
 

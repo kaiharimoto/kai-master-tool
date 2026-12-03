@@ -115,8 +115,7 @@ class PdfInk(
         }
         page.fillRect(x, top, w, h, 0.95f)
         val mono = fonts[Weight.MONO] ?: return
-        val size = if (w > 40) 6.5f else 5f
-        Pen.wrapWith(name, { s -> mono.width(s, size) }, w - 6).take(5).forEachIndexed { i, l -> page.text(mono, size, x + 3, top + 9 + i * (size + 2), l, 0.55f) }
+        Pen.placeholder(name, { t -> mono.width(t, Pen.PLACEHOLDER) }, w, h).forEachIndexed { i, l -> page.text(mono, Pen.PLACEHOLDER, x + 3, top + 13 + i * 13, l, 0.55f) }
     }
 
     override fun artwork(name: String, x: Float, top: Float, w: Float, h: Float) {
