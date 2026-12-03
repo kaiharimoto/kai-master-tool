@@ -49,4 +49,15 @@ class InboundPathTest {
         listOf("ai/swarm/c1/drafts/u1.json", "ai/swarm/c1/journal.jsonl", "ai/swarm/c1/campaign.json").forEach { assertNull(InboundPath.safe(it), it) }
         assertEquals("ai/swarmnotes.md", InboundPath.safe("ai/swarmnotes.md"))
     }
+
+    @Test
+    fun aBackupRestoresACampaignsRecordAndNeverItsDrafts() {
+        // X.2: the journal, log, campaign and gates by name; drafts never; a sync never takes any of them.
+        listOf("ai/swarm/c1/journal.jsonl", "ai/swarm/c1/log.jsonl", "ai/swarm/c1/campaign.json", "ai/swarm/c1/gates.jsonl").forEach {
+            assertEquals(it, InboundPath.restorable(it), it)
+            assertNull(InboundPath.safe(it), it)
+        }
+        listOf("ai/swarm/c1/drafts/u1.json", "ai/swarm/../journal.jsonl", "ai/swarm/.c/journal.jsonl", "ai/credentials.json").forEach { assertNull(InboundPath.restorable(it), it) }
+        assertEquals("decks/x.json", InboundPath.restorable("decks/x.json"))
+    }
 }

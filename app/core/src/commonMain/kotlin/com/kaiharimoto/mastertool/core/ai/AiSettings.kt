@@ -131,7 +131,7 @@ object AiSettings {
         // Cue cooling: whether the table reads Sleep's cold marks is the person's, never Ai's.
         "ai.sleepCueCooling",
         // Heavy Swarm (Phase X): whether a standing study runs on this desk is the person's alone, never Ai's.
-        "ai.heavySwarm",
+        "ai.heavySwarm", "ai.swarmKeepAwake", "ai.swarmLoginStart",
     )
 
     /**

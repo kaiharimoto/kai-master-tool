@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
+import com.kaiharimoto.neue.platform.LoginStart
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
 import androidx.compose.foundation.background
@@ -859,6 +861,34 @@ private fun SwarmRows(ai: AiState) {
             MuButton("Start", { if (deck != null) swarm.studyLine(deck, "") }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = deck != null, reason = "Open a saved deck first")
             if (swarm.lastUnit.isNotBlank()) Small(swarm.lastUnit, color = Mu.colors.ink70)
         }
+    }
+    // X.2: a campaign on the open deck — started only by the person's click on the start card.
+    @Suppress("UNUSED_VARIABLE") val rev = swarm.campaigns.revision
+    val running = remember(rev) { swarm.campaigns.all().filter { swarm.campaigns.view(it.id).state != Campaign.STOPPED } }
+    SettingRow("Campaigns", "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes full of units. Its spending only warns past your line.", helpLines = 3) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            running.forEach { c ->
+                val v = swarm.campaigns.view(c.id)
+                Small("${c.name}: ${v.state} · ${v.running.size} running · ${v.ended.size} ended · ${swarm.campaigns.today(c)}", color = Mu.colors.ink70)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (v.state == Campaign.RUNNING) MuButton("Pause", { swarm.campaigns.pause(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                    else MuButton("Go on", { swarm.campaigns.resume(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                    MuButton("Stop", { swarm.campaigns.stop(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                }
+            }
+            if (deck != null && running.none { it.deck == deck }) {
+                MuButton("Start one on this deck", { swarm.startDeck = deck }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+            }
+        }
+    }
+    SettingRow("Keep the computer awake", "While a campaign runs, the computer is asked not to sleep; the display may. A closed laptop lid still sleeps on most computers.") {
+        MuSwitch(ai.prefs.swarmKeepAwake, { on -> h.neue.update { it.copy(ai = it.ai.copy(swarmKeepAwake = on)) } })
+    }
+    SettingRow("Start when you log in", "The app opens when you log in to this computer, so a running campaign is taken up.") {
+        MuSwitch(ai.prefs.swarmLoginStart, { on ->
+            val why = LoginStart.set(on)
+            if (why == null) h.neue.update { it.copy(ai = it.ai.copy(swarmLoginStart = on)) } else swarm.lastUnit = why
+        })
     }
     SettingRow("The advisor's journal", "Every decision the advisor and the gates made, with why: undo a Keep, or keep what it undid.") {
         MuButton("Open", { swarm.journalOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)

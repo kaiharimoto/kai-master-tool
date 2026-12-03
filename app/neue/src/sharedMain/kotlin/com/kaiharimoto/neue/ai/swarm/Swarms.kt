@@ -34,6 +34,8 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.Outcome
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Verdict
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Who
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.AiLearn
@@ -44,6 +46,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -59,11 +62,17 @@ import kotlinx.coroutines.withContext
 class Swarms(private val h: NeueHolders) {
     private val ai: AiState get() = h.ai
     private val work = Background.scope("Heavy Swarm", Dispatchers.Default)
-    private val units = ConcurrentHashMap<String, SwarmUnit>()
+    internal val units = ConcurrentHashMap<String, SwarmUnit>()
     private val fileLock = Any()
 
     /** One draft judged at a time, in the order they arrive: a Keep is a write to the stores. */
     private val judging = Mutex()
+
+    /** The campaigns on this desk (X.2): built with the holder, started only by the person. */
+    val campaigns: SwarmCampaigns by lazy { SwarmCampaigns(this, ai) }
+
+    /** The deck the start card is open for, or null. */
+    var startDeck by mutableStateOf<String?>(null)
 
     /** The advisor's journal is open at the desk. */
     var journalOpen by mutableStateOf(false)
@@ -106,7 +115,7 @@ class Swarms(private val h: NeueHolders) {
     }
 
     /** Every campaign with a folder on this desk. */
-    fun campaigns(): List<String> = file(SwarmPaths.ROOT).listFiles().orEmpty().filter { it.isDirectory }.map { it.name }.sorted()
+    fun campaignIds(): List<String> = file(SwarmPaths.ROOT).listFiles().orEmpty().filter { it.isDirectory }.map { it.name }.sorted()
 
     // ---- a unit, started by hand (X.1) ---------------------------------------------------------------------------
 
@@ -136,37 +145,73 @@ class Swarms(private val h: NeueHolders) {
         if (!ai.crews.here) return "A campaign's units run on the desk."
         val connection = ai.prefs.connection ?: return "No connection is set up."
         val at = System.currentTimeMillis()
-        val unitId = "u$at"
-        val conversation = PREFIX + AiMemory.safeId(campaign) + "-" + unitId
-        val brief = studyLineBrief(focus)
-        val start = Draft(
-            id = unitId, campaign = campaign, unit = unitId, role = Roles.WORKER.name, at = at, resource = "playbook:$deck", deck = deck,
-            writer = Who(connection.id, connection.provider, connection.model),
-        )
-        val unit = SwarmUnit(campaign, unitId, deck, conversation, brief, start, ::saveDraft)
-        saveDraft(start)
-        units[conversation] = unit
-        try {
-            val crews = ai.crews
-            crews.begin(conversation, unitProfile(deck))
-            val s = crews.spawn(
-                caller = null, conversation = conversation, role = Roles.WORKER, brief = brief, steps = null, mode = AiSession.MODE_SWARM,
-                connection = connection, claims = listOf(Claim("playbook:$deck", write = true)),
-            )
-            val id = s.task ?: return "The unit could not start: ${s.refused ?: "no reason given"}."
-            val v = crews.of(conversation).wait(listOf(id), all = true, timeoutMs = UNIT_WAIT, waiter = CrewEntry.ROOT).singleOrNull()
-            if (v?.state != TaskState.DONE) crews.of(conversation).cancel(listOf(id))
-            unit.outside(crews.reviews.outsideOf(conversation, id))
-        } finally {
-            units.remove(conversation)
-        }
-        val ended = unit.draft
+        val r = runUnit(campaign, deck, "u$at", studyLineBrief(focus), connection, null)
+        r.failure.takeIf { it.isNotBlank() && r.draft == null }?.let { return it }
+        val ended = r.draft ?: return "The unit drafted nothing."
         if (ended.ops.isEmpty()) {
             saveDraft(ended.copy(state = DraftState.UNDONE))
             return "The unit drafted nothing."
         }
         saveDraft(ended.copy(state = DraftState.WAITING))
         return judge(campaign, ended.id)
+    }
+
+    /** What came of one unit's crew: its draft as it stands, how its task ended, and what it spent. */
+    internal class UnitResult(
+        val draft: Draft?,
+        val state: TaskState?,
+        val failure: String,
+        val spent: Usage,
+        val unpriced: Boolean,
+        val crew: String,
+        val task: String,
+    )
+
+    /**
+     * One unit run as an ordinary crew (`X.md` §6): a worker in a conversation of its own on [connection], under the unit's
+     * profile, its playbook writes drafted into [carried] (a unit taken over goes on in its draft) or a new draft. Waited
+     * for; the draft is left open for the caller to judge. [began] hears the crew and task once it has started.
+     */
+    internal suspend fun runUnit(
+        campaign: String, deck: String, unitId: String, brief: String, connection: AiConnection, carried: Draft?,
+        began: (crew: String, task: String) -> Unit = { _, _ -> },
+    ): UnitResult {
+        val at = System.currentTimeMillis()
+        val conversation = PREFIX + AiMemory.safeId(campaign) + "-" + AiMemory.safeId(unitId) + "-" + at
+        val start = (carried ?: Draft(
+            id = unitId, campaign = campaign, unit = unitId, role = Roles.WORKER.name, at = at, resource = "playbook:$deck", deck = deck,
+        )).copy(writer = Who(connection.id, connection.provider, connection.model), state = DraftState.OPEN)
+        val unit = SwarmUnit(campaign, unitId, deck, conversation, brief, start, ::saveDraft)
+        saveDraft(start)
+        units[conversation] = unit
+        var state: TaskState? = null
+        var failure = ""
+        var task = ""
+        val crews = ai.crews
+        try {
+            crews.begin(conversation, unitProfile(deck))
+            val s = crews.spawn(
+                caller = null, conversation = conversation, role = Roles.WORKER, brief = brief, steps = null, mode = AiSession.MODE_SWARM,
+                connection = connection, claims = listOf(Claim("playbook:$deck", write = true)),
+            )
+            task = s.task ?: return UnitResult(unit.draft, null, "The unit could not start: ${s.refused ?: "no reason given"}.", Usage(), false, conversation, "")
+            began(conversation, task)
+            val v = try {
+                crews.of(conversation).wait(listOf(task), all = true, timeoutMs = UNIT_WAIT, waiter = CrewEntry.ROOT).singleOrNull()
+            } catch (c: CancellationException) {
+                withContext(NonCancellable) { crews.of(conversation).cancel(listOf(task)) }
+                throw c
+            }
+            state = v?.state
+            failure = v?.why.orEmpty()
+            // A unit's crew never goes on by itself: whatever did not end is cancelled, so nothing takes it up again.
+            if (state != TaskState.DONE) crews.of(conversation).cancel(listOf(task))
+            unit.outside(crews.reviews.outsideOf(conversation, task))
+        } finally {
+            units.remove(conversation)
+        }
+        val snap = crews.of(conversation).snapshot()
+        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task)
     }
 
     /** A unit's profile (`X.md` §6): its deck, writing drafts, the web for reading, destructive Off, never asking, no resume. */
@@ -179,7 +224,7 @@ class Swarms(private val h: NeueHolders) {
         writeEffects = TierPrefs.OFF,
     ).sanitised()
 
-    private fun studyLineBrief(focus: String) = """
+    internal fun studyLineBrief(focus: String) = """
         Study one deck's lines for its playbook. ${focus.trim().ifBlank { "Find a line the playbook lacks: an opener the deck makes often." }}
         - Read the deck and the playbook first (playbook_search, get_deck); never repeat a kept line.
         - Write each line with playbook_write (kind line: needs, its steps card by card, its end board, its sources), then run

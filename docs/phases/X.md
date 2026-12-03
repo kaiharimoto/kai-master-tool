@@ -547,6 +547,11 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
   no summary by the old model. A unit must therefore save its work as drafts as it goes; a unit that keeps findings
   only in its conversation loses them, and its role's instructions say so.
 - **Coming back.** When a higher step answers again, new units start there. Running ones finish where they are.
+- **As built (X.2).** `Swarms.restore` (`SwarmCampaigns.restore`) re-queues every unit a restart left running, and never
+  calls `Crews.resume`: that takes a task up in a stored conversation's mode, and a unit's crew has none, so it would come
+  back without `MODE_SWARM`'s bars. The unit goes on as a new crew from its saved draft and the handover brief, which is
+  what a handoff does anyway; a unit still never runs twice. A connection is read as out from its unit's failure words
+  (a limit, a refused key, a spent budget: `SwarmCampaigns.outOf`) and is out for `Failover.PATIENCE`.
 - **From the phone.** `RemoteMessage.Route(campaign, order, print, approval)` names a failover order saved on the desk
   ("Claude first", "OpenAI first", "plans only") and is signed. It carries no connection and no key.
 - **Blind roles** skip Codex at every step. If nothing else is left the unit waits.
@@ -629,7 +634,8 @@ batch one signature). At 360 dp each is one column.
 - The display may sleep; the system may not. A closed laptop lid still sleeps on most machines, and Settings says so.
 - At launch `Swarms.restore` takes up each RUNNING campaign: the log is folded, and each unit that was running goes on from its last part or is re-queued by §9.
 - Windows needs a native call. If the build has no JNA, a child PowerShell holding the request is the fallback; decide
-  at build time, not here.
+  at build time, not here. **As built (X.2):** the build has no JNA, so Windows uses the child PowerShell, which ends with
+  the app; Linux's child is `systemd-inhibit … tail --pid=<app>`, so it too ends with the app.
 
 ## 12. The re-check, and "Sleep is never scheduled" (D6, decided)
 

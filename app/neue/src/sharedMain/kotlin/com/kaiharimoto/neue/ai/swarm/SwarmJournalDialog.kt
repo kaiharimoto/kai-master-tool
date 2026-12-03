@@ -41,7 +41,7 @@ fun SwarmJournalDialog(h: NeueHolders) {
     val scope = rememberCoroutineScope()
     var said by remember { mutableStateOf("") }
     // Read once a change, never every frame.
-    val all = remember(s.revision) { s.campaigns().flatMap { s.journal(it) } }
+    val all = remember(s.revision) { s.campaignIds().flatMap { s.journal(it) } }
     val standing = remember(all) { all.groupBy { it.campaign }.values.flatMap { KeepJournal.standing(it).values }.sortedByDescending { it.at } }
     MuDialog(
         title = "The advisor's journal",

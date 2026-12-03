@@ -2,6 +2,9 @@ package com.kaiharimoto.mastertool.core.compat
 
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignFold
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import kotlinx.serialization.json.jsonObject
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
@@ -2006,5 +2009,22 @@ class OldDataTest {
         assertEquals(null, e.reverses)
         // The switch's preference from before it existed reads as off.
         assertEquals(false, prefs.decodeFromString(NeuePreferences.serializer(), """{"ai":{}}""").ai.heavySwarm)
+    }
+
+    /** Heavy Swarm (Phase X, X.2): a campaign and its log as X.2 writes them. */
+    @Test
+    fun heavySwarmsCampaignAndLogFromX2Read() {
+        val campaign = """{"id":"c1","deck":"d1","failover":{"worker":[{"connection":"a"}]},"warnAt":150.0,"state":"running"}"""
+        val c = CampaignCodec.read(campaign)!!
+        assertEquals("d1", c.deck)
+        assertEquals(listOf("a"), c.failover["worker"]?.map { it.connection })
+        val log = """{"n":1,"at":5,"kind":"unit-queued","unit":"u1","unitKind":"study-line"}""" + "\n" +
+            """{"n":2,"at":6,"kind":"spent","connection":"a","dollars":1.5}""" + "\n"
+        val v = CampaignFold.fold(CampaignLog.read(log)) { "2026-12-03" }
+        assertEquals(listOf("u1"), v.queued.map { it.unit })
+        assertEquals(1.5, v.spent["2026-12-03"])
+        val p = prefs.decodeFromString(NeuePreferences.serializer(), """{"ai":{"heavySwarm":true}}""").ai
+        assertEquals(false, p.swarmKeepAwake)
+        assertEquals(false, p.swarmLoginStart)
     }
 }

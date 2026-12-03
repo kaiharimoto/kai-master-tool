@@ -264,6 +264,13 @@ data class AiPrefs(
      * (`AiSettings.INTERNAL`): Ai never turns it on. Off, nothing of it is built or written.
      */
     val heavySwarm: Boolean = false,
+    /**
+     * Heavy Swarm (`X.md` §11): while a campaign runs, this desk asks its system not to sleep (the display may). Device-only
+     * and the person's alone (`AiSettings.INTERNAL`).
+     */
+    val swarmKeepAwake: Boolean = false,
+    /** Heavy Swarm (`X.md` §11): the app starts when the person logs in, so a campaign is taken up. Device-only, the person's alone. */
+    val swarmLoginStart: Boolean = false,
 ) {
     /** The connection in use, if any is set up. */
     val connection: AiConnection? get() = connections.firstOrNull { it.id == active } ?: connections.firstOrNull()

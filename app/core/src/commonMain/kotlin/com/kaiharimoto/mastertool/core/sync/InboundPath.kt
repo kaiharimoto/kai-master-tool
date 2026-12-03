@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
+
 /**
  * The one test a path from outside this device passes before it becomes a file (1.0.97, the red team): an item
  * arriving by sync and an entry of a backup being restored. A path is plain segments joined by `/` — no backslash
@@ -44,6 +46,23 @@ object InboundPath {
     fun brainSynced(rel: String): Boolean {
         val parts = rel.split('/')
         return parts.size == 3 && parts[0] == "brain" && parts[1].isNotEmpty() && (parts[2] == "items.json" || parts[2] == "archive.json")
+    }
+
+    /**
+     * [path] if a **backup** may restore it, else null: anything [safe] takes, and — never by sync — a Heavy Swarm campaign's
+     * record (`ai/swarm/<campaign>/campaign.json`, `log.jsonl`, `journal.jsonl`, `gates.jsonl`; `SwarmPaths.backedUp`),
+     * which is the desk's own and so refused by [safe].
+     */
+    fun restorable(path: String): String? {
+        safe(path)?.let { return it }
+        if (!path.startsWith("ai/") || !shaped(path)) return null
+        return path.takeIf { SwarmPaths.backedUp(it.removePrefix("ai/")) }
+    }
+
+    private fun shaped(path: String): Boolean {
+        if (path.isEmpty() || path.length > 1024) return false
+        if (path.any { it == '\\' || it == ':' || it.code < 0x20 }) return false
+        return path.split('/').none { it.isEmpty() || it == "." || it == ".." || it.startsWith(".") }
     }
 
     /** [path] if it may be written, else null. */
