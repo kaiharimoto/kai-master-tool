@@ -1856,20 +1856,15 @@ The long reasons sit under the first table only where they must; the third is to
             } else {
                 val book = BookSample.labrynth
                 h.ai.files.write(path, GuideBook.write(book))
-                // The reader's rows: the cover, then each chapter's opening, each section's head and each block.
-                var at = 1
-                var landed = 0
-                book.chapters.forEach { ch ->
-                    if (mode == "reader-lessons" && ch.title == "Lessons") landed = at
-                    at++
-                    ch.sections.forEach { s ->
-                        at++
-                        s.blocks.forEach { b ->
-                            if (mode == "reader-lines" && landed == 0 && b is com.kaiharimoto.mastertool.core.ai.report.book.Block.Line && b.frames) landed = at
-                            at++
-                        }
-                    }
+                // Where the reader opens: the Lessons chapter, or the first line with its boards (frame A's rows).
+                val target = when (mode) {
+                    "reader-lessons" -> book.chapters.firstOrNull { it.title == "Lessons" }?.id
+                    "reader-lines" -> book.chapters.flatMap { it.sections }.flatMap { it.blocks }
+                        .firstOrNull { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.Line && it.frames }?.id
+                    else -> null
                 }
+                val faces = com.kaiharimoto.mastertool.core.ai.report.book.Faces.of(kotlinx.coroutines.runBlocking { com.kaiharimoto.neue.ai.AiDocs.bookType() })
+                val landed = target?.let { com.kaiharimoto.neue.ai.reader.readerRowOf(com.kaiharimoto.mastertool.core.ai.report.book.BookFlow.of(faces, book.withIds()), it) } ?: 0
                 h.ai.bookPlaces[deckId] = landed
             }
             h.ai.bookChanged()

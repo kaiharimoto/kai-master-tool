@@ -178,7 +178,7 @@ private fun Tile(tile: Tile, z: Float, cards: (String) -> Card?, from: Map<Strin
     val c = Mu.colors
     when (val o = tile.op) {
         is Drawing.Card -> {
-            val card = remember(o.name) { cards(o.name) }
+            val card = remember(o.name, cards) { cards(o.name) }
             val was = from?.get(tile.id)
             val fresh = from != null && was == null
             val clip = tile.clip
@@ -239,7 +239,7 @@ private fun Tile(tile: Tile, z: Float, cards: (String) -> Card?, from: Map<Strin
 @Composable
 internal fun Artwork(name: String, w: Float, h: Float, cards: (String) -> Card?) {
     val c = Mu.colors
-    val card = remember(name) { cards(name) }
+    val card = remember(name, cards) { cards(name) }
     if (card == null) {
         Box(Modifier.size(w.dp, h.dp).background(c.ink06))
         return

@@ -60,7 +60,7 @@ object AiDocs {
      * The reader's guide's one family (FORMAT.md §10): Instrument Sans Regular and Medium from Neue's resources, Inter's
      * for the characters it lacks (☆ ★ ● ≥ …), embedded in a document only when it needs one.
      */
-    internal suspend fun bookType() = BookType(
+    suspend fun bookType() = BookType(
         TrueType(NeueRes.readBytes(BookType.REGULAR_FILE)),
         TrueType(NeueRes.readBytes(BookType.MEDIUM_FILE)),
         fallbackRegular = TrueType(Res.readBytes("font/inter_regular.ttf")),

@@ -204,7 +204,16 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         val orphans = remember(book, notes) { book?.let { notes.orphans(it) }.orEmpty() }
         val rows = remember(flow, orphans.isNotEmpty()) { flow?.let { rowsOf(it) }.orEmpty().let { if (orphans.isNotEmpty()) it + Row(ORPHANS, Int.MAX_VALUE, 3, null) else it } }
         val list = rememberLazyListState(initialFirstVisibleItemIndex = (ai.bookPlaces[deckId] ?: 0).coerceAtMost((rows.size - 1).coerceAtLeast(0)))
-        DisposableEffect(deckId) { onDispose { ai.bookPlaces[deckId] = list.firstVisibleItemIndex } }
+        // The rows come once the faces are read: then go to the place kept for this deck.
+        var placed by remember(deckId) { mutableStateOf(false) }
+        LaunchedEffect(rows.isNotEmpty()) {
+            if (rows.isNotEmpty() && !placed) {
+                placed = true
+                val at = (ai.bookPlaces[deckId] ?: 0).coerceIn(0, rows.lastIndex)
+                if (at > 0 && list.firstVisibleItemIndex == 0) list.scrollToItem(at)
+            }
+        }
+        DisposableEffect(deckId) { onDispose { if (placed) ai.bookPlaces[deckId] = list.firstVisibleItemIndex } }
         val chapter by remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.chapter?.takeIf { it < Int.MAX_VALUE } ?: -1 } }
         val jump: (String) -> Unit = { id ->
             val at = rows.indexOfFirst { it.id == id }
@@ -309,6 +318,9 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
 }
 
 private fun two(n: Int) = n.toString().padStart(2, '0')
+
+/** The reader's row a chapter, section or block [id] begins on: where to open the book (the studio's `--ai=reader-lines`). */
+fun readerRowOf(f: BookFlow, id: String): Int = rowsOf(f).indexOfFirst { it.id == id || it.item?.block?.id == id }.coerceAtLeast(0)
 
 private const val SOURCES = "sources"
 private const val ORPHANS = "orphans"
