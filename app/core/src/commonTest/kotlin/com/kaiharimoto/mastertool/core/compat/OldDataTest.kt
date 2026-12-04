@@ -2179,8 +2179,8 @@ class OldDataTest {
         val newer = com.kaiharimoto.mastertool.core.ai.trace.TraceBook.line(r.copy(served = "claude-fable-5-2"))
         assertTrue("\"served\":\"claude-fable-5-2\"" in newer)
         // An older build's reader (unknown keys ignored) reads the new line.
-        val older = Json { ignoreUnknownKeys = true }.decodeFromString(com.kaiharimoto.mastertool.core.ai.trace.RunTrace.serializer(), newer)
-        assertEquals("fable", older.model)
+        val olderTrace = Json { ignoreUnknownKeys = true }.decodeFromString(com.kaiharimoto.mastertool.core.ai.trace.RunTrace.serializer(), newer)
+        assertEquals("fable", olderTrace.model)
 
         val log = """
             {"seq":1,"at":1,"from":"t1","to":"root","kind":"spawned","text":"Read","role":"scout","parent":"root","steps":12,"lane":"cli:c1"}
@@ -2193,15 +2193,27 @@ class OldDataTest {
         val served = com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(log + "\n" + """{"seq":4,"at":4,"from":"t2","kind":"spent","input":1,"served":"claude-opus-5-5","later":true}""")
         assertEquals("claude-opus-5-5", served.last().served)
 
-        // Queued words travel as a text part after the results: an older build reads the turn, words and all.
+        // Queued words ride on the last result's own field (2026-12). The turn as an older build reads it — unknown keys
+        // ignored, so the field is gone — is still all results: never cut at by an older `Compaction.cutAt`, never drawn as
+        // the person's message, its call answered.
         val turn = com.kaiharimoto.mastertool.core.ai.ChatTurn(
             com.kaiharimoto.mastertool.core.ai.Role.USER,
-            listOf(com.kaiharimoto.mastertool.core.ai.Part.ToolResult("a", "card_info", "ok")) +
-                com.kaiharimoto.mastertool.core.ai.QueuedWords.parts(listOf(com.kaiharimoto.mastertool.core.ai.Queued("And the Side Deck"))),
+            listOf(com.kaiharimoto.mastertool.core.ai.Part.ToolResult("a", "card_info", "ok", queued = listOf("And the Side Deck"))),
         )
-        val j = Json { ignoreUnknownKeys = true }
-        val read = j.decodeFromString(com.kaiharimoto.mastertool.core.ai.ChatTurn.serializer(), j.encodeToString(com.kaiharimoto.mastertool.core.ai.ChatTurn.serializer(), turn))
-        assertEquals(turn, read)
-        assertTrue(read.isToolResults)
+        val j = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val written = j.encodeToString(com.kaiharimoto.mastertool.core.ai.ChatTurn.serializer(), turn)
+        assertEquals(turn, j.decodeFromString(com.kaiharimoto.mastertool.core.ai.ChatTurn.serializer(), written))
+        val olderShape = written.replace(Regex(""","queued":\[[^\]]*\]"""), "")
+        assertTrue("queued" !in olderShape && "And the Side Deck" !in olderShape, olderShape)
+        val older = j.decodeFromString(com.kaiharimoto.mastertool.core.ai.ChatTurn.serializer(), olderShape)
+        assertTrue(older.isToolResults, "an older build's results turn, exactly as before")
+        val convo = listOf(
+            com.kaiharimoto.mastertool.core.ai.ChatTurn.user("Build it"),
+            com.kaiharimoto.mastertool.core.ai.ChatTurn(com.kaiharimoto.mastertool.core.ai.Role.ASSISTANT, listOf(com.kaiharimoto.mastertool.core.ai.Part.ToolUse("a", "card_info", kotlinx.serialization.json.JsonObject(emptyMap())))),
+            turn,
+            com.kaiharimoto.mastertool.core.ai.ChatTurn.assistant("Done."),
+        )
+        assertEquals(null, com.kaiharimoto.mastertool.core.ai.Compaction.cutAt(convo, keepTokens = 1), "never a cut at the turn answering a call")
+        assertTrue(turn.isToolResults)
     }
 }

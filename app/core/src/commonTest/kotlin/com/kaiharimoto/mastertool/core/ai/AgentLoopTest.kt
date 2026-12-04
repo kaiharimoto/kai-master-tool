@@ -251,34 +251,33 @@ class AgentLoopTest {
         // kai, 2026-12: a message sent while Ai works joins the next step, never interrupting and never dropped.
         val backend = Scripted(
             listOf(
-                listOf(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(call("a", "search_cards"))))),
+                listOf(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(call("a", "search_cards"), call("b", "card_info"))))),
                 listOf(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Done, with the Ash too."), served = "claude-fable-5-2")),
             ),
         )
         val queue = ArrayDeque<Queued>()
-        val picture = Part.Image("images/s/q.png", "image/png", data = "iVBOR")
         val events = AgentLoop(
             backend,
             { c ->
-                // The person writes while the tool runs.
-                queue += Queued("Add an Ash Blossom too", listOf(picture))
-                Part.ToolResult(c.id, c.name, "ok")
+                // The person writes while the tools run.
+                if (c.id == "a") queue += Queued("Add an Ash Blossom too")
+                Part.ToolResult(c.id, c.name, "ok ${c.id}")
             },
             inbox = { queue.toList().also { queue.clear() } },
         ).run(request).toList()
 
         val answer = backend.sent[1].history.last()
-        assertTrue(answer.isToolResults, "still the results turn: the run goes on, no new message starts")
-        assertEquals(listOf("a"), answer.toolResults.map { it.id })
-        val words = answer.parts.mapNotNull { QueuedWords.of(it) }
-        assertEquals(listOf("Add an Ash Blossom too"), words, "the person's words, as read")
-        assertTrue(answer.parts.filterIsInstance<Part.Text>().single().text.startsWith("While you worked, the person wrote: "))
-        assertTrue(answer.parts.indexOfFirst { it is Part.Text } > answer.parts.indexOfLast { it is Part.ToolResult }, "after the results")
-        assertEquals(listOf(picture), answer.images)
+        assertTrue(answer.isToolResults, "still all results: no build cuts or bubbles there, no wire sees a user message")
+        assertEquals(listOf("a", "b"), answer.toolResults.map { it.id })
+        assertEquals("ok a", answer.toolResults[0].content, "the tool's own answer untouched")
+        assertEquals(listOf("Add an Ash Blossom too"), answer.toolResults.last().queued, "on the last result")
+        assertEquals("ok b\n\nWhile you worked, the person wrote: Add an Ash Blossom too", answer.toolResults.last().sent)
+        assertEquals(listOf("Add an Ash Blossom too"), answer.personWords)
         assertTrue(queue.isEmpty(), "taken once")
-        val done = events.last()
-        assertIs<AgentEvent.Done>(done)
-        assertEquals("claude-fable-5-2", done.served, "the model the provider says answered")
+        assertEquals("claude-fable-5-2", (events.last() as AgentEvent.Done).served, "the model the provider says answered")
+        // Never written when empty: a results turn without queued words is stored exactly as before.
+        val stored = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(ChatTurn.serializer(), backend.sent[1].history[2].copy(parts = listOf(Part.ToolResult("x", "y", "z"))))
+        assertTrue("queued" !in stored, stored)
     }
 
     @Test
@@ -311,36 +310,33 @@ class AgentLoopTest {
     }
 
     @Test
-    fun aCliThatReadsMidRunIsHandedTheQueueAndItsDeliveryIsThePersons() = runTest {
+    fun aCliThatReadsMidRunIsHandedTheQueueOnlyWhenTheCallerOffersOne() = runTest {
         val queue = ArrayDeque(listOf(Queued("Also check the Side Deck")))
         val backend = object : ModelBackend {
             override val runsOwnLoop = true
             override val takesQueueMidRun = true
+            val handed = mutableListOf<Boolean>()
             override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
+                handed += request.inbox != null
                 val taken = request.inbox?.invoke().orEmpty()
-                emit(BackendEvent.Delivered(ChatTurn(Role.USER, QueuedWords.parts(taken))))
+                if (taken.isNotEmpty()) emit(BackendEvent.Delivered(QueuedWords.turn(taken)))
                 emit(BackendEvent.Finished(StopReason.END, null, text = "Checked both.", served = "claude-opus-5-5"))
             }
         }
         val events = AgentLoop(backend, { c -> Part.ToolResult(c.id, c.name, "ok") }, inbox = { queue.toList().also { queue.clear() } }).run(request).toList()
         val appended = events.filterIsInstance<AgentEvent.Appended>().map { it.turn }
         assertEquals(2, appended.size)
-        assertEquals("Also check the Side Deck", appended[0].parts.firstNotNullOf { QueuedWords.of(it) }, "the person's, where it was read")
+        assertEquals(listOf("Also check the Side Deck"), appended[0].personWords, "the person's, where it was read")
+        assertTrue(appended[0].hasQueued)
         assertEquals(Role.ASSISTANT, appended[1].role)
         assertEquals("claude-opus-5-5", (events.last() as AgentEvent.Done).served)
 
-        // A CLI that cannot read mid-run is never handed it.
-        val plain = object : ModelBackend {
-            override val runsOwnLoop = true
-            var handed: Boolean? = null
-            override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
-                handed = request.inbox != null
-                emit(BackendEvent.Finished(StopReason.END, null, text = "ok"))
-            }
-        }
-        AgentLoop(plain, { c -> Part.ToolResult(c.id, c.name, "ok") }, inbox = { emptyList() }).run(request).toList()
-        assertEquals(false, plain.handed)
+        // Every other loop (a crew's task, a study step, a helper) offers no inbox: the CLI is never handed one, so it is
+        // launched exactly as before — plain text on stdin, closed at once.
+        AgentLoop(backend, { c -> Part.ToolResult(c.id, c.name, "ok") }).run(request).toList()
+        assertEquals(listOf(true, false), backend.handed)
     }
+
 }
 
 class CompactionTest {

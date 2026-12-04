@@ -543,8 +543,9 @@ internal fun AiState.reflect(finished: AiSession) {
     val model = runCatching { backendFor(connection) }.getOrNull()?.takeIf { !it.runsOwnLoop } ?: return
     // Read once: a conversation reopened and left again is reflected on for what is new.
     save(finished.copy(reflected = finished.turns.size))
-    val transcript = finished.turns.drop(finished.reflected).filter { !it.isToolResults }.joinToString("\n") { t ->
-        (if (t.role == Role.USER) "Person: " else "$name: ") + t.text.take(1200)
+    // The person's words wherever they are, queued ones in a results turn too (2026-12, `ChatTurn.personWords`).
+    val transcript = finished.turns.drop(finished.reflected).filter { !it.isToolResults || it.hasQueued }.joinToString("\n") { t ->
+        (if (t.role == Role.USER) "Person: " + t.personText else "$name: " + t.text).take(1200 + 8)
     }.takeLast(16_000)
     val allowed = tools.filter { it.name == "memory" || it.name == "memory_read" }
     val request = TurnRequest(

@@ -105,4 +105,4 @@ private fun ModelPick(ai: AiState, c: AiConnection, model: String, onPick: (Stri
     MuSelect(model, options, { m -> if (m.isBlank()) "Its own (${ModelNames.label(c.model, c.provider)})" else ModelNames.label(m, c.provider) }, onPick, small = true)
 }
 
-private fun named(c: AiConnection) = c.label.ifBlank { c.provider } + (c.model.takeIf { it.isNotBlank() }?.let { " · ${ModelNames.label(it, c.provider).substringBefore(':')}" } ?: "")
+private fun named(c: AiConnection) = c.label.ifBlank { c.provider } + (c.model.takeIf { it.isNotBlank() }?.let { " · ${ModelNames.shortLabel(it, c.provider)}" } ?: "")

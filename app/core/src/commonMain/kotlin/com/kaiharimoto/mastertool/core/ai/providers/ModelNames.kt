@@ -77,6 +77,18 @@ object ModelNames {
         return if (m.lowercase().contains("claude")) short(m) else m
     }
 
+    /**
+     * [model] in a few words, for a line with no room for an alias's meaning: "Default", an alias as it is ("fable"), a
+     * Claude id by name ("Fable 5.2"), anything else exactly as written — a tagged id such as `qwen2.5:14b` or
+     * `…:free` keeps its tag.
+     */
+    fun shortLabel(model: String, provider: String = ""): String {
+        val m = model.trim()
+        if (m.isEmpty()) return "Default"
+        if ((provider == Providers.claudeCode.id || provider.isEmpty()) && m in ALIASES) return m
+        return if (m.lowercase().contains("claude")) short(m) else m
+    }
+
     /** The model a provider said answered, in words: its name with the id beside it ("Fable 5.2 · claude-fable-5-2"). */
     fun served(served: String): String = short(served).let { n -> if (n.isEmpty() || n == served) served else "$n · $served" }
 

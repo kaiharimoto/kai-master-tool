@@ -29,8 +29,10 @@ internal fun QueuedRows(ai: AiState) {
     if (q.isEmpty()) return
     val c = Mu.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // A message with pictures waits for the answer on every connection; words alone are read at the next step where
+        // the connection can (an API, Claude Code), else sent when it finishes (Codex).
         Mono(
-            if (ai.queueMidRun) "Queued · ${ai.name} reads it at its next step" else "Queued · sent when it finishes",
+            if (ai.queueMidRun && q.first().midRun) "Queued · ${ai.name} reads it at its next step" else "Queued · sent when it finishes",
             color = c.ink70,
         )
         q.forEach { m ->
@@ -41,7 +43,8 @@ internal fun QueuedRows(ai: AiState) {
             ) {
                 val pictures = m.pictures.size
                 val words = m.text.ifBlank { if (pictures == 1) "A picture" else "$pictures pictures" } +
-                    if (m.text.isNotBlank() && pictures > 0) "  · ${if (pictures == 1) "a picture" else "$pictures pictures"}" else ""
+                    (if (m.text.isNotBlank() && pictures > 0) "  · ${if (pictures == 1) "a picture" else "$pictures pictures"}" else "") +
+                    (if (ai.queueMidRun && !m.midRun) "  · when it finishes" else "")
                 MuText(
                     words,
                     modifier = Modifier.weight(1f),

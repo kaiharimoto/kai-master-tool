@@ -61,8 +61,18 @@ class ServedModelTest {
         val l = ClaudeCli.launch("claude", "hello", "s.md", "m.json", "fable", "", null, streamInput = true)
         assertTrue(l.args.windowed(2).any { it == listOf("--input-format", "stream-json") })
         assertTrue(l.stdin!!.startsWith("{\"type\":\"user\""))
+        // With no inbox (every loop but the panel's own run) the launch is byte for byte what it was before the queue.
         val plain = ClaudeCli.launch("claude", "hello", "s.md", "m.json", "fable", "", null)
         assertEquals("hello", plain.stdin)
+        assertEquals(
+            listOf(
+                "claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                "--system-prompt-file", "s.md", "--mcp-config", "m.json", "--strict-mcp-config", "--tools=",
+                "--allowedTools", "mcp__neue", "--disallowedTools", "WebSearch,WebFetch", "--permission-prompts", "none",
+                "--model", "fable",
+            ),
+            plain.args,
+        )
     }
 
     @Test

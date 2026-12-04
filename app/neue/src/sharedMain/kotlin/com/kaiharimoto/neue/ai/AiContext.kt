@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.Job
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
@@ -133,7 +135,7 @@ internal fun AiState.standingContext(s: AiSession): String {
     val deckName = s.deckName ?: h.builder.deckName.takeIf { deckId == h.builder.deckId } ?: "the deck"
     // Within their rooms, as they were given (1.1.11): the most relevant entries to what the person asked last, and the
     // index line for the rest — a summary never loses the line that says the rest is there.
-    val last = s.turns.lastOrNull { it.role == Role.USER && !it.isToolResults }?.text.orEmpty()
+    val last = s.turns.lastOrNull { it.role == Role.USER && it.personText.isNotBlank() }?.personText.orEmpty()
     val guide = deckId?.let { guideBlock(it, deckName, last) }
     val scope = host.scope()
     val notes = scope?.let { host.notes(it, last) }?.takeIf { it.isNotBlank() }
@@ -181,8 +183,9 @@ fun AiState.compactNow(focus: String? = null) {
             running = false
             status = null
             job = null
-            // Words sent while it summarised (2026-12) go now, as the next message.
-            sendQueuedNext()
+            // Words sent while it summarised (2026-12) go now, as the next message — unless Stop ended it, which gave them
+            // back to the box and asked for nothing to start. A summary is no run: Stop's mark is cleared here.
+            if (currentCoroutineContext()[Job]?.isCancelled == true) stopping = false else sendQueuedNext()
         }
     }
 }
@@ -222,8 +225,9 @@ fun AiState.startFresh() {
             running = false
             status = null
             job = null
-            // Words sent while it summarised (2026-12) go now, as the next message.
-            sendQueuedNext()
+            // Words sent while it summarised (2026-12) go now, as the next message — unless Stop ended it, which gave them
+            // back to the box and asked for nothing to start. A summary is no run: Stop's mark is cleared here.
+            if (currentCoroutineContext()[Job]?.isCancelled == true) stopping = false else sendQueuedNext()
         }
     }
 }

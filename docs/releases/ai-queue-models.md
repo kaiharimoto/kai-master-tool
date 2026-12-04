@@ -11,11 +11,12 @@ Both tracks: the desktop and the APK see the queue and the model names (`neue/sh
 - Enter or Send while Ai is answering **queues** the message (words and pictures) instead of doing nothing. The queue stands
   above the message box: each message on a line with **Edit** (back into the box) and **Remove**.
 - **Read at the next step, like Claude Code.** On an API connection (Anthropic, OpenAI-compatible) the words go with the next
-  tool results, marked as written by you while it worked. On **Claude Code** they are written to its input as it works and
+  tool results, marked as written by you while it worked. A message with pictures waits for the answer, on every connection. On **Claude Code** they are written to its input as it works and
   taken at its next step — tried for real on Claude Code 2.1.336. On **Codex** they are sent when it finishes (it reads its
   prompt once), and the queue says so.
 - What is still queued when the answer lands is sent as the next message.
-- **Stop** (the button, or **Esc** in the message box while it works) puts every queued message back into the box, in order.
+- **Stop** (the button, or **Esc** in the message box while it works) puts every queued message back into the box, in order,
+  pictures and all — during a summary too. A command such as `/catmode` sent while it works runs at once.
 - The chat shows queued words as yours, "Read while it worked", where Ai read them.
 - The duel log's box is not queued: a cue carries the table as it stands when sent.
 
@@ -48,10 +49,9 @@ passed over by older builds (held in `OldDataTest`):
 
 - `RunTrace.served` (`<data>/ai/traces/<day>.jsonl`): the model the provider said answered.
 - `CrewEntry.served` (a crew's `log.jsonl`, on `spent` and `ended` lines).
-- Queued words are stored as ordinary text after the tool results of a conversation's turn — no new part; an older build
-  shows them as text.
+- `queued` on a tool result in a conversation (`<data>/ai/sessions/*.json`): the words you queued, read with that result. Never
+  written when empty. An older build ignores it: it sees the results turn exactly as before (and does not show those words).
 
 ## Not verified
 
-- A queued **picture** reaching Claude Code mid-run (words were verified; pictures use the same stream-json message as before).
 - The served model on OpenAI-compatible providers beyond the wire's tests (no live key here).

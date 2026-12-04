@@ -159,6 +159,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                             clearWritten()
                             reasoning = ""
                         }
+                        // A batch the run took from the queue is in the conversation now (2026-12): no longer in flight.
+                        if (turn.hasQueued) delivered()
                         // The person's words a CLI read mid-run (2026-12) leave its lines for the answer they lead to.
                         if (turn.role == Role.ASSISTANT || turn.isToolResults) activity = emptyList()
                         session?.let { commit(it.copy(turns = it.turns + turn, updatedAt = System.currentTimeMillis())) }

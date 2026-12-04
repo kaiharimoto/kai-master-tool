@@ -105,8 +105,12 @@ internal fun thoughts(turns: List<ChatTurn>, filter: ThoughtsFilter = ThoughtsFi
     val all = buildList {
         turns.forEach { turn ->
             when {
-                turn.role == Role.USER && turn.isToolResults -> turn.toolResults.forEach { r -> add(action(r, calls[r.id]?.input)) }
-                turn.role == Role.USER -> if (turn.text.isNotBlank()) add(Thought.Asked(turn.text))
+                turn.role == Role.USER && turn.isToolResults -> {
+                    turn.toolResults.forEach { r -> add(action(r, calls[r.id]?.input)) }
+                    // What the person queued while Ai worked, read with these results (2026-12).
+                    turn.personWords.forEach { add(Thought.Asked(it)) }
+                }
+                turn.role == Role.USER -> if (turn.personText.isNotBlank()) add(Thought.Asked(turn.personText))
                 else -> {
                     turn.parts.filterIsInstance<Part.Reasoning>().forEach { add(Thought.Reasoned(it.text)) }
                     turn.text.takeIf { it.isNotBlank() }?.let { add(Thought.Said(it)) }

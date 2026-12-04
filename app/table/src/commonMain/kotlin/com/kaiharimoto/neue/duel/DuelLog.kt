@@ -292,9 +292,14 @@ private fun aiLines(session: AiSession, thinking: Boolean, redact: (String) -> S
     session.turns.forEachIndexed { index, turn ->
         val at = turn.at
         when {
-            turn.role == Role.USER && turn.isToolResults -> if (thinking) turn.toolResults.forEach { add(LogLine.AiDid(it.summary.ifBlank { it.name }, it.isError, at)) }
-            // The person's words are in the log already, as they said them — unless the conversation carries them (the Lounge).
-            turn.role == Role.USER -> if (ownWords) turn.text.takeIf { it.isNotBlank() }?.let { add(LogLine.Said(it, at)) }
+            turn.role == Role.USER && turn.isToolResults -> {
+                if (thinking) turn.toolResults.forEach { add(LogLine.AiDid(it.summary.ifBlank { it.name }, it.isError, at)) }
+                // Words the person queued in the panel while Ai worked (2026-12) reach the log only here.
+                turn.personWords.forEach { add(LogLine.Said(it, at)) }
+            }
+            // The person's words are in the log already, as they said them — unless the conversation carries them (the Lounge),
+            // or they were queued while Ai worked (`ChatTurn.hasQueued`).
+            turn.role == Role.USER -> if (ownWords || turn.hasQueued) turn.personText.takeIf { it.isNotBlank() }?.let { add(LogLine.Said(it, at)) }
             else -> {
                 if (thinking) {
                     turn.parts.filterIsInstance<Part.Reasoning>().forEach { add(LogLine.AiThought(it.text, at)) }

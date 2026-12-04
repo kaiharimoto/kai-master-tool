@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai
 
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -65,7 +66,16 @@ sealed interface Part {
          * result — [AgentLoop] puts them in the same turn, after every result, as [Image] parts of their own.
          */
         @Transient val pictures: List<Image> = emptyList(),
-    ) : Part
+        /**
+         * Words the person queued while Ai worked, read with this result (2026-12, `QueuedWords`): kept apart from
+         * [content], which stays the tool's own answer, and added to it on the wire. Never written when empty; an older
+         * build ignores the key, so its results turn stays all results and is never cut or drawn as the person's.
+         */
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val queued: List<String> = emptyList(),
+    ) : Part {
+        /** What the model is sent for it: [content], then the person's [queued] words, each led by [QueuedWords.LEAD]. */
+        val sent: String get() = QueuedWords.appended(content, queued)
+    }
 
     /**
      * A line of what happened, for the chat alone and never sent: a tool a CLI called
@@ -145,11 +155,28 @@ data class ChatTurn(
     val toolUses: List<Part.ToolUse> get() = parts.filterIsInstance<Part.ToolUse>()
     val toolResults: List<Part.ToolResult> get() = parts.filterIsInstance<Part.ToolResult>()
 
+    /** A turn of tool results only: the app answering, not the person speaking. */
+    val isToolResults: Boolean get() = role == Role.USER && parts.isNotEmpty() && parts.all { it is Part.ToolResult }
+
     /**
-     * A turn answering tool calls: the app answering, not the person starting a message. It may carry pictures a result
-     * brought and words the person queued while Ai worked (`QueuedWords`, 2026-12), but always a result.
+     * The person's own words in this turn (2026-12): a message's words, and words they queued while Ai worked — those a
+     * results turn carries ([Part.ToolResult.queued]) and those a command-line app read mid-run ([QueuedWords.LEAD]
+     * stripped). Context, tool answers and Ai's words are never here. The one reader of "what the person said" in a turn.
      */
-    val isToolResults: Boolean get() = role == Role.USER && parts.any { it is Part.ToolResult }
+    val personWords: List<String>
+        get() = if (role != Role.USER) emptyList() else parts.flatMap { p ->
+            when (p) {
+                is Part.Text -> listOf(QueuedWords.of(p) ?: p.text)
+                is Part.ToolResult -> p.queued
+                else -> emptyList()
+            }
+        }.filter { it.isNotBlank() }
+
+    /** [personWords] as one text. */
+    val personText: String get() = personWords.joinToString("\n\n")
+
+    /** Whether any of the person's words here were queued while Ai worked. */
+    val hasQueued: Boolean get() = parts.any { (it is Part.ToolResult && it.queued.isNotEmpty()) || QueuedWords.of(it) != null }
 
     companion object {
         fun user(text: String, context: String? = null, at: Long = 0, images: List<Part.Image> = emptyList()) = ChatTurn(

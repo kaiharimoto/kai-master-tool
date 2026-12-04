@@ -155,9 +155,9 @@ private fun Head(ai: AiState, phone: Boolean) {
                 } + " · " + provider.label
                 // The model by name, and the one the provider says answered when that differs (2026-12, kai: "It's not
                 // clear which models I'm using").
-                else -> provider.label + (connection?.model?.takeIf { it.isNotBlank() }?.let { " · " + ModelNames.label(it, connection.provider).substringBefore(':') } ?: "") +
+                else -> provider.label + (connection?.model?.takeIf { it.isNotBlank() }?.let { " · " + ModelNames.shortLabel(it, connection.provider) } ?: "") +
                     (ai.served?.takeIf { (id, setting, ran) -> connection != null && id == connection.id && setting == connection.model && ran != setting }
-                        ?.let { " → " + ModelNames.short(it.third) } ?: "")
+                        ?.let { " → " + ModelNames.shortLabel(it.third) } ?: "")
             }
             // The model's name is the way to its settings (1.0.54): model, effort and the rest, without the setup.
             if (provider != null && !ai.wizardOpen) {

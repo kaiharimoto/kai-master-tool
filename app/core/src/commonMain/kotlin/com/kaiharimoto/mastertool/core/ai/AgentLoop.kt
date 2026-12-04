@@ -182,9 +182,10 @@ class AgentLoop(
     /**
      * What the person queued while the run works (2026-12), taken as read: on an API, with the next tool results, led by
      * [QueuedWords.LEAD]; a backend that runs its own loop is handed it on the request. What is queued during the last
-     * round is left here, for the caller to send as the next message once the answer lands.
+     * round is left here, for the caller to send as the next message once the answer lands. Null — every loop but the
+     * panel's own run — takes nothing, and a command-line app is launched exactly as before.
      */
-    private val inbox: () -> List<Queued> = { emptyList() },
+    private val inbox: (() -> List<Queued>)? = null,
 ) {
     fun run(request: TurnRequest): Flow<AgentEvent> = flow {
         var history = request.history
@@ -293,8 +294,8 @@ class AgentLoop(
             }
             // Every result in one turn: splitting them teaches a model to stop calling tools together. Pictures a
             // result brings (1.1.x) follow the results in that turn, where every wire may put a picture. Words the person
-            // queued while the tools ran (2026-12) come last, read by the model at this step, never as an interruption.
-            val answer = ChatTurn(Role.USER, results + results.flatMap { it.pictures } + QueuedWords.parts(inbox()), now())
+            // queued while the tools ran (2026-12) ride on the last result, read by the model at this step.
+            val answer = ChatTurn(Role.USER, QueuedWords.onResults(results, inbox?.invoke().orEmpty()) + results.flatMap { it.pictures }, now())
             history = history + answer
             emit(AgentEvent.Appended(answer))
         }

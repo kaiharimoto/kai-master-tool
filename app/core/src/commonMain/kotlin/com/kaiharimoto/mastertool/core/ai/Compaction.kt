@@ -49,7 +49,7 @@ object Compaction {
         is Part.Text -> p.text.length
         is Part.Context -> p.text.length
         is Part.ToolUse -> p.name.length + p.input.toString().length + (p.extra?.toString()?.length ?: 0)
-        is Part.ToolResult -> p.content.length
+        is Part.ToolResult -> p.sent.length
         is Part.Opaque -> p.json.length
         is Part.Image -> Part.Image.WEIGHT
         is Part.Activity, is Part.Reasoning -> 0
@@ -124,8 +124,9 @@ object Compaction {
     private fun lines(turns: List<ChatTurn>): List<String> =
         turns.mapNotNull { t ->
             when {
-                t.isToolResults -> t.toolResults.joinToString("\n") { r -> "  (${r.name}: ${cut(r.content.ifBlank { r.summary }, TRANSCRIPT_RESULT)})" }
-                t.role == Role.USER -> "Person: " + t.text
+                t.isToolResults -> t.toolResults.joinToString("\n") { r -> "  (${r.name}: ${cut(r.content.ifBlank { r.summary }, TRANSCRIPT_RESULT)})" } +
+                    t.personWords.joinToString("") { "\nPerson (while it worked): $it" }
+                t.role == Role.USER -> "Person: " + t.personText
                 else -> buildString {
                     append("Assistant: ").append(t.text)
                     t.toolUses.forEach { u -> append("\n  → ").append(u.name).append(' ').append(cut(u.input.toString(), 200)) }
