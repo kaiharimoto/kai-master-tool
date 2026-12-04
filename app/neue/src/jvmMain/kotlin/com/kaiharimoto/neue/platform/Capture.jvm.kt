@@ -15,8 +15,6 @@ import com.kaiharimoto.neue.present.record.bgra
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.bytedeco.javacv.FFmpegFrameGrabber
-import java.awt.FileDialog
-import java.awt.Frame
 import java.io.File
 
 /**
@@ -118,15 +116,8 @@ actual object TakeVideo {
 /** [source] copied where the person chooses: a video is large, so it is streamed, never read whole. */
 actual suspend fun deliverCopy(source: File, name: String, mime: String): String? {
     val extension = name.substringAfterLast('.', "")
-    val target = withContext(Dispatchers.IO) {
-        val dialog = FileDialog(null as Frame?, "Save $name", FileDialog.SAVE).apply {
-            file = name
-            isVisible = true
-        }
-        val chosen = dialog.file ?: return@withContext null
-        val named = if (extension.isNotEmpty() && !chosen.endsWith(".$extension", ignoreCase = true)) "$chosen.$extension" else chosen
-        File(dialog.directory, named)
-    } ?: return null
+    val chosen = SystemDialogs.save("Save $name", name) ?: return null
+    val target = if (extension.isNotEmpty() && !chosen.name.endsWith(".$extension", ignoreCase = true)) File(chosen.parentFile, "${chosen.name}.$extension") else chosen
     val copied = withContext(Dispatchers.IO) { runCatching { source.copyTo(target, overwrite = true) }.isSuccess }
     return if (copied) "Saved ${target.name}" else "${target.name} could not be saved there"
 }

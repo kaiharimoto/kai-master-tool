@@ -16,6 +16,7 @@ import com.kaiharimoto.neue.art.ArtLibrary
 import com.kaiharimoto.neue.cards.NameMasks
 import com.kaiharimoto.neue.cards.NameStyles
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.SystemDialogs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -26,8 +27,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.skia.Image
-import java.awt.FileDialog
-import java.awt.Frame
 import java.io.File
 import java.net.URI
 
@@ -53,7 +52,7 @@ actual class DeckShots actual constructor(
         busy = true
         scope.launch {
             try {
-                val file = withContext(Dispatchers.IO) { ask(shotFileName(model)) } ?: return@launch
+                val file = ask(shotFileName(model)) ?: return@launch
                 neue.note = Note("Taking the picture")
                 taking = true
                 val (png, missing) = try {
@@ -92,13 +91,8 @@ actual class DeckShots actual constructor(
     /** What the picture shows, as the builder stands (the studio photographs it too). */
     fun snapshot(state: DeckBuilderState, neue: NeueState): ShotModel = shotModel(state, neue)
 
-    private fun ask(name: String): File? {
-        val dialog = FileDialog(null as Frame?, "Save a picture of the deck", FileDialog.SAVE).apply {
-            file = name
-            isVisible = true
-        }
-        val chosen = dialog.file ?: return null
-        val file = File(dialog.directory, chosen)
+    private suspend fun ask(name: String): File? {
+        val file = SystemDialogs.save("Save a picture of the deck", name) ?: return null
         return if (file.name.endsWith(".png", ignoreCase = true)) file else File(file.parentFile, file.name + ".png")
     }
 

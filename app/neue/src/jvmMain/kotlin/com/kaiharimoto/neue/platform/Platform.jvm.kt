@@ -1,9 +1,9 @@
 package com.kaiharimoto.neue.platform
 
 import com.kaiharimoto.mastertool.core.update.DesktopOs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.awt.Desktop
-import java.awt.FileDialog
-import java.awt.Frame
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
@@ -60,19 +60,13 @@ actual object Platform {
     }
 
     /**
-     * The operating system's own dialog. `FileDialog` rather than Swing's
-     * `JFileChooser`: it is the native one on Windows and macOS. Modal, on the
-     * UI thread, as it always was.
+     * The operating system's own dialog, `FileDialog`: the native one on Windows and macOS. Opened through [SystemDialogs],
+     * never inside the caller's frame — opened here on the UI thread it closed the app (kai's crash, 1.2.15).
      */
     actual suspend fun pick(title: String, extensions: Set<String>): PickedFile? {
-        val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD).apply {
-            setFilenameFilter { _, name -> name.substringAfterLast('.', "").lowercase() in extensions }
-            isVisible = true
-        }
-        val chosen = dialog.file ?: return null
-        val source = File(dialog.directory, chosen)
+        val source = SystemDialogs.open(title, { name -> name.substringAfterLast('.', "").lowercase() in extensions }) ?: return null
         if (!source.isFile) return null
-        return runCatching { PickedFile(source.name, source.readBytes()) }.getOrNull()
+        return withContext(Dispatchers.IO) { runCatching { PickedFile(source.name, source.readBytes()) }.getOrNull() }
     }
 
     actual val canShare: Boolean = false

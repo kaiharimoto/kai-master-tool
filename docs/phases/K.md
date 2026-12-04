@@ -176,6 +176,43 @@ Each step must come back by itself.
   connector granted (`create_trigger`'s `connectors`) can run a fresh session on a schedule. That session reads the desk,
   diagnoses what failed, fixes, ships, installs and checks. kai sets it up, or asks for it.
 
+### Crashes, kept and answered (kai, 2026-12-04: "in the event of a crash, how can you restart it and recover then debug autonomously?")
+
+The app already keeps the last trace (`crash.txt`, shown on the next launch) and the diagnostic log, whose missing "closed"
+marks an end it could not catch. That is one crash, read by a person. kai wants every crash restarted from, kept, and
+fixed without them. Four parts, none a new program:
+
+- **K.1: the crash journal.**
+  - Every crash the app catches is also written to `<data>/crashes/<time>.json`. It holds:
+    - the trace, the version and the system line;
+    - the page in view and what ran (crews, studies, the duel);
+    - the diagnostic log's last 200 lines.
+  - Its **fingerprint** is the exception's class and its first frames in our own packages, line numbers left out. So the
+    same bug on two versions is one entry.
+  - A launch that finds the last log without "closed" and no journal entry for it writes one of kind `unclean`.
+  - The JVM's own fatal errors are kept too: the installers pass `-XX:ErrorFile=<data>/crashes/hs_err_%p.log`.
+  - The journal is device-only, joins `DiagnosticBundle.files`, and keeps the newest 200.
+- **K.1: `desk_crashes`.**
+  - With no input, it lists the fingerprints: first and last seen, count per version, and status (new, fixed in vX,
+    back in vY).
+  - Given a fingerprint, it returns the newest entry whole, paged.
+  - The status is computed, never written. A fingerprint is "fixed in vX" when release X's notes name it
+    (`Fixes crash <fingerprint>`), and "back" when it recurs on X or later.
+- **K.2: restarted without anyone.**
+  - Keep Neue running (above) starts the app again within ten minutes.
+  - A relaunch after a crash shows the trace as a note, not a screen that waits for a click, so the operator and running
+    work come back.
+  - Three crashes within an hour of an update roll the update back, as the 120-second check does.
+- **The loop answers it.** The scheduled session (above) starts each run with `desk_crashes`. For a new or returned
+  fingerprint it:
+  1. reads the entry and the log;
+  2. writes a failing test where the bug can be reached from a test;
+  3. fixes it and ships a release whose notes name the fingerprint;
+  4. installs it with `desk_update`;
+  5. watches the next runs for the fingerprint.
+
+  Anything it cannot reproduce it says in `desk_note` and to kai, never claiming a fix.
+
 ## 4. Settings › Claude at your desk (desk only)
 
 - **Let Claude work in this app:** the switch, with one line on what it allows ("everything you can do, except reading
