@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool
 
+import com.kaiharimoto.neue.platform.CrashJournalWriter
 import android.app.Application
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.data.CardRepository
@@ -56,6 +57,11 @@ class MasterToolApplication : Application() {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { crashFile.writeText(systemLine() + "\n\n" + error.stackTraceToString()) }
+            // Kept in the crash journal too (Phase K, `K.md` §3½), under the app's files, as the desk keeps it under its data.
+            runCatching {
+                val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0.0.0-dev"
+                CrashJournalWriter.caught(filesDir, error, version, systemLine(), "", emptyList())
+            }
             previousHandler?.uncaughtException(thread, error)
         }
 

@@ -20,6 +20,10 @@ class DiagnosticBundleTest {
             fun put(rel: String, text: String) = File(data, rel).apply { parentFile.mkdirs(); writeText(text) }
             put("logs/neue.log", "started · memory 200 MB\n")
             put("crash.txt", "java.lang.IllegalStateException: boom")
+            // The crash journal (Phase K): its entries and the runtime's native reports go in; nothing else of the folder.
+            put("crashes/20261204-010203.json", """{"kind":"caught","at":1,"version":"1.2.16","headline":"journal-boom"}""")
+            put("crashes/hs_err_pid42.log", "# Problematic frame: native-boom")
+            put("crashes/other.txt", "never")
             put("ai/${TraceBook.FOLDER}/2026-10-11.jsonl", TraceBook.line(RunTracer("r1", "s1", "chat", "anthropic", "claude-opus-5-5", 0).finish(10, false)) + "\n")
             // What must never go: a conversation, Ai's memory, a key, a deck, a puzzle, a replay, a half-written trace.
             put("ai/sessions/s1.json", """{"turns":[{"text":"my secret plan"}]}""")
@@ -39,7 +43,8 @@ class DiagnosticBundleTest {
                     all.append(z.readBytes().decodeToString())
                 }
             }
-            assertEquals(listOf("about.txt", "logs/neue.log", "crash.txt", "traces/2026-10-11.jsonl"), names)
+            assertEquals(listOf("about.txt", "logs/neue.log", "crash.txt", "crashes/20261204-010203.json", "crashes/hs_err_pid42.log", "traces/2026-10-11.jsonl"), names)
+            assertTrue("journal-boom" in all && "native-boom" in all && "never" !in all)
             assertTrue("boom" in all)
             assertFalse("secret" in all || "Droll" in all, all.toString())
         } finally {

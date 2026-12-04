@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.platform
 
+import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import com.kaiharimoto.neue.platform.reportIssue
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
@@ -158,5 +159,9 @@ fun Platform.writeCrash(error: Throwable) {
     DiagnosticLog.event("crashed, crash.txt written: ${error::class.simpleName}: ${error.message.orEmpty()}")
     runCatching {
         crashFile.writeText(systemLine() + "\n\n" + error.stackTraceToString())
+    }
+    // Kept in the crash journal too (Phase K, `K.md` §3½): every crash, with what ran and the log's last lines.
+    runCatching {
+        CrashJournalWriter.caught(dataDir, error, version, systemLine(), DiagnosticLog.session, DiagnosticLog.lastLines(CrashJournal.LOG_LINES))
     }
 }

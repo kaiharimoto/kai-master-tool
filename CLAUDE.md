@@ -1281,6 +1281,10 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   - **It comes back by itself** (`OperatorLife`): started from `NeueEffects` at every launch while on, the tunnel with
     it when the door is on, an ended tunnel claimed again with backoff (5 s, 30 s, 2 min, 5 min); `<data>/operator/alive.json`
     at each start is K.2's post-install health check. Never start it from a window or Settings.
+  - **Crashes are kept and answered** (K.1b, `K.md` §3½): every caught crash, an unclean end, and the runtime's native
+    reports go to `<data>/crashes/` (`CrashJournalWriter`, fingerprint `CrashFingerprint`: class + our first frames, no line
+    numbers); `desk_crashes` lists them with a computed status ("fixed in vX" when release X's notes say `Fixes crash
+    <id>` — **a release that fixes a crash names its fingerprint so**). A crash handler never throws or waits unbounded.
   - **Written down**: `<data>/operator/log.jsonl` (a `DEVICE_FOLDERS` folder), the bar's **Claude** for two minutes after a call.
   - `McpServerCore(pictures = true)` and `ToolSpec.readOnly` are the operator's: the CLIs' servers leave both off.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,

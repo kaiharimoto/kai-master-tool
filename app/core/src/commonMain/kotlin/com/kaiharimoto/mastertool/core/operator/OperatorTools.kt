@@ -16,10 +16,25 @@ object OperatorTools {
     const val RUNS = "desk_runs"
     const val SCREENSHOT = "desk_screenshot"
     const val PREFS = "desk_prefs"
+    const val CRASHES = "desk_crashes"
 
     private const val PAGE = "Pages at 15,000 characters: the end of a page says what is left and the offset that continues it."
 
     val all: List<ToolSpec> = listOf(
+        ToolSpec(
+            CRASHES,
+            "The crash journal (<data>/crashes/): every crash the app caught, every launch that ended without \"closed\" " +
+                "(unclean), and the Java runtime's reports of native crashes. With no input, one line a fingerprint — the " +
+                "exception and our first frames, line numbers left out, so one bug on many versions is one line — with first " +
+                "and last seen, the count on each version, and its status: new, fixed in vX (release X's notes say \"Fixes " +
+                "crash <id>\"), or back in vY (seen again on X or later). With `fingerprint` (its id or its words), its newest " +
+                "entry whole: trace, version, what ran, the page, the log's last 200 lines. Start every diagnosis here. $PAGE",
+            schema {
+                string("fingerprint", "A fingerprint's short id (or its words) from the list: its newest entry whole.")
+                integer("offset", "Where to continue, from the last page's footer.", min = 0)
+            },
+            ToolGroup.APP, readOnly = true,
+        ),
         ToolSpec(
             STATUS,
             "The desk now: the app's version, OS, uptime, memory and data folder; every Ai connection (provider, label, model, " +
@@ -102,11 +117,12 @@ object OperatorTools {
      */
     const val INSTRUCTIONS = """You are connected to Neue Master Tool on kai's computer: kai's Yu-Gi-Oh! deck builder and tournament-prep app, with an in-app assistant called Ai that runs crews of agents, Heavy Swarm campaigns and course studies, often overnight. This server is "the operator": Claude working for kai from outside the app. It is not Ai and shares none of Ai's tools. This release only reads.
 
-Start with desk_status. To diagnose a run that failed: desk_runs (no id lists crews, campaigns and studies; an id gives a crew's tasks with each end's reason), then desk_log for the app's own log around that time, then desk_read on the files below.
+Start with desk_crashes: every crash kept, one line a fingerprint, with whether a release fixed it or it came back. A new or returned fingerprint: read its newest entry (desk_crashes with its id), then the log around it. Then desk_status. To diagnose a run that failed: desk_runs (no id lists crews, campaigns and studies; an id gives a crew's tasks with each end's reason), then desk_log for the app's own log around that time, then desk_read on the files below.
 
 The data folder:
 - logs/neue.log (and neue.1.log): the app's log. A launch with no final "closed" ended in a way the app could not catch (killed, out of memory, a native crash); its last lines say what ran and the memory it had.
-- crash.txt: a caught crash, shown on the next launch.
+- crash.txt: a caught crash, shown on the next launch. crashes/<yyyyMMdd-HHmmss>.json: the crash journal, every one (desk_crashes reads it); crashes/hs_err_pid*.log: native crash reports, their environment taken out.
+- updates/notes.json: the notes of every release the updater has read; "Fixes crash <id>" in them marks a fingerprint fixed.
 - ai/crews/<conversation>/log-<started>.jsonl: a crew's log, one entry a line (spawned, started, progress, spent, report, ended with its state and words, budget). <task>/transcript.json beside it is a task's conversation.
 - ai/traces/<day>.jsonl: every run of Ai, its rounds, tools, time, refusals and cost; never a word of the conversation.
 - ai/swarm/<campaign>/: campaign.json, log.jsonl, journal.jsonl, gates.jsonl, drafts/.

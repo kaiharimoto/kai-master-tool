@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue
 
 import com.kaiharimoto.neue.remote.RemoteDoor
+import com.kaiharimoto.neue.platform.CrashScene
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
@@ -61,6 +62,28 @@ fun NeueEffects(h: NeueHolders) {
         DiagnosticLog.watchBackground()
         Background.failed.filterNotNull().collect { f ->
             neue.note = Note("Something in ${f.where} failed: ${f.what}. The app carries on, and it is written in the log.", lastsMs = 9000)
+        }
+    }
+    // The crash journal's scene (Phase K, `K.md` §3½): what a crash's entry says the app was doing. Read on a thread of the
+    // handler's own with a bound (`CrashScene`), so a reader that hangs costs the entry its scene, never the entry.
+    DisposableEffect(Unit) {
+        CrashScene.page = { neue.page.title }
+        CrashScene.running = {
+            buildList {
+                addAll(DiagnosticLog.doingNow())
+                if (neue.prefs.ai.enabled) {
+                    h.ai.crews.shown.toMap().filterValues { it.active.isNotEmpty() }.forEach { (c, s) ->
+                        add("crew $c: " + s.active.joinToString { t -> "${t.id} (${t.role}) ${t.state.word}" })
+                    }
+                    if (h.ai.running) add("Ai is answering in the panel")
+                }
+                if (h.duelStarted && h.duel.game != null) add("a duel is on the table")
+                if (h.swarmStarted) add("Heavy Swarm's holder is running")
+            }
+        }
+        onDispose {
+            CrashScene.page = { "" }
+            CrashScene.running = { emptyList() }
         }
     }
     // Claude at your desk (Phase K): the operator's server and its door as the switches say, once the settings are read.

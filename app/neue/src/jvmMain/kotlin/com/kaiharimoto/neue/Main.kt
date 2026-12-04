@@ -66,6 +66,10 @@ import com.kaiharimoto.mastertool.ui.update.InstallOutcome
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.CrashJournalWriter
+import com.kaiharimoto.neue.platform.ReleaseNotesFile
+import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.neue.platform.crashFile
 import com.kaiharimoto.neue.platform.reportIssue
 import com.kaiharimoto.neue.platform.writeCrash
@@ -92,6 +96,14 @@ fun main() {
     if (Platform.os == DesktopOs.MAC) MacChrome.prepare()
     // What the app does, written down as it goes: the record of an end the app could not catch (1.1.60).
     DiagnosticLog.started()
+    // The crash journal (Phase K, `K.md` §3½): the last run's end if it never said "closed", and the runtime's own reports of
+    // a native crash, adopted from where it puts them (the working folder, else the temporary one), off the start's path.
+    Background.thread("the crash journal") {
+        CrashJournalWriter.atLaunch(
+            Platform.dataDir, DiagnosticLog.previous, Platform.version, Platform.systemLine(),
+            listOf(File(System.getProperty("user.dir").orEmpty()), File(System.getProperty("java.io.tmpdir").orEmpty())),
+        )
+    }
     Thread.setDefaultUncaughtExceptionHandler { _, error ->
         Platform.writeCrash(error)
         exitProcess(1)
@@ -134,6 +146,8 @@ private fun MainWindow(deps: AppDependencies, exit: () -> Unit) {
                 Platform.version,
                 Platform.os,
                 CpuArch.of(System.getProperty("os.arch").orEmpty()),
+                // The releases' notes kept (Phase K): desk_crashes reads "Fixes crash <id>" in them.
+                onReleases = { releases -> ReleaseNotesFile.keep(Platform.dataDir, releases) },
             ),
             scope,
         )

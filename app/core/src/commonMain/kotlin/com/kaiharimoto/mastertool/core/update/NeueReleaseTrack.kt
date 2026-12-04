@@ -135,6 +135,8 @@ class NeueUpdateChecker(
     private val currentVersionName: String,
     private val os: DesktopOs,
     private val arch: CpuArch? = null,
+    /** Every release read, with its notes (Phase K): kept on the desk for the crash journal's "fixed in vX". */
+    private val onReleases: (List<Release>) -> Unit = {},
 ) {
     suspend fun check(): NeueUpdateStatus {
         if (os == DesktopOs.ANDROID) {
@@ -148,6 +150,7 @@ class NeueUpdateChecker(
         val releases = api.releases().getOrElse { error ->
             return NeueUpdateStatus.Failed(error.message ?: "Could not reach GitHub")
         }
+        runCatching { onReleases(releases) }
         return NeueReleaseTrack.newest(releases, currentVersionName, os, arch)
             ?.let { NeueUpdateStatus.Available(it) }
             ?: NeueUpdateStatus.UpToDate

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.platform
 
+import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -84,6 +85,11 @@ object DiagnosticBundle {
         listOf("logs/neue.log", "logs/neue.1.log", "crash.txt", "last-crash.txt").forEach { rel ->
             File(dataDir, rel).takeIf { it.isFile }?.let { add(rel to it) }
         }
+        // The crash journal (Phase K): every crash kept, and the runtime's native reports with their environment taken out.
+        File(dataDir, CrashJournal.FOLDER).listFiles().orEmpty()
+            .filter { it.isFile && (CrashJournal.isEntry(it.name) || (it.name.startsWith("hs_err") && it.name.endsWith(".log"))) }
+            .sortedBy { it.name }
+            .forEach { add("crashes/${it.name}" to it) }
         File(dataDir, "ai/${TraceBook.FOLDER}").listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".jsonl") }.sortedBy { it.name }
             .forEach { add("traces/${it.name}" to it) }
     }

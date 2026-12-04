@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.platform
 
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
+import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -32,6 +33,14 @@ object DiagnosticLog {
     private val doing = ConcurrentHashMap<String, String>()
     @Volatile private var begun = false
 
+    /** The run before this one as its log told it, read before this launch wrote a line (Phase K, the crash journal). */
+    @Volatile var previous: CrashJournal.LastRun? = null
+        private set
+
+    /** This launch's "started" time, as its line has it: a crash's entry names the launch it ended. */
+    @Volatile var session: String = ""
+        private set
+
     /**
      * The app started: where things are, then a line a minute until it ends, and "closed" when it ends as a program
      * should (a window closed, a quit, an update, the system asking it to stop).
@@ -40,6 +49,11 @@ object DiagnosticLog {
     fun started() {
         if (begun) return
         begun = true
+        previous = runCatching {
+            val text = file.takeIf { it.isFile }?.readText().orEmpty()
+            CrashJournal.lastRun(text) ?: File(file.parentFile, "neue.1.log").takeIf { it.isFile }?.let { CrashJournal.lastRun(it.readText()) }
+        }.getOrNull()
+        session = LocalDateTime.now().format(stamp)
         watchBackground()
         val tmp = System.getProperty("java.io.tmpdir").orEmpty()
         val cwd = System.getProperty("user.dir").orEmpty()
@@ -74,6 +88,12 @@ object DiagnosticLog {
     fun note(what: String, line: String?) {
         if (line.isNullOrBlank()) doing.remove(what) else doing[what] = line.replace('\n', ' ').take(200)
     }
+
+    /** What is going on, as the minute's line would say it. */
+    fun doingNow(): List<String> = doing.entries.sortedBy { it.key }.map { (k, v) -> "$k: $v" }
+
+    /** The log's last [n] lines, read without throwing. */
+    fun lastLines(n: Int): List<String> = runCatching { file.readLines().takeLast(n) }.getOrDefault(emptyList())
 
     /** One thing that happened, now. */
     fun event(text: String) = write(text.replace('\n', ' ').take(600))

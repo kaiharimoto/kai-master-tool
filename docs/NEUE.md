@@ -6593,6 +6593,33 @@ install line on any OS, `cloudflared.exe service install …` included), and the
 2026-06: *Networking › Tunnels*, the tunnel's *Routes › Add route › Published application*, *Service URL*. The person copies
 the command and never runs it: Neue runs `cloudflared` itself.
 
+**Crashes, kept and answered** (K.1b, `K.md` §3½; kai: "in the event of a crash, how can you restart it and recover then
+debug autonomously?"). Every crash the app catches is also written to `<data>/crashes/<yyyyMMdd-HHmmss>.json`
+(`CrashEntry`, `CrashJournalWriter.caught`): the trace, the version, the system line, the launch it ended (`DiagnosticLog.session`),
+the page in view and what ran (`CrashScene`, set by `NeueEffects` and read on a thread of the handler's own for at most
+half a second: crews at work, Ai answering, a duel on the table, the log's notes of the minute) and the log's last 200 lines.
+Both handlers write it: the desk's (`Platform.writeCrash`) and the APK's (`MasterToolApplication`, under the app's files).
+- **The fingerprint** (`CrashFingerprint`, core) is the exception's class, its first three frames in `com.kaiharimoto.*`
+  with line numbers and synthetic `$1`/`lambda$3` numbering left out, and the cause chain's root class when it differs:
+  readable, with a ten-character SHA-256 id beside it. A native report is fingerprinted by its problematic frame.
+- **An unclean end.** `DiagnosticLog.started` reads the last run before writing its own line (`CrashJournal.lastRun`); a
+  run with no "closed" that no entry covers (`owesUnclean`, by session) gets an entry of kind `unclean` with the run's last
+  lines. Desk only: the APK keeps no diagnostic log.
+- **Native crashes.** The JVM cannot be told a per-user `-XX:ErrorFile` by the installers: jpackage's launcher expands only
+  `$APPDIR`/`$BINDIR`/`$ROOTDIR` in `java-options`, the JVM leaves `%APPDATA%` as it is, and `ErrorFile` cannot be set once
+  running (not a manageable flag). So the launch *adopts* the runtime's own reports from where it writes them — the working
+  folder, else the temporary folder — moving `hs_err_pid*.log` files of this app (they name `com.kaiharimoto`) into
+  `crashes/` with their *Environment Variables* section taken out (`HsErr.scrub`: keys live there), each with an entry of kind
+  `native`.
+- The journal keeps the newest 200 entries and 20 native reports, is a `DEVICE_FOLDERS` folder (never synced or restored),
+  and joins `DiagnosticBundle.files`.
+- **Release notes kept.** `NeueUpdateChecker(onReleases)` hands every release it reads to `ReleaseNotesFile`, which keeps
+  `<data>/updates/notes.json` (version → notes, every `neue-v*` release seen, merged; `updates/` is a device folder).
+- **`desk_crashes`** (the operator's): with no input, one line a fingerprint — first and last seen, the count per version,
+  and its status from `CrashStatus`: "fixed in vX" when release X's notes say `Fixes crash <id>`, "back in vY" when it was
+  seen on X or later, else "new", computed every time, never stored. With `fingerprint`, its newest entry whole, paged.
+  The server's instructions tell a client to start there.
+
 **Who may knock** (`OperatorDoor.knock`):
 - a peer that is not this computer: refused;
 - this computer with no `CF-Connecting-IP`: **here** — the token and `McpServerCore.originAllowed`;

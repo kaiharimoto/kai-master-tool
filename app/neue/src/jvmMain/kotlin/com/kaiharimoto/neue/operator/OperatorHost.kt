@@ -8,7 +8,12 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
 import com.kaiharimoto.mastertool.core.ai.web.Untrusted
+import com.kaiharimoto.mastertool.core.crash.CrashJournal
+import com.kaiharimoto.mastertool.core.crash.CrashStatus
 import com.kaiharimoto.mastertool.core.operator.OperatorFiles
+import com.kaiharimoto.mastertool.core.update.AppVersion
+import com.kaiharimoto.neue.platform.CrashJournalWriter
+import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +50,7 @@ class OperatorHost(private val desk: OperatorDesk) {
                 OperatorTools.RUNS -> Answer(page(runs(input), input))
                 OperatorTools.SCREENSHOT -> screenshot()
                 OperatorTools.PREFS -> Answer(page(desk.prefsJson(), input))
+                OperatorTools.CRASHES -> crashes(input)
                 else -> Answer("No tool named ${use.name}", error = true)
             }
         }.getOrElse { Answer("${it::class.simpleName}: ${it.message}", error = true) }
@@ -302,6 +308,48 @@ class OperatorHost(private val desk: OperatorDesk) {
             .joinToString(" · ") { (k, v) -> "$k ${(v as JsonPrimitive).content}" }
         "$words · touched ${when0(f.lastModified())}"
     }.getOrElse { "unreadable (${it.message})" }
+
+    // ---- crashes ----------------------------------------------------------------------------------------------------
+
+    private fun crashes(input: JsonObject): Answer {
+        val entries = CrashJournalWriter.entries(desk.data).sortedByDescending { it.at }
+        val asked = ToolArgs.string(input, "fingerprint")
+        if (asked != null) {
+            val e = entries.firstOrNull { it.id == asked || it.fingerprint == asked }
+                ?: entries.firstOrNull { it.id.startsWith(asked) || it.fingerprint.startsWith(asked) }
+                ?: return Answer("No crash with the fingerprint $asked: desk_crashes with no input lists them.", error = true)
+            val whole = buildString {
+                append("Fingerprint ${e.id}: ${e.fingerprint}\n")
+                append("Kind ${e.kind} · ${when0(e.at)} · version ${e.version} · ${e.system}\n")
+                if (e.session.isNotBlank()) append("The launch of ${e.session}\n")
+                if (e.thread.isNotBlank()) append("Thread: ${e.thread}\n")
+                append("${e.headline}\n")
+                if (e.page.isNotBlank()) append("Page in view: ${e.page}\n")
+                if (e.running.isNotEmpty()) append("What ran:\n").append(e.running.joinToString("\n") { "- $it" }).append('\n')
+                if (e.report.isNotBlank()) append("Native report: crashes/${e.report}\n")
+                if (e.trace.isNotBlank()) append("\nTrace:\n${e.trace}\n")
+                if (e.log.isNotEmpty()) append("\nThe log's last ${e.log.size} lines:\n").append(e.log.joinToString("\n")).append('\n')
+            }
+            return Answer(Untrusted.wrap("the crash journal's entry ${e.id}", page(whole, input)))
+        }
+        if (entries.isEmpty()) return Answer("No crashes kept. (The journal is crashes/ in the data folder; it began with Phase K.1b.)")
+        val notes = ReleaseNotesFile.read(desk.data)
+        val groups = entries.groupBy { it.id }.values.sortedByDescending { g -> g.maxOf { it.at } }
+        val list = buildString {
+            append("${groups.size} fingerprints, ${entries.size} crashes kept (newest ${CrashJournal.KEEP}); running ${desk.version}; ")
+            append(if (notes.isEmpty()) "no release notes read yet (the updater keeps them when it checks).\n\n" else "${notes.size} releases' notes read.\n\n")
+            groups.forEach { g ->
+                val newest = g.maxBy { it.at }
+                val perVersion = g.groupingBy { it.version }.eachCount().entries
+                    .sortedWith { a, b -> AppVersion.parse(a.key).compareTo(AppVersion.parse(b.key)) }
+                    .joinToString(", ") { "v${it.key} ×${it.value}" }
+                append("- ${newest.id} · ${CrashStatus.of(newest.id, newest.fingerprint, g.map { it.version }, notes)} · ${newest.kind}\n")
+                append("  ${newest.fingerprint}\n")
+                append("  first ${when0(g.minOf { it.at })} · last ${when0(newest.at)} · $perVersion\n")
+            }
+        }
+        return Answer(page(list, input))
+    }
 
     // ---- status -----------------------------------------------------------------------------------------------------
 
