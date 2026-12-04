@@ -704,6 +704,14 @@ Known, and not changed in this release:
 - **From the phone.** `RemoteMessage.Route(campaign, order, print, approval)` names a failover order saved on the desk
   ("Claude first", "OpenAI first", "plans only") and is signed. It carries no connection and no key.
 - **Blind roles** skip Codex at every step. If nothing else is left the unit waits.
+- **As built (the provider mix, 2026-12).** The start card sets both orders before a run: **Decides** (the planner and
+  the advisor, the `keeper` order) and **Writes** (the units, the `worker` order). Each is every connection, on or off, in
+  order, with an optional model from its live list (`StartOrders`). Kai's example takes a click an order: Claude Code
+  alone decides, DeepSeek alone writes. With an order the person set (`Campaign.ordersSet`) the advisor comes from that
+  order alone. The planner uses its step's pinned model. A worker's route never moves a unit off its step's connection,
+  and the step's pin wins over the route's model (`Routes.inCampaign`). `KeeperPick.maker` reads Grok as xAI, Kimi and
+  Moonshot as Moonshot and MiMo as Xiaomi, so D2's two makers count right; the card says when every advisor is of one
+  maker.
 
 ## 10. The guide, and steering
 

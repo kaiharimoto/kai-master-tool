@@ -94,7 +94,7 @@ internal suspend fun AiState.sleepDeep(
     val connection = sleepConnection(profile) ?: error("Set up a connection first.")
     // The questions and their answers are on this computer's disk (BlindWork): never asked where the model can read it.
     BlindWork.refusal(connection.provider, "A Deep sleep")?.let { error(it) }
-    SleepProfile.refusal(profile, Prices.of(connection.provider, connection.model) != null)?.let { error(it) }
+    SleepProfile.refusal(profile, Prices.of(connection) != null)?.let { error(it) }
     oneJob(deck, awake = true) { deepNow(deck, minutes, make, batches, connection, profile) }
 }
 
@@ -109,7 +109,7 @@ private suspend fun AiState.deepNow(
     // The profile's cap is the sweep's; the answer probes' cost is said before Deep starts and kept in its review.
     val standard = withAiNow(deck, minutes, make, connection, profile)
     val (asks, questions) = probeAsks(deck, standard)
-    val price = Prices.of(connection.provider, connection.model)
+    val price = Prices.of(connection)
     val estimate = SleepAnswers.estimate(questions.size, price, batched = batches != null)
     var record = standard.copy(level = SleepRecord.DEEP, questions = questions, estimate = estimate)
     // The profile's cap covers the probes too (the review of the brain's finish): a batch whose estimate is past what is left is
@@ -147,7 +147,7 @@ internal suspend fun AiState.sleepResume(
     val connection = sleepConnection(prefs.sleep) ?: return r
     if (!withContext(Dispatchers.IO) { runCatching { b.ended(r.batch) }.getOrDefault(false) }) return r
     val got = withContext(Dispatchers.IO) { b.results(r.batch) }
-    return finishDeep(deck, r, got, Prices.of(connection.provider, connection.model), batched = true, connection, make, prefs.sleep)
+    return finishDeep(deck, r, got, Prices.of(connection), batched = true, connection, make, prefs.sleep)
 }
 
 /** Every ask of a sleep's probes: its key and its message, each side from its own brain; and the questions, frozen. */
@@ -259,7 +259,7 @@ internal suspend fun AiState.deepEstimate(deck: String): String {
     if (questions == 0) return "Nothing in this brain makes a question code can grade yet: a Deep sleep would be underpowered."
     val calls = SleepAnswers.calls(questions)
     val batched = batchesFor(connection) != null
-    val dollars = SleepAnswers.estimate(questions, Prices.of(connection.provider, connection.model), batched)
+    val dollars = SleepAnswers.estimate(questions, Prices.of(connection), batched)
     return "Deep: $questions questions, $calls answers" + (if (batched) " in a batch at half price (up to a day)" else "") + ", besides Ai's tidying: " +
         (dollars?.let { "≈ ${Prices.dollars(it)} at list prices." } ?: "about $calls calls of your plan.")
 }

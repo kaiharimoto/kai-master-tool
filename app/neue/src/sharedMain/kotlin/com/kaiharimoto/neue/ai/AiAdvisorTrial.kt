@@ -37,7 +37,7 @@ suspend fun AiState.advisorTrial(
     advisor: String,
     alone: String,
     make: (AiConnection) -> ModelBackend = { newBackend(it) },
-    price: (String) -> Prices.Price? = { Prices.of(connection.provider, it) },
+    price: (String) -> Prices.Price? = { Prices.of(connection, it) },
 ): Pair<AdvisorTrial.Arm, AdvisorTrial.Arm> {
     val execModel = make(connection.copy(model = executor))
     val advModel = make(connection.copy(model = advisor))

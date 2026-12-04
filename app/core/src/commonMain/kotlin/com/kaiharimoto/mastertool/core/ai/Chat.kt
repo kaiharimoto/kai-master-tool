@@ -37,7 +37,18 @@ sealed interface Part {
     /** Ai asking the app to do something (a tool call). */
     @Serializable
     @SerialName("tool_use")
-    data class ToolUse(val id: String, val name: String, val input: JsonObject) : Part
+    data class ToolUse(
+        val id: String,
+        val name: String,
+        val input: JsonObject,
+        /**
+         * Keys the provider put on this call beyond the standard ones (provider mix, 2026-12: Gemini's thought signature),
+         * merged across the stream's pieces, sent back verbatim on this same call to that kind of provider only ([extraFrom],
+         * a `WireDialect`). Null for every other call and for calls written before this build.
+         */
+        val extra: JsonObject? = null,
+        val extraFrom: String = "",
+    ) : Part
 
     /** What the app answered, in a user turn. */
     @Serializable
@@ -116,6 +127,15 @@ data class ChatTurn(
     val parts: List<Part>,
     /** When it was added, epoch ms. */
     val at: Long = 0,
+    /**
+     * Which kind of OpenAI-compatible provider wrote this turn (`WireDialect`; provider mix, 2026-12), when it is one whose
+     * own fields must go back to it: [reasoning] for DeepSeek, [extra] for Gemini. Empty for every other turn.
+     */
+    val wireFrom: String = "",
+    /** The reasoning the provider sent apart from the answer (DeepSeek's `reasoning_content`), sent back to it alone. */
+    val reasoning: String? = null,
+    /** Keys the provider put on the message beyond the standard ones, sent back verbatim to it alone. */
+    val extra: JsonObject? = null,
 ) {
     /** The words of the turn, context and tool traffic left out. */
     val text: String get() = parts.filterIsInstance<Part.Text>().joinToString("\n\n") { it.text }

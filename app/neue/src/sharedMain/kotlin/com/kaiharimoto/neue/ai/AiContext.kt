@@ -101,7 +101,7 @@ private suspend fun AiState.summarise(s: AiSession, model: ModelBackend, connect
                     // it counted as nothing. A conversation counted in tokens alone stays so, never priced by its summary alone.
                     e.usage?.let { u ->
                         session?.let { s ->
-                            val priced = if (u.costUsd == null && s.usage.costUsd != null) u.copy(costUsd = Prices.of(connection.provider, connection.model)?.let { p -> Prices.cost(p, u) }) else u
+                            val priced = if (u.costUsd == null && s.usage.costUsd != null) u.copy(costUsd = Prices.of(connection)?.let { p -> Prices.cost(p, u) }) else u
                             commit(s.copy(usage = s.usage + priced))
                         }
                     }

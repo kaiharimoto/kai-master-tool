@@ -1179,6 +1179,14 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     looser than the person's tiers, failing closed when the budget cannot be measured. Only the person's Start begins
     one (`profile_propose` fills the dialog). A plan's own meter (`PlanUsage`) gets a reader only from a real capture of
     kai's plan.
+  - **Routes mix providers** (2026-12): scouts, workers and advisors each take any connection and a model from its live
+    list (`RouteEditor`); the start dialog shows the orchestrator (the panel's connection) and edits each route. A Claude
+    family on another maker's connection falls back to its own model, said. Routes are the person's clicks, never a
+    `RunProfile` field. **Inside a campaign the order decides the connection** (`Routes.inCampaign`).
+  - **A wire's provider fields go back to that provider alone** (`WireDialect`): DeepSeek's `reasoning_content` with
+    tools, Gemini's own keys on a tool call, verbatim; kept in defaulted fields (`ChatTurn.wireFrom`/`reasoning`/`extra`,
+    `Part.ToolUse.extra`/`extraFrom`), never a new `Part`. A new OpenAI-compatible provider that needs its own field back
+    joins `WireDialect`.
 - **A deck's brain** (Phase W, `docs/phases/W.md`).
   - **One list.** `core/ai/DeckLearning` is the one list of a deck's AI files. Deletion, copy, the Library and Forget
     everything read it, and a new per-deck store joins it (`DeckLearningTest`).
@@ -1239,6 +1247,8 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     through `SwarmBook.shared`, which leaves every `swarm-` chapter home (`VIEW_PREFIX`, never renamed).
   - **One instance runs campaigns** (`swarm/desk.lock`); a campaign from another desk or a restored backup is paused until
     the person's Go on (`CampaignDecisions`). An outage is read from typed signals only, never a model's words.
+  - **The start card sets who decides and who writes** (`StartOrders`: the `keeper` and `worker` orders, each connection
+    on or off with a model). With an order the person set (`Campaign.ordersSet`) the advisor comes from it alone.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's
   learning and real-world intelligence, its research and the roadmap: `docs/AI-INTELLIGENCE.md`.

@@ -1,6 +1,8 @@
 package com.kaiharimoto.mastertool.core.ai.providers
 
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.wire.WireDialect
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import kotlin.math.roundToLong
 
 /**
@@ -20,6 +22,12 @@ import kotlin.math.roundToLong
  * - Google: ai.google.dev/gemini-api/docs/pricing, "Last updated 2026-10-01", the paid tier at prompts ≤ 200k tokens
  *   (a match's or a question's prompt is far under). The Gemini 3.x Flash prices shown are those "through December 31,
  *   2026": they double on 1 January 2027, which is what the date beside every figure is for.
+ *
+ * - DeepSeek (the provider mix): api-docs.deepseek.com's Models & Pricing, read 2026-12-04, peak rates (input, cache hit,
+ *   output); a cache write bills as input; the legacy `deepseek-v4-flash` bills as `deepseek-flash`.
+ * - Grok (xAI): docs.grok.com's pricing, read 2026-12-04 (input, cached input, output); the whole request bills at the
+ *   higher rate once its prompt is 200k tokens or more.
+ *   Both are priced only on their own API's host ([of] with a connection): the same model elsewhere bills its own rates.
  *
  * When a price changes, change the row and [AS_OF] together.
  */
@@ -120,6 +128,42 @@ object Prices {
      * "gpt-5-pro". Only Anthropic's dated snapshots ("claude-haiku-4-5-20251001") are read as their alias, since
      * Anthropic prices a snapshot as its model.
      */
+    /**
+     * [model]'s list price on [connection] (the provider mix): an OpenAI-compatible connection is priced by its host — DeepSeek's
+     * and Grok's own APIs — never by the model's name alone, since a router or another host bills its own rates.
+     */
+    fun of(connection: AiConnection, model: String = connection.model): Price? {
+        if (connection.provider != Providers.compatible.id) return of(connection.provider, model)
+        val id = model.trim().lowercase().substringAfterLast('/')
+        return when (WireDialect.of(connection.baseUrl.orEmpty())) {
+            WireDialect.DEEPSEEK -> deepseek[id]
+            WireDialect.XAI -> grok[id] ?: grok[GROK_420]?.takeIf { id.startsWith(GROK_420) }
+            else -> null
+        }
+    }
+
+    private const val GROK_420 = "grok-4.20-0309-"
+
+    /** DeepSeek's own API, peak rates (read 2026-12-04): input, cache hit, output; a cache write bills as input. */
+    private val deepseek: Map<String, Price> = run {
+        val flash = Price(0.30, 1.20, 0.006, 0.30)
+        mapOf("deepseek-flash" to flash, "deepseek-v4-flash" to flash, "deepseek-v4-pro" to Price(1.32, 3.96, 0.044, 1.32))
+    }
+
+    /** Grok's own API (read 2026-12-04): input, cached, output; at a prompt of 200k tokens or more, the whole request higher. */
+    private val grok: Map<String, Price> = run {
+        fun tiered(i: Double, c: Double, o: Double, i2: Double, c2: Double, o2: Double) =
+            Price(i, o, c, i, above = 199_999, beyond = Price(i2, o2, c2, i2))
+        val top = tiered(2.0, 0.5, 6.0, 4.0, 1.0, 12.0)
+        val mid = tiered(1.25, 0.2, 2.5, 2.5, 0.4, 5.0)
+        mapOf(
+            "grok-4.7" to top, "grok-4.6" to top, "grok-4.5" to tiered(2.0, 0.3, 6.0, 4.0, 0.6, 12.0),
+            "grok-4.3" to mid,
+            // The three `grok-4.20-0309-*` models share one price: matched by that prefix ([GROK_420]).
+            GROK_420 to mid,
+        )
+    }
+
     fun of(provider: String, model: String): Price? {
         val id = model.trim().lowercase().substringAfterLast('/').replace("[1m]", "").removeSuffix("-latest")
         if (id.isEmpty()) return null

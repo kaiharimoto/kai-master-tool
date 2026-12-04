@@ -45,6 +45,12 @@ data class Campaign(
     val profile: RunProfile = RunProfile(),
     /** Each role's failover order, best first. */
     val failover: Map<String, List<RouteStep>> = emptyMap(),
+    /**
+     * The person set the orders on the start card (the provider mix, 2026-12): the advisor is chosen from the `keeper` order
+     * alone, never from a connection it leaves out — else a writer's connection could end up deciding. False for a campaign
+     * made before, whose advisor may come from any connection after its order, as then.
+     */
+    val ordersSet: Boolean = false,
     /** D8, P5: a day's dollars past which the progress chapter and the phone warn, once a day. */
     val warnAt: Double = DEFAULT_WARN,
     val quiet: QuietHours? = null,

@@ -71,6 +71,11 @@ object KeeperPick {
             "mistral" in m -> "mistral"
             "qwen" in m -> "qwen"
             "deepseek" in m -> "deepseek"
+            // The provider mix (2026-12): another maker's models on an OpenAI-compatible connection are counted as theirs,
+            // so D2's "two makers" counts right.
+            "grok" in m -> "xai"
+            "kimi" in m || "moonshot" in m -> "moonshot"
+            "mimo" in m -> "xiaomi"
             else -> when (Providers.byId(provider)?.wire) {
                 Wire.CLAUDE_CLI, Wire.ANTHROPIC -> "anthropic"
                 Wire.CODEX_CLI -> "openai"

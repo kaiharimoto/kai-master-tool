@@ -34,7 +34,7 @@ suspend fun AiState.crewTrial(
     sets: List<EvalSet>,
     connection: AiConnection,
     make: (AiConnection) -> ModelBackend = { newBackend(it) },
-    price: Prices.Price? = Prices.of(connection.provider, connection.model),
+    price: Prices.Price? = Prices.of(connection),
 ): Pair<CrewTrial.Arm, CrewTrial.Arm> {
     val lead = make(connection)
     val scoutModel = make(connection)

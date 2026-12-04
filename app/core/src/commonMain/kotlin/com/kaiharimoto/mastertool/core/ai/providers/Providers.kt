@@ -169,7 +169,7 @@ object Providers {
         label = "Another provider",
         kind = ConnectKind.KEY,
         wire = Wire.OPENAI_COMPAT,
-        blurb = "Any service with an OpenAI-compatible API and a key: DeepSeek, Groq, Mistral, xAI, Together and more.",
+        blurb = "Any service with an OpenAI-compatible API and a key: DeepSeek, Grok (xAI), Groq, Mistral, Together and more.",
         baseUrl = "",
         needsKey = true,
     )
@@ -182,7 +182,8 @@ object Providers {
         Preset("DeepSeek", "https://api.deepseek.com/v1", "https://platform.deepseek.com/api_keys"),
         Preset("Groq", "https://api.groq.com/openai/v1", "https://console.groq.com/keys"),
         Preset("Mistral", "https://api.mistral.ai/v1", "https://console.mistral.ai/api-keys"),
-        Preset("xAI", "https://api.x.ai/v1", "https://console.x.ai"),
+        // Grok's API (xAI; its docs moved to docs.grok.com, 2026-12).
+        Preset("Grok (xAI)", "https://api.x.ai/v1", "https://console.x.ai"),
         Preset("Together", "https://api.together.xyz/v1", "https://api.together.ai/settings/api-keys"),
         Preset("Fireworks", "https://api.fireworks.ai/inference/v1"),
         Preset("Cerebras", "https://api.cerebras.ai/v1", "https://cloud.cerebras.ai"),
