@@ -2591,38 +2591,35 @@ and extensive, which is good, and why we need Ai").
   its blocks; a line's board after each play two across under its steps. The PDF's bookmarks are the
   contents again, so a phone's viewer lists them (`PdfDocument.link`, `bookmarks`, `/Outlines`).
   Card art goes in as JPEG (240 px, the cover's hero 600), so a long book still sends in a chat.
-- **The grid** (2026-12, kai's "Column", `docs/guide/FORMAT.md`): `BookGrid` is one Swiss grid in three shapes — the
-  phone (six columns, 8 gutter, 16 margins), the desk (twelve, 16, 32) and the slides (1280 × 720, twelve) — with an
-  8-point unit every leading sits on and six type sizes (phone and desk: body 16/24, caption 13/16, micro 11/16, head
-  20/24, chapter 32/40, display 56/56). `Pen.set` sets words on it; every picture in `Graphics.kt`/`BookDrawings.kt` is
-  laid out on its own six columns (`col`, `colX`, `cols`), its cards a whole number of them wide, nothing under 11. The
-  phone PDF is the phone scroll cut into its 400 × 866 pages: chapters start a page, sections run on. The HTML lays its
-  pictures out at the phone's 368 points and draws them at that size, every block with its id, each card's picture once
-  (`SvgInk.Writer.library`, `<use>`); the reader sets a point as a dp, with no zoom. **A block this build cannot read is
-  kept** (`BlockList`, `Block.Unknown`: drawn as nothing, written back as it came), and `GuideBook.readForWrite` refuses
-  to start afresh over a file that is there but does not read — so no new block kind may be stored until every shipped
-  build keeps unknown ones. `BookMargin` is B's margin's seam (block number, state, steer marks), empty until the Heavy
-  Swarm fills it.
-- **One family** (2026-12, kai): the book is set in `BookType` alone — a regular, a bold, a medium or the bold — and its
-  figures (`Weight.MONO`, kept by that name) in the family's regular face, tabular in the HTML (`tabular-nums`) and the
-  reader (`tnum`); no monospace is embedded or drawn. The family is chosen where the book's fonts are read
-  (`BookType.of`); Inter until kai settles a licensed face — no font file is committed for it.
-- **Marks in the words** (2026-12, `FORMAT.md` §3): a `[[Name]]` is resolved when drawn by `BookMarks` — a card the pool
-  knows (`BookMark.Card`, its art), then a deck (`Deck`, its cover drawn twice as a stack; `AiDocs.deckCovers` reads the
-  library), then a term of `BookGlossary` (`Term`: kai's sixteen, each an ink-only symbol in a square — never one kai has
-  not seen) — and set before its name, `BookMarks.height` tall (17 on body's 16; a deck's stack 16 × 19). Cards and decks
-  on every mention, a term on its first in a paragraph (`FirstMention`). **A set card wears kai's card back** at half
-  opacity over its art (`Ink.back`, handed in by `AiDocs.cardBack`; the reader's `ClassicCardBack`), and so does Set's symbol. `MarkedWords` lays marked words out once, for `Pen.set`
-  and the PDF's page-breaking words; the HTML writes each mark as a small SVG (`SvgInk.Writer.mark`, card art from the one
-  library), and the reader sets `BookMarks.drawing` as inline content. A pen without marks (`BookMarks.NONE`) sets words as
-  before. No markup is added: shipped builds strip `[[`, `]]` and `**` only.
-- **The slides** (2026-12, `BookSlides`, `AiDocs.deliverBookSlides`, the reader's **Slides**): the book on
-  `BookGrid.SLIDES`, 1280 × 720 pt — a cover, contents that link, an opener a chapter, then a slide a block (words on eight
-  columns at 24/32 running on under the same head; pictures from `BookArt` laid out on the slide grid, a column narrower at
-  a time when one is too tall, tables at body size; a line a film strip of up to `STRIP` boards, two columns each on
-  columns 3–12, each step's stops under its own board). **Every export passes `GuideBook.kept`** (`forExport`: written
-  chapters; the Heavy Swarm's drafts and progress chapter join that one rule) — the PDF, the slides and the HTML; the reader
-  shows every chapter. `--book=slides`.
+- **Frame A, Fields** (2026-12, kai's second round; `docs/guide/FORMAT.md`, the boards in `docs/guide/frame-a/` are the
+  authority): one family, **Instrument Sans** Regular and Medium (`BookType`, the files `composeResources/font/guide_instrumentsans_*`
+  in `:neue`, built by `tools/fonts/instrument_sans.py`), with Inter as a per-character fallback (`Face.runs`; a PDF embeds it only
+  when a page needs it, the HTML only when a word did — `SvgInk.Writer.fellBack`); three sizes (`BookGrid.Scale`: 12 Medium labels,
+  16/24 body, 24/32 big at −0.01 em). `BookGrid` is §2's two grids — the phone (6 × 52, margins 24, 29 lines from 72, fields of four)
+  and the slides (10 × 104, 23 lines from 96, fields of seven) — and a capital hangs from a line by the face's own cap height
+  (`Pen.baseline`). **`BookFlow` lays the book out once**: a chapter's opener, each section's items of whole-line pieces, each a
+  `Drawing` from column 1 — words, marks and cards together — with the gap before it (`Gap`: a line, two before their turn, the next
+  field, a kicker). `BookPdf` cuts the pieces into pages (an item whole when it fits; a section's head with its first item; "…,
+  continued" on line 1); `BookHtml` stacks them as SVG in the 352 column; the reader paints them with `DrawingView` at a point a dp;
+  `BookSlides` sets them in columns 1–6 of the slide (`BookSlides.WORDS`, `BookFlow.aside`) and draws a line as its strip.
+  **Nothing is drawn outside a card, a mark or the engine's edges**: every such op is inside `Ink.group("card"|"mark"|"edges")`,
+  and `BookFrameATest` reads a recording of the sample (`BookPdf.recorded`, `BookSlides.recorded`) for it, for the three sizes on
+  the lines, for every word starting on a column, and for no `.notdef`. Cards are three kinds (§6): a thumbnail in a sentence
+  (`BookMarks.thumb`: square art between bands of its frame's colours, `BookColors`, `fillRgb`; the reader's colour is in
+  `GuideInk.kt`, the law test's one guide exception), the printed card on a field or in a hand (`Pen.printed`; a set one fades into
+  kai's back from 40 % to 75 %, `Pen.setFade`, in one-point bands), and square art elsewhere (`Pen.square`). **A block this build
+  cannot read is kept** (`BlockList`, `Block.Unknown`), and `GuideBook.readForWrite` refuses to start afresh over a file that is
+  there but does not read — so no new block kind may be stored until every shipped build keeps unknown ones. `BookMargin` is B's
+  margin's seam, empty until its own release.
+- **Marks in the words** (`FORMAT.md` §6a, §7): a `[[Name]]` is resolved when drawn by `BookMarks` — a card the pool knows (its
+  thumbnail, its frame from the pool: `BookMarks.frame`), then a deck (its cover's thumbnail twice, a 16 × 19 stack), then a term of
+  `BookGlossary` (kai's sixteen ink symbols; Set's is the card back) — and set before its name, never ending a line apart from it
+  (`MarkedWords`). Cards and decks on every mention, a term on its first in a paragraph (`FirstMention`), never in a label or head.
+  `**words**` set in Medium. Nothing is stored: shipped builds strip `[[`, `]]` and `**` only.
+- **The slides** (`BookSlides`, `AiDocs.deliverBookSlides`, the reader's **Slides**): `BookGrid.SLIDES`, 1280 × 720 pt — a
+  cover, contents that link, an opener a chapter, then each section from a new slide; a line a strip of up to `STRIP` steps, two
+  columns each (number line 6, phase line 8, board 9–15, words 17–23). **Every export passes `GuideBook.kept`** (`forExport`) — the
+  PDF, the slides and the HTML; the reader shows every chapter. `--book=slides`.
 - **Ai writes it a chapter at a time** (`AiSession.MODE_WRITE`, the `write-guide` skill, the
   `reader_guide` tool): "Write the reader's guide" is the fifth way into Fine Tuning, and in the
   palette. It reads its notes, the deck, the web and the siding plans; sets the front and the outline

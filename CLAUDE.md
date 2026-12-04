@@ -641,6 +641,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   **Phase H, H.6**: the book as one HTML page (`BookHtml`; pictures the same `Drawing`s as SVG by `SvgInk`, fonts and art
   inside) and the person's marks (`BookNotes`, `guides/<deck>.notes.json`, by block id; a mark a rewrite orphans waits, never
   dropped; Ai reads, never writes them). A new place that deletes or copies a deck's book does the same for its notes.
+  **Its look is frame A** (2026-12, `docs/guide/FORMAT.md`, the boards in `docs/guide/frame-a/` win): Instrument Sans in
+  three sizes on `BookGrid`, laid out once by `BookFlow` for the PDF, the slides, the HTML and the reader; anything drawn but
+  words goes inside `Ink.group("card"|"mark"|"edges")`, or `BookFrameATest` fails.
   **The interactive book** (1.1.87): a puzzle hand's answer waits for Show the answer and is graded by the person, checklist
   ticks are kept, odds switch between five and six cards — ticks and grades are marks too (`Mark.ticks`, `got`, `missed`).
   `tools/shoot.sh --ai=panel|empty|wizard|setup|tune|review|chart|demo|reason|teach|study|guide|refactor|end|brain|quick|profile|about|petted|picture|visual|attach|summarised|context|listening|talk|voice|checked|reader|reader-lines|reader-lessons|reader-empty --ai-step=KEY:anthropic` photographs it; `--book=pdf|json` writes the sample book.

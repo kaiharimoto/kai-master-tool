@@ -9,6 +9,8 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
 import com.kaiharimoto.table.res.Res
+import com.kaiharimoto.neue.res.Res as NeueRes
+import com.kaiharimoto.mastertool.core.ai.report.book.BookType
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.report.GuideDoc
@@ -52,6 +54,17 @@ object AiDocs {
         TrueType(Res.readBytes("font/inter_bold.ttf")),
         TrueType(Res.readBytes("font/jetbrainsmono_regular.ttf")),
         TrueType(Res.readBytes("font/inter_medium.ttf")),
+    )
+
+    /**
+     * The reader's guide's one family (FORMAT.md §10): Instrument Sans Regular and Medium from Neue's resources, Inter's
+     * for the characters it lacks (☆ ★ ● ≥ …), embedded in a document only when it needs one.
+     */
+    internal suspend fun bookType() = BookType(
+        TrueType(NeueRes.readBytes(BookType.REGULAR_FILE)),
+        TrueType(NeueRes.readBytes(BookType.MEDIUM_FILE)),
+        fallbackRegular = TrueType(Res.readBytes("font/inter_regular.ttf")),
+        fallbackMedium = TrueType(Res.readBytes("font/inter_medium.ttf")),
     )
 
     /** The guide's key cards: the ones it names most, resolved to cards the pool knows. */
@@ -102,7 +115,7 @@ object AiDocs {
                 }
             }
         }
-        val f = fonts()
+        val f = bookType()
         val updated = date(book.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
         val kind = kind(h)
         val marks = bookMarks(h)
@@ -151,9 +164,10 @@ object AiDocs {
                 }
             }
         }
-        val f = fonts()
-        // The book's one family (2026-12): no monospace goes into the page.
-        val raw = mapOf(Weight.REGULAR to f.regular.bytes, Weight.MEDIUM to f.medium.bytes, Weight.BOLD to f.bold.bytes)
+        val f = bookType()
+        // The book's one family, Regular and Medium; Inter only if the page needs a character the family lacks.
+        val raw = mapOf(Weight.REGULAR to f.regular.bytes, Weight.MEDIUM to f.medium.bytes)
+        val fallback = listOfNotNull(f.fallbackRegular?.let { Weight.REGULAR to it.bytes }, f.fallbackMedium?.let { Weight.MEDIUM to it.bytes }).toMap()
         val updated = date(book.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
         val kind = kind(h)
         val marks = bookMarks(h)
@@ -164,7 +178,7 @@ object AiDocs {
             }
         }
         return withContext(Dispatchers.Default) {
-            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back)
+            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back, fallback = fallback)
         }
     }
 
@@ -205,7 +219,8 @@ object AiDocs {
     /** Who the names in [book]'s words are, for an export: a card the pool knows, a saved deck by its cover, else a term. */
     suspend fun bookMarks(h: NeueHolders): BookMarks {
         val covers = deckCovers(h)
-        return BookMarks(card = { n -> h.builder.index.byName(n)?.name }, deck = { n -> covers[n.trim().lowercase()] })
+        // A thumbnail's bands are its frame's colours (§6a): the pool says which frame a card has.
+        return BookMarks(card = { n -> h.builder.index.byName(n)?.name }, deck = { n -> covers[n.trim().lowercase()] }, frame = { n -> h.builder.index.byName(n)?.frameType })
     }
 
     /** The person's marks on [deckId]'s book (H.6), read from beside it. */

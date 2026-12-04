@@ -1,101 +1,98 @@
 package com.kaiharimoto.mastertool.core.ai.report.book
 
-import kotlin.math.ceil
-
 /**
- * The reader's guide's one Swiss grid (2026-12, kai's "Column", `docs/guide/FORMAT.md` §2): one structure in three
- * shapes. A board row is five zones, and with a column for the step it is six — so six columns on the phone, twelve at
- * the desk and on a slide. Every leading is a whole number of [unit]s, so a page's lines sit on one baseline grid; on the
- * phone and the desk three caption lines are two body lines.
+ * The guide's grid (FORMAT.md §2, frame A "Fields", kai's choice): a Müller-Brockmann grid of columns and lines, three
+ * sizes of one family. Pages are drawn in fields of lines with one line between; a capital's top and a picture's top hang
+ * from a line, so a picture and the words beside it start level.
  *
- * [width] and [height] are the page's; a scroll's height is the window's and given as 0. All in points, which on the
- * phone's PDF are the phone's pixels (1 pt = 1 px): what kai reads on a phone and what he shares are the same page.
+ * All in points from the page's top left — the phone's points are the phone's pixels. Lines are numbered from 1; a line's
+ * top is [lineY]. A drawing that holds a block is laid out with its own origin at column 1's left edge and a line's top:
+ * [col] gives a column's left edge in that drawing.
  */
 data class BookGrid(
     val name: String,
     val width: Float,
     val height: Float,
     val columns: Int,
+    /** One column's width. */
+    val column: Float,
     val gutter: Float,
     /** Left and right. */
     val margin: Float,
-    val marginTop: Float,
-    val marginBottom: Float,
-    val unit: Float,
+    /** Line 1's top. */
+    val top: Float,
+    /** How many lines a page holds: 0 for a scroll, which never ends. */
+    val lines: Int,
+    /** The line the running head stands on. */
+    val headLine: Float,
+    /** The line the folio stands on, when it is not in the head. */
+    val folioLine: Float? = null,
+    /** A field's lines; one line stands between two fields. */
+    val fieldLines: Int,
     val type: Scale,
 ) {
-    /** One size of type and the leading it is set on. */
-    data class Type(val size: Float, val lead: Float)
+    /** One size, its leading, the weight it is always set in and the leading a wrapped line takes. */
+    data class Type(val size: Float, val lead: Float, val weight: Weight, val wrapLead: Float = lead)
 
-    /** The six sizes, each with its leading; weights are 400, 500 and 700 and never 600. */
-    data class Scale(
-        val body: Type,
-        val caption: Type,
-        val micro: Type,
-        /** The lead and a section's head. */
-        val head: Type,
-        val chapter: Type,
-        val display: Type,
-    ) {
-        val all: List<Pair<String, Type>> get() = listOf("body" to body, "caption" to caption, "micro" to micro, "head" to head, "chapter" to chapter, "display" to display)
+    /** Three sizes (§3): a label, the words read, and a page's subject, figure or number. */
+    data class Scale(val label: Type, val body: Type, val big: Type) {
+        val all: List<Pair<String, Type>> get() = listOf("label" to label, "body" to body, "big" to big)
     }
 
-    /** The width words and pictures are set in: the page less its two margins. */
+    /** A line of the grid: every space is a whole number of them. */
+    val line: Float get() = LINE
+
+    /** The width between the margins. */
     val content: Float get() = width - 2 * margin
 
-    /** One column's width. */
-    val column: Float get() = (content - (columns - 1) * gutter) / columns
-
     /** The width of [n] columns and the gutters between them. */
-    fun span(n: Int): Float = n.coerceIn(1, columns).let { it * column + (it - 1) * gutter }
+    fun span(n: Int): Float = n * column + (n - 1) * gutter
 
-    /** Where column [n] (1-based) begins. */
-    fun x(n: Int): Float = margin + (n.coerceIn(1, columns) - 1) * (column + gutter)
+    /** Column [n]'s left edge (1-based) on the page. */
+    fun x(n: Int): Float = margin + col(n)
 
-    /** [y] moved down to the next line of the baseline grid. */
-    fun snap(y: Float): Float = ceil(y / unit - 1e-3f) * unit + 0f // + 0f: never −0
+    /** Column [n]'s left edge (1-based) in a block's own drawing, whose origin is column 1. */
+    fun col(n: Int): Float = (n - 1) * (column + gutter)
 
-    /** [h] rounded up to whole units: what a picture of that height takes on the page. */
-    fun units(h: Float): Float = snap(h)
+    /** Line [n]'s top (1-based) on a page. */
+    fun lineY(n: Int): Float = top + (n - 1) * LINE
 
-    /** Where words set at [type] in a line box from [top] have their baseline: the capitals centred on the leading. */
-    fun baseline(top: Float, type: Type): Float = top + type.lead / 2 + type.size * HALF_CAP
+    /** The field line [n] stands in, from 1, and the line each field starts on: 1, 1 + (field + 1), … */
+    fun nextField(n: Int): Int {
+        val step = fieldLines + 1
+        return if ((n - 1) % step == 0) n else ((n - 1) / step + 1) * step + 1
+    }
+
+    /** [h] points as the lines it takes, rounded up: what a block occupies. */
+    fun linesOf(h: Float): Int = kotlin.math.ceil(h / LINE - 1e-3f).toInt().coerceAtLeast(0)
 
     companion object {
-        /** Half Inter's capital height as a share of the size: a baseline this far below a line's middle centres its capitals. */
-        const val HALF_CAP = 0.364f
+        const val LINE = 24f
 
-        private val SCREEN = Scale(
-            body = Type(16f, 24f),
-            caption = Type(13f, 16f),
-            micro = Type(11f, 16f),
-            head = Type(20f, 24f),
-            chapter = Type(32f, 40f),
-            display = Type(56f, 56f),
+        private val THREE = Scale(
+            label = Type(12f, 24f, Weight.MEDIUM, wrapLead = 16f),
+            body = Type(16f, 24f, Weight.REGULAR),
+            big = Type(24f, 32f, Weight.REGULAR),
         )
 
-        /** The phone's scroll and the phone's PDF: today's 400 × 866 pt page, six columns. */
-        val PHONE = BookGrid("phone", 400f, 866f, columns = 6, gutter = 8f, margin = 16f, marginTop = 48f, marginBottom = 48f, unit = 8f, type = SCREEN)
+        /** The phone: the PDF's page and the scroll (§2): 6 columns of 52, margins 24, 29 lines from 72 to 768. */
+        val PHONE = BookGrid(
+            "phone", 400f, 866f, columns = 6, column = 52f, gutter = 8f, margin = 24f, top = 72f, lines = 29,
+            headLine = 24f, fieldLines = 4, type = THREE,
+        )
 
-        /** The desk's scroll: twelve columns, the rail in the first three; [width] is the window's, this its reading width. */
-        val DESK = BookGrid("desk", 1200f, 0f, columns = 12, gutter = 16f, margin = 32f, marginTop = 32f, marginBottom = 32f, unit = 8f, type = SCREEN)
-
-        /** The slides: 1280 × 720 pt, 16 : 9, the desk's twelve columns on a landscape page. */
+        /** The slides (§2): 1280 × 720, 10 columns of 104, margins 48, 23 lines from 96 to 648, the folio at 672. */
         val SLIDES = BookGrid(
-            "slides", 1280f, 720f, columns = 12, gutter = 16f, margin = 48f, marginTop = 40f, marginBottom = 40f, unit = 8f,
-            type = Scale(
-                body = Type(24f, 32f),
-                caption = Type(16f, 24f),
-                micro = Type(13f, 16f),
-                head = Type(32f, 40f),
-                chapter = Type(48f, 56f),
-                display = Type(72f, 72f),
-            ),
+            "slides", 1280f, 720f, columns = 10, column = 104f, gutter = 16f, margin = 48f, top = 96f, lines = 23,
+            headLine = 48f, folioLine = 672f, fieldLines = 7, type = THREE,
         )
 
-        val ALL = listOf(PHONE, DESK, SLIDES)
+        val ALL = listOf(PHONE, SLIDES)
 
-        /** A card's height for its width: the card keeps its shape (1 : 1.4583). */
+        /** A card's height for its width: the printed card's 813 : 1185, the thumbnail's 1 : 1.4583 (§6). */
         fun cardHeight(w: Float): Float = w * Pen.CARD
+
+        /** How much tighter a big line is set (§3: −0.01 em). */
+        const val BIG_TRACKING = -0.01f
     }
 }

@@ -6,21 +6,31 @@ import com.kaiharimoto.mastertool.core.pdf.TrueType
 import com.kaiharimoto.mastertool.core.siding.GuideFonts
 
 /**
- * The book's one typeface family (2026-12, kai: "just one grotesk for everything, using layout and blocking and grid to
- * organize information"): a regular and a bold, a medium if the family has one (else the bold). Every word, number and
- * label in the PDF, the slides, the HTML, the drawings and the reader is set in it — no monospace. Inter for now, behind
- * this seam: the face kai chooses is one line where the book's fonts are read ([of]). No font file is added for it here.
+ * The book's one typeface family (FORMAT.md §1, §10, kai: "Let's go with Instrument Sans family"): Regular and Medium, the
+ * bold slot pointing at Medium (nothing in the guide draws 700), and a fallback family — Inter — for the characters the
+ * family lacks, set character by character. Every word, number and label in the PDF, the slides, the HTML and the reader is
+ * set in it; its figures are tabular by default in the shipped cuts, so numbers line up without a font feature.
  */
-class BookType(val regular: TrueType, val bold: TrueType, val medium: TrueType = bold) {
+class BookType(
+    val regular: TrueType,
+    val medium: TrueType,
+    val bold: TrueType = medium,
+    val fallbackRegular: TrueType? = null,
+    val fallbackMedium: TrueType? = fallbackRegular,
+) {
     companion object {
-        /** The book's family from the app's guide fonts: their sans alone — their monospace never enters the book. */
-        fun of(fonts: GuideFonts) = BookType(fonts.regular, fonts.bold, fonts.medium)
+        /** The guide's files: `composeResources/font/guide_instrumentsans_{regular,medium}.ttf` in the app (`tools/fonts`). */
+        const val REGULAR_FILE = "font/guide_instrumentsans_regular.ttf"
+        const val MEDIUM_FILE = "font/guide_instrumentsans_medium.ttf"
+
+        /** A book set in an older pair (tests, or a build before frame A): its sans, its monospace left out. */
+        fun of(fonts: GuideFonts) = BookType(fonts.regular, fonts.medium, fonts.medium)
     }
 }
 
 /**
  * The guide's faces, measured from the book's one family ([BookType]). [mono] is the figures' role — numbers, folios,
- * counts — set in the family's regular face (tabular where a painter can ask the font for it: the HTML and the reader).
+ * counts — set in the family's regular face, whose default figures are tabular.
  */
 class Faces(val regular: Face, val medium: Face, val bold: Face, val mono: Face) {
     val byWeight: Map<Weight, Face> = mapOf(Weight.REGULAR to regular, Weight.MEDIUM to medium, Weight.BOLD to bold, Weight.MONO to mono)
@@ -30,10 +40,10 @@ class Faces(val regular: Face, val medium: Face, val bold: Face, val mono: Face)
 
     companion object {
         fun of(type: BookType) = Faces(
-            Face(Weight.REGULAR, type.regular),
-            Face(Weight.MEDIUM, type.medium),
-            Face(Weight.BOLD, type.bold),
-            Face(Weight.MONO, type.regular),
+            Face(Weight.REGULAR, type.regular, type.fallbackRegular),
+            Face(Weight.MEDIUM, type.medium, type.fallbackMedium),
+            Face(Weight.BOLD, type.bold, type.fallbackMedium),
+            Face(Weight.MONO, type.regular, type.fallbackRegular),
         )
 
         fun of(fonts: GuideFonts) = of(BookType.of(fonts))
@@ -41,12 +51,12 @@ class Faces(val regular: Face, val medium: Face, val bold: Face, val mono: Face)
 }
 
 /**
- * Type and cards set on an [Ink] (1.0.67): the guide's measured words — wrapped, tracked, cut short
- * — and its card tiles, the same arithmetic whether the ink is a PDF page or a recording for the app.
- * The scale is the app's own (`MuType`) brought to a phone's page; ink is three weights.
+ * Words and cards set on an [Ink] on the guide's grid (frame A, FORMAT.md §2–§6): words hang from a grid line by their
+ * capital's height, the same arithmetic whether the ink is a PDF page or a recording for the app and the HTML. Three sizes
+ * ([BookGrid.Scale]), one family ([BookType]), black on white; the cards the only colour.
  */
 class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid = BookGrid.PHONE) {
-    /** Who the names in `[[…]]` are (2026-12): words [set] with a name draw its mark before it. None by default. */
+    /** Who the names in `[[…]]` are: a set line draws each one's mark before it. None by default. */
     var marks: BookMarks = BookMarks.NONE
 
     val regular get() = faces.regular
@@ -54,87 +64,72 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
     val bold get() = faces.bold
     val mono get() = faces.mono
 
+    /** The face a [type] is set in: a label is always Medium (§3). */
+    fun face(type: BookGrid.Type): Face = faces.byWeight.getValue(type.weight)
+
+    /** A baseline for a line of [type] whose line box starts at the grid line [lineTop]: the capital's top on the line. */
+    fun baseline(lineTop: Float, type: BookGrid.Type, face: Face = face(type)): Float = lineTop + face.capHeight(type.size)
+
     /** Words broken into lines no wider than [width]; a word longer than the line is cut. */
     fun wrap(text: String, face: Face, size: Float, width: Float, tracking: Float = 0f): List<String> =
         wrapWith(clean(text), { face.width(it, size, tracking) }, width)
 
-    /** [text] set in [width] from [top]; the height it took. Never more than [max] lines, the last cut short. */
-    fun para(
-        text: String, x: Float, top: Float, width: Float,
-        face: Face = regular, size: Float = BODY, lead: Float = LEAD, gray: Float = INK, max: Int = Int.MAX_VALUE, tracking: Float = 0f,
-    ): Float {
-        val lines = wrap(text, face, size, width, tracking).let { if (it.size > max) it.take(max - 1) + fit(it.drop(max - 1).joinToString(" "), face, size, width) else it }
-        lines.forEachIndexed { i, l -> ink.text(face, size, x, top + lead * i + size * 0.94f, l, gray, tracking) }
-        return lead * lines.size
-    }
+    /** The tracking [type] is set with: a big line a hundredth of an em tighter (§3). */
+    fun tracking(type: BookGrid.Type): Float = if (type == grid.type.big) type.size * BookGrid.BIG_TRACKING else 0f
 
     /**
-     * [text] set on the grid (2026-12): at [type]'s size and leading, each line's capitals centred in its line box, so every
-     * baseline sits on the grid's unit. The height it took, a whole number of leadings.
+     * [text] at [type] from the grid line [lineTop], in [width]: each line's capital on its line, the next [BookGrid.Type.lead]
+     * below (a wrapped label 16 below). `[[names]]` draw their marks and `**words**` set in Medium. The height it took, whole
+     * lines: one line of any size takes one grid line.
      */
     fun set(
-        text: String, x: Float, top: Float, width: Float, type: BookGrid.Type,
-        face: Face = regular, gray: Float = INK, max: Int = Int.MAX_VALUE, tracking: Float = 0f,
+        text: String, x: Float, lineTop: Float, width: Float, type: BookGrid.Type,
+        face: Face = face(type), gray: Float = INK, max: Int = Int.MAX_VALUE,
     ): Float {
-        if (marked(text)) {
-            val lines = text.split('\n').filter { it.isNotBlank() }.flatMap { MarkedWords.lines(it, marks, face, type.size, width, tracking) }.take(max)
-            lines.forEachIndexed { i, l -> line(l, x, top + type.lead * i, type, face, gray, tracking) }
-            return type.lead * lines.size
-        }
-        val lines = wrap(text, face, type.size, width, tracking).let { if (it.size > max) it.take(max - 1) + fit(it.drop(max - 1).joinToString(" "), face, type.size, width) else it }
-        lines.forEachIndexed { i, l -> ink.text(face, type.size, x, grid.baseline(top + type.lead * i, type), l, gray, tracking) }
-        return type.lead * lines.size
+        val lines = layout(text, width, type, face).take(max)
+        lines.forEachIndexed { i, l -> line(l, x, lineTop + leadOf(type) * i, type, face, gray) }
+        return heightOf(lines.size, type)
     }
 
-    /** The height [text] takes [set] at [type] in [width]. */
-    fun setHeight(text: String, width: Float, type: BookGrid.Type, face: Face = regular, max: Int = Int.MAX_VALUE, tracking: Float = 0f): Float =
-        if (marked(text)) type.lead * minOf(text.split('\n').filter { it.isNotBlank() }.sumOf { MarkedWords.lines(it, marks, face, type.size, width, tracking).size }, max)
-        else type.lead * minOf(wrap(text, face, type.size, width, tracking).size, max)
+    /** The height [text] takes [set] at [type] in [width], whole grid lines. */
+    fun setHeight(text: String, width: Float, type: BookGrid.Type, face: Face = face(type), max: Int = Int.MAX_VALUE): Float =
+        heightOf(minOf(layout(text, width, type, face).size, max), type)
 
-    /** Whether [text] is set with marks: it names something, and this pen knows who names are. */
-    fun marked(text: String): Boolean = marks !== BookMarks.NONE && MarkedWords.named(text)
+    /** How many lines [text] makes at [type] in [width]. */
+    fun lineCount(text: String, width: Float, type: BookGrid.Type, face: Face = face(type)): Int = layout(text, width, type, face).size
 
-    /** [text] (one paragraph) as lines of words and marks, for a painter that breaks pages between them. */
-    fun markedLines(text: String, face: Face, type: BookGrid.Type, width: Float, tracking: Float = 0f): List<MarkedLine> =
-        MarkedWords.lines(text, marks, face, type.size, width, tracking)
+    /** The distance between two of [type]'s lines: its leading, a wrapped label's 16. */
+    fun leadOf(type: BookGrid.Type): Float = if (type.weight == Weight.MEDIUM && type.size < 16f) type.wrapLead else type.lead
 
-    /** One laid-out line of marked words in the line box from [top]: each mark centred on the line, then its words. */
-    fun line(l: MarkedLine, x: Float, top: Float, type: BookGrid.Type, face: Face = regular, gray: Float = INK, tracking: Float = 0f) {
-        val h = BookMarks.height(type.size)
-        val baseline = grid.baseline(top, type)
+    /** [n] lines of [type] as the grid lines they take. */
+    fun heightOf(n: Int, type: BookGrid.Type): Float = if (n <= 0) 0f else grid.linesOf(leadOf(type) * (n - 1) + BookGrid.LINE) * BookGrid.LINE
+
+    /** [text] (paragraphs split on new lines) as laid-out lines: words, marks before named things, Medium for `**`. */
+    fun layout(text: String, width: Float, type: BookGrid.Type, face: Face = face(type)): List<MarkedLine> {
+        val medium = if (face.weight == Weight.REGULAR || face.weight == Weight.MONO) faces.medium else face
+        return text.split('\n').filter { it.isNotBlank() }.flatMap { MarkedWords.lines(it, marks, face, medium, type.size, width, tracking(type)) }
+    }
+
+    /** One laid-out line in the line box from [lineTop]: each mark on the line (§6a), then its words. */
+    fun line(l: MarkedLine, x: Float, lineTop: Float, type: BookGrid.Type, face: Face = face(type), gray: Float = INK) {
+        val base = baseline(lineTop, type, face)
+        val medium = if (face.weight == Weight.REGULAR || face.weight == Weight.MONO) faces.medium else face
         l.runs.forEach { r ->
             when (r) {
-                is MarkedRun.Words -> ink.text(face, type.size, x + r.x, baseline, r.text, gray, tracking)
-                // On the line's capitals: its middle where the capitals' middle is.
-                is MarkedRun.Mark -> BookMarks.draw(ink, r.mark, x + r.x, baseline - type.size * BookGrid.HALF_CAP - h / 2, h)
+                is MarkedRun.Words -> ink.text(if (r.medium) medium else face, type.size, x + r.x, base, r.text, gray, tracking(type))
+                is MarkedRun.Mark -> BookMarks.draw(ink, r.mark, x + r.x, base, face.capHeight(type.size))
             }
         }
     }
 
-    /** One line of micro caps on the grid, in the line box from [top]. */
-    fun microLine(text: String, x: Float, top: Float, gray: Float = INK45) {
-        val t = grid.type.micro
-        ink.text(regular, t.size, x, grid.baseline(top, t), caps(text), gray, tracking = t.size * 0.08f)
+    /** One line of words right-aligned at [right]. */
+    fun right(text: String, right: Float, lineTop: Float, type: BookGrid.Type, face: Face = face(type), gray: Float = INK) {
+        val t = clean(text)
+        ink.text(face, type.size, right - face.width(t, type.size, tracking(type)), baseline(lineTop, type, face), t, gray, tracking(type))
     }
 
-    fun height(text: String, width: Float, face: Face = regular, size: Float = BODY, lead: Float = LEAD, max: Int = Int.MAX_VALUE, tracking: Float = 0f): Float =
-        lead * minOf(wrap(text, face, size, width, tracking).size, max)
-
-    /** Micro caps: small, upper case, tracked open (MuType's micro, +0.08 em). */
-    fun micro(text: String, x: Float, baseline: Float, gray: Float = INK45, size: Float = grid.type.micro.size) =
-        ink.text(regular, size, x, baseline, caps(text), gray, tracking = size * 0.08f)
-
-    fun microWidth(text: String, size: Float = grid.type.micro.size) = regular.width(caps(text), size, size * 0.08f)
-
-    /** A headline that makes a claim: display type, tight. The height it took. */
-    fun headline(text: String, x: Float, top: Float, width: Float, size: Float = 26f, gray: Float = INK): Float =
-        para(text, x, top, width, bold, size, size * 1.04f, gray, tracking = -size * 0.025f)
-
-    fun right(face: Face, size: Float, x: Float, baseline: Float, text: String, gray: Float = INK, tracking: Float = 0f) =
-        ink.text(face, size, x - face.width(text, size, tracking), baseline, text, gray, tracking)
-
-    fun centre(face: Face, size: Float, cx: Float, baseline: Float, text: String, gray: Float = INK, tracking: Float = 0f) =
-        ink.text(face, size, cx - face.width(text, size, tracking) / 2, baseline, text, gray, tracking)
+    /** A label (12 Medium) from the grid line [lineTop]: what names a block, above it (§3). The height it took. */
+    fun label(text: String, x: Float, lineTop: Float, width: Float = Float.MAX_VALUE): Float = set(text, x, lineTop, width, grid.type.label)
 
     fun fit(text: String, face: Face, size: Float, width: Float): String {
         if (face.width(text, size) <= width) return text
@@ -143,23 +138,50 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
         return "${t.trimEnd()}…"
     }
 
-    /** The card named [name], [w] wide at the card's shape, framed; a place a reader can touch. */
-    fun card(name: String, x: Float, top: Float, w: Float, line: Float = 0.5f, gray: Float = INK12) {
+    // ---- the three kinds of card picture (§6) ---------------------------------------------------------------------
+
+    /** (b) The printed card on a field, [w] wide at the card's shape; a place a reader can touch. [set] fades it into the back. */
+    fun printed(name: String, x: Float, top: Float, w: Float, set: Boolean = false) {
         val h = w * CARD
-        ink.card(name, x, top, w, h)
-        ink.strokeRect(x, top, w, h, gray, line)
+        ink.group("card") {
+            ink.card(name, x, top, w, h)
+            if (set) setFade(x, top, w, h)
+        }
         ink.tag("card:$name", x, top, w, h)
     }
 
-    /** A card's name short enough to sit under its tile: "Arianna", "Lady Labrynth", "Stovie Torbie". */
+    /**
+     * kai's card back faded in over a set card (§6b): nothing above 40 % of its height, all of it below 75 %, a smoothstep
+     * between — drawn as one-point bands of the back, each at the fade's opacity at its middle, so every painter draws it
+     * with the alpha it has (no gradient).
+     */
+    fun setFade(x: Float, top: Float, w: Float, h: Float) {
+        val from = h * FADE_FROM
+        val to = h * FADE_TO
+        var y = from
+        while (y < to) {
+            val band = minOf(1f, to - y)
+            val a = fade((y + band / 2) / h)
+            if (a > 0.005f) ink.clip(x, top + y, w, band) { ink.faded(a) { ink.back(x, top, w, h) } }
+            y += band
+        }
+        ink.clip(x, top + to, w, h - to) { ink.back(x, top, w, h) }
+    }
+
+    /** (c) A card's square art alone, [w] on a side: no frame, no bands. */
+    fun square(name: String, x: Float, top: Float, w: Float) {
+        ink.group("card") { ink.artwork(name, x, top, w, w) }
+        ink.tag("card:$name", x, top, w, w)
+    }
+
+    /** A card's name short enough to sit under a small picture: "Arianna", "Lady Labrynth", "Stovie Torbie". */
     fun short(name: String): String {
-        // Cut at the first " the " or " of ": "Lady Labrynth of the Silver Castle" is Lady Labrynth.
         val at = listOf(" the ", " of ").map { name.indexOf(it) }.filter { it > 0 }.minOrNull()
-        var s = if (at != null) name.substring(0, at) else name
-        // The archetype's own word in front is said by the page already: "Labrynth Chandraglier" is Chandraglier.
+        val s = if (at != null) name.substring(0, at) else name
+        // The deck's own name is the reader's already: "Big Welcome Labrynth" is Big Welcome, "Lady Labrynth" is Lady.
         val words = s.split(' ')
-        if (words.size >= 2 && words.first().equals(deck, ignoreCase = true)) s = words.drop(1).joinToString(" ")
-        return s
+        val kept = words.filterNot { it.equals(deck, ignoreCase = true) }
+        return if (kept.isNotEmpty() && kept.size < words.size) kept.joinToString(" ") else s
     }
 
     /** [draw] recorded at (0, 0) for [width]: the picture as a [Drawing], its height what [draw] returns. */
@@ -171,51 +193,39 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
     }
 
     companion object {
-        const val BODY = 10.5f
-        const val LEAD = 15f
+        /** A card's 1 : 1.4583 (the printed card's 813 : 1185). */
         const val CARD = 1.4583f
 
         const val INK = 0f
-        const val INK80 = 0.2f
-        const val INK70 = 0.3f
-        const val INK45 = 0.55f
-        const val INK25 = 0.75f
-        const val INK12 = 0.88f
-        const val INK06 = 0.95f
         const val PAPER = 1f
 
-        fun two(n: Int) = n.toString().padStart(2, '0')
+        /** Where a set card's back begins to show, and where it is whole (§6b). */
+        const val FADE_FROM = 0.40f
+        const val FADE_TO = 0.75f
 
-        private val AI = Regex("""\bAi\b""")
-
-        /** [text] in capitals for micro caps — but Ai's name as it is written: it is never set in capitals (`MicroCaps`). */
-        fun caps(text: String): String {
-            var at = 0
-            return buildString {
-                AI.findAll(text).forEach { m ->
-                    append(text.substring(at, m.range.first).uppercase())
-                    append(m.value)
-                    at = m.range.last + 1
-                }
-                append(text.substring(at).uppercase())
-            }
+        /** The set card's back at [t] of its height, 0 to 1: a smoothstep from [FADE_FROM] to [FADE_TO]. */
+        fun fade(t: Float): Float {
+            val u = ((t - FADE_FROM) / (FADE_TO - FADE_FROM)).coerceIn(0f, 1f)
+            return u * u * (3 - 2 * u)
         }
+
+        fun two(n: Int) = n.toString().padStart(2, '0')
 
         /** Markup a reader should not see: `[[Card]]` is the card's name, `**x**` is x. */
         fun clean(text: String): String = text.replace("[[", "").replace("]]", "").replace("**", "")
 
-        /** A card with no picture writes its name at this size — the grid's micro — or not at all. */
-        const val PLACEHOLDER = 11f
+        /** A card with no picture writes its name at the label's size, Medium — or not at all. */
+        const val PLACEHOLDER = 12f
 
         /**
-         * The lines of [name] a card with no picture writes in its [w] × [h] box, at [PLACEHOLDER] (2026-12: nothing under 11):
-         * every word whole and every line inside the box, or none at all — the name is beside the tile already.
+         * The lines of [name] a card with no picture writes in its [w] × [h] box, at [PLACEHOLDER]: every word whole and every
+         * line inside the box, or none at all — the name is beside the picture already.
          */
         fun placeholder(name: String, measure: (String) -> Float, w: Float, h: Float): List<String> {
             val room = w - 6
             if (name.split(' ').any { it.isNotEmpty() && measure(it) > room }) return emptyList()
             val lines = wrapWith(name, measure, room)
-            return if (lines.size * 13f + 4f <= h) lines else emptyList()
+            return if (lines.size * 16f + 4f <= h) lines else emptyList()
         }
 
         /** Words broken into lines no wider than [width] as [measure] measures them. */

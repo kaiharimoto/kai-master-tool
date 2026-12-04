@@ -98,16 +98,19 @@ class BookGlossaryTest {
     }
 
     @Test
-    fun aMarkIsACapitalAndItsDescendersTallAndADeckNeverReadsAsACard() {
-        assertEquals(17f, BookMarks.height(16f))
-        val card = BookMarks.drawing(BookMark.Card("A", "A"), 17f)
-        assertEquals(1, card.cards().size)
-        assertTrue(card.width < 12f, "about 12 wide: ${card.width}")
-        val deck = BookMarks.drawing(BookMark.Deck("Labrynth", "Lady Labrynth of the Silver Castle"), 17f)
-        assertEquals(2, deck.cards().size, "a deck's cover twice, as a stack")
-        // kai's mockup: 16 × 19 on a 24 line, each cover a card's mark.
+    fun aThumbnailIsTwelveByAPrintedCardsShapeAndADeckNeverReadsAsACard() {
+        fun arts(d: Drawing) = d.flat().filterIsInstance<Drawing.Artwork>()
+        val card = BookMarks.drawing(BookMark.Card("A", "A", "effect"))
+        assertEquals(12f, card.width)
+        assertEquals(17.5f, card.height, 0.01f)
+        assertEquals(1, arts(card).size, "the square art between two bands")
+        assertEquals(2, card.flat().filterIsInstance<Drawing.FillRgb>().size, "a band above, a deeper one below, nothing at the sides")
+        assertTrue(card.ops.all { it is Drawing.Group && it.kind == "mark" }, "a mark is drawn as a mark")
+        val deck = BookMarks.drawing(BookMark.Deck("Labrynth", "Lady Labrynth of the Silver Castle"))
+        assertEquals(2, arts(deck).size, "a deck's cover twice, as a stack")
+        // kai's mockup: 16 × 19 on a 24 line.
         assertEquals(16f, deck.width, 0.1f)
         assertEquals(19f, deck.height, 0.01f)
-        assertTrue(deck.cards().all { it.x >= -0.01f && it.top >= -0.01f && it.x + it.w <= deck.width + 0.01f && it.top + it.h <= deck.height + 0.01f }, "the stack inside its box")
+        assertTrue(arts(deck).all { it.x >= -0.01f && it.top >= -0.01f && it.x + it.w <= deck.width + 0.01f && it.top + it.h <= deck.height + 0.01f }, "the stack inside its box")
     }
 }

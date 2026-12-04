@@ -107,6 +107,14 @@ class PdfPage internal constructor(val width: Float, val height: Float, private 
         ops.append("${n(gray)} g ${n(x)} ${n(y(top + h))} ${n(w)} ${n(h)} re f\n")
     }
 
+    /** A box filled in a colour, [rgb] as 0xRRGGBB: a card's own colour (the guide's thumbnails, 2026-12). */
+    fun fillRgb(x: Float, top: Float, w: Float, h: Float, rgb: Int) {
+        val r = ((rgb shr 16) and 0xFF) / 255f
+        val g = ((rgb shr 8) and 0xFF) / 255f
+        val b = (rgb and 0xFF) / 255f
+        ops.append("${n(r)} ${n(g)} ${n(b)} rg ${n(x)} ${n(y(top + h))} ${n(w)} ${n(h)} re f\n")
+    }
+
     fun strokeRect(x: Float, top: Float, w: Float, h: Float, gray: Float = 0f, line: Float = 1f, dash: Float? = null) {
         dashed(dash)
         ops.append("${n(gray)} G ${n(line)} w ${n(x + line / 2)} ${n(y(top + h - line / 2))} ${n(w - line)} ${n(h - line)} re S\n")

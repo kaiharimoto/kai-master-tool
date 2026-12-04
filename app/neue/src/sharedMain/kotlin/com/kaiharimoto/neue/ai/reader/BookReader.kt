@@ -63,7 +63,6 @@ import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
-import com.kaiharimoto.mastertool.core.ai.report.book.BookArt
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFreshness
 import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.BookMargin
@@ -85,9 +84,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
-import com.kaiharimoto.mastertool.core.ai.report.book.CHECK_BOX
-import com.kaiharimoto.mastertool.core.ai.report.book.checkBoxTop
-import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
@@ -125,19 +121,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
+import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
+import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
+import com.kaiharimoto.mastertool.core.ai.report.book.frameStates
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.text.TextStyle
 
 /**
- * The reader's guide, read in the app (1.0.67, kai: "In the full app ready, it's interactable/animated
- * would be really ambitious but also really good"). The book over the whole window: its cover with
- * the contents, a chapter's opening, each section with its kicker and headline, then its blocks —
- * words set by the app, pictures painted from the drawings the PDF is made of.
+ * The reader's guide, read in the app (1.0.67; frame A since 2026-12, `docs/guide/FORMAT.md` §2, §8): the phone's grid
+ * without a page end — the same [BookFlow] pieces the PDF cuts into pages, painted in the 352 column at a point a dp, spaced
+ * by the same whole lines. Its words are Instrument Sans as the pieces were measured; its cards are real cards.
  *
- * The contents stand beside the page on a wide window and slide in on a narrow one; the place is
- * kept per deck while the app runs. A card anywhere opens large; a line's steps show the board after
- * each play, the cards sliding from zone to zone; checklists tick. PDF and JSON from the bar.
+ * Interactive where reading alone is not enough (H.6): a card opens large, a line's step shows the board after it, a
+ * checklist ticks, a puzzle hand keeps its answer back, the odds switch between five cards and six — the controls are
+ * words in 12 Medium, no boxes (§9). The contents stand beside the page on a wide window and slide in on a narrow one.
  *
- * [margin] is B's margin (`docs/guide/FORMAT.md` §5 step 5): each block's number, state and steer marks, filled by the Heavy
- * Swarm. Empty until its feed exists, and the reader draws nothing of it until then.
+ * [margin] is B's margin (`docs/guide/FORMAT.md` round one's slice 5): not in this release, and the reader draws nothing of it.
  */
 @Composable
 fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") margin: BookMargin = BookMargin.None) {
@@ -147,7 +148,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     val scope = rememberCoroutineScope()
     val version = ai.bookVersion
     val book = remember(deckId, version) { ai.files.read(GuideBook.path(deckId)).let(GuideBook::read)?.withIds() }
-    val fonts by produceState<Faces?>(null) { value = Faces.of(AiDocs.fonts()) }
+    val faces by produceState<Faces?>(null) { value = Faces.of(AiDocs.bookType()) }
     val onBuilder = h.builder.deckId == deckId
     // The deck as it is now: the builder's while it is open there, else the saved one (1.0.99).
     val saved by produceState<Deck?>(null, deckId, onBuilder) {
@@ -157,15 +158,15 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     // The numbers the pictures draw are worked out from that deck, never the one the book was written on.
     val deck = remember(current, h.builder.index) { current?.main?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
     val cards: (String) -> Card? = remember(h.builder.index) { { name -> h.builder.index.byName(name) } }
-    // Who the names in the words are (2026-12, `docs/guide/FORMAT.md` §3): a card the pool knows, a deck of the library by
-    // its cover, else a term of the glossary — each a mark before its name.
     val covers by produceState(emptyMap<String, String>(), deckId) {
         value = withContext(Dispatchers.IO) { AiDocs.deckCovers(h) }
     }
-    val marks = remember(cards, covers) { BookMarks(card = { n -> cards(n)?.name }, deck = { n -> covers[n.lowercase()] }) }
-    val art = remember(fonts, book, deck, marks) {
-        val f = fonts
-        if (f != null && book != null) BookArt.of(f, book, deck, AiDocs.kind(h), marks) else null
+    val marks = remember(cards, covers) {
+        BookMarks(card = { n -> cards(n)?.name }, deck = { n -> covers[n.lowercase()] }, frame = { n -> cards(n)?.frameType })
+    }
+    val flow = remember(faces, book, deck, marks) {
+        val f = faces
+        if (f != null && book != null) BookFlow.of(f, book, deck, AiDocs.kind(h), marks) else null
     }
     val open: (String) -> Unit = { name -> cards(name)?.let { h.neue.viewing = Viewing(it, null, 0) } }
     val write = {
@@ -201,12 +202,12 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         val wide = maxWidth >= 1000.dp
         var contents by remember { mutableStateOf(wide) }
         val orphans = remember(book, notes) { book?.let { notes.orphans(it) }.orEmpty() }
-        val items = remember(book, orphans.isNotEmpty()) { book?.let(::itemsOf).orEmpty().let { if (orphans.isNotEmpty()) it + Item.Orphans else it } }
-        val list = rememberLazyListState(initialFirstVisibleItemIndex = (ai.bookPlaces[deckId] ?: 0).coerceAtMost((items.size - 1).coerceAtLeast(0)))
+        val rows = remember(flow, orphans.isNotEmpty()) { flow?.let { rowsOf(it) }.orEmpty().let { if (orphans.isNotEmpty()) it + Row(ORPHANS, Int.MAX_VALUE, 3, null) else it } }
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = (ai.bookPlaces[deckId] ?: 0).coerceAtMost((rows.size - 1).coerceAtLeast(0)))
         DisposableEffect(deckId) { onDispose { ai.bookPlaces[deckId] = list.firstVisibleItemIndex } }
-        val chapter by remember(items) { derivedStateOf { items.getOrNull(list.firstVisibleItemIndex)?.chapter ?: -1 } }
+        val chapter by remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.chapter?.takeIf { it < Int.MAX_VALUE } ?: -1 } }
         val jump: (String) -> Unit = { id ->
-            val at = items.indexOfFirst { it.id == id }
+            val at = rows.indexOfFirst { it.id == id }
             if (at >= 0) scope.launch { list.scrollToItem(at) }
             if (!wide) contents = false
         }
@@ -224,10 +225,9 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                     MuText(book?.title ?: h.builder.deckName, style = MuType.row(LocalMuFonts.current).copy(fontWeight = FontWeight.Medium), color = c.ink, maxLines = 1)
                 }
                 if (book != null && book.chapters.isNotEmpty()) {
-                    Figures("${two(chapter + 1)}/${two(book.chapters.size)}".takeIf { chapter >= 0 } ?: "––/${two(book.chapters.size)}", color = c.ink45)
+                    Small("${two(chapter + 1)}/${two(book.chapters.size)}".takeIf { chapter >= 0 } ?: "––/${two(book.chapters.size)}", color = c.ink45)
                 }
                 if (book != null && !phone) Exports(h, deckId, book, deck)
-                // With nothing written the page's own button says it; the bar's would repeat it.
                 if (!phone && !ai.writing && book != null && book.chapters.isNotEmpty()) {
                     MuButton(
                         if (book.isEmpty) "Write it" else "Update",
@@ -256,57 +256,47 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 Empty(h, onBuilder, write)
                 return@Column
             }
+            val f = flow ?: return@Column
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (contents && wide) {
-                    Box(Modifier.width(300.dp).fillMaxHeight()) {
-                        CompositionLocalProvider(LocalBookMarks provides marks, LocalBookCards provides cards) { Contents(book, chapter, jump, Modifier.fillMaxSize(), older) }
+                    Box(Modifier.width((f.width + 48).dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 72.dp, bottom = 24.dp)) {
+                        Contents(f, jump, cards)
                     }
-                    VRule(color = c.ink12)
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                    // The grid (2026-12, `docs/guide/FORMAT.md`): the phone's column is the window less its margins; at a
-                    // desk the reading column is six of twelve columns. A point is a dp, and the pictures are laid out at the
-                    // column's width — never drawn for another and zoomed to fit.
-                    val grid = if (phone) BookGrid.PHONE else BookGrid.DESK
-                    val column = minOf(maxWidth - grid.margin.dp * 2, if (phone) maxWidth else BookGrid.DESK.span(6).dp)
-                    val z = 1f
-                    val width = column.value
-                    CompositionLocalProvider(LocalCardLink provides open, LocalBookMarks provides marks, LocalBookCards provides cards) {
+                    // The phone's column (§2): 352 at a point a dp, less on a window narrower than the phone's page.
+                    val z = minOf(1f, (maxWidth.value - 2 * BookGrid.PHONE.margin) / f.width).coerceAtLeast(0.5f)
+                    val column = (f.width * z).dp
+                    CompositionLocalProvider(LocalCardLink provides open) {
                         LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
-                            itemsIndexed(items, key = { _, it -> it.id }) { _, item ->
-                                Box(Modifier.width(column)) {
-                                    when (item) {
-                                        is Item.Cover -> Cover(book, column, jump, cards)
-                                        is Item.Opener -> Opener(book, item.chapter, jump, onBuilder, ai.name, write, olderDeck = item.chapter in older)
-                                        is Item.Head -> Head(book, item.chapter, item.section)
-                                        is Item.Piece -> if (art != null) {
-                                            val block = item.block.id
-                                            Marked(
-                                                notes.of(block),
-                                                onHighlight = { on -> keep(notes.highlight(block, on, System.currentTimeMillis())) },
-                                                onNote = { text -> keep(notes.note(block, text, System.currentTimeMillis())) },
-                                            ) {
-                                                Column {
-                                                    Piece(art, item.block, z, width, cards, open, notes, keep, item.head)
-                                                    if (item.chapter in older) TypedOnOlderDeck(item.block, ai.name)
-                                                }
-                                            }
+                            items(rows, key = { it.id }) { row ->
+                                Box(Modifier.width(column).padding(top = (row.before * BookGrid.LINE * z).dp)) {
+                                    when {
+                                        row.id == SOURCES -> Pieces(sourcePieces(f, book), z, cards) {}
+                                        row.id == ORPHANS -> Orphans(orphans) { gone -> keep(notes.remove(gone)) }
+                                        row.cover -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("chapter:")) jump(chapterId(f, tag)) else open(tag.substringAfter(':')) }
+                                        row.item != null -> ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older)
+                                        else -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
+                                    }
+                                    if (row.unwritten && onBuilder) {
+                                        Box(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp, top = (3 * BookGrid.LINE * z).dp)) {
+                                            MuButton("Write it", write, variant = BtnVariant.SECONDARY, size = BtnSize.SM, arrow = true)
                                         }
-                                        is Item.Sources -> Sources(book)
-                                        is Item.Orphans -> Orphans(orphans) { gone -> keep(notes.remove(gone)) }
                                     }
                                 }
                             }
+                            item(key = "end") { Box(Modifier.height(80.dp)) }
                         }
                     }
                 }
             }
         }
         // A narrow window's contents: a drawer over the page, from the left.
-        if (book != null && contents && !wide) {
+        val f = flow
+        if (book != null && f != null && contents && !wide) {
             Box(Modifier.fillMaxSize().padding(top = 49.dp).background(c.ink.copy(alpha = 0.12f)).muClickable { contents = false })
-            Column(Modifier.padding(top = 49.dp).width(minOf(maxWidth - 48.dp, 340.dp)).fillMaxHeight().background(c.paper)) {
-                CompositionLocalProvider(LocalBookMarks provides marks, LocalBookCards provides cards) { Contents(book, chapter, jump, Modifier.weight(1f), older) }
+            Column(Modifier.padding(top = 49.dp).width(minOf(maxWidth - 24.dp, (f.width + 48).dp)).fillMaxHeight().background(c.paper)) {
+                Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp)) { Contents(f, jump, cards) }
                 HRule()
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Exports(h, deckId, book, deck)
@@ -320,142 +310,315 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
 
 private fun two(n: Int) = n.toString().padStart(2, '0')
 
-/** The book as the rows of a list: the cover, each chapter's opening, each section's head, each block. */
-private sealed interface Item {
-    val id: String
-    val chapter: Int
+private const val SOURCES = "sources"
+private const val ORPHANS = "orphans"
 
-    data object Cover : Item {
-        override val id = "cover"
-        override val chapter = -1
+/**
+ * A row of the reader's list: [before] whole lines above it, then a flow [item] (with [part], its place among its block's
+ * items) or loose [pieces] — the cover's, a chapter's head. [chapter] is the chapter it is in, for the bar's count.
+ */
+private class Row(
+    val id: String,
+    val chapter: Int,
+    val before: Int,
+    val item: BookFlow.Item?,
+    val pieces: List<BookFlow.Piece> = item?.pieces.orEmpty(),
+    val part: Int = 0,
+    val cover: Boolean = false,
+    val unwritten: Boolean = false,
+)
+
+/** The book as rows, spaced as the scroll spaces them (§2): whole lines from each section's start. */
+private fun rowsOf(f: BookFlow): List<Row> = buildList {
+    val g = BookGrid.PHONE
+    // The cover (§8): its head, its art and name, its figure, its contents.
+    add(Row("cover/head", -1, 0, null, listOf(f.coverHead()), cover = true))
+    val top = f.coverTop(BookPdf.hero(f.book))
+    add(Row("cover", -1, 2, null, listOf(top), cover = true))
+    var line = 1 + top.lines
+    f.coverFigure()?.let { fig ->
+        val at = maxOf(11, g.nextField(line + 1))
+        add(Row("cover/figure", -1, at - line, null, listOf(fig), cover = true))
+        line = at + fig.lines
     }
-
-    data class Opener(override val chapter: Int, override val id: String) : Item
-    data class Head(override val chapter: Int, val section: Int, override val id: String) : Item
-    data class Piece(override val chapter: Int, val block: Block, override val id: String, val head: String = "") : Item
-    data object Sources : Item {
-        override val id = "sources"
-        override val chapter = Int.MAX_VALUE
+    add(Row("cover/contents", -1, 2, null, listOf(f.contents(f.book.chapters) { "" }), cover = true))
+    f.chapters().forEachIndexed { ci, ch ->
+        // The chapter's head, as the PDF's running head: its number and name.
+        add(Row("${ch.id}/head", ci, 4, null, listOf(f.runningHead(ci + 1, ch.title, ""))))
+        line = 1
+        val seen = HashMap<Block, Int>()
+        fun put(item: BookFlow.Item, idPrefix: String, k: Int) {
+            val before = gapOf(item.gap, line)
+            val part = item.block?.let { b -> seen.getOrElse(b) { 0 }.also { seen[b] = it + 1 } } ?: 0
+            val id = item.id.ifBlank { "$idPrefix/$k" }
+            add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, item, part = part, unwritten = !f.book.chapters[ci].written && k == 0))
+            line += before + item.lines
+        }
+        ch.opener.forEachIndexed { k, item -> put(item, ch.id, k) }
+        ch.sections.forEach { s ->
+            line = 1
+            s.items.forEachIndexed { k, item -> put(if (k == 0) BookFlow.Item(item.pieces, BookFlow.Gap.NONE, item.block, item.id.ifBlank { s.id }) else item, s.id, k) }
+            // A section starts three lines down, as the scroll's sections do.
+            val first = indexOfLast { it.id == s.items.firstOrNull()?.id?.ifBlank { s.id } || it.id == s.id }
+            if (first >= 0) this[first] = this[first].let { r -> Row(r.id, r.chapter, 3, r.item, r.pieces, r.part, r.cover, r.unwritten) }
+        }
     }
+    if (f.book.sources.isNotEmpty()) add(Row(SOURCES, Int.MAX_VALUE, 4, null))
+}
 
-    /** The person's marks on blocks a rewrite took out (H.6): kept until they remove them. */
-    data object Orphans : Item {
-        override val id = "orphans"
-        override val chapter = Int.MAX_VALUE
+private fun gapOf(g: BookFlow.Gap, line: Int): Int {
+    if (line == 1) return 0
+    val grid = BookGrid.PHONE
+    return when (g) {
+        BookFlow.Gap.NONE -> 0
+        BookFlow.Gap.LINE -> 1
+        BookFlow.Gap.TWO -> 2
+        BookFlow.Gap.FIELD -> grid.nextField(line + 1) - line
+        BookFlow.Gap.KICKER -> grid.nextField(line + 2) - 1 - line
+    }
+}
+
+private fun chapterId(f: BookFlow, tag: String): String = tag.removePrefix("chapter:").let { id -> f.book.chapters.firstOrNull { it.id == id }?.id ?: id }
+
+private fun sourcePieces(f: BookFlow, book: GuideBook): List<BookFlow.Piece> =
+    listOf(f.labelPiece("Sources")) + book.sources.map { f.wordsPiece(it) }
+
+/** Pieces one under another at [z] dp a point; a card opens, a contents line goes to its chapter. */
+@Composable
+private fun Pieces(pieces: List<BookFlow.Piece>, z: Float, cards: (String) -> Card?, onTag: (String) -> Unit) {
+    Column { pieces.forEach { p -> DrawingView(p.drawing, z, cards, onTag = onTag) } }
+}
+
+/** The contents in the rail or the drawer, set like the cover's (§2): each line goes to its chapter. */
+@Composable
+private fun Contents(f: BookFlow, jump: (String) -> Unit, cards: (String) -> Card?) {
+    val piece = remember(f) { f.contents(f.book.chapters) { "" } }
+    DrawingView(piece.drawing, 1f, cards, onTag = { tag -> if (tag.startsWith("chapter:")) jump(chapterId(f, tag)) })
+}
+
+/**
+ * One item of a block, with what reading it asks: a line's steps show the board after them, a checklist ticks, a puzzle hand
+ * keeps its answer back, odds switch between five cards and six; and the person's marks — Highlighted above, their note
+ * under it, in words.
+ */
+@Composable
+private fun ItemView(
+    f: BookFlow, row: Row, z: Float, cards: (String) -> Card?, open: (String) -> Unit,
+    notes: BookNotes, keep: (BookNotes) -> Unit, aiName: String, olderDeck: Boolean,
+) {
+    val item = row.item ?: return
+    val b = item.block
+    val openTag: (String) -> Unit = { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
+    val head = b != null && item.id == b.id
+    val mark = if (head) notes.of(b!!.id) else null
+    Column {
+        if (mark?.highlight == true) DrawingView(remember(f) { f.labelPiece("Highlighted") }.drawing, z, cards)
+        when {
+            b is Block.Checklist -> {
+                val ticks = notes.of(b.id)?.ticks.orEmpty().toSet()
+                val d = remember(f, b, ticks) { f.checklist(b, ticks).pieces.first().drawing }
+                DrawingView(d, z, cards, onTag = { tag ->
+                    val i = tag.takeIf { it.startsWith("check:") }?.substringAfter(':')?.toIntOrNull()
+                    if (i != null) keep(notes.tick(b.id, i, i !in ticks, System.currentTimeMillis())) else openTag(tag)
+                })
+            }
+            b is Block.Hands && b.hands.isNotEmpty() -> {
+                val hand = b.hands.getOrNull(row.part)
+                if (hand != null) PuzzleHand(f, b, row.part, hand, z, cards, openTag, notes, keep) else Pieces(item.pieces, z, cards, openTag)
+            }
+            b is Block.Odds -> OddsView(f, b, z, cards, openTag)
+            b is Block.Line && f.hasBoard(b) && item.id == "${b.id}/board" -> LineBoard(f, b, z, cards, open)
+            b is Block.Line -> Pieces(item.pieces, z, cards) { tag ->
+                when (tag.substringBefore(':')) {
+                    "step" -> tag.substringAfter(':').toIntOrNull()?.let { LineSteps.steps[b.id] = it }
+                    else -> openTag(tag)
+                }
+            }
+            else -> Pieces(item.pieces, z, cards, openTag)
+        }
+        if (head && olderDeck) TypedOnOlderDeck(f, b!!, aiName, z, cards)
+        if (head) Marked(f, b!!.id, mark, z, cards, notes, keep)
+    }
+}
+
+/** Which step each line's board shows, by the line's id: a step tapped above it moves the board. */
+private object LineSteps {
+    val steps = mutableStateMapOf<String, Int>()
+}
+
+/** A line's board after the step chosen (the last by default), its cards sliding from where the last board had them. */
+@Composable
+private fun LineBoard(f: BookFlow, b: Block.Line, z: Float, cards: (String) -> Card?, open: (String) -> Unit) {
+    val last = b.line.steps.lastIndex
+    val step = (LineSteps.steps[b.id] ?: last).coerceIn(0, last)
+    val d = remember(f, b, step) { f.lineBoard(b, step).pieces.first().drawing }
+    val t = remember { Animatable(1f) }
+    var from by remember { mutableStateOf<Map<String, androidx.compose.ui.geometry.Rect>?>(null) }
+    var was by remember { mutableStateOf(d) }
+    LaunchedEffect(d) {
+        if (d == was) return@LaunchedEffect
+        from = cardPlaces(was)
+        was = d
+        t.snapTo(0f)
+        // Cards may move (kai): a play takes a little longer than the chrome's slowest, so the eye can follow it.
+        t.animateTo(1f, tween(MuMotion.SLOW + MuMotion.BASE, easing = MuMotion.ease))
+    }
+    Column {
+        DrawingView(d, z, cards, onTag = { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }, from = from, t = { t.value })
+        if (last > 0) {
+            Row(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Word("Back a step", enabled = step > 0) { LineSteps.steps[b.id] = step - 1 }
+                Word("Next step", enabled = step < last) { LineSteps.steps[b.id] = step + 1 }
+            }
+        }
+    }
+}
+
+/** A control in the guide's words (§9): 12 Medium, ink, no box; faint when it cannot be used. */
+@Composable
+private fun Word(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = Mu.colors
+    MuText(
+        text,
+        Modifier.height(BookGrid.LINE.dp).then(if (enabled) Modifier.cursorPointer(caption = text).muClickable(onClick = onClick) else Modifier),
+        style = TextStyle(fontFamily = rememberGuideFamily(), fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 24.sp),
+        color = if (enabled) c.ink else c.ink45,
+    )
+}
+
+/**
+ * A hand written out as a puzzle: its cards and the question first; its verdict and answer once asked for, and then the
+ * person's own grade — had it, or missed it — kept in their marks, so Ai can see which hands to teach again.
+ */
+@Composable
+private fun PuzzleHand(
+    f: BookFlow, b: Block.Hands, i: Int, hand: Block.Hands.Hand, z: Float, cards: (String) -> Card?, onTag: (String) -> Unit,
+    notes: BookNotes, keep: (BookNotes) -> Unit,
+) {
+    val graded = notes.of(b.id)?.graded(i)
+    val asks = hand.verdict.isNotBlank() || hand.answer.isNotBlank()
+    var shown by remember(hand) { mutableStateOf(graded != null) }
+    val answer = shown || !asks
+    val d = remember(f, hand, answer) { f.puzzle(hand, answer).drawing }
+    val grade: (Boolean?) -> Unit = { got -> keep(notes.grade(b.id, i, got, System.currentTimeMillis())) }
+    Column {
+        DrawingView(d, z, cards, onTag = onTag)
+        if (asks) {
+            Row(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                when {
+                    !shown -> Word("Show the answer") { shown = true }
+                    graded == null -> {
+                        Word("I had it") { grade(true) }
+                        Word("I missed it") { grade(false) }
+                    }
+                    else -> {
+                        Word(if (graded) "You had it" else "You missed it", enabled = false) {}
+                        Word("Try again") { grade(null); shown = false }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The odds for five cards or six: the same rows worked out again by the app for either hand. */
+@Composable
+private fun OddsView(f: BookFlow, b: Block.Odds, z: Float, cards: (String) -> Card?, onTag: (String) -> Unit) {
+    var hand by remember(b.id, b.hand) { mutableIntStateOf(b.hand) }
+    val d = remember(f, b, hand) { f.block(b.copy(hand = hand)).first().pieces.first().drawing }
+    Column {
+        DrawingView(d, z, cards, onTag = onTag)
+        if (b.hand == 5 || b.hand == 6) {
+            Row(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Word("Five cards", enabled = hand != 5) { hand = 5 }
+                Word("Six cards", enabled = hand != 6) { hand = 6 }
+            }
+        }
     }
 }
 
 /**
- * A block with the person's marks (H.6): highlighted, an ink bar in the margin beside it; a note, a box under it in their
- * words. Highlight and Note show under a block as the pointer passes it, always on a touch screen, and always once the
- * block is marked.
+ * The person's marks on a block (H.6), in words (§5): their note as "Your note" over it; Highlight and Note under a block as
+ * the pointer passes it, always on a touch screen, and always once the block is marked.
  */
 @Composable
-private fun Marked(mark: BookNotes.Mark?, onHighlight: (Boolean) -> Unit, onNote: (String) -> Unit, content: @Composable () -> Unit) {
-    val c = Mu.colors
+private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, cards: (String) -> Card?, notes: BookNotes, keep: (BookNotes) -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hot by source.collectIsHotAsState()
     val touch = LocalTouchFirst.current
     var editing by remember { mutableStateOf(false) }
-    var draft by remember(mark?.note) { mutableStateOf(mark?.note.orEmpty()) }
+    val note = mark?.note.orEmpty()
+    var draft by remember(note) { mutableStateOf(note) }
     val highlighted = mark?.highlight == true
-    val ink = c.ink
-    Column(
-        Modifier.fillMaxWidth().hoverable(source).drawBehind {
-            if (highlighted) drawRect(ink, Offset(-12.dp.toPx(), 8.dp.toPx()), Size(3.dp.toPx(), (size.height - 16.dp.toPx()).coerceAtLeast(0f)))
-        },
-    ) {
-        content()
-        val note = mark?.note.orEmpty()
+    Column(Modifier.fillMaxWidth().hoverable(source)) {
         if (editing) {
-            Column(Modifier.fillMaxWidth().border(1.dp, c.ink).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Micro("Your note", color = c.ink45)
+            Column(Modifier.fillMaxWidth().padding(start = (BookGrid.PHONE.col(2) * z).dp, top = BookGrid.LINE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MuInput(draft, { draft = it.take(BookNotes.NOTE_MAX) }, Modifier.fillMaxWidth(), placeholder = "What to remember here", imeAction = androidx.compose.ui.text.input.ImeAction.Default)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MuButton("Keep", { onNote(draft); editing = false }, variant = BtnVariant.PRIMARY, size = BtnSize.SM)
-                    if (note.isNotBlank()) MuButton("Remove", { onNote(""); editing = false }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                    MuButton("Cancel", { draft = note; editing = false }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Word("Keep") { keep(notes.note(block, draft, System.currentTimeMillis())); editing = false }
+                    if (note.isNotBlank()) Word("Remove") { keep(notes.note(block, "", System.currentTimeMillis())); editing = false }
+                    Word("Cancel") { draft = note; editing = false }
                 }
             }
         } else if (note.isNotBlank()) {
-            Column(Modifier.fillMaxWidth().border(1.dp, c.ink).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Micro("Your note", color = c.ink45)
-                Small(note, color = c.ink)
+            Box(Modifier.padding(top = BookGrid.LINE.dp)) {
+                Pieces(remember(f, note) { listOf(f.labelPiece("Your note"), f.wordsPiece(note)) }, z, cards) {}
             }
         }
-        if (hot || touch || mark != null || editing) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                MicroLink(if (highlighted) "Unhighlight" else "Highlight", { onHighlight(!highlighted) })
-                if (!editing) MicroLink(if (note.isBlank()) "Note" else "Edit note", { editing = true })
+        Box(Modifier.height(BookGrid.LINE.dp)) {
+            if (hot || touch || mark != null) {
+                Row(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Word(if (highlighted) "Unhighlight" else "Highlight") { keep(notes.highlight(block, !highlighted, System.currentTimeMillis())) }
+                    if (!editing) Word(if (note.isBlank()) "Note" else "Edit note") { editing = true }
+                }
             }
         }
     }
+}
+
+/** Under a block of a chapter written on an older deck: the numbers Ai typed into it, said to be that deck's. */
+@Composable
+private fun TypedOnOlderDeck(f: BookFlow, block: Block, name: String, z: Float, cards: (String) -> Card?) {
+    val typed = remember(block) { BookFreshness.typedNumbers(block) }
+    if (typed.isEmpty()) return
+    val words = "${typed.joinToString(", ")}, as $name typed ${if (typed.size == 1) "it" else "them"}, not worked out again."
+    Box(Modifier.padding(top = BookGrid.LINE.dp)) { Pieces(remember(f, words) { listOf(f.labelPiece("From an older deck"), f.wordsPiece(words)) }, z, cards) {} }
 }
 
 /** Marks on parts a rewrite took out (H.6): the person's notes are never dropped by a rewrite; they go when the person says. */
 @Composable
 private fun Orphans(marks: List<BookNotes.Mark>, remove: (String) -> Unit) {
     val c = Mu.colors
-    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        HRule()
-        Micro("Your notes on parts rewritten", color = c.ink45)
-        Help("The guide was rewritten and these parts are gone. Your notes stay until you remove them.", color = c.ink45)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Micro("Your notes on parts rewritten", color = c.ink)
+        Help("The guide was rewritten and these parts are gone. Your notes stay until you remove them.", color = c.ink)
         marks.forEach { m ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Small(m.note.ifBlank { "A highlight" }, Modifier.weight(1f), color = c.ink)
-                MicroLink("Remove", { remove(m.block) })
+                Word("Remove") { remove(m.block) }
             }
         }
     }
-}
-
-private fun itemsOf(book: GuideBook): List<Item> = buildList {
-    add(Item.Cover)
-    book.chapters.forEachIndexed { ci, ch ->
-        add(Item.Opener(ci, ch.id))
-        ch.sections.forEachIndexed { si, s ->
-            add(Item.Head(ci, si, s.id))
-            s.blocks.forEachIndexed { bi, b -> add(Item.Piece(ci, b, b.id.ifBlank { "${s.id}/${bi + 1}" }, s.title)) }
-        }
-    }
-    if (book.sources.isNotEmpty()) add(Item.Sources)
 }
 
 @Composable
 private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?) {
     val scope = rememberCoroutineScope()
     var making by remember { mutableStateOf(false) }
-    MuButton(if (making) "Making…" else "PDF", {
+    fun make(what: suspend () -> Unit) {
         making = true
         scope.launch {
             try {
-                AiDocs.deliverBook(h, deckId, book, deck)
+                what()
             } finally {
                 making = false
             }
         }
-    }, variant = BtnVariant.GHOST, size = BtnSize.SM, icon = Icons.Export, enabled = !making, reason = "The PDF is being made")
-    // The slides (2026-12): kept chapters on 16 : 9 pages, to present from a desk.
-    MuButton("Slides", {
-        making = true
-        scope.launch {
-            try {
-                AiDocs.deliverBookSlides(h, deckId, book, deck)
-            } finally {
-                making = false
-            }
-        }
-    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !making, reason = "A file is being made")
-    MuButton("HTML", {
-        making = true
-        scope.launch {
-            try {
-                AiDocs.deliverBookHtml(h, deckId, book, deck)
-            } finally {
-                making = false
-            }
-        }
-    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !making, reason = "A file is being made")
+    }
+    MuButton(if (making) "Making…" else "PDF", { make { AiDocs.deliverBook(h, deckId, book, deck) } }, variant = BtnVariant.GHOST, size = BtnSize.SM, icon = Icons.Export, enabled = !making, reason = "The PDF is being made")
+    // The slides: kept chapters on 16 : 9 pages, to present from a desk.
+    MuButton("Slides", { make { AiDocs.deliverBookSlides(h, deckId, book, deck) } }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !making, reason = "A file is being made")
+    MuButton("HTML", { make { AiDocs.deliverBookHtml(h, deckId, book, deck) } }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !making, reason = "A file is being made")
     MuButton("JSON", { scope.launch { AiDocs.deliverBookJson(h, book) } }, variant = BtnVariant.GHOST, size = BtnSize.SM)
 }
 
@@ -478,516 +641,5 @@ private fun Empty(h: NeueHolders, onBuilder: Boolean, write: () -> Unit) {
                 reason = if (!onBuilder) "Open the deck in the builder first" else "Set up ${h.ai.name} first",
             )
         }
-    }
-}
-
-/** Every chapter numbered and its sections under it; the chapter being read marked with a bar. */
-@Composable
-private fun Contents(book: GuideBook, at: Int, jump: (String) -> Unit, modifier: Modifier = Modifier, older: Set<Int> = emptySet()) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
-    Column(modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
-        Micro("Contents", Modifier.padding(horizontal = 20.dp), color = c.ink45)
-        Box(Modifier.height(10.dp))
-        book.chapters.forEachIndexed { ci, ch ->
-            val here = ci == at
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .cursorPointer(caption = "Go")
-                    .muClickable { jump(ch.id) }
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(Modifier.width(2.dp).height(18.dp).background(if (here) c.ink else c.paper))
-                Figures(two(ci + 1), color = if (here) c.ink else c.ink45)
-                MuText(
-                    ch.title,
-                    Modifier.weight(1f),
-                    style = MuType.row(f).copy(fontWeight = if (here) FontWeight.Bold else FontWeight.Medium),
-                    color = if (ch.written) c.ink else c.ink45,
-                )
-                if (!ch.written) Figures("planned", color = c.ink45)
-                if (ci in older) Figures("older deck", color = c.ink)
-            }
-            if (here) {
-                ch.sections.forEachIndexed { si, s ->
-                    Row(
-                        Modifier.fillMaxWidth().cursorPointer(caption = "Go").muClickable { jump(s.id) }.padding(start = 64.dp, end = 20.dp, top = 3.dp, bottom = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Figures("${two(ci + 1)}.${si + 1}", color = c.ink45)
-                        Titled(s.title, Modifier.weight(1f), MuType.row(f), c.ink70)
-                    }
-                }
-                Box(Modifier.height(6.dp))
-            }
-        }
-    }
-}
-
-/** The cover kai chose: the deck's hub as a picture, its name, the big idea, then the contents. */
-@Composable
-private fun Cover(book: GuideBook, column: Dp, jump: (String) -> Unit, cards: (String) -> Card?) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
-    val phone = LocalPhone.current
-    val t = BookGrid.PHONE.type
-    Column(Modifier.fillMaxWidth().padding(top = if (phone) 16.dp else 32.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        BookPdf.hero(book)?.let { hero ->
-            Artwork(hero, column.value, column.value * 0.72f, cards)
-            Box(Modifier.fillMaxWidth().height(4.dp).background(c.ink))
-            Box(Modifier.height(20.dp))
-        }
-        Micro("A deck guide", color = c.ink45)
-        Box(Modifier.height(8.dp))
-        MuText(book.title, style = MuType.display(f).copy(fontSize = t.display.size.sp, lineHeight = t.display.lead.sp, letterSpacing = (-0.025).em), color = c.ink)
-        if (book.subtitle.isNotBlank()) {
-            Box(Modifier.height(8.dp))
-            Figures(book.subtitle, color = c.ink45)
-        }
-        if (book.bigIdea.isNotBlank()) {
-            Box(Modifier.height(16.dp))
-            MuText(book.bigIdea, style = MuType.h2(f).copy(fontSize = t.head.size.sp, lineHeight = t.head.lead.sp, fontWeight = FontWeight.Medium), color = c.ink)
-        }
-        Box(Modifier.height(24.dp))
-        HRule(color = c.ink)
-        Box(Modifier.height(8.dp))
-        Micro("Contents", color = c.ink45)
-        Box(Modifier.height(8.dp))
-        book.chapters.forEachIndexed { ci, ch ->
-            Row(
-                Modifier.fillMaxWidth().cursorPointer(caption = "Go").muClickable { jump(ch.id) }.padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Figures(two(ci + 1), color = c.ink, size = t.caption.size.sp)
-                MuText(ch.title, Modifier.weight(1f), style = MuType.body(f).copy(fontSize = t.head.size.sp, lineHeight = t.head.lead.sp, fontWeight = FontWeight.Medium), color = if (ch.written) c.ink else c.ink45)
-                Figures(if (ch.written) "${ch.sections.size} ${if (ch.sections.size == 1) "section" else "sections"}" else "planned", color = c.ink45)
-            }
-        }
-    }
-}
-
-/** A chapter's opening: its number large, its title, what it holds, its sections to jump to. */
-@Composable
-private fun Opener(book: GuideBook, ci: Int, jump: (String) -> Unit, onBuilder: Boolean, name: String, write: () -> Unit, olderDeck: Boolean = false) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
-    val ch = book.chapters[ci]
-    val t = BookGrid.PHONE.type
-    Column(Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 16.dp)) {
-        HRule(strong = true)
-        Box(Modifier.height(16.dp))
-        Micro("Chapter", color = c.ink45)
-        MuText(two(ci + 1), style = MuType.body(f).copy(fontSize = t.display.size.sp, lineHeight = t.display.lead.sp, letterSpacing = (-0.035).em, fontFeatureSettings = "tnum"), color = c.ink)
-        Box(Modifier.height(8.dp))
-        MuText(ch.title, style = MuType.h1(f).copy(fontWeight = FontWeight.Bold, fontSize = t.chapter.size.sp, lineHeight = t.chapter.lead.sp, letterSpacing = (-0.02).em), color = c.ink)
-        if (olderDeck) {
-            Box(Modifier.height(10.dp))
-            InkNote("Written on an older deck. The numbers $name typed here are from that deck; the pictures' are worked out from the deck as it is.")
-        }
-        if (ch.summary.isNotBlank()) {
-            Box(Modifier.height(10.dp))
-            MuText(ch.summary, style = MuType.body(f).copy(fontSize = t.head.size.sp, lineHeight = t.head.lead.sp, fontWeight = FontWeight.Medium), color = c.ink70)
-        }
-        Box(Modifier.height(16.dp))
-        if (!ch.written) {
-            Help("Not written yet: $name writes it in its next writing session.", color = c.ink45)
-            if (onBuilder) {
-                Box(Modifier.height(10.dp))
-                MuButton("Write it", write, variant = BtnVariant.SECONDARY, size = BtnSize.SM, arrow = true)
-            }
-            return@Column
-        }
-        HRule(color = c.ink)
-        Box(Modifier.height(8.dp))
-        ch.sections.forEachIndexed { si, s ->
-            Row(
-                Modifier.fillMaxWidth().cursorPointer(caption = "Go").muClickable { jump(s.id) }.padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Figures("${two(ci + 1)}.${si + 1}", color = c.ink45)
-                Titled(s.title, Modifier.weight(1f), MuType.body(f).copy(fontSize = t.caption.size.sp, lineHeight = t.caption.lead.sp), c.ink)
-            }
-        }
-    }
-}
-
-/** A line in ink beside a rule in the margin: what the reader says of the deck the words were written on (1.0.99). */
-@Composable
-private fun InkNote(text: String) {
-    val c = Mu.colors
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.width(2.dp).fillMaxHeight().background(c.ink))
-        Small(text, Modifier.weight(1f), color = c.ink)
-    }
-}
-
-/** Under a block of a chapter written on an older deck: the numbers Ai typed into it, said to be that deck's. */
-@Composable
-private fun TypedOnOlderDeck(block: Block, name: String) {
-    val typed = remember(block) { BookFreshness.typedNumbers(block) }
-    if (typed.isEmpty()) return
-    Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        InkNote("From an older deck: ${typed.joinToString(", ")}, as $name typed ${if (typed.size == 1) "it" else "them"}, not worked out again.")
-    }
-}
-
-/** A section's head: the kicker, then the headline that makes a claim — or, for a lesson, its maxim below. */
-@Composable
-private fun Head(book: GuideBook, ci: Int, si: Int) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
-    val ch = book.chapters[ci]
-    val s = ch.sections[si]
-    val head = BookGrid.PHONE.type.head
-    Column(Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Figures("${two(ci + 1)}.${si + 1}", color = c.ink)
-            Micro("— ${ch.title}", color = c.ink45)
-        }
-        if (s.blocks.firstOrNull() !is Block.Lesson) {
-            Box(Modifier.height(8.dp))
-            Titled(s.title, Modifier, MuType.h1(f).copy(fontWeight = FontWeight.Bold, fontSize = head.size.sp, lineHeight = head.lead.sp, letterSpacing = (-0.01).em), c.ink)
-        }
-    }
-}
-
-/**
- * One block: words set by the app; a picture painted from its drawings; a line with its board after each play. The book is
- * interactive where reading alone is not enough (H.6): a checklist's ticks, a puzzle hand's answer kept back until asked for
- * and graded by the person, and the odds for going first or second — the ticks and grades kept in the person's marks.
- */
-@Composable
-private fun Piece(art: BookArt, b: Block, z: Float, width: Float, cards: (String) -> Card?, open: (String) -> Unit, notes: BookNotes, keep: (BookNotes) -> Unit, head: String = "") {
-    val onTag: (String) -> Unit = { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
-    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        when (b) {
-            is Block.Text -> Words(b)
-            is Block.Line -> LineView(art, b, z, width, cards, open)
-            is Block.Checklist -> {
-                val d = remember(art, b, width) { art.drawings(b, width) }
-                val ticks = notes.of(b.id)?.ticks.orEmpty()
-                d.forEach { drawing ->
-                    val tags = remember(drawing) { drawing.tags().filter { it.tag.startsWith("check:") } }
-                    val ink = Mu.colors.ink
-                    val paper = Mu.colors.paper
-                    DrawingView(
-                        drawing, z, cards,
-                        onTag = { tag ->
-                            val item = tag.takeIf { it.startsWith("check:") }?.substringAfter(':')?.toIntOrNull()
-                            if (item != null) keep(notes.tick(b.id, item, item !in ticks, System.currentTimeMillis())) else onTag(tag)
-                        },
-                        overlay = { s ->
-                            // The box where the drawing put it (`checklistBlock`), filled, a tick in paper.
-                            val k = CHECK_BOX / 9f
-                            tags.filter { it.tag.substringAfter(':').toIntOrNull() in ticks }.forEach { t ->
-                                val top = t.top + checkBoxTop(BookGrid.PHONE.type.body.lead)
-                                drawRect(ink, Offset(0f, top * s), Size(CHECK_BOX * s, CHECK_BOX * s))
-                                val p = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(2f * k * s, (top + 4.5f * k) * s)
-                                    lineTo(4f * k * s, (top + 6.6f * k) * s)
-                                    lineTo(7.2f * k * s, (top + 2f * k) * s)
-                                }
-                                drawPath(p, paper, style = Stroke(1.6f * s))
-                            }
-                        },
-                    )
-                }
-            }
-            is Block.Hands -> if (b.hands.isEmpty()) {
-                Drawings(art, b, z, width, cards, onTag)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    b.hands.forEachIndexed { i, hand ->
-                        PuzzleHand(art, hand, z, width, cards, onTag, notes.of(b.id)?.graded(i)) { got -> keep(notes.grade(b.id, i, got, System.currentTimeMillis())) }
-                    }
-                }
-            }
-            is Block.Odds -> OddsView(art, b, z, width, cards, onTag)
-            else -> Drawings(art, b, z, width, cards, onTag, head)
-        }
-    }
-}
-
-@Composable
-private fun Drawings(art: BookArt, b: Block, z: Float, width: Float, cards: (String) -> Card?, onTag: (String) -> Unit, head: String = "") {
-    // Under its section's head: a ledger under a head that names its matchup does not name it again.
-    val d = remember(art, b, width, head) { art.drawings(b, width, head) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { d.forEach { DrawingView(it, z, cards, onTag = onTag) } }
-}
-
-/**
- * A hand written out as a puzzle: its cards and the question first; its verdict and answer once asked for, and then the
- * person's own grade — had it, or missed it — kept in their marks, so Ai can see which hands to teach again. A hand with no
- * answer written is shown whole.
- */
-@Composable
-private fun PuzzleHand(
-    art: BookArt,
-    hand: Block.Hands.Hand,
-    z: Float,
-    width: Float,
-    cards: (String) -> Card?,
-    onTag: (String) -> Unit,
-    graded: Boolean?,
-    grade: (Boolean?) -> Unit,
-) {
-    val c = Mu.colors
-    val asks = hand.verdict.isNotBlank() || hand.answer.isNotBlank()
-    var shown by remember(hand) { mutableStateOf(graded != null) }
-    val answer = shown || !asks
-    val d = remember(art, hand, width, answer) { art.puzzle(hand, width, answer) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        DrawingView(d, z, cards, onTag = onTag)
-        if (asks) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                when {
-                    !shown -> MicroLink("Show the answer", { shown = true })
-                    graded == null -> {
-                        Micro("Did you have it?", color = c.ink45)
-                        MicroLink("I had it", { grade(true) })
-                        MicroLink("I missed it", { grade(false) })
-                    }
-                    else -> {
-                        Micro(if (graded) "You had it" else "You missed it", color = c.ink)
-                        MicroLink("Try again", { grade(null); shown = false })
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** The odds, for going first (five cards) or second (six): the same rows worked out again by the app for either hand. */
-@Composable
-private fun OddsView(art: BookArt, b: Block.Odds, z: Float, width: Float, cards: (String) -> Card?, onTag: (String) -> Unit) {
-    var hand by remember(b.id, b.hand) { mutableIntStateOf(b.hand) }
-    val d = remember(art, b, width, hand) { art.drawings(b.copy(hand = hand), width) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (b.hand == 5 || b.hand == 6) {
-            Segmented(hand, listOf(5, 6), { if (it == 5) "Going first · 5 cards" else "Going second · 6 cards" }, { hand = it }, small = true)
-        }
-        d.forEach { DrawingView(it, z, cards, onTag = onTag) }
-    }
-}
-
-/**
- * Numbers, folios and counts in the book's one family (2026-12: no monospace in the book), with tabular figures so they
- * line up; the reader's stand-in for the kit's `Mono`.
- */
-@Composable
-private fun Figures(
-    text: String,
-    modifier: Modifier = Modifier,
-    color: androidx.compose.ui.graphics.Color = Mu.colors.ink45,
-    size: androidx.compose.ui.unit.TextUnit = BookGrid.PHONE.type.micro.size.sp,
-) {
-    MuText(text, modifier, style = MuType.body(LocalMuFonts.current).copy(fontSize = size, fontFeatureSettings = "tnum"), color = color, maxLines = 1)
-}
-
-/** Who the names in the reader's words are, and the pool their art comes from: given by [BookReader]. */
-private val LocalBookMarks = compositionLocalOf { BookMarks.NONE }
-private val LocalBookCards = compositionLocalOf<(String) -> Card?> { { null } }
-
-/**
- * Words at the grid's body, 16/24, a paragraph at a line of the text; a label in micro caps over them, as the PDF sets it.
- * A card, deck or term named in `[[…]]` has its mark set in the line before its name (2026-12), drawn from the same
- * [BookMarks.drawing] the PDF and the HTML paint; a card's name still opens the card.
- */
-@Composable
-private fun Words(t: Block.Text) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
-    val body = BookGrid.PHONE.type.body
-    val style = MuType.body(f).copy(fontSize = body.size.sp, lineHeight = body.lead.sp)
-    val paragraphs = remember(t.text) { t.text.split('\n').filter { it.isNotBlank() } }
-    val marks = LocalBookMarks.current
-    val cards = LocalBookCards.current
-    val density = LocalDensity.current
-    val h = BookMarks.height(body.size)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (t.label.isNotBlank()) Micro(t.label, color = c.ink)
-        paragraphs.forEach { para -> MarkedParagraph(para, Modifier, style, c.ink, h, marks, cards, density) }
-    }
-}
-
-/**
- * A section's head or a contents row (2026-12): a matchup it names with its deck's stack before the name
- * (`BookMarks.titled`), as the exports draw it; otherwise the title as it is.
- */
-@Composable
-private fun Titled(title: String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color) {
-    val marks = LocalBookMarks.current
-    val text = remember(title, marks) { marks.titled(title) }
-    if ("[[" !in text) {
-        MuText(title, modifier, style = style, color = color)
-    } else {
-        MarkedParagraph(text, modifier, style, color, BookMarks.height(style.fontSize.value), marks, LocalBookCards.current, LocalDensity.current)
-    }
-}
-
-/** One paragraph of words with each named card, deck and term's mark set in the line before its name. */
-@Composable
-private fun MarkedParagraph(
-    para: String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, h: Float,
-    marks: BookMarks, cards: (String) -> Card?, density: androidx.compose.ui.unit.Density,
-) {
-    val inlines = remember(para) { ChatMarkdown.inline(para) }
-    val found = remember(inlines, marks) {
-        inlines.filterIsInstance<Inline.Card>().map { it.name }.distinct().mapNotNull { n -> marks.resolve(n)?.let { n to it } }.toMap()
-    }
-    if (found.isEmpty()) {
-        MuText(styled(inlines), modifier, style = style, color = color)
-    } else {
-        val text = markedText(inlines, found)
-        // The mark's box in sp, as the words' size is; its drawing scaled to fill it whatever the font scale.
-        val content = remember(found, density) {
-            found.map { (name, m) ->
-                val d = BookMarks.drawing(m, h)
-                val gap = BookMarks.gap(h)
-                "mk:$name" to InlineTextContent(Placeholder((d.width + gap).sp, d.height.sp, PlaceholderVerticalAlign.TextCenter)) {
-                    val z = with(density) { h.sp.toDp().value } / h
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) { DrawingView(d, z, cards) }
-                }
-            }.toMap()
-        }
-        MuText(text, modifier, style = style, color = color, inlineContent = content)
-    }
-
-}
-
-/** [styled]'s words with a mark's place before each name in [found]: a card's name a link that opens it, as [styled] has it. */
-@Composable
-private fun markedText(inlines: List<Inline>, found: Map<String, BookMark>): AnnotatedString {
-    val plain = styled(inlines.map { if (it is Inline.Card && it.name in found) Inline.Text("\u0000") else it })
-    val names = inlines.filterIsInstance<Inline.Card>().filter { it.name in found }.map { it.name }
-    val link = LocalCardLink.current
-    val card = SpanStyle(fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline)
-    var k = 0
-    // A term's symbol on its first mention in the paragraph only; a card's and a deck's on every one (FORMAT.md §3).
-    val terms = FirstMention()
-    return buildAnnotatedString {
-        // [styled] set every other piece; each stand-in becomes the mark and its name.
-        var at = 0
-        val raw = plain.text
-        while (true) {
-            val next = raw.indexOf('\u0000', at)
-            if (next < 0) {
-                append(plain.subSequence(at, raw.length))
-                break
-            }
-            append(plain.subSequence(at, next))
-            val name = names[k++]
-            val m = found.getValue(name)
-            if (terms.keep(m) != null) appendInlineContent("mk:$name", "▪")
-            if (m is BookMark.Card && link != null) {
-                withLink(LinkAnnotation.Clickable("card:${m.card}", TextLinkStyles(style = card, hoveredStyle = card.copy(fontWeight = FontWeight.Bold))) { link(m.card) }) { append(name) }
-            } else {
-                withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(name) }
-            }
-            at = next + 1
-        }
-    }
-}
-
-/**
- * A line: its steps, each a row with where it can be stopped, then the board after each play — one
- * board, stepped through, its cards sliding to where the play puts them. A step's row, or its choke
- * point, shows the board after it; a finger drags across the board to step.
- */
-@Composable
-private fun LineView(art: BookArt, b: Block.Line, z: Float, width: Float, cards: (String) -> Card?, open: (String) -> Unit) {
-    val c = Mu.colors
-    val rows = remember(art, b, width) { art.drawings(b, width) }
-    val frames = remember(art, b, width) { if (b.frames && b.line.steps.isNotEmpty()) art.frames(b.line, minOf(width, 360f)) else emptyList() }
-    var step by remember(b.id) { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxWidth()) {
-        rows.forEachIndexed { i, d ->
-            DrawingView(
-                d, z, cards,
-                // The step the board shows: an ink bar in the margin, apart from the picture's own their-turn band.
-                modifier = if (frames.isNotEmpty() && i == step) Modifier.drawBehind {
-                    drawRect(c.ink, Offset(-10.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
-                } else Modifier,
-                onTag = { tag ->
-                    when (tag.substringBefore(':')) {
-                        "card" -> open(tag.substringAfter(':'))
-                        "step", "choke" -> tag.substringAfter(':').toIntOrNull()?.let { step = it.coerceIn(0, (frames.size - 1).coerceAtLeast(0)) }
-                    }
-                },
-            )
-        }
-        if (frames.isNotEmpty()) {
-            Box(Modifier.height(16.dp))
-            FramesPlayer(frames, step, { step = it }, z, cards, open)
-        }
-    }
-}
-
-/** The board after each play, one at a time: back, the count, forward, and play to watch it unfold. */
-@Composable
-private fun FramesPlayer(frames: List<BookArt.Frame>, step: Int, onStep: (Int) -> Unit, z: Float, cards: (String) -> Card?, open: (String) -> Unit) {
-    val c = Mu.colors
-    val t = remember { Animatable(1f) }
-    var shown by remember { mutableIntStateOf(step) }
-    var from by remember { mutableStateOf<Map<String, androidx.compose.ui.geometry.Rect>?>(null) }
-    var playing by remember { mutableStateOf(false) }
-    LaunchedEffect(step) {
-        if (step == shown) return@LaunchedEffect
-        from = cardPlaces(frames[shown.coerceIn(0, frames.lastIndex)].drawing)
-        shown = step
-        t.snapTo(0f)
-        // Cards may move (kai): a play takes a little longer than the chrome's slowest, so the eye can follow it.
-        t.animateTo(1f, tween(MuMotion.SLOW + MuMotion.BASE, easing = MuMotion.ease))
-    }
-    LaunchedEffect(playing) {
-        if (!playing) return@LaunchedEffect
-        if (step >= frames.lastIndex) onStep(0)
-        while (playing) {
-            delay(1500)
-            val next = shown + 1
-            if (next > frames.lastIndex) {
-                playing = false
-            } else {
-                onStep(next)
-            }
-        }
-    }
-    val drag = remember { floatArrayOf(0f) }
-    Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(1.5.dp).background(c.ink))
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Micro("The board after each play", Modifier.weight(1f), color = c.ink)
-            IconButton(Icons.ChevronLeft, { playing = false; onStep((step - 1).coerceAtLeast(0)) }, enabled = step > 0, label = "Back a play")
-            Figures("${two(step + 1)}/${two(frames.size)}", color = c.ink)
-            IconButton(Icons.ChevronRight, { playing = false; onStep((step + 1).coerceAtMost(frames.lastIndex)) }, enabled = step < frames.lastIndex, label = "Next play")
-            MuButton(if (playing) "Pause" else "Play", { playing = !playing }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-        }
-        val frame = frames[shown.coerceIn(0, frames.lastIndex)]
-        Box(
-            Modifier.pointerInput(frames) {
-                detectHorizontalDragGestures(onDragEnd = { drag[0] = 0f }) { change, dx ->
-                    drag[0] += dx
-                    val notch = 48.dp.toPx()
-                    if (drag[0] <= -notch) { drag[0] = 0f; playing = false; onStep((shown + 1).coerceAtMost(frames.lastIndex)) }
-                    if (drag[0] >= notch) { drag[0] = 0f; playing = false; onStep((shown - 1).coerceAtLeast(0)) }
-                    change.consume()
-                }
-            },
-        ) {
-            DrawingView(frame.drawing, z, cards, onTag = { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }, from = from, t = { t.value })
-        }
-    }
-}
-
-@Composable
-private fun Sources(book: GuideBook) {
-    val c = Mu.colors
-    Column(Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HRule(color = c.ink)
-        Micro("Sources", color = c.ink45)
-        book.sources.forEach { Small(it, color = c.ink70) }
     }
 }

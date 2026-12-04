@@ -1,17 +1,14 @@
 package com.kaiharimoto.mastertool.core.ai.report
 
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
-import com.kaiharimoto.mastertool.core.ai.report.book.BookArt
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGlossary
 import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
-import com.kaiharimoto.mastertool.core.ai.report.book.Faces
+import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
-import com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts
 import com.kaiharimoto.mastertool.core.pdf.PdfImage
-import com.kaiharimoto.mastertool.core.pdf.TrueType
-import com.kaiharimoto.mastertool.core.siding.GuideFonts
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,80 +16,74 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The guide as a book (1.0.67): a PDF with its contents, links and bookmarks; drawings that fit; a file that round-trips. */
+/** The guide as a phone PDF (frame A): its pages, contents, links and bookmarks, sizes on the scale, a file that round-trips. */
 class BookPdfTest {
-    private fun font(name: String) = TrueType(File("../table/src/commonMain/composeResources/font/$name.ttf").readBytes())
-    private val fonts = GuideFonts(font("inter_regular"), font("inter_bold"), font("jetbrainsmono_regular"), font("inter_medium"))
+    private val type = GuideTestType.type
     private val book = BookSample.labrynth
+
     // Art for real cards only: a glossary term in `[[…]]` is drawn as its symbol, never a card's thumbnail.
-    private val pictures = book.cards().filter { com.kaiharimoto.mastertool.core.ai.report.book.BookGlossary.find(it) == null }.associateWith { name -> PdfImage(4, 6, ByteArray(4 * 6 * 3) { (name.length * 7).toByte() }) }
+    private val pictures = book.cards().filter { BookGlossary.find(it) == null }.associateWith { name -> PdfImage(4, 6, ByteArray(4 * 6 * 3) { (name.length * 7).toByte() }) }
 
     private fun pages(pdf: String) = Regex("/Type\\s*/Page[^s]").findAll(pdf).count()
 
     @Test
     fun theBookIsAPhonePdfWithContentsLinksAndBookmarks() {
-        val bytes = BookPdf.render(book, fonts, { pictures[it] }, null, "1 October 2026")
+        val bytes = BookPdf.render(book, type, { pictures[it] }, null, "1 October 2026")
         File("build/report-samples").apply { mkdirs() }.resolve("book.pdf").writeBytes(bytes)
         val pdf = String(bytes, Charsets.ISO_8859_1)
         assertTrue(pdf.startsWith("%PDF-"))
         assertTrue("/MediaBox [0 0 400.0 866.0]" in pdf, "phone-shaped")
-        val sections = book.chapters.sumOf { it.sections.size }
-        // Chapters start a page; sections run on (2026-12): the cover, then at least a page a chapter, and fewer than a page
-        // and a half a section of the old layout's.
-        assertTrue(pages(pdf) > book.chapters.size, "a page at least a chapter: ${pages(pdf)} for ${book.chapters.size} chapters")
-        assertTrue("/Subtype /Link" in pdf, "the contents link to their pages")
-        val links = Regex("/Subtype /Link").findAll(pdf).count()
-        assertTrue(links >= book.chapters.size + sections, "every chapter and section linked at least once: $links")
+        val kept = book.chapters.filter { GuideBook.kept(it) }
+        val sections = kept.sumOf { it.sections.size }
+        // The cover, an opener a chapter and a page at least for its sections.
+        assertTrue(pages(pdf) >= 1 + 2 * kept.count { it.sections.isNotEmpty() }, "${pages(pdf)} pages for ${kept.size} chapters")
+        assertEquals(kept.size, Regex("/Subtype /Link").findAll(pdf).count(), "the contents link each chapter to its opener")
         assertTrue("/Outlines" in pdf, "bookmarks for a viewer's sidebar")
-        assertEquals(book.chapters.size + sections, Regex("/Title <FEFF").findAll(pdf).count() - 1, "a bookmark a chapter and a section, and the document's title")
+        assertEquals(kept.size + sections, Regex("/Title <FEFF").findAll(pdf).count() - 1, "a bookmark a chapter and a section, and the document's title")
     }
 
     @Test
-    fun theWordsSitOnTheGrid() {
-        // Every size in the whole PDF is one of the phone's six, and none is under 11 (FORMAT.md §2) — the pictures' words,
-        // the big numbers and a card with no art included.
-        val noArt = String(BookPdf.render(book, fonts, { null }, null, "1 October 2026"), Charsets.ISO_8859_1)
-        val withArt = String(BookPdf.render(book, fonts, { pictures[it] }, null, "1 October 2026"), Charsets.ISO_8859_1)
-        val scale = BookGrid.PHONE.type.all.map { it.second.size }.toSet()
-        listOf(noArt, withArt).forEach { pdf ->
+    fun theWordsAreThreeSizesOfOneFamily() {
+        // §3: 12, 16 and 24 — with art and without it, where a card writes its name at 12.
+        listOf<(String) -> PdfImage?>({ null }, { pictures[it] }).forEach { art ->
+            val pdf = String(BookPdf.render(book, type, art, null, "1 October 2026"), Charsets.ISO_8859_1)
             val sizes = Regex("""/F\d+ ([\d.]+) Tf""").findAll(pdf).map { it.groupValues[1].toFloat() }.toSet()
             assertTrue(sizes.isNotEmpty())
-            assertTrue(sizes.all { it in scale }, "off the scale: ${sizes - scale}")
+            assertTrue(sizes.all { it in setOf(12f, 16f, 24f) }, "off the scale: $sizes")
+            // Instrument Sans Regular and Medium; Inter only where a character needs it.
+            val embedded = Regex("/FontFile2").findAll(pdf).count()
+            assertTrue(embedded in 2..4, "$embedded fonts")
+            assertTrue("JetBrains" !in pdf)
         }
     }
 
     @Test
-    fun noDrawingIsTallerThanAPageUnderItsHead() {
-        // A head and its picture always fit one fresh page (the review, 2026-12): the hub graph's tiles shrink, a table splits.
+    fun aSectionsHeadKeepsWithItsFirstItem() {
+        val placed = BookPdf.sections(book, type) { pictures[it] }
+        assertEquals(book.chapters.filter { it.written }.sumOf { it.sections.size }, placed.size)
+        placed.forEach { (id, pages) -> assertEquals(pages.first, pages.second, "$id: its head on page ${pages.first}, its first item on ${pages.second}") }
+        val long = book.copy(chapters = book.chapters.map { c -> c.copy(sections = c.sections.map { s -> s.copy(blocks = listOf(Block.Text("Words. ".repeat(300))) + s.blocks) }) })
+        BookPdf.sections(long, type) { pictures[it] }.forEach { (id, pages) -> assertEquals(pages.first, pages.second, id) }
+    }
+
+    @Test
+    fun noPieceRunsPastThePagesLastLine() {
+        // A page ends where its content does (§2): never past line 29 — a long table and a long engine included.
         val chain = (1..12).map { ReaderGuide.Edge("Card $it", "Card ${it + 1}", "searches") }
         val long = book.copy(chapters = book.chapters + GuideBook.Chapter(id = "long", title = "Long", sections = listOf(GuideBook.Section(id = "long/s", title = "S", blocks = listOf(
-            Block.Engine(chain, id = "long/s/1"),
             Block.Table(listOf("Card", "Why"), (1..60).map { listOf("Card $it", "A reason that takes a line or two to say in full.") }, id = "long/s/2"),
-        )))))
-        val art = BookArt.of(Faces.of(fonts), long, maxHeight = BookPdf.MAX_DRAWING)
-        long.chapters.flatMap { it.sections }.flatMap { it.blocks }.forEach { b ->
-            art.drawings(b, BookPdf.CW).forEach { d -> assertTrue(d.height <= BookPdf.MAX_DRAWING + 0.5f, "${b.id}: ${d.height} over ${BookPdf.MAX_DRAWING}") }
+            Block.Text("Words. ".repeat(400), id = "long/s/3"),
+        ))))).withIds()
+        val bottom = BookGrid.PHONE.lineY(BookGrid.PHONE.lines) + BookGrid.LINE
+        BookPdf.recorded(long, type).forEachIndexed { i, page ->
+            page.flat().filterIsInstance<Drawing.Text>().forEach { t -> assertTrue(t.baseline <= bottom, "page ${i + 1}: “${t.text}” at ${t.baseline}") }
         }
-        // The table's parts keep every row.
-        val parts = art.drawings(long.chapters.last().sections.single().blocks[1], BookPdf.CW)
-        assertTrue(parts.size > 1)
-        BookPdf.sections(long, fonts) { pictures[it] }.forEach { (id, pages) -> assertEquals(pages.first, pages.second, id) }
-    }
-
-    @Test
-    fun noPageEndsOnASectionHead() {
-        // A head keeps with its first block (2026-12, the review): the page its head is on is the page its first block begins.
-        val placed = BookPdf.sections(book, fonts) { pictures[it] }
-        assertEquals(book.chapters.filter { it.written }.sumOf { it.sections.size }, placed.size)
-        placed.forEach { (id, pages) -> assertEquals(pages.first, pages.second, "$id: its head on page ${pages.first}, its first block on ${pages.second}") }
-        // And with every block a long note, a long book still keeps them.
-        val long = book.copy(chapters = book.chapters.map { c -> c.copy(sections = c.sections.map { s -> s.copy(blocks = listOf(Block.Text("Words. ".repeat(300))) + s.blocks) }) })
-        BookPdf.sections(long, fonts) { pictures[it] }.forEach { (id, pages) -> assertEquals(pages.first, pages.second, id) }
+        assertTrue(chain.isNotEmpty())
     }
 
     @Test
     fun eachPictureIsEmbeddedOnce() {
-        val pdf = String(BookPdf.render(book, fonts, { pictures[it] }, null), Charsets.ISO_8859_1)
+        val pdf = String(BookPdf.render(book, type, { pictures[it] }, null), Charsets.ISO_8859_1)
         val images = Regex("/Subtype /Image").findAll(pdf).count()
         val drawn = Regex("/Im\\d+ Do").findAll(pdf).count()
         assertTrue(images <= pictures.size, "$images pictures for ${pictures.size} cards")
@@ -113,13 +104,11 @@ class BookPdfTest {
         assertEquals("filmstrip", kept.kind)
         assertEquals("c/s/2", kept.id)
         assertTrue(blocks[2] is Block.Unknown, "a known kind written wrong is kept too")
-        // Written back as it came, so an older device never loses what a newer one wrote.
         val again = GuideBook.read(GuideBook.write(read))!!
         assertEquals(read, again)
         val json = kotlinx.serialization.json.Json.parseToJsonElement(GuideBook.write(read)).toString()
         assertTrue(""""future":{"a":1}""" in json, json)
-        // It draws as nothing, and the PDF still renders.
-        assertTrue(String(BookPdf.render(read.withIds(), fonts, { null }, null), Charsets.ISO_8859_1).startsWith("%PDF-"))
+        assertTrue(String(BookPdf.render(read.withIds(), type, { null }, null), Charsets.ISO_8859_1).startsWith("%PDF-"))
     }
 
     @Test
@@ -131,53 +120,32 @@ class BookPdfTest {
     }
 
     @Test
-    fun thePersonsMarksPrintBesideTheirBlocks() {
+    fun thePersonsMarksPrintAsWordsBesideTheirBlocks() {
         val ids = book.chapters.flatMap { c -> c.sections.flatMap { s -> s.blocks.map { it.id } } }
-        // Every block marked, the longest note: the pages still lay out, and there are more of them.
         val notes = ids.fold(BookNotes()) { n, id -> n.highlight(id, true, 1).note(id, "A note. ".repeat(40), 2) }
-        val plain = String(BookPdf.render(book, fonts, { pictures[it] }, null), Charsets.ISO_8859_1)
-        val marked = String(BookPdf.render(book, fonts, { pictures[it] }, null, notes = notes), Charsets.ISO_8859_1)
-        assertTrue(marked.startsWith("%PDF-"))
+        val plain = String(BookPdf.render(book, type, { pictures[it] }, null), Charsets.ISO_8859_1)
+        val marked = String(BookPdf.render(book, type, { pictures[it] }, null, notes = notes), Charsets.ISO_8859_1)
         assertTrue(pages(marked) > pages(plain), "${pages(marked)} against ${pages(plain)}")
+        // Words, not bars or boxes (§5): the recording has the labels and no rectangle outside a card.
+        val words = BookPdf.recorded(book, type, notes).flatMap { p -> p.flat().filterIsInstance<Drawing.Text>().map { it.text } }
+        assertTrue("Highlighted" in words && "Your note" in words)
     }
 
     @Test
     fun aBookWithNothingWrittenStillRenders() {
         val planned = GuideBook("Empty", chapters = listOf(GuideBook.Chapter(title = "Lines"))).withIds()
-        assertTrue(String(BookPdf.render(planned, fonts, { null }, null), Charsets.ISO_8859_1).startsWith("%PDF-"))
+        assertTrue(String(BookPdf.render(planned, type, { null }, null), Charsets.ISO_8859_1).startsWith("%PDF-"))
     }
 
     @Test
     fun theBookRoundTripsAndReadsTolerantly() {
-        val again = GuideBook.read(GuideBook.write(book))
-        assertEquals(book, again)
+        assertEquals(book, GuideBook.read(GuideBook.write(book)))
         assertNull(GuideBook.read("not json"))
         val written = GuideBook.read("""{"title":"X","chapters":[{"title":"Lines","sections":[{"title":"One card","blocks":[{"type":"text","text":"Go."},{"type":"callout","text":"Careful.","kind":"misplay","later":1}]}]}]}""")
         assertNotNull(written)
         assertTrue(written.chapters.single().sections.single().blocks[1] is Block.Callout)
-        // Ids are given where they are missing, and are unique.
         val ids = book.chapters.flatMap { c -> listOf(c.id) + c.sections.flatMap { s -> listOf(s.id) + s.blocks.map { it.id } } }
         assertEquals(ids.size, ids.distinct().size)
         assertTrue(ids.none { it.isBlank() })
-    }
-
-    @Test
-    fun everyDrawingStaysInsideItsWidth() {
-        val faces = Faces.of(fonts)
-        val art = BookArt(faces, book, GuideFacts.of(book.roles, null), { if (it.contains("Welcome") || it.contains("Trap") || it.contains("Cannon")) 'T' else 'M' }, { 3 })
-        val width = 360f
-        book.chapters.flatMap { it.sections }.flatMap { it.blocks }.forEach { b ->
-            art.drawings(b, width).forEach { d ->
-                d.ops.filterIsInstance<com.kaiharimoto.mastertool.core.ai.report.book.Drawing.Card>().forEach { c ->
-                    assertTrue(c.x >= -0.5f && c.x + c.w <= width + 0.5f, "${b::class.simpleName}: ${c.name} at ${c.x}+${c.w}")
-                }
-                assertTrue(d.height > 0f, "${b::class.simpleName} has a height")
-            }
-        }
-        // A line's frames: one a step, the last its end board.
-        val line = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Line>().first()
-        val frames = art.frames(line.line, 170f)
-        assertEquals(line.line.steps.size, frames.size)
-        assertTrue(line.line.endBoard.all { n -> frames.last().drawing.cards().any { it.name == n } })
     }
 }

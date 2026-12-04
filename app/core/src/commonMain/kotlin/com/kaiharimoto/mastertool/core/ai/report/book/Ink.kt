@@ -34,6 +34,16 @@ interface Ink {
      */
     fun back(x: Float, top: Float, w: Float, h: Float) = fillRect(x, top, w, h, 0.2f)
 
+    /** A box in a card's own colour, [rgb] as 0xRRGGBB: a thumbnail's bands (FORMAT.md §6a), the only colour but art. */
+    fun fillRgb(x: Float, top: Float, w: Float, h: Float, rgb: Int) = fillRect(x, top, w, h, 0f)
+
+    /**
+     * What [draw] puts down, as one thing of a [kind]: "mark" (a thumbnail, a deck's stack, a term's symbol), "card" (a card
+     * and its Set fade), "edges" (the engine graph's arrows). Frame A draws nothing else (§5): a test holds every line, box
+     * and fill to one of these.
+     */
+    fun group(kind: String, draw: () -> Unit) = draw()
+
     fun clip(x: Float, top: Float, w: Float, h: Float, draw: () -> Unit)
     fun faded(alpha: Float, draw: () -> Unit)
 
@@ -49,10 +59,47 @@ interface Ink {
  */
 enum class Weight { REGULAR, MEDIUM, BOLD, MONO }
 
-/** A face and its metrics, so a picture can be measured the same wherever it is painted. */
-class Face(val weight: Weight, val metrics: TrueType) {
+/**
+ * A face and its metrics, so a picture can be measured the same wherever it is painted (2026-12: with [fallback], the
+ * face a character the family lacks is set in — Inter for Instrument Sans's ☆ ★ Ω α ● ≥ ≤ ½, FORMAT.md §10).
+ */
+class Face(val weight: Weight, val metrics: TrueType, val fallback: TrueType? = null) {
+    /** Whether the family itself draws [cp]. */
+    fun has(cp: Int): Boolean = metrics.glyph(cp) != 0
+
+    /** [text] as runs of one font each: the family's, or the fallback's for what the family lacks. */
+    fun runs(text: String): List<Pair<String, TrueType>> {
+        val t = normal(text)
+        if (fallback == null) return listOf(t to metrics)
+        val out = mutableListOf<Pair<String, TrueType>>()
+        val run = StringBuilder()
+        var font = metrics
+        TrueType.codePoints(t).forEach { cp ->
+            val f = if (has(cp) || fallback.glyph(cp) == 0) metrics else fallback
+            if (f !== font && run.isNotEmpty()) {
+                out += run.toString() to font
+                run.clear()
+            }
+            font = f
+            run.appendCodePoint(cp)
+        }
+        if (run.isNotEmpty()) out += run.toString() to font
+        return out
+    }
+
     fun width(text: String, size: Float, tracking: Float = 0f): Float =
-        metrics.width(text, size) + if (tracking == 0f) 0f else tracking * TrueType.codePoints(text).size
+        runs(text).fold(0f) { w, (t, f) -> w + f.width(t, size) } + if (tracking == 0f) 0f else tracking * TrueType.codePoints(normal(text)).size
+
+    /** How far a capital's top stands above the baseline at [size]: what hangs a line of words from a grid line. */
+    fun capHeight(size: Float): Float = metrics.capHeight * size / metrics.unitsPerEm
+
+    companion object {
+        /** What the guide writes for a character no face of it has: ・ (U+30FB) as · (FORMAT.md §10). */
+        fun normal(text: String): String = if ('\u30FB' in text) text.replace('\u30FB', '·') else text
+
+        private fun StringBuilder.appendCodePoint(cp: Int): StringBuilder =
+            if (cp < 0x10000) append(cp.toChar()) else append(((cp - 0x10000) shr 10 or 0xD800).toChar()).append(((cp - 0x10000) and 0x3FF or 0xDC00).toChar())
+    }
 }
 
 /** A shape in points from the top left: moves, lines, cubic curves. */
@@ -107,7 +154,11 @@ class PdfInk(
     private val placeholder: Face? = null,
     /** The card back, one picture however often it is drawn. */
     private val cardBack: PdfImage? = null,
+    /** The fallback family's font for a weight, embedded the first time a document needs it (FORMAT.md §10). */
+    private val fallback: (Weight) -> PdfFont? = { null },
 ) : Ink {
+    override fun fillRgb(x: Float, top: Float, w: Float, h: Float, rgb: Int) = page.fillRgb(x, top, w, h, rgb)
+
     override fun back(x: Float, top: Float, w: Float, h: Float) {
         if (cardBack != null) page.image(cardBack, x, top, w, h) else page.fillRect(x, top, w, h, 0.2f)
     }
@@ -119,8 +170,17 @@ class PdfInk(
     override fun stroke(shape: Shape, gray: Float, width: Float, dash: Float?, round: Boolean) =
         page.stroke(pdf(shape), gray, width, dash, if (round) LineCap.ROUND else LineCap.BUTT, round)
 
-    override fun text(face: Face, size: Float, x: Float, baseline: Float, text: String, gray: Float, tracking: Float) =
-        page.text(fonts.getValue(face.weight), size, x, baseline, text, gray, tracking)
+    /** Words in the face's family, a run in the fallback for each character the family lacks. */
+    override fun text(face: Face, size: Float, x: Float, baseline: Float, text: String, gray: Float, tracking: Float) {
+        val runs = face.runs(text)
+        val primary = fonts.getValue(face.weight)
+        var at = x
+        runs.forEach { (t, metrics) ->
+            val font = if (metrics === face.metrics) primary else fallback(face.weight) ?: primary
+            page.text(font, size, at, baseline, t, gray, tracking)
+            at += metrics.width(t, size) + tracking * TrueType.codePoints(t).size
+        }
+    }
 
     override fun card(name: String, x: Float, top: Float, w: Float, h: Float) {
         val picture = art(name)
@@ -129,8 +189,8 @@ class PdfInk(
             return
         }
         page.fillRect(x, top, w, h, 0.95f)
-        val mono = fonts[Weight.MONO] ?: return
-        Pen.placeholder(name, { t -> mono.width(t, Pen.PLACEHOLDER) }, w, h).forEachIndexed { i, l -> page.text(mono, Pen.PLACEHOLDER, x + 3, top + 13 + i * 13, l, 0.55f) }
+        val medium = fonts[Weight.MEDIUM] ?: return
+        Pen.placeholder(name, { t -> medium.width(t, Pen.PLACEHOLDER) }, w, h).forEachIndexed { i, l -> page.text(medium, Pen.PLACEHOLDER, x + 3, top + 13 + i * 16, l, 0f) }
     }
 
     override fun artwork(name: String, x: Float, top: Float, w: Float, h: Float) {
@@ -173,14 +233,19 @@ data class Drawing(val width: Float, val height: Float, val ops: List<Op>) {
     data class Card(val name: String, val x: Float, val top: Float, val w: Float, val h: Float) : Op
     data class Artwork(val name: String, val x: Float, val top: Float, val w: Float, val h: Float) : Op
     data class Back(val x: Float, val top: Float, val w: Float, val h: Float) : Op
+    data class FillRgb(val x: Float, val top: Float, val w: Float, val h: Float, val rgb: Int) : Op
+    data class Group(val kind: String, val ops: List<Op>) : Op
     data class Clip(val x: Float, val top: Float, val w: Float, val h: Float, val ops: List<Op>) : Op
     data class Faded(val alpha: Float, val ops: List<Op>) : Op
     data class Tag(val tag: String, val x: Float, val top: Float, val w: Float, val h: Float) : Op
 
     /** Every card drawn, with where: what an animation between two drawings moves. */
-    fun cards(): List<Card> = buildList { fun walk(ops: List<Op>) { ops.forEach { o -> when (o) { is Card -> add(o); is Clip -> walk(o.ops); is Faded -> walk(o.ops); else -> Unit } } }; walk(ops) }
+    fun cards(): List<Card> = buildList { fun walk(ops: List<Op>) { ops.forEach { o -> when (o) { is Card -> add(o); is Clip -> walk(o.ops); is Faded -> walk(o.ops); is Group -> walk(o.ops); else -> Unit } } }; walk(ops) }
 
-    fun tags(): List<Tag> = buildList { fun walk(ops: List<Op>) { ops.forEach { o -> when (o) { is Tag -> add(o); is Clip -> walk(o.ops); is Faded -> walk(o.ops); else -> Unit } } }; walk(ops) }
+    fun tags(): List<Tag> = buildList { fun walk(ops: List<Op>) { ops.forEach { o -> when (o) { is Tag -> add(o); is Clip -> walk(o.ops); is Faded -> walk(o.ops); is Group -> walk(o.ops); else -> Unit } } }; walk(ops) }
+
+    /** Every op, groups and clips opened: what a test walks. */
+    fun flat(): List<Op> = buildList { fun walk(ops: List<Op>) { ops.forEach { o -> add(o); when (o) { is Clip -> walk(o.ops); is Faded -> walk(o.ops); is Group -> walk(o.ops); else -> Unit } } }; walk(ops) }
 
     /** These marks painted with [ink], moved by ([dx], [dy]). */
     fun paint(ink: Ink, faces: Map<Weight, Face>, dx: Float = 0f, dy: Float = 0f) {
@@ -196,6 +261,8 @@ data class Drawing(val width: Float, val height: Float, val ops: List<Op>) {
                     is Card -> ink.card(o.name, o.x + dx, o.top + dy, o.w, o.h)
                     is Artwork -> ink.artwork(o.name, o.x + dx, o.top + dy, o.w, o.h)
                     is Back -> ink.back(o.x + dx, o.top + dy, o.w, o.h)
+                    is FillRgb -> ink.fillRgb(o.x + dx, o.top + dy, o.w, o.h, o.rgb)
+                    is Group -> ink.group(o.kind) { go(o.ops) }
                     is Clip -> ink.clip(o.x + dx, o.top + dy, o.w, o.h) { go(o.ops) }
                     is Faded -> ink.faded(o.alpha) { go(o.ops) }
                     is Tag -> ink.tag(o.tag, o.x + dx, o.top + dy, o.w, o.h)
@@ -219,11 +286,18 @@ class RecordingInk : Ink {
     override fun fill(shape: Shape, gray: Float) { ops += Drawing.Fill(shape, gray) }
     override fun stroke(shape: Shape, gray: Float, width: Float, dash: Float?, round: Boolean) { ops += Drawing.Stroke(shape, gray, width, dash, round) }
     override fun text(face: Face, size: Float, x: Float, baseline: Float, text: String, gray: Float, tracking: Float) {
-        if (text.isNotEmpty()) ops += Drawing.Text(face.weight, size, x, baseline, text, gray, tracking)
+        if (text.isNotEmpty()) ops += Drawing.Text(face.weight, size, x, baseline, Face.normal(text), gray, tracking)
     }
     override fun card(name: String, x: Float, top: Float, w: Float, h: Float) { ops += Drawing.Card(name, x, top, w, h) }
     override fun artwork(name: String, x: Float, top: Float, w: Float, h: Float) { ops += Drawing.Artwork(name, x, top, w, h) }
     override fun back(x: Float, top: Float, w: Float, h: Float) { ops += Drawing.Back(x, top, w, h) }
+    override fun fillRgb(x: Float, top: Float, w: Float, h: Float, rgb: Int) { ops += Drawing.FillRgb(x, top, w, h, rgb) }
+    override fun group(kind: String, draw: () -> Unit) {
+        stack.addLast(mutableListOf())
+        draw()
+        val inner = stack.removeLast()
+        ops += Drawing.Group(kind, inner)
+    }
     override fun clip(x: Float, top: Float, w: Float, h: Float, draw: () -> Unit) {
         stack.addLast(mutableListOf())
         draw()

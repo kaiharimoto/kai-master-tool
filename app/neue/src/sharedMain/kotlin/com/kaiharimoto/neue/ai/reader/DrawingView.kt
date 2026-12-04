@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.layout.layout
@@ -44,10 +45,8 @@ import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Help
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuColors
-import com.kaiharimoto.neue.theme.MuFonts
 
 /**
  * A guide's picture painted in the app (1.0.67): the same [Drawing] the PDF places on its pages,
@@ -72,7 +71,7 @@ internal fun DrawingView(
     overlay: (DrawScope.(scale: Float) -> Unit)? = null,
 ) {
     val c = Mu.colors
-    val fonts = LocalMuFonts.current
+    val fonts = rememberGuideFamily()
     val measurer = rememberTextMeasurer(cacheSize = 128)
     val layers = remember(drawing) { layers(drawing) }
     val tags = remember(drawing) { drawing.tags().sortedByDescending { it.w * it.h } }
@@ -151,6 +150,8 @@ internal fun layers(d: Drawing): List<Layer> {
                     walk(o.ops, alpha, clip?.intersect(r) ?: r)
                 }
                 is Drawing.Tag -> Unit
+                // A group is what it holds: a card, a mark, the engine's edges (§5).
+                is Drawing.Group -> walk(o.ops, alpha, clip)
                 else -> {
                     flushTiles()
                     marks += Mark(o, alpha, clip)
@@ -260,7 +261,7 @@ internal fun Artwork(name: String, w: Float, h: Float, cards: (String) -> Card?)
 /** A grey level, 0 ink to 1 paper, in the theme's own ink and paper. */
 internal fun MuColors.gray(g: Float, alpha: Float = 1f): Color = lerp(ink, paper, g.coerceIn(0f, 1f)).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it }
 
-private fun paint(m: Mark, s: Float, c: MuColors, fonts: MuFonts, measurer: TextMeasurer, scope: DrawScope) {
+private fun paint(m: Mark, s: Float, c: MuColors, fonts: FontFamily, measurer: TextMeasurer, scope: DrawScope) {
     val clip = m.clip
     if (clip != null) {
         scope.clipRect(clip.left * s, clip.top * s, clip.right * s, clip.bottom * s) { mark(m, s, c, fonts, measurer, this) }
@@ -269,7 +270,7 @@ private fun paint(m: Mark, s: Float, c: MuColors, fonts: MuFonts, measurer: Text
     }
 }
 
-private fun mark(m: Mark, s: Float, c: MuColors, fonts: MuFonts, measurer: TextMeasurer, d: DrawScope) {
+private fun mark(m: Mark, s: Float, c: MuColors, fonts: FontFamily, measurer: TextMeasurer, d: DrawScope) {
     val a = m.alpha
     when (val o = m.op) {
         is Drawing.FillRect -> d.drawRect(c.gray(o.gray, a), Offset(o.x * s, o.top * s), Size(o.w * s, o.h * s))
@@ -292,6 +293,7 @@ private fun mark(m: Mark, s: Float, c: MuColors, fonts: MuFonts, measurer: TextM
             ),
         )
         is Drawing.Text -> text(o, s, c.gray(o.gray, a), fonts, measurer, d)
+        is Drawing.FillRgb -> d.drawRect(GuideInk.band(o.rgb).copy(alpha = a), Offset(o.x * s, o.top * s), Size(o.w * s, o.h * s))
         else -> Unit
     }
 }
@@ -308,18 +310,16 @@ private fun path(shape: Shape, s: Float): Path = Path().apply {
 }
 
 /**
- * Words set as the PDF sets them, in the book's one family at its three weights, figures in its own face with tabular
- * figures (2026-12: no monospace in the book); never at the system's text scale, since the picture was measured without it.
+ * Words set as the PDF sets them, in Instrument Sans Regular or Medium (§10) — its figures tabular by default — and never at
+ * the system's text scale, since the picture was measured without it.
  */
-private fun text(o: Drawing.Text, s: Float, color: Color, fonts: MuFonts, measurer: TextMeasurer, d: DrawScope) {
+private fun text(o: Drawing.Text, s: Float, color: Color, fonts: FontFamily, measurer: TextMeasurer, d: DrawScope) {
     val density = Density(d.density, 1f)
     val style = with(density) {
         TextStyle(
-            fontFamily = fonts.sans,
-            fontFeatureSettings = if (o.weight == Weight.MONO) "tnum" else null,
+            fontFamily = fonts,
             fontWeight = when (o.weight) {
-                Weight.BOLD -> FontWeight.Bold
-                Weight.MEDIUM -> FontWeight.Medium
+                Weight.BOLD, Weight.MEDIUM -> FontWeight.Medium
                 else -> FontWeight.Normal
             },
             fontSize = (o.size * s).toSp(),

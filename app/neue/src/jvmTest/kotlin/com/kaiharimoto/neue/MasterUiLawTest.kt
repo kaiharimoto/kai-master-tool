@@ -26,7 +26,8 @@ class MasterUiLawTest {
     private val root = File("src")
     private val roots = listOf(root, File("../table/src"), File("../guest/src"))
     // Chessy's gifts (kai, 1.1.31: a crystal heart "that glistens prismatically", a cupcake, a polaroid) are content, as card art is.
-    private val colourAllowed = setOf("Foil.kt", "Holo.kt", "GroupMarkers.kt", "AiAvatar.kt", "SlidePaint.kt", "SlideColors.kt", "WorldPaint.kt", "ChessyInk.kt", "TakeoverInk.kt", "GiftInk.kt")
+    // The reader's guide's card thumbnails wear their frame's colours (frame A, FORMAT.md §6a), in `GuideInk.kt` alone.
+    private val colourAllowed = setOf("Foil.kt", "Holo.kt", "GroupMarkers.kt", "AiAvatar.kt", "SlidePaint.kt", "SlideColors.kt", "WorldPaint.kt", "ChessyInk.kt", "TakeoverInk.kt", "GiftInk.kt", "GuideInk.kt")
 
     /**
      * Slides are the creator's content (kai, 1.0.70: "slides are content: full colour"): what
