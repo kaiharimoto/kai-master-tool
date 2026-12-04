@@ -58,8 +58,8 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         val keepToggle = { op.update { it.copy(keepRunning = !it.keepRunning) } }
         row(
             "Keep Neue running",
-            "Starts the app when you sign in, and again within ten minutes if it has closed — after a crash too, so Claude and " +
-                "running work come back with nobody here. A task of your own user's (Task Scheduler on Windows, a LaunchAgent on a " +
+            "Starts the app when you sign in, and again within ten minutes if it closed without you quitting it — after a " +
+                "crash, so Claude and running work come back with nobody here. Quitting it yourself is respected until you open it again. A task of your own user's (Task Scheduler on Windows, a LaunchAgent on a " +
                 "Mac); no administrator. Off removes it.",
             keepToggle,
         ) {

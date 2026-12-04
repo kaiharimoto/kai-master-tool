@@ -1,6 +1,11 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.operator.Unattended
+import com.kaiharimoto.neue.operator.DeskLaunch
 import com.kaiharimoto.neue.operator.OperatorUnattended
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import com.kaiharimoto.neue.operator.WindowGrab
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.update.CpuArch
@@ -111,8 +116,13 @@ fun main() {
         Platform.writeCrash(error)
         exitProcess(1)
     }
+    // This start lets a person's quit go: Keep Neue running may start the app again once it closes without one (K.2b).
+    DeskLaunch.started()
     // A crash last time is a note in the window, never a screen that waits for a click (Phase K, K.2b): so the operator,
     // Keep Neue running and running work come back with nobody there. The trace stays in last-crash.txt and the journal.
+    // But when the last two runs each died within seconds of starting, the window itself is what crashes and a note would
+    // never draw: the theme-free report shows instead, and stays open, so Keep Neue running stops starting it (the review).
+    val loop = crashLoopTrace()
     val previousCrash = Platform.crashFile.takeIf { it.isFile }?.let { f ->
         runCatching { f.readText() }.getOrNull()?.also {
             val kept = File(Platform.dataDir, "last-crash.txt")
@@ -123,6 +133,12 @@ fun main() {
     val deps = buildDependencies()
 
     application {
+        var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
+        // A person's quit (the window's close, the menu's Quit, ⌘Q): Keep Neue running leaves the app closed (K.2b).
+        val quit = {
+            DeskLaunch.quitting()
+            exitApplication()
+        }
         CompositionLocalProvider(
             LocalWindowExceptionHandlerFactory provides WindowExceptionHandlerFactory { window ->
                 WindowExceptionHandler { error ->
@@ -132,8 +148,59 @@ fun main() {
                 }
             },
         ) {
-            MainWindow(deps, previousCrash, ::exitApplication)
+            val shown = report
+            if (shown != null) {
+                Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(900.dp, 640.dp))) {
+                    CrashReport(shown) { report = null }
+                }
+            } else {
+                MainWindow(deps, previousCrash.takeIf { loop == null }, quit)
+            }
         }
+    }
+}
+
+/**
+ * The newest crash's trace when the last two runs each crashed at start (`Unattended.crashLoop`), else null. A run is known
+ * by the journal's `session`, the local time its log's "started" line was written.
+ */
+private fun crashLoopTrace(): String? = runCatching {
+    val entries = CrashJournalWriter.entries(Platform.dataDir)
+    val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+    val runs = entries.mapNotNull { e ->
+        runCatching { LocalDateTime.parse(e.session, stamp).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+            .getOrNull()?.let { it to e.at }
+    }
+    if (!Unattended.crashLoop(runs)) return null
+    entries.maxByOrNull { it.at }?.let { e -> e.trace.ifBlank { e.headline } }
+}.getOrNull()
+
+@Composable
+private fun CrashReport(trace: String, onContinue: () -> Unit) {
+    val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color.Black)
+    val sans = TextStyle(fontSize = 14.sp, color = Color.Black)
+    Column(Modifier.fillMaxSize().background(Color.White).padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        BasicText("Neue Master Tool closed unexpectedly last time.", style = sans.copy(fontSize = 24.sp))
+        BasicText("This is what it was doing. Copy it, or report it with the version already filled in.", style = sans)
+        Box(Modifier.weight(1f).fillMaxWidth().border(1.dp, Color.Black).padding(12.dp)) {
+            SelectionContainer {
+                BasicText(trace, Modifier.verticalScroll(rememberScrollState()), style = mono)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PlainButton("Copy") {
+                runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(trace), null) }
+            }
+            PlainButton("Report →") { Platform.reportIssue("Neue crash", trace) }
+            PlainButton("Continue →", onContinue)
+        }
+    }
+}
+
+@Composable
+private fun PlainButton(label: String, onClick: () -> Unit) {
+    Box(Modifier.border(1.dp, Color.Black).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        BasicText(label.uppercase(), style = TextStyle(fontSize = 12.sp, color = Color.Black))
     }
 }
 

@@ -13,4 +13,7 @@ actual object DeskLaunch {
     actual fun rollback(installer: File, kept: File, version: String, to: String, log: File, why: String): Result<Unit> = no()
     actual fun restart(): Result<Unit> = no()
     actual fun keepRunning(on: Boolean): Result<Unit> = no()
+    actual fun keepRunningLeft(): Boolean = false
+    actual fun quitting() = Unit
+    actual fun started() = Unit
 }

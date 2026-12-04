@@ -9,6 +9,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -72,8 +73,18 @@ class OperatorUnattended(private val h: NeueHolders) {
         }
         val what = "Would install ${update.versionName} (${asset.name}, ${asset.sizeBytes / 1_000_000} MB) over $current. " +
             "Its first start has ${Unattended.ALIVE_SECONDS} s to say it is alive, or $current is put back; three crashes within an hour of it put $current back too. $way"
-        if (!DeskLaunch.canInstall) return Operated("$what\nThis run cannot install over itself (it is not an installed Windows or Mac build): install it by hand. $last", confirm)
-        if (!confirm) return Operated("$what\nNothing is installed until desk_update is called again with confirm: true. ${busy().takeIf { it.isNotEmpty() }?.let { Unattended.busyWords(it) } ?: "Nothing is running that it would cut."} $last")
+        // A schema change on the way (the review): the way back puts the build back, never the database, and a build only
+        // migrates up — so the preview says so, and installing needs force.
+        val notes = ReleaseNotesFile.read(Platform.dataDir) + (update.versionName to update.release.notes)
+        val schema = Unattended.schemaChanges(notes, current, update.versionName)
+        val schemaWords = if (schema.isEmpty()) "" else "\nThe database changes on the way (" +
+            schema.joinToString("; ") { (v, line) -> "$v: ${line.trimStart('-', '*', ' ')}" } + "). Going back keeps the newer " +
+            "database, which $current may not read: the backup the new build takes at its first start is the way back for your " +
+            "data. Installing needs force: true."
+        val force = (input["force"] as? JsonPrimitive)?.booleanOrNull == true
+        if (!DeskLaunch.canInstall) return Operated("$what$schemaWords\nThis run cannot install over itself (it is not an installed Windows or Mac build): install it by hand. $last", confirm)
+        if (!confirm) return Operated("$what$schemaWords\nNothing is installed until desk_update is called again with confirm: true. ${busy().takeIf { it.isNotEmpty() }?.let { Unattended.busyWords(it) } ?: "Nothing is running that it would cut."} $last")
+        if (schema.isNotEmpty() && !force) return Operated("Not installed.$schemaWords", true)
         settle(input).takeIf { it.isNotEmpty() }?.let { return Operated("Not installed. " + Unattended.busyWords(it), true) }
         return withContext(Dispatchers.IO) {
             updates.mkdirs()

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.operator
 
+import com.kaiharimoto.mastertool.core.update.AppVersion
 import com.kaiharimoto.mastertool.core.update.MacInstall
 
 /**
@@ -184,10 +185,12 @@ object Unattended {
      * The keep-running check on Windows, run hidden by `wscript`: starts [exe] when no process of its name runs. The same
      * file is the scheduled task's action (every [MINUTES]) and the Startup folder's entry (at sign-in).
      */
-    fun windowsKeeper(exe: String): String {
+    fun windowsKeeper(exe: String, quit: String): String {
         val image = exe.substringAfterLast('\\').substringAfterLast('/')
         return listOf(
             "' Neue Master Tool: keep it running (Settings > Claude at your desk). Turning the switch off removes this file.",
+            "' A quit by the person leaves the quit file: nothing is started until the app is opened again.",
+            "If CreateObject(\"Scripting.FileSystemObject\").FileExists(${vbs(quit)}) Then WScript.Quit",
             "Set procs = GetObject(\"winmgmts:\").ExecQuery(\"select ProcessId from Win32_Process where Name=${"'" + image.replace("'", "''") + "'"}\")",
             "If procs.Count = 0 Then CreateObject(\"WScript.Shell\").Run ${vbs("\"" + exe + "\"")}, 1, False",
         ).joinToString("\r\n") + "\r\n"
@@ -226,8 +229,8 @@ object Unattended {
         |""".trimMargin()
 
     /** The Mac's LaunchAgent: at sign-in and every [MINUTES] minutes, opens [bundle] in the background unless it runs. */
-    fun macAgent(bundle: String): String {
-        val check = "pgrep -f ${q("$bundle/Contents/MacOS/")} >/dev/null || open -g ${q(bundle)}"
+    fun macAgent(bundle: String, quit: String): String {
+        val check = "[ -e ${q(quit)} ] || pgrep -f ${q("$bundle/Contents/MacOS/")} >/dev/null || open -g ${q(bundle)}"
         return """
             |<?xml version="1.0" encoding="UTF-8"?>
             |<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -242,6 +245,46 @@ object Unattended {
             |</plist>
             |""".trimMargin()
     }
+
+    /**
+     * `<data>/operator/quit`: the person quit (the window's close, the menu's Quit, ⌘Q — never a crash, an update or a
+     * restart). Keep Neue running starts nothing while it exists, and any start deletes it.
+     */
+    const val QUIT = "quit"
+
+    // ---- C: a crash at start, again and again ----
+
+    /** A crash this soon after its run started counts as a crash at start. */
+    const val AT_START_MS = 20_000L
+
+    /**
+     * The last two runs each crashed within [AT_START_MS] of starting: the app cannot open its window, so the next start
+     * shows the theme-free report (which stays open, so Keep Neue running stops starting it) instead of the note that would
+     * never draw. [runs] are each journal entry's (run started, crashed) times, any order; one run's several entries count once.
+     */
+    fun crashLoop(runs: List<Pair<Long, Long>>): Boolean {
+        val last = runs.groupBy { it.first }.map { (start, es) -> start to es.minOf { it.second } }.sortedByDescending { it.first }.take(2)
+        return last.size == 2 && last.all { (start, crashed) -> crashed >= start && crashed - start <= AT_START_MS }
+    }
+
+    // ---- F: a rollback across a schema change ----
+
+    private val unchanged = Regex("""(?i)\b(no|not|unchanged|still|same|as (it|they) w(as|ere)|nothing)\b""")
+
+    /**
+     * The line of [notes] that says the database's schema changed, or null. The release notes say so in words ("The card
+     * database moves to schema 4"), and say no change just as often ("No SQLite schema change (still 4)"): a line naming the
+     * schema or a migration with no word of no-change is a change.
+     */
+    fun schemaChange(notes: String): String? = notes.lines().map { it.trim() }.firstOrNull { line ->
+        Regex("""(?i)\bschema\b|\bmigrat""").containsMatchIn(line) && !unchanged.containsMatchIn(line)
+    }
+
+    /** Every release after [from] up to [to] whose notes say its schema changed: (version, the line). */
+    fun schemaChanges(notes: Map<String, String>, from: String, to: String): List<Pair<String, String>> =
+        notes.filterKeys { v -> AppVersion.isNewer(from, v) && !AppVersion.isNewer(to, v) }
+            .mapNotNull { (v, n) -> schemaChange(n)?.let { v to it } }
+            .sortedBy { AppVersion.parse(it.first) }
 
     /** What runs now, in words, for desk_update and desk_restart to wait on or refuse with. */
     fun busyWords(busy: List<String>): String =

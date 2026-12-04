@@ -127,7 +127,10 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
      */
     private fun applyKeepRunning() {
         val want = prefs.keepRunning
-        if (!DeskLaunch.canKeepRunning || keptRunning == want || (keptRunning == null && !want)) { keptRunning = want; return }
+        // Off at launch with nothing on disk: nothing to do. Off at launch with a registration left behind (settings reset, an
+        // older restore): removed, or it would start the app for ever (the review).
+        val stale = keptRunning == null && !want && runCatching { DeskLaunch.keepRunningLeft() }.getOrDefault(false)
+        if (!DeskLaunch.canKeepRunning && !stale || keptRunning == want || (keptRunning == null && !want && !stale)) { keptRunning = want; return }
         keptRunning = want
         Background.thread("Keep Neue running") {
             val r = DeskLaunch.keepRunning(want)

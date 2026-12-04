@@ -187,7 +187,8 @@ object OperatorTools {
                 "and how the last update ended. With confirm: true it waits for running work (wait_minutes) or refuses with what " +
                 "runs unless force, keeps this build's installer in updates/, installs, and closes this build. The new one has " +
                 "120 s to say it is alive, or this one is put back; three crashes within an hour of it put this one back too. " +
-                "operator/update.log and desk_status say how it ended.",
+                "operator/update.log and desk_status say how it ended. When a release on the way changes the database's schema, " +
+                "going back keeps the newer database, so installing then needs force: true.",
             schema {
                 boolean("confirm", "true installs; anything else only says what would be installed.")
                 boolean("force", "Install even while work runs (crews resume after the restart).")

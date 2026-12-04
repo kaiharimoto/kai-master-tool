@@ -33,4 +33,13 @@ expect object DeskLaunch {
 
     /** Registers ([on]) or removes Keep Neue running. */
     fun keepRunning(on: Boolean): Result<Unit>
+
+    /** Any of Keep Neue running's files is still on disk: a registration the switch no longer knows of. */
+    fun keepRunningLeft(): Boolean
+
+    /** The person quit (`<data>/operator/quit`): Keep Neue running starts nothing until the app is opened again. */
+    fun quitting()
+
+    /** This start: the quit file, if any, is let go. */
+    fun started()
 }

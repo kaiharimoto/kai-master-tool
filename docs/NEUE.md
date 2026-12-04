@@ -6743,8 +6743,13 @@ three crashes of it in the journal within the hour put the kept build back (`Una
 and opens the app through the same scripts. **Keep Neue running** (`OperatorPrefs.keepRunning`, off): a per-user Task Scheduler
 task every ten minutes plus a Startup-folder entry on Windows (`wscript` runs `keep-running.vbs`, which starts the app only when
 no process of its name runs; a log-on trigger would need an administrator), a LaunchAgent on a Mac (at load and every ten
-minutes); registered at every launch while on, removed when turned off. **A crash last time is a note**, never a screen that
-waits (`Main`): its headline with Copy trace, the trace kept in `last-crash.txt`; the APK's crash screen is unchanged. Only
+minutes); registered at every launch while on, removed when turned off, and removed at launch when off with its files left
+behind. **A person's quit** (the window's close, Quit, ⌘Q) writes `operator/quit`, which the keepers honour and any start
+deletes. **A schema change on the way** (`Unattended.schemaChanges`, read off the notes) is said in the preview and needs
+`force`: the way back keeps the newer database. **A crash last time is a note**, never a screen that waits (`Main`): its
+headline with Copy trace, the trace kept in `last-crash.txt` — except when the last two runs each crashed within 20 s of
+starting (`Unattended.crashLoop`), when the theme-free report shows instead, since the window that would draw a note is what
+crashes. The APK's crash screen is unchanged. Only
 kai's machines prove the MSI swap, the rollback, the scheduled task and the LaunchAgent; `UnattendedTest` holds the scripts' text.
 
 ## 5. Releases, updates and feedback — the permanent numbers

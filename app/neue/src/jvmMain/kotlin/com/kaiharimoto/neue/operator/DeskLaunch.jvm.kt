@@ -115,6 +115,24 @@ actual object DeskLaunch {
         }
     }
 
+    private fun quitFile(): File = File(File(Platform.dataDir, "operator"), Unattended.QUIT)
+
+    actual fun quitting() {
+        runCatching { quitFile().apply { parentFile.mkdirs() }.writeText(System.currentTimeMillis().toString()) }
+    }
+
+    actual fun started() {
+        runCatching { quitFile().delete() }
+    }
+
+    private fun keeperFiles(): List<File> = when (Platform.os) {
+        DesktopOs.WINDOWS -> listOf(File(Platform.dataDir, "operator/keep-running.vbs"), File(startupFolder(), "${Unattended.TASK}.vbs"))
+        DesktopOs.MAC -> listOf(File(System.getProperty("user.home"), "Library/LaunchAgents/${Unattended.AGENT}.plist"))
+        else -> emptyList()
+    }
+
+    actual fun keepRunningLeft(): Boolean = keeperFiles().any { it.isFile }
+
     private fun run(vararg cmd: String, mayFail: Boolean = false): String {
         val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().readText()
@@ -137,7 +155,7 @@ actual object DeskLaunch {
             return
         }
         val exe = windowsExe ?: error("Not an installed build")
-        val text = Unattended.windowsKeeper(exe)
+        val text = Unattended.windowsKeeper(exe, quitFile().absolutePath)
         keeper.writeText(text)
         task.writeBytes(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + Unattended.windowsTask(keeper.absolutePath,
             LocalDateTime.now().withNano(0).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)).toByteArray(Charsets.UTF_16LE))
@@ -154,7 +172,7 @@ actual object DeskLaunch {
         run("launchctl", "bootout", "gui/$uid/${Unattended.AGENT}", mayFail = true)
         if (!on) { plist.delete(); return }
         val bundle = command?.let(MacInstall::bundleOf) ?: error("Not an installed build")
-        plist.writeText(Unattended.macAgent(bundle))
+        plist.writeText(Unattended.macAgent(bundle, quitFile().absolutePath))
         run("launchctl", "bootstrap", "gui/$uid", plist.absolutePath)
     }
 

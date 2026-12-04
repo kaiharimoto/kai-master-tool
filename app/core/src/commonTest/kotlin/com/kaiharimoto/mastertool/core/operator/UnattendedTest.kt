@@ -79,14 +79,43 @@ class UnattendedTest {
 
     @Test
     fun keepRunningIsPerUserAndQuiet() {
-        val v = Unattended.windowsKeeper("C:\\P\\Neue Master Tool\\Neue Master Tool.exe")
+        val v = Unattended.windowsKeeper("C:\\P\\Neue Master Tool\\Neue Master Tool.exe", "C:\\D\\operator\\quit")
+        // A person's quit is respected: the check ends before anything is started while the quit file exists.
+        assertTrue(v.indexOf("FileExists(\"C:\\D\\operator\\quit\") Then WScript.Quit") in 0 until v.indexOf(".Run "), v)
         assertTrue("Name='Neue Master Tool.exe'" in v)
         assertTrue("Run \"\"\"C:\\P\\Neue Master Tool\\Neue Master Tool.exe\"\"\", 1, False" in v, v)
         val t = Unattended.windowsTask("C:\\D\\operator\\keep running.vbs", "2026-12-04T19:00:00")
         assertTrue("<Interval>PT10M</Interval>" in t && "LeastPrivilege" in t && "IgnoreNew" in t)
         assertTrue("//B &quot;C:\\D\\operator\\keep running.vbs&quot;" in t)
-        val m = Unattended.macAgent("/Applications/Neue Master Tool.app")
+        val m = Unattended.macAgent("/Applications/Neue Master Tool.app", "/D/operator/quit")
+        assertTrue("[ -e '/D/operator/quit' ] || pgrep" in m, m)
         assertTrue("<key>RunAtLoad</key><true/>" in m && "<integer>600</integer>" in m)
         assertTrue("open -g '/Applications/Neue Master Tool.app'" in m)
+    }
+
+    @Test
+    fun aCrashAtStartTwiceRunningIsALoop() {
+        val s = Unattended.AT_START_MS
+        // Two runs, each dead within seconds of starting: the report window, not a note that never draws.
+        assertTrue(Unattended.crashLoop(listOf(1_000L to 4_000L, 100_000L to 103_000L)))
+        // One of them lived a while: an ordinary crash.
+        assertFalse(Unattended.crashLoop(listOf(1_000L to 1_000 + s + 1, 100_000L to 103_000L)))
+        // One run's two entries are one run.
+        assertFalse(Unattended.crashLoop(listOf(100_000L to 101_000L, 100_000L to 102_000L)))
+        assertFalse(Unattended.crashLoop(listOf(100_000L to 101_000L)))
+        // Only the newest two runs count.
+        assertTrue(Unattended.crashLoop(listOf(1L to 9_999_999L, 200_000L to 201_000L, 300_000L to 301_000L)))
+    }
+
+    @Test
+    fun aSchemaChangeIsReadOffTheNotes() {
+        assertEquals("- The card database moves to schema 4: five new columns of release data.",
+            Unattended.schemaChange("Hello\n- The card database moves to schema 4: five new columns of release data.\n"))
+        listOf("- No SQLite schema change (still 4); no deck-file payload change.", "- No preference, schema or deck-file change.",
+            "The schema and the deck file are unchanged.", "- Nothing stored changes: no new preference, file or payload key; SQLite schema still 4.",
+            "- Preferences, the schema and the deck file are unchanged.").forEach { assertNull(Unattended.schemaChange(it), it) }
+        val notes = mapOf("1.2.17" to "No schema change.", "1.2.18" to "The database moves to schema 5.", "1.2.19" to "x", "1.2.20" to "Schema 6, a migration.")
+        assertEquals(listOf("1.2.18"), Unattended.schemaChanges(notes, "1.2.17", "1.2.19").map { it.first })
+        assertEquals(emptyList(), Unattended.schemaChanges(notes, "1.2.18", "1.2.19"))
     }
 }
