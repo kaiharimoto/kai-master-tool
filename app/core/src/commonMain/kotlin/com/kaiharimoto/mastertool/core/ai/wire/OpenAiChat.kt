@@ -53,6 +53,8 @@ data class OpenAiEndpoint(
     val sendsEffort: Boolean = false,
     /** Asks for usage in the stream (`stream_options`); a few local servers refuse the field. */
     val streamUsage: Boolean = true,
+    /** Which provider it is where the wire must differ ([WireDialect]), read from [baseUrl]'s host. */
+    val dialect: String = WireDialect.of(baseUrl),
 )
 
 /** The request body and the stream's reading, apart from HTTP, so both are tested on their own. */
@@ -67,7 +69,7 @@ object OpenAiWire {
         put("stream", true)
         if (endpoint.streamUsage) putJsonObject("stream_options") { put("include_usage", true) }
         if (endpoint.sendsEffort && request.effort.isNotBlank()) put("reasoning_effort", request.effort)
-        put("messages", messages(request.system, request.history))
+        put("messages", messages(request.system, request.history, endpoint.dialect, tools = request.tools.isNotEmpty()))
         if (request.tools.isNotEmpty()) {
             putJsonArray("tools") {
                 request.tools.forEach { tool ->
@@ -85,7 +87,13 @@ object OpenAiWire {
         }
     }
 
-    fun messages(system: String, history: List<ChatTurn>): JsonArray = buildJsonArray {
+    /**
+     * The conversation in OpenAI's shape. To [dialect]'s own provider go back what it asked to be given back (provider mix,
+     * 2026-12): DeepSeek's `reasoning_content` on every assistant turn when the request carries tools, and Gemini's own keys
+     * on the calls and messages it wrote — each only to the kind of provider that wrote it ([ChatTurn.wireFrom],
+     * [Part.ToolUse.extraFrom]), never to another.
+     */
+    fun messages(system: String, history: List<ChatTurn>, dialect: String = "", tools: Boolean = false): JsonArray = buildJsonArray {
         if (system.isNotBlank()) add(buildJsonObject { put("role", "system"); put("content", system) })
         history.forEach { turn ->
             when (turn.role) {
@@ -131,6 +139,15 @@ object OpenAiWire {
                     put("role", "assistant")
                     val text = turn.text
                     if (text.isNotEmpty()) put("content", text) else put("content", JsonNull)
+                    // DeepSeek with tools: every assistant turn's reasoning back, its own; a turn it did not write (another
+                    // provider's, or one kept before this build) has none to give, and is sent an empty one.
+                    if (dialect == WireDialect.DEEPSEEK && tools) {
+                        put("reasoning_content", if (turn.wireFrom == WireDialect.DEEPSEEK) turn.reasoning.orEmpty() else "")
+                    }
+                    // Gemini: the message's own keys, verbatim, to Gemini alone.
+                    if (dialect == WireDialect.GEMINI && turn.wireFrom == WireDialect.GEMINI) {
+                        turn.extra?.forEach { (k, v) -> if (k !in STANDARD_MESSAGE) put(k, v) }
+                    }
                     val calls = turn.toolUses
                     if (calls.isNotEmpty()) {
                         putJsonArray("tool_calls") {
@@ -142,6 +159,10 @@ object OpenAiWire {
                                         put("name", c.name)
                                         put("arguments", c.input.toString())
                                     }
+                                    // The call's own keys (Gemini's thought signature), verbatim, on this call, to its own kind alone.
+                                    if (dialect.isNotEmpty() && c.extraFrom == dialect && dialect == WireDialect.GEMINI) {
+                                        c.extra?.forEach { (k, v) -> if (k !in STANDARD_CALL) put(k, v) }
+                                    }
                                 })
                             }
                         }
@@ -149,6 +170,23 @@ object OpenAiWire {
                 })
             }
         }
+    }
+
+    /** A tool call's keys the wire writes itself: anything else on a call is the provider's own ([Part.ToolUse.extra]). */
+    val STANDARD_CALL = setOf("index", "id", "type", "function")
+
+    /** A message's (or stream delta's) keys the wire reads or writes itself; anything else is the provider's own. */
+    val STANDARD_MESSAGE = setOf("role", "content", "reasoning_content", "reasoning", "tool_calls", "refusal", "function_call", "annotations", "audio", "name", "tool_call_id")
+
+    /** [b] merged into [a]: objects key by key, deeper objects merged, anything else the later piece's. */
+    fun merge(a: JsonObject?, b: JsonObject): JsonObject {
+        if (a == null) return b
+        val out = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>(a)
+        b.forEach { (k, v) ->
+            val was = out[k]
+            out[k] = if (was is JsonObject && v is JsonObject) merge(was, v) else v
+        }
+        return JsonObject(out)
     }
 
     /** The model ids a `/models` answer lists. */
@@ -180,9 +218,19 @@ object OpenAiWire {
  * Reads a Chat Completions stream line by line (`data: {…}`), putting the text and
  * the tool calls — which arrive in pieces, keyed by index — back together.
  */
-class OpenAiStream(private val newId: () -> String = { "call_" + (idCounter++).toString(36) }) {
+class OpenAiStream(
+    private val newId: () -> String = { "call_" + (idCounter++).toString(36) },
+    /** Which provider is answering ([WireDialect]): what of its own fields the answer keeps to send back. */
+    private val dialect: String = "",
+) {
     private val text = StringBuilder()
-    private class Call(var id: String? = null, var name: String = "", val args: StringBuilder = StringBuilder())
+    private class Call(var id: String? = null, var name: String = "", val args: StringBuilder = StringBuilder(), var extra: JsonObject? = null)
+
+    /** The reasoning the provider sent apart (`reasoning_content`), kept whole for DeepSeek, which wants it back. */
+    private val reasoning = StringBuilder()
+
+    /** The message's own keys beyond the standard ones, merged across the stream (kept for Gemini). */
+    private var messageExtra: JsonObject? = null
 
     private val calls = LinkedHashMap<Int, Call>()
     private var finish: String? = null
@@ -243,6 +291,12 @@ class OpenAiStream(private val newId: () -> String = { "call_" + (idCounter++).t
             // A reasoning model's thinking, where the server sends it apart (DeepSeek, OpenRouter): shown, not said.
             ((delta["reasoning_content"] ?: delta["reasoning"]) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let {
                 out += BackendEvent.ReasoningDelta(it)
+                if (dialect == WireDialect.DEEPSEEK && delta["reasoning_content"] != null) reasoning.append(it)
+            }
+            // The provider's own keys on the message (Gemini), kept verbatim to send back to it.
+            if (dialect == WireDialect.GEMINI) {
+                val own = delta.filterKeys { it !in OpenAiWire.STANDARD_MESSAGE }
+                if (own.isNotEmpty()) messageExtra = OpenAiWire.merge(messageExtra, JsonObject(own))
             }
             (delta["content"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let {
                 val (words, thought) = think.feed(it)
@@ -257,6 +311,11 @@ class OpenAiStream(private val newId: () -> String = { "call_" + (idCounter++).t
                 val index = call["index"]?.jsonPrimitive?.intOrNull ?: position
                 val slot = calls.getOrPut(index) { Call() }
                 (call["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { slot.id = it }
+                // Keys beyond the standard ones (Gemini's thought signature), merged across pieces, kept on this call.
+                if (dialect == WireDialect.GEMINI) {
+                    val own = call.filterKeys { it !in OpenAiWire.STANDARD_CALL }
+                    if (own.isNotEmpty()) slot.extra = OpenAiWire.merge(slot.extra, JsonObject(own))
+                }
                 (call["function"] as? JsonObject)?.let { f ->
                     (f["name"] as? JsonPrimitive)?.contentOrNull?.let { slot.name += it }
                     when (val a = f["arguments"]) {
@@ -276,7 +335,7 @@ class OpenAiStream(private val newId: () -> String = { "call_" + (idCounter++).t
         think.flush().first.takeIf { it.isNotEmpty() }?.let { text.append(it) }
         val uses = calls.values.filter { it.name.isNotBlank() }.map { c ->
             val input = parseArgs(c.args.toString())
-            Part.ToolUse(c.id ?: newId(), c.name, input)
+            Part.ToolUse(c.id ?: newId(), c.name, input, extra = c.extra, extraFrom = if (c.extra != null) dialect else "")
         }
         val parts = buildList {
             if (text.isNotEmpty()) add(Part.Text(text.toString()))
@@ -288,7 +347,14 @@ class OpenAiStream(private val newId: () -> String = { "call_" + (idCounter++).t
             finish == "content_filter" -> StopReason.REFUSAL
             else -> StopReason.END
         }
-        return BackendEvent.Finished(stop, ChatTurn(Role.ASSISTANT, parts, at), usage)
+        val own = dialect == WireDialect.DEEPSEEK && reasoning.isNotEmpty() || dialect == WireDialect.GEMINI && messageExtra != null
+        val turn = ChatTurn(
+            Role.ASSISTANT, parts, at,
+            wireFrom = if (own || uses.any { it.extra != null } || dialect == WireDialect.DEEPSEEK) dialect else "",
+            reasoning = reasoning.toString().takeIf { dialect == WireDialect.DEEPSEEK && it.isNotEmpty() },
+            extra = messageExtra,
+        )
+        return BackendEvent.Finished(stop, turn, usage)
     }
 
     private fun parseArgs(raw: String): JsonObject {
@@ -332,7 +398,7 @@ class OpenAiChatBackend(
                     return@execute
                 }
                 val channel = response.bodyAsChannel()
-                val stream = OpenAiStream()
+                val stream = OpenAiStream(dialect = endpoint.dialect)
                 while (true) {
                     val line = channel.readUTF8Line() ?: break
                     stream.line(line).forEach { emit(it) }

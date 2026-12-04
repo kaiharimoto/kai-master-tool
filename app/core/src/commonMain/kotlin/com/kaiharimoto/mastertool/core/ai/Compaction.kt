@@ -34,7 +34,9 @@ object Compaction {
      */
     internal fun turnSize(t: ChatTurn): Int {
         val opaque = t.parts.filterIsInstance<Part.Opaque>()
-        if (opaque.isEmpty()) return t.parts.sumOf { size(it) }
+        // A provider's own reasoning and fields go back to it too (DeepSeek, Gemini): counted where they are kept.
+        val own = (t.reasoning?.length ?: 0) + (t.extra?.toString()?.length ?: 0)
+        if (opaque.isEmpty()) return t.parts.sumOf { size(it) } + own
         return opaque.sumOf { it.json.length } + t.parts.filter { it is Part.Context || it is Part.ToolResult || it is Part.Image }.sumOf { size(it) }
     }
 
@@ -46,7 +48,7 @@ object Compaction {
     private fun size(p: Part): Int = when (p) {
         is Part.Text -> p.text.length
         is Part.Context -> p.text.length
-        is Part.ToolUse -> p.name.length + p.input.toString().length
+        is Part.ToolUse -> p.name.length + p.input.toString().length + (p.extra?.toString()?.length ?: 0)
         is Part.ToolResult -> p.content.length
         is Part.Opaque -> p.json.length
         is Part.Image -> Part.Image.WEIGHT

@@ -23,7 +23,7 @@ class RoutesEditorTest {
         assertEquals(Route(connection = "c1", family = "sonnet"), edited.roles[Roles.SCOUT.name])
         assertEquals(own.roles[Roles.ADVISOR.name], edited.roles[Roles.ADVISOR.name])
         assertEquals(null, edited.withRole(Roles.SCOUT.name, Route()).roles[Roles.SCOUT.name], "reset to the panel's is dropped")
-        assertEquals(edited, edited.withRole("worker", Route(family = "opus")), "only a route's roles")
+        assertEquals(edited, edited.withRole("planner", Route(family = "opus")), "only a route's roles (workers are one since the provider mix)")
         assertEquals(null, edited.withRole(Roles.SCOUT.name, Route(family = "gpt")).roles[Roles.SCOUT.name], "a family not in the list is the panel's, and dropped")
     }
 

@@ -56,7 +56,12 @@ class RoutesTest {
     @Test
     fun aRouteThatCannotResolveSaysWhyAndNeverGuesses() {
         assertIs<Routes.Resolved.Not>(Routes.resolve(Route(family = "opus"), listOf(panel), panel) { null })
-        assertTrue("offers no opus" in (Routes.resolve(Route(connection = "o", family = "opus"), listOf(panel, other), panel) { listOf("gpt-6-sol") } as Routes.Resolved.Not).why)
+        // Another maker's connection (the provider mix): a preset's family falls back to its own model, said — never refused.
+        val fell = Routes.resolve(Route(connection = "o", family = "opus"), listOf(panel, other), panel) { listOf("gpt-6-sol") } as Routes.Resolved.To
+        assertEquals("gpt-6-sol", fell.model)
+        assertTrue("offers no Opus" in fell.words, fell.words)
+        // Its list unread changes nothing there: the family is Claude's.
+        assertEquals("gpt-6-sol", (Routes.resolve(Route(connection = "o", family = "opus"), listOf(panel, other), panel) { null } as Routes.Resolved.To).model)
         // A connection not set up on this device is read as the panel's, said so (the review of the brain's finish).
         val elsewhere = Routes.resolve(Route(connection = "x"), listOf(panel), panel) { live } as Routes.Resolved.To
         assertEquals(panel, elsewhere.connection)
@@ -109,5 +114,23 @@ class RoutesTest {
         val route = TierCeiling(write = "ask", outward = "allow", destructive = "ask")
         assertEquals(TierCeiling("ask", "ask", "off"), panel.with(route))
         assertEquals(panel.with(route), route.with(panel))
+    }
+
+    @Test
+    fun workersAreRoutedAndACampaignsOrderDecidesTheConnection() {
+        assertTrue(Roles.WORKER.name in Routes.ROLES)
+        assertEquals(Roles.WORKER, Routes.roleOf(Roles.WORKER.name))
+        assertEquals("Workers (agents that write)", Routes.roleWords(Roles.WORKER.name))
+        // The presets send workers where they send scouts.
+        assertEquals(Routes.routeFor(RoutePrefs(Routes.BALANCED), Roles.SCOUT.name), Routes.routeFor(RoutePrefs(Routes.BALANCED), Roles.WORKER.name))
+        val deepseek = AiConnection("ds", "compatible", model = "deepseek-flash")
+        val custom = Route(connection = "p", family = "haiku", effort = "low")
+        // Inside a campaign the route never moves the connection, and the step's pin wins over the route's model.
+        val inside = Routes.inCampaign(custom, deepseek, pinned = "")
+        val r = Routes.resolve(inside, listOf(panel, deepseek), panel) { null } as Routes.Resolved.To
+        assertEquals("ds", r.connection.id)
+        assertEquals("deepseek-flash", r.model)
+        val pinned = Routes.resolve(Routes.inCampaign(Route(connection = "p", model = "claude-haiku-4-5"), deepseek, pinned = "deepseek-v4-pro"), listOf(panel, deepseek), panel) { null } as Routes.Resolved.To
+        assertEquals("ds" to "deepseek-v4-pro", pinned.connection.id to pinned.model)
     }
 }

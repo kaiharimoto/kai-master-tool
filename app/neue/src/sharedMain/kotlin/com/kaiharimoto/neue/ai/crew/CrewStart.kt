@@ -17,7 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
+import com.kaiharimoto.mastertool.core.ai.crew.Route
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
+import com.kaiharimoto.neue.ai.use
+import com.kaiharimoto.neue.kit.MuSelect
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.kit.BtnVariant
@@ -55,7 +58,7 @@ fun CrewStartDialog(ai: AiState) {
     val connection = ai.prefs.connection
     // Each agent's model as its route resolves now (O.3c): said, priced or "price unknown", before the person starts.
     var routes by remember { mutableStateOf<Map<String, Routes.Resolved>?>(null) }
-    LaunchedEffect(connection, ai.prefs.routes) {
+    LaunchedEffect(connection, ai.prefs.routes, ai.prefs.routeConnections) {
         routes = connection?.let { panel -> Routes.ROLES.associateWith { role -> ai.crews.route(Routes.roleOf(role), panel) } }
     }
     // A budget in dollars needs every model priced, and no plan's app anywhere in the crew (O.3c's review).
@@ -127,8 +130,37 @@ fun CrewStartDialog(ai: AiState) {
                 )
             }
             Column {
+                // Who orchestrates (the provider mix, 2026-12): the panel's connection, which the crew's root conversation runs
+                // on and decides on. Changed here as the quick settings change it.
+                FieldLabel("Orchestrator")
+                MuSelect(connection?.id.orEmpty(), ai.prefs.connections.map { it.id }, { id ->
+                    ai.prefs.connections.firstOrNull { it.id == id }?.let { cn -> cn.label.ifBlank { cn.provider } + (cn.model.takeIf { m -> m.isNotBlank() }?.let { m -> " · $m" } ?: "") } ?: "None set up"
+                }, { id -> if (id != connection?.id) ai.use(id) }, small = true)
+                Help("It decides and gives the agents their work; it is the panel's connection, so this changes the panel's too.", Modifier.padding(top = 4.dp))
+            }
+            Column {
                 FieldLabel("Agents' models")
                 Help(Routes.words(ai.prefs.routes.preset) + " · Settings › Ai › Agents' models")
+                // Each kind of agent's route, editable here (the provider mix): the same settings as Settings' editor, by the
+                // person's click, never a field of the profile Ai may propose.
+                MuSelect(ai.prefs.routes.preset, Routes.PRESETS, { Routes.words(it).substringBefore(':') }, { pr ->
+                    ai.h.neue.update { it.copy(ai = it.ai.copy(routes = if (pr == Routes.CUSTOM) it.ai.routes.custom() else it.ai.routes.copy(preset = pr))) }
+                }, Modifier.padding(top = 4.dp), small = true)
+                if (ai.prefs.routes.preset == Routes.CUSTOM) {
+                    Routes.ROLES.forEach { role ->
+                        val shown = Routes.onDevice(ai.prefs.routes.roles[role] ?: Route(), role, ai.prefs.routeConnections)
+                        Column(Modifier.padding(top = 6.dp)) {
+                            RouteEditor(ai, role, shown) { r ->
+                                ai.h.neue.update {
+                                    it.copy(ai = it.ai.copy(
+                                        routes = it.ai.routes.withRole(role, r.copy(connection = "")),
+                                        routeConnections = it.ai.routeConnections + (role to r.connection),
+                                    ))
+                                }
+                            }
+                        }
+                    }
+                }
                 val r = routes
                 if (r == null) {
                     Small("Reading what each resolves to…", Modifier.padding(top = 4.dp))
@@ -187,6 +219,6 @@ private fun budgetName(kind: String): String = when (kind) {
 private fun effectsCost(ai: AiState, cards: Int): String {
     val c = ai.prefs.connection
     val per = FxCost.perCard(ai.h.effects.asked, c?.model)
-    val price = c?.let { Prices.of(it.provider, it.model) }
+    val price = c?.let { Prices.of(it) }
     return "up to $cards cards, " + FxCost.words(FxCost.estimate(cards, per, price))
 }

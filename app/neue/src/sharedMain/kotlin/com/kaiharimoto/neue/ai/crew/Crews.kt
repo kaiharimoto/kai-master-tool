@@ -308,12 +308,17 @@ class Crews(private val ai: AiState) {
         /** O.4b: what a worker may write, inside the crew's scope ([ClaimScope.spawnRefusal]); never `ui`. */
         claims: List<Claim> = emptyList(),
         waitClaims: Boolean = true,
+        /**
+         * A Heavy Swarm campaign's step (`X.md` §9): [connection] is the order's and stays; the step's pinned model (blank for
+         * none) wins over the route's ([Routes.inCampaign]). Null everywhere else.
+         */
+        campaignPin: String? = null,
     ): CrewEngine.Spawned {
         ClaimScope.spawnRefusal(claims, profileOf(conversation))?.let { return CrewEngine.Spawned(refused = it) }
         // A schedule's run names its own mode and connection: it is never the panel's conversation.
         val panel = connection ?: ai.runConnection ?: ai.prefs.connection ?: return CrewEngine.Spawned(refused = "No connection is set up.")
         // Its route (O.3c): the panel's by default; a preset or the person's own resolved now, said on its spawn.
-        val routed = route(role, panel)
+        val routed = if (campaignPin != null) route(role, panel, campaignPin) else route(role, panel)
         val to = routed as? Routes.Resolved.To ?: return CrewEngine.Spawned(refused = (routed as Routes.Resolved.Not).why)
         val on = if (to.model == to.connection.model) to.connection else to.connection.copy(model = to.model)
         val lane = (if (runsAsCli(on)) CLI else API) + on.id
@@ -327,9 +332,11 @@ class Crews(private val ai: AiState) {
      * [role]'s route resolved now (O.3c), with [panel] as the panel's connection. The default, "Same as the panel", is
      * [panel] itself, unchanged. A family is resolved against the connection's live list, read once a run of the app.
      */
-    internal suspend fun route(role: AgentRole?, panel: AiConnection): Routes.Resolved {
+    internal suspend fun route(role: AgentRole?, panel: AiConnection, campaignPin: String? = null): Routes.Resolved {
         // Each device its own connection for a role (the review of the brain's finish); the synced route keeps the rest.
-        val route = role?.let { Routes.onDevice(Routes.routeFor(ai.prefs.routes, it.name), it.name, ai.prefs.routeConnections) } ?: Route()
+        val own = role?.let { Routes.onDevice(Routes.routeFor(ai.prefs.routes, it.name), it.name, ai.prefs.routeConnections) } ?: Route()
+        // Inside a campaign the order's connection stands, and its step's pin wins (the provider mix).
+        val route = if (campaignPin != null) Routes.inCampaign(own, panel, campaignPin) else own
         // A family is read off its connection's list, fetched first (the network, so before resolving).
         val target = if (route.connection.isBlank()) panel else ai.prefs.connections.firstOrNull { it.id == route.connection }
         val list = if (route.family.isNotBlank() && target != null) liveModels(target) else null
@@ -820,7 +827,7 @@ class Crews(private val ai: AiState) {
          * budget can count it; a model the table does not hold stays unpriced, and a dollar budget then stops (fails closed).
          */
         fun priced(u: Usage, connection: AiConnection): Usage =
-            if (u.costUsd != null) u else Prices.of(connection.provider, connection.model)?.let { u.copy(costUsd = Prices.cost(it, u)) } ?: u
+            if (u.costUsd != null) u else Prices.of(connection)?.let { u.copy(costUsd = Prices.cost(it, u)) } ?: u
 
         const val BUDGET_ACTION = "crew_budget"
 

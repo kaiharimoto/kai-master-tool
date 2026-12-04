@@ -30,7 +30,7 @@ internal fun modelKey(c: AiConnection): String = "${c.provider}/${c.model}"
 /** What [cards] would cost to write on the person's connection now: the offer every place shows before its go. */
 fun NeueHolders.offerFor(cards: List<Int>, what: String, deck: String?, id: String = newRequestId()): FxOffer {
     val c = ai.prefs.connection
-    return effects.offer(id, what, deck, cards, c?.let(::modelKey), c?.let { Prices.of(it.provider, it.model) })
+    return effects.offer(id, what, deck, cards, c?.let(::modelKey), c?.let { Prices.of(it) })
 }
 
 fun newRequestId(): String = "fxr-${System.currentTimeMillis().toString(36)}"
@@ -65,7 +65,7 @@ fun NeueHolders.go(offer: FxOffer, from: String = FxFrom.CHAT): Boolean {
     ai.setOpen(true)
     ai.newChat(AiSession.MODE_EFFECTS)
     val session = ai.session ?: return false
-    effects.begin(session.id, request, ai.spent, modelKey(connection), Prices.of(connection.provider, connection.model))
+    effects.begin(session.id, request, ai.spent, modelKey(connection), Prices.of(connection))
     ai.send(brief(request, offer))
     return true
 }

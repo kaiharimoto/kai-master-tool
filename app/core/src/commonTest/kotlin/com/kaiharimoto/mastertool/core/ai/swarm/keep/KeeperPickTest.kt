@@ -62,4 +62,18 @@ class KeeperPickTest {
         assertEquals(true, p.sameModel)
         assertEquals(false, picked(d, sonnet, gpt, KeeperPick.Candidate("e", "gemini", "gemini-3-pro")).sameModel)
     }
+
+    @Test
+    fun otherMakersOnACompatibleConnectionAreTheirOwn() {
+        assertEquals("xai", KeeperPick.maker("compatible", "grok-4.7"))
+        assertEquals("moonshot", KeeperPick.maker("compatible", "kimi-k3"))
+        assertEquals("moonshot", KeeperPick.maker("compatible", "moonshot-v1-128k"))
+        assertEquals("xiaomi", KeeperPick.maker("compatible", "mimo-v2"))
+        assertEquals("deepseek", KeeperPick.maker("compatible", "deepseek-flash"))
+        // So two advisors of different makers are found on two compatible connections (D2).
+        val d = Fx.draft(DraftCodec.add(Fx.line()), outside = listOf("web_fetch x"))
+        val grok = KeeperPick.Candidate("g", "compatible", "grok-4.7")
+        val ds = KeeperPick.Candidate("ds", "compatible", "deepseek-v4-pro")
+        assertEquals(listOf(grok, ds), picked(d, grok, ds).keepers)
+    }
 }

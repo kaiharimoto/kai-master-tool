@@ -68,11 +68,14 @@ object Routes {
     const val CUSTOM = "custom"
     val PRESETS = listOf(SAME, BALANCED, BEST, CHEAPEST, CUSTOM)
 
-    /** The roles a route is chosen for: the ones a model runs (a checker is code). */
-    val ROLES = listOf(Roles.SCOUT.name, Roles.ADVISOR.name)
+    /**
+     * The roles a route is chosen for: the ones a model runs (a checker is code). Workers since the provider mix (2026-12,
+     * kai: "agents be deepseek"); the other roles keep their own paths and guards (blind work, `KeeperPick`, seats).
+     */
+    val ROLES = listOf(Roles.SCOUT.name, Roles.WORKER.name, Roles.ADVISOR.name)
 
     /** [name]'s role among [ROLES]; never a way to start one (an advisor is `consult`'s alone). */
-    fun roleOf(name: String): AgentRole? = listOf(Roles.SCOUT, Roles.ADVISOR).firstOrNull { it.name == name }
+    fun roleOf(name: String): AgentRole? = listOf(Roles.SCOUT, Roles.WORKER, Roles.ADVISOR).firstOrNull { it.name == name }
 
     /** The families a route may name, by rank in their maker's line-up. */
     val FAMILIES = listOf("haiku", "sonnet", "opus", "fable")
@@ -82,6 +85,7 @@ object Routes {
     /** A role's name in Settings' routes editor. */
     fun roleWords(role: String): String = when (role) {
         Roles.SCOUT.name -> "Scouts (agents that look things up)"
+        Roles.WORKER.name -> "Workers (agents that write)"
         Roles.ADVISOR.name -> "Advisors (consulted on hard calls)"
         else -> role
     }
@@ -100,9 +104,9 @@ object Routes {
     /** What the presets are called, for Settings and the start dialog. */
     fun words(preset: String): String = when (preset) {
         SAME -> "Same as the panel"
-        BALANCED -> "Balanced: scouts on the newest Haiku, advisors on the newest Opus"
-        BEST -> "Best: scouts on the newest Sonnet, advisors on the newest Fable"
-        CHEAPEST -> "Cheapest: scouts on the newest Haiku, advisors on the newest Sonnet"
+        BALANCED -> "Balanced: scouts and workers on the newest Haiku, advisors on the newest Opus"
+        BEST -> "Best: scouts and workers on the newest Sonnet, advisors on the newest Fable"
+        CHEAPEST -> "Cheapest: scouts and workers on the newest Haiku, advisors on the newest Sonnet"
         CUSTOM -> "Your own"
         else -> preset
     }
@@ -150,13 +154,37 @@ object Routes {
         val model = when {
             route.model.isNotBlank() -> route.model
             route.family.isNotBlank() -> {
-                val list = live(on) ?: return Resolved.Not("The models ${on.named()} offers could not be read, so the newest ${route.family} is not known.")
-                newest(list, route.family) ?: return Resolved.Not("${on.named()} offers no ${route.family} model.")
+                // A family is Claude's (provider mix, 2026-12): on another maker's connection a preset falls back to the
+                // connection's own model and says so — never a silent refusal of the spawn.
+                val list = live(on)
+                val found = list?.let { newest(it, route.family) }
+                when {
+                    found != null -> found
+                    // Claude's own connections: a family unread or missing is said, never guessed (O.3c).
+                    list == null && on.provider in FAMILY_PROVIDERS -> return Resolved.Not("The models ${on.named()} offers could not be read, so the newest ${route.family} is not known.")
+                    on.provider in FAMILY_PROVIDERS -> return Resolved.Not("${on.named()} offers no ${route.family} model.")
+                    else -> return Resolved.To(on, on.model, route.effort, Prices.of(on), listOf(note, noFamily(on, route.family)).filter { it.isNotBlank() }.joinToString("; "))
+                }
             }
             else -> on.model
         }
-        return Resolved.To(on, model, route.effort, Prices.of(on.provider, model), note)
+        return Resolved.To(on, model, route.effort, Prices.of(on, model), note)
     }
+
+    /** The providers whose model lists hold Claude's families: a family is read there, and a list unread is said. */
+    val FAMILY_PROVIDERS = setOf("anthropic", "claude-code", "openrouter")
+
+    /** Said when a route names a family [on] does not offer: its own model stands in. */
+    fun noFamily(on: AiConnection, family: String): String =
+        "${on.named()} offers no ${family.replaceFirstChar { it.uppercase() }}: its own model (${on.model.ifBlank { "its default" }}) instead"
+
+    /**
+     * A route inside a Heavy Swarm campaign (`X.md` §9, the provider mix): **the campaign's order decides the connection** —
+     * [step], never the route's — and the step's [pinned] model wins over the route's. The route's family or model and its
+     * thinking apply on that connection, a family falling back to the connection's own model where it offers none.
+     */
+    fun inCampaign(route: Route, step: AiConnection, pinned: String): Route =
+        route.copy(connection = step.id, model = pinned.ifBlank { route.model }, family = if (pinned.isNotBlank()) "" else route.family)
 
     /** Said when a route's connection is not set up on this device, so the panel's stands in. */
     const val NOT_HERE = "its own connection is not set up on this device: the panel's instead"
@@ -188,7 +216,7 @@ object Routes {
      */
     fun budgetable(panel: AiConnection, routes: List<Resolved>): Pair<Boolean, Boolean> {
         val to = routes.filterIsInstance<Resolved.To>()
-        val priced = Prices.of(panel.provider, panel.model) != null && to.all { it.price != null }
+        val priced = Prices.of(panel) != null && to.all { it.price != null }
         val plan = Spend.isPlan(panel.provider) || to.any { Spend.isPlan(it.connection.provider) }
         return priced to plan
     }

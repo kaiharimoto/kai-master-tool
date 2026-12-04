@@ -139,7 +139,7 @@ internal suspend fun AiState.sleepWithAi(
     val connection = sleepConnectionOrError(profile)
     // The frozen probes are on this computer's disk: never where the model can read the disk (BlindWork; the review of W.3d).
     BlindWork.refusal(connection.provider, "Sleep with Ai")?.let { error(it) }
-    SleepProfile.refusal(profile, Prices.of(connection.provider, connection.model) != null)?.let { error(it) }
+    SleepProfile.refusal(profile, Prices.of(connection) != null)?.let { error(it) }
     oneJob(deck, awake = true) { withAiNow(deck, minutes, make, connection, profile) }
 }
 
@@ -235,7 +235,7 @@ private suspend fun AiState.sweep(
         // The profile's parts (2026-12): a part it leaves out is neither shown nor counted as not reached.
         val clusters = if (profile.merges) SleepBrief.clusters(v) else emptyList()
         val labels = if (profile.distils) SleepBrief.labels(v) else emptyList()
-        val price = Prices.of(connection.provider, connection.model)
+        val price = Prices.of(connection)
         // The cap at list prices: checked before each ask, so a sleep stops at the first ask past it, what is left said.
         val total = clusters.size + labels.size
         var shown = 0

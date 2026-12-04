@@ -219,7 +219,7 @@ class DuelMatches internal constructor(private val d: Duels) : LiveMatch {
         val SEARCH = AiConnection("app-search", SEARCH_PROVIDER, "Search", SearchPlayer.VERSION)
 
         /** [c]'s list price: the search's is nothing, a model's from the table (null when it has none). */
-        fun priceOf(c: AiConnection): Prices.Price? = if (c.provider == SEARCH_PROVIDER) FREE else Prices.of(c.provider, c.model)
+        fun priceOf(c: AiConnection): Prices.Price? = if (c.provider == SEARCH_PROVIDER) FREE else Prices.of(c)
 
         private val FREE = Prices.Price(0.0, 0.0, 0.0, 0.0)
 

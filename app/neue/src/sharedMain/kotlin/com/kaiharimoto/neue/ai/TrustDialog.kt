@@ -422,7 +422,7 @@ private fun SetRow(
     val f = LocalMuFonts.current
     val phone = LocalPhone.current
     // The connection's model at its provider's list prices; null when the table does not hold it (`Prices`).
-    val price = Prices.of(connection.provider, connection.model)
+    val price = Prices.of(connection)
     val missed = last?.items?.count { !it.firstPass } ?: 0
     val verdict = last?.let { TrustWords.verdict(set, it, greedy = if (set.id == EvalSets.PUZZLES) PUZZLE_BOUNDS.second else null) }
     // The verdict in micro caps beside the score; "Do it yourself", the one that changes what the person does, inverted.

@@ -268,6 +268,12 @@ class Swarms(private val h: NeueHolders) {
         began: (crew: String, task: String) -> Unit = { _, _ -> },
         /** What the crew spent, said when the unit is cancelled (a Stop, the app closing): the campaign's log keeps it. */
         cancelled: (Usage, Boolean, AiConnection) -> Unit = { _, _, _ -> },
+        /**
+         * The campaign step's own pinned model (blank for none), when [connection] is a campaign order's step: the order
+         * decides the connection and the pin wins over the worker's route (`X.md` §9, the provider mix). Null for a unit
+         * started by hand, which routes as any crew's worker.
+         */
+        campaignPin: String? = null,
     ): UnitResult {
         val at = System.currentTimeMillis()
         // A unit whose draft is already settled never runs again over it (the on-path review: a unit queued again after a
@@ -278,7 +284,7 @@ class Swarms(private val h: NeueHolders) {
         val conversation = PREFIX + AiMemory.safeId(campaign) + "-" + AiMemory.safeId(unitId) + "-" + at
         val crews = ai.crews
         // The worker's route resolved now, as the spawn resolves it: the connection it really runs on is its writer.
-        val on = (crews.route(Roles.WORKER, connection) as? Routes.Resolved.To)
+        val on = (crews.route(Roles.WORKER, connection, campaignPin) as? Routes.Resolved.To)
             ?.let { if (it.model == it.connection.model) it.connection else it.connection.copy(model = it.model) } ?: connection
         val writer = Who(on.id, on.provider, on.model)
         val start = (carried ?: Draft(
@@ -300,7 +306,7 @@ class Swarms(private val h: NeueHolders) {
             // other; the playbook is claimed only by the Keep, briefly, as it writes.
             val s = crews.spawn(
                 caller = null, conversation = conversation, role = Roles.WORKER, brief = brief, steps = null, mode = AiSession.MODE_SWARM,
-                connection = connection,
+                connection = connection, campaignPin = campaignPin,
             )
             task = s.task ?: return UnitResult(unit.draft, null, "${CampaignDecisions.COULD_NOT_START}: ${s.refused ?: "no reason given"}.", Usage(), false, conversation, "", on)
             began(conversation, task)
@@ -736,11 +742,13 @@ class Swarms(private val h: NeueHolders) {
      * This desk's connections as the pick weighs them (§9): in the campaign's keeper order when it has one, then the panel's
      * first and the rest — never one the order does not hold before one it does.
      */
-    private fun keeperCandidates(campaign: String): List<KeeperPick.Candidate> {
+    internal fun keeperCandidates(campaign: String): List<KeeperPick.Candidate> {
         val all = ai.prefs.connections
         val order = campaigns.campaign(campaign)?.failover?.get("keeper").orEmpty()
         val first = ai.prefs.connection
         val ordered = order.mapNotNull { s -> all.firstOrNull { it.id == s.connection }?.let { c -> if (s.model.isNotBlank()) c.copy(model = s.model) else c } }
+        // An order the person set is the whole list of who may decide (the provider mix): nothing is added after it.
+        if (campaigns.campaign(campaign)?.ordersSet == true) return ordered.distinctBy { it.id }.map { KeeperPick.Candidate(it.id, it.provider, it.model) }
         val rest = (listOfNotNull(first) + all).filter { c -> ordered.none { it.id == c.id } }
         return (ordered + rest).distinctBy { it.id }.map { KeeperPick.Candidate(it.id, it.provider, it.model) }
     }

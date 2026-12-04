@@ -2039,6 +2039,8 @@ class OldDataTest {
         val c = CampaignCodec.read(campaign)!!
         assertEquals("d1", c.deck)
         assertEquals(listOf("a"), c.failover["worker"]?.map { it.connection })
+        // From before the start card's orders (the provider mix): its advisor may still come from after its order.
+        assertEquals(false, c.ordersSet)
         val log = """{"n":1,"at":5,"kind":"unit-queued","unit":"u1","unitKind":"study-line"}""" + "\n" +
             """{"n":2,"at":6,"kind":"spent","connection":"a","dollars":1.5}""" + "\n"
         val v = CampaignFold.fold(CampaignLog.read(log)) { "2026-12-03" }
@@ -2144,5 +2146,24 @@ class OldDataTest {
         assertEquals(null, all.last().p)
         // A question with its verdict is never declared again, however an older build wrote it.
         assertTrue(GateLedger.refusal(all, "k1", "2026-W50") != null)
+    }
+
+    /**
+     * A conversation as every build before the provider mix wrote it (2026-12): turns and tool calls with no provider fields
+     * read with none, and are sent as before. A session the mix writes keeps DeepSeek's reasoning and a call's own keys.
+     */
+    @Test
+    fun aSessionFromBeforeTheProviderMixReads() {
+        val j = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val old = """{"id":"s1","turns":[{"role":"USER","parts":[{"type":"text","text":"Find Ash."}],"at":1},""" +
+            """{"role":"ASSISTANT","parts":[{"type":"tool_use","id":"c1","name":"search_cards","input":{"query":"Ash"}}],"at":2}]}"""
+        val s = j.decodeFromString(com.kaiharimoto.mastertool.core.ai.AiSession.serializer(), old)
+        val t = s.turns.last()
+        assertEquals("", t.wireFrom)
+        assertEquals(null, t.reasoning)
+        assertEquals(null, (t.parts.single() as com.kaiharimoto.mastertool.core.ai.Part.ToolUse).extra)
+        // Written now, an older build reads it back, the new keys ignored.
+        val now = j.encodeToString(com.kaiharimoto.mastertool.core.ai.AiSession.serializer(), s.copy(turns = s.turns + t.copy(wireFrom = "deepseek", reasoning = "r")))
+        assertEquals("r", j.decodeFromString(com.kaiharimoto.mastertool.core.ai.AiSession.serializer(), now).turns.last().reasoning)
     }
 }

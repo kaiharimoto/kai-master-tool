@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Route
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
+import com.kaiharimoto.neue.ai.crew.RouteEditor
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import java.util.Date
 import java.text.DateFormat
@@ -413,7 +414,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
         }
         SettingRow(
             "Remote",
-            if (aiOn) "Your phone, paired with this computer, follows ${ai.name}'s crews, answers their questions and starts or stops them while you are away from the desk — on this network only, every yes signed after you unlock the phone. The door listens only while it is open here. Letters a phone sends through sync are taken at each sync while ${ai.name} is on."
+            if (aiOn) "Your phone, paired with this computer, follows ${ai.name}'s crews, answers their questions and starts or stops them while you are away from the desk — on this network, or away from home when Also through your door is on; every yes signed after you unlock the phone. The door listens only while it is open here. Letters a phone sends through sync are taken at each sync while ${ai.name} is on."
             else "The assistant is off: the door is closed and nothing a phone sends is acted on — not through the door, not through sync. Unpair a phone here.",
             helpLines = 4,
         ) {
@@ -623,7 +624,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
             }, small = true)
         }
         // Anthropic's advisor (O.3b): a stronger model the answering one may consult, on a pair Anthropic accepts.
-        val advisors = Advisor.choices(connection.provider, connection.model) { m -> Prices.of(connection.provider, m) != null }
+        val advisors = Advisor.choices(connection.provider, connection.model) { m -> Prices.of(connection, m) != null }
         if (advisors.isNotEmpty()) {
             SettingRow(
                 "Advisor on $named",
@@ -681,7 +682,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     RemoteRows(ai, neue, aiOn = true)
     // Agents' models (O.3c): the panel's by default; a preset is the person's choice, resolved when a run starts.
     if (ai.crews.here) {
-        SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts and advisors. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. Your own sets each kind of agent by hand. The start dialog shows what each comes to.", helpLines = 4) {
+        SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts, workers and advisors, each on any connection you have set up. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. Your own sets each kind of agent by hand. The start dialog shows what each comes to.", helpLines = 4) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 MuSelect(prefs.routes.preset, Routes.PRESETS, { Routes.words(it).substringBefore(':') }, { p ->
                     neue.update { it.copy(ai = it.ai.copy(routes = if (p == Routes.CUSTOM) it.ai.routes.custom() else it.ai.routes.copy(preset = p))) }
@@ -691,7 +692,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                     // The connection is this device's own (routeConnections, never synced); the rest of the route travels.
                     Routes.ROLES.forEach { role ->
                         val shown = Routes.onDevice(prefs.routes.roles[role] ?: Route(), role, prefs.routeConnections)
-                        RouteEditor(role, shown, prefs.connections) { r ->
+                        RouteEditor(ai, role, shown) { r ->
                             neue.update {
                                 it.copy(ai = it.ai.copy(
                                     routes = it.ai.routes.withRole(role, r.copy(connection = "")),
@@ -988,41 +989,6 @@ private fun chord(action: DeskAction): String =
  * of the person's), its model — the connection's own, the newest of a family, or one pinned by id — and how hard it thinks.
  * What it resolves to is said when a run starts, never guessed here.
  */
-@Composable
-private fun RouteEditor(role: String, route: Route, connections: List<AiConnection>, onChange: (Route) -> Unit) {
-    val kinds = listOf("") + Routes.FAMILIES + PINNED
-    // Pinning is chosen before an id is typed, and an empty id is no route: the choice is held here until one is.
-    var pinning by remember(role) { mutableStateOf(route.model.isNotBlank()) }
-    val kind = if (pinning || route.model.isNotBlank()) PINNED else route.family
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Small(Routes.roleWords(role), color = Mu.colors.ink)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MuSelect(route.connection, listOf("") + connections.map { it.id }, { id ->
-                if (id.isBlank()) "The panel's" else connections.firstOrNull { it.id == id }?.let { c -> c.label.ifBlank { c.provider } } ?: id
-            }, { id -> onChange(route.copy(connection = id)) }, small = true)
-            MuSelect(kind, kinds, { k ->
-                when (k) {
-                    "" -> "Its own model"
-                    PINNED -> "A model by id"
-                    else -> "Newest " + k.replaceFirstChar { it.uppercase() }
-                }
-            }, { k ->
-                pinning = k == PINNED
-                onChange(if (k == PINNED) route.copy(family = "") else route.copy(family = k, model = ""))
-            }, small = true)
-            MuSelect(route.effort, listOf("") + Routes.EFFORTS, { e -> if (e.isBlank()) "Its thinking" else "Thinking $e" }, { e -> onChange(route.copy(effort = e)) }, small = true)
-        }
-        if (kind == PINNED) {
-            MuInput(route.model, { m -> onChange(route.copy(model = m)) }, placeholder = "claude-sonnet-5-5", mono = true, dense = true)
-        }
-        Small(Routes.routeWords(route), color = Mu.colors.ink70)
-    }
-}
-
-/** The editor's choice of a model pinned by id. */
-private const val PINNED = "pinned"
-
-
 /** Seminars (kai, 2026-12), the desk's: the list, their language, the speech model they are written out with, and the sound. */
 @Composable
 private fun SeminarSettings(ai: AiState, neue: NeueState) {

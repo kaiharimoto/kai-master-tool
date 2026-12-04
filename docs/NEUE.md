@@ -2048,6 +2048,15 @@ connection keeps its own address and label (`AiConnection.baseUrl`, `label`) and
 its own id, so any number of them live side by side; the model step offers Try tool use, as for
 a local model.
 
+**The provider mix** (2026-12, kai: "make sure our provider choices are vast … claude CLI as advisor/orchestrator/decision
+maker and agents be deepseek"): DeepSeek, Grok (xAI, preset "Grok (xAI)") and Google's Gemini API each work as an agent's
+connection. The wire reads which one it talks to from the host (`WireDialect`). It sends DeepSeek its own
+`reasoning_content` back on every assistant turn when the request carries tools (else DeepSeek answers 400), and Gemini the
+keys it put on each tool call (its thought signature), verbatim. Each goes only to the kind of provider that wrote it
+(`ChatTurn.wireFrom`, `reasoning`, `extra`; `Part.ToolUse.extra`, `extraFrom`: defaulted fields, so a session written
+before reads with none). Grok is never sent `presence_penalty`, `frequency_penalty`, `stop` or `reasoning_effort`.
+DeepSeek's and Grok's own APIs are priced by host (`Prices.of(connection)`).
+
 **A model on your own machine, from a phone or tablet** (v1.3.30, kai's phone reached for
 `localhost` and Android refused it): the model runs on a computer on the same Wi-Fi, never
 on the device, so there the server step starts empty, shows the computer's address as its
@@ -6357,6 +6366,11 @@ this app be a fully fledged harness". O.1 is the mechanism, with agents that onl
   - Its loop runs under `CrewRun`, so `AiHost` answers for it: its role's tools, the person's tiers (an Ask goes through
     `Crews.asking`, one at a time, naming the agent), and nothing of the panel's status, face or Chessy's copies.
   - Traced as `agent:<role>`.
+- **Routes mix providers** (2026-12): scouts, **workers** and advisors each take any connection, with a model chosen from
+  that connection's live list (`RouteEditor`, in Settings and the start dialog, which also shows and changes the
+  orchestrator: the panel's connection). A preset's Claude family on another maker's connection falls back to that
+  connection's own model and says so (`Routes.noFamily`); on Claude's own connections a missing family is still refused.
+  Inside a Heavy Swarm campaign the order decides the connection, never the route (`Routes.inCampaign`).
 - **Roles** (`Roles`): O.1 has the **scout**. It reads and reports, its tools are `AiTools.readOnly`, and it starts no
   agents. Reports are `Untrusted.wrap`, never a proof.
 - **Tools** (`CrewTools`, answered by `AiCrewTools`, READ tier):
