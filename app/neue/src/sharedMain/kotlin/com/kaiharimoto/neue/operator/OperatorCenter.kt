@@ -12,7 +12,10 @@ import com.kaiharimoto.mastertool.core.operator.OperatorDoor
 import com.kaiharimoto.mastertool.core.operator.OperatorAlive
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
+import com.kaiharimoto.mastertool.core.operator.OperatorPrefsView
 import com.kaiharimoto.mastertool.core.operator.OperatorProbe
+import com.kaiharimoto.mastertool.core.operator.OperatorRefusal
+import com.kaiharimoto.mastertool.core.operator.RefusalTally
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.neue.NeueHolders
@@ -51,12 +54,17 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     /** What the shared tunnel said last, while the door wants it. */
     var tunnel by mutableStateOf<String?>(null)
         private set
-    var hasToken by mutableStateOf(SecretStore.get(TOKEN) != null)
+    /** The token as read once and kept in memory (Phase K's review): never read again on a knock. */
+    var token by mutableStateOf<String?>(null)
         private set
+    val hasToken: Boolean get() = token != null
     /** The newest calls, newest first: Settings' What Claude did and the bar's menu. */
     val calls = mutableStateListOf<OperatorCall>()
     /** When a call last came in: the bar shows Claude for two minutes after. */
     var lastAt by mutableLongStateOf(0L)
+        private set
+    /** Knocks refused since the app opened: Settings says how many, never each. */
+    var refusedCount by mutableStateOf(0)
         private set
     var checking by mutableStateOf(false)
         private set
@@ -96,7 +104,10 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
      */
     fun apply() {
         if (!available) return
-        if (prefs.on) token()
+        if (prefs.on && loadToken() == null) {
+            problem = "The keys file (secrets/credentials.json) could not be read, so the operator stays shut and nothing was written over it."
+            return
+        }
         life.apply(prefs)
     }
 
@@ -110,23 +121,29 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     /** The bar's Disconnect: the switch off, the server closed, the door let go. */
     fun disconnect() = update { it.copy(on = false) }
 
-    /** The token, made the first time it is asked for. */
-    override fun token(): String = SecretStore.get(TOKEN) ?: fresh()
+    /** The token in memory: what every knock is compared with. Null until it was read, or when it could not be. */
+    override fun token(): String? = token
 
-    /** A new token: every client holding the old one is refused from the next request. */
-    fun regenerate() {
-        fresh()
-    }
-
-    private fun fresh(): String {
-        val t = ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-        SecretStore.put(TOKEN, t)
-        hasToken = true
+    /** The token read once from the keys file, made there only when the file was read whole and holds none. */
+    fun loadToken(): String? {
+        token?.let { return it }
+        val t = OperatorToken.resolve(OperatorPlatform.secret(TOKEN), ::fresh) { OperatorPlatform.keep(TOKEN, it) }
+        token = t
         return t
     }
 
+    /** A new token: every client holding the old one is refused from the next request. Kept only if it could be saved. */
+    fun regenerate() {
+        val t = fresh()
+        if (OperatorPlatform.keep(TOKEN, t).isSuccess) token = t
+        else problem = "The keys file could not be read, so a new token was not saved: the old one still works."
+    }
+
+    private fun fresh(): String =
+        ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
     val address: String get() = OperatorDoor.localUrl(prefs.port)
-    val command: String get() = OperatorDoor.addCommand(prefs.port, token())
+    val command: String get() = OperatorDoor.addCommand(prefs.port, loadToken() ?: "<token>")
 
     /** Whether Claude called in the last two minutes, at [now]. */
     fun connected(now: Long): Boolean = lastAt > 0 && now - lastAt < CONNECTED_MS
@@ -190,7 +207,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     override suspend fun live(): String =
         withTimeoutOrNull(3_000) { withContext(Dispatchers.Main) { OperatorStatus.live(h) } } ?: OperatorStatus.live(h)
 
-    override suspend fun prefsJson(): String = prefsJson.encodeToString(NeuePreferences.serializer(), h.neue.prefs)
+    override suspend fun prefsJson(): String = OperatorPrefsView.redact(prefsJson.encodeToString(NeuePreferences.serializer(), h.neue.prefs))
 
     override fun called(call: OperatorCall) {
         synchronized(writeLock) {
@@ -205,21 +222,34 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
                 f.appendText(OperatorLog.line(call) + "\n")
             }
         }
-        val opened = call.tool != REFUSED
         val who = "${call.door} ${call.address} ${call.client}"
-        val first = opened && synchronized(clients) { clients.add(who) }
+        val first = synchronized(clients) { clients.add(who) }
         if (first) DiagnosticLog.event("Claude at your desk: a new client, ${call.client.ifBlank { "unnamed" }}, ${call.door} from ${call.address}")
         scope.launch {
             calls.add(0, call)
             while (calls.size > KEEP) calls.removeAt(calls.size - 1)
-            if (opened) lastAt = call.at
+            lastAt = call.at
         }
+    }
+
+    /** Knocks refused, counted an address a minute: their own file, rolled on its own, never the calls' (the review). */
+    override fun refused(rows: List<OperatorRefusal>) {
+        synchronized(writeLock) {
+            runCatching {
+                val f = File(logFile.parentFile, REFUSED_FILE)
+                f.parentFile.mkdirs()
+                if (f.length() > OperatorLog.LIMIT) f.delete()
+                f.appendText(rows.joinToString("") { RefusalTally.line(it) + "\n" })
+            }
+        }
+        val n = rows.sumOf { it.count }
+        scope.launch { refusedCount += n }
     }
 
     companion object {
         const val TOKEN = "operator:token"
         const val ALIVE = "alive.json"
-        const val REFUSED = "refused"
+        const val REFUSED_FILE = "refused.jsonl"
         const val KEEP = 50
         const val MAX_WIDTH = 1280
         const val CONNECTED_MS = 2 * 60_000L

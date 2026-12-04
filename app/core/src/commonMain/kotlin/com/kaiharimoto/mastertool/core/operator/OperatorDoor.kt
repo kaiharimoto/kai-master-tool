@@ -11,7 +11,9 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAddress
  * - From this computer with `CF-Connecting-IP`: **through the door** (Cloudflare's tunnel dials `localhost`). Refused while
  *   [OperatorPrefs.door] is off, refused when the header is not an address, and with [OperatorPrefs.onlyClaude] refused
  *   outside [CLAUDE_RANGE]; counted under the visitor's address, as [LoungeAddress] counts the Lounge's.
- * - Then the address's lockout ([TokenLockout]), then the token, compared in constant time.
+ * - Then the token, compared in constant time. **The right token is never refused by a lockout** (the review: a page's
+ *   `<img>` or a stranger's wrong connector must not lock kai out); the address's lockout ([TokenLockout]) only answers a
+ *   wrong one, with 429 while it waits.
  */
 object OperatorDoor {
     /** Anthropic's published range for Claude's connectors (claude.com's docs). */
@@ -49,17 +51,18 @@ object OperatorDoor {
             when {
                 !prefs.door -> return Verdict(403, Way.TUNNEL, address, "The door is closed: Settings › Claude at your desk")
                 prefs.onlyClaude && !claude(visitor) -> return Verdict(403, Way.TUNNEL, address, "Only Claude's servers ($CLAUDE_RANGE)")
-                else -> Verdict(0, Way.TUNNEL, LoungeAddress.key(visitor, block = false))
+                // Counted by the visitor's /64 on IPv6, the block one household is given (as the Lounge counts).
+                else -> Verdict(0, Way.TUNNEL, address)
             }
         } else {
             val address = LoungeAddress.key(own, block = false)
             if (!McpServerCore.originAllowed(origin)) return Verdict(403, Way.HERE, address, "A web page's Origin")
             Verdict(0, Way.HERE, address)
         }
+        if (!token.isNullOrEmpty() && bearer(authorization, token)) return verdict
         val wait = lockedMs(verdict.address)
         if (wait > 0) return verdict.copy(status = 429, why = "Too many wrong tokens: wait ${(wait + 59_999) / 60_000} min")
-        if (token.isNullOrEmpty() || !bearer(authorization, token)) return verdict.copy(status = 401, why = "No token, or not this one")
-        return verdict
+        return verdict.copy(status = 401, why = "No token, or not this one")
     }
 
     /** Whether [ip] (4 bytes, or IPv4 written as IPv6) is in [CLAUDE_RANGE]. */

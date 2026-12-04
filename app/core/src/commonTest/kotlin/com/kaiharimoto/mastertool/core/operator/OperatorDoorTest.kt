@@ -60,8 +60,43 @@ class OperatorDoorTest {
     }
 
     @Test
-    fun aLockedAddressWaitsBeforeItsTokenIsLookedAt() {
-        assertEquals(429, knock(locked = 60_000).status)
+    fun theRightTokenIsNeverRefusedByALockout() {
+        // A page's <img>, a local program or a stranger's wrong connector on Anthropic's shared egress may lock the address:
+        // kai's own token still comes in (the review).
+        assertTrue(knock(locked = 60_000).open)
+        assertTrue(knock(cf = "160.79.104.10", prefs = door, locked = 60_000).open)
+        assertEquals(429, knock(locked = 60_000, auth = "Bearer wrong").status)
+        assertEquals(429, knock(locked = 60_000, auth = null).status)
+        assertEquals(401, knock(auth = "Bearer wrong").status)
+    }
+
+    @Test
+    fun aTunnelVisitorOnIpv6IsCountedByItsSlash64() {
+        val v = knock(cf = "2001:db8:1:2:aaaa::1", prefs = door.copy(onlyClaude = false))
+        assertTrue(v.open)
+        assertEquals("2001:db8:1:2::/64", v.address)
+    }
+
+    @Test
+    fun refusalsAreCountedAMinuteAtATime() {
+        val t = RefusalTally()
+        repeat(500) { assertTrue(t.add(60_000L + it, "tunnel", "1.2.3.4", "no token").isEmpty()) }
+        t.add(61_000, "tunnel", "5.6.7.8", "no token")
+        val flushed = t.add(120_000, "tunnel", "1.2.3.4", "no token")
+        assertEquals(2, flushed.size)
+        assertEquals(500, flushed.first { it.address == "1.2.3.4" }.count)
+        assertEquals(1, t.all().single().count)
+    }
+
+    @Test
+    fun prefsShowNoAddressWithALoginAndNoConnectionAddress() {
+        val shown = OperatorPrefsView.redact(
+            """{"ai":{"connections":[{"id":"c1","provider":"ollama","baseUrl":"http://me:pw@192.168.1.5:11434"}]},""" +
+                """"sync":{"webdavUrl":"https://kai:hunter2@dav.example/x","webdavUser":"kai"},"note":"https://example.com/a@b"}""",
+        )
+        assertFalse("baseUrl" in shown || "192.168.1.5" in shown, shown)
+        assertFalse("hunter2" in shown, shown)
+        assertTrue(OperatorPrefsView.WITHHELD in shown && "\"kai\"" in shown && "https://example.com/a@b" in shown, shown)
     }
 
     @Test

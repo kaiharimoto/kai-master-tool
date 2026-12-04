@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
+import com.kaiharimoto.mastertool.core.operator.OperatorRefusal
 import java.io.File
 import java.nio.file.Files
 import java.util.Collections
@@ -64,6 +65,8 @@ class FakeDesk(var prefs: OperatorPrefs = OperatorPrefs(on = true)) : OperatorDe
     override fun secrets(): Collection<String> = listOf(SECRET, token.orEmpty())
     override fun probeNonce(): String? = nonce
     override fun called(call: OperatorCall) { calls += call }
+    val refusals: MutableList<OperatorRefusal> = Collections.synchronizedList(mutableListOf())
+    override fun refused(rows: List<OperatorRefusal>) { refusals += rows }
 
     companion object {
         const val SECRET = "sk-ant-PLANTED-5ecret-value-0123456789"

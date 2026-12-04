@@ -66,3 +66,53 @@ data class OperatorAlive(val version: String, val at: Long, val port: Int = 0) {
         fun decode(text: String): OperatorAlive? = runCatching { json.decodeFromString(serializer(), text) }.getOrNull()
     }
 }
+
+/**
+ * Knocks refused at the operator's door, counted (the review): one line an address a minute in `operator/refused.jsonl`,
+ * apart from the calls' log, so a stranger's knocking never rolls what Claude did out of it or floods Settings.
+ */
+@Serializable
+data class OperatorRefusal(
+    /** The minute, in milliseconds at its start. */
+    val minute: Long,
+    val door: String,
+    val address: String,
+    val count: Int,
+    /** The last reason given that minute. */
+    val why: String = "",
+)
+
+/** Refusals gathered a minute at a time. Pure, not thread-safe: its caller holds a lock. Bounded at [MAX] rows a minute. */
+class RefusalTally {
+    private val rows = LinkedHashMap<String, OperatorRefusal>()
+
+    /** One refusal at [now]; the rows of minutes before it, to be written. */
+    fun add(now: Long, door: String, address: String, why: String): List<OperatorRefusal> {
+        val done = due(now)
+        val minute = now - now % 60_000
+        val key = "$minute $door $address"
+        val old = rows[key]
+        if (old != null) rows[key] = old.copy(count = old.count + 1, why = why)
+        else if (rows.size < MAX) rows[key] = OperatorRefusal(minute, door, address, 1, why)
+        return done
+    }
+
+    /** The rows of minutes before [now]'s, taken out. */
+    fun due(now: Long): List<OperatorRefusal> {
+        val minute = now - now % 60_000
+        val out = rows.values.filter { it.minute < minute }
+        out.forEach { rows.remove("${it.minute} ${it.door} ${it.address}") }
+        return out
+    }
+
+    /** Every row, taken out (the server stopping). */
+    fun all(): List<OperatorRefusal> = rows.values.toList().also { rows.clear() }
+
+    companion object {
+        const val MAX = 4096
+        private val json = Json { ignoreUnknownKeys = true }
+        fun line(r: OperatorRefusal): String = json.encodeToString(OperatorRefusal.serializer(), r)
+        fun read(text: String): List<OperatorRefusal> = text.lineSequence().filter { it.isNotBlank() }
+            .mapNotNull { runCatching { json.decodeFromString(OperatorRefusal.serializer(), it) }.getOrNull() }.toList()
+    }
+}

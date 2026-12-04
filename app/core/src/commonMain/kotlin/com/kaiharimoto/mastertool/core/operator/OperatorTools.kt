@@ -59,7 +59,8 @@ object OperatorTools {
             READ,
             "Reads a file under the app's data folder: the last `tail` lines, or from `offset` (characters) a page at a time; " +
                 "`grep` keeps only lines containing it (case-insensitive). A picture comes back as an image; another binary " +
-                "file is refused with its size. Keys and logins are never readable. $PAGE",
+                "file is refused with its size. Keys and logins are never readable; a key's value is withheld from text, though a " +
+                "picture is sent as it is. $PAGE",
             schema {
                 string("path", "The file, relative to the data folder: logs/neue.log, ai/crews/<conversation>/log-<n>.jsonl…", required = true)
                 integer("tail", "Only the last this many lines.", min = 1)
@@ -97,7 +98,8 @@ object OperatorTools {
         ),
         ToolSpec(
             SCREENSHOT,
-            "The app's window as it is drawn now, as a JPEG at most 1280 pixels wide.",
+            "The app's window as it is drawn now, as a JPEG at most 1280 pixels wide. A picture is sent as it is: keys are " +
+                "withheld from text, never from pixels, so the app never shows a key on screen to begin with.",
             schema { },
             ToolGroup.APP, readOnly = true,
         ),

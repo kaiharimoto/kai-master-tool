@@ -23,7 +23,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.security.SecureRandom
@@ -38,9 +40,23 @@ actual object SecretStore {
 
     actual fun get(key: String): String? = store.get(key)
 
-    actual fun put(key: String, value: String) = store.put(key, value)
+    /**
+     * Kept — or, when the keys file could not be read, not written at all (Phase K's review: an empty read written back
+     * wiped every key). Said in the diagnostic log; the call does not throw, since a click must never close the app.
+     */
+    actual fun put(key: String, value: String) {
+        store.put(key, value).onFailure { DiagnosticLog.event("a key was not saved: ${it.message}") }
+    }
 
-    actual fun remove(key: String) = store.remove(key)
+    actual fun remove(key: String) {
+        store.remove(key).onFailure { DiagnosticLog.event("a key was not removed: ${it.message}") }
+    }
+
+    /** [key]'s value, null when the store has none, or a failure when the keys file could not be read (Phase K). */
+    fun lookup(key: String): Result<String?> = store.read().map { it[key] }
+
+    /** [put], saying whether it was written. */
+    fun putChecked(key: String, value: String): Result<Unit> = store.put(key, value)
 
     /** Every value kept (Phase K): the operator withholds each from every result, whatever file it turned up in. */
     fun values(): Collection<String> = store.values()
@@ -49,14 +65,21 @@ actual object SecretStore {
 /**
  * The desk's keys: one plain JSON object of names to values in [file], readable by its owner alone (as Hermes
  * keeps `~/.hermes/.env`), every write whole and atomic.
+ *
+ * A file that is there and cannot be read whole (locked by another program on Windows, cut short) is a failure, never an
+ * empty store, and nothing is written over it (Phase K's review): writing back what was read would wipe every key.
  */
 class SecretFileStore(private val file: File) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** Every key, or why the file could not be read. A missing or blank file is an empty store. */
     @Synchronized
-    private fun all(): Map<String, String> = runCatching {
-        json.parseToJsonElement(file.readText()).jsonObject.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()
-    }.getOrDefault(emptyMap())
+    fun read(): Result<Map<String, String>> = runCatching {
+        if (!file.exists()) return@runCatching emptyMap()
+        val text = file.readText()
+        if (text.isBlank()) return@runCatching emptyMap()
+        json.parseToJsonElement(text).jsonObject.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()
+    }
 
     @Synchronized
     private fun write(values: Map<String, String>) {
@@ -70,13 +93,23 @@ class SecretFileStore(private val file: File) {
         OwnerOnly.apply(file)
     }
 
-    fun get(key: String): String? = all()[key]
+    /** A read that failed reads as "not kept"; nothing is written on it. */
+    fun get(key: String): String? = read().getOrNull()?.get(key)
 
-    fun put(key: String, value: String) = write(all() + (key to value))
+    /** Written only over a store read whole. */
+    @Synchronized
+    fun put(key: String, value: String): Result<Unit> = read().fold(
+        onSuccess = { runCatching { write(it + (key to value)) } },
+        onFailure = { Result.failure(IOException("The keys file could not be read, so it was not written: ${it.message}", it)) },
+    )
 
-    fun remove(key: String) = write(all() - key)
+    @Synchronized
+    fun remove(key: String): Result<Unit> = read().fold(
+        onSuccess = { runCatching { write(it - key) } },
+        onFailure = { Result.failure(IOException("The keys file could not be read, so it was not written: ${it.message}", it)) },
+    )
 
-    fun values(): Collection<String> = all().values
+    fun values(): Collection<String> = read().getOrDefault(emptyMap()).values
 }
 
 actual object AiDesk {

@@ -76,8 +76,8 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Mono(if (op.hasToken) "••••••••" + op.token().takeLast(4) else "None yet", color = c.ink70)
-            MuButton("Copy", { Platform.copy(op.token()) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            Mono(op.token?.let { "••••••••" + it.takeLast(4) } ?: "None yet", color = c.ink70)
+            MuButton("Copy", { op.loadToken()?.let { Platform.copy(it) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
             MuButton("Regenerate", op::regenerate, variant = BtnVariant.GHOST, size = BtnSize.SM)
         }
     }
@@ -152,7 +152,12 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         if (connector != null) MuButton("Copy the address", { Platform.copy(connector) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
     }
 
-    row("What Claude did", "The last fifty calls, newest first. The whole record is operator/log.jsonl in the data folder.", null) {
+    row(
+        "What Claude did",
+        "The last fifty calls, newest first. The whole record is operator/log.jsonl in the data folder." +
+            if (op.refusedCount > 0) " ${op.refusedCount} knocks were refused since the app opened (operator/refused.jsonl, counted a minute at a time)." else "",
+        null,
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (op.calls.isEmpty()) Small("Nothing yet.", color = c.ink70)
             op.calls.take(OperatorCenter.KEEP).forEach { Mono(callLine(it), color = if (it.ok) c.ink70 else c.ink) }

@@ -59,9 +59,13 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     private class Answer(val text: String, val error: Boolean = false, val pictures: List<Part.Image> = emptyList())
 
-    private fun page(text: String, input: JsonObject): String = OperatorPaging.page(text, ToolArgs.int(input, "offset") ?: 0)
+    /** Withheld whole first, then paged (the review: a key cut at a page's edge, or read a character at a time, never comes out). */
+    private fun page(text: String, input: JsonObject): String = OperatorPaging.page(scrub(text), ToolArgs.int(input, "offset") ?: 0)
 
-    /** Each of the app's secret values, wherever it appears, withheld (law 5's last line of defence). */
+    /**
+     * Each of the app's secret values, wherever it appears, withheld (law 5's last line of defence). Applied to a file's whole
+     * text before anything else reads it — grep, tail, offset, a page's edge — so none of them can be an oracle on a key.
+     */
     private fun scrub(text: String): String = desk.secrets().filter { it.length >= MIN_SECRET }.fold(text) { t, s -> t.replace(s, WITHHELD) }
 
     // ---- files ------------------------------------------------------------------------------------------------------
@@ -105,8 +109,14 @@ class OperatorHost(private val desk: OperatorDesk) {
                     refused != null -> out.append("$indent${k.fileName}${if (attrs.isDirectory) "/" else ""}  [refused: keys or logins]\n")
                     attrs.isSymbolicLink -> out.append("$indent${k.fileName}  [a link, not followed]\n")
                     attrs.isDirectory -> {
-                        out.append("$indent${k.fileName}/\n")
-                        if (level < depth) walk(k, level + 1)
+                        // A Windows junction is no symbolic link to Java: its real place is checked before it is opened.
+                        val real = runCatching { k.toRealPath() }.getOrNull()
+                        if (real == null || !real.startsWith(root) || OperatorFiles.refusal(rel(real)) != null) {
+                            out.append("$indent${k.fileName}/  [leads elsewhere, not opened]\n")
+                        } else {
+                            out.append("$indent${k.fileName}/\n")
+                            if (level < depth) walk(k, level + 1)
+                        }
                     }
                     glob == null || glob.matches(k.fileName.toString()) -> out.append(indent).append(line(k, attrs)).append('\n')
                 }
@@ -161,7 +171,7 @@ class OperatorHost(private val desk: OperatorDesk) {
             size > MAX_TEXT -> throw Refused("${rel(p)} is ${size(size)}: read its end with tail")
             else -> Files.readAllBytes(p).decodeToString()
         }
-        var lines = text.lines()
+        var lines = scrub(text).lines()
         if (grep != null) lines = lines.filter { it.contains(grep, ignoreCase = true) }
         if (tail != null) lines = lines.takeLast(tail)
         return lines.joinToString("\n")
@@ -188,7 +198,7 @@ class OperatorHost(private val desk: OperatorDesk) {
     private fun crewRuns(conversation: String? = null): List<CrewRun> {
         val crews = File(ai(), CrewLog.FOLDER)
         val live = desk.liveCrews()
-        val dirs = crews.listFiles().orEmpty().filter { it.isDirectory && (conversation == null || it.name == conversation) }
+        val dirs = crews.listFiles().orEmpty().filter { it.isDirectory && (conversation == null || it.name == conversation) && inside(it) }
         return dirs.flatMap { dir ->
             val logs = dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".jsonl") && it.name.startsWith("log") }
             val newest = logs.maxOfOrNull { stampOf(it) }
@@ -205,6 +215,7 @@ class OperatorHost(private val desk: OperatorDesk) {
     private fun runs(input: JsonObject): String {
         val id = ToolArgs.string(input, "id")
         val kind = ToolArgs.string(input, "kind")
+        if (id != null && !safeId(id)) throw Refused("An id is letters, digits, '.', '_' and '-' only")
         val out = StringBuilder()
         if (id != null) {
             if (kind == null || kind == "crew") crewRuns(id).takeIf { it.isNotEmpty() }?.let { runs -> runs.forEach { out.append(crewInFull(it)).append('\n') } }
@@ -228,7 +239,7 @@ class OperatorHost(private val desk: OperatorDesk) {
         }
         if (kind == null || kind == "campaign") {
             out.append("\nHeavy Swarm campaigns (ai/swarm/):\n")
-            val camps = File(ai(), "swarm").listFiles().orEmpty().filter { File(it, "campaign.json").isFile }.sortedByDescending { it.lastModified() }.take(20)
+            val camps = File(ai(), "swarm").listFiles().orEmpty().filter { File(it, "campaign.json").isFile && inside(it) }.sortedByDescending { it.lastModified() }.take(20)
             if (camps.isEmpty()) out.append("  none\n")
             camps.forEach { d ->
                 val c = CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())
@@ -237,7 +248,7 @@ class OperatorHost(private val desk: OperatorDesk) {
         }
         if (kind == null || kind == "study") {
             out.append("\nCourse studies (ai/courses/):\n")
-            val studies = File(ai(), "courses").listFiles().orEmpty().filter { File(it, "course.json").isFile }.sortedByDescending { File(it, "course.json").lastModified() }.take(20)
+            val studies = File(ai(), "courses").listFiles().orEmpty().filter { File(it, "course.json").isFile && inside(it) }.sortedByDescending { File(it, "course.json").lastModified() }.take(20)
             if (studies.isEmpty()) out.append("  none\n")
             studies.forEach { d -> out.append("- ${d.name} · ${studyLine(File(d, "course.json"))}\n") }
         }
@@ -279,8 +290,17 @@ class OperatorHost(private val desk: OperatorDesk) {
         }
     }
 
+    /** Whether [f]'s real place is inside the data folder and not refused: a link or a junction never leads a listing out. */
+    private fun inside(f: File): Boolean = runCatching {
+        val real = f.toPath().toRealPath()
+        real.startsWith(root) && OperatorFiles.refusal(rel(real)) == null
+    }.getOrDefault(false)
+
+    /** An id as the app writes them: no separator, no `..`, nothing that leaves its folder (the review). */
+    private fun safeId(id: String): Boolean = id.length in 1..128 && id != "." && id != ".." && id.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
+
     private fun campaign(id: String): String? {
-        val d = File(File(ai(), "swarm"), id).takeIf { File(it, "campaign.json").isFile } ?: return null
+        val d = runCatching { resolve("ai/swarm/$id/campaign.json") }.getOrNull()?.parent?.toFile() ?: return null
         val c = CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())
         return buildString {
             append("Campaign $id (ai/swarm/$id/): ${c?.name ?: "(unreadable)"} · deck ${c?.deck ?: "?"} · ${c?.state ?: "?"} · made ${when0(c?.made ?: 0)} · desk ${c?.desk ?: "?"}\n")
@@ -296,7 +316,7 @@ class OperatorHost(private val desk: OperatorDesk) {
     }
 
     private fun study(id: String): String? {
-        val f = File(File(File(ai(), "courses"), id), "course.json").takeIf { it.isFile } ?: return null
+        val f = runCatching { resolve("ai/courses/$id/course.json") }.getOrNull()?.toFile()?.takeIf { it.isFile } ?: return null
         return "Course study $id (ai/courses/$id/course.json): ${studyLine(f)}\n\n" +
             Untrusted.wrap("ai/courses/$id/course.json", textOf(f.toPath(), f.length(), null, null).take(OperatorPaging.SIZE * 4))
     }
@@ -356,7 +376,7 @@ class OperatorHost(private val desk: OperatorDesk) {
     private suspend fun status(): String = buildString {
         append(desk.live())
         append("\nThe last ten ends:\n").append(lastEnds(10))
-        val running = File(ai(), "swarm").listFiles().orEmpty()
+        val running = File(ai(), "swarm").listFiles().orEmpty().filter { inside(it) }
             .mapNotNull { d -> CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())?.takeIf { it.state == "running" }?.let { d.name to it } }
         append("\nCampaigns marked running: ${if (running.isEmpty()) "none" else running.joinToString { "${it.first} (${it.second.name.ifBlank { it.second.deck }})" }}\n")
         append("Operator: ${desk.version}, this server since the app's own start; data ${desk.data.absolutePath}\n")

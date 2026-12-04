@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorDoor
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.OperatorProbe
+import com.kaiharimoto.mastertool.core.operator.RefusalTally
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.mastertool.core.operator.TokenLockout
 import com.sun.net.httpserver.HttpExchange
@@ -38,7 +39,10 @@ import kotlin.coroutines.CoroutineContext
 class OperatorServer(private val desk: OperatorDesk, private val host: OperatorHost) {
     private var server: HttpServer? = null
     private var pool: java.util.concurrent.ExecutorService? = null
-    private val throttle = DoorThrottle(perAddress = 240, total = 600, open = 16, openPerAddress = 8)
+    /** This computer's own door and the tunnel's, each its own budget (the review). */
+    private val hereThrottle = DoorThrottle(perAddress = 600, total = 600, open = 16, openPerAddress = 16)
+    private val tunnelThrottle = DoorThrottle(perAddress = 240, total = 600, open = 16, openPerAddress = 8)
+    private val tally = RefusalTally()
     private val lockout = TokenLockout()
     private val core = McpServerCore(
         tools = { OperatorTools.all },
@@ -65,6 +69,7 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
     }
 
     fun stop() {
+        runCatching { synchronized(tally) { tally.all() }.takeIf { it.isNotEmpty() }?.let(desk::refused) }
         server?.stop(0)
         server = null
         pool?.shutdownNow()
@@ -81,47 +86,70 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
         val cf = ex.requestHeaders.getFirst(LoungeAddress.HEADER)
         val client = ex.requestHeaders.getFirst("User-Agent").orEmpty().take(80)
         val started = System.currentTimeMillis()
-        // Counted per address before anything is read: the visitor's when Cloudflare names one from this computer.
-        val counted = LoungeAddress.of(peer, cf)
-        val busy = synchronized(throttle) { throttle.admit(counted, started) }
-        if (busy != null) {
-            answer(ex, McpReply(429, null))
-            return
-        }
+        val tunnel = !cf.isNullOrBlank()
+        val way = if (tunnel) OperatorDoor.Way.TUNNEL else OperatorDoor.Way.HERE
         try {
             if (ex.requestURI.path != "/mcp") return answer(ex, McpReply(404, null))
-            val v = OperatorDoor.knock(
-                peer, cf, ex.requestHeaders.getFirst("Origin"), ex.requestHeaders.getFirst("Authorization"), desk.token(), desk.prefs(),
-            ) { a -> synchronized(lockout) { lockout.waitMs(a, System.currentTimeMillis()) } }
-            if (!v.open) {
-                if (v.badToken) synchronized(lockout) { lockout.failed(v.address, System.currentTimeMillis()) }
-                desk.called(OperatorCall(started, v.way.word, v.address, REFUSED, "${ex.requestMethod} ${v.status}", ok = false, client = client, why = v.why.orEmpty()))
-                if (v.status == 401) ex.responseHeaders.add("WWW-Authenticate", "Bearer")
-                return answer(ex, McpReply(v.status, null))
+            // Only POST and DELETE are the protocol's; a page's <img> GET or a HEAD is answered before anything is counted
+            // or written down, so it can never count toward a lockout (the review).
+            if (ex.requestMethod != "POST" && ex.requestMethod != "DELETE") {
+                ex.responseHeaders.add("Allow", "POST, DELETE")
+                return answer(ex, McpReply(405, null))
             }
-            when (ex.requestMethod) {
-                "DELETE" -> return answer(ex, McpReply(200, null))
-                "POST" -> Unit
-                else -> {
-                    ex.responseHeaders.add("Allow", "POST, DELETE")
-                    return answer(ex, McpReply(405, null))
-                }
+            // Counted per address before anything is read — the visitor's when Cloudflare names one from this computer —
+            // and in two budgets: the tunnel's traffic never starves this computer's own door (the review).
+            val counted = LoungeAddress.of(peer, cf)
+            val throttle = if (tunnel) tunnelThrottle else hereThrottle
+            val busy = synchronized(throttle) { throttle.admit(counted, started) }
+            if (busy != null) {
+                refuse(started, way, counted, busy)
+                return answer(ex, McpReply(429, null))
             }
-            val bytes = ex.requestBody.readNBytes(MAX_BODY + 1)
-            if (bytes.size > MAX_BODY) return answer(ex, McpReply(413, null))
-            val body = bytes.decodeToString()
-            // The methods that are not a tool's call are written down here; a tool's, with its time, where it runs.
-            methods(body).filter { it != "tools/call" && !it.startsWith("notifications/") }.forEach { m ->
-                desk.called(OperatorCall(started, v.way.word, v.address, m, ok = true, client = client))
+            try {
+                admitted(ex, peer, cf, client, started)
+            } finally {
+                synchronized(throttle) { throttle.release(counted) }
             }
-            val reply = runBlocking(Dispatchers.IO + Knock(v.way, v.address, client)) { core.handle(body) }
-            answer(ex, reply)
         } catch (t: Throwable) {
             runCatching { ex.sendResponseHeaders(500, -1) }
         } finally {
-            synchronized(throttle) { throttle.release(counted) }
             ex.close()
         }
+    }
+
+    private fun admitted(ex: HttpExchange, peer: String, cf: String?, client: String, started: Long) {
+        val v = OperatorDoor.knock(
+            peer, cf, ex.requestHeaders.getFirst("Origin"), ex.requestHeaders.getFirst("Authorization"), desk.token(), desk.prefs(),
+        ) { a -> synchronized(lockout) { lockout.waitMs(a, System.currentTimeMillis()) } }
+        if (!v.open) {
+            if (v.badToken) synchronized(lockout) { lockout.failed(v.address, System.currentTimeMillis()) }
+            refuse(started, v.way, v.address, v.why.orEmpty().ifBlank { "refused (${v.status})" })
+            if (v.status == 401) ex.responseHeaders.add("WWW-Authenticate", "Bearer")
+            return answer(ex, McpReply(v.status, null))
+        }
+        flushRefusals(started)
+        if (ex.requestMethod == "DELETE") return answer(ex, McpReply(200, null))
+        val bytes = ex.requestBody.readNBytes(MAX_BODY + 1)
+        if (bytes.size > MAX_BODY) return answer(ex, McpReply(413, null))
+        val body = bytes.decodeToString()
+        // The methods that are not a tool's call are written down here; a tool's, with its time, where it runs.
+        methods(body).filter { it != "tools/call" && !it.startsWith("notifications/") }.forEach { m ->
+            desk.called(OperatorCall(started, v.way.word, v.address, m, ok = true, client = client))
+        }
+        val reply = runBlocking(Dispatchers.IO + Knock(v.way, v.address, client)) { core.handle(body) }
+        answer(ex, reply)
+    }
+
+    /** A refusal counted, never a line each; the minutes before this one written. */
+    private fun refuse(now: Long, way: OperatorDoor.Way, address: String, why: String) {
+        val due = synchronized(tally) { tally.add(now, way.word, address, why) }
+        if (due.isNotEmpty()) desk.refused(due)
+    }
+
+    /** The refusals of minutes gone by, written (on every admitted request, and when the server stops). */
+    fun flushRefusals(now: Long = System.currentTimeMillis()) {
+        val due = synchronized(tally) { tally.due(now) }
+        if (due.isNotEmpty()) desk.refused(due)
     }
 
     private suspend fun called(use: Part.ToolUse): Part.ToolResult {
@@ -181,7 +209,6 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
     }.getOrDefault(emptyList())
 
     companion object {
-        const val REFUSED = OperatorCenter.REFUSED
         const val MAX_BODY = 1024 * 1024
         private val json = Json { ignoreUnknownKeys = true }
     }

@@ -17,5 +17,9 @@ actual object OperatorPlatform {
 
     actual fun secrets(): Collection<String> = runCatching { SecretStore.values() }.getOrDefault(emptyList())
 
+    actual fun secret(key: String): Result<String?> = SecretStore.lookup(key)
+
+    actual fun keep(key: String, value: String): Result<Unit> = SecretStore.putChecked(key, value)
+
     actual suspend fun screenshot(maxWidth: Int): Result<ByteArray> = WindowGrab.grab(maxWidth)
 }

@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.operator
 
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
+import com.kaiharimoto.mastertool.core.operator.OperatorRefusal
 import java.io.File
 
 /**
@@ -27,6 +28,21 @@ interface OperatorDesk {
     fun probeNonce(): String?
     /** A call made: written to `<data>/operator/log.jsonl` and shown in the bar. */
     fun called(call: OperatorCall)
+
+    /** Knocks refused, a line an address a minute: `<data>/operator/refused.jsonl`, apart from the calls. */
+    fun refused(rows: List<OperatorRefusal>)
+}
+
+/**
+ * The operator's token (Phase K's review): read once and kept in memory. A fresh one is made only when the keys file was
+ * read whole and holds none — never on a failed read, which would write a store of one key over every other.
+ */
+object OperatorToken {
+    fun resolve(read: Result<String?>, make: () -> String, keep: (String) -> Result<Unit>): String? =
+        read.fold(
+            onSuccess = { kept -> kept ?: make().takeIf { keep(it).isSuccess } },
+            onFailure = { null },
+        )
 }
 
 /** A running operator server. */
@@ -44,6 +60,12 @@ expect object OperatorPlatform {
 
     /** The values kept with the app's secrets. */
     fun secrets(): Collection<String>
+
+    /** [key] in the app's secrets: null when none is kept, a failure when the keys file could not be read. */
+    fun secret(key: String): Result<String?>
+
+    /** [value] kept as [key], or why it was not (the keys file unreadable: nothing is written over it). */
+    fun keep(key: String, value: String): Result<Unit>
 
     /** The window, drawn as it is now, as a JPEG at most [maxWidth] wide. */
     suspend fun screenshot(maxWidth: Int): Result<ByteArray>

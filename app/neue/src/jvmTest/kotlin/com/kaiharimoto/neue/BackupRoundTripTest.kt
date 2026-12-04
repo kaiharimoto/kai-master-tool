@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.backup.BackupManifest
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -68,7 +69,13 @@ class BackupRoundTripTest {
         val cli = File(Platform.dataDir, "cli-run/rt-$stamp.txt").apply { parentFile.mkdirs(); writeText("run") }
         val oldKey = File(h.ai.files.root, "credentials.rt-$stamp").apply { writeText("key") }
         // Heavy Swarm on when the backup was made: its three switches are this device's, never brought back by a restore.
-        h.neue.update { it.copy(foil = "rt-$stamp", ai = it.ai.copy(heavySwarm = true, swarmKeepAwake = true, swarmLoginStart = true)) }
+        // So was Claude at your desk, its door open: a restore never turns it on (Phase K, law 1).
+        h.neue.update {
+            it.copy(
+                foil = "rt-$stamp", ai = it.ai.copy(heavySwarm = true, swarmKeepAwake = true, swarmLoginStart = true),
+                operator = OperatorPrefs(on = true, door = true, onlyClaude = false, port = 48000),
+            )
+        }
         val before = b.list().size
 
         b.backUpNow()
@@ -85,7 +92,12 @@ class BackupRoundTripTest {
         memory.writeText("- changed\n")
         replay.delete()
         trials.writeText("{}")
-        h.neue.update { it.copy(foil = "changed", start = StartPrefs(seen = "after-$stamp"), ai = it.ai.copy(heavySwarm = false, swarmKeepAwake = false, swarmLoginStart = false)) }
+        h.neue.update {
+            it.copy(
+                foil = "changed", start = StartPrefs(seen = "after-$stamp"), ai = it.ai.copy(heavySwarm = false, swarmKeepAwake = false, swarmLoginStart = false),
+                operator = OperatorPrefs(),
+            )
+        }
 
         b.restore(made)
         waitFor("the backup was restored") { runBlocking { h.deps.deckRepository.byId(id) } != null && b.working == null }
@@ -102,6 +114,7 @@ class BackupRoundTripTest {
         assertFalse(h.neue.prefs.ai.heavySwarm, "a backup never turns Heavy Swarm on")
         assertFalse(h.neue.prefs.ai.swarmKeepAwake)
         assertFalse(h.neue.prefs.ai.swarmLoginStart, "nor claims a login entry this device does not have")
+        assertEquals(OperatorPrefs(), h.neue.prefs.operator, "a backup never turns Claude at your desk on, nor opens its door")
         // Restoring made a backup of the work as it stood first, so a restore can be undone.
         assertTrue(b.list().any { it.manifest.reason == "Before restoring" })
         assertFalse(names.any { it.endsWith(".tmp") })

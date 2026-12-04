@@ -60,6 +60,20 @@ class TunnelHolderTest {
     }
 
     @Test
+    fun startAgainStartsOneNewProcessForBothDoorsWithTheNewToken() {
+        val tokens = mutableListOf<String>()
+        val t = TunnelHolder(start = { tok, _, _ -> starts++; tokens += tok; null }, stop = { stops++ }, token = { token })
+        t.want(TunnelHolder.OPERATOR, {}, {})
+        t.want(TunnelHolder.LOUNGE, {}, {})
+        token = "new"
+        t.restart()
+        assertEquals(2, starts, "one new process, not one a door")
+        assertEquals(1, stops)
+        assertEquals(listOf("t", "new"), tokens, "the new token is picked up")
+        assertEquals(setOf(TunnelHolder.OPERATOR, TunnelHolder.LOUNGE), t.wanting)
+    }
+
+    @Test
     fun noTokenSaysSo() {
         token = null
         assertNotNull(tunnel.want(TunnelHolder.OPERATOR, {}, {}))

@@ -6646,7 +6646,25 @@ at most 1280 wide, as an MCP image), `desk_prefs` (NeuePreferences with Ai's ins
 **Secrets never.** `OperatorHost.resolve` takes the real path, refuses `..`, absolute paths, drives and links out of `<data>`,
 and asks `OperatorFiles.refusal` of the real relative path too (a link inside `<data>` to `secrets/` is refused):
 `secrets/`, `cli-run/`, `browser/`, `ai/credentials.*`, `ai/remote/`, any `credentials.*`, `members.json`, key files. And every
-result has each value `SecretStore` keeps withheld wherever it turns up (`SecretStore.values`, the desk's).
+result has each value `SecretStore` keeps withheld wherever it turns up (`SecretStore.values`, the desk's) — over a file's
+whole text **before** grep, tail, an offset or a page's edge read it, so none of them is an oracle on a key (the review of
+f18c5ee). **Pictures are not scrubbed**: the screenshot and a picture through `desk_read` go as they are (the tools say so).
+`desk_prefs` leaves out every connection's `baseUrl` and withholds any address with a login in it (`OperatorPrefsView`);
+`desk_runs` takes only safe ids and goes through `resolve`; a listing never descends where a Windows junction or a link
+leads out of `<data>`.
+
+**After the review** (f18c5ee, an independent reader; no way in without the token was found):
+- the right token is never refused by a lockout: it is compared first, and a lockout only answers a wrong one; GET, HEAD
+  and every method but POST and DELETE are answered 405 before anything is counted; a tunnel visitor on IPv6 is counted by
+  its /64;
+- this computer's door and the tunnel's have budgets of their own, so a flood through the tunnel never starves local
+  Claude Code; refusals are counted an address a minute in `operator/refused.jsonl` (`RefusalTally`), never a line each and
+  never among the calls;
+- a backup's restore keeps this device's `operator` (law 1);
+- the token is read once and kept in memory, made only over a keys file read whole; `SecretFileStore` now reads a file it
+  cannot parse as a failure, never as an empty store, and refuses to write over it — before, any save after a failed read
+  wrote a store of one key over every other;
+- Lounge's Start again restarts the shared process for both doors (`TunnelHolder.restart`), so a new token is read.
 
 **Written down.** Every request, refusals included, is a line of `<data>/operator/log.jsonl` (`operator` is in
 `InboundPath.DEVICE_FOLDERS`: never synced, never restored); a new client's first call is a `DiagnosticLog.event`; the bar

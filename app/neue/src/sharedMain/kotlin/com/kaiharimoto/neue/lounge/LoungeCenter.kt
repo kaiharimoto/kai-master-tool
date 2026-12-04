@@ -134,7 +134,8 @@ class LoungeCenter(private val h: NeueHolders) {
         val line: (String) -> Unit = { l -> scope.launch { tunnelSaid(l) } }
         val ended: (Int) -> Unit = { code -> scope.launch { if (open) tunnel = "The tunnel stopped ($code). Close and open the Lounge to start it again." } }
         // Start again (Settings) starts the one process again for every door that wants it; else this door joins it.
-        val why = if (TunnelHolder.LOUNGE in h.tunnel.wanting) { h.tunnel.release(TunnelHolder.LOUNGE); h.tunnel.want(TunnelHolder.LOUNGE, line, ended) }
+        // Start again: the process started afresh for every door (a new token is read), never rejoined (the review).
+        val why = if (TunnelHolder.LOUNGE in h.tunnel.wanting) h.tunnel.restart()
         else h.tunnel.want(TunnelHolder.LOUNGE, line, ended)
         if (why != null) tunnel = why
     }

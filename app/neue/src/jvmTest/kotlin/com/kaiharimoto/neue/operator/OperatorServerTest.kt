@@ -88,10 +88,13 @@ class OperatorServerTest {
     fun fiveWrongTokensLockAnAddressAndOnlyThatOne() {
         desk.prefs = desk.prefs.copy(door = true, onlyClaude = false)
         repeat(5) { assertEquals(401, post(rpc("ping"), auth = "Bearer no", cf = "198.51.100.7").statusCode()) }
-        assertEquals(429, post(rpc("ping"), cf = "198.51.100.7").statusCode(), "locked: even the right token waits")
+        assertEquals(429, post(rpc("ping"), auth = "Bearer no", cf = "198.51.100.7").statusCode(), "locked: a wrong token waits")
+        assertEquals(200, post(rpc("ping"), cf = "198.51.100.7").statusCode(), "the right one never does")
         assertEquals(200, post(rpc("ping"), cf = "198.51.100.8").statusCode(), "another address is not")
         assertEquals(200, post(rpc("ping")).statusCode(), "nor this computer")
-        assertTrue(desk.calls.count { it.tool == OperatorServer.REFUSED } >= 6, "refusals are written down too")
+        server.stop()
+        assertTrue(desk.refusals.filter { it.address == "198.51.100.7" }.sumOf { it.count } >= 6, "refusals are counted, apart")
+        assertTrue(desk.calls.none { it.tool == "refused" }, "and never among the calls")
     }
 
     @Test
@@ -181,5 +184,73 @@ class OperatorServerTest {
         val jpeg = org.jetbrains.skia.Image.makeFromEncoded(Base64.getDecoder().decode(image["data"]!!.jsonPrimitive.content))
         assertEquals(1280, jpeg.width)
         assertEquals(640, jpeg.height)
+    }
+
+    @Test
+    fun theRightTokenIsNeverLockedOutHere() {
+        // A local program or a page knocking with a wrong token five times locks 127.0.0.1 for wrong tokens only.
+        repeat(5) { assertEquals(401, post(rpc("ping"), auth = "Bearer nope").statusCode()) }
+        assertEquals(429, post(rpc("ping"), auth = "Bearer nope").statusCode())
+        assertEquals(200, post(rpc("ping")).statusCode(), "kai's Claude Code still comes in")
+    }
+
+    @Test
+    fun aPagesGetIsAnsweredBeforeAnythingIsCounted() {
+        repeat(20) {
+            val get = http.send(HttpRequest.newBuilder(URI(url)).GET().build(), HttpResponse.BodyHandlers.ofString())
+            assertEquals(405, get.statusCode())
+        }
+        repeat(4) { assertEquals(401, post(rpc("ping"), auth = "Bearer nope").statusCode(), "the GETs counted for nothing") }
+        server.stop()
+        assertTrue(desk.refusals.sumOf { it.count } == 4, desk.refusals.toString())
+    }
+
+    @Test
+    fun theTunnelNeverStarvesThisComputersDoor() {
+        // A flood through desk.labrynth.info, the door shut: refused there, and local Claude Code untouched.
+        var throttled = 0
+        repeat(260) { if (post(rpc("ping"), cf = "203.0.113.50").statusCode() == 429) throttled++ }
+        assertTrue(throttled > 0, "the tunnel's own budget ran out")
+        assertEquals(200, post(rpc("ping")).statusCode())
+        assertTrue(desk.calls.size < 5, "a flood is never written a line a knock: ${desk.calls.size}")
+    }
+
+    @Test
+    fun aKeyNeverComesOutAPieceAtATime() {
+        val key = FakeDesk.SECRET
+        // A key pasted in a conversation, placed across the first page's edge.
+        val before = "a".repeat(14_690)
+        java.io.File(desk.data, "ai/sessions").mkdirs()
+        java.io.File(desk.data, "ai/sessions/s1.json").writeText(before + key + "b".repeat(20_000) + "\nline with $key in it\n")
+        val pages = StringBuilder()
+        var offset = 0
+        while (true) {
+            val t = text(call(OperatorTools.READ, """{"path":"ai/sessions/s1.json","offset":$offset}"""))
+            pages.append(t)
+            val next = Regex("""offset=(\d+)""").find(t)?.groupValues?.get(1)?.toInt() ?: break
+            offset = next
+        }
+        assertFalse(key in pages.toString().replace(Regex("\\s|\\[Characters[^\\]]*\\]"), ""), "a key across a page's edge")
+        // A character at a time.
+        val chars = (0 until 60).joinToString("") { i ->
+            Regex("""<untrusted[^>]*>\s*([\s\S]*?)\s*</untrusted>""").find(
+                text(call(OperatorTools.READ, """{"path":"ai/sessions/s1.json","offset":${14_680 + i},"limit":1}""")),
+            )?.groupValues?.get(1)?.take(1).orEmpty()
+        }
+        assertFalse(key.take(12) in chars, chars)
+        // Grep as an oracle on guessed prefixes.
+        listOf("sk-ant", "sk-ant-P", key.take(20), key).forEach { guess ->
+            val t = text(call(OperatorTools.READ, """{"path":"ai/sessions/s1.json","grep":"$guess"}"""))
+            assertFalse("line with" in t, "grep '$guess' answered: $t")
+        }
+    }
+
+    @Test
+    fun aRunIdNeverLeavesItsFolder() {
+        listOf("../../secrets", "..", "a/b", "..\\secrets").forEach { id ->
+            val r = call(OperatorTools.RUNS, """{"id":"${id.replace("\\", "\\\\")}"}""")
+            assertFalse(FakeDesk.SECRET in r.toString(), id)
+        }
+        assertEquals("true", call(OperatorTools.RUNS, """{"id":"../../secrets"}""")["isError"]!!.jsonPrimitive.content)
     }
 }
