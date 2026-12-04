@@ -2611,6 +2611,8 @@ and extensive, which is good, and why we need Ai").
   cannot read is kept** (`BlockList`, `Block.Unknown`), and `GuideBook.readForWrite` refuses to start afresh over a file that is
   there but does not read — so no new block kind may be stored until every shipped build keeps unknown ones. `BookMargin` is B's
   margin's seam, empty until its own release.
+  **Matchups wait for kai's layout** (2026-12-04): a `Ledger` is drawn in a plain form (their choke, Plan, In and Out as
+  `BookFlow.counted` lists, Why), and the opener's "The field" is left out, until kai picks one of the coordinator's three.
 - **Marks in the words** (`FORMAT.md` §6a, §7): a `[[Name]]` is resolved when drawn by `BookMarks` — a card the pool knows (its
   thumbnail, its frame from the pool: `BookMarks.frame`), then a deck (its cover's thumbnail twice, a 16 × 19 stack), then a term of
   `BookGlossary` (kai's sixteen ink symbols; Set's is the card back) — and set before its name, never ending a line apart from it

@@ -218,7 +218,6 @@ object BookSlides {
 
         private fun asideFor(b: Block): String? = when (b) {
             is Block.Lesson -> b.card.takeIf { it.isNotBlank() }
-            is Block.Ledger -> flow.matchupArt(b.side)
             else -> null
         }
 

@@ -61,17 +61,21 @@ class BookMarksTest {
     }
 
     @Test
-    fun aMatchupIsDrawnWithItsDecksArt() {
+    fun aMatchupWaitsInItsPlainFormForKaisLayout() {
+        // Held until kai picks a layout (2026-12-04): words and thumbnails, no art beside its head, no field on the opener.
         val book = BookSample.labrynth
         val covers = mapOf("maliss" to "Maliss <P> Dormouse", "spell-heavy decks" to "Lady Labrynth of the Silver Castle")
         val decks = BookMarks(card = { n -> n.takeIf { BookGlossary.find(it) == null && it in book.cards() } }, deck = { n -> covers[n.lowercase()] })
         assertEquals("vs [[Maliss]]", decks.titled("vs Maliss"))
-        assertEquals("Maliss", decks.deckIn("vs Maliss")?.name)
         val flow = BookFlow.of(faces, book, marks = decks)
         val ledger = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Ledger>().first { it.side.matchup == "Maliss" }
-        val head = flow.block(ledger).first().pieces.first().drawing
-        assertTrue(head.flat().filterIsInstance<Drawing.Artwork>().any { it.name == "Maliss <P> Dormouse" && it.w == 112f }, "the deck's art, two columns")
-        assertTrue(head.flat().filterIsInstance<Drawing.Text>().any { it.text == "vs" })
+        val drawn = flow.block(ledger, "vs Maliss").flatMap { it.pieces }.map { it.drawing }
+        val words = drawn.flatMap { d -> d.flat().filterIsInstance<Drawing.Text>().map { it.text } }
+        assertTrue("Their choke" in words && "In" in words && "Out" in words && "Plan" in words, "$words")
+        assertTrue(drawn.none { d -> d.flat().any { it is Drawing.Group && it.kind == "card" } }, "no art: thumbnails in the words only")
+        assertTrue(words.none { it == "The field" })
+        val opener = flow.chapters().flatMap { it.opener }.flatMap { it.pieces }.flatMap { it.drawing.flat() }.filterIsInstance<Drawing.Text>().map { it.text }
+        assertTrue("The field" !in opener)
         assertTrue(String(BookPdf.render(book, type, { null }, null, marks = decks), Charsets.ISO_8859_1).startsWith("%PDF-"))
         assertTrue(String(BookSlides.render(book, type, { null }, null, marks = decks), Charsets.ISO_8859_1).startsWith("%PDF-"))
     }

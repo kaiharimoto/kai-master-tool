@@ -82,8 +82,7 @@ class BookFlow(
             if (!c.written) h = maxOf(h, 2 * L) + set("Not written yet.", c(2), maxOf(h, 2 * L), w(2), T.body)
             h
         }), Gap.NONE, id = c.id)
-        val field = field(c)
-        if (field.isNotEmpty()) opener += field
+        // "The field" (§8) waits with the matchup page for kai's choice of layout.
         var lessons = 0
         val sections = c.sections.mapIndexed { si, s ->
             val ordinal = if (s.blocks.firstOrNull() is Block.Lesson) ++lessons else 0
@@ -92,37 +91,13 @@ class BookFlow(
         return Chapter(c.id, ci + 1, c.title, opener, sections)
     }
 
-    /** "The field": a chapter's matchups listed on its opener, each its deck's art, name, side counts and plan (§8). */
-    private fun field(c: GuideBook.Chapter): List<Item> {
-        val sides = c.sections.flatMap { it.blocks }.filterIsInstance<Block.Ledger>().map { it.side }
-        if (sides.isEmpty()) return emptyList()
-        val head = Item(listOf(piece {
-            label("The field", c(1), 0f, w(1, 3))
-            right("Side", width, 0f, T.label)
-            L
-        }), Gap.KICKER)
-        val rows = sides.map { side ->
-            Item(listOf(piece {
-                val art = matchupArt(side)
-                if (art != null) square(art, c(1), 0f, w(1, 2))
-                val x = if (art != null) c(3) else c(2)
-                val counts = "+${side.sideIn.size} −${side.sideOut.size}"
-                set(side.matchup, x, 0f, width - x - faces.medium.width(counts, T.body.size) - grid.gutter, T.body, faces.medium)
-                right(counts, width, 0f, T.body)
-                val words = if (side.plan.isNotBlank()) set(side.plan, x, L, width - x, T.body) else 0f
-                maxOf(5 * L, L + words)
-            }), Gap.NONE)
-        }
-        return listOf(head) + rows
-    }
-
     /** The section being laid out's title and words: a line's head leaves out what they already say. */
     private var said: Set<String> = emptySet()
 
     fun section(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section, ordinal: Int = 0): Section {
         val items = mutableListOf<Item>()
         val first = s.blocks.firstOrNull { it !is Block.Unknown }
-        val ownHead = first is Block.Lesson || first is Block.Ledger || (first is Block.Line && same(first.line.name, s.title))
+        val ownHead = first is Block.Lesson || (first is Block.Line && same(first.line.name, s.title))
         if (!ownHead) items += Item(listOf(piece { set(s.title, c(2), 0f, w(2), T.big) }), Gap.FIELD, id = s.id)
         // What the section says already, a line under it need not say again: its title, its words.
         said = setOf(s.title.trim()) + s.blocks.filterIsInstance<Block.Text>().map { it.text.trim() }
@@ -260,6 +235,7 @@ class BookFlow(
 
     /** Odds (§8): the title as a label; each row its label and its cards' thumbnails, its percentage right; "Computed" under. */
     private fun odds(o: Block.Odds): Item {
+        if (o.rows.size == 1) return oddsFigure(o)
         fun count(row: Block.Odds.Row): Int =
             if (row.role.isNotBlank()) facts.roles.firstOrNull { it.name.equals(row.role, ignoreCase = true) }?.count ?: 0
             else row.cards.distinct().sumOf { copies(it) }
@@ -310,6 +286,20 @@ class BookFlow(
         val f = states[at]
         val d = board(f.up, f.down, f.changed.intersect(setOf(b.line.steps[at].card)), "After step ${at + 1}", b, "")
         return Item(d.pieces, d.gap, b, "${b.id}/board")
+    }
+
+    /** One row of odds (§9): the cover's figure — 24/32 in columns 1–2, the row's words at column 3, its proof's word under them. */
+    private fun oddsFigure(o: Block.Odds): Item {
+        val row = o.rows.single()
+        val n = if (row.role.isNotBlank()) facts.roles.firstOrNull { it.name.equals(row.role, ignoreCase = true) }?.count ?: 0
+            else row.cards.distinct().sumOf { copies(it) }
+        return Item(listOf(piece {
+            var y = 0f
+            if (o.title.isNotBlank()) y += label(o.title, c(3), 0f, w(3))
+            set(GuideFacts.percent(GuideFacts.odds(n, facts.deckSize, o.hand)), c(1), y, w(1, 2), T.big)
+            val h = set(row.label, c(3), y, w(3), T.body)
+            y + h + label("Computed", c(3), y + h, w(3))
+        }), block = o, id = o.id)
     }
 
     /** A line's name at 24/32 from column 2, its note at 16/24 from line 3. */
@@ -381,57 +371,32 @@ class BookFlow(
             y
         }), Gap.FIELD, b, b?.id.orEmpty())
 
-    /** A matchup (§8, `06-matchup`): its deck's art and name, their choke; Plan; In and Out as art; Why. */
+    /**
+     * A matchup, held in its plain form until kai chooses its layout (the coordinator, 2026-12-04: not `06-matchup`): its name
+     * at 24/32 from column 2 when the section's title does not say it, their choke as a label over its card, then what comes
+     * in and what goes out as counted lists (§9), the plan and why each under its label — words and thumbnails only.
+     */
     private fun matchup(b: Block.Ledger, head: String): List<Item> {
         val side = b.side
-        val art = matchupArt(side)?.takeIf { !aside }
-        val x = if (art != null) c(3) else c(2)
         val out = mutableListOf<Item>()
+        val named = head.contains(side.matchup, ignoreCase = true)
         out += Item(listOf(piece {
-            if (art != null) square(art, c(1), 0f, w(1, 2))
-            label("vs", x, 0f, width - x)
-            var y = L + set(side.matchup, x, L, width - x, T.big)
+            var y = 0f
+            if (!named) y += set(side.matchup, c(2), 0f, w(2), T.big)
             if (side.theirChoke.isNotBlank()) {
-                y = maxOf(y, 3 * L)
-                y += label("Their choke", x, y, width - x)
-                y += set("[[${side.theirChoke}]]", x, y, width - x, T.body)
+                if (y > 0f) y += L
+                y += label("Their choke", c(2), y, w(2))
+                y += set("[[${side.theirChoke}]]", c(2), y, w(2), T.body)
             }
-            maxOf(y, if (art != null) w(1, 2) else 0f)
+            y
         }), block = b, id = b.id)
         if (side.plan.isNotBlank()) out += Item(listOf(piece { label("Plan", c(2), 0f, w(2)) + set(side.plan, c(2), L, w(2), T.body) }))
         listOf("In" to side.sideIn, "Out" to side.sideOut).forEach { (word, cards) ->
-            if (cards.isNotEmpty()) out += sideCards(word, cards)
+            if (cards.isNotEmpty()) out += Item(listOf(counted(word, cards.size, GuideFacts.counted(cards))))
         }
         if (side.why.isNotBlank()) out += Item(listOf(piece { label("Why", c(2), 0f, w(2)) + set(side.why, c(2), L, w(2), T.body) }))
         return out
     }
-
-    /** In or Out: the word and its count; the distinct cards' art two columns each, three a row; their names beside or under. */
-    private fun sideCards(word: String, cards: List<String>): Item = Item(listOf(piece {
-        val counted = GuideFacts.counted(cards)
-        label(word, c(1), 0f, w(1, 3))
-        right((if (word == "In") "+" else "−") + cards.size, width, 0f, T.label)
-        var y = L
-        val names = counted.map { (n, k) -> if (k > 1) "$n ×$k" else n }
-        val rows = counted.map { it.first }.chunked(3)
-        val side = w(1, 2)
-        rows.forEach { row ->
-            row.forEachIndexed { i, card -> square(card, c(1 + 2 * i), y, side) }
-            y += grid.linesOf(side) * L
-        }
-        // A short row leaves two columns: its names go there, each starting a line — when they fit the row's depth.
-        val beside = rows.size == 1 && rows[0].size < 3
-        val besideX = c(1 + 2 * (rows.firstOrNull()?.size ?: 0))
-        val besideW = width - besideX
-        val besideLines = names.sumOf { lineCount(it, besideW, T.body) }
-        if (beside && besideLines * L <= grid.linesOf(side) * L) {
-            var ny = L
-            names.forEach { ny += set(it, besideX, ny, besideW, T.body) }
-        } else {
-            y += set(names.joinToString(", "), c(1), y, width, T.body)
-        }
-        y
-    }), block = null)
 
     /** The picture a matchup is shown with: its deck's cover, else their key card, else none. */
     fun matchupArt(side: ReaderGuide.Side): String? =
@@ -454,17 +419,21 @@ class BookFlow(
 
     /** A hand written out as a puzzle: its cards, "What do you do with it?", and its verdict and answer once [answer]. */
     fun puzzle(h: Block.Hands.Hand, answer: Boolean): Piece =
-        handPiece(if (answer) h.verdict.ifBlank { "Hand" } else "Hand", h.cards, if (answer) h.answer else "", if (answer) null else "What do you do with it?")
+        handPiece(h.verdict.ifBlank { "Hand" }, h.cards, if (answer) h.answer else "", if (answer) null else "What do you do with it?")
 
+    /**
+     * A hand (§9): its verdict, or the puzzle's question, as a label at column 2 above the cards; the printed cards on columns
+     * 2–6 from the next line, five a row, a sixth on the next field; the verdict's words or the answer at column 2 under them.
+     */
     private fun handPiece(name: String, cards: List<String>, words: String, ask: String?): Piece = piece {
-        label(name.replaceFirstChar { it.uppercase() }, c(1), 0f, grid.column)
+        var y = label(ask ?: name.replaceFirstChar { it.uppercase() }, c(2), 0f, w(2))
         val zone = grid.column
-        cards.forEachIndexed { j, card ->
-            val row = j / 5
-            printed(card, c(2 + j % 5), row * grid.linesOf(zone * CARD) * L, zone)
+        val rowLines = grid.linesOf(zone * CARD)
+        cards.chunked(5).forEachIndexed { r, row ->
+            if (r > 0) y = y + L
+            row.forEachIndexed { j, card -> printed(card, c(2 + j), y, zone) }
+            y += rowLines * L
         }
-        var y = ((cards.size + 4) / 5).coerceAtLeast(1) * grid.linesOf(zone * CARD) * L
-        if (ask != null) y += label(ask, c(2), y, w(2))
         if (words.isNotBlank()) y += set(words, c(2), y, w(2), T.body)
         y
     }
@@ -474,7 +443,7 @@ class BookFlow(
         var y = 0f
         if (b.title.isNotBlank()) y += label(b.title, c(2), 0f, w(2))
         b.items.forEachIndexed { i, item ->
-            if (i in ticks) label("Done", c(1), y, w(1, 1)) else set((i + 1).toString(), c(1), y, w(1, 1), T.body)
+            if (i in ticks) label("Done", c(1), y, w(1, 1)) else set((i + 1).toString(), c(1), y, w(1, 1), T.body, faces.medium)
             val h = set(item, c(2), y, w(2), T.body)
             ink.tag("check:$i", 0f, y, width, h)
             y += h + if (i < b.items.lastIndex) L else 0f
@@ -576,12 +545,25 @@ class BookFlow(
         if (book.roles.isEmpty()) return emptyList()
         return book.roles.mapIndexed { i, role ->
             val count = facts.roles.firstOrNull { it.name == role.name }?.count ?: role.cards.sumOf { maxOf(1, it.copies) }
-            Item(listOf(piece {
-                label(role.name, c(2), 0f, w(2, 5))
-                right(count.toString(), width, 0f, T.label)
-                L + set(role.cards.joinToString(", ") { rc -> "[[${rc.card}]]" + if (rc.copies > 1) " ×${rc.copies}" else "" }, c(2), L, w(2), T.body)
-            }), Gap.LINE, b, if (i == 0) b.id else "")
+            Item(listOf(counted(role.name, count, role.cards.map { it.card to maxOf(1, it.copies) })), Gap.LINE, b, if (i == 0) b.id else "")
         }
+    }
+
+    /**
+     * A count of copies down a list (§9, the contents' form): a label at column 2 naming the list with its [total] right in
+     * column 6, then one card a line — its copies in column 1 in Medium, its thumbnail and name at column 2.
+     */
+    fun counted(name: String, total: Int?, cards: List<Pair<String, Int>>): Piece = piece {
+        var y = 0f
+        if (name.isNotBlank()) {
+            y += label(name, c(2), 0f, w(2, 5))
+            if (total != null) right(total.toString(), width, 0f, T.label)
+        }
+        cards.forEach { (card, n) ->
+            set(n.toString(), c(1), y, w(1, 1), T.body, faces.medium)
+            y += set("[[$card]]", c(2), y, w(2), T.body)
+        }
+        y
     }
 
     /**
