@@ -76,6 +76,7 @@ object BookHtml {
             append(STYLE).append("</style></head><body><div class=\"page\">")
             append(body)
             append("</div>")
+            append("<script>").append(SCRIPT).append("</script>")
             // Every card's picture, once: the drawings use it where they show the card.
             append(svg.library())
             append("</body></html>")
@@ -136,7 +137,7 @@ object BookHtml {
             out.append("<header class=\"cover\">")
             piece(flow.coverHead())
             val top = flow.coverTop(BookPdf.hero(flow.book))
-            piece(top, 2)
+            piece(top, 1)
             line = 1 + top.lines
             flow.coverFigure()?.let { f ->
                 val at = maxOf(11, G.nextField(line + 1))
@@ -154,10 +155,13 @@ object BookHtml {
         fun chapter(ci: Int, c: GuideBook.Chapter) {
             val ch = flow.chapter(ci, c)
             out.append("<section class=\"chapter\" id=\"").append(attr(c.id)).append("\">")
-            // The head sticking to the top while the chapter is read: its number and name.
-            out.append("<div class=\"head\">").append(svg.svg(flow.runningHead(ci + 1, c.title, "").drawing)).append("</div>")
             line = 1
+            out.append("<div class=\"opener\">")
             ch.opener.forEach { item(it) }
+            out.append("</div>")
+            // The head sticking to the top while the chapter is read: its number and name, shown only once the opener has
+            // gone under it (§8: an opener's own head is its folio), so the two never stand together.
+            out.append("<div class=\"head\"><div class=\"bar\">").append(svg.svg(flow.runningHead(ci + 1, c.title, "").drawing)).append("</div></div>")
             ch.sections.forEach { s ->
                 out.append("<article id=\"").append(attr(s.id)).append("\" style=\"margin-top:").append(3 * 24).append("px\">")
                 line = 1
@@ -180,6 +184,10 @@ object BookHtml {
         }
     }
 
+    /** Shows a chapter's head once its opener has scrolled above the window's top edge, and hides it again above. */
+    private const val SCRIPT = "document.querySelectorAll('.chapter').forEach(function(c){var o=c.querySelector('.opener'),h=c.querySelector('.head');" +
+        "if(!o||!h||!window.IntersectionObserver)return;new IntersectionObserver(function(e){var r=e[0];h.classList.toggle('on',!r.isIntersecting&&r.boundingClientRect.top<0)}).observe(o)})"
+
     internal fun esc(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     internal fun attr(s: String): String = esc(s).replace("\"", "&quot;")
@@ -201,9 +209,11 @@ object BookHtml {
         .rail{display:none}
         .links{position:relative}
         .links a{position:absolute;left:0;right:0;display:block}
-        .cover{padding-top:${px(G.headLine - 12)}}
+        .cover{padding-top:${px(G.headLine)}}
         .chapter{margin-top:${px(4 * BookGrid.LINE)}}
-        .head{position:sticky;top:0;z-index:1;background:#fff;padding:${px(G.headLine - 12)} 0 ${px(BookGrid.LINE)}}
+        .head{position:sticky;top:0;height:0;z-index:1}
+        .head .bar{position:absolute;left:-${px(G.margin)};right:-${px(G.margin)};top:0;background:#fff;padding:${px(G.headLine)} ${px(G.margin)} ${px(BookGrid.LINE)};visibility:hidden}
+        .head.on .bar{visibility:visible}
         article,figure[id]{scroll-margin-top:${px(3 * BookGrid.LINE)}}
         footer{margin-top:${px(4 * BookGrid.LINE)}}
         @media (min-width:1024px){

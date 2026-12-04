@@ -646,7 +646,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   words goes inside `Ink.group("card"|"mark"|"edges")`, or `BookFrameATest` fails.
   **The interactive book** (1.1.87): a puzzle hand's answer waits for Show the answer and is graded by the person, checklist
   ticks are kept, odds switch between five and six cards — ticks and grades are marks too (`Mark.ticks`, `got`, `missed`).
-  `tools/shoot.sh --ai=panel|empty|wizard|setup|tune|review|chart|demo|reason|teach|study|guide|refactor|end|brain|quick|profile|about|petted|picture|visual|attach|summarised|context|listening|talk|voice|checked|reader|reader-lines|reader-lessons|reader-empty --ai-step=KEY:anthropic` photographs it; `--book=pdf|json` writes the sample book.
+  `tools/shoot.sh --ai=panel|empty|wizard|setup|tune|review|chart|demo|reason|teach|study|guide|refactor|end|brain|quick|profile|about|petted|picture|visual|attach|summarised|context|listening|talk|voice|checked|reader|reader-lines|reader-lessons|reader-roles|reader-empty --ai-step=KEY:anthropic` photographs it; `--book=pdf|json` writes the sample book.
 
 - **Sync: bring your cloud** (1.0.68, `docs/SYNC.md`, `NEUE.md` §4m): Settings › Sync meets the other
   devices in a synced **folder** (desk path, or an Android `OpenDocumentTree` grant), **WebDAV**, or

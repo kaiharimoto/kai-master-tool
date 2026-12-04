@@ -1848,7 +1848,7 @@ The long reasons sit under the first table only where they must; the third is to
         }
         // 1.0.67: the reader's guide, the sample book open in the reader; --ai=reader-lines lands on the first line,
         // reader-lessons on the lessons, reader-empty is a deck with no book.
-        "reader", "reader-lines", "reader-lessons", "reader-empty" -> {
+        "reader", "reader-lines", "reader-lessons", "reader-roles", "reader-empty" -> {
             val deckId = h.builder.deckId ?: "studio-lab"
             val path = GuideBook.path(deckId)
             if (mode == "reader-empty") {
@@ -1859,6 +1859,8 @@ The long reasons sit under the first table only where they must; the third is to
                 // Where the reader opens: the Lessons chapter, or the first line with its boards (frame A's rows).
                 val target = when (mode) {
                     "reader-lessons" -> book.chapters.firstOrNull { it.title == "Lessons" }?.id
+                    "reader-roles" -> book.chapters.flatMap { it.sections }.flatMap { it.blocks }
+                        .firstOrNull { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.CardNotes }?.id
                     "reader-lines" -> book.chapters.flatMap { it.sections }.flatMap { it.blocks }
                         .firstOrNull { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.Line && it.frames }?.id
                     else -> null

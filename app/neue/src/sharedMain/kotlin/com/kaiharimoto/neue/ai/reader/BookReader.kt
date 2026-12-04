@@ -266,35 +266,58 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 return@Column
             }
             val f = flow ?: return@Column
-            Row(Modifier.weight(1f).fillMaxWidth()) {
-                if (contents && wide) {
-                    Box(Modifier.width((f.width + 48).dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 24.dp, top = 72.dp, bottom = 24.dp)) {
-                        Contents(f, jump, cards)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // The phone's column (§2): 352 at a point a dp, less on a window narrower than the phone's page. At a desk
+                // the contents stand in a rail to its left, the two centred together, as the HTML sets them.
+                val rail = contents && wide
+                val railW = (f.width + 2 * BookGrid.PHONE.margin).dp
+                val gap = (4 * BookGrid.LINE).dp
+                val room = maxWidth - if (rail) railW + gap else 0.dp
+                val z = minOf(1f, (room.value - 2 * BookGrid.PHONE.margin) / f.width).coerceAtLeast(0.5f)
+                val column = (f.width * z).dp
+                val page = column + (2 * BookGrid.PHONE.margin * z).dp
+                // The chapter whose head stands at the top: once its opener has gone under it (§8: an opener's head is its folio).
+                val headOf by remember(rows) {
+                    derivedStateOf {
+                        val r = rows.getOrNull(list.firstVisibleItemIndex)
+                        r?.chapter?.takeIf { it in f.book.chapters.indices && !r.opener }
                     }
                 }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                    // The phone's column (§2): 352 at a point a dp, less on a window narrower than the phone's page.
-                    val z = minOf(1f, (maxWidth.value - 2 * BookGrid.PHONE.margin) / f.width).coerceAtLeast(0.5f)
-                    val column = (f.width * z).dp
-                    CompositionLocalProvider(LocalCardLink provides open) {
-                        LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
-                            items(rows, key = { it.id }) { row ->
-                                Box(Modifier.width(column).padding(top = (row.before * BookGrid.LINE * z).dp)) {
-                                    when {
-                                        row.id == SOURCES -> Pieces(sourcePieces(f, book), z, cards) {}
-                                        row.id == ORPHANS -> Orphans(orphans) { gone -> keep(notes.remove(gone)) }
-                                        row.cover -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("chapter:")) jump(chapterId(f, tag)) else open(tag.substringAfter(':')) }
-                                        row.item != null -> ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older)
-                                        else -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
-                                    }
-                                    if (row.unwritten && onBuilder) {
-                                        Box(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp, top = (3 * BookGrid.LINE * z).dp)) {
-                                            MuButton("Write it", write, variant = BtnVariant.SECONDARY, size = BtnSize.SM, arrow = true)
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
+                    if (rail) {
+                        Box(Modifier.width(railW).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = BookGrid.PHONE.margin.dp, top = BookGrid.PHONE.top.dp, bottom = 24.dp)) {
+                            Contents(f, jump, cards)
+                        }
+                        Box(Modifier.width(gap))
+                    }
+                    Box(Modifier.width(page).fillMaxHeight()) {
+                        CompositionLocalProvider(LocalCardLink provides open) {
+                            LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
+                                items(rows, key = { it.id }) { row ->
+                                    Box(Modifier.width(column).padding(top = (row.before * BookGrid.LINE * z).dp)) {
+                                        when {
+                                            row.id == SOURCES -> Pieces(sourcePieces(f, book), z, cards) {}
+                                            row.id == ORPHANS -> Orphans(orphans) { gone -> keep(notes.remove(gone)) }
+                                            row.cover -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("chapter:")) jump(chapterId(f, tag)) else open(tag.substringAfter(':')) }
+                                            row.item != null -> ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older)
+                                            else -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
+                                        }
+                                        if (row.unwritten && onBuilder) {
+                                            Box(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp, top = (3 * BookGrid.LINE * z).dp)) {
+                                                MuButton("Write it", write, variant = BtnVariant.SECONDARY, size = BtnSize.SM, arrow = true)
+                                            }
                                         }
                                     }
                                 }
+                                item(key = "end") { Box(Modifier.height(80.dp)) }
                             }
-                            item(key = "end") { Box(Modifier.height(80.dp)) }
+                        }
+                        // The running head over the scroll, on the line 24 below its top, once the chapter's opener is gone.
+                        headOf?.let { ci ->
+                            val head = remember(f, ci) { f.runningHead(ci + 1, f.book.chapters[ci].title, "") }
+                            Box(Modifier.fillMaxWidth().background(c.paper).padding(top = (BookGrid.PHONE.headLine * z).dp, bottom = (BookGrid.LINE * z).dp), contentAlignment = Alignment.TopCenter) {
+                                DrawingView(head.drawing, z, cards)
+                            }
                         }
                     }
                 }
@@ -338,15 +361,18 @@ private class Row(
     val part: Int = 0,
     val cover: Boolean = false,
     val unwritten: Boolean = false,
+    /** Part of a chapter's opener: the running head waits until it has gone under it. */
+    val opener: Boolean = false,
 )
 
 /** The book as rows, spaced as the scroll spaces them (§2): whole lines from each section's start. */
 private fun rowsOf(f: BookFlow): List<Row> = buildList {
     val g = BookGrid.PHONE
     // The cover (§8): its head, its art and name, its figure, its contents.
-    add(Row("cover/head", -1, 0, null, listOf(f.coverHead()), cover = true))
+    // The page's top (§2): the head on the line 24 below the scroll's edge.
+    add(Row("cover/head", -1, 1, null, listOf(f.coverHead()), cover = true))
     val top = f.coverTop(BookPdf.hero(f.book))
-    add(Row("cover", -1, 2, null, listOf(top), cover = true))
+    add(Row("cover", -1, 1, null, listOf(top), cover = true))
     var line = 1 + top.lines
     f.coverFigure()?.let { fig ->
         val at = maxOf(11, g.nextField(line + 1))
@@ -355,18 +381,17 @@ private fun rowsOf(f: BookFlow): List<Row> = buildList {
     }
     add(Row("cover/contents", -1, 2, null, listOf(f.contents(f.book.chapters) { "" }), cover = true))
     f.chapters().forEachIndexed { ci, ch ->
-        // The chapter's head, as the PDF's running head: its number and name.
-        add(Row("${ch.id}/head", ci, 4, null, listOf(f.runningHead(ci + 1, ch.title, ""))))
         line = 1
         val seen = HashMap<Block, Int>()
-        fun put(item: BookFlow.Item, idPrefix: String, k: Int) {
-            val before = gapOf(item.gap, line)
+        fun put(item: BookFlow.Item, idPrefix: String, k: Int, opener: Boolean = false) {
+            // A chapter starts four lines under the last, as the scroll's chapters do.
+            val before = if (opener && k == 0) 4 else gapOf(item.gap, line)
             val part = item.block?.let { b -> seen.getOrElse(b) { 0 }.also { seen[b] = it + 1 } } ?: 0
             val id = item.id.ifBlank { "$idPrefix/$k" }
-            add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, item, part = part, unwritten = !f.book.chapters[ci].written && k == 0))
+            add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, item, part = part, unwritten = !f.book.chapters[ci].written && k == 0, opener = opener))
             line += before + item.lines
         }
-        ch.opener.forEachIndexed { k, item -> put(item, ch.id, k) }
+        ch.opener.forEachIndexed { k, item -> put(item, ch.id, k, opener = true) }
         ch.sections.forEach { s ->
             line = 1
             s.items.forEachIndexed { k, item -> put(if (k == 0) BookFlow.Item(item.pieces, BookFlow.Gap.NONE, item.block, item.id.ifBlank { s.id }) else item, s.id, k) }

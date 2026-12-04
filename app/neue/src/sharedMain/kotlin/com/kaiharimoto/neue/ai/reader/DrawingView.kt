@@ -34,6 +34,15 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.CardArt
+import com.kaiharimoto.neue.cards.LocalCustomPictures
+import com.kaiharimoto.neue.cards.LocalArts
+import com.kaiharimoto.neue.cards.artData
+import com.kaiharimoto.neue.cards.LocalArtSource
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
 import com.kaiharimoto.mastertool.core.ai.report.book.Pen
 import com.kaiharimoto.mastertool.core.ai.report.book.Shape
@@ -246,14 +255,23 @@ internal fun Artwork(name: String, w: Float, h: Float, cards: (String) -> Card?)
     }
     val box = Pen.coverArt(0f, 0f, w, h)
     Box(Modifier.size(w.dp, h.dp).clipToBounds()) {
-        // The card is larger than the box it is cut to: measured at its own size, not squeezed into the box's.
+        // The picture itself, not a whole NeueCard: the art library's original when it has one, else the card's own image
+        // (the small render for a small box), placed so its art window covers the box.
+        // The artwork the person chose for the card, or their own picture, as NeueCard draws it.
+        val choice = LocalArts.current[card.id.value]
+        val custom = LocalCustomPictures.current
+        val drawn = remember(card, choice, custom?.version) { custom?.drawn(card, choice) ?: CardArt.show(card, choice?.let(::CardId)) }
+        val library = LocalArtSource.current
+        val model = remember(drawn, library, w, library?.version) {
+            artData(library?.fileFor(drawn.id.value) ?: if (w <= 60f) (drawn.imageUrlSmall ?: drawn.imageUrl) else (drawn.imageUrl ?: drawn.imageUrlSmall))
+        }
         Box(
             Modifier.layout { m, _ ->
                 val p = m.measure(Constraints.fixed(box[2].dp.roundToPx(), box[3].dp.roundToPx()))
                 layout(w.dp.roundToPx(), h.dp.roundToPx()) { p.place(box[0].dp.roundToPx(), box[1].dp.roundToPx()) }
             },
         ) {
-            NeueCard(card, Modifier.fillMaxSize(), foil = "off")
+            AsyncImage(model = model, contentDescription = card.name, contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High, modifier = Modifier.fillMaxSize())
         }
     }
 }
