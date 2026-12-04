@@ -168,4 +168,18 @@ class OperatorServerTest {
         assertEquals(200, ok.statusCode())
         assertEquals(OperatorProbe.answer("abc123"), ok.body())
     }
+
+    @Test
+    fun aPictureInTheDataFolderComesBackAsASmallerJpeg() {
+        val png = org.jetbrains.skia.Surface.makeRasterN32Premul(2000, 1000).let { s ->
+            s.canvas.clear(-16777216)
+            s.makeImageSnapshot().encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes
+        }
+        java.io.File(desk.data, "pictures/board.png").writeBytes(png)
+        val r = call(OperatorTools.READ, """{"path":"pictures/board.png"}""")
+        val image = r["content"]!!.jsonArray.map { it.jsonObject }.single { it["type"]!!.jsonPrimitive.content == "image" }
+        val jpeg = org.jetbrains.skia.Image.makeFromEncoded(Base64.getDecoder().decode(image["data"]!!.jsonPrimitive.content))
+        assertEquals(1280, jpeg.width)
+        assertEquals(640, jpeg.height)
+    }
 }

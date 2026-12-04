@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.operator
 
 import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.platform.DiagnosticSystem
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.serialization.json.Json
 
@@ -15,9 +16,8 @@ object OperatorStatus {
 
     fun live(h: NeueHolders): String = buildString {
         val p = h.neue.prefs
-        val r = Runtime.getRuntime()
         appendLine("App: Neue Master Tool ${Platform.version} on ${Platform.os.name.lowercase()} (${System.getProperty("os.name")} ${System.getProperty("os.version")})")
-        appendLine("Running for: ${minutes(System.currentTimeMillis() - h.bornAt)} · memory ${(r.totalMemory() - r.freeMemory()) / MB} of ${r.maxMemory() / MB} MB")
+        appendLine("Running for: ${minutes(System.currentTimeMillis() - h.bornAt)} · ${DiagnosticSystem.memory()}${DiagnosticSystem.process()}")
         appendLine("Data folder: ${Platform.dataDir.absolutePath}")
         appendLine("Page in view: ${h.neue.page.title}${if (h.neue.menu != null) " · a menu is open" else ""}${if (h.neue.aiSetup) " · Ai's setup is open" else ""}")
         appendLine()
@@ -45,6 +45,4 @@ object OperatorStatus {
         val m = ms / 60_000
         return if (m < 60) "$m min" else "${m / 60} h ${m % 60} min"
     }
-
-    private const val MB = 1024 * 1024
 }
