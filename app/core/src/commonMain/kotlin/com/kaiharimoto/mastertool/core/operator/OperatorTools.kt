@@ -24,6 +24,8 @@ object OperatorTools {
     const val SET_PREFS = "desk_set_prefs"
     const val CREW = "desk_crew"
     const val NOTE = "desk_note"
+    const val UPDATE = "desk_update"
+    const val RESTART = "desk_restart"
 
     private const val PAGE = "Pages at 15,000 characters: the end of a page says what is left and the offset that continues it."
 
@@ -176,6 +178,31 @@ object OperatorTools {
             "Puts a note in the app from Claude (\"Claude: …\"), shown as the app's notes are and kept in this server's log: " +
                 "how Claude advises kai in the app itself.",
             schema { string("text", "What to say, briefly.", required = true) },
+            ToolGroup.APP, destructive = true,
+        ),
+        ToolSpec(
+            UPDATE,
+            "Updates the app to the newest neue-v release for this computer, unattended and with a way back (K.2b). Without " +
+                "confirm it only says what it would install, whether the build running now is kept to go back to, what runs, " +
+                "and how the last update ended. With confirm: true it waits for running work (wait_minutes) or refuses with what " +
+                "runs unless force, keeps this build's installer in updates/, installs, and closes this build. The new one has " +
+                "120 s to say it is alive, or this one is put back; three crashes within an hour of it put this one back too. " +
+                "operator/update.log and desk_status say how it ended.",
+            schema {
+                boolean("confirm", "true installs; anything else only says what would be installed.")
+                boolean("force", "Install even while work runs (crews resume after the restart).")
+                integer("wait_minutes", "How long to wait for running work to finish first (at most 30).", min = 0)
+            },
+            ToolGroup.APP, destructive = true,
+        ),
+        ToolSpec(
+            RESTART,
+            "Closes the app and opens it again, through the same launcher the updater uses; this server comes back with it. " +
+                "Waits for running work (wait_minutes) or refuses with what runs unless force. Desk only.",
+            schema {
+                boolean("force", "Restart even while work runs.")
+                integer("wait_minutes", "How long to wait for running work to finish first (at most 30).", min = 0)
+            },
             ToolGroup.APP, destructive = true,
         ),
     )

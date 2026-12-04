@@ -49,6 +49,25 @@ class NeueUpdates(
     /** A line for a toast, consumed once shown. */
     var message by mutableStateOf<String?>(null)
 
+    /** Asks GitHub now and waits for the answer (Claude at your desk's `desk_update`); the title bar learns it too. */
+    suspend fun checkNow(): NeueUpdateStatus {
+        val result = checker.check()
+        if (result is NeueUpdateStatus.Available) {
+            available = result.update
+            status = "${result.update.versionName} is available"
+        } else if (result == NeueUpdateStatus.UpToDate) {
+            available = null
+            status = "Up to date"
+        }
+        return result
+    }
+
+    /** This machine's installer of [version], from its release: the way back when none was kept. */
+    suspend fun installerOf(version: String) = checker.installerOf(version)
+
+    /** [url] downloaded to [target] (off the frame thread), its progress shown as an install's is. */
+    fun fetch(url: String, target: File, expected: Long): File = download(url, target, expected)
+
     fun check(userInitiated: Boolean) {
         if (checking) return
         scope.launch {

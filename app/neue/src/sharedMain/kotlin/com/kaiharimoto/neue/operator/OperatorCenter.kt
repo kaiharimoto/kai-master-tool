@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorDoor
@@ -71,6 +72,13 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         private set
     var check by mutableStateOf<LoungeProbe.Probe?>(null)
         private set
+    /** Keep Neue running can be registered here: an installed build on Windows or a Mac (K.2b). */
+    val canKeepRunning: Boolean get() = DeskLaunch.canKeepRunning
+    /** Why Keep Neue running could not be registered or removed, said under its switch. */
+    var keepProblem by mutableStateOf<String?>(null)
+        private set
+    /** What Keep Neue running was last made to match this launch: null until the first [apply]. */
+    private var keptRunning: Boolean? = null
 
     @Volatile private var nonce: String? = null
     private val clients = HashSet<String>()
@@ -105,11 +113,27 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
      */
     fun apply() {
         if (!available) return
+        applyKeepRunning()
         if (prefs.on && loadToken() == null) {
             problem = "The keys file (secrets/credentials.json) could not be read, so the operator stays shut and nothing was written over it."
             return
         }
         life.apply(prefs)
+    }
+
+    /**
+     * Keep Neue running made to match its switch: registered at every launch while on (so it starts the build installed now),
+     * removed once when turned off. Off the frame thread: it runs Task Scheduler or launchctl.
+     */
+    private fun applyKeepRunning() {
+        val want = prefs.keepRunning
+        if (!DeskLaunch.canKeepRunning || keptRunning == want || (keptRunning == null && !want)) { keptRunning = want; return }
+        keptRunning = want
+        Background.thread("Keep Neue running") {
+            val r = DeskLaunch.keepRunning(want)
+            DiagnosticLog.event("Keep Neue running ${if (want) "registered" else "removed"}${r.exceptionOrNull()?.let { ": failed, ${it.message}" } ?: ""}")
+            scope.launch { keepProblem = r.exceptionOrNull()?.let { "Could not ${if (want) "register" else "remove"} it: ${it.message}" } }
+        }
     }
 
     /** `<data>/operator/alive.json`: this version started its server, and when (K.2's updater reads it after an install). */

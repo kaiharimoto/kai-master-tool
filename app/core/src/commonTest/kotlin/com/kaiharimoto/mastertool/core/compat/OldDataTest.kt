@@ -158,6 +158,8 @@ class OldDataTest {
         // K.1's own shape reads back as written.
         val k1 = prefs.decodeFromString(NeuePreferences.serializer(), """{"operator":{"on":true,"door":true,"onlyClaude":false,"port":48000,"hostname":"desk.labrynth.info"}}""").sanitised()
         assertEquals(com.kaiharimoto.mastertool.core.operator.OperatorPrefs(true, true, false, 48000, "desk.labrynth.info"), k1.operator)
+        // K.2b: K.1's shape has no keepRunning, so Keep Neue running reads as off.
+        assertFalse(k1.operator.keepRunning)
     }
 
     @Test

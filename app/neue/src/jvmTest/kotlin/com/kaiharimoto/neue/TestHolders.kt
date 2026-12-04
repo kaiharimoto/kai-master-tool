@@ -111,7 +111,7 @@ import kotlin.test.assertTrue
  * and `BackupRoundTripTest` backs up and restores.
  */
 internal object TestHolders {
-    fun make(scope: CoroutineScope): NeueHolders {
+    fun make(scope: CoroutineScope, updates: NeueUpdates? = null): NeueHolders {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
         val database = DatabaseFactory.create { driver }
         database.transaction {
@@ -163,7 +163,7 @@ internal object TestHolders {
             layout = DeckLayoutState(deps.preferencesRepository, scope),
             neue = NeueState(deps.preferencesRepository, scope),
             drag = NeueDrag(builder),
-            updates = NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(offline), "test", DesktopOs.LINUX), scope),
+            updates = updates ?: NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(offline), "test", DesktopOs.LINUX), scope),
             art = art,
             shots = DeckShots(art, scope),
             webs = Webs(deps, scope),

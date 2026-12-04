@@ -1,0 +1,249 @@
+package com.kaiharimoto.mastertool.core.operator
+
+import com.kaiharimoto.mastertool.core.update.MacInstall
+
+/**
+ * Updates with a way back (Phase K, K.2b, `K.md` §3½): the scripts that install a new build once this one has quit, give it
+ * [ALIVE_SECONDS] to write `operator/alive.json` with its own version, and otherwise put the kept build back; the update log
+ * they and the app write; the crash rule that rolls an update back; and Keep Neue running's per-user registrations.
+ * Pure text, so each script is tested here and run only on kai's machines.
+ */
+object Unattended {
+    /** How long a new build has to say it is alive. */
+    const val ALIVE_SECONDS = 120
+    private const val STEP = 5
+
+    /** Crashes of a new build within [CRASH_WINDOW_MS] of its first start that roll it back. */
+    const val CRASHES_TO_ROLL_BACK = 3
+    const val CRASH_WINDOW_MS = 60 * 60 * 1000L
+
+    /** `<data>/updates/`: each installed build's installer, so the one before can be put back. */
+    const val UPDATES = "updates"
+    /** `<data>/operator/update.log`: what each update came to, in words. */
+    const val LOG = "update.log"
+    /** How many installers [UPDATES] keeps (the one running and the one before). */
+    const val KEEP = 3
+
+    // ---- the update log: the scripts write words, the app reads the last outcome ----
+    const val INSTALLING = "installing"
+    const val ALIVE = "alive"
+    const val ROLLED_BACK = "rolled back"
+    const val FAILED = "failed"
+    const val STARTED = "started"
+
+    /** One outcome of an update, read back from the log. */
+    data class Outcome(val word: String, val version: String, val line: String)
+
+    /** The last outcome in [log] (installing, alive, rolled back, failed, started), or null. */
+    fun last(log: String?): Outcome? = log.orEmpty().lines().asReversed().firstNotNullOfOrNull { outcome(it) }
+
+    /** Every outcome line of [log], oldest first. */
+    fun outcomes(log: String?): List<Outcome> = log.orEmpty().lines().mapNotNull { outcome(it) }
+
+    private fun outcome(line: String): Outcome? {
+        val words = listOf(ROLLED_BACK, INSTALLING, ALIVE, FAILED, STARTED)
+        val at = words.firstNotNullOfOrNull { w -> Regex("""(^|\s)${Regex.escape(w)} (\S+)""").find(line)?.let { w to it } } ?: return null
+        return Outcome(at.first, at.second.groupValues[2], line.trim())
+    }
+
+    /**
+     * The line the new build writes at its first start after an update: `started <version> at <ms>`, read by [startedAt].
+     * Written once, when the log's last word is [INSTALLING] or [ALIVE] for this very version.
+     */
+    fun startedLine(version: String, at: Long): String = "$STARTED $version at $at"
+
+    /** Whether [version] has just been installed and has not said [STARTED] yet. */
+    fun firstStart(log: String?, version: String): Boolean {
+        val mine = outcomes(log).lastOrNull { it.version == version } ?: return false
+        return mine.word == INSTALLING || mine.word == ALIVE
+    }
+
+    /** When [version] first started after its update, from the log; null when it was not installed by an update. */
+    fun startedAt(log: String?, version: String): Long? =
+        log.orEmpty().lines().lastOrNull { it.trim().startsWith("$STARTED $version at ") }?.substringAfterLast(" at ")?.trim()?.toLongOrNull()
+
+    /**
+     * Three crashes of [version] within an hour of its first start after an update roll it back (`K.md` §3½), as the
+     * 120-second check does. [crashes] are each crash's time and version; only a version an update installed is ever
+     * rolled back, and only while a kept installer of the one before exists (the caller's to check).
+     */
+    fun crashRollback(startedAt: Long?, version: String, crashes: List<Pair<Long, String>>): Boolean {
+        val from = startedAt ?: return false
+        val mine = crashes.count { (at, v) -> v == version && at >= from && at - from <= CRASH_WINDOW_MS }
+        return mine >= CRASHES_TO_ROLL_BACK
+    }
+
+    /** The installer name kept in [UPDATES] for [version]. */
+    fun keptName(version: String, extension: String): String = "neue-master-tool-$version.$extension"
+
+    /** The version a kept installer is for, from its name; null for anything else. */
+    fun keptVersion(name: String): String? =
+        Regex("""^neue-master-tool-(\d+\.\d+\.\d+)(-[a-z0-9]+)?\.(msi|dmg|deb)$""").find(name)?.groupValues?.get(1)
+
+    // ---- Windows ----
+
+    /** A value inside a `set "NAME=value"` line: `%` doubled so cmd never expands it. */
+    private fun cmdValue(v: String) = v.replace("%", "%%").replace("\"", "")
+
+    /**
+     * The update on Windows: waits for this process ([pid]) to end, installs [newMsi] in place (the MSI is per-user, so no
+     * administrator), starts [exe], and waits [ALIVE_SECONDS] for `alive.json` to name [version]. If it never does, the new
+     * build is ended, uninstalled, [keptMsi] (the build it replaced, [from]) installed again and started. Every outcome is a
+     * line of [log].
+     */
+    fun windows(newMsi: String, keptMsi: String?, exe: String, alive: String, version: String, from: String, log: String, pid: Long): String = buildString {
+        val image = exe.substringAfterLast('\\').substringAfterLast('/')
+        appendLine("@echo off")
+        appendLine("setlocal")
+        appendLine("set \"NEW=${cmdValue(newMsi)}\"")
+        appendLine("set \"KEPT=${cmdValue(keptMsi.orEmpty())}\"")
+        appendLine("set \"EXE=${cmdValue(exe)}\"")
+        appendLine("set \"ALIVE=${cmdValue(alive)}\"")
+        appendLine("set \"LOG=${cmdValue(log)}\"")
+        appendLine(":wait")
+        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (timeout /t 1 /nobreak >nul & goto wait)")
+        appendLine(">>\"%LOG%\" echo %DATE% %TIME% $INSTALLING $version over $from")
+        appendLine("del /q \"%ALIVE%\" 2>nul")
+        appendLine("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
+        appendLine("if errorlevel 1 (")
+        appendLine("  >>\"%LOG%\" echo %DATE% %TIME% $FAILED $version: the installer ended with code %ERRORLEVEL%, so $from stays")
+        appendLine("  start \"\" \"%EXE%\"")
+        appendLine("  goto end")
+        appendLine(")")
+        appendLine("start \"\" \"%EXE%\"")
+        appendLine("for /L %%i in (1,1,${ALIVE_SECONDS / STEP}) do (")
+        appendLine("  timeout /t $STEP /nobreak >nul")
+        appendLine("  findstr /C:\"\\\"$version\\\"\" \"%ALIVE%\" >nul 2>&1 && goto ok")
+        appendLine(")")
+        appendLine("taskkill /IM \"$image\" /F >nul 2>&1")
+        appendLine("if \"%KEPT%\"==\"\" (")
+        appendLine("  >>\"%LOG%\" echo %DATE% %TIME% $FAILED $version: it did not say it was alive within $ALIVE_SECONDS s, and no installer of $from was kept to put back")
+        appendLine("  goto end")
+        appendLine(")")
+        appendLine("start \"\" /wait msiexec /x \"%NEW%\" /passive /norestart")
+        appendLine("start \"\" /wait msiexec /i \"%KEPT%\" /passive /norestart")
+        appendLine(">>\"%LOG%\" echo %DATE% %TIME% $ROLLED_BACK $version to $from: it did not say it was alive within $ALIVE_SECONDS s")
+        appendLine("start \"\" \"%EXE%\"")
+        appendLine("goto end")
+        appendLine(":ok")
+        appendLine(">>\"%LOG%\" echo %DATE% %TIME% $ALIVE $version")
+        appendLine(":end")
+        appendLine("endlocal")
+    }
+
+    /**
+     * A build put back on Windows after [CRASHES_TO_ROLL_BACK] crashes: waits for [pid], uninstalls [newMsi] ([version]),
+     * installs [keptMsi] ([to]) and starts it.
+     */
+    fun windowsRollback(newMsi: String, keptMsi: String, exe: String, version: String, to: String, log: String, pid: Long, why: String): String = buildString {
+        appendLine("@echo off")
+        appendLine("setlocal")
+        appendLine("set \"NEW=${cmdValue(newMsi)}\"")
+        appendLine("set \"KEPT=${cmdValue(keptMsi)}\"")
+        appendLine("set \"EXE=${cmdValue(exe)}\"")
+        appendLine("set \"LOG=${cmdValue(log)}\"")
+        appendLine(":wait")
+        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (timeout /t 1 /nobreak >nul & goto wait)")
+        appendLine("start \"\" /wait msiexec /x \"%NEW%\" /passive /norestart")
+        appendLine("start \"\" /wait msiexec /i \"%KEPT%\" /passive /norestart")
+        appendLine(">>\"%LOG%\" echo %DATE% %TIME% $ROLLED_BACK $version to $to: ${cmdValue(why).replace("&", "and").replace("|", "/").replace(">", "").replace("<", "")}")
+        appendLine("start \"\" \"%EXE%\"")
+        appendLine("endlocal")
+    }
+
+    /** A restart on Windows: waits for [pid], then starts [exe]. */
+    fun windowsRestart(exe: String, pid: Long): String = buildString {
+        appendLine("@echo off")
+        appendLine(":wait")
+        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (timeout /t 1 /nobreak >nul & goto wait)")
+        appendLine("start \"\" \"${cmdValue(exe)}\"")
+    }
+
+    // ---- Mac and Linux ----
+
+    private fun q(v: String) = MacInstall.quote(v)
+
+    /** A restart on a Mac or Linux: waits for [pid], then runs [command] (`open <bundle>`, or the launcher again). */
+    fun shRestart(command: List<String>, pid: Long): String = buildString {
+        appendLine("#!/bin/sh")
+        appendLine("while kill -0 $pid 2>/dev/null; do sleep 0.2; done")
+        appendLine(command.joinToString(" ") { q(it) } + " >/dev/null 2>&1 &")
+    }
+
+    // ---- Keep Neue running ----
+
+    /** The scheduled task's name on Windows, and the LaunchAgent's label on a Mac. */
+    const val TASK = "Neue Master Tool keep running"
+    const val AGENT = "info.kaiharimoto.neue.keeprunning"
+    const val MINUTES = 10
+
+    /** VBScript string literal of [v]. */
+    private fun vbs(v: String) = "\"" + v.replace("\"", "\"\"") + "\""
+
+    /**
+     * The keep-running check on Windows, run hidden by `wscript`: starts [exe] when no process of its name runs. The same
+     * file is the scheduled task's action (every [MINUTES]) and the Startup folder's entry (at sign-in).
+     */
+    fun windowsKeeper(exe: String): String {
+        val image = exe.substringAfterLast('\\').substringAfterLast('/')
+        return listOf(
+            "' Neue Master Tool: keep it running (Settings > Claude at your desk). Turning the switch off removes this file.",
+            "Set procs = GetObject(\"winmgmts:\").ExecQuery(\"select ProcessId from Win32_Process where Name=${"'" + image.replace("'", "''") + "'"}\")",
+            "If procs.Count = 0 Then CreateObject(\"WScript.Shell\").Run ${vbs("\"" + exe + "\"")}, 1, False",
+        ).joinToString("\r\n") + "\r\n"
+    }
+
+    private fun xml(v: String) = v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+    /**
+     * The scheduled task, as Task Scheduler's XML (registered with `schtasks /Create /XML`, per user, no administrator):
+     * every [MINUTES] minutes from [startIso], indefinitely, `wscript //B` on [keeper]; never twice at once; runs on battery.
+     */
+    fun windowsTask(keeper: String, startIso: String): String = """
+        |<?xml version="1.0" encoding="UTF-16"?>
+        |<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+        |  <RegistrationInfo><Description>${xml("Starts Neue Master Tool again if it is not running. Settings > Claude at your desk > Keep Neue running.")}</Description></RegistrationInfo>
+        |  <Triggers>
+        |    <TimeTrigger>
+        |      <StartBoundary>$startIso</StartBoundary>
+        |      <Enabled>true</Enabled>
+        |      <Repetition><Interval>PT${MINUTES}M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>
+        |    </TimeTrigger>
+        |  </Triggers>
+        |  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+        |  <Settings>
+        |    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+        |    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+        |    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+        |    <StartWhenAvailable>true</StartWhenAvailable>
+        |    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+        |    <Enabled>true</Enabled>
+        |  </Settings>
+        |  <Actions Context="Author">
+        |    <Exec><Command>wscript.exe</Command><Arguments>${xml("//B \"$keeper\"")}</Arguments></Exec>
+        |  </Actions>
+        |</Task>
+        |""".trimMargin()
+
+    /** The Mac's LaunchAgent: at sign-in and every [MINUTES] minutes, opens [bundle] in the background unless it runs. */
+    fun macAgent(bundle: String): String {
+        val check = "pgrep -f ${q("$bundle/Contents/MacOS/")} >/dev/null || open -g ${q(bundle)}"
+        return """
+            |<?xml version="1.0" encoding="UTF-8"?>
+            |<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            |<plist version="1.0">
+            |<dict>
+            |  <key>Label</key><string>$AGENT</string>
+            |  <key>ProgramArguments</key>
+            |  <array><string>/bin/sh</string><string>-c</string><string>${xml(check)}</string></array>
+            |  <key>RunAtLoad</key><true/>
+            |  <key>StartInterval</key><integer>${MINUTES * 60}</integer>
+            |</dict>
+            |</plist>
+            |""".trimMargin()
+    }
+
+    /** What runs now, in words, for desk_update and desk_restart to wait on or refuse with. */
+    fun busyWords(busy: List<String>): String =
+        "Running now: " + busy.joinToString("; ") + ". Wait for it (wait_minutes), or pass force: true — crews resume after a restart."
+}

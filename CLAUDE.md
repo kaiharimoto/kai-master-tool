@@ -1271,7 +1271,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
 - **Claude at your desk** (Phase K, `docs/phases/K.md`, `NEUE.md` §4Ω): **the operator**, a second MCP server in Neue on the
   desk for Claude working for kai from outside the app — not Ai, sharing nothing with `AiTools`. **K.1 is the read side**
   (`desk_status`, `desk_files`, `desk_read`, `desk_log`, `desk_runs`, `desk_screenshot`, `desk_prefs`, all `readOnlyHint`);
-  **K.2a operates, as kai** (`desk_action`, `desk_ai_tool`, `desk_set_prefs`, `desk_crew`, `desk_note`, all `destructiveHint`).
+  **K.2a operates, as kai** (`desk_action`, `desk_ai_tool`, `desk_set_prefs`, `desk_crew`, `desk_note`, all `destructiveHint`);
+  **K.2b is unattended**: `desk_update` (says first; `confirm: true` installs; the kept installer in `<data>/updates/`; the
+  script's 120 s `alive.json` check and three crashes within the hour roll back, said in `operator/update.log`), `desk_restart`,
+  Keep Neue running (`OperatorPrefs.keepRunning`, off; a per-user scheduled task / LaunchAgent, `DeskLaunch`), and a crash last
+  time shown as a note on the desk. The scripts are core's (`Unattended`, `MacInstall.Check`), tested as text.
   - `core/operator/` (door, lockout, refused paths, paging, specs) and `neue/operator/` (`OperatorCenter` = `h.operator`, the
     jvm `OperatorServer`/`OperatorHost`/`WindowGrab`). 127.0.0.1:`OperatorPrefs.port` `/mcp`, a bearer token `operator:token`.
   - **Off by default and the person's alone**: `OperatorPrefs` is `SyncedPrefs.DEVICE` and `AiSettings.INTERNAL`; only

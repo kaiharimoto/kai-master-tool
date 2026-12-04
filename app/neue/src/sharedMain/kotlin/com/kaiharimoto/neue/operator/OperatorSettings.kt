@@ -54,6 +54,22 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         }
     }
 
+    if (op.canKeepRunning) {
+        val keepToggle = { op.update { it.copy(keepRunning = !it.keepRunning) } }
+        row(
+            "Keep Neue running",
+            "Starts the app when you sign in, and again within ten minutes if it has closed — after a crash too, so Claude and " +
+                "running work come back with nobody here. A task of your own user's (Task Scheduler on Windows, a LaunchAgent on a " +
+                "Mac); no administrator. Off removes it.",
+            keepToggle,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MuSwitch(p.keepRunning, { keepToggle() })
+                Small(op.keepProblem ?: if (p.keepRunning) "Registered" else "Off", color = if (op.keepProblem != null) c.ink else c.ink70)
+            }
+        }
+    }
+
     var port by remember(p.port) { mutableStateOf(p.port.toString()) }
     val keepPort = { port.toIntOrNull()?.let { n -> op.update { it.copy(port = n) } } ?: run { port = p.port.toString() } }
     row(

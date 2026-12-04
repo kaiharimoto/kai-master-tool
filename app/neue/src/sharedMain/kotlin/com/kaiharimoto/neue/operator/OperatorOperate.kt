@@ -33,12 +33,16 @@ class Operated(val text: String, val error: Boolean = false)
  * records says Claude's hand (law 7); every one refuses what law 5 refuses — code with the disk in reach, a run on Codex.
  */
 class OperatorOperate(private val h: NeueHolders) {
+    private val unattended = OperatorUnattended(h)
+
     suspend fun run(name: String, input: JsonObject, who: String): Operated = when (name) {
         OperatorTools.ACTION -> action(input)
         OperatorTools.AI_TOOL -> aiTool(input, who)
         OperatorTools.SET_PREFS -> setPrefs(input)
         OperatorTools.CREW -> crew(input)
         OperatorTools.NOTE -> note(input)
+        OperatorTools.UPDATE -> unattended.update(input)
+        OperatorTools.RESTART -> unattended.restart(input)
         else -> Operated("No operate tool named $name", error = true)
     }
 

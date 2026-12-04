@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.operator.OperatorUnattended
 import com.kaiharimoto.neue.operator.WindowGrab
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.update.CpuArch
@@ -103,16 +104,25 @@ fun main() {
             Platform.dataDir, DiagnosticLog.previous, Platform.version, Platform.systemLine(),
             listOf(File(System.getProperty("user.dir").orEmpty()), File(System.getProperty("java.io.tmpdir").orEmpty())),
         )
+        // Phase K, K.2b: an update's first start said in its log, and three crashes within its hour put the build before back.
+        OperatorUnattended.atLaunch(Platform.dataDir, Platform.version)
     }
     Thread.setDefaultUncaughtExceptionHandler { _, error ->
         Platform.writeCrash(error)
         exitProcess(1)
     }
-    val previousCrash = Platform.crashFile.takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }
+    // A crash last time is a note in the window, never a screen that waits for a click (Phase K, K.2b): so the operator,
+    // Keep Neue running and running work come back with nobody there. The trace stays in last-crash.txt and the journal.
+    val previousCrash = Platform.crashFile.takeIf { it.isFile }?.let { f ->
+        runCatching { f.readText() }.getOrNull()?.also {
+            val kept = File(Platform.dataDir, "last-crash.txt")
+            kept.delete()
+            if (!f.renameTo(kept)) f.delete()
+        }
+    }
     val deps = buildDependencies()
 
     application {
-        var crash by remember { mutableStateOf(previousCrash) }
         CompositionLocalProvider(
             LocalWindowExceptionHandlerFactory provides WindowExceptionHandlerFactory { window ->
                 WindowExceptionHandler { error ->
@@ -122,23 +132,24 @@ fun main() {
                 }
             },
         ) {
-            val shown = crash
-            if (shown != null) {
-                Window(onCloseRequest = ::exitApplication, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(900.dp, 640.dp))) {
-                    CrashReport(shown) {
-                        Platform.crashFile.delete()
-                        crash = null
-                    }
-                }
-            } else {
-                MainWindow(deps, ::exitApplication)
-            }
+            MainWindow(deps, previousCrash, ::exitApplication)
         }
     }
 }
 
+/** The note a crash last time leaves: its headline, with the trace to copy. */
+private fun crashNote(trace: String): Note {
+    val headline = trace.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.drop(1).firstOrNull()?.take(160) ?: "an error"
+    return Note(
+        "Neue closed after an error last time: $headline. The trace is in last-crash.txt and the crash journal.",
+        action = "Copy trace",
+        lastsMs = 20_000,
+        onAction = { runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(trace), null) } },
+    )
+}
+
 @Composable
-private fun MainWindow(deps: AppDependencies, exit: () -> Unit) {
+private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -> Unit) {
     val h = rememberHolders(deps) { scope ->
         NeueUpdates(
             NeueUpdateChecker(
@@ -152,6 +163,7 @@ private fun MainWindow(deps: AppDependencies, exit: () -> Unit) {
             scope,
         )
     }
+    LaunchedEffect(Unit) { previousCrash?.let { h.neue.note = crashNote(it) } }
     val saved = h.neue.prefs.window
     val windowState = rememberWindowState(
         size = DpSize(1440.dp, 900.dp),
@@ -392,35 +404,6 @@ private fun MainWindow(deps: AppDependencies, exit: () -> Unit) {
 }
 
 /** Theme-free on purpose: this must render when the thing that broke was the theme. */
-@Composable
-private fun CrashReport(trace: String, onContinue: () -> Unit) {
-    val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color.Black)
-    val sans = TextStyle(fontSize = 14.sp, color = Color.Black)
-    Column(Modifier.fillMaxSize().background(Color.White).padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        BasicText("Neue Master Tool closed unexpectedly last time.", style = sans.copy(fontSize = 24.sp))
-        BasicText("This is what it was doing. Copy it, or report it with the version already filled in.", style = sans)
-        Box(Modifier.weight(1f).fillMaxWidth().border(1.dp, Color.Black).padding(12.dp)) {
-            SelectionContainer {
-                BasicText(trace, Modifier.verticalScroll(rememberScrollState()), style = mono)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PlainButton("Copy") {
-                runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(trace), null) }
-            }
-            PlainButton("Report →") { Platform.reportIssue("Neue crash", trace) }
-            PlainButton("Continue →", onContinue)
-        }
-    }
-}
-
-@Composable
-private fun PlainButton(label: String, onClick: () -> Unit) {
-    Box(Modifier.border(1.dp, Color.Black).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        BasicText(label.uppercase(), style = TextStyle(fontSize = 12.sp, color = Color.Black))
-    }
-}
-
 private fun buildDependencies(): AppDependencies {
     val database = DatabaseFactory.create(
         NeueDatabaseDriverFactory(File(Platform.dataDir, DatabaseFactory.DATABASE_NAME).absolutePath),

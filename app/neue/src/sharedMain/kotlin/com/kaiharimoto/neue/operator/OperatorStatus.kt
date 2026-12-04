@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.operator.Unattended
 import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.platform.DiagnosticSystem
@@ -19,6 +20,9 @@ object OperatorStatus {
         appendLine("App: Neue Master Tool ${Platform.version} on ${Platform.os.name.lowercase()} (${System.getProperty("os.name")} ${System.getProperty("os.version")})")
         appendLine("Running for: ${minutes(System.currentTimeMillis() - h.bornAt)} · ${DiagnosticSystem.memory()}${DiagnosticSystem.process()}")
         appendLine("Data folder: ${Platform.dataDir.absolutePath}")
+        // K.2b: how the last update ended, as the update script and the new build wrote it (operator/update.log).
+        val update = runCatching { OperatorUnattended.updateLog(Platform.dataDir).takeIf { it.isFile }?.readText() }.getOrNull()
+        appendLine("Last update: ${Unattended.last(update)?.line ?: "none by Claude"} · Keep Neue running: ${if (p.operator.keepRunning) "on" else "off"}")
         appendLine("Page in view: ${h.neue.page.title}${if (h.neue.menu != null) " · a menu is open" else ""}${if (h.neue.aiSetup) " · Ai's setup is open" else ""}")
         appendLine()
         val ai = p.ai

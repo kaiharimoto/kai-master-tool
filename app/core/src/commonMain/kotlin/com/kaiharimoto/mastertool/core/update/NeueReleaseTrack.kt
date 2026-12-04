@@ -155,4 +155,12 @@ class NeueUpdateChecker(
             ?.let { NeueUpdateStatus.Available(it) }
             ?: NeueUpdateStatus.UpToDate
     }
+
+    /**
+     * This machine's installer of [version] on the track (Phase K, K.2b): the build running now, fetched when no installer of
+     * it was kept, so an update always has a way back. Null when GitHub has none for it.
+     */
+    suspend fun installerOf(version: String): Result<ReleaseAsset?> = api.releases().map { releases ->
+        releases.firstOrNull { NeueReleaseTrack.versionOf(it.tagName) == version }?.let { NeueReleaseTrack.installerFor(it, os, arch) }
+    }
 }

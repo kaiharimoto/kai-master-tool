@@ -6729,6 +6729,22 @@ connection or any route's is one whose app has its own shell (`BlindWork`'s Code
 hand keeps the person's `by` with `Provenance.via = "operator"`. `OperatorPatchTest` (core) and `OperatorOperateTest` (the
 real holders) hold it.
 
+**K.2b, unattended** (`K.md` §3½). `desk_update` says first what it would install (the newest `neue-v` for this computer,
+the build kept to go back to, what runs, how the last update ended); `confirm: true` waits for running work
+(`wait_minutes`, at most 30) or refuses with it unless `force`, keeps this build's installer in `<data>/updates/` (fetched from
+its own release when none was kept), downloads the new one beside it, and hands over to core's script (`Unattended.windows`,
+`MacInstall.script(check = …)`) through `DeskLaunch`. The script installs once this process has gone, starts the new build and
+gives it `Unattended.ALIVE_SECONDS` (120) to write `operator/alive.json` with its own version; otherwise it ends it, uninstalls
+it (an MSI refuses a downgrade), installs the kept one and starts that. Every outcome is a line of `operator/update.log`, which
+`desk_status` reads. At each launch `OperatorUnattended.atLaunch` writes the new build's `started <version> at <ms>` once, and
+three crashes of it in the journal within the hour put the kept build back (`Unattended.crashRollback`). `desk_restart` closes
+and opens the app through the same scripts. **Keep Neue running** (`OperatorPrefs.keepRunning`, off): a per-user Task Scheduler
+task every ten minutes plus a Startup-folder entry on Windows (`wscript` runs `keep-running.vbs`, which starts the app only when
+no process of its name runs; a log-on trigger would need an administrator), a LaunchAgent on a Mac (at load and every ten
+minutes); registered at every launch while on, removed when turned off. **A crash last time is a note**, never a screen that
+waits (`Main`): its headline with Copy trace, the trace kept in `last-crash.txt`; the APK's crash screen is unchanged. Only
+kai's machines prove the MSI swap, the rollback, the scheduled task and the LaunchAgent; `UnattendedTest` holds the scripts' text.
+
 ## 5. Releases, updates and feedback — the permanent numbers
 
 `release-neue.yml`, dispatched with a version, builds a `.msi` (Windows), two

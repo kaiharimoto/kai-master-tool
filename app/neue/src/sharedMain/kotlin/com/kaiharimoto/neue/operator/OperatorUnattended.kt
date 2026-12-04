@@ -1,0 +1,146 @@
+package com.kaiharimoto.neue.operator
+
+import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.Unattended
+import com.kaiharimoto.mastertool.core.update.AppVersion
+import com.kaiharimoto.mastertool.core.update.NeueUpdateStatus
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.platform.CrashJournalWriter
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.Platform
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import java.io.File
+
+/**
+ * Unattended (Phase K, K.2b, `K.md` §3½): `desk_update` — says first what it would install and whether there is a way back,
+ * installs only with `confirm: true`, waits for running work or refuses with it unless `force` — and `desk_restart`; and, at
+ * every launch, the update log's "started" line and the crash rule that puts the build before back.
+ */
+class OperatorUnattended(private val h: NeueHolders) {
+
+    /** What runs now that a restart would cut: Ai's answer, crews' tasks, Heavy Swarm's units, a course study. */
+    suspend fun busy(): List<String> = withContext(Dispatchers.Main) {
+        buildList {
+            if (h.ai.running) add("Ai is answering in the panel")
+            runCatching { h.ai.crews.shown.toMap() }.getOrDefault(emptyMap()).forEach { (c, s) ->
+                if (s.active.isNotEmpty()) add("crew $c: ${s.active.size} task${if (s.active.size == 1) "" else "s"} at work")
+            }
+            if (h.swarmStarted) runCatching { h.swarm.units.size }.getOrDefault(0).takeIf { it > 0 }?.let { add("Heavy Swarm: $it unit${if (it == 1) "" else "s"} at work") }
+            if (runCatching { h.ai.courses.running }.getOrDefault(false)) add("a course study")
+        }
+    }
+
+    /** Waits up to [input]'s `wait_minutes` for [busy] to empty; what still runs, or nothing. */
+    private suspend fun settle(input: JsonObject): List<String> {
+        if ((input["force"] as? JsonPrimitive)?.booleanOrNull == true) return emptyList()
+        val minutes = (ToolArgs.int(input, "wait_minutes") ?: 0).coerceIn(0, MAX_WAIT_MINUTES)
+        val until = System.currentTimeMillis() + minutes * 60_000L
+        var now = busy()
+        while (now.isNotEmpty() && System.currentTimeMillis() < until) {
+            delay(POLL_MS)
+            now = busy()
+        }
+        return now
+    }
+
+    private val updates: File get() = File(Platform.dataDir, Unattended.UPDATES)
+    private val log: File get() = updateLog(Platform.dataDir)
+    private val alive: File get() = File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorCenter.ALIVE)
+
+    suspend fun update(input: JsonObject): Operated {
+        val confirm = (input["confirm"] as? JsonPrimitive)?.booleanOrNull == true
+        val current = Platform.version
+        val last = Unattended.last(log.takeIf { it.isFile }?.readText())?.let { "Last update: ${it.line}" } ?: "No update by Claude yet."
+        val status = h.updates.checkNow()
+        val update = when (status) {
+            is NeueUpdateStatus.Failed -> return Operated("Could not ask GitHub: ${status.message}. $last", true)
+            NeueUpdateStatus.UpToDate -> return Operated("Up to date: $current is the newest neue-v release for this computer. $last")
+            is NeueUpdateStatus.Available -> status.update
+        }
+        val asset = update.installer ?: return Operated("${update.versionName} is out, but has no installer for this computer. $last", true)
+        val ext = DeskLaunch.extension
+        val kept = File(updates, Unattended.keptName(current, ext))
+        val way = when {
+            kept.isFile -> "Way back: the installer of $current kept in updates/${kept.name}."
+            else -> "Way back: the installer of $current is not kept yet; it is fetched from its release first, and the update stops if it cannot be."
+        }
+        val what = "Would install ${update.versionName} (${asset.name}, ${asset.sizeBytes / 1_000_000} MB) over $current. " +
+            "Its first start has ${Unattended.ALIVE_SECONDS} s to say it is alive, or $current is put back; three crashes within an hour of it put $current back too. $way"
+        if (!DeskLaunch.canInstall) return Operated("$what\nThis run cannot install over itself (it is not an installed Windows or Mac build): install it by hand. $last", confirm)
+        if (!confirm) return Operated("$what\nNothing is installed until desk_update is called again with confirm: true. ${busy().takeIf { it.isNotEmpty() }?.let { Unattended.busyWords(it) } ?: "Nothing is running that it would cut."} $last")
+        settle(input).takeIf { it.isNotEmpty() }?.let { return Operated("Not installed. " + Unattended.busyWords(it), true) }
+        return withContext(Dispatchers.IO) {
+            updates.mkdirs()
+            if (!kept.isFile) {
+                val mine = h.updates.installerOf(current).getOrElse { return@withContext Operated("Not installed: the installer of $current could not be found to keep (${it.message}).", true) }
+                    ?: return@withContext Operated("Not installed: GitHub has no installer of $current for this computer to keep as the way back.", true)
+                runCatching { h.updates.fetch(mine.url, kept, mine.sizeBytes) }
+                    .onFailure { return@withContext Operated("Not installed: the installer of $current could not be kept (${it.message}).", true) }
+            }
+            val fresh = File(updates, Unattended.keptName(update.versionName, ext))
+            runCatching { h.updates.fetch(asset.url, fresh, asset.sizeBytes) }
+                .onFailure { return@withContext Operated("Not installed: ${asset.name} could not be downloaded (${it.message}).", true) }
+            prune(listOf(kept, fresh))
+            DiagnosticLog.event("Claude at your desk installs ${update.versionName} over $current")
+            DeskLaunch.install(fresh, kept, update.versionName, current, alive, log).fold(
+                { Operated("Installing ${update.versionName}: this build closes now. The new one has ${Unattended.ALIVE_SECONDS} s to say it is alive, else $current is put back. Read desk_status or operator/update.log when it answers again.") },
+                { Operated("Not installed: ${it.message}", true) },
+            )
+        }
+    }
+
+    suspend fun restart(input: JsonObject): Operated {
+        val launcher = DeskLaunch.launcher ?: return Operated("This run cannot start itself again: close and open it by hand.", true)
+        settle(input).takeIf { it.isNotEmpty() }?.let { return Operated("Not restarted. " + Unattended.busyWords(it), true) }
+        DiagnosticLog.event("Claude at your desk restarts the app")
+        return DeskLaunch.restart().fold(
+            { Operated("Restarting: this build closes now and $launcher opens again. Claude at your desk comes back with it.") },
+            { Operated("Not restarted: ${it.message}", true) },
+        )
+    }
+
+    /** The installers kept: [keep] and the newest few others, by version. */
+    private fun prune(keep: List<File>) {
+        val all = updates.listFiles().orEmpty().filter { Unattended.keptVersion(it.name) != null }
+        val extra = all.filter { it !in keep }.sortedByDescending { AppVersion.parse(Unattended.keptVersion(it.name)!!) }
+        extra.drop((Unattended.KEEP - keep.size).coerceAtLeast(0)).forEach { it.delete() }
+    }
+
+    companion object {
+        const val MAX_WAIT_MINUTES = 30
+        private const val POLL_MS = 10_000L
+
+        fun updateLog(data: File) = File(File(data, OperatorLog.FOLDER), Unattended.LOG)
+
+        /**
+         * At every launch on the desk, after the crash journal (`Main`): the first start of a build an update installed says
+         * so in the log, and three crashes of it within the hour put the build before it back (`K.md` §3½).
+         */
+        fun atLaunch(data: File, version: String) {
+            val logFile = updateLog(data)
+            val text = logFile.takeIf { it.isFile }?.readText() ?: return
+            if (Unattended.firstStart(text, version)) logFile.appendText(Unattended.startedLine(version, System.currentTimeMillis()) + "\n")
+            val now = logFile.readText()
+            val crashes = CrashJournalWriter.entries(data).map { it.at to it.version }
+            if (!Unattended.crashRollback(Unattended.startedAt(now, version), version, crashes)) return
+            val from = now.lines().lastOrNull { it.contains("${Unattended.INSTALLING} $version over ") }?.substringAfter(" over ")?.trim()?.substringBefore(' ')
+            val dir = File(data, Unattended.UPDATES)
+            val ext = DeskLaunch.extension
+            val kept = from?.let { File(dir, Unattended.keptName(it, ext)) }
+            val mine = File(dir, Unattended.keptName(version, ext))
+            if (from == null || kept?.isFile != true || !mine.isFile || !DeskLaunch.canInstall) {
+                DiagnosticLog.event("$version crashed ${Unattended.CRASHES_TO_ROLL_BACK} times within an hour of its update, but there is no kept build to put back")
+                return
+            }
+            val why = "it crashed ${Unattended.CRASHES_TO_ROLL_BACK} times within an hour of its update"
+            DiagnosticLog.event("Putting $from back: $version $why")
+            DeskLaunch.rollback(mine, kept, version, from, logFile, why)
+        }
+    }
+}

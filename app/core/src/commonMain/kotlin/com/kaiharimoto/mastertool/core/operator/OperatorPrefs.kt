@@ -19,6 +19,12 @@ data class OperatorPrefs(
     val port: Int = DEFAULT_PORT,
     /** The public hostname the tunnel carries to this port, typed once: `desk.labrynth.info`. */
     val hostname: String = "",
+    /**
+     * Keep Neue running (K.2b, `K.md` §3½): a per-user scheduled task on Windows (no administrator) or a LaunchAgent on a Mac
+     * starts the app at sign-in and again within ten minutes when it is not running. Off by default; turning it off removes
+     * the registration. The person's alone, like every switch here.
+     */
+    val keepRunning: Boolean = false,
 ) {
     fun sanitised(): OperatorPrefs = copy(
         port = port.takeIf { it in MIN_PORT..65535 } ?: DEFAULT_PORT,
