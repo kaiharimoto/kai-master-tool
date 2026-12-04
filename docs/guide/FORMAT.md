@@ -26,6 +26,7 @@ what went). Where these words and a picture disagree, the picture wins. kai's ca
 | A deck's cover | Its art alone at page size; the card back that stood behind it in round one is gone. In a sentence a deck keeps its stack mark (§6a) |
 | Pendulum thumbnails | The art across the full width, the monster's colour above it and the spell's below |
 | Slide boards | No row names on a slide's small boards |
+| Matchups | **A decklist** (kai, 4 Dec, the first of three layouts): In and Out one card a line, the count in column 1 |
 | Still from round one | The phone PDF (400 × 866) and the desktop slides; shared exports carry kept chapters only; card art wherever possible; a matchup named with its deck's art |
 
 ## 2. The grid
@@ -145,12 +146,15 @@ column 1 (12 Medium, 16 apart when it wraps), the printed cards (b) in their zon
 knows, else from the centre zone outward — and **New** as a label under the card the last step put there, when known.
 The board is `endBoard` and `endSet` (set cards fade, §6b).
 
-**A matchup** (`06-matchup`). The deck's art (c) at (1, 1, 5, 2); beside it "vs" (1, 3), the matchup's name at 24/32
-(2, 3), "Their choke" (4, 3) and `theirChoke` with its thumbnail (5, 3). "Plan" (7, 2) over `plan`. Then **In** and
-**Out**: the word in column 1 and the count right in column 6 on one line, the distinct cards' art (c) two columns each,
-up to three a row, from the next line. A row of fewer than three cards leaves two columns free: its names go there, each
-starting a line ("Rescue-ACE Impulse ×3"); a full row, or names needing more lines than the row is deep, has them under
-it from column 1, joined by commas. "Why" at column 2 over `why`.
+**A matchup** (`06-matchup`, kai's pick of three on 4 Dec: "1", the decklist). The deck's art (c) at (1, 1, 5, 2);
+beside it "vs" (1, 3), the matchup's name at 24/32 (2, 3), "Their choke" (4, 3) and `theirChoke` with its thumbnail
+(5, 3). "Plan" (7, 2) over `plan` at 16/24 from column 2. Then **In** and **Out**, each a decklist: the word as a label at
+column 2 with its signed total right in column 6 ("+4", "−4", U+2212), then one card a line from the next line — its
+signed count in column 1 (16/24 Medium, "+3", "−2"), its thumbnail and name at column 2, one row per distinct card in
+the order written. One line between In and Out. "Why" (label, column 2) over `why`, one line after the last row. No
+square art for the sided cards. A side with no cards is left out; a matchup with neither has no In or Out. The page ends
+where its content does: the next matchup starts on the next field when its head and plan fit, as any section does
+(§2).
 
 **The slide** (`07-slide`). A line, up to five steps a slide, each step two columns: its number at 24/32 on line 6, its
 phase as a label on line 8, its board on lines 9–15 (five zones inside the two columns, 4 between, printed cards with
