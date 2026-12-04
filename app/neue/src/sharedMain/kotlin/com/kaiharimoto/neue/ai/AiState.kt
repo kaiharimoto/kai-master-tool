@@ -355,6 +355,13 @@ class AiState(internal val h: NeueHolders) {
         working = line
     }
 
+    /** For the studio's pictures: messages queued while it works ([midRun]: read at its next step), and the model that answered. */
+    fun pretendQueued(texts: List<String>, midRun: Boolean, answered: String? = null) {
+        queued = texts.map { QueuedMessage(++queuedIds, it) }
+        queueMidRun = midRun
+        prefs.connection?.let { c -> answered?.let { served = Triple(c.id, c.model, it) } }
+    }
+
     /** For the studio's pictures: a question waiting on the person, with no model behind it. */
     fun pretendAsking(words: String, options: List<String> = emptyList()) {
         question = Question(words, options, multiple = false)
