@@ -23,7 +23,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
-import com.kaiharimoto.neue.platform.DiagnosticLog
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
@@ -42,14 +41,15 @@ actual object SecretStore {
 
     /**
      * Kept — or, when the keys file could not be read, not written at all (Phase K's review: an empty read written back
-     * wiped every key). Said in the diagnostic log; the call does not throw, since a click must never close the app.
+     * wiped every key). Written down and said in the shell's note ([Background.failure]), so a key typed then is never lost
+     * without a word; the call does not throw, since a click must never close the app.
      */
     actual fun put(key: String, value: String) {
-        store.put(key, value).onFailure { DiagnosticLog.event("a key was not saved: ${it.message}") }
+        store.put(key, value).onFailure { Background.failure("Saving a key", it) }
     }
 
     actual fun remove(key: String) {
-        store.remove(key).onFailure { DiagnosticLog.event("a key was not removed: ${it.message}") }
+        store.remove(key).onFailure { Background.failure("Removing a key", it) }
     }
 
     /** [key]'s value, null when the store has none, or a failure when the keys file could not be read (Phase K). */

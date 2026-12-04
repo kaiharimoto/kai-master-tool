@@ -189,10 +189,13 @@ class BackupCenter(private val h: NeueHolders) {
                 // This device's own sync and setup stay: a backup from another device must not move them.
                 // So do Heavy Swarm's three switches: this device's own, never turned on (or its login entry claimed) by a backup.
                 // And Claude at your desk (Phase K, law 1): only the person's click turns the operator or its door on.
+                // So with every switch that runs the person's Python, opens this computer or names its camera and microphone:
+                // Ai World's Python, the Lounge's door, Mapper training, recording (K.1's review: a restore turned them on).
                 neue?.let { restored ->
                     h.neue.update {
                         restored.copy(
                             sync = it.sync, start = it.start, window = it.window, operator = it.operator,
+                            world = it.world, lounge = it.lounge, mapperTrain = it.mapperTrain, record = it.record,
                             ai = restored.ai.copy(heavySwarm = it.ai.heavySwarm, swarmKeepAwake = it.ai.swarmKeepAwake, swarmLoginStart = it.ai.swarmLoginStart),
                         )
                     }

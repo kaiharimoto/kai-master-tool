@@ -1,6 +1,9 @@
 package com.kaiharimoto.neue
 
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
+import com.kaiharimoto.mastertool.core.world.WorldPrefs
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
+import com.kaiharimoto.mastertool.core.duel.mapper.train.MapperTrainPrefs
 import com.kaiharimoto.mastertool.core.backup.BackupManifest
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -74,6 +77,9 @@ class BackupRoundTripTest {
             it.copy(
                 foil = "rt-$stamp", ai = it.ai.copy(heavySwarm = true, swarmKeepAwake = true, swarmLoginStart = true),
                 operator = OperatorPrefs(on = true, door = true, onlyClaude = false, port = 48000),
+                // And Python allowed, the Lounge open to the house, Mapper training on: none comes back with a restore.
+                world = it.world.copy(python = true, pythonPath = "/rt/python"), lounge = it.lounge.copy(lan = true, port = 48001),
+                mapperTrain = it.mapperTrain.copy(on = true, python = "/rt/python"),
             )
         }
         val before = b.list().size
@@ -95,7 +101,7 @@ class BackupRoundTripTest {
         h.neue.update {
             it.copy(
                 foil = "changed", start = StartPrefs(seen = "after-$stamp"), ai = it.ai.copy(heavySwarm = false, swarmKeepAwake = false, swarmLoginStart = false),
-                operator = OperatorPrefs(),
+                operator = OperatorPrefs(), world = WorldPrefs(), lounge = LoungePrefs(), mapperTrain = MapperTrainPrefs(),
             )
         }
 
@@ -115,6 +121,9 @@ class BackupRoundTripTest {
         assertFalse(h.neue.prefs.ai.swarmKeepAwake)
         assertFalse(h.neue.prefs.ai.swarmLoginStart, "nor claims a login entry this device does not have")
         assertEquals(OperatorPrefs(), h.neue.prefs.operator, "a backup never turns Claude at your desk on, nor opens its door")
+        assertEquals(WorldPrefs(), h.neue.prefs.world, "a backup never allows Python")
+        assertEquals(LoungePrefs(), h.neue.prefs.lounge, "nor opens the Lounge")
+        assertEquals(MapperTrainPrefs(), h.neue.prefs.mapperTrain, "nor turns Mapper training on")
         // Restoring made a backup of the work as it stood first, so a restore can be undone.
         assertTrue(b.list().any { it.manifest.reason == "Before restoring" })
         assertFalse(names.any { it.endsWith(".tmp") })
