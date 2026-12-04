@@ -1566,8 +1566,7 @@ private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: St
                         ChatTurn.assistant("Reading the deck and the field first."),
                         ChatTurn(
                             com.kaiharimoto.mastertool.core.ai.Role.USER,
-                            listOf(Part.ToolResult("t-1", "get_deck", "{}", summary = "Read the open deck")) +
-                                com.kaiharimoto.mastertool.core.ai.QueuedWords.parts(listOf(com.kaiharimoto.mastertool.core.ai.Queued("Keep three Ash Blossom whatever you do."))),
+                            listOf(Part.ToolResult("t-1", "get_deck", "{}", summary = "Read the open deck", queued = listOf("Keep three Ash Blossom whatever you do."))),
                         ),
                     ),
                     createdAt = now, updatedAt = now,

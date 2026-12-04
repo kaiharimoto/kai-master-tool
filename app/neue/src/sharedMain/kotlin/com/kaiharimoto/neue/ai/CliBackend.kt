@@ -14,7 +14,6 @@ import com.kaiharimoto.mastertool.core.ai.cli.CodexCli
 import com.kaiharimoto.mastertool.core.ai.cli.CodexStream
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
-import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Queued
 import com.kaiharimoto.mastertool.core.ai.QueuedWords
 import kotlinx.coroutines.channels.Channel
@@ -23,8 +22,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.channels.ProducerScope
 import java.io.File
 
 /**
@@ -56,7 +55,9 @@ class CliBackend(
      */
     override val takesQueueMidRun: Boolean get() = wire == Wire.CLAUDE_CLI
 
-    override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
+    // A channel flow (2026-12): the queue's watcher says a message is the person's the moment it is written, from its own
+    // coroutine, rather than waiting for the app's next line — which a long tool call may hold back for half an hour.
+    override fun turn(request: TurnRequest): Flow<BackendEvent> = channelFlow {
         val last = request.history.lastOrNull { it.role == Role.USER && !it.isToolResults }
         val message = last?.parts?.mapNotNull {
             when (it) {
@@ -96,7 +97,7 @@ class CliBackend(
                 run = run(launch(CliCarry.message(request.history, message), null), request.inbox)
             }
             val exit = run.exit
-            emit(
+            send(
                 run.finished ?: BackendEvent.Failed(
                     (exit?.errTail?.lines()?.lastOrNull { it.isNotBlank() } ?: "").ifBlank { "${File(program).name} stopped (exit ${exit?.code ?: "?"})." },
                     auth = exit?.errTail?.let { ClaudeStream.looksLikeAuth(it) } == true,
@@ -113,47 +114,42 @@ class CliBackend(
             get() = CliCarry.lostSession((finished as? BackendEvent.Failed)?.message) || CliCarry.lostSession(exit?.errTail)
     }
 
-    private suspend fun FlowCollector<BackendEvent>.run(launch: CliLaunch, inbox: (() -> List<Queued>)?): Run {
+    private suspend fun ProducerScope<BackendEvent>.run(launch: CliLaunch, inbox: (() -> List<Queued>)?): Run {
         val claude = ClaudeStream()
         val codex = CodexStream()
         var exit: ProcessLine.Exit? = null
         var spoke = false
-        // The person's queued words (2026-12): looked for while Claude Code works, written to its stdin as a user message,
-        // and shown as theirs with the next line it prints. Closed at its `result`: a message written in that very moment
-        // is a turn of its own, whose `result` is read too, so nothing written is ever lost.
+        // The person's queued words (2026-12): looked for while Claude Code works, written to its stdin as a user message
+        // and said to be theirs at once (`Delivered`). Closed at its `result`: a message written in that very moment is a
+        // turn of its own, whose `result` is read too. What is taken and cannot be written (stdin already closed) is not
+        // said: the panel gives back whatever it handed out and never saw delivered (`AiState.inFlight`).
         val feed = if (inbox != null && wire == Wire.CLAUDE_CLI) Channel<String>(Channel.UNLIMITED) else null
-        val delivered = java.util.concurrent.ConcurrentLinkedQueue<ChatTurn>()
-        suspend fun flushDelivered() {
-            while (true) emit(BackendEvent.Delivered(delivered.poll() ?: break))
-        }
         coroutineScope {
             val watcher = if (feed == null || inbox == null) null else launch {
                 while (isActive && !feed.isClosedForSend) {
                     val taken = inbox()
-                    if (taken.isNotEmpty()) {
-                        val turn = ChatTurn(Role.USER, QueuedWords.parts(taken), System.currentTimeMillis())
-                        if (feed.trySend(ClaudeCli.userLine(QueuedWords.line(taken), taken.flatMap { it.images })).isSuccess) delivered += turn
+                    if (taken.isNotEmpty() && feed.trySend(ClaudeCli.userLine(QueuedWords.line(taken), emptyList())).isSuccess) {
+                        send(BackendEvent.Delivered(QueuedWords.turn(taken, System.currentTimeMillis())))
                     }
                     delay(QUEUE_LOOK_MS)
                 }
             }
+            // stdout closing ends this (the process gone, with or without a `result`): an open stdin never holds the run.
             AiDesk.lines(launch.args, launch.stdin, workDir, launch.env, feed).collect { line ->
-                flushDelivered()
                 when (line) {
                     is ProcessLine.Out -> (if (wire == Wire.CLAUDE_CLI) claude.line(line.text) else codex.line(line.text)).forEach {
                         if (it is BackendEvent.TextDelta || it is BackendEvent.ToolSeen || it is BackendEvent.ReasoningDelta) spoke = true
-                        emit(it)
+                        send(it)
                     }
                     is ProcessLine.Exit -> exit = line
                 }
                 if (feed != null && claude.finished != null && !feed.isClosedForSend) {
-                    feed.close()
                     watcher?.cancel()
+                    feed.close()
                 }
             }
             watcher?.cancel()
             feed?.close()
-            flushDelivered()
         }
         return Run(if (wire == Wire.CLAUDE_CLI) claude.finished else codex.finished, exit, spoke)
     }

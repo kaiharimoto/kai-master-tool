@@ -100,7 +100,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
-import com.kaiharimoto.mastertool.core.ai.QueuedWords
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.text.Block
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
@@ -168,7 +167,7 @@ private fun rows(
                     },
                 )
             }
-            turn.role == Role.USER && turn.parts.any { QueuedWords.of(it) != null } -> Unit
+            turn.role == Role.USER && turn.hasQueued -> Unit
             turn.role == Role.USER -> if (turn.text.isNotBlank() || turn.images.isNotEmpty()) add(Entry.Person(turn.text, turn.images))
             else -> {
                 turn.parts.filterIsInstance<Part.Reasoning>().forEach { add(Entry.Thought(it.text)) }
@@ -176,31 +175,9 @@ private fun rows(
                 turn.text.takeIf { it.isNotBlank() }?.let { add(Entry.Reply(it, checks.lastOrNull { c -> c.turn == i })) }
             }
         }
-        // Words the person queued while Ai worked (2026-12), where the run read them: each with the pictures after it.
-        if (turn.role == Role.USER) addAll(queuedWords(turn))
+        // Words the person queued while Ai worked (2026-12), where the run read them (`ChatTurn.personWords`).
+        if (turn.role == Role.USER && turn.hasQueued) turn.personWords.forEach { add(Entry.Person(it, queued = true)) }
     }
-}
-
-/** The person's queued messages in [turn], in order: each [QueuedWords] text and the pictures that follow it. */
-private fun queuedWords(turn: ChatTurn): List<Entry.Person> {
-    val out = mutableListOf<Entry.Person>()
-    var words: String? = null
-    var pictures = mutableListOf<Part.Image>()
-    fun close() {
-        words?.let { out += Entry.Person(if (it == QueuedWords.PICTURE && pictures.isNotEmpty()) "" else it, pictures.toList(), queued = true) }
-        words = null
-        pictures = mutableListOf()
-    }
-    turn.parts.forEach { p ->
-        val w = QueuedWords.of(p)
-        when {
-            w != null -> { close(); words = w }
-            p is Part.Image && words != null -> pictures += p
-            p is Part.Text -> close()
-        }
-    }
-    close()
-    return out
 }
 
 /**
@@ -1090,7 +1067,7 @@ private fun taskOn(ai: AiState, t: TaskView): String? {
     val cn = ai.prefs.connections.firstOrNull { it.id == id } ?: return null
     val named = cn.label.ifBlank { Providers.byId(cn.provider)?.label ?: cn.provider }
     val model = t.served.ifBlank { t.model.ifBlank { cn.model } }
-    return "on $named" + if (model.isBlank()) "" else " · " + ModelNames.short(model)
+    return "on $named" + if (model.isBlank()) "" else " · " + ModelNames.shortLabel(model, cn.provider)
 }
 
 /**

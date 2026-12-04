@@ -169,8 +169,8 @@ object Evidence {
                     // the person said in it is their own words, as a word in the chat is — only its lines of speech, nothing else.
                     if (name in SeminarTools.names) spoken(r.content).takeIf { it.isNotBlank() }?.let { listOf(Source(PERSON, input, it)) }.orEmpty()
                     else listOf(Source(name, input, r.content))
-                }
-                t.role == Role.USER && t.text.isNotBlank() -> listOf(Source(PERSON, "", t.text))
+                } + t.personWords.map { Source(PERSON, "", it) }
+                t.role == Role.USER && t.personText.isNotBlank() -> listOf(Source(PERSON, "", t.personText))
                 else -> emptyList()
             }
         }.asReversed()

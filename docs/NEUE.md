@@ -2903,23 +2903,41 @@ and "It's not clear which models I'm using, and I can't choose fable 5.2 as my o
 - **Queue.** The composer's Enter and Send call `AiState.submit` (`AiQueue.kt`): idle, it sends; while a run works, the
   message (words and pictures) joins `AiState.queued`, drawn above the box by `QueuedRows` — the words on one line, Edit (back
   into the box) and Remove, and when it goes: "reads it at its next step" or "sent when it finishes". `send` itself is
-  unchanged, so the app's own callers (Fine Tuning, Shootout, Effects) are still refused while a run works.
-- **Delivery at the next step.** `AgentLoop` takes an `inbox`: on an API the queued words ride in the turn of the next tool
-  results, after them, as ordinary `Part.Text` led by `QueuedWords.LEAD` ("While you worked, the person wrote: "), pictures
-  after each. No new `Part`: an older build reads such a turn as a results turn with text. `ChatTurn.isToolResults` is now
-  "has a result" (it already failed for a results turn carrying a picture). The chat draws each as the person's, marked
-  "Read while it worked", where it was read.
+  unchanged, so the app's own callers (Fine Tuning, Shootout, Effects) are still refused while a run works. Models are said
+  in short (`ModelNames.shortLabel`: an alias as it is, a Claude id by name, anything else as written, tags kept).
+- **Delivery at the next step.** `AgentLoop` takes an `inbox`, which only the panel's own run offers (`AiRun`); every other
+  loop — a crew's task, a study step, a helper, an eval — passes none, and a command-line app is then launched byte for byte
+  as before. On an API the queued words ride on the **last result** of the next results turn, in a defaulted field
+  (`Part.ToolResult.queued`, never written when empty), and the wires add them to that result's content, led by
+  `QueuedWords.LEAD` ("While you worked, the person wrote: "). The turn stays all `tool_result`: an older build ignores the
+  key, so its `Compaction.cutAt` never cuts there and it never draws a bubble; an OpenAI-compatible server never sees a `user`
+  message straight after `tool` messages (Mistral refuses that). No new `Part`. The tool's own `content` stays its answer, so
+  the evidence ledger never takes the person's words for a tool's.
+- **The person's words, one reader.** `ChatTurn.personWords` (and `personText`, `hasQueued`) is what the person said in a
+  turn: a message's words, queued words on a result, and the words a command-line app read mid-run (lead stripped). The chat,
+  the summary's transcript (`Compaction.lines`), the evidence ledger's sources, conversation search (`ContextWindows.search`),
+  reflection, `recall`'s conversation search, World's Thoughts, the duel log and the memory query all read it.
+- **A message with pictures waits** for the answer on every connection (no wire takes a picture with tool results
+  everywhere): the queue is read from the front up to the first message with pictures, so the order holds, and that row says
+  "when it finishes".
 - **Claude Code reads stdin mid-run.** Verified on Claude Code 2.1.336 (logged in): with `--input-format stream-json` and
   stdin left open, a user message written while a Bash tool ran was taken in at the next step of the same turn (one `result`,
   the answer obeying it). Written after a `result`, it starts a turn of its own with its own `result` (tokens per turn, cost
-  the process's so far). So `CliBackend` (Claude Code, a run with an inbox) launches with stream-json input, keeps stdin open
-  (`AiDesk.lines(feed = …)`), looks at the queue every 300 ms, writes each as a user message and shows it as the person's
-  (`BackendEvent.Delivered`), and closes stdin at the `result`; `ClaudeStream` adds a second turn's tokens. **Codex** takes
-  its prompt once (`exec`): its queue is sent when it finishes (`ModelBackend.takesQueueMidRun`).
-- **The end.** A queue left when the answer lands is sent as one next message (`sendQueuedNext`, also after a compaction).
-  Stop, Esc in the box while it works, or a failed run give every queued message back to the box, in order, its pictures
-  re-attached (`queueToBox`). The duel log's box (`sendDuel`) is not queued: it carries the table as it stands when sent,
-  so a queued cue would be stale; it still refuses while Ai answers.
+  the process's so far). A `--resume` to a missing session still prints an error `result` and exits with stdin open. So
+  `CliBackend` (Claude Code, a run with an inbox) launches with stream-json input, keeps stdin open (`AiDesk.lines(feed = …)`),
+  looks at the queue every 300 ms, writes each as a user message and says it is the person's **at once**
+  (`BackendEvent.Delivered`, from a `channelFlow`), not on the app's next line, which a long MCP tool can hold back. It closes
+  stdin at the `result`; stdout closing ends the run whether or not a `result` came. **Codex** takes its prompt once
+  (`exec`): its queue is sent when it finishes (`ModelBackend.takesQueueMidRun`).
+- **Nothing taken is lost.** What a run takes from the queue waits in `AiState.inFlight` until a turn showing it lands; a run
+  that ends first (a Stop mid-tool, a closed stdin) puts it back at the front of the queue.
+- **The end.** A queue left when the answer lands is sent as the next message (`sendQueuedNext`, also after a compaction):
+  messages from the front, as many as one message's pictures allow; a message that could not be sent goes back to the box,
+  one that was written is never also put back. Stop, Esc in the box while it works, or a failed run give every queued message
+  back to the box, in order, every picture kept (a note says how many to take out past what one message takes). Stop during a
+  summary (Compact now, Start fresh) does the same and starts nothing. A command (`/chessy`, `/ai`, `/catmode`,
+  `/takeover`) sent while it works runs at once. The duel log's box (`sendDuel`) is not queued: it carries the table as it
+  stands when sent, so a queued cue would be stale; it still refuses while Ai answers.
 - **Which model.** `ModelNames.label` says Claude's ids by name ("Fable 5.2") and Claude Code's aliases with what each means
   (`fable`: the newest Fable, 5.2 on Claude Code 2.1.321+; `default`, `best`, `opus`, `sonnet`, `haiku`, `opus[1m]`,
   `sonnet[1m]`, `opusplan`), `defaultMeans` what Default is per provider, `note` that Fable on a Pro/Max plan may draw on

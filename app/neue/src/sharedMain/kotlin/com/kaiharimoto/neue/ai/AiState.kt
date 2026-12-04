@@ -255,6 +255,12 @@ class AiState(internal val h: NeueHolders) {
     internal var queuedIds = 0L
 
     /**
+     * What a run took from the queue and has not yet shown as the person's, a batch per take (2026-12): if the run ends
+     * before it does — a Stop mid-tool, a closed stdin — these go back, never lost.
+     */
+    internal val inFlight = ArrayDeque<List<QueuedMessage>>()
+
+    /**
      * Whether the run under way reads queued messages before it ends (an API, Claude Code) or sends them when it finishes
      * (Codex): what the queue's rows say.
      */
@@ -508,7 +514,7 @@ class AiState(internal val h: NeueHolders) {
      * A command typed in the message box (Chessy, kai): `/chessy` makes her the assistant, `/ai` brings Ai back,
      * `/catmode` turns her full cat voice on or off. The conversation's next message tells the model who it is now.
      */
-    private fun command(c: SlashCommand) {
+    internal fun command(c: SlashCommand) {
         draft = ""
         when (c) {
             // She takes over the chat at once, no cinematic (kai: "have /Chessy just switch to Chessy and /takeover be the
@@ -707,6 +713,9 @@ class AiState(internal val h: NeueHolders) {
     fun stop() {
         // The person's Stop stops the conversation's agents too (O.1): nothing works on for an answer no one waits for.
         crews.stop(session?.id)
+        // What was queued, and what a run took and never showed, goes back to the box first (2026-12): whatever the job is —
+        // an answer, or a summary whose end would otherwise send it on.
+        queueToBox()
         val j = job ?: return
         stopping = true
         j.cancel()

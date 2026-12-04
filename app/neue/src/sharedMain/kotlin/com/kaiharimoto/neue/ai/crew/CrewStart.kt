@@ -137,7 +137,7 @@ fun CrewStartDialog(ai: AiState) {
                 // on and decides on. Changed here as the quick settings change it.
                 FieldLabel("Orchestrator")
                 MuSelect(connection?.id.orEmpty(), ai.prefs.connections.map { it.id }, { id ->
-                    ai.prefs.connections.firstOrNull { it.id == id }?.let { cn -> cn.label.ifBlank { Providers.byId(cn.provider)?.label ?: cn.provider } + " · " + ModelNames.label(cn.model, cn.provider).substringBefore(':') } ?: "None set up"
+                    ai.prefs.connections.firstOrNull { it.id == id }?.let { cn -> cn.label.ifBlank { Providers.byId(cn.provider)?.label ?: cn.provider } + " · " + ModelNames.shortLabel(cn.model, cn.provider) } ?: "None set up"
                 }, { id -> if (id != connection?.id) ai.use(id) }, small = true)
                 Help("It decides and gives the agents their work; it is the panel's connection, so this changes the panel's too.", Modifier.padding(top = 4.dp))
                 // Its model (2026-12, kai: "I can't choose fable 5.2 as my orchestrator"): the quick settings' picker, the

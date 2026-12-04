@@ -1,29 +1,38 @@
 package com.kaiharimoto.mastertool.core.ai
 
 /**
- * A message the person wrote while Ai worked (kai, 2026-12: "queue messages while the ai works without interrupting"):
- * its words and pictures, taken in at the run's next step — with the next tool results on an API, through stdin on Claude
- * Code — or sent as the next message once the answer lands. The pictures are files already, their bytes put in for the wire.
+ * A message the person wrote while Ai worked (kai, 2026-12: "queue messages while the ai works without interrupting"): its
+ * words, taken in at the run's next step — with the next tool results on an API, through stdin on Claude Code — or sent as
+ * the next message once the answer lands. A message with pictures is never taken mid-run: it waits for the answer.
  */
-data class Queued(val text: String, val images: List<Part.Image> = emptyList())
+data class Queued(val text: String)
 
 /**
- * How queued words travel and are read back. They go as ordinary [Part.Text] (no new part: a stored conversation stays
- * readable by older builds), led by [LEAD] so the model knows the person wrote them while it worked, and so the chat can
- * draw them as the person's own words where they were read.
+ * How queued words travel and are read back. On an API they ride on the last result of the next results turn
+ * ([Part.ToolResult.queued], added to its content on the wire), so the turn stays all results on every wire and in every
+ * build. On Claude Code they go in through stdin and are kept as a user turn of [Part.Text] led by [LEAD]. Either way the
+ * model reads them led by [LEAD], so it knows the person wrote them while it worked. No new [Part].
  */
 object QueuedWords {
     const val LEAD = "While you worked, the person wrote: "
 
-    /** What a picture-only message says in words. */
-    const val PICTURE = "(a picture)"
+    /** [content] as the model is sent it: then each of [words], led by [LEAD]. */
+    fun appended(content: String, words: List<String>): String =
+        if (words.isEmpty()) content else content + words.joinToString("") { "\n\n" + LEAD + it }
 
-    /** [q]'s parts for the turn that carries them: each message's words, then its pictures. */
-    fun parts(q: List<Queued>): List<Part> = q.flatMap { m -> listOf(Part.Text(LEAD + m.text.ifBlank { PICTURE })) + m.images }
+    /** [results] with [q] on the last of them: the turn that answers the calls carries the person's words. */
+    fun onResults(results: List<Part.ToolResult>, q: List<Queued>): List<Part.ToolResult> {
+        if (q.isEmpty() || results.isEmpty()) return results
+        val last = results.last()
+        return results.dropLast(1) + last.copy(queued = last.queued + q.map { it.text })
+    }
 
-    /** The person's words, when [part] is queued words; null for any other text. */
+    /** The turn a command-line app read [q] in: one [Part.Text] a message, each led by [LEAD]. */
+    fun turn(q: List<Queued>, at: Long = 0): ChatTurn = ChatTurn(Role.USER, q.map { Part.Text(LEAD + it.text) }, at)
+
+    /** The person's words, when [part] is queued words a command-line app read; null for any other part. */
     fun of(part: Part): String? = (part as? Part.Text)?.text?.takeIf { it.startsWith(LEAD) }?.removePrefix(LEAD)
 
     /** The words for a command-line app's stdin: every message, led, in order. */
-    fun line(q: List<Queued>): String = q.joinToString("\n\n") { LEAD + it.text.ifBlank { PICTURE } }
+    fun line(q: List<Queued>): String = q.joinToString("\n\n") { LEAD + it.text }
 }

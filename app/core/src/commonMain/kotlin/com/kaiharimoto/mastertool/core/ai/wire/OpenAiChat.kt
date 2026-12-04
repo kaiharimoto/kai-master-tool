@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.QueuedWords
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
@@ -103,7 +104,9 @@ object OpenAiWire {
                         add(buildJsonObject {
                             put("role", "tool")
                             put("tool_call_id", r.id)
-                            put("content", if (r.isError) "Error: ${r.content}" else r.content)
+                            // The person's queued words inside the tool message (2026-12): a strict server refuses a user
+                            // message straight after tool messages.
+                            put("content", QueuedWords.appended(if (r.isError) "Error: ${r.content}" else r.content, r.queued))
                         })
                     }
                     val words = turn.parts.mapNotNull {

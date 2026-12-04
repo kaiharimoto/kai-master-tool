@@ -543,9 +543,10 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   Setup ends on **Start chatting** and **What can you do?** (`AiDemo`); the name renames in
   place from the panel's head; the panel docks in immersive mode too.
   **Queued messages and the served model** (2026-12, `NEUE.md` §4k): the composer's send while Ai works queues (`AiState.submit`,
-  `AiQueue.kt`, `QueuedRows`), read at the next step — with the next tool results as `Part.Text` led by `QueuedWords.LEAD`
-  (never a new `Part`), or on Claude Code through stdin (stream-json, verified on 2.1.336) — else sent when the answer lands;
-  Stop gives it back to the box. The provider's own word for the model that answered travels as `served` (`BackendEvent.Finished`,
+  `AiQueue.kt`, `QueuedRows`), read at the next step — on the last tool result's `queued` field, added to its content on the
+  wire (the turn stays all results; never a new `Part`), or on Claude Code through stdin (stream-json, verified on 2.1.336) —
+  else sent when the answer lands; only the panel's own run offers `AgentLoop` an inbox. Stop gives it back to the box.
+  **The person's words in a turn are `ChatTurn.personWords`**: a new reader of what the person said uses it. The provider's own word for the model that answered travels as `served` (`BackendEvent.Finished`,
   `AgentEvent.Round`/`Done`, `RunTrace`, `CrewEntry`); models are said by name (`ModelNames.label`, `ModelPicker`).
   **1.0.47, the harness**: `calculate` (`Calc`), `hand_odds`, `todo_write`, `web_search`/
   `web_fetch` (Anthropic's server tools on Anthropic; DuckDuckGo then Yugipedia elsewhere),

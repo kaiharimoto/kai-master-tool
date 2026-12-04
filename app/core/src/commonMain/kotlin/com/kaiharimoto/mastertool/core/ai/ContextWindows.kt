@@ -125,14 +125,16 @@ object Recall {
         if (words.isEmpty()) return emptyList()
         return sessions.flatMap { s ->
             s.turns.flatMap { t ->
+                // Who said each text (2026-12): the person's own words — queued ones too — are theirs, a tool's answer Ai's side.
+                val mine = t.personWords.toSet()
                 val texts = t.parts.mapNotNull {
                     when (it) {
-                        is Part.Text -> it.text
-                        is Part.ToolResult -> it.content
+                        is Part.Text -> (QueuedWords.of(it) ?: it.text) to (if (t.role == Role.USER) Role.USER else t.role)
+                        is Part.ToolResult -> it.content to Role.ASSISTANT
                         else -> null
                     }
-                }
-                texts.mapNotNull { text ->
+                } + t.toolResults.flatMap { r -> r.queued.map { it to Role.USER } }
+                texts.mapNotNull { (text, who) ->
                     val lower = text.lowercase()
                     // Whole words, as the query was split: "it" is not found in "with", nor "ash" in "flash".
                     val at = words.map { wordAt(lower, it) }
@@ -140,7 +142,7 @@ object Recall {
                     if (found == 0 || found < (words.size + 1) / 2) return@mapNotNull null
                     val first = at.filter { it >= 0 }.minOrNull() ?: 0
                     val excerpt = text.substring((first - 100).coerceAtLeast(0), (first + 260).coerceAtMost(text.length)).replace('\n', ' ').trim()
-                    Hit(s.id, s.title, t.at, if (t.isToolResults) Role.ASSISTANT else t.role, excerpt, found)
+                    Hit(s.id, s.title, t.at, if (text in mine) Role.USER else who, excerpt, found)
                 }
             }
         }.sortedWith(compareByDescending<Hit> { it.score }.thenByDescending { it.at }).take(limit)

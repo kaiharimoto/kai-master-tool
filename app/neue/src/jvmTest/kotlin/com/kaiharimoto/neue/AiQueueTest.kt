@@ -4,12 +4,12 @@ import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
-import com.kaiharimoto.mastertool.core.ai.QueuedWords
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.neue.ai.compactNow
 import com.kaiharimoto.neue.ai.submit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -82,14 +82,15 @@ class AiQueueTest {
         gate.complete(Unit)
         until("done") { !h.ai.running }
         val second = model.requests[1].history.last()
-        assertTrue(second.isToolResults, "it rode with the tool results")
-        assertEquals(listOf("Also, keep it short"), second.parts.mapNotNull { QueuedWords.of(it) })
+        assertTrue(second.isToolResults, "it rode with the tool results, which stay all results")
+        assertEquals(listOf("Also, keep it short"), second.personWords)
         withContext(Dispatchers.Main) {
             assertTrue(h.ai.queued.isEmpty())
             // Where it was read, in the conversation, as the person's.
             val turns = h.ai.session!!.turns
-            val at = turns.indexOfFirst { t -> t.parts.any { QueuedWords.of(it) != null } }
+            val at = turns.indexOfFirst { t -> t.hasQueued }
             assertTrue(at > 0 && turns[at - 1].toolUses.isNotEmpty() && turns[at + 1].role == Role.ASSISTANT, "between the call and the answer")
+            assertTrue(h.ai.inFlight.isEmpty(), "shown, so no longer in flight")
             assertEquals(2, model.requests.size, "nothing left to send after")
             assertEquals("claude-fable-5-2", h.ai.served?.third, "the model the provider said answered")
         }
@@ -136,5 +137,53 @@ class AiQueueTest {
         }
         delay(300)
         assertEquals(1, model.requests.size, "nothing was sent after the Stop")
+    }
+
+    @Test
+    fun stopDuringASummaryGivesTheQueueBackAndStartsNothing() = runBlocking {
+        val h = TestHolders.make(scope)
+        val summarising = CompletableDeferred<Unit>()
+        val model = Gated(
+            listOf(
+                { BackendEvent.Finished(StopReason.END, ChatTurn.assistant("One."), Usage(10, 2)) },
+                { BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Two."), Usage(10, 2)) },
+                { BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Three."), Usage(10, 2)) },
+                // The summary's own request: it waits until Stop.
+                { summarising.complete(Unit); awaitCancellation() },
+            ),
+        )
+        h.connect(model)
+        for (m in listOf("First, the Main Deck", "Then the Extra Deck", "Then the Side Deck")) {
+            withContext(Dispatchers.Main) { h.ai.submit(m) }
+            until("answered") { !h.ai.running }
+        }
+        withContext(Dispatchers.Main) { h.ai.compactNow() }
+        withTimeout(20_000) { summarising.await() }
+        withContext(Dispatchers.Main) {
+            assertTrue(h.ai.running, "summarising")
+            h.ai.submit("Now the plan for going second")
+            assertEquals(1, h.ai.queued.size)
+            h.ai.stop()
+            assertEquals("Now the plan for going second", h.ai.draft, "back in the box at once")
+            assertTrue(h.ai.queued.isEmpty())
+        }
+        until("the summary ended") { !h.ai.running }
+        delay(300)
+        assertEquals(4, model.requests.size, "nothing started after the Stop")
+        withContext(Dispatchers.Main) { assertFalse(h.ai.stopping, "Stop's mark cleared: the next answer is not taken for a stopped one") }
+    }
+
+    @Test
+    fun aSlashCommandWhileItWorksRunsAtOnce() = runBlocking {
+        val h = TestHolders.make(scope)
+        h.connect(Gated(listOf({ awaitCancellation() })))
+        withContext(Dispatchers.Main) { h.ai.submit("Study the whole format") }
+        until("running") { h.ai.running }
+        withContext(Dispatchers.Main) {
+            h.ai.submit("/catmode")
+            assertTrue(h.ai.prefs.catMode, "run at once")
+            assertTrue(h.ai.queued.isEmpty(), "never queued as words")
+            h.ai.stop()
+        }
     }
 }

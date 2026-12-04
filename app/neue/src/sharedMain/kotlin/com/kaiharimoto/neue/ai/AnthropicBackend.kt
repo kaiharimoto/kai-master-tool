@@ -273,7 +273,7 @@ class AnthropicBackend(
                         .build(),
                 )
                 is Part.ToolResult -> ContentBlockParam.ofToolResult(
-                    ToolResultBlockParam.builder().toolUseId(part.id).content(part.content).isError(part.isError).build(),
+                    ToolResultBlockParam.builder().toolUseId(part.id).content(part.sent).isError(part.isError).build(),
                 )
                 is Part.Image -> part.data?.let { data ->
                     ContentBlockParam.ofImage(

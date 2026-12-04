@@ -284,8 +284,9 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
     private suspend fun sessionSearch(query: String, limit: Int): MetaAnswer {
         val words = query.lowercase().split(' ').filter { it.isNotBlank() }
         val hits = withContext(Dispatchers.IO) { ai.files.sessionsForAi() }.flatMap { s ->
-            s.turns.filter { !it.isToolResults }.mapNotNull { t ->
-                val text = t.text
+            s.turns.filter { !it.isToolResults || it.hasQueued }.mapNotNull { t ->
+                // The person's words, queued ones too (2026-12, `ChatTurn.personWords`); Ai's own text otherwise.
+                val text = if (t.role == com.kaiharimoto.mastertool.core.ai.Role.USER) t.personText else t.text
                 if (words.all { text.lowercase().contains(it) }) {
                     val at = text.lowercase().indexOf(words.first())
                     "${java.time.Instant.ofEpochMilli(t.at).toString().take(10)} “${s.title}” (${if (t.role == com.kaiharimoto.mastertool.core.ai.Role.USER) "person" else "you"}): …${text.substring((at - 80).coerceAtLeast(0), (at + 160).coerceAtMost(text.length)).replace('\n', ' ')}…"
