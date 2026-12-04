@@ -41,8 +41,10 @@ from outside the app. It is not Ai and shares nothing with Ai's tool list. The i
    - The door is a second switch under the first.
 2. **Its tools are not Ai's.**
    - `OperatorTools` (core, specs) and `neue/operator/` (the host).
-   - No operator tool name is in `AiTools.all`, and `neue/ai` never references `neue/operator`.
-   - No crew, study, swarm or panel run is offered an operator tool.
+   - No operator tool name is in `AiTools.all`, and no crew, study, swarm or panel run is offered an operator tool.
+   - K.2's `desk_ai_tool` runs Ai's tools under `OperatorRun`, a coroutine context element in `core/ai/operator/`, which
+     `AiHost` recognises. **Only `neue/operator/` constructs one**: `OperatorLawTest` fails on `OperatorRun(` anywhere
+     else, so the in-app Ai can never inherit the operator's reach.
 3. **The token.**
    - 32 random bytes, hex, in `SecretStore` as `operator:token`, compared in constant time.
    - Regenerate replaces it, which revokes every client at once.
@@ -59,6 +61,13 @@ from outside the app. It is not Ai and shares nothing with Ai's tool list. The i
    - File tools refuse `secrets/` and anything else `OperatorFiles.REFUSED` names. They resolve real paths (no `..`, no
      symlink out of `<data>`) and refuse a path that resolves outside `<data>`.
    - `desk_status` lists connections by provider, label, model and effort only.
+   - **No path around it (K.2).** Anything that would run code with the disk in reach is refused under the operator:
+     - turning Python on (`WorldPrefs`) or running a World's Python;
+     - starting or resuming any run on a connection whose app has its own shell (Codex, as `BlindWork` knows it).
+     Claude Code runs with its built-in tools off (`--tools=`), so it stays allowed. Without these refusals,
+     "keys are never readable" would be false.
+   - **The operator cannot widen itself.** `desk_set_prefs` refuses `OperatorPrefs` (`door`, `onlyClaude`, `port`) and
+     `WorldPrefs`. The one change it may make to its own switch is to turn it off.
 6. **Everything is written down.**
    - Every call goes to `<data>/operator/log.jsonl`: time, door (here/tunnel), address, tool, a short input (a file write's
      content is counted, not kept), ok or failed, and milliseconds.
@@ -77,9 +86,20 @@ from outside the app. It is not Ai and shares nothing with Ai's tool list. The i
 8. **Outside text stays in its envelope.** What the operator reads that came from outside the app (web, course pages,
    another device's files) goes through `Untrusted.wrap` as Ai's results do.
 
-## 3. Tools (K.1)
+## 3. Tools
 
-Read:
+**K.1 is the read side alone**: the first release that faces the internet changes nothing. Read tools carry
+`readOnlyHint`. K.2's operate tools carry `destructiveHint`, so kai's Claude app asks before each one. That matters because
+any chat with the connector on can be steered by text it reads.
+
+**Paging.** `McpServerCore` cuts every text result at `Compaction.RESULT_CAP` (16,000 characters), and clients cap MCP
+output too. So each read tool pages:
+- it returns at most 15,000 characters;
+- it says what is left, and the `offset` or `cursor` that continues it.
+
+A picture is a JPEG, at most 1280 px wide.
+
+Read (K.1):
 
 - **`desk_status`:**
   - the app's version and OS, uptime, memory and the data folder;
@@ -89,17 +109,17 @@ Read:
   - the last ten ends with their reasons.
 - **`desk_files`:** a listing under `<data>`. It takes `path`, `depth` (≤ 4) and `glob`, and gives each file's size and
   modified time. Refused folders are named but never opened.
-- **`desk_read`:** a file under `<data>`. It takes `path` and `tail` (lines), or `offset` and `limit`, plus `grep`. At most
-  256 KB a call. A picture comes back as an image; any other binary is refused with its size.
+- **`desk_read`:** a file under `<data>`. It takes `path` and `tail` (lines), or `offset` and `limit`, plus `grep`. It
+  pages as above. A picture comes back as an image; any other binary is refused with its size.
 - **`desk_log`:** the app's log (`logs/neue.log`, then `neue.1.log`), tail and grep. A convenience over `desk_read`.
 - **`desk_runs`:** a crew, campaign or study by id: its log folded to tasks, ends, reasons, models, spend and transcripts'
   paths. With no id, the last twenty of each.
-- **`desk_screenshot`:** the window as it is now, as a PNG in MCP `image` content, scaled to at most 1600 px wide.
+- **`desk_screenshot`:** the window as it is now, as a JPEG in MCP `image` content, at most 1280 px wide.
   `McpServerCore` gains a constructor flag to emit `ToolResult.pictures` as image blocks. The CLIs' own servers leave it
   off, so nothing changes for them.
 - **`desk_prefs`:** `NeuePreferences` and `AiPrefs` as JSON.
 
-Operate, as kai:
+Operate, as kai (K.2):
 
 - **`desk_action`:** any `DeskAction` by name, `PERSON_ONLY` included, run on the main thread as a key press would.
 - **`desk_ai_tool`:** any of Ai's tools by name and input, through `AiHost` with an `OperatorRun` in the coroutine context.
@@ -142,7 +162,27 @@ Android: the section is not shown, and there is no server.
 - Starting the app when it is closed (Claude Code on the PC can).
 - The phone as an operator.
 
-## 6. Release
+## 6. Proving it, and the release
 
-Desktop only (`neue-v*`): nothing changes on the APK. The release notes say what it opens, that it is off until turned on,
-and the steps for both doors. `OldDataTest` gains `OperatorPrefs` absent → off.
+- **A real client before a release.** Claude Code is installed in the build sandbox. Start the real server in a test or a
+  `main`, then point `claude mcp add --transport http …` at it. `claude mcp list` must say Connected, and its tools must
+  be listed. Also send the scripted JSON-RPC flows through the real HTTP stack, with the tunnel's headers and without.
+  Otherwise the first real test is on kai's PC, and it costs a version number.
+- **K.1 ships desktop only** (`neue-v*`); nothing changes on the APK. The release notes say:
+  - what it opens;
+  - that it is off until turned on;
+  - the steps for both doors.
+
+  `OldDataTest` gains `OperatorPrefs` absent → off.
+- **K.2 changes laws.** In the same commit, CLAUDE.md says where the operator is the exception (site, `PERSON_ONLY`, a
+  crew's Start, Keep), on kai's word of 2026-12-04. Otherwise a later session would "fix" the exception.
+
+## 7. The way to Claude reading the desk itself
+
+1. Release K.1, and kai installs it.
+2. kai sets up the tunnel, which is not set up yet: install `cloudflared` and create a tunnel in Cloudflare Zero Trust.
+   Paste its token in Settings › Lounge, then add the `desk.labrynth.info` hostname.
+3. kai turns the operator and its door on, and runs Test.
+4. kai adds the connector at claude.ai › Customize › Connectors.
+5. kai starts a **new** session. Connectors are read when a session starts, so a session that is already running never
+   sees one. Whether a session made by `create_session` inherits a claude.ai connector is to be tried, not assumed.
