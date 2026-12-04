@@ -167,11 +167,10 @@ fun main() {
 private fun crashLoopTrace(): String? = runCatching {
     val entries = CrashJournalWriter.entries(Platform.dataDir)
     val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-    val runs = entries.mapNotNull { e ->
-        runCatching { LocalDateTime.parse(e.session, stamp).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-            .getOrNull()?.let { it to e.at }
-    }
-    if (!Unattended.crashLoop(runs)) return null
+    fun ms(session: String) = runCatching { LocalDateTime.parse(session, stamp).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+    val runs = entries.mapNotNull { e -> ms(e.session)?.let { it to e.at } }
+    // Only while the run just before this one is the newest that crashed: once a run gets past it, the loop is over.
+    if (!Unattended.crashLoop(runs, DiagnosticLog.previous?.session?.let(::ms))) return null
     entries.maxByOrNull { it.at }?.let { e -> e.trace.ifBlank { e.headline } }
 }.getOrNull()
 

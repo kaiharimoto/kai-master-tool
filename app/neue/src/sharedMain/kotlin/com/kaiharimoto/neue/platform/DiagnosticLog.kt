@@ -53,11 +53,13 @@ object DiagnosticLog {
             val text = file.takeIf { it.isFile }?.readText().orEmpty()
             CrashJournal.lastRun(text) ?: File(file.parentFile, "neue.1.log").takeIf { it.isFile }?.let { CrashJournal.lastRun(it.readText()) }
         }.getOrNull()
-        session = LocalDateTime.now().format(stamp)
+        // One instant for the session and its "started" line, so a crash's entry names the very line the next launch reads.
+        val at = LocalDateTime.now()
+        session = at.format(stamp)
         watchBackground()
         val tmp = System.getProperty("java.io.tmpdir").orEmpty()
         val cwd = System.getProperty("user.dir").orEmpty()
-        write("started · ${Platform.systemLine()}${DiagnosticSystem.process()} · memory ${DiagnosticSystem.memory()}")
+        write("started · ${Platform.systemLine()}${DiagnosticSystem.process()} · memory ${DiagnosticSystem.memory()}", at)
         // Where the Java runtime writes its own report of a crash inside native code (an hs_err_pid file).
         write("a native crash's report (hs_err_pid<number>.log) goes to $cwd, else $tmp")
         DiagnosticSystem.onExit { write("closed · memory ${DiagnosticSystem.memory()}") }
@@ -99,7 +101,7 @@ object DiagnosticLog {
     fun event(text: String) = write(text.replace('\n', ' ').take(600))
 
     @Synchronized
-    private fun write(line: String) {
+    private fun write(line: String, at: LocalDateTime = LocalDateTime.now()) {
         runCatching {
             val f = file
             f.parentFile?.mkdirs()
@@ -108,7 +110,7 @@ object DiagnosticLog {
                 old.delete()
                 f.renameTo(old)
             }
-            f.appendText("${LocalDateTime.now().format(stamp)}  $line\n")
+            f.appendText("${at.format(stamp)}  $line\n")
         }
     }
 }

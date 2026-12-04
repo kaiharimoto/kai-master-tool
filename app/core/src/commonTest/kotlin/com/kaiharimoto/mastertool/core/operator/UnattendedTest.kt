@@ -97,14 +97,24 @@ class UnattendedTest {
     fun aCrashAtStartTwiceRunningIsALoop() {
         val s = Unattended.AT_START_MS
         // Two runs, each dead within seconds of starting: the report window, not a note that never draws.
-        assertTrue(Unattended.crashLoop(listOf(1_000L to 4_000L, 100_000L to 103_000L)))
+        assertTrue(Unattended.crashLoop(listOf(1_000L to 4_000L, 100_000L to 103_000L), previous = 100_000L))
         // One of them lived a while: an ordinary crash.
-        assertFalse(Unattended.crashLoop(listOf(1_000L to 1_000 + s + 1, 100_000L to 103_000L)))
+        assertFalse(Unattended.crashLoop(listOf(1_000L to 1_000 + s + 1, 100_000L to 103_000L), previous = 100_000L))
         // One run's two entries are one run.
-        assertFalse(Unattended.crashLoop(listOf(100_000L to 101_000L, 100_000L to 102_000L)))
-        assertFalse(Unattended.crashLoop(listOf(100_000L to 101_000L)))
+        assertFalse(Unattended.crashLoop(listOf(100_000L to 101_000L, 100_000L to 102_000L), previous = 100_000L))
+        assertFalse(Unattended.crashLoop(listOf(100_000L to 101_000L), previous = 100_000L))
         // Only the newest two runs count.
-        assertTrue(Unattended.crashLoop(listOf(1L to 9_999_999L, 200_000L to 201_000L, 300_000L to 301_000L)))
+        assertTrue(Unattended.crashLoop(listOf(1L to 9_999_999L, 200_000L to 201_000L, 300_000L to 301_000L), previous = 300_000L))
+    }
+
+    @Test
+    fun aLoopEscapedByContinueIsOver() {
+        val crashed = listOf(1_000L to 4_000L, 100_000L to 103_000L)
+        // The person pressed Continue and the run after lived (it is the previous run now, and it never crashed):
+        // the journal still ends with two crashes at start, but the loop is over and the report does not come back.
+        assertFalse(Unattended.crashLoop(crashed, previous = 500_000L))
+        // Nothing known of the run before (no log): never the report.
+        assertFalse(Unattended.crashLoop(crashed, previous = null))
     }
 
     @Test

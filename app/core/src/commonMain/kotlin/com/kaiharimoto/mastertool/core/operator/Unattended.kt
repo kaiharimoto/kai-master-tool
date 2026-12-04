@@ -261,10 +261,14 @@ object Unattended {
      * The last two runs each crashed within [AT_START_MS] of starting: the app cannot open its window, so the next start
      * shows the theme-free report (which stays open, so Keep Neue running stops starting it) instead of the note that would
      * never draw. [runs] are each journal entry's (run started, crashed) times, any order; one run's several entries count once.
+     * [previous] is when the run just before this launch started (its log's "started" line): the newest crashed run must be
+     * that one, or a loop that was escaped by Continue would bring the report back at every launch after.
      */
-    fun crashLoop(runs: List<Pair<Long, Long>>): Boolean {
+    fun crashLoop(runs: List<Pair<Long, Long>>, previous: Long?): Boolean {
+        if (previous == null) return false
         val last = runs.groupBy { it.first }.map { (start, es) -> start to es.minOf { it.second } }.sortedByDescending { it.first }.take(2)
-        return last.size == 2 && last.all { (start, crashed) -> crashed >= start && crashed - start <= AT_START_MS }
+        return last.size == 2 && last.first().first == previous &&
+            last.all { (start, crashed) -> crashed >= start && crashed - start <= AT_START_MS }
     }
 
     // ---- F: a rollback across a schema change ----
