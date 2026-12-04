@@ -5,6 +5,10 @@ you can diagnose, run, debug, and make improvements on my behalf. I tried doing 
 I don't know why. I want you to have access to everything and be able to operate it remotely on my behalf, also as an
 advisor yourself." Then: "let's first build the mcp/connector so you can access those yourself."
 
+Then: "you should be able to autonomously improve the app and install the updates without me being there." **Standing
+permission (kai, 2026-12-04): Claude may ship releases (as CLAUDE.md's Ship Every Change already allows) and install them on
+kai's PC through the operator, unattended.**
+
 kai's two decisions (asked 2026-12-04):
 
 - **Where.** "Through my door too": on the PC, and through kai's Cloudflare tunnel as a claude.ai connector.
@@ -130,14 +134,47 @@ Operate, as kai (K.2):
   - `start` (a brief, a `RunProfile` preset or profile, a budget);
   - `stop`, `resume`, `answer` (the Questions tray), `keep`, `hold` (drafts).
   - It goes through the same functions the person's buttons call.
-- **`desk_update`:** checks for the newest `neue-v*` and installs it through the app's own updater (`NeueUpdates`). It says
-  what it will install first: `confirm: true` installs.
+- **`desk_update`:** checks for the newest `neue-v*` and installs it through the app's own updater (`NeueUpdates`),
+  unattended and with a way back (§3½). It says what it will install first: `confirm: true` installs.
 - **`desk_restart`:** closes and reopens the app. Desk only, through the same launcher the updater uses.
 - **`desk_note`:** a note in the app from Claude ("Claude: …"), shown like any note and kept in the operator's log. It is how
   Claude advises kai in the app itself.
 
 The server's `instructions` describe the desk, the data folder's layout (`<data>/logs`, `ai/crews/<conversation>/
 log.jsonl`, `ai/traces/<day>.jsonl`, `ai/swarm/…`), and the laws above.
+
+## 3½. Unattended (K.1 and K.2)
+
+kai wants the loop to run without them:
+1. Claude diagnoses through the connector.
+2. Claude fixes and ships through CI and a release.
+3. Claude installs the release on the desk.
+4. Claude checks the new version through the connector.
+
+Each step must come back by itself.
+
+- **K.1: the operator returns after every restart.** With the switch on, the server starts at launch from the app's
+  lifetime (`NeueEffects`). With the door on and a tunnel token kept, the shared tunnel starts at launch too. A tunnel that
+  ends is restarted with backoff, and each restart is written to `DiagnosticLog`. At each start the server writes
+  `<data>/operator/alive.json` (version, time).
+- **K.2: `desk_update` installs unattended, with a way back.**
+  - Windows already installs in place: the MSI is per-user, `msiexec /passive` needs no click, and the script
+    `handOffInstaller` writes starts the new build.
+  - `desk_update` waits for running crews, campaigns and studies to reach a step, or refuses with what is running unless
+    `force`. They resume after the restart, as O.2b already allows.
+  - It keeps the version it replaces: the installer it came from is kept in `<data>/updates/`.
+  - The script gives the new build 120 seconds to write `alive.json` with the new version. If it does not, the script
+    uninstalls it, reinstalls the kept one and starts it. That outcome is written to `<data>/operator/update.log`, which
+    the old version reads and says on the connector.
+  - The Mac's in-place swap (`MacInstall`) gets the same check.
+- **K.2: Keep Neue running.**
+  - A switch in the section, off by default. It registers a per-user Windows scheduled task, with no administrator: start
+    Neue at sign-in, and start it again within ten minutes if it is not running. On the Mac it is a LaunchAgent.
+  - Turning the switch off removes it.
+  - This is the only way the operator survives a crash with nobody there.
+- **The loop's driver is a scheduled session.** Once kai adds the connector at claude.ai, a scheduled task with that
+  connector granted (`create_trigger`'s `connectors`) can run a fresh session on a schedule. That session reads the desk,
+  diagnoses what failed, fixes, ships, installs and checks. kai sets it up, or asks for it.
 
 ## 4. Settings › Claude at your desk (desk only)
 
