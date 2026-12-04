@@ -116,11 +116,16 @@ class BookFlow(
         return listOf(head) + rows
     }
 
+    /** The section being laid out's title and words: a line's head leaves out what they already say. */
+    private var said: Set<String> = emptySet()
+
     fun section(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section, ordinal: Int = 0): Section {
         val items = mutableListOf<Item>()
         val first = s.blocks.firstOrNull { it !is Block.Unknown }
         val ownHead = first is Block.Lesson || first is Block.Ledger || (first is Block.Line && same(first.line.name, s.title))
         if (!ownHead) items += Item(listOf(piece { set(s.title, c(2), 0f, w(2), T.big) }), Gap.FIELD, id = s.id)
+        // What the section says already, a line under it need not say again: its title, its words.
+        said = setOf(s.title.trim()) + s.blocks.filterIsInstance<Block.Text>().map { it.text.trim() }
         s.blocks.forEachIndexed { bi, b ->
             val its = block(b, s.title, if (b === first) ordinal else 0)
             its.forEachIndexed { k, item ->
@@ -128,6 +133,7 @@ class BookFlow(
                 items += if (bi == 0 && k == 0 && ownHead) Item(item.pieces, Gap.FIELD, item.block, item.id.ifBlank { s.id }) else item
             }
         }
+        said = emptySet()
         return Section(s.id, s.title, items)
     }
 
@@ -307,11 +313,15 @@ class BookFlow(
     }
 
     /** A line's name at 24/32 from column 2, its note at 16/24 from line 3. */
-    private fun lineHead(l: ReaderGuide.Line, b: Block): Item = Item(listOf(piece {
-        var h = if (l.name.isNotBlank()) set(l.name, c(2), 0f, w(2), T.big) else 0f
-        if (l.note.isNotBlank()) h = (if (h > 0f) 2 * L else 0f).let { at -> at + set(l.note, c(2), at, w(2), T.body) }
-        h
-    }), block = b, id = b.id)
+    private fun lineHead(l: ReaderGuide.Line, b: Block): Item {
+        val name = l.name.takeIf { it.isNotBlank() && said.none { t -> same(t, it) } }
+        val note = l.note.takeIf { it.isNotBlank() && it.trim() !in said }
+        return Item(listOf(piece {
+            var h = if (name != null) set(name, c(2), 0f, w(2), T.big) else 0f
+            if (note != null) h = (if (h > 0f) 2 * L else 0f).let { at -> at + set(note, c(2), at, w(2), T.body) }
+            h
+        }), if (name == null && note == null) Gap.NONE else Gap.LINE, block = b, id = b.id)
+    }
 
     /** A line's steps: each its number at 24/32, its phase as a label, the step at 16/24; two lines before their turn. */
     fun steps(l: ReaderGuide.Line, b: Block?): List<Item> {
@@ -609,7 +619,9 @@ class BookFlow(
             }
             at.forEach { (name, pos) ->
                 square(name, pos.first, pos.second, side)
-                set(short(name), pos.first, pos.second + cardLines * L, side + grid.gutter, T.label, max = 2)
+                nameLines(short(name), side + grid.gutter / 2).forEachIndexed { k, t ->
+                    ink.text(faces.medium, T.label.size, pos.first, baseline(pos.second + cardLines * L + k * T.label.wrapLead, T.label), t, Pen.INK)
+                }
             }
             (rows.size * rowLines - 1) * L
         }
@@ -618,6 +630,22 @@ class BookFlow(
         val lines = pen.layout(said, w(2), T.body)
         val words = lines.chunked(CHUNK).map { chunk -> piece { chunk.forEachIndexed { i, l -> line(l, c(2), i * L, T.body) }; chunk.size * L } }
         return listOf(Item(listOf(graph), block = b, id = b.id), Item(words))
+    }
+
+    /** A name in two lines at most of [room], broken between words; a word or a line too long ends in "…". */
+    private fun nameLines(name: String, room: Float): List<String> {
+        val f = faces.medium
+        val size = T.label.size
+        val lines = mutableListOf<String>()
+        var line = ""
+        name.split(' ').filter { it.isNotEmpty() }.forEach { word ->
+            val trial = if (line.isEmpty()) word else "$line $word"
+            if (f.width(trial, size) <= room || line.isEmpty()) line = trial else { lines += line; line = word }
+        }
+        if (line.isNotEmpty()) lines += line
+        val kept = lines.take(2).toMutableList()
+        if (lines.size > 2) kept[1] = kept[1] + " " + lines.drop(2).joinToString(" ")
+        return kept.map { pen.fit(it, f, size, room) }
     }
 
     companion object {
