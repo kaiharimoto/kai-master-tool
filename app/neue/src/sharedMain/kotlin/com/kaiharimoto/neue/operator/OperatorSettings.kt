@@ -45,7 +45,7 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
     row(
         "Let Claude work in this app",
         "Claude, from claude.ai or Claude Code, reads this app as you see it: its files, its log, its runs, its window. Everything " +
-            "you can see, except keys. This release only reads. Every call is written down below.",
+            "you can do, except reading keys or running code with the disk in reach. Every call is written down below.",
         toggle,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

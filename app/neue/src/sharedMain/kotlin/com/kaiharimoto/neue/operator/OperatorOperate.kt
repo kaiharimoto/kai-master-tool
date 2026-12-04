@@ -1,0 +1,173 @@
+package com.kaiharimoto.neue.operator
+
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.operator.OperatorPatch
+import com.kaiharimoto.mastertool.core.operator.OperatorReach
+import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.world.WorldPaths
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.run
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+
+/** What an operate call came to: words for Claude, and whether it failed. */
+class Operated(val text: String, val error: Boolean = false)
+
+/**
+ * Operating as kai (Phase K, K.2a, `K.md` §3 "Operate, as kai"): the operate tools answered on the app's own state, through
+ * the functions kai's own keys and buttons call. Every one runs on the main thread, under [OperatorActing], so what the app
+ * records says Claude's hand (law 7); every one refuses what law 5 refuses — code with the disk in reach, a run on Codex.
+ */
+class OperatorOperate(private val h: NeueHolders) {
+    suspend fun run(name: String, input: JsonObject, who: String): Operated = when (name) {
+        OperatorTools.ACTION -> action(input)
+        OperatorTools.AI_TOOL -> aiTool(input, who)
+        OperatorTools.SET_PREFS -> setPrefs(input)
+        OperatorTools.CREW -> crew(input)
+        OperatorTools.NOTE -> note(input)
+        else -> Operated("No operate tool named $name", error = true)
+    }
+
+    /** The providers a run started now would use: the panel's connection, and every connection an agent's route names. */
+    private fun providersInPlay(): List<String> {
+        val ai = h.neue.prefs.ai
+        val byId = ai.connections.associateBy { it.id }
+        val ids = listOfNotNull(ai.connection?.id) + ai.routes.roles.values.map { it.connection } + ai.routeConnections.values
+        return ids.mapNotNull { byId[it]?.provider }.distinct()
+    }
+
+    private suspend fun action(input: JsonObject): Operated {
+        val name = ToolArgs.string(input, "action")?.trim()?.uppercase() ?: return Operated("Which action? action is required.", true)
+        val action = DeskAction.entries.firstOrNull { it.name == name }
+            ?: return Operated("No action named $name. Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL…).", true)
+        if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }
+        return withContext(Dispatchers.Main) {
+            val python = action == DeskAction.WORLD_RUN && h.worldStarted && h.world.editorPath?.let { WorldPaths.lang(it) == WorldPaths.LANG_PY } == true
+            OperatorReach.actionRefusal(action, python)?.let { return@withContext Operated(it, true) }
+            OperatorActing.asOperator { h.run(action) }
+            Operated("Ran ${action.name}." + (h.neue.note?.message?.let { " The app says: $it" } ?: ""))
+        }
+    }
+
+    private suspend fun aiTool(input: JsonObject, who: String): Operated {
+        val tool = ToolArgs.string(input, "tool")?.trim() ?: return Operated("Which tool? tool is required.", true)
+        val args = (input["input"] as? JsonObject) ?: JsonObject(emptyMap())
+        if (!h.neue.prefs.ai.enabled) return Operated("Ai is off in this app: its tools do not run.", true)
+        OperatorReach.toolRefusal(tool, args)?.let { return Operated(it, true) }
+        OperatorReach.shellRefusal(providersInPlay(), tool)?.let { return Operated(it, true) }
+        // Ai's own host, as the person: OperatorRun in the context is how it knows (only this package makes one).
+        val r: Part.ToolResult = withContext(Dispatchers.Main + OperatorRun(who)) {
+            h.ai.host.run(Part.ToolUse("operator-${System.nanoTime()}", tool, args))
+        }
+        return Operated(r.content, r.isError)
+    }
+
+    private suspend fun setPrefs(input: JsonObject): Operated {
+        val patch = (input["patch"] as? JsonObject) ?: return Operated("patch must be an object: a JSON merge-patch.", true)
+        return withContext(Dispatchers.Main) {
+            val current = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), h.neue.prefs).jsonObject
+            val r = OperatorPatch.apply(current, patch)
+            r.refusal?.let { return@withContext Operated(it, true) }
+            // Decoded whole before anything is applied: a value of the wrong kind fails here, and nothing is written.
+            val decoded = runCatching { OperatorPatch.json.decodeFromJsonElement(NeuePreferences.serializer(), r.merged!!) }
+                .getOrElse { return@withContext Operated("Not applied: ${it.message?.lineSequence()?.firstOrNull() ?: "the settings could not be read"}", true) }
+            val back = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), decoded).jsonObject
+            OperatorPatch.unkept(patch, back)?.let { return@withContext Operated("Not applied: $it.", true) }
+            OperatorActing.asOperator { h.neue.update { decoded.copy(operator = it.operator.let { o -> if (patch["operator"] != null) o.copy(on = false) else o }).sanitised() } }
+            h.operator.apply()
+            Operated("Applied." + if (patch["operator"] != null) " Claude at your desk is off: this server closes now." else "")
+        }
+    }
+
+    private suspend fun crew(input: JsonObject): Operated {
+        val op = ToolArgs.string(input, "op") ?: return Operated("op is required.", true)
+        val ai = h.ai
+        return when (op) {
+            "start" -> {
+                val brief = ToolArgs.string(input, "brief") ?: return Operated("start needs a brief.", true)
+                OperatorReach.shellRefusal(providersInPlay(), "A crew")?.let { return Operated(it, true) }
+                val preset = ToolArgs.string(input, "preset") ?: RunProfile.LOOK_ONLY
+                if (preset !in RunProfile.PRESETS) return Operated("No preset $preset: ${RunProfile.PRESETS.joinToString()}.", true)
+                val minutes = ToolArgs.int(input, "minutes")
+                val profile = RunProfile.preset(preset).let { p -> if (minutes != null) p.copy(budget = RunBudget(RunBudget.CLOCK, minutes = minutes).sanitised()) else p }
+                withContext(Dispatchers.Main) {
+                    if (!ai.crews.here) return@withContext Operated("Crews run on the desktop app only.", true)
+                    if (ai.running) return@withContext Operated("Ai is answering in the panel now: start the crew when it has finished.", true)
+                    OperatorActing.asOperator { ai.startCrew(brief, profile, by = ASKER) }
+                    DiagnosticLog.event("Claude at your desk started a crew ($preset, ${profile.budget.words})")
+                    Operated("Started a crew under '$preset' with a budget of ${profile.budget.words}, in conversation ${ai.session?.id}.")
+                }
+            }
+            "stop" -> {
+                val c = ToolArgs.string(input, "conversation") ?: return Operated("stop needs a conversation.", true)
+                withContext(Dispatchers.Main) { ai.crews.stop(c) }
+                Operated("Stopping crew $c.")
+            }
+            "resume" -> {
+                val c = ToolArgs.string(input, "conversation") ?: return Operated("resume needs a conversation.", true)
+                val t = ToolArgs.string(input, "task") ?: return Operated("resume needs a task.", true)
+                OperatorReach.shellRefusal(providersInPlay(), "Resuming a task")?.let { return Operated(it, true) }
+                val why = ai.crews.resume(c, t)
+                if (why != null) Operated(why, true) else Operated("Resumed $t in $c.")
+            }
+            "answer" -> {
+                val id = ToolArgs.string(input, "row") ?: return Operated("answer needs a row.", true)
+                val yes = (input["yes"] as? JsonPrimitive)?.booleanOrNull ?: return Operated("answer needs yes (true or false).", true)
+                withContext(Dispatchers.Main) {
+                    val row = ai.crews.tray.firstOrNull { it.id == id } ?: return@withContext Operated("No question $id in the tray.", true)
+                    row.reply(yes)
+                    Operated("Answered ${if (yes) "yes" else "no"} to ${row.who}: ${row.title}")
+                }
+            }
+            "keep", "undo", "hold" -> {
+                val n = ToolArgs.int(input, "n") ?: return Operated("$op needs n.", true)
+                val campaign = ToolArgs.string(input, "campaign")
+                val conversation = ToolArgs.string(input, "conversation")
+                when {
+                    campaign != null -> {
+                        val to = when (op) { "keep" -> JournalOutcome.KEPT; "hold" -> JournalOutcome.HELD; else -> JournalOutcome.UNDONE }
+                        // A swarm decision by kai's hand, said as Claude's (law 7): its gates run as they do for kai.
+                        Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, ToolArgs.string(input, "why").orEmpty()))
+                    }
+                    op == "hold" -> Operated("hold is for a Heavy Swarm draft: it needs a campaign.", true)
+                    conversation != null -> withContext(Dispatchers.Main) {
+                        if (op == "keep") {
+                            ai.crews.reviews.keep(conversation, n)
+                            Operated("Kept write $n of $conversation.")
+                        } else {
+                            ai.crews.reviews.undo(conversation, n)?.let { Operated(it, true) } ?: Operated("Undid write $n of $conversation.")
+                        }
+                    }
+                    else -> Operated("$op needs a campaign (Heavy Swarm) or a conversation (a crew's write).", true)
+                }
+            }
+            else -> Operated("No op $op.", true)
+        }
+    }
+
+    private suspend fun note(input: JsonObject): Operated {
+        val text = ToolArgs.string(input, "text")?.trim()?.take(NOTE_CAP) ?: return Operated("text is required.", true)
+        withContext(Dispatchers.Main) { h.neue.note = Note("Claude: $text", lastsMs = 15_000) }
+        return Operated("Shown in the app: Claude: $text")
+    }
+
+    companion object {
+        /** Who asked, where the app keeps an asker (law 7). */
+        const val ASKER = "operator:claude"
+        const val NOTE_CAP = 600
+    }
+}

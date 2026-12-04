@@ -666,15 +666,17 @@ class AiState(internal val h: NeueHolders) {
      * Starts a crew the person set up (O.2): a new conversation whose agents run under [profile], held by the engine, and
      * [brief] sent as its first message. Only the start dialog calls it.
      */
-    fun startCrew(brief: String, profile: RunProfile) {
+    fun startCrew(brief: String, profile: RunProfile, by: String? = null) {
         if (!crews.here || running) return
         newChat()
         val id = session?.id ?: return
         crews.begin(id, profile)
         // The phone's next default for this preset (O.3e): the minutes the person just chose.
         RemoteDesk.remember(this, profile)
+        // Who asked (Phase K, law 7): the person's own Start, or Claude at their desk acting for them ("operator:claude").
+        val asker = if (by == null) "the person started" else "Claude started for the person ($by)"
         send(
-            brief.trim() + "\n\n(A crew run the person started, under '${profile.name}' with a budget of ${profile.budget.words}: " +
+            brief.trim() + "\n\n(A crew run $asker, under '${profile.name}' with a budget of ${profile.budget.words}: " +
                 "split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.)",
         )
     }

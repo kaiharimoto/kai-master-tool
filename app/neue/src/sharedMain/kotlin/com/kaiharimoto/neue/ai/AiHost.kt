@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
@@ -133,6 +134,21 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     suspend fun run(call: Part.ToolUse): Part.ToolResult {
         val spec = AiTools.named(call.name)?.takeIf { it in ai.tools }
             ?: return result(call, fail("There is no tool ${call.name} in this version of the app."))
+        // Claude at kai's desk (Phase K, K.2, `K.md` §3 desk_ai_tool): answered as the person — no ask-first card, the person's
+        // tiers read as Allow for this call — outside any conversation's mode, crew or study. Every handler's own refusal holds
+        // (budgets, the Keep gates, blind work). Only the operator's package makes an OperatorRun (OperatorLawTest).
+        if (currentCoroutineContext()[OperatorRun] != null) {
+            if (OpenAiStream.BROKEN_ARGS in call.input) return result(call, fail("The input for ${spec.name} was not JSON."))
+            ToolArgs.problem(spec, call.input)?.let { return result(call, fail(it)) }
+            val answer = try {
+                dispatch(spec, call.input, asPerson = true)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                fail("${spec.name} failed: ${t.message ?: t::class.simpleName}")
+            }
+            return result(call, answer)
+        }
         // An agent of a crew (Phase O, O.1) works in a context of its own: its role's tools alone, whatever the panel's
         // conversation is doing, and none of the panel's status, face or Chessy's copies.
         // A study running as a crew's task (O.2c, D) takes the study's path below, clamped there by its crew's profile.
@@ -274,7 +290,13 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         agent: CrewRun? = null,
         /** Run once every check and question has passed, right before the tool itself: the review's snapshot (O.4c). */
         beforeRun: (suspend () -> Unit)? = null,
+        /** Claude at the person's desk, as the person (Phase K): no tier asks, no crew's profile; the handlers' refusals hold. */
+        asPerson: Boolean = false,
     ): Answer {
+        if (asPerson) {
+            for (handler in handlers) handler(spec.name, i, null)?.let { return Answer(it.content, it.summary, it.isError, it.pictures) }
+            return fail("${spec.name} is not in this version of the app yet.")
+        }
         // What Ai may do, by tier (H.4): the person's conversations. A course study is the person's own start, under its
         // own guards, and keeps asking before it deletes as it always has.
         // A connection's own ceiling only lowers it — the connection the run began on, whatever Ai has switched to since.

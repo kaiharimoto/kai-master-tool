@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.operator.OperatorRefusal
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.nio.file.Files
 import java.util.Collections
@@ -65,6 +66,11 @@ class FakeDesk(var prefs: OperatorPrefs = OperatorPrefs(on = true)) : OperatorDe
     override fun secrets(): Collection<String> = listOf(SECRET, token.orEmpty())
     override fun probeNonce(): String? = nonce
     override fun called(call: OperatorCall) { calls += call }
+    val operated: MutableList<Pair<String, JsonObject>> = Collections.synchronizedList(mutableListOf())
+    override suspend fun operate(name: String, input: JsonObject, who: String): Operated {
+        operated += name to input
+        return Operated("operated $name for $who")
+    }
     val refusals: MutableList<OperatorRefusal> = Collections.synchronizedList(mutableListOf())
     override fun refused(rows: List<OperatorRefusal>) { refusals += rows }
 

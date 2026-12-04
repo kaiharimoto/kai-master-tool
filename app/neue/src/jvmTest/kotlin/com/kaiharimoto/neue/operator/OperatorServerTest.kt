@@ -112,7 +112,11 @@ class OperatorServerTest {
         assertTrue("ai/crews/<conversation>/log" in init["instructions"]!!.jsonPrimitive.content)
         val tools = result(post(rpc("tools/list")))["tools"]!!.jsonArray.map { it.jsonObject }
         assertEquals(OperatorTools.names, tools.map { it["name"]!!.jsonPrimitive.content }.toSet())
-        tools.forEach { t -> assertEquals("true", t["annotations"]!!.jsonObject["readOnlyHint"]!!.jsonPrimitive.content, t.toString()) }
+        tools.forEach { t ->
+            val name = t["name"]!!.jsonPrimitive.content
+            val hint = if (name in OperatorTools.operateNames) "destructiveHint" else "readOnlyHint"
+            assertEquals("true", t["annotations"]!!.jsonObject[hint]!!.jsonPrimitive.content, t.toString())
+        }
         assertTrue(desk.calls.any { it.tool == "initialize" })
     }
 
@@ -128,6 +132,8 @@ class OperatorServerTest {
         assertTrue("END: Stalled: no progress in 20 minutes" in runs)
         assertTrue("ai/crews/c1/t2/session.json" in runs)
         assertTrue("Overnight" in text(call(OperatorTools.RUNS)))
+        assertTrue("operated desk_note for " in text(call(OperatorTools.NOTE, """{"text":"hello"}""")))
+        assertEquals(OperatorTools.NOTE, desk.operated.last().first)
         assertTrue("refused its key" in text(call(OperatorTools.RUNS, """{"id":"camp1"}""")))
         assertTrue("\"theme\"" in text(call(OperatorTools.PREFS)))
         val refused = call(OperatorTools.READ, """{"path":"secrets/credentials.json"}""")

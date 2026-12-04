@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.operator
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.operator.OperatorRefusal
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 
 /**
@@ -28,6 +29,9 @@ interface OperatorDesk {
     fun probeNonce(): String?
     /** A call made: written to `<data>/operator/log.jsonl` and shown in the bar. */
     fun called(call: OperatorCall)
+
+    /** An operate tool (K.2a, `K.md` §3) answered on the app as kai; [who] is the door and address it came through. */
+    suspend fun operate(name: String, input: JsonObject, who: String): Operated
 
     /** Knocks refused, a line an address a minute: `<data>/operator/refused.jsonl`, apart from the calls. */
     fun refused(rows: List<OperatorRefusal>)

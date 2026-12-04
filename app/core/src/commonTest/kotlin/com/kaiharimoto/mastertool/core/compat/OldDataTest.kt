@@ -1441,6 +1441,20 @@ class OldDataTest {
     }
 
     @Test
+    fun aMoveBeforeK2HasNoOperatorAndASwarmEntryByTheOperatorReads() {
+        // Phase K, K.2: a move made by Claude at your desk keeps the person's `by` with `via`; every move before has none.
+        val json = Json { ignoreUnknownKeys = true }
+        val old = json.decodeFromString(Provenance.serializer(), """{"by":"person","eyes":"self"}""")
+        assertEquals(null, old.via)
+        val now = json.decodeFromString(Provenance.serializer(), """{"by":"person","via":"operator"}""")
+        assertEquals(Provenance.VIA_OPERATOR, now.via)
+        assertEquals(Provenance.PERSON, now.by)
+        val kept = json.decodeFromString(com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy.serializer(), """{"person":"operator"}""")
+        assertEquals("Claude, for you at the desk", kept.words)
+        assertEquals("you at the desk", json.decodeFromString(com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy.serializer(), """{"person":"desk"}""").words)
+    }
+
+    @Test
     fun aDuelHeaderBeforeE2DealsAsItDidAndAForksStartReadsBack() {
         // Phase E, E.2: a fork's header keeps the table it begins from (`DuelHeader.start`), so a solved line opens as a replay.
         // A header with none — every duel before, every dealt duel now — deals from its decks; one with a start begins there.

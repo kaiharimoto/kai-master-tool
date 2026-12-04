@@ -6585,7 +6585,7 @@ builds the site from. For kai that is `kaiharimoto/CORI-NAWCQ-Prep`, branch `mai
 - The repository keeps Neue's `privacy.html` and `terms.html`, so those addresses keep working.
 - Neue's own project page (`site/`, the `Website` workflow) is at kaiharimoto.github.io/kai-master-tool/.
 
-### 4Ω. Claude at your desk: the operator, K.1 the read side (kai, 2026-12; `docs/phases/K.md`)
+### 4Ω. Claude at your desk: the operator, K.1 the read side, K.2 operating (kai, 2026-12; `docs/phases/K.md`)
 
 kai: "connect you directly to my master tool on my PC so that you can diagnose, run, debug, and make improvements on my
 behalf. I tried doing an overnight run but it failed part way and I don't know why." K.1 is the read side alone: the first
@@ -6708,6 +6708,26 @@ DEVICE and INTERNAL; no `DeskAction`, palette entry or code outside `neue/operat
 answer carries a planted secret), `OperatorServerTest` (the real HTTP stack: auth, Origin, the door, Claude's range, the
 lockout, every tool, paging, the image), `OperatorDoorTest` (core), `TunnelHolderTest`, `OldDataTest` (absent → off).
 `OperatorServeProbe` serves a fixture data folder for a real client when `NEUE_OPERATOR_SERVE=<port>` is set.
+
+**K.2a, operating as kai** (`K.md` §3 "Operate, as kai"). Five tools, every one `destructiveHint` so kai's Claude app asks
+before each, answered by `OperatorOperate` on the main thread under `OperatorActing` (so what the app records says Claude's
+hand):
+- `desk_action`: any `DeskAction` by name, `PERSON_ONLY` included, through `h.run` as a key press;
+- `desk_ai_tool`: one of Ai's tools through `AiHost.run` with an `OperatorRun` in the context — answered as the person (no
+  tiers, profile or ask-first; `dispatch(asPerson = true)`), and only `neue/operator/` makes one;
+- `desk_set_prefs`: an RFC 7396 merge-patch (`OperatorPatch`, core) on `NeuePreferences`, decoded whole and read back before
+  anything is applied — a misspelt field or a value of the wrong kind is refused and nothing changes;
+- `desk_crew`: `start` (a preset, a clock budget; the crew's first message names `operator:claude`), `stop`, `resume`,
+  `answer` (the Questions tray), `keep` / `undo` (a crew's write, or a Heavy Swarm entry journalled `DecidedBy.OPERATOR`) and
+  `hold` (a swarm draft);
+- `desk_note`: "Claude: …" as an ordinary note.
+
+**What it refuses** (`OperatorReach`, law 5): its own switches but `{"operator":{"on":false}}`; `world` (Python),
+`mapperTrain`, `ai.connections` and `ai.courseBrowser`; a World's Python (`world_run` in Python, `WORLD_RUN` on a `.py`) and the
+trainer (`train_start`, `train_gate`); and any run of Ai's — a tool, an Ai action, a crew's start or resume — while the panel's
+connection or any route's is one whose app has its own shell (`BlindWork`'s Codex). **Law 7**: a duel entry made by Claude's
+hand keeps the person's `by` with `Provenance.via = "operator"`. `OperatorPatchTest` (core) and `OperatorOperateTest` (the
+real holders) hold it.
 
 ## 5. Releases, updates and feedback — the permanent numbers
 

@@ -1271,7 +1271,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
 - **Claude at your desk** (Phase K, `docs/phases/K.md`, `NEUE.md` §4Ω): **the operator**, a second MCP server in Neue on the
   desk for Claude working for kai from outside the app — not Ai, sharing nothing with `AiTools`. **K.1 is the read side**
   (`desk_status`, `desk_files`, `desk_read`, `desk_log`, `desk_runs`, `desk_screenshot`, `desk_prefs`, all `readOnlyHint`);
-  K.2 adds operating, as kai.
+  **K.2a operates, as kai** (`desk_action`, `desk_ai_tool`, `desk_set_prefs`, `desk_crew`, `desk_note`, all `destructiveHint`).
   - `core/operator/` (door, lockout, refused paths, paging, specs) and `neue/operator/` (`OperatorCenter` = `h.operator`, the
     jvm `OperatorServer`/`OperatorHost`/`WindowGrab`). 127.0.0.1:`OperatorPrefs.port` `/mcp`, a bearer token `operator:token`.
   - **Off by default and the person's alone**: `OperatorPrefs` is `SyncedPrefs.DEVICE` and `AiSettings.INTERNAL`; only
@@ -1291,6 +1291,20 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     <id>` — **a release that fixes a crash names its fingerprint so**). A crash handler never throws or waits unbounded.
   - **Written down**: `<data>/operator/log.jsonl` (a `DEVICE_FOLDERS` folder), the bar's **Claude** for two minutes after a call.
   - `McpServerCore(pictures = true)` and `ToolSpec.readOnly` are the operator's: the CLIs' servers leave both off.
+  - **Where the operator is the exception** (K.2, on kai's word of 2026-12-04; never "fix" these back). Claude at your desk
+    operates *as kai*, so it may do what this file elsewhere reserves for the person's own hand:
+    - **`DeskAction.PERSON_ONLY`**: `desk_action` runs any action, these included (they stay out of `run_action`: Ai is not kai);
+    - **a crew's Start** (`desk_crew` `start`, recorded as asker `operator:claude`) and **Keep / Undo / Hold** of a crew's
+      writes and Heavy Swarm's drafts (journalled `DecidedBy.OPERATOR`, said "Claude, for you at the desk"), through the
+      person's own functions, past every gate the person passes and no other;
+    - **Ai's tools as the person** (`desk_ai_tool`, under `OperatorRun`: tiers read as Allow, no ask-first) — and only
+      `neue/operator/` makes an `OperatorRun` (`OperatorLawTest`);
+    - **the site**: a publish by Claude's hand carries the note "Claude, for kai" (K.2 offers no site tool yet; one that
+      comes goes through the person's own click path, never an action name, so `SiteLawTest` still holds).
+    It is never an exception to: keys (`OperatorFiles`, `SecretStore`), Python on or a World's Python, any run on a
+    connection whose app has its own shell (`BlindWork`'s Codex), or widening itself (`desk_set_prefs` refuses
+    `OperatorPrefs` but `{"on":false}`, and `WorldPrefs`; `OperatorReach`, `OperatorPatch`). A duel move by Claude's hand
+    is the person's seat with `Provenance.via = "operator"` (`OperatorActing`).
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's
   learning and real-world intelligence, its research and the roadmap: `docs/AI-INTELLIGENCE.md`.

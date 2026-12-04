@@ -48,6 +48,20 @@ object OperatorLog {
         if (text.length > 80) "$k: ${text.length} characters" else "$k: $text"
     }.take(INPUT)
 
+    /**
+     * What the log keeps of [tool]'s input: a note whole (it is Claude's advice to kai, `K.md` §3), the action, tool and
+     * settings an operate call named, else [short]. A key's value never: the operator's results are scrubbed, and its inputs
+     * name what to do, never a secret.
+     */
+    fun inputFor(tool: String, input: JsonObject): String = when (tool) {
+        OperatorTools.NOTE -> "text: " + ((input["text"] as? JsonPrimitive)?.content.orEmpty()).take(NOTE)
+        OperatorTools.SET_PREFS -> "patch: " + input["patch"].toString().take(NOTE)
+        OperatorTools.AI_TOOL -> "tool: " + ((input["tool"] as? JsonPrimitive)?.content.orEmpty()) + ", input: " + input["input"].toString().take(INPUT)
+        else -> short(input)
+    }
+
+    private const val NOTE = 600
+
     /** The newest [n] calls, newest first. */
     fun newest(text: String, n: Int): List<OperatorCall> = read(text).takeLast(n).reversed()
 }

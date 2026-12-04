@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.neue.operator.OperatorActing
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
 import com.kaiharimoto.mastertool.core.model.CardIdentity
@@ -142,6 +143,8 @@ internal fun duelContext(h: NeueHolders): Provenance {
         aiSeat = if (sits) (if (solo) 0 else d.aiSeat) else null,
         aiKnows = if (sits) d.aiKnowledge else null,
         eyes = if (net) null else d.knowledge,
+        // Claude at your desk moving kai's seat as kai (Phase K, K.2): the person's move, said as Claude's hand.
+        via = if (OperatorActing.now) Provenance.VIA_OPERATOR else null,
     )
 }
 

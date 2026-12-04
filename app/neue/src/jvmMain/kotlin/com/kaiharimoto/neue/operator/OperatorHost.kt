@@ -39,10 +39,11 @@ import java.util.Base64
  * ([scrub]), whatever file it turned up in.
  */
 class OperatorHost(private val desk: OperatorDesk) {
-    suspend fun call(use: Part.ToolUse): Part.ToolResult = withContext(Dispatchers.IO) {
+    suspend fun call(use: Part.ToolUse, who: String = "here"): Part.ToolResult = withContext(Dispatchers.IO) {
         val input = use.input
         val answer = runCatching {
             when (use.name) {
+                in OperatorTools.operateNames -> desk.operate(use.name, input, who).let { Answer(it.text, error = it.error) }
                 OperatorTools.STATUS -> Answer(page(status(), input))
                 OperatorTools.FILES -> Answer(page(files(input), input))
                 OperatorTools.READ -> read(input)

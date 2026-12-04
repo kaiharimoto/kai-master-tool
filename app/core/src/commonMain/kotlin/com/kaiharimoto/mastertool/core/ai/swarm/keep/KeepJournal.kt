@@ -16,6 +16,7 @@ data class DecidedBy(
     val person: String = "",
 ) {
     val words: String get() = when {
+        person == OPERATOR -> "Claude, for you at the desk"
         person.isNotBlank() -> "you" + if (person == DESK) " at the desk" else " on your phone"
         gate.isNotBlank() -> gate
         keepers.isNotEmpty() -> "the advisor (" + keepers.joinToString(" and ") { it.model.ifBlank { it.provider } } + ")"
@@ -24,6 +25,8 @@ data class DecidedBy(
 
     companion object {
         const val DESK = "desk"
+        /** Claude at your desk deciding as kai (Phase K, K.2, `K.md` §2 law 7): kai's decision, said as Claude's hand. */
+        const val OPERATOR = "operator"
     }
 }
 

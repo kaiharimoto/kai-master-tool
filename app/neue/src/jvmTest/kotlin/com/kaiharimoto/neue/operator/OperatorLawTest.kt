@@ -27,14 +27,30 @@ class OperatorLawTest {
     fun itsToolsAreNotAis() {
         val ai = AiTools.all.map { it.name }.toSet()
         assertTrue(OperatorTools.names.none { it in ai }, "an operator tool is one of Ai's")
-        assertTrue(OperatorTools.all.all { it.readOnly && !it.destructive }, "K.1 only reads")
+        assertTrue(OperatorTools.operate.none { it.name in ai }, "an operator tool is one of Ai's")
+        assertTrue(OperatorTools.all.all { it.readOnly && !it.destructive }, "the read side only reads")
+        assertTrue(OperatorTools.operate.all { it.destructive && !it.readOnly }, "every operate tool says it changes things")
+    }
+
+    @Test
+    fun onlyTheOperatorMakesAnOperatorRun() {
+        // K.2 (`K.md` §2 law 3): Ai's harness answers "as the person" only inside an OperatorRun, and only neue/operator makes one.
+        val make = Regex("""\bOperatorRun\(""")
+        val roots = listOf("src/sharedMain/kotlin", "src/jvmMain/kotlin", "src/androidMain/kotlin", "../core/src/commonMain/kotlin",
+            "../table/src", "../builder/src")
+        val all = roots.flatMap { sources(it) }
+        assertTrue(all.size > 500, "read ${all.size} files: looking in the wrong place")
+        val makers = all.filter { f -> f.readLines().any { make.containsMatchIn(it) && "class OperatorRun" !in it } }
+            .filter { "/neue/operator/" !in it.invariantSeparatorsPath }
+        assertTrue(makers.isEmpty(), "an OperatorRun is made outside neue/operator: ${makers.map { it.name }}")
     }
 
     @Test
     fun aisCodeNeverReachesTheOperator() {
         val ai = listOf("src/sharedMain", "src/jvmMain", "src/androidMain").flatMap { sources("$it/kotlin/com/kaiharimoto/neue/ai") }
         assertTrue(ai.size > 20, "read ${ai.size} files of neue/ai: looking in the wrong place")
-        val found = ai.filter { f -> f.readLines().any { "neue.operator" in it || "OperatorTools" in it || "OperatorRun" in it } }
+        // AiHost may read the run's element ([OperatorRun]) to answer as the person; nothing in neue/ai names the operator's code.
+        val found = ai.filter { f -> f.readLines().any { "neue.operator" in it || "OperatorTools" in it || Regex("""\bOperatorRun\(""").containsMatchIn(it) } }
         assertTrue(found.isEmpty(), "neue/ai names the operator: ${found.map { it.name }}")
     }
 

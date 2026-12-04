@@ -1,0 +1,96 @@
+package com.kaiharimoto.neue.operator
+
+import com.kaiharimoto.mastertool.core.duel.Provenance
+import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.prefs.NeueTheme
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Page
+import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.duel.duelContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Operating as kai (Phase K, K.2a) on the app's real holders: settings by merge-patch, decoded whole first; a note; a key's
+ * action; Ai's own tools as the person; law 5's refusals; and law 7's mark on what Claude's hand did.
+ */
+class OperatorOperateTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
+    private suspend fun NeueHolders.op(name: String, input: String) = OperatorOperate(this).run(name, obj(input), "here 127.0.0.1")
+    private suspend fun <T> NeueHolders.main(block: NeueHolders.() -> T) = withContext(Dispatchers.Main) { block() }
+
+    @Test
+    fun settingsArePatchedWholeOrNotAtAll() = runBlocking {
+        val h = TestHolders.make(scope)
+        val ok = h.op(OperatorTools.SET_PREFS, """{"patch":{"theme":"INK"}}""")
+        assertFalse(ok.error, ok.text)
+        assertEquals(NeueTheme.INK, h.main { neue.prefs.theme })
+        // A misspelt field, a value of the wrong kind: refused, and nothing changed.
+        listOf("""{"patch":{"themee":"PAPER"}}""", """{"patch":{"theme":"PAPER","ai":{"factChek":false}}}""", """{"patch":{"theme":42}}""")
+            .forEach { p -> val r = h.op(OperatorTools.SET_PREFS, p); assertTrue(r.error, "$p: ${r.text}") }
+        assertEquals(NeueTheme.INK, h.main { neue.prefs.theme }, "a refused patch changed nothing")
+        // It cannot widen itself or turn Python on.
+        listOf("""{"patch":{"operator":{"door":true}}}""", """{"patch":{"world":{"python":true}}}""", """{"patch":{"mapperTrain":{"on":true}}}""",
+            """{"patch":{"ai":{"connections":[]}}}""").forEach { p -> assertTrue(h.op(OperatorTools.SET_PREFS, p).error, p) }
+        // Turning itself off is the one change to its own switches it may make.
+        val off = h.op(OperatorTools.SET_PREFS, """{"patch":{"operator":{"on":false}}}""")
+        assertFalse(off.error, off.text)
+        assertFalse(h.main { neue.prefs.operator.on })
+    }
+
+    @Test
+    fun aNoteAndAnActionRunAsKaisDo() = runBlocking {
+        val h = TestHolders.make(scope)
+        assertFalse(h.op(OperatorTools.NOTE, """{"text":"Back in five minutes"}""").error)
+        assertEquals("Claude: Back in five minutes", h.main { neue.note?.message })
+        val go = h.op(OperatorTools.ACTION, """{"action":"go_prep"}""")
+        assertFalse(go.error, go.text)
+        assertEquals(Page.PREP, h.main { neue.page })
+        assertTrue(h.op(OperatorTools.ACTION, """{"action":"NO_SUCH"}""").error)
+        assertFalse(OperatorActing.now, "the operator's hand is let go after the call")
+    }
+
+    @Test
+    fun aisToolsRunAsThePersonAndCodexIsRefused() = runBlocking {
+        val h = TestHolders.make(scope)
+        val claude = AiConnection("c-1", "anthropic", model = "scripted")
+        h.main { neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(claude), active = claude.id)) } }
+        val calc = h.op(OperatorTools.AI_TOOL, """{"tool":"calculate","input":{"expression":"1+1"}}""")
+        assertFalse(calc.error, calc.text)
+        assertTrue("2" in calc.text, calc.text)
+        // A World's Python and the trainer are refused whatever the connection.
+        assertTrue(h.op(OperatorTools.AI_TOOL, """{"tool":"world_run","input":{"lang":"python","code":"print(1)"}}""").error)
+        assertTrue(h.op(OperatorTools.AI_TOOL, """{"tool":"train_start","input":{}}""").error)
+        // A connection whose app has its own shell: no run of Ai's at all.
+        val codex = AiConnection("c-2", "codex", model = "x")
+        h.main { neue.update { it.copy(ai = it.ai.copy(connections = listOf(claude, codex), active = codex.id)) } }
+        val refused = h.op(OperatorTools.AI_TOOL, """{"tool":"calculate","input":{"expression":"1+1"}}""")
+        assertTrue(refused.error && "Codex" in refused.text, refused.text)
+        assertTrue(h.op(OperatorTools.CREW, """{"op":"start","brief":"look"}""").error)
+    }
+
+    @Test
+    fun whatClaudesHandDidIsSaidSo() = runBlocking {
+        val h = TestHolders.make(scope)
+        h.main {
+            assertNull(duelContext(this).via, "kai's own move")
+            val p = OperatorActing.asOperator { duelContext(this) }
+            assertEquals(Provenance.VIA_OPERATOR, p.via)
+            assertNull(duelContext(this).via)
+        }
+        Unit
+    }
+}

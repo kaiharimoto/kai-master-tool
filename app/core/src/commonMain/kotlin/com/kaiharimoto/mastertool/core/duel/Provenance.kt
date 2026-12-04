@@ -40,10 +40,17 @@ data class Provenance(
      * every other move, and for every move written before.
      */
     val engine: String? = null,
+    /**
+     * The person's move made for them by Claude at your desk (Phase K, K.2, `K.md` §2 law 7): [VIA_OPERATOR]. [by] stays the
+     * person's, since it is their seat and their choice to let Claude play it; this says who pressed. Null for every other move.
+     */
+    val via: String? = null,
 ) {
     val byAi: Boolean get() = by == AI
 
     companion object {
+        /** [via] for a move Claude made at kai's desk, as kai. */
+        const val VIA_OPERATOR = "operator"
         const val PERSON = "person"
         const val AI = "ai"
         const val GUEST = "guest"

@@ -1,0 +1,125 @@
+package com.kaiharimoto.mastertool.core.operator
+
+import com.kaiharimoto.mastertool.core.ai.BlindWork
+import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+
+/**
+ * What the operator may never do, whoever asks (`K.md` §2 law 5, "no path around it"): run code with the disk in reach.
+ * Keys are never readable only while nothing it starts can read the disk for it. Pure: the operator asks these before it acts.
+ */
+object OperatorReach {
+    /** A setting that names a program to run, or lets code run: never the operator's to change (law 5, and "it cannot widen itself"). */
+    val REFUSED_PREFS = setOf("world", "mapperTrain")
+
+    /** Ai's settings that name a program or an address to reach with a key: never the operator's either. */
+    val REFUSED_AI_PREFS = setOf("connections", "courseBrowser")
+
+    /**
+     * Why a run on [providers] (the connections the work would use: the panel's and every agent's route) may not start under
+     * the operator, or null: none may be a command-line app with its own shell (Codex, as [BlindWork] knows it). Claude Code runs
+     * with its own tools off, so it is allowed.
+     */
+    fun shellRefusal(providers: Collection<String?>, what: String): String? =
+        providers.firstNotNullOfOrNull { BlindWork.refusal(it, what) }?.let {
+            "$what is refused for Claude at your desk: a connection it would use is Codex, whose own shell can read this computer's " +
+                "files, keys included. Switch the panel's connection and the agents' routes to Claude Code or an API connection first."
+        }
+
+    /** Why [tool] with [input] is refused under the operator, or null: a World's Python, Mapper training's Python (law 5). */
+    fun toolRefusal(tool: String, input: JsonObject): String? = when (tool) {
+        "train_start", "train_gate" -> "Mapper training runs your own Python with the disk in reach: refused for Claude at your desk."
+        "world_run" -> {
+            val lang = ToolArgs.string(input, "lang")?.lowercase()
+            val path = ToolArgs.string(input, "path")?.lowercase().orEmpty()
+            if (lang == "py" || lang == "python" || path.endsWith(".py")) PYTHON else null
+        }
+        else -> null
+    }
+
+    /** The World editor's Run (a person's action) when the file open in it is Python. */
+    fun actionRefusal(action: DeskAction, worldFileIsPython: Boolean): String? =
+        if (action == DeskAction.WORLD_RUN && worldFileIsPython) PYTHON else null
+
+    const val PYTHON = "A World's Python is refused for Claude at your desk: it runs with your permissions and the disk in reach, " +
+        "keys included. JavaScript (Rhino, shut in) runs."
+}
+
+/**
+ * desk_set_prefs's merge-patch (RFC 7396) on the settings' JSON, its refusals decided before anything is applied (`K.md` §3,
+ * §2 law 5): the operator's own switches may only be turned off, and nothing that runs a program or code may change. The result
+ * is decoded whole by the caller, so a wrong field is refused, never half written. Pure.
+ */
+object OperatorPatch {
+    class Result(val merged: JsonObject?, val refusal: String?)
+
+    fun apply(current: JsonObject, patch: JsonObject): Result {
+        refusal(patch)?.let { return Result(null, it) }
+        return Result(merge(current, patch) as JsonObject, null)
+    }
+
+    /** Why [patch] may not be applied, or null. */
+    fun refusal(patch: JsonObject): String? {
+        patch["operator"]?.let { op ->
+            val o = op as? JsonObject ?: return "operator can only be turned off: {\"operator\":{\"on\":false}}"
+            if (o.keys != setOf("on") || (o["on"] as? JsonPrimitive)?.booleanOrNull != false) {
+                return "Claude at your desk cannot widen itself: its only change to its own switches is {\"operator\":{\"on\":false}}."
+            }
+        }
+        OperatorReach.REFUSED_PREFS.firstOrNull { it in patch }?.let {
+            return "$it is the person's alone: it names a program to run or lets code run (a World's Python, Mapper training)."
+        }
+        (patch["ai"] as? JsonObject)?.let { ai ->
+            OperatorReach.REFUSED_AI_PREFS.firstOrNull { it in ai }?.let {
+                return "ai.$it is the person's alone: it names a program to run or an address a key is sent to."
+            }
+        }
+        return null
+    }
+
+    /** RFC 7396: objects merge key by key, null deletes, anything else replaces. */
+    fun merge(target: JsonElement, patch: JsonElement): JsonElement {
+        if (patch !is JsonObject) return patch
+        val base = (target as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+        for ((k, v) in patch) {
+            if (v is JsonNull) base.remove(k) else base[k] = merge(base[k] ?: JsonNull, v)
+        }
+        return JsonObject(base)
+    }
+
+    /**
+     * The first place [patch] asked for that [decoded] (the merged settings decoded and encoded again, every default written)
+     * does not hold as asked — a field the settings do not have, or a value they would not keep — or null when every one
+     * came through. A deletion (null) is the field's default, and is not checked.
+     */
+    fun unkept(patch: JsonObject, decoded: JsonObject, at: String = ""): String? {
+        for ((k, v) in patch) {
+            val path = if (at.isEmpty()) k else "$at.$k"
+            if (v is JsonNull) continue
+            val got = decoded[k] ?: return "$path is not a setting"
+            if (v is JsonObject && got is JsonObject) unkept(v, got, path)?.let { return it } else if (!same(v, got)) return "$path was not taken as given"
+        }
+        return null
+    }
+
+    /** Equal as JSON, a number by its value (1 and 1.0 alike). */
+    private fun same(a: JsonElement, b: JsonElement): Boolean {
+        if (a is JsonPrimitive && b is JsonPrimitive && !a.isString && !b.isString) {
+            val x = a.content.toDoubleOrNull()
+            val y = b.content.toDoubleOrNull()
+            if (x != null && y != null) return x == y
+        }
+        if (a is JsonArray && b is JsonArray) return a.size == b.size && a.indices.all { same(a[it], b[it]) }
+        return a == b
+    }
+
+    /** Settings read as the app reads them, every default written, so a patch can be checked against what it became. */
+    val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+}

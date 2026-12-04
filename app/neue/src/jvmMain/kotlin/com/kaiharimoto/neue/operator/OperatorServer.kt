@@ -45,7 +45,7 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
     private val tally = RefusalTally()
     private val lockout = TokenLockout()
     private val core = McpServerCore(
-        tools = { OperatorTools.all },
+        tools = { OperatorTools.served },
         call = { use -> called(use) },
         serverName = "neue-desk",
         serverVersion = desk.version,
@@ -155,10 +155,10 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
     private suspend fun called(use: Part.ToolUse): Part.ToolResult {
         val k = currentCoroutineContext()[Knock]
         val t0 = System.currentTimeMillis()
-        val result = host.call(use)
+        val result = host.call(use, "${k?.way?.word ?: "?"} ${k?.address ?: "?"}")
         desk.called(
             OperatorCall(
-                t0, k?.way?.word ?: "?", k?.address ?: "?", use.name, OperatorLog.short(use.input), ok = !result.isError,
+                t0, k?.way?.word ?: "?", k?.address ?: "?", use.name, OperatorLog.inputFor(use.name, use.input), ok = !result.isError,
                 ms = System.currentTimeMillis() - t0, client = k?.client.orEmpty(), why = if (result.isError) result.content.take(200) else "",
             ),
         )

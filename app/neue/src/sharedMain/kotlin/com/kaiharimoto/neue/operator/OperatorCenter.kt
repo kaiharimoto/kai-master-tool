@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.security.SecureRandom
 
@@ -200,6 +201,10 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     override val version: String get() = Platform.version
     override fun prefs(): OperatorPrefs = prefs
     override fun probeNonce(): String? = nonce
+
+    private val operating by lazy { OperatorOperate(h) }
+
+    override suspend fun operate(name: String, input: JsonObject, who: String): Operated = operating.run(name, input, who)
     override fun secrets(): Collection<String> = OperatorPlatform.secrets()
     override suspend fun screenshot(): Result<ByteArray> = OperatorPlatform.screenshot(MAX_WIDTH)
     override fun liveCrews(): Set<String> = runCatching { h.ai.crews.shown.filterValues { s -> s.active.isNotEmpty() }.keys.toSet() }.getOrDefault(emptySet())

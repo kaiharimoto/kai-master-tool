@@ -1,0 +1,82 @@
+package com.kaiharimoto.mastertool.core.operator
+
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** desk_set_prefs's merge-patch and what the operator may never reach (`K.md` §2 law 5, §3). */
+class OperatorPatchTest {
+    private fun o(s: String) = Json.parseToJsonElement(s).jsonObject
+    private val current = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), NeuePreferences()).jsonObject
+
+    private fun decoded(patch: String): Pair<NeuePreferences?, String?> {
+        val r = OperatorPatch.apply(current, o(patch))
+        r.refusal?.let { return null to it }
+        val p = runCatching { OperatorPatch.json.decodeFromJsonElement(NeuePreferences.serializer(), r.merged!!) }.getOrElse { return null to "decode: ${it.message}" }
+        val back = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), p).jsonObject
+        return OperatorPatch.unkept(o(patch), back)?.let { null to it } ?: (p to null)
+    }
+
+    @Test
+    fun aPatchMergesAndOnlyWhatItNamesChanges() {
+        val (p, why) = decoded("""{"theme":"INK","ai":{"factCheck":false},"scale":1}""")
+        assertNull(why)
+        assertEquals("INK", p!!.theme.name)
+        assertEquals(false, p.ai.factCheck)
+        assertEquals(NeuePreferences().ai.name, p.ai.name, "what it did not name stays")
+        assertEquals(1f, p.scale, "a whole number for a decimal is the same value")
+    }
+
+    @Test
+    fun aFieldTheSettingsDoNotHaveOrAWrongKindIsRefusedWhole() {
+        assertTrue(decoded("""{"themee":"INK"}""").second!!.contains("themee"))
+        assertTrue(decoded("""{"ai":{"factChek":false}}""").second!!.contains("ai.factChek"))
+        assertNotNull(decoded("""{"scale":"big"}""").second)
+    }
+
+    @Test
+    fun theOperatorCannotWidenItselfOnlyTurnItselfOff() {
+        listOf(
+            """{"operator":{"door":true}}""", """{"operator":{"onlyClaude":false}}""", """{"operator":{"port":8080}}""",
+            """{"operator":{"on":true}}""", """{"operator":{"on":false,"door":true}}""", """{"operator":null}""",
+        ).forEach { assertNotNull(OperatorPatch.refusal(o(it)), it) }
+        assertNull(OperatorPatch.refusal(o("""{"operator":{"on":false}}""")))
+    }
+
+    @Test
+    fun nothingThatRunsAProgramOrCodeChanges() {
+        listOf(
+            """{"world":{"python":true}}""", """{"world":{"pythonPath":"/tmp/x"}}""", """{"mapperTrain":{"on":true}}""",
+            """{"ai":{"connections":[]}}""", """{"ai":{"courseBrowser":"/bin/sh"}}""",
+        ).forEach { assertNotNull(OperatorPatch.refusal(o(it)), it) }
+    }
+
+    @Test
+    fun mergePatchIsRfc7396() {
+        assertEquals(o("""{"a":{"b":2,"d":4},"e":5}"""), OperatorPatch.merge(o("""{"a":{"b":1,"c":3,"d":4}}"""), o("""{"a":{"b":2,"c":null},"e":5}""")))
+    }
+
+    @Test
+    fun aWorldsPythonAndMapperTrainingAreRefused() {
+        assertNotNull(OperatorReach.toolRefusal("world_run", o("""{"code":"print(1)","lang":"py"}""")))
+        assertNotNull(OperatorReach.toolRefusal("world_run", o("""{"path":"sim.PY"}""")))
+        assertNull(OperatorReach.toolRefusal("world_run", o("""{"path":"sim.js"}""")))
+        assertNotNull(OperatorReach.toolRefusal("train_start", JsonObject(emptyMap())))
+        assertNull(OperatorReach.toolRefusal("card_info", JsonObject(emptyMap())))
+        assertNotNull(OperatorReach.actionRefusal(DeskAction.WORLD_RUN, worldFileIsPython = true))
+        assertNull(OperatorReach.actionRefusal(DeskAction.WORLD_RUN, worldFileIsPython = false))
+    }
+
+    @Test
+    fun aRunOnCodexIsRefusedClaudeCodeIsNot() {
+        assertNotNull(OperatorReach.shellRefusal(listOf("anthropic", "codex"), "A crew"))
+        assertNull(OperatorReach.shellRefusal(listOf("anthropic", "claude-code", "openai-compatible"), "A crew"))
+    }
+}
