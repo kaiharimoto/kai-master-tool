@@ -200,9 +200,15 @@ object BookSlides {
         private fun section(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section) {
             val items = flow.section(ci, si, c, s).items
             deck.slide(ci + 1, c.title)
-            var stripped = HashSet<Block>()
+            val stripped = HashSet<Block>()
+            // A line's strip says its name and note itself: the section's title and words that repeat them are left out.
+            val lines = s.blocks.filterIsInstance<Block.Line>().map { it.line }
+            val notes = lines.map { it.note.trim() }.filter { it.isNotEmpty() }.toSet()
+            val titled = lines.any { BookFlow.same(it.name, s.title) }
             items.forEach { item ->
                 val b = item.block
+                if (titled && b == null && item.id == s.id) return@forEach
+                if (b is Block.Text && b.text.trim() in notes) return@forEach
                 if (b is Block.Line) {
                     if (b !in stripped) {
                         stripped += b
@@ -292,7 +298,7 @@ object BookSlides {
                     val d = pen.record(w) {
                         set((i + 1).toString(), 0f, 0f, w, T.big)
                         if (step.phase.isNotBlank()) label(step.phase, 0f, 2 * L, w)
-                        board(frames[i], if (i == line.steps.lastIndex) frames[i].changed else setOf(step.card), w, 3 * L)
+                        board(frames[i], flow.newAfter(step, frames[i]), w, 3 * L)
                         var y = 11 * L
                         y += set(flow.stepWords(step), 0f, y, w, T.body, max = 7)
                         step.stoppedBy.takeIf { it.isNotEmpty() }?.let { st ->

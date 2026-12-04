@@ -574,7 +574,7 @@ private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, 
             }
         } else if (note.isNotBlank()) {
             Box(Modifier.padding(top = BookGrid.LINE.dp)) {
-                Pieces(remember(f, note) { listOf(f.labelPiece("Your note"), f.wordsPiece(note)) }, z, cards) {}
+                Pieces(remember(f, note) { listOf(f.labelPiece("Your note"), f.wordsPiece(note, body = true)) }, z, cards) {}
             }
         }
         Box(Modifier.height(BookGrid.LINE.dp)) {

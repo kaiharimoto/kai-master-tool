@@ -31,6 +31,12 @@ class BookMarks(
     private val terms: Boolean = true,
     private val frame: (String) -> String? = { null },
 ) {
+    /** Whether terms are marked at all: a pen with [NONE] sets words as they are written. */
+    val marksTerms: Boolean get() = terms
+
+    /** [text] as body words (§7): the glossary's phases and actions marked where they are written with its capitals. */
+    fun body(text: String): String = if (terms) BookGlossary.marked(text) else text
+
     fun resolve(name: String): BookMark? {
         val n = name.trim()
         if (n.isEmpty()) return null

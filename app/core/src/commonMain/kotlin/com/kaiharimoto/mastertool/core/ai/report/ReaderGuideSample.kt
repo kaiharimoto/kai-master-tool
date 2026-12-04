@@ -43,7 +43,7 @@ object ReaderGuideSample {
                 number = "74 → 90%",
                 numberLabel = "Hands that start, going first",
                 why = "Nine monsters start the deck on their own, and nine of forty opens one only three hands in four. " +
-                    "But a Welcome trap set on turn one does the same job a turn later — it summons Lady on their turn. " +
+                    "But a [[Welcome Labrynth]] trap Set on turn one does the same job a turn later — it summons [[Lady Labrynth of the Silver Castle]] on their turn. " +
                     "Counted with the five Welcome traps, fourteen cards start, and nine hands in ten have one. " +
                     "Keep a Welcome trap over a second starter when you must discard.",
                 show = "odds",
@@ -53,7 +53,7 @@ object ReaderGuideSample {
                 card = LADY,
                 number = "3 of 5",
                 numberLabel = "Plays in the main line made on their turn",
-                why = "Going first you summon one card and set three. Everything else — Big Welcome, Lady, the trap Lady sets, " +
+                why = "Going first you summon one card and Set three. Everything else — [[Big Welcome Labrynth]], [[Lady Labrynth of the Silver Castle]], the trap Lady Sets, " +
                     "the trap that one becomes — happens while they play. So the question is never \"what do I do?\" but " +
                     "\"what do I let them do?\". Plan your turn around the plays you will answer on theirs.",
                 show = "turn:0",
@@ -132,14 +132,14 @@ object ReaderGuideSample {
                 "Arianna, one card",
                 "Your most common opening. Everything after the first step happens on their turn.",
                 steps = listOf(
-                    ReaderGuide.Step(ARIANNA, "Normal Summon. Add Big Welcome Labrynth.", "Your Main Phase 1",
+                    ReaderGuide.Step(ARIANNA, "Normal Summon. Add [[Big Welcome Labrynth]].", "Your Main Phase 1",
                         stoppedBy = listOf(ASH), ifStopped = "Set what you have and pass: Ash spent here is Ash not spent on Lady."),
                     ReaderGuide.Step(BIG, "Set it, with anything else you hold. Pass.", "Your End Phase"),
-                    ReaderGuide.Step(BIG, "Answer their first real threat: Special Summon Lady from the Deck.", "Their Main Phase 1",
-                        stoppedBy = listOf(DUSTER), ifStopped = "Chain Big Welcome to the Duster: it still resolves."),
-                    ReaderGuide.Step(LADY, "Set Trap Trick from the Deck.", "Their Main Phase 1",
+                    ReaderGuide.Step(BIG, "Answer their first real threat: Special Summon [[Lady Labrynth of the Silver Castle]] from the Deck.", "Their Main Phase 1",
+                        stoppedBy = listOf(DUSTER), ifStopped = "Chain [[Big Welcome Labrynth]] to the Duster: it still resolves."),
+                    ReaderGuide.Step(LADY, "Set [[Trap Trick]] from the Deck.", "Their Main Phase 1",
                         stoppedBy = listOf(IMPERM, VEILER), ifStopped = "Lady's body stays: next turn she sets two."),
-                    ReaderGuide.Step(TRICK, "Becomes Daruma Karma Cannon for their boss.", "Their Main Phase 1"),
+                    ReaderGuide.Step(TRICK, "Becomes [[Destructive Daruma Karma Cannon]] for their boss.", "Their Main Phase 1"),
                 ),
                 endBoard = listOf(LADY, ARIANNA),
                 endSet = listOf(DARUMA, BIG),
@@ -148,11 +148,11 @@ object ReaderGuideSample {
                 "Furniture into traps",
                 "When you open furniture and no Arianna.",
                 steps = listOf(
-                    ReaderGuide.Step(STOVIE, "From the hand: set Welcome Labrynth from the Deck.", "Your Main Phase 1",
-                        stoppedBy = listOf(ASH), ifStopped = "Use Chandraglier the same way: two pieces, one Ash."),
-                    ReaderGuide.Step(CHANDRA, "From the hand: find Big Welcome.", "Your Main Phase 1"),
-                    ReaderGuide.Step(WELCOME, "On their turn: summon Lady.", "Their Main Phase 1"),
-                    ReaderGuide.Step(TRICK, "Lady sets it; it becomes the Cannon the matchup needs.", "Their Main Phase 1"),
+                    ReaderGuide.Step(STOVIE, "From the hand: Set [[Welcome Labrynth]] from the Deck.", "Your Main Phase 1",
+                        stoppedBy = listOf(ASH), ifStopped = "Use [[Labrynth Chandraglier]] the same way: two pieces, one Ash."),
+                    ReaderGuide.Step(CHANDRA, "From the hand: find [[Big Welcome Labrynth]].", "Your Main Phase 1"),
+                    ReaderGuide.Step(WELCOME, "On their turn: Special Summon [[Lady Labrynth of the Silver Castle]].", "Their Main Phase 1"),
+                    ReaderGuide.Step(TRICK, "Lady Sets it; it becomes [[Simultaneous Equation Cannons]], the Cannon the matchup needs.", "Their Main Phase 1"),
                 ),
                 endBoard = listOf(LADY),
                 endSet = listOf(BIG, CANNONS),

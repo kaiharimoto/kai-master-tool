@@ -159,6 +159,34 @@ object BookGlossary {
 
     private fun key(name: String) = name.trim().lowercase().replace(Regex("\\s+"), " ")
 
+    /**
+     * The names a guide's own words are marked by without brackets (the coordinator, 2026-12-04): a phase's or an action's,
+     * written with the capitals the glossary writes them in — "Normal Summon", "Set", "Main Phase 1" — longest first. A
+     * lower-case word ("a set of", "the first search") and a zone's name ("the Deck") stay words.
+     */
+    private val bare: List<String> = terms.filter { it.kind == Kind.PHASE || it.kind == Kind.ACTION }
+        .flatMap { it.names }.filter { it.first().isUpperCase() }.sortedByDescending { it.length }
+
+    private val bareRun = Regex("(?<![\\p{L}\\p{N}\\[])(" + bare.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}\\p{N}\\]])")
+
+    /**
+     * [text] with each [bare] name outside `[[…]]` bracketed as a term, so it draws its symbol on its first mention in its
+     * paragraph: for a block's body words only — never a title, a label, a head or a card's name.
+     */
+    fun marked(text: String): String {
+        if (bare.isEmpty() || text.isEmpty()) return text
+        val out = StringBuilder()
+        var at = 0
+        val name = Regex("""\[\[[^\]]*]]""")
+        name.findAll(text).forEach { m ->
+            out.append(bareRun.replace(text.substring(at, m.range.first)) { "[[${it.value}]]" })
+            out.append(m.value)
+            at = m.range.last + 1
+        }
+        out.append(bareRun.replace(text.substring(at)) { "[[${it.value}]]" })
+        return out.toString()
+    }
+
     /** The term written [name], or null: case aside, and a plural's "s" or "es" aside. */
     fun find(name: String): Term? {
         val k = key(name)

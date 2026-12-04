@@ -68,7 +68,7 @@ object BookSample {
                     title = EngineLayout.of(g.connections).let { e -> e.rows.flatten().firstOrNull { it in e.hubs } }?.let { "Every line runs through ${shortName(it, g.deckName)}" } ?: "How the cards find each other",
                     blocks = listOf(
                         Block.Engine(g.connections),
-                        Block.Text("Starting cards on top, each a [[starter]]. Each arrow is a card finding another — a [[search]] or a [[Special Summon]]; the heavier frames are the cards every route passes through, like [[Arianna the Labrynth Servant]] — protect them, and know what can [[negate]] them in the [[Main Phase 1]].", label = "Read it"),
+                        Block.Text("The cards that start a turn are in the top row, each a [[starter]]. Each arrow is a card finding the one below it — a [[search]], or a card that Sets or Special Summons another — and the sentences under the graph say which. The cards most arrows run through, like [[Big Welcome Labrynth]] and [[Lady Labrynth of the Silver Castle]], are the ones to protect: know what can [[negate]] them in the Main Phase 1.", label = "Read it"),
                     ),
                 ).takeIf { g.connections.isNotEmpty() },
                 GuideBook.Section(

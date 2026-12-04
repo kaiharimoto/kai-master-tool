@@ -264,7 +264,7 @@ object BookPdf {
                 out += BookFlow.Item(item.pieces, BookFlow.Gap.NONE, item.block, item.id)
             } else out += item
             mark.note?.takeIf { it.isNotBlank() }?.let { n ->
-                out += BookFlow.Item(listOf(flow.labelPiece("Your note"), flow.wordsPiece(n)), BookFlow.Gap.LINE)
+                out += BookFlow.Item(listOf(flow.labelPiece("Your note"), flow.wordsPiece(n, body = true)), BookFlow.Gap.LINE)
             }
             return out
         }

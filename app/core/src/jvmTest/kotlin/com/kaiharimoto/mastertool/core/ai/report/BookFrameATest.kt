@@ -1,6 +1,10 @@
 package com.kaiharimoto.mastertool.core.ai.report
 
 import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
+import com.kaiharimoto.mastertool.core.ai.report.book.frameStates
+import com.kaiharimoto.mastertool.core.ai.report.book.Block
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGlossary
+import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
 import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
 import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
@@ -80,7 +84,8 @@ class BookFrameATest {
                     val onColumn = lefts.any { abs(it - t.x) < 0.01f }
                     val flushRight = rights.any { abs(it - end) < 0.05f }
                     val continues = ts.any { o -> o !== t && abs(o.baseline - t.baseline) < 0.01f && o.x < t.x }
-                    val afterMark = boxes.any { (kind, b) -> kind == "mark" && b[1] <= t.baseline && b[3] >= t.baseline - 1 && b[0] < t.x }
+                    val cap = face.capHeight(t.size)
+                    val afterMark = boxes.any { (kind, b) -> kind == "mark" && b[1] <= t.baseline && b[3] >= t.baseline - cap && b[0] < t.x }
                     val underCard = boxes.any { (kind, b) -> kind == "card" && abs(b[0] - t.x) < 0.01f }
                     assertTrue(onColumn || flushRight || continues || afterMark || underCard, "${grid.name} page ${i + 1}: “${t.text}” starts at ${t.x}")
                 }
@@ -170,6 +175,45 @@ class BookFrameATest {
         squares.forEach { a -> assertTrue(a.w == a.h && a.w in setOf(52f, 112f, 232f, 352f), "square art at 1, 2, 4 or 6 columns: ${a.name} ${a.w}×${a.h}") }
     }
 
+    @Test
+    fun theGlossarysPhasesAndActionsAreMarkedInBodyWordsOnly() {
+        val flow = BookFlow.of(faces, book, marks = marks)
+        val line = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Line>().first { it.line.name == "Arianna, one card" }
+        // Step 1 draws △ before "Normal Summon"; a lesson's maxim draws no symbol.
+        val step = flow.step(0, line.line.steps[0], BookGrid.PHONE.span(5)).drawing
+        val terms = step.flat().filterIsInstance<Drawing.Group>().filter { it.kind == "mark" }
+        assertTrue(terms.size >= 2, "the card's thumbnail and the term's symbol: $terms")
+        assertTrue(BookGlossary.marked("Normal Summon. Add [[Big Welcome Labrynth]].").startsWith("[[Normal Summon]]"))
+        assertEquals("a set of searches", BookGlossary.marked("a set of searches"), "lower case stays words")
+        assertEquals("from the Deck", BookGlossary.marked("from the Deck"), "a zone stays words")
+        assertEquals("[[Set Rotation]]", BookGlossary.marked("[[Set Rotation]]"), "never inside a name")
+        val lesson = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Lesson>().first()
+        val maxim = flow.block(lesson).first().pieces.first().drawing
+        assertTrue(maxim.flat().none { it is Drawing.Group && it.kind == "mark" }, "no symbol in a maxim")
+    }
+
+    @Test
+    fun newIsTheChangedCardTheStepNames() {
+        val flow = BookFlow.of(faces, book, marks = marks)
+        val line = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Line>().first { it.line.name == "Arianna, one card" }
+        val states = frameStates(line.line, flow.kind)
+        val last = line.line.steps.lastIndex
+        assertEquals(setOf("Destructive Daruma Karma Cannon"), flow.newAfter(line.line.steps[last], states[last]))
+        val board = flow.lineBoard(line, last).pieces.first().drawing
+        assertEquals(1, board.flat().filterIsInstance<Drawing.Text>().count { it.text == "New" })
+    }
+
+    @Test
+    fun theEngineFitsASlideAndALineHasOneHead() {
+        val flow = BookFlow.of(faces, book, marks = marks, grid = BookSlides.WORDS, aside = true)
+        val engine = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Engine>().first()
+        flow.block(engine).first().pieces.forEach { p -> assertTrue(p.lines <= BookGrid.SLIDES.lines - 2, "a piece of ${p.lines} lines") }
+        // A head slide and then the strip saying it again was the fault: never two slides running with the line's name.
+        val named = slides.map { sl -> sl.flat().filterIsInstance<Drawing.Text>().any { it.size == 24f && it.text == "Arianna, one card" } }
+        assertTrue(named.any { it })
+        named.zipWithNext().forEachIndexed { i, (a, b) -> assertTrue(!(a && b), "slides ${i + 1} and ${i + 2} both name the line") }
+    }
+
     private fun groups(ops: List<Drawing.Op>): List<Pair<String, List<Drawing.Op>>> = ops.flatMap { o ->
         when (o) {
             is Drawing.Group -> listOf(o.kind to o.ops)
@@ -200,6 +244,8 @@ class BookFrameATest {
                 is Drawing.Card -> add(o.x, o.top, o.w, o.h)
                 is Drawing.Back -> add(o.x, o.top, o.w, o.h)
                 is Drawing.FillRect -> add(o.x, o.top, o.w, o.h)
+                is Drawing.StrokeRect -> add(o.x, o.top, o.w, o.h)
+                is Drawing.Line -> { add(o.x1, o.top1, 0f, 0f); add(o.x2, o.top2, 0f, 0f) }
                 is Drawing.Fill -> shape(o.shape)
                 is Drawing.Stroke -> shape(o.shape)
                 else -> Unit

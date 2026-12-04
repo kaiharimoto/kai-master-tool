@@ -175,7 +175,7 @@ class BookFlow(
     fun labelPiece(text: String, col: Int = 2): Piece = piece { label(text, c(col), 0f, width - c(col)) }
 
     /** Words at 16/24 from column 2: the person's note. */
-    fun wordsPiece(text: String, col: Int = 2): Piece = piece { set(text, c(col), 0f, width - c(col), T.body) }
+    fun wordsPiece(text: String, col: Int = 2, body: Boolean = false): Piece = piece { set(if (body) marks.body(text) else text, c(col), 0f, width - c(col), T.body) }
 
     // ---- the blocks ------------------------------------------------------------------------------------------------
 
@@ -201,7 +201,7 @@ class BookFlow(
     /** Words: a label at column 2 above them, then each paragraph at 16/24 from column 2 (a few lines a piece). */
     private fun text(t: Block.Text): List<Item> {
         if (t.text.isBlank()) return emptyList()
-        val lines = pen.layout(t.text, w(2), T.body)
+        val lines = pen.layout(marks.body(t.text), w(2), T.body)
         val chunks = lines.chunked(CHUNK)
         val pieces = chunks.mapIndexed { k, chunk ->
             piece {
@@ -251,7 +251,9 @@ class BookFlow(
                 lines.forEachIndexed { i, l -> line(l, c(2), y + i * L, T.body) }
                 var x = c(2) + faces.regular.width(lines.lastOrNull()?.text.orEmpty(), T.body.size) + BookMarks.GAP
                 val lastY = y + (lines.size - 1).coerceAtLeast(0) * L
-                row.cards.distinct().forEach { card ->
+                // A row given by role shows the role's cards, as the lesson board's second row does.
+                val shown = row.cards.ifEmpty { book.roles.firstOrNull { it.name.equals(row.role, ignoreCase = true) }?.cards?.map { it.card }.orEmpty() }
+                shown.distinct().forEach { card ->
                     marks.resolve(card)?.takeIf { it is BookMark.Card }?.let { m ->
                         if (x + BookMarks.width(m) <= c(2) + room) {
                             BookMarks.draw(ink, m, x, baseline(lastY, T.body), faces.regular.capHeight(T.body.size))
@@ -284,7 +286,7 @@ class BookFlow(
         val states = frameStates(b.line, kind)
         val at = step.coerceIn(0, states.lastIndex)
         val f = states[at]
-        val d = board(f.up, f.down, f.changed.intersect(setOf(b.line.steps[at].card)), "After step ${at + 1}", b, "")
+        val d = board(f.up, f.down, newAfter(b.line.steps[at], f), "After step ${at + 1}", b, "")
         return Item(d.pieces, d.gap, b, "${b.id}/board")
     }
 
@@ -308,7 +310,7 @@ class BookFlow(
         val note = l.note.takeIf { it.isNotBlank() && it.trim() !in said }
         return Item(listOf(piece {
             var h = if (name != null) set(name, c(2), 0f, w(2), T.big) else 0f
-            if (note != null) h = (if (h > 0f) 2 * L else 0f).let { at -> at + set(note, c(2), at, w(2), T.body) }
+            if (note != null) h = (if (h > 0f) 2 * L else 0f).let { at -> at + set(marks.body(note), c(2), at, w(2), T.body) }
             h
         }), if (name == null && note == null) Gap.NONE else Gap.LINE, block = b, id = b.id)
     }
@@ -333,13 +335,22 @@ class BookFlow(
         ink.tag("step:$i", 0f, 0f, width, y)
         s.stoppedBy.takeIf { it.isNotEmpty() }?.let { stoppers ->
             val names = stoppers.joinToString(" or ") { "[[$it]]" }
-            y += set("**If $names:** ${s.ifStopped}".trim(), x, y, room, T.body)
+            y += set("**If $names:** ${marks.body(s.ifStopped)}".trim(), x, y, room, T.body)
         }
         y
     }
 
     /** A step's words: the card in Medium with its thumbnail, then the action. */
-    fun stepWords(s: ReaderGuide.Step): String = if (s.card.isBlank()) s.action else "**[[${s.card}]].** ${s.action}"
+    fun stepWords(s: ReaderGuide.Step): String = marks.body(s.action).let { a -> if (s.card.isBlank()) a else "**[[${s.card}]].** $a" }
+
+    /**
+     * What a board after [step] marks New (the one rule for every painter, the coordinator, 2026-12-04): the cards the step
+     * changed that it names — its own card, or a `[[card]]` in its words.
+     */
+    fun newAfter(step: ReaderGuide.Step, f: FrameState): Set<String> {
+        val named = setOf(step.card) + Regex("""\[\[([^\]]+)]]""").findAll(step.action).map { it.groupValues[1].trim() }
+        return f.changed.filter { c -> named.any { it.equals(c, ignoreCase = true) } }.toSet()
+    }
 
     /**
      * A board (§8): "After step N" at 24/32, then each row a field named in column 1 — Monsters, Spells & Traps — its printed
@@ -390,11 +401,11 @@ class BookFlow(
             }
             y
         }), block = b, id = b.id)
-        if (side.plan.isNotBlank()) out += Item(listOf(piece { label("Plan", c(2), 0f, w(2)) + set(side.plan, c(2), L, w(2), T.body) }))
+        if (side.plan.isNotBlank()) out += Item(listOf(piece { label("Plan", c(2), 0f, w(2)) + set(marks.body(side.plan), c(2), L, w(2), T.body) }))
         listOf("In" to side.sideIn, "Out" to side.sideOut).forEach { (word, cards) ->
             if (cards.isNotEmpty()) out += Item(listOf(counted(word, cards.size, GuideFacts.counted(cards))))
         }
-        if (side.why.isNotBlank()) out += Item(listOf(piece { label("Why", c(2), 0f, w(2)) + set(side.why, c(2), L, w(2), T.body) }))
+        if (side.why.isNotBlank()) out += Item(listOf(piece { label("Why", c(2), 0f, w(2)) + set(marks.body(side.why), c(2), L, w(2), T.body) }))
         return out
     }
 
@@ -434,7 +445,7 @@ class BookFlow(
             row.forEachIndexed { j, card -> printed(card, c(2 + j), y, zone) }
             y += rowLines * L
         }
-        if (words.isNotBlank()) y += set(words, c(2), y, w(2), T.body)
+        if (words.isNotBlank()) y += set(marks.body(words), c(2), y, w(2), T.body)
         y
     }
 
@@ -444,7 +455,7 @@ class BookFlow(
         if (b.title.isNotBlank()) y += label(b.title, c(2), 0f, w(2))
         b.items.forEachIndexed { i, item ->
             if (i in ticks) label("Done", c(1), y, w(1, 1)) else set((i + 1).toString(), c(1), y, w(1, 1), T.body, faces.medium)
-            val h = set(item, c(2), y, w(2), T.body)
+            val h = set(marks.body(item), c(2), y, w(2), T.body)
             ink.tag("check:$i", 0f, y, width, h)
             y += h + if (i < b.items.lastIndex) L else 0f
         }
@@ -518,7 +529,7 @@ class BookFlow(
         val cw = if (copies.isEmpty()) 0f else faces.regular.width(copies, T.body.size) + grid.gutter
         var y = set(rc.card, c(3), 0f, width - c(3) - cw, T.body, faces.medium)
         if (copies.isNotEmpty()) right(copies, width, 0f, T.body)
-        y += set(rc.note, c(3), y, width - c(3), T.body)
+        y += set(marks.body(rc.note), c(3), y, width - c(3), T.body)
         maxOf(y, w(1, 2))
     }), block = b, id = if (first) b.id else "")
 
@@ -536,7 +547,7 @@ class BookFlow(
         if (b.card.isNotBlank()) square(b.card, c(1), 0f, w(1, 2))
         var y = label(kindWord, x, 0f, width - x)
         if (b.card.isNotBlank()) y += set(b.card, x, y, width - x, T.body, faces.medium)
-        y += set(b.text, x, y, width - x, T.body)
+        y += set(marks.body(b.text), x, y, width - x, T.body)
         maxOf(y, if (b.card.isNotBlank()) w(1, 2) else 0f)
     }), block = b, id = b.id)
 
@@ -572,49 +583,74 @@ class BookFlow(
      * words under the graph, a sentence an arrow ("Arianna adds Big Welcome Labrynth."), so the graph needs no labels.
      */
     private fun engine(b: Block.Engine): List<Item> {
-        val graph = piece {
-            val layout = EngineLayout.of(b.edges)
-            val rows = layout.rows.flatMap { it.chunked(grid.columns) }
-            val side = grid.column
-            val cardLines = grid.linesOf(side)
-            // A row: the card, its name on the line under it (two lines at most, 16 apart), then the line the arrows cross.
-            val rowLines = cardLines + 2
-            val at = HashMap<String, Pair<Float, Float>>()
-            rows.forEachIndexed { r, row ->
-                val offset = (grid.columns - row.size) / 2
-                row.forEachIndexed { i, name -> at[name] = c(1 + offset + i) to r * rowLines * L }
+        val layout = EngineLayout.of(b.edges)
+        val rows = layout.rows.flatMap { it.chunked(grid.columns) }
+        val side = grid.column
+        val cardLines = grid.linesOf(side)
+        val names = rows.flatten().associateWith { nameLines(pen.short(it), side + grid.gutter) }
+        // A row: the card, its name under it (16 apart when it wraps), then the room the arrows cross.
+        fun rowLines(row: List<String>): Int = cardLines + if (row.maxOf { names.getValue(it).size } >= 3) 3 else 2
+        // Rows a piece: as many as a page holds under a "continued" label, so a graph is never clipped (the slides' 23 lines).
+        val room = grid.lines - 2
+        val pieces = mutableListOf<List<List<String>>>()
+        var cur = mutableListOf<List<String>>()
+        var used = 0
+        rows.forEach { row ->
+            val h = rowLines(row)
+            if (cur.isNotEmpty() && used + h - 1 > room) {
+                pieces += cur
+                cur = mutableListOf()
+                used = 0
             }
-            ink.group("edges") {
-                b.edges.forEach { e ->
-                    val (fx, fy) = at[e.from] ?: return@forEach
-                    val (tx, ty) = at[e.to] ?: return@forEach
-                    if (ty <= fy) return@forEach
-                    val x1 = fx + side / 2
-                    val y1 = fy + (cardLines + 1) * L + 8f
-                    val x2 = tx + side / 2
-                    val y2 = ty - 2f
-                    val bend = (y2 - y1) / 2
-                    ink.stroke(ink.shape { moveTo(x1, y1); curveTo(x1, y1 + bend, x2, y2 - bend, x2, y2) }, Pen.INK, 1f)
-                    // The arrow's head: a small closed triangle on the card it finds.
-                    ink.fill(ink.shape { moveTo(x2, y2); lineTo(x2 - 3f, y2 - 6f); lineTo(x2 + 3f, y2 - 6f); close() }, Pen.INK)
+            cur += row
+            used += h
+        }
+        if (cur.isNotEmpty()) pieces += cur
+        val graphs = pieces.map { part ->
+            piece {
+                val at = HashMap<String, Pair<Float, Float>>()
+                var top = 0f
+                part.forEach { row ->
+                    val offset = (grid.columns - row.size) / 2
+                    row.forEachIndexed { i, name -> at[name] = c(1 + offset + i) to top }
+                    top += rowLines(row) * L
                 }
-            }
-            at.forEach { (name, pos) ->
-                square(name, pos.first, pos.second, side)
-                nameLines(short(name), side + grid.gutter / 2).forEachIndexed { k, t ->
-                    ink.text(faces.medium, T.label.size, pos.first, baseline(pos.second + cardLines * L + k * T.label.wrapLead, T.label), t, Pen.INK)
+                ink.group("edges") {
+                    b.edges.forEach { e ->
+                        val (fx, fy) = at[e.from] ?: return@forEach
+                        val (tx, ty) = at[e.to] ?: return@forEach
+                        if (ty <= fy) return@forEach
+                        val x1 = fx + side / 2
+                        val n = names.getValue(e.from).size
+                        val y1 = fy + cardLines * L + T.label.size + (n - 1) * T.label.wrapLead + 8f
+                        val x2 = tx + side / 2
+                        val y2 = ty - 2f
+                        val bend = (y2 - y1) / 2
+                        ink.stroke(ink.shape { moveTo(x1, y1); curveTo(x1, y1 + bend, x2, y2 - bend, x2, y2) }, Pen.INK, 1f)
+                        // The arrow's head: a small closed triangle on the card it finds.
+                        ink.fill(ink.shape { moveTo(x2, y2); lineTo(x2 - 3f, y2 - 6f); lineTo(x2 + 3f, y2 - 6f); close() }, Pen.INK)
+                    }
                 }
+                at.forEach { (name, pos) ->
+                    square(name, pos.first, pos.second, side)
+                    names.getValue(name).forEachIndexed { k, t ->
+                        ink.text(faces.medium, T.label.size, pos.first, baseline(pos.second + cardLines * L + k * T.label.wrapLead, T.label), t, Pen.INK)
+                    }
+                }
+                top - L
             }
-            (rows.size * rowLines - 1) * L
         }
         val said = b.edges.filter { it.verb.isNotBlank() }.joinToString(" ") { e -> "[[${e.from}]] ${e.verb} [[${e.to}]]." }
-        if (said.isBlank()) return listOf(Item(listOf(graph), block = b, id = b.id))
+        if (said.isBlank()) return listOf(Item(graphs, block = b, id = b.id))
         val lines = pen.layout(said, w(2), T.body)
         val words = lines.chunked(CHUNK).map { chunk -> piece { chunk.forEachIndexed { i, l -> line(l, c(2), i * L, T.body) }; chunk.size * L } }
-        return listOf(Item(listOf(graph), block = b, id = b.id), Item(words))
+        return listOf(Item(graphs, block = b, id = b.id), Item(words))
     }
 
-    /** A name in two lines at most of [room], broken between words; a word or a line too long ends in "…". */
+    /**
+     * A card's name under its picture in [room]: broken between words, three lines at most; a word wider than the room, or
+     * what a third line cannot hold, ends in "…".
+     */
     private fun nameLines(name: String, room: Float): List<String> {
         val f = faces.medium
         val size = T.label.size
@@ -622,11 +658,11 @@ class BookFlow(
         var line = ""
         name.split(' ').filter { it.isNotEmpty() }.forEach { word ->
             val trial = if (line.isEmpty()) word else "$line $word"
-            if (f.width(trial, size) <= room || line.isEmpty()) line = trial else { lines += line; line = word }
+            if (line.isEmpty() || f.width(trial, size) <= room) line = trial else { lines += line; line = word }
         }
         if (line.isNotEmpty()) lines += line
-        val kept = lines.take(2).toMutableList()
-        if (lines.size > 2) kept[1] = kept[1] + " " + lines.drop(2).joinToString(" ")
+        val kept = lines.take(3).toMutableList()
+        if (lines.size > 3) kept[2] = kept[2] + " " + lines.drop(3).joinToString(" ")
         return kept.map { pen.fit(it, f, size, room) }
     }
 
