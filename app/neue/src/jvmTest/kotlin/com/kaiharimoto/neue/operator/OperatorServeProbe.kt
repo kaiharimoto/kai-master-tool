@@ -13,6 +13,13 @@ class OperatorServeProbe {
     fun serveForARealClient() {
         val port = System.getenv("NEUE_OPERATOR_SERVE")?.toIntOrNull() ?: return
         val desk = FakeDesk()
+        // A crash in the journal, as the overnight run might have left one.
+        val trace = runCatching { error("The deck has no main section") }.exceptionOrNull()!!.stackTraceToString()
+        val print = com.kaiharimoto.mastertool.core.crash.CrashFingerprint.ofTrace(trace)
+        com.kaiharimoto.neue.platform.CrashJournalWriter.write(
+            desk.data,
+            com.kaiharimoto.mastertool.core.crash.CrashEntry("caught", System.currentTimeMillis(), "1.2.16", trace = trace, fingerprint = print.key, id = print.id, headline = "The deck has no main section", page = "Builder"),
+        )
         System.getenv("NEUE_OPERATOR_TOKEN_FILE")?.let { File(it).writeText(desk.token!!) }
         val server = OperatorServer(desk, OperatorHost(desk))
         server.start(port)

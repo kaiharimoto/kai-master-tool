@@ -42,7 +42,7 @@ object ReleaseNotesBook {
 
     fun decode(text: String?): Map<String, String> = text?.let { runCatching { json.decodeFromString(shape, it) }.getOrNull() }.orEmpty()
 
-    fun encode(notes: Map<String, String>): String = json.encodeToString(shape, notes.toSortedMap())
+    fun encode(notes: Map<String, String>): String = json.encodeToString(shape, notes.entries.sortedBy { it.key }.associate { it.key to it.value })
 
     /** [old] with [fresh] laid over it. */
     fun merge(old: Map<String, String>, fresh: Map<String, String>): Map<String, String> = old + fresh
