@@ -169,6 +169,27 @@ and a board row are cards in play: printed; a role card or a callout's card: art
   heavy rule and hairlines go). A row too wide for the phone still stacks.
 - **Slides that are not a line**: words in columns 1–6, a lesson's or matchup's art (c) in columns 7–10.
 - **The reader's controls** (Show the answer, a tick, five or six cards, notes): words in 12 Medium, no boxes.
+- **A count of copies down a list** (the cells by role, and any list of cards with counts): the count in column 1 in
+  Medium ("3"), the card's thumbnail and name at column 2, one card a line — the contents' form. A block of them is
+  named by a label at column 2, its total right in column 6.
+- **The engine graph**: each node the card's square art **one column** wide (52), its short name as a 12 Medium label
+  under it; the edges stay, and what each arrow does is said under the graph, a sentence an arrow at 16/24 from column 2
+  ("Arianna adds Big Welcome Labrynth."), so the graph carries no labels on its edges; a row wider than six nodes wraps.
+  The graph is the one place square art is narrower than two columns.
+- **Lanes** (your turn, their turn): a line's steps with no board after them, two lines before the other player's first.
+- **Hands** (sample and puzzle): cards in play, so printed (b), up to five on columns 2–6, a sixth on the next field.
+  The verdict, or "What do you do with it?" for a puzzle, is a label at column 2 **above** the cards; the verdict's words,
+  or the answer once shown, at 16/24 at column 2 under them.
+- **The checklist**: each item numbered as the contents are (16/24 Medium in column 1), its words at column 2; in the
+  reader a ticked item's number becomes the label "Done", and a tap on the item toggles it.
+- **A callout**: its kind as a label at column 2 over its words; with a card, its square art 2 columns at column 1 and
+  the label and words at column 3.
+- **Role cards**: the art 2 columns at column 1, the name in Medium at column 3 with ×copies right in column 6, the note
+  under the name at column 3 (the chapter opener's field row).
+- **One row of odds outside a lesson**: the cover's figure — 24/32 in columns 1–2, the row's words at column 3, the
+  proof's word under them.
+- **A matchup with no deck art**: their choke's square art in its place; with neither, the head's words start at
+  column 2.
 
 When a derivation is unclear, ask the coordinating session before building it.
 
