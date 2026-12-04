@@ -122,7 +122,9 @@ jobs:
             ext: msi
           # Apple silicon and Intel: a bundled JDK is native code, so each Mac
           # needs a build made on its own kind of processor.
-          - os: macos-latest
+          # Pinned (2026-12): macos-latest became macOS 26, whose arm64 runners went unassigned
+          # three releases running (neue-v1.2.17 twice, v1.2.18) until a re-run.
+          - os: macos-15
             task: packageDmg
             ext: dmg
             arch: arm64
