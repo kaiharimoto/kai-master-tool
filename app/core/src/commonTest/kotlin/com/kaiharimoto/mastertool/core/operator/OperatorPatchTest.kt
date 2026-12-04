@@ -79,4 +79,21 @@ class OperatorPatchTest {
         assertNotNull(OperatorReach.shellRefusal(listOf("anthropic", "codex"), "A crew"))
         assertNull(OperatorReach.shellRefusal(listOf("anthropic", "claude-code", "openai-compatible"), "A crew"))
     }
+
+    @Test
+    fun syncsAddressesAndAParentReplacedWholeAreRefused() {
+        fun refused(p: String) = OperatorPatch.refusal(Json.parseToJsonElement(p).jsonObject)
+        // Where SecretStore's WebDAV password and Drive's token are sent: an address, like ai.connections.
+        listOf("""{"sync":{"webdavUrl":"https://x"}}""", """{"sync":{"webdavUser":"me"}}""", """{"sync":{"service":"webdav"}}""",
+            """{"sync":{"folder":"/x"}}""", """{"sync":{"account":"a"}}""").forEach { assertNotNull(refused(it), it) }
+        // A null (or any non-object) on a parent resets everything under it, the refused fields too.
+        listOf("""{"ai":null}""", """{"sync":null}""", """{"ai":1}""", """{"sync":"off"}""").forEach { assertNotNull(refused(it), it) }
+        // What may change.
+        listOf("""{"sync":{"auto":false}}""", """{"sync":{"deviceName":"Desk"}}""", """{"ai":{"factCheck":false}}""").forEach { assertNull(refused(it), it) }
+        val current = OperatorPatch.json.encodeToJsonElement(com.kaiharimoto.mastertool.core.prefs.NeuePreferences.serializer(),
+            com.kaiharimoto.mastertool.core.prefs.NeuePreferences()).jsonObject
+        val r = OperatorPatch.apply(current, Json.parseToJsonElement("""{"sync":{"auto":false}}""").jsonObject)
+        assertNull(r.refusal)
+        assertEquals("false", r.merged!!.jsonObject["sync"]!!.jsonObject["auto"].toString())
+    }
 }

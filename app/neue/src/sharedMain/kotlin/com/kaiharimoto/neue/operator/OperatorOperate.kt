@@ -74,8 +74,10 @@ class OperatorOperate(private val h: NeueHolders) {
         OperatorReach.toolRefusal(tool, args)?.let { return Operated(it, true) }
         OperatorReach.shellRefusal(providersInPlay(), tool)?.let { return Operated(it, true) }
         // Ai's own host, as the person: OperatorRun in the context is how it knows (only this package makes one).
-        val r: Part.ToolResult = withContext(Dispatchers.Main + OperatorRun(who)) {
-            h.ai.host.run(Part.ToolUse("operator-${System.nanoTime()}", tool, args))
+        // The id first, so the marker answers for this one call and no call a handler makes inside it (the review).
+        val id = "operator-${System.nanoTime()}"
+        val r: Part.ToolResult = withContext(Dispatchers.Main + OperatorRun(who, id)) {
+            h.ai.host.run(Part.ToolUse(id, tool, args))
         }
         return Operated(r.content, r.isError)
     }

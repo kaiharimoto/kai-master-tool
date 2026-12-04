@@ -137,7 +137,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // Claude at kai's desk (Phase K, K.2, `K.md` §3 desk_ai_tool): answered as the person — no ask-first card, the person's
         // tiers read as Allow for this call — outside any conversation's mode, crew or study. Every handler's own refusal holds
         // (budgets, the Keep gates, blind work). Only the operator's package makes an OperatorRun (OperatorLawTest).
-        if (currentCoroutineContext()[OperatorRun] != null) {
+        // Bound to the one call (the review): a loop a handler runs inside it gets ids of its own, and the person's ordinary path.
+        if (currentCoroutineContext()[OperatorRun]?.callId == call.id) {
             if (OpenAiStream.BROKEN_ARGS in call.input) return result(call, fail("The input for ${spec.name} was not JSON."))
             ToolArgs.problem(spec, call.input)?.let { return result(call, fail(it)) }
             val answer = try {

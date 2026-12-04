@@ -1,6 +1,10 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.duel.Provenance
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
@@ -80,6 +84,32 @@ class OperatorOperateTest {
         val refused = h.op(OperatorTools.AI_TOOL, """{"tool":"calculate","input":{"expression":"1+1"}}""")
         assertTrue(refused.error && "Codex" in refused.text, refused.text)
         assertTrue(h.op(OperatorTools.CREW, """{"op":"start","brief":"look"}""").error)
+    }
+
+    @Test
+    fun theOperatorsReachIsTheOneCallNeverALoopInsideIt() = runBlocking {
+        val h = TestHolders.make(scope)
+        val claude = AiConnection("c-1", "anthropic", model = "scripted")
+        h.main {
+            neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(claude), active = claude.id, tiers = TierPrefs(write = TierPrefs.OFF))) }
+        }
+        val input = obj("""{"key":"theme","value":"INK"}""")
+        // A handler's own loop inside the operator's call: the same context, another id — Ai's ordinary path, so the tier holds.
+        val nested = withContext(Dispatchers.Main + OperatorRun("here", "operator-outer")) {
+            h.ai.host.run(Part.ToolUse("loop-1", "set_setting", input))
+        }
+        assertTrue(ToolTiers.refused(nested.content), "a nested call took the operator's reach: ${nested.content}")
+        assertEquals(NeueTheme.PAPER, h.main { neue.prefs.theme })
+        // The call the marker names is answered as the person.
+        val mine = withContext(Dispatchers.Main + OperatorRun("here", "operator-outer")) {
+            h.ai.host.run(Part.ToolUse("operator-outer", "set_setting", input))
+        }
+        assertFalse(ToolTiers.refused(mine.content), mine.content)
+        // And through desk_ai_tool end to end.
+        h.main { neue.update { it.copy(theme = NeueTheme.PAPER) } }
+        val r = h.op(OperatorTools.AI_TOOL, """{"tool":"set_setting","input":{"key":"theme","value":"INK"}}""")
+        assertFalse(r.error, r.text)
+        assertEquals(NeueTheme.INK, h.main { neue.prefs.theme })
     }
 
     @Test

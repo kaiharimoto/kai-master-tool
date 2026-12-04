@@ -14,6 +14,12 @@ import kotlin.coroutines.CoroutineContext
 class OperatorRun(
     /** Who asked: the client as the operator's door saw it ("here 127.0.0.1", "tunnel 160.79.104.9"). */
     val who: String,
+    /**
+     * The one tool call it is for (the review): `AiHost` answers as the person only the call whose id this is. Coroutine
+     * context is inherited, so a handler that runs a loop of its own inside that call would otherwise carry the operator's
+     * reach into every call of it; with the id bound, those calls take the tiers and ask-first as any of Ai's do.
+     */
+    val callId: String,
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<OperatorRun>
 }

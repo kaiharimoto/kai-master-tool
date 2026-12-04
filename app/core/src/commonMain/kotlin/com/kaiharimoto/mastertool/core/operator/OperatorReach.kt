@@ -23,6 +23,15 @@ object OperatorReach {
     val REFUSED_AI_PREFS = setOf("connections", "courseBrowser")
 
     /**
+     * Sync's service and addresses: where the WebDAV password and Drive's token in `SecretStore` are sent (`SyncCenter`), the
+     * same class as `ai.connections`. `sync.auto` and `sync.deviceName` stay Claude's to change.
+     */
+    val REFUSED_SYNC_PREFS = setOf("service", "folder", "webdavUrl", "webdavUser", "account")
+
+    /** Each settings object with fields the operator may not change, and those fields. */
+    val REFUSED_UNDER: Map<String, Set<String>> = mapOf("ai" to REFUSED_AI_PREFS, "sync" to REFUSED_SYNC_PREFS)
+
+    /**
      * Why a run on [providers] (the connections the work would use: the panel's and every agent's route) may not start under
      * the operator, or null: none may be a command-line app with its own shell (Codex, as [BlindWork] knows it). Claude Code runs
      * with its own tools off, so it is allowed.
@@ -76,10 +85,11 @@ object OperatorPatch {
         OperatorReach.REFUSED_PREFS.firstOrNull { it in patch }?.let {
             return "$it is the person's alone: it names a program to run or lets code run (a World's Python, Mapper training)."
         }
-        (patch["ai"] as? JsonObject)?.let { ai ->
-            OperatorReach.REFUSED_AI_PREFS.firstOrNull { it in ai }?.let {
-                return "ai.$it is the person's alone: it names a program to run or an address a key is sent to."
-            }
+        // A parent replaced whole — null resets it, any non-object replaces it — touches every refused field under it.
+        OperatorReach.REFUSED_UNDER.forEach { (parent, refused) ->
+            val v = patch[parent] ?: return@forEach
+            val hit = if (v is JsonObject) refused.firstOrNull { it in v } else refused.first()
+            if (hit != null) return "$parent.$hit is the person's alone: it names a program to run or an address a key is sent to."
         }
         return null
     }

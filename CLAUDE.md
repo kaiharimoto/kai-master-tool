@@ -1301,12 +1301,14 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     - **a crew's Start** (`desk_crew` `start`, recorded as asker `operator:claude`) and **Keep / Undo / Hold** of a crew's
       writes and Heavy Swarm's drafts (journalled `DecidedBy.OPERATOR`, said "Claude, for you at the desk"), through the
       person's own functions, past every gate the person passes and no other;
-    - **Ai's tools as the person** (`desk_ai_tool`, under `OperatorRun`: tiers read as Allow, no ask-first) — and only
-      `neue/operator/` makes an `OperatorRun` (`OperatorLawTest`);
+    - **Ai's tools as the person** (`desk_ai_tool`, under `OperatorRun`: tiers read as Allow, no ask-first) — for **the one
+      call its `callId` names**, never a loop a handler runs inside it — and only `neue/operator/` makes an `OperatorRun`
+      (`OperatorLawTest`);
     - **the site**: a publish by Claude's hand carries the note "Claude, for kai" (K.2 offers no site tool yet; one that
       comes goes through the person's own click path, never an action name, so `SiteLawTest` still holds).
     It is never an exception to: keys (`OperatorFiles`, `SecretStore`), Python on or a World's Python, any run on a
-    connection whose app has its own shell (`BlindWork`'s Codex), or widening itself (`desk_set_prefs` refuses
+    connection whose app has its own shell (`BlindWork`'s Codex), an address a key is sent to (`ai.connections`, `sync`'s
+    service and addresses — a parent reset with null counts as touching them), or widening itself (`desk_set_prefs` refuses
     `OperatorPrefs` but `{"on":false}`, and `WorldPrefs`; `OperatorReach`, `OperatorPatch`). A duel move by Claude's hand
     is the person's seat with `Provenance.via = "operator"` (`OperatorActing`).
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
