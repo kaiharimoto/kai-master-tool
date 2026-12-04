@@ -29,13 +29,13 @@ it ships on both tracks. B's margin waits for a release of its own.
 - **The pages kai drew.**
   - **The front page:** the deck's art with its name and big idea, the chance to open a starter going first on line 11
     (when the deck has a starters role), and the contents ending on line 28.
-  - **A chapter's opener**: its number, title and summary.
+  - **A chapter's opener**: its number, title and summary, and the field of its matchups.
   - **A lesson:** its maxim, then its card beside the number that proves it.
   - **Odds:** each row its cards' thumbnails and its percentage.
   - **A line:** each step its number, phase and words, an "If …:" for each card that stops it, then **After step N** and the
     board, Monsters and Spells & Traps.
-  - **Matchups wait for kai's layout.** Until kai picks one, a matchup is in a plain form: their choke, your plan, the
-    cards coming In and going Out as counted lists, and why. The chapter opener's list of the field waits with it.
+  - **A matchup:** their deck's art, their name and their choke point; your plan; then the cards going In and coming
+    Out as decklists, a card a line with its signed count ("+3", "−2"); and why.
   - Everything else keeps what it said and moves onto the same grid:
     - **Cells:** a list of cards with counts takes the contents' form, one card a line with its copies in column 1.
     - **Hands:** a hand's verdict, or "What do you do with it?", stands above its printed cards.
@@ -47,7 +47,7 @@ it ships on both tracks. B's margin waits for a release of its own.
   - A section that runs onto the next page says so on its first line ("Arianna, one card, continued").
 - **The slides** (16 : 9, 1280 × 720) use the same three sizes on ten columns and 23 lines. A line is a strip of up to five
   steps, each two columns wide: its number, phase, board and words. Everything else is set in columns 1–6, with a lesson's
-  art in columns 7–10. The head on each slide names the chapter and the deck, and the folio (`14 / 31`) stands at
+  or matchup's art in columns 7–10. The head on each slide names the chapter and the deck, and the folio (`14 / 31`) stands at
   the foot.
 - **The HTML** is the phone's column without a page end: the same pieces as the PDF, drawn as SVG in the same family. At a
   desk the contents stand in a rail to the left.

@@ -82,7 +82,8 @@ class BookFlow(
             if (!c.written) h = maxOf(h, 2 * L) + set("Not written yet.", c(2), maxOf(h, 2 * L), w(2), T.body)
             h
         }), Gap.NONE, id = c.id)
-        // "The field" (§8) waits with the matchup page for kai's choice of layout.
+        val field = field(c)
+        if (field.isNotEmpty()) opener += field
         var lessons = 0
         val sections = c.sections.mapIndexed { si, s ->
             val ordinal = if (s.blocks.firstOrNull() is Block.Lesson) ++lessons else 0
@@ -91,13 +92,37 @@ class BookFlow(
         return Chapter(c.id, ci + 1, c.title, opener, sections)
     }
 
+    /** "The field": a chapter's matchups listed on its opener (§8, `03-chapter`), each its deck's art, name, side counts and plan. */
+    private fun field(c: GuideBook.Chapter): List<Item> {
+        val sides = c.sections.flatMap { it.blocks }.filterIsInstance<Block.Ledger>().map { it.side }
+        if (sides.isEmpty()) return emptyList()
+        val head = Item(listOf(piece {
+            label("The field", c(1), 0f, w(1, 3))
+            right("Side", width, 0f, T.label)
+            L
+        }), Gap.KICKER)
+        val rows = sides.map { side ->
+            Item(listOf(piece {
+                val art = matchupArt(side)
+                if (art != null) square(art, c(1), 0f, w(1, 2))
+                val x = if (art != null) c(3) else c(2)
+                val counts = "+${side.sideIn.size} \u2212${side.sideOut.size}"
+                set(side.matchup, x, 0f, width - x - faces.medium.width(counts, T.body.size) - grid.gutter, T.body, faces.medium)
+                right(counts, width, 0f, T.body)
+                val words = if (side.plan.isNotBlank()) set(marks.body(side.plan), x, L, width - x, T.body) else 0f
+                maxOf(5 * L, L + words)
+            }), Gap.NONE)
+        }
+        return listOf(head) + rows
+    }
+
     /** The section being laid out's title and words: a line's head leaves out what they already say. */
     private var said: Set<String> = emptySet()
 
     fun section(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section, ordinal: Int = 0): Section {
         val items = mutableListOf<Item>()
         val first = s.blocks.firstOrNull { it !is Block.Unknown }
-        val ownHead = first is Block.Lesson || (first is Block.Line && same(first.line.name, s.title))
+        val ownHead = first is Block.Lesson || first is Block.Ledger || (first is Block.Line && same(first.line.name, s.title))
         if (!ownHead) items += Item(listOf(piece { set(s.title, c(2), 0f, w(2), T.big) }), Gap.FIELD, id = s.id)
         // What the section says already, a line under it need not say again: its title, its words.
         said = setOf(s.title.trim()) + s.blocks.filterIsInstance<Block.Text>().map { it.text.trim() }
@@ -383,27 +408,29 @@ class BookFlow(
         }), Gap.FIELD, b, b?.id.orEmpty())
 
     /**
-     * A matchup, held in its plain form until kai chooses its layout (the coordinator, 2026-12-04: not `06-matchup`): its name
-     * at 24/32 from column 2 when the section's title does not say it, their choke as a label over its card, then what comes
-     * in and what goes out as counted lists (§9), the plan and why each under its label — words and thumbnails only.
+     * A matchup (§8, `06-matchup`, kai's pick of 4 Dec, the decklist): their deck's art two columns at column 1, "vs", their
+     * name at 24/32 and their choke beside it; Plan over the plan; In and Out as decklists, a card a line with its signed
+     * count in column 1; Why over the why. A side with no cards is left out.
      */
-    private fun matchup(b: Block.Ledger, head: String): List<Item> {
+    private fun matchup(b: Block.Ledger, @Suppress("UNUSED_PARAMETER") head: String): List<Item> {
         val side = b.side
+        val art = matchupArt(side)?.takeIf { !aside }
+        val x = if (art != null) c(3) else c(2)
         val out = mutableListOf<Item>()
-        val named = head.contains(side.matchup, ignoreCase = true)
         out += Item(listOf(piece {
-            var y = 0f
-            if (!named) y += set(side.matchup, c(2), 0f, w(2), T.big)
+            if (art != null) square(art, c(1), 0f, w(1, 2))
+            label("vs", x, 0f, width - x)
+            var y = L + set(side.matchup, x, L, width - x, T.big)
             if (side.theirChoke.isNotBlank()) {
-                if (y > 0f) y += L
-                y += label("Their choke", c(2), y, w(2))
-                y += set("[[${side.theirChoke}]]", c(2), y, w(2), T.body)
+                y = maxOf(y, 3 * L)
+                y += label("Their choke", x, y, width - x)
+                y += set("[[${side.theirChoke}]]", x, y, width - x, T.body)
             }
-            y
+            maxOf(y, if (art != null) w(1, 2) else 0f)
         }), block = b, id = b.id)
         if (side.plan.isNotBlank()) out += Item(listOf(piece { label("Plan", c(2), 0f, w(2)) + set(marks.body(side.plan), c(2), L, w(2), T.body) }))
-        listOf("In" to side.sideIn, "Out" to side.sideOut).forEach { (word, cards) ->
-            if (cards.isNotEmpty()) out += Item(listOf(counted(word, cards.size, GuideFacts.counted(cards))))
+        listOf(Triple("In", side.sideIn, "+"), Triple("Out", side.sideOut, "\u2212")).forEach { (word, cards, sign) ->
+            if (cards.isNotEmpty()) out += Item(listOf(counted(word, cards.size, GuideFacts.counted(cards), sign)))
         }
         if (side.why.isNotBlank()) out += Item(listOf(piece { label("Why", c(2), 0f, w(2)) + set(marks.body(side.why), c(2), L, w(2), T.body) }))
         return out
@@ -564,14 +591,14 @@ class BookFlow(
      * A count of copies down a list (§9, the contents' form): a label at column 2 naming the list with its [total] right in
      * column 6, then one card a line — its copies in column 1 in Medium, its thumbnail and name at column 2.
      */
-    fun counted(name: String, total: Int?, cards: List<Pair<String, Int>>): Piece = piece {
+    fun counted(name: String, total: Int?, cards: List<Pair<String, Int>>, sign: String = ""): Piece = piece {
         var y = 0f
         if (name.isNotBlank()) {
             y += label(name, c(2), 0f, w(2, 5))
-            if (total != null) right(total.toString(), width, 0f, T.label)
+            if (total != null) right("$sign$total", width, 0f, T.label)
         }
         cards.forEach { (card, n) ->
-            set(n.toString(), c(1), y, w(1, 1), T.body, faces.medium)
+            set("$sign$n", c(1), y, w(1, 1), T.body, faces.medium)
             y += set("[[$card]]", c(2), y, w(2), T.body)
         }
         y
