@@ -145,7 +145,7 @@ object ReaderGuideSample {
                 endSet = listOf(DARUMA, BIG),
             ),
             ReaderGuide.Line(
-                "Furniture into traps",
+                "Furniture into traps: Stovie, Chandraglier, then Lady",
                 "When you open furniture and no Arianna.",
                 steps = listOf(
                     ReaderGuide.Step(STOVIE, "From the hand: Set [[Welcome Labrynth]] from the Deck.", "Your Main Phase 1",
@@ -173,7 +173,7 @@ object ReaderGuideSample {
                 plan = "Stop the first search; let the rest resolve.",
             ),
             ReaderGuide.Side(
-                "Spell-heavy decks",
+                "Spell-heavy decks, going second",
                 sideIn = listOf("Eradicator Epidemic Virus", "Lord of the Heavenly Prison", "Lord of the Heavenly Prison"),
                 sideOut = listOf(DARUMA, JACK, JACK),
                 why = "Their plays are spells; name spells and keep the board clear.",

@@ -24,6 +24,12 @@ class BookFlow(
     val grid: BookGrid = BookGrid.PHONE,
     /** The slides: a lesson's or matchup's art stands beside the words (columns 7–10), drawn by the slide, not here (§9). */
     val aside: Boolean = false,
+    /**
+     * The Extra Deck and the Side Deck by name, every copy, when the deck is known as the book is drawn: the deck list shows
+     * them after the roles (§9, kai, 4 Dec). Never stored in the book.
+     */
+    val extra: List<String>? = null,
+    val side: List<String>? = null,
 ) {
     /** A piece of a page: [drawing] from column 1's left edge and a line's top, [lines] whole lines tall. */
     class Piece(val drawing: Drawing, val lines: Int)
@@ -78,8 +84,9 @@ class BookFlow(
             val big = T.big
             set(two(ci + 1), c(1), 0f, w(1, 1), big)
             var h = set(c.title, c(2), 0f, w(2), big)
-            if (c.summary.isNotBlank()) h = 2 * L + set(c.summary, c(2), 2 * L, w(2), T.body)
-            if (!c.written) h = maxOf(h, 2 * L) + set("Not written yet.", c(2), maxOf(h, 2 * L), w(2), T.body)
+            // Each one line under what stands above it, however many lines that took (a title may wrap).
+            if (c.summary.isNotBlank()) h = (h + L).let { at -> at + set(c.summary, c(2), at, w(2), T.body) }
+            if (!c.written) h = (h + L).let { at -> at + set("Not written yet.", c(2), at, w(2), T.body) }
             h
         }), Gap.NONE, id = c.id)
         val field = field(c)
@@ -101,16 +108,20 @@ class BookFlow(
             right("Side", width, 0f, T.label)
             L
         }), Gap.KICKER)
+        val step = grid.fieldLines + 1
         val rows = sides.map { side ->
             Item(listOf(piece {
                 val art = matchupArt(side)
                 if (art != null) square(art, c(1), 0f, w(1, 2))
                 val x = if (art != null) c(3) else c(2)
                 val counts = "+${side.sideIn.size} \u2212${side.sideOut.size}"
-                set(side.matchup, x, 0f, width - x - faces.medium.width(counts, T.body.size) - grid.gutter, T.body, faces.medium)
+                // The name may wrap: the plan stands under its last line, never over it.
+                val name = set(side.matchup, x, 0f, width - x - faces.medium.width(counts, T.body.size) - grid.gutter, T.body, faces.medium)
                 right(counts, width, 0f, T.body)
-                val words = if (side.plan.isNotBlank()) set(marks.body(side.plan), x, L, width - x, T.body) else 0f
-                maxOf(5 * L, L + words)
+                val words = if (side.plan.isNotBlank()) set(marks.body(side.plan), x, name, width - x, T.body) else 0f
+                // A row keeps the field's rhythm (§2): it ends where the next field begins, a line at least under its words.
+                val need = maxOf(if (art != null) grid.linesOf(w(1, 2)) else 0, grid.linesOf(name + words) + 1, step)
+                ((need + step - 1) / step * step) * L
             }), Gap.NONE)
         }
         return listOf(head) + rows
@@ -145,7 +156,7 @@ class BookFlow(
         if (cover != null) square(cover, c(1), 0f, w(1, 2))
         var y = label("A guide to the deck", x, 0f, width - x)
         y += set(book.title, x, y, width - x, T.big)
-        if (book.bigIdea.isNotBlank()) y = maxOf(y, 3 * L).let { at -> at + set(book.bigIdea, x, at, width - x, T.body) }
+        if (book.bigIdea.isNotBlank()) y = maxOf(y + L, 3 * L).let { at -> at + set(book.bigIdea, x, at, width - x, T.body) }
         maxOf(y, if (cover != null) w(1, 2) else 0f)
     }
 
@@ -181,11 +192,10 @@ class BookFlow(
     /** The cover's head: the subtitle as one label from column 1; a part after " · " from column 4, as kai's cover sets it. */
     fun coverHead(): Piece = piece {
         val parts = book.subtitle.split(" · ", limit = 2)
-        if (parts.size == 2) {
-            label(parts[0], c(1), 0f, w(1, 3))
-            label(parts[1], c(4), 0f, w(4))
-        } else label(book.subtitle, c(1), 0f, width)
-        L
+        // As tall as its longer part, when one wraps.
+        val h = if (parts.size == 2) maxOf(label(parts[0], c(1), 0f, w(1, 3)), label(parts[1], c(4), 0f, w(4)))
+            else label(book.subtitle, c(1), 0f, width)
+        maxOf(h, L)
     }
 
     /** A page's running head: the chapter's number in column 1, its name in columns 2–5, the folio right in column 6. */
@@ -335,7 +345,8 @@ class BookFlow(
         val note = l.note.takeIf { it.isNotBlank() && it.trim() !in said }
         return Item(listOf(piece {
             var h = if (name != null) set(name, c(2), 0f, w(2), T.big) else 0f
-            if (note != null) h = (if (h > 0f) 2 * L else 0f).let { at -> at + set(marks.body(note), c(2), at, w(2), T.body) }
+            // The note one line under the name's last line: a name that wraps pushes it down (kai's formatting error, 4 Dec).
+            if (note != null) h = (if (h > 0f) h + L else 0f).let { at -> at + set(marks.body(note), c(2), at, w(2), T.body) }
             h
         }), if (name == null && note == null) Gap.NONE else Gap.LINE, block = b, id = b.id)
     }
@@ -422,7 +433,7 @@ class BookFlow(
             label("vs", x, 0f, width - x)
             var y = L + set(side.matchup, x, L, width - x, T.big)
             if (side.theirChoke.isNotBlank()) {
-                y = maxOf(y, 3 * L)
+                y = maxOf(y + L, 3 * L)
                 y += label("Their choke", x, y, width - x)
                 y += set("[[${side.theirChoke}]]", x, y, width - x, T.body)
             }
@@ -500,13 +511,13 @@ class BookFlow(
         val spans = spans(natural)
         // A piece a row, so a page breaks between rows: the header with the first.
         val pieces = if (spans == null) {
-            // Stacked: the first cell, then "Header: value" for the rest, a line between rows.
+            // Stacked: the first cell, then "Header: value" for the rest, a line between rows — words at column 2 (§4, §9).
             t.rows.mapIndexed { r, row ->
                 piece {
                     var y = if (r > 0) L else 0f
-                    y += set(row.firstOrNull().orEmpty(), c(1), y, width, T.body, faces.medium)
+                    y += set(row.firstOrNull().orEmpty(), c(2), y, w(2), T.body, faces.medium)
                     val rest = (1 until cols).mapNotNull { k -> row.getOrNull(k)?.takeIf { it.isNotBlank() }?.let { v -> t.header.getOrNull(k)?.takeIf { it.isNotBlank() }?.let { "$it: $v" } ?: v } }
-                    if (rest.isNotEmpty()) y += set(rest.joinToString(" · "), c(1), y, width, T.body)
+                    if (rest.isNotEmpty()) y += set(rest.joinToString(" · "), c(2), y, w(2), T.body)
                     y
                 }
             }
@@ -578,14 +589,45 @@ class BookFlow(
         maxOf(y, if (b.card.isNotBlank()) w(1, 2) else 0f)
     }), block = b, id = b.id)
 
-    /** The deck by role: each role its name and count, then its cards with their thumbnails and copies (§9: no cells). */
+    /**
+     * The deck as the app's screenshot shows it (§9, kai, 4 Dec: "as it should be in screenshots in app", on "our grid system
+     * layout"): each role a label at column 1 with its total right in the last column, then every copy as a printed card,
+     * side by side across every column, copies of a card together in the role's order; then the Extra Deck and the Side
+     * Deck when the deck is known. A piece a row of cards, so a page breaks between rows.
+     */
     private fun cells(b: Block.Cells): List<Item> {
-        if (book.roles.isEmpty()) return emptyList()
-        return book.roles.mapIndexed { i, role ->
-            val count = facts.roles.firstOrNull { it.name == role.name }?.count ?: role.cards.sumOf { maxOf(1, it.copies) }
-            Item(listOf(counted(role.name, count, role.cards.map { it.card to maxOf(1, it.copies) })), Gap.LINE, b, if (i == 0) b.id else "")
+        val lists = book.roles.map { role ->
+            role.name to role.cards.flatMap { rc -> List(copies(rc.card).takeIf { it > 0 } ?: maxOf(1, rc.copies)) { rc.card } }
+        } + listOfNotNull(
+            extra?.takeIf { it.isNotEmpty() }?.let { "Extra Deck" to together(it) },
+            side?.takeIf { it.isNotEmpty() }?.let { "Side Deck" to together(it) },
+        )
+        return lists.filter { it.second.isNotEmpty() }.mapIndexed { i, (name, cards) ->
+            Item(deckRows(name, cards), Gap.LINE, b, if (i == 0) b.id else "")
         }
     }
+
+    /** [cards] with every copy of a card beside its first, in the order the cards first appear. */
+    private fun together(cards: List<String>): List<String> {
+        val n = LinkedHashMap<String, Int>()
+        cards.forEach { n[it] = (n[it] ?: 0) + 1 }
+        return n.flatMap { (card, k) -> List(k) { card } }
+    }
+
+    /** A list of cards as rows of printed cards a column wide, [name] over them at column 1 with their count right. */
+    fun deckRows(name: String, cards: List<String>): List<Piece> =
+        cards.chunked(grid.columns).mapIndexed { r, row ->
+            piece {
+                var y = 0f
+                if (r == 0) {
+                    val total = cards.size.toString()
+                    y += label(name, c(1), 0f, width - faces.medium.width(total, T.label.size) - grid.gutter)
+                    right(total, width, 0f, T.label)
+                }
+                row.forEachIndexed { j, card -> printed(card, c(1 + j), y, grid.column) }
+                y + grid.column * CARD
+            }
+        }
 
     /**
      * A count of copies down a list (§9, the contents' form): a label at column 2 naming the list with its [total] right in
@@ -614,9 +656,14 @@ class BookFlow(
         val rows = layout.rows.flatMap { it.chunked(grid.columns) }
         val side = grid.column
         val cardLines = grid.linesOf(side)
-        val names = rows.flatten().associateWith { nameLines(pen.short(it), side + grid.gutter) }
-        // A row: the card, its name under it (16 apart when it wraps), then the room the arrows cross.
-        fun rowLines(row: List<String>): Int = cardLines + if (row.maxOf { names.getValue(it).size } >= 3) 3 else 2
+        // Each name in the room under its card and the gutter after it — the last column's stops at the page's edge.
+        val names = HashMap<String, List<String>>()
+        rows.forEach { row ->
+            val offset = (grid.columns - row.size) / 2
+            row.forEachIndexed { i, name -> names[name] = nameLines(pen.short(name), if (offset + i + 1 == grid.columns) side else side + grid.gutter) }
+        }
+        // A row: the card, every line of its names under it (16 apart), then a line the arrows cross.
+        fun rowLines(row: List<String>): Int = cardLines + grid.linesOf(pen.heightOf(row.maxOf { names.getValue(it).size }, T.label)) + 1
         // Rows a piece: as many as a page holds under a "continued" label, so a graph is never clipped (the slides' 23 lines).
         val room = grid.lines - 2
         val pieces = mutableListOf<List<List<String>>>()
@@ -675,27 +722,47 @@ class BookFlow(
     }
 
     /**
-     * A card's name under its picture in [room]: broken between words, three lines at most; a word wider than the room, or
-     * what a third line cannot hold, ends in "…".
+     * A card's name under its picture in [room] (§2: never shrink, never clip): broken between words, and a word wider than
+     * the room broken with a hyphen — every line kept, the row as tall as its names.
      */
     private fun nameLines(name: String, room: Float): List<String> {
         val f = faces.medium
         val size = T.label.size
+        val fits: (String) -> Boolean = { f.width(it, size) <= room }
         val lines = mutableListOf<String>()
         var line = ""
         name.split(' ').filter { it.isNotEmpty() }.forEach { word ->
             val trial = if (line.isEmpty()) word else "$line $word"
-            if (line.isEmpty() || f.width(trial, size) <= room) line = trial else { lines += line; line = word }
+            if (fits(trial)) { line = trial; return@forEach }
+            if (line.isNotEmpty()) lines += line
+            var rest = word
+            while (!fits(rest)) {
+                val cut = hyphenAt(rest, fits) ?: break
+                lines += rest.substring(0, cut) + "-"
+                rest = rest.substring(cut)
+            }
+            line = rest
         }
         if (line.isNotEmpty()) lines += line
-        val kept = lines.take(3).toMutableList()
-        if (lines.size > 3) kept[2] = kept[2] + " " + lines.drop(3).joinToString(" ")
-        return kept.map { pen.fit(it, f, size, room) }
+        return lines
     }
 
     companion object {
         /** Lines of words a piece holds at most: a page may break between pieces. */
         const val CHUNK = 6
+
+        /**
+         * Where to break [word] so its first part and a hyphen fit: the longest cut leaving three letters each side between a
+         * vowel and a consonant or between two consonants ("Chandra-glier", "Destruc-tive", "Simulta-neous"), else the longest
+         * leaving three, else any that fits; null when not even one letter does.
+         */
+        fun hyphenAt(word: String, fits: (String) -> Boolean): Int? {
+            val cuts = (word.length - 1 downTo 1).filter { fits(word.substring(0, it) + "-") }
+            fun vowel(c: Char) = c.lowercaseChar() in "aeiouy"
+            val roomy = cuts.filter { it >= 3 && word.length - it >= 3 }
+            return roomy.firstOrNull { k -> word[k - 1].isLetter() && word[k].isLetter() && !vowel(word[k]) }
+                ?: roomy.firstOrNull() ?: cuts.firstOrNull { it >= 2 && word.length - it >= 2 } ?: cuts.firstOrNull()
+        }
 
         /** The zones a board fills from the centre outward (§8, `05-board`): centre, left, right, then the outer two. */
         val ORDER = listOf(2, 1, 3, 0, 4)
@@ -715,7 +782,7 @@ class BookFlow(
         /** A flow of [book] for [grid]: its facts from [deck] (the main deck by name) or its roles. */
         fun of(
             faces: Faces, book: GuideBook, deck: List<String>? = null, kind: CardKind? = null, marks: BookMarks = BookMarks.NONE,
-            grid: BookGrid = BookGrid.PHONE, aside: Boolean = false,
+            grid: BookGrid = BookGrid.PHONE, aside: Boolean = false, extra: List<String>? = null, side: List<String>? = null,
         ): BookFlow {
             val facts = GuideFacts.of(book.roles, deck)
             val counts: (String) -> Int = if (deck != null) {
@@ -726,7 +793,7 @@ class BookFlow(
                 ({ byName[it.lowercase()] ?: 0 })
             }
             val guessed = guessKind(book)
-            return BookFlow(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks, grid, aside)
+            return BookFlow(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks, grid, aside, extra, side)
         }
     }
 }

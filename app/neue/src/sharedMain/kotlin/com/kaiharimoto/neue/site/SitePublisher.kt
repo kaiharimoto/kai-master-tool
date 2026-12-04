@@ -137,8 +137,9 @@ class SitePublisher(private val h: NeueHolders) {
         val stored = h.deps.deckRepository.byId(deckId) ?: return "That deck is gone."
         val book = book(deckId)?.withIds() ?: return "That deck has no guide yet."
         // The deck's own list from the library, so the page never depends on what the builder has open.
-        val names = stored.entry.deck[DeckSection.MAIN].mapNotNull { h.builder.index.byId(it)?.name }.takeIf { it.isNotEmpty() }
-        val page = AiDocs.bookHtml(h, SitePublish.bookFor(book), names, SitePublish.NOTES)
+        fun names(section: DeckSection) = stored.entry.deck[section].mapNotNull { h.builder.index.byId(it)?.name }.takeIf { it.isNotEmpty() }
+        val names = names(DeckSection.MAIN)
+        val page = AiDocs.bookHtml(h, SitePublish.bookFor(book), names, SitePublish.NOTES, names(DeckSection.EXTRA), names(DeckSection.SIDE))
         val hash = Sha256.hex(page)
         val title = book.title.ifBlank { stored.entry.name }
         val now = System.currentTimeMillis()

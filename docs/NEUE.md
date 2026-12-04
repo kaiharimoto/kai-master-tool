@@ -2622,6 +2622,16 @@ and extensive, which is good, and why we need Ai").
   margin's seam, empty until its own release.
   **A matchup is a decklist** (kai's pick of three, 2026-12-04, §8 `06-matchup`): their deck's art, vs, name and choke; Plan;
   In and Out as `BookFlow.counted` rows with signed counts; Why. The opener lists the field.
+  **The web page, 4 Dec** (kai: "no way to jump between sections on mobile … a formatting error … the decklist … as it should
+  be in screenshots in app … the layout should accommodate both"): `BookHtml` lays the flow out twice — the phone's grid and
+  `BookGrid.DESK` (the slides' six word columns, 6 × 104, fields of nine) — and CSS shows one (`DESK_FROM` 800); under 400 px the
+  phone's page scales as one unit (`--u`), its contents links placed by share of the drawing. The sticky head's chapter name is a
+  button that opens the contents over the page (chapters and sections); from `RAIL_FROM` 1232 they stand in a rail in the slides'
+  columns 1–3, the current chapter and section in Medium. The desk's ids carry `DESK_ID`. **The deck list** (`Block.Cells`) is
+  every copy as a printed card, six across, a role's label at column 1 with its count right, then the Extra and Side Decks when the
+  deck is known (`extra`/`side`, passed like `deck`, never stored). **Nothing overlaps or clips**: whatever stands under a line
+  that may wrap stands under its real height, engine names break with a hyphen (`BookFlow.hyphenAt`) and the row is as tall as
+  they are — `BookLayoutLawTest` holds it on the sample and a stress book, on the phone, the desk and the slides.
 - **Marks in the words** (`FORMAT.md` §6a, §7): a `[[Name]]` is resolved when drawn by `BookMarks` — a card the pool knows (its
   thumbnail, its frame from the pool: `BookMarks.frame`), then a deck (its cover's thumbnail twice, a 16 × 19 stack), then a term of
   `BookGlossary` (kai's sixteen ink symbols; Set's is the card back) — and set before its name, never ending a line apart from it

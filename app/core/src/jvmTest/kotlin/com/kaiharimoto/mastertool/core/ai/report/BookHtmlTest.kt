@@ -37,7 +37,7 @@ class BookHtmlTest {
         val parser = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
         svgs.forEach { parser.parse(it.byteInputStream()) }
         // At the phone's column, never wider.
-        svgs.forEach { svg -> assertTrue(Regex("width=\"([\\d.]+)\"").find(svg)!!.groupValues[1].toFloat() <= BookHtml.COLUMN + 0.5f) }
+        svgs.forEach { svg -> assertTrue(Regex("width=\"([\\d.]+)\"").find(svg)!!.groupValues[1].toFloat().let { it <= BookHtml.COLUMN + 0.5f || it == BookHtml.DESK_COLUMN }) }
         // Each picture once, used where it is shown.
         assertEquals(1, Regex("href=\"data:image/jpeg;base64,AAAA\"").findAll(html).count())
         val uses = Regex("<use href=\"#(p\\d+)\"").findAll(html).map { it.groupValues[1] }.toList()
@@ -49,7 +49,7 @@ class BookHtmlTest {
         val sizes = Regex("font-size=\"([\\d.]+)\"").findAll(html).map { it.groupValues[1].toFloat() }.toSet()
         assertTrue(sizes.all { it in setOf(12f, 16f, 24f) }, "$sizes")
         assertTrue(Regex("<text [^>]*fill=\"#([0-9a-f]{6})\"").findAll(html).all { it.groupValues[1] == "000000" })
-        assertTrue(Regex("border(-[a-z]+)?:").find(html.substringBefore("</style>").replace("box-sizing:border-box", "")) == null, "no rules")
+        assertTrue(Regex("border(-[a-z]+)?:").find(html.substringBefore("</style>").replace("box-sizing:border-box", "").replace("border:0;", "")) == null, "no rules")
     }
 
     @Test

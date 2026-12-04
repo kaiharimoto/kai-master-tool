@@ -649,6 +649,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   **Its look is frame A** (2026-12, `docs/guide/FORMAT.md`, the boards in `docs/guide/frame-a/` win): Instrument Sans in
   three sizes on `BookGrid`, laid out once by `BookFlow` for the PDF, the slides, the HTML and the reader; anything drawn but
   words goes inside `Ink.group("card"|"mark"|"edges")`, or `BookFrameATest` fails.
+  **The web page has two layouts** (4 Dec): the phone's grid and `BookGrid.DESK`, a contents button in the sticky head, a rail
+  from 1232 px; the deck list is every copy as printed cards, Extra and Side Decks after the roles. **Nothing in a piece may
+  overlap or reach outside it**: `BookLayoutLawTest` (a new block or layout goes into its stress book).
   **The interactive book** (1.1.87): a puzzle hand's answer waits for Show the answer and is graded by the person, checklist
   ticks are kept, odds switch between five and six cards — ticks and grades are marks too (`Mark.ticks`, `got`, `missed`).
   `tools/shoot.sh --ai=panel|empty|wizard|setup|tune|review|chart|demo|reason|teach|study|guide|refactor|end|brain|quick|profile|about|petted|picture|visual|attach|summarised|context|listening|talk|voice|checked|reader|reader-lines|reader-lessons|reader-roles|reader-empty --ai-step=KEY:anthropic` photographs it; `--book=pdf|json` writes the sample book.

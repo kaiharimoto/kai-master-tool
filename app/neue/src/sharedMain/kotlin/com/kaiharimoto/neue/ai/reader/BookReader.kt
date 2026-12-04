@@ -157,6 +157,9 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     val current = if (onBuilder) h.builder.deck else saved
     // The numbers the pictures draw are worked out from that deck, never the one the book was written on.
     val deck = remember(current, h.builder.index) { current?.main?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
+    // The Extra and Side Decks the deck list shows after the roles (FORMAT.md §9, 4 Dec): drawn, never stored in the book.
+    val extra = remember(current, h.builder.index) { current?.extra?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
+    val side = remember(current, h.builder.index) { current?.side?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
     val cards: (String) -> Card? = remember(h.builder.index) { { name -> h.builder.index.byName(name) } }
     val covers by produceState(emptyMap<String, String>(), deckId) {
         value = withContext(Dispatchers.IO) { AiDocs.deckCovers(h) }
@@ -164,9 +167,9 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     val marks = remember(cards, covers) {
         BookMarks(card = { n -> cards(n)?.name }, deck = { n -> covers[n.lowercase()] }, frame = { n -> cards(n)?.frameType })
     }
-    val flow = remember(faces, book, deck, marks) {
+    val flow = remember(faces, book, deck, extra, side, marks) {
         val f = faces
-        if (f != null && book != null) BookFlow.of(f, book, deck, AiDocs.kind(h), marks) else null
+        if (f != null && book != null) BookFlow.of(f, book, deck, AiDocs.kind(h), marks, extra = extra, side = side) else null
     }
     val open: (String) -> Unit = { name -> cards(name)?.let { h.neue.viewing = Viewing(it, null, 0) } }
     val write = {

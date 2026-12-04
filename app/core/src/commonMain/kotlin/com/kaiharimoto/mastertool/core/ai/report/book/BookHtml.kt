@@ -6,24 +6,38 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.math.roundToInt
 
 /**
- * A book as one HTML page (Phase H, H.6; frame A since 2026-12, `docs/guide/FORMAT.md` §2): the phone's grid without a page
- * end — the 352 column with 24 margins, centred in a wider window, the chapter's head sticking to the top. Every piece is
- * [BookFlow]'s [Drawing], written out as SVG ([SvgInk]) — the very words and cards the PDF and the app draw, set in the
- * book's family, which the page carries — spaced by the same whole lines. One file, each picture once, offline.
+ * A book as one HTML page (Phase H, H.6; frame A since 2026-12, `docs/guide/FORMAT.md` §2): the guide's scroll, laid out
+ * twice — on the phone's grid ([BookGrid.PHONE], the 352 column) and on the desk's ([BookGrid.DESK], the slides' six word
+ * columns, 704) — and the window shows one (kai, 4 Dec: "the layout should accommodate both"). Every piece is [BookFlow]'s
+ * [Drawing], written out as SVG ([SvgInk]) — the very words and cards the PDF and the app draw, set in the book's family,
+ * which the page carries — spaced by the same whole lines. One file, each picture once whichever layout draws it, offline.
  *
- * At a desk the contents stand in a rail to the column's left, set like the cover's contents. Every chapter, section and
- * block has its id.
+ * Under 400 px the phone's page scales as one unit, so nothing scrolls sideways and a link stays on its words. The sticky
+ * head's chapter name opens the contents over the page; from 1232 px the contents stand in a rail in the slides' columns
+ * 1–3, the current chapter's sections under it. Without a script the page still reads, the contents on the cover. The
+ * phone's ids are the book's; the desk's carry [DESK_ID].
  */
 object BookHtml {
     val G = BookGrid.PHONE
 
-    /** The width every piece is laid out to, in CSS pixels: the phone's six columns, drawn at their own size everywhere. */
+    /** The width every phone piece is laid out to, in CSS pixels at 400 px and wider: the phone's six columns. */
     val COLUMN = G.content
+
+    /** The desk's: its six columns of 104. */
+    val DESK_COLUMN = BookGrid.DESK.content
+
+    /** The window width from which the desk's layout shows, and from which the rail stands beside it. */
+    const val DESK_FROM = 800
+    const val RAIL_FROM = 1232
+
+    /** What a desk layout's id starts with, the phone's being the book's own. */
+    const val DESK_ID = "d-"
 
     /**
      * [book] as HTML. [fonts] are the book's family (regular and medium), embedded so the words set as they were measured;
      * [fallback] the faces for what the family lacks (§10), embedded only when the page needs one. [art] a card's art by
-     * name as a `data:` address or a link, [hero] the cover's larger one.
+     * name as a `data:` address or a link, [hero] the cover's larger one. [extra] and [side] the Extra and Side Decks by name,
+     * every copy, when the deck is known: the deck list shows them.
      */
     @OptIn(ExperimentalEncodingApi::class)
     fun render(
@@ -43,27 +57,38 @@ object BookHtml {
         /** Which chapters the page carries: an export's kept ones ([GuideBook.kept]), as the PDF and the slides. */
         kept: (GuideBook.Chapter) -> Boolean = GuideBook::kept,
         fallback: Map<Weight, ByteArray> = emptyMap(),
+        extra: List<String>? = null,
+        side: List<String>? = null,
     ): String {
         @Suppress("NAME_SHADOWING") val book = GuideBook.forExport(book, kept)
-        val flow = BookFlow.of(faces, book, deck, kind, marks, G)
         val svg = SvgInk.Writer(faces, art, hero, back)
         val body = StringBuilder()
-        Scroll(body, flow, svg, notes).run {
-            // The desk's rail: the contents, sticking beside the column (hidden on a phone, where the cover has them).
-            body.append("<nav class=\"rail\" aria-label=\"Contents\">")
-            piece(flow.contents(book.chapters) { "" }, links = true)
-            body.append("</nav><main>")
-            cover()
-            book.chapters.forEachIndexed { ci, c -> chapter(ci, c) }
-            if (book.sources.isNotEmpty() || updated.isNotBlank()) {
-                body.append("<footer>")
-                line = 1
-                item(BookFlow.Item(listOf(flow.labelPiece("Sources")), BookFlow.Gap.NONE))
-                book.sources.forEach { item(BookFlow.Item(listOf(flow.wordsPiece(it)), BookFlow.Gap.NONE)) }
-                if (updated.isNotBlank()) item(BookFlow.Item(listOf(flow.labelPiece("Updated $updated")), BookFlow.Gap.LINE))
-                body.append("</footer>")
+        listOf(BookGrid.PHONE to "", BookGrid.DESK to DESK_ID).forEach { (grid, pre) ->
+            val flow = BookFlow.of(faces, book, deck, kind, marks, grid, extra = extra, side = side)
+            val toc = "toc-${grid.name}"
+            body.append("<div class=\"lay ").append(grid.name).append("\">")
+            body.append("<div class=\"page\">")
+            if (grid == BookGrid.DESK) body.append("<nav class=\"rail\" aria-label=\"Contents\">").append(list(book, pre)).append("</nav>")
+            body.append("<main>")
+            Scroll(body, flow, svg, notes, grid, pre, toc).run {
+                cover()
+                book.chapters.forEachIndexed { ci, c -> chapter(ci, c) }
+                if (book.sources.isNotEmpty() || updated.isNotBlank()) {
+                    body.append("<footer>")
+                    line = 1
+                    item(BookFlow.Item(listOf(flow.labelPiece("Sources")), BookFlow.Gap.NONE))
+                    book.sources.forEach { item(BookFlow.Item(listOf(flow.wordsPiece(it)), BookFlow.Gap.NONE)) }
+                    if (updated.isNotBlank()) item(BookFlow.Item(listOf(flow.labelPiece("Updated $updated")), BookFlow.Gap.LINE))
+                    body.append("</footer>")
+                }
             }
-            body.append("</main>")
+            body.append("</main></div>")
+            // The contents over the page, opened from the head's chapter name: chapters and their sections, a tap to jump.
+            if (book.chapters.isNotEmpty()) {
+                body.append("<div class=\"toc\" id=\"").append(toc).append("\" role=\"dialog\" aria-label=\"Contents\" hidden><div class=\"page\">")
+                body.append("<p class=\"lab\">Contents</p>").append(list(book, pre)).append("</div></div>")
+            }
+            body.append("</div>")
         }
         return buildString {
             append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">")
@@ -73,11 +98,10 @@ object BookHtml {
             // The book's one family, Regular and Medium; a figures' face handed in (an older caller's monospace) is left out.
             fonts.filterKeys { it == Weight.REGULAR || it == Weight.MEDIUM }.forEach { (w, bytes) -> face(SvgInk.FAMILY, w, bytes) }
             if (svg.fellBack) fallback.filterKeys { it == Weight.REGULAR || it == Weight.MEDIUM }.forEach { (w, bytes) -> face(SvgInk.FALLBACK, w, bytes) }
-            append(STYLE).append("</style></head><body><div class=\"page\">")
+            append(STYLE).append("</style></head><body>")
             append(body)
-            append("</div>")
             append("<script>").append(SCRIPT).append("</script>")
-            // Every card's picture, once: the drawings use it where they show the card.
+            // Every card's picture, once: the drawings of both layouts use it where they show the card.
             append(svg.library())
             append("</body></html>")
         }
@@ -89,27 +113,53 @@ object BookHtml {
             .append(";src:url(data:font/ttf;base64,").append(Base64.encode(bytes)).append(") format(\"truetype\")}")
     }
 
-    /** The scroll being written: each item's pieces as figures, spaced by whole lines from the section's start. */
-    private class Scroll(val out: StringBuilder, val flow: BookFlow, val svg: SvgInk.Writer, val notes: BookNotes) {
+    /**
+     * The contents as words a reader can jump from (§2: set like the cover's contents, at these sizes, no rule): each chapter
+     * its number in Medium in column 1 and its title at column 2, its sections under it at column 2. In the rail only the
+     * current chapter's sections show once the script runs, and the current chapter and section are set in Medium.
+     */
+    private fun list(book: GuideBook, pre: String): String = buildString {
+        append("<ol class=\"lst\">")
+        book.chapters.forEachIndexed { i, c ->
+            append("<li><a href=\"#").append(attr(pre + c.id)).append("\"><span class=\"n\">").append(two(i + 1)).append("</span><span class=\"t\">")
+                .append(esc(Pen.clean(c.title))).append("</span></a>")
+            if (c.sections.isNotEmpty()) {
+                append("<ol>")
+                c.sections.forEach { s -> append("<li><a href=\"#").append(attr(pre + s.id)).append("\">").append(esc(Pen.clean(s.title))).append("</a></li>") }
+                append("</ol>")
+            }
+            append("</li>")
+        }
+        append("</ol>")
+    }
+
+    /** The scroll being written on [grid]: each item's pieces as figures, spaced by whole lines from the section's start. */
+    private class Scroll(
+        val out: StringBuilder, val flow: BookFlow, val svg: SvgInk.Writer, val notes: BookNotes,
+        val grid: BookGrid, val pre: String, val toc: String,
+    ) {
         /** The first free line since the section began, from 1: where the next field is. */
         var line = 1
 
         fun piece(p: BookFlow.Piece, before: Int = 0, links: Boolean = false, id: String? = null) {
             out.append("<figure")
-            if (id != null) out.append(" id=\"").append(attr(id)).append('"')
-            if (before > 0) out.append(" style=\"margin-top:").append(before * 24).append("px\"")
+            if (id != null) out.append(" id=\"").append(attr(pre + id)).append('"')
+            if (before > 0) out.append(" style=\"--b:").append(before).append('"')
             out.append('>')
             if (links) {
-                // A contents line is a link to its chapter: the drawing under transparent anchors on its lines.
+                // A contents line is a link to its chapter: the drawing under transparent anchors on its lines, placed by
+                // share of the drawing's height so they stay on their words however the drawing is scaled.
                 out.append("<div class=\"links\">")
                 p.drawing.tags().filter { it.tag.startsWith("chapter:") }.forEach { t ->
-                    out.append("<a href=\"#").append(attr(t.tag.removePrefix("chapter:"))).append("\" style=\"top:").append(SvgInk.n(t.top))
-                        .append("px;height:").append(SvgInk.n(t.h)).append("px\" aria-label=\"").append(attr(chapterTitle(t.tag))).append("\"></a>")
+                    out.append("<a href=\"#").append(attr(pre + t.tag.removePrefix("chapter:"))).append("\" style=\"top:").append(pct(t.top, p.drawing.height))
+                        .append(";height:").append(pct(t.h, p.drawing.height)).append("\" aria-label=\"").append(attr(chapterTitle(t.tag))).append("\"></a>")
                 }
                 out.append(svg.svg(p.drawing)).append("</div>")
             } else out.append(svg.svg(p.drawing))
             out.append("</figure>")
         }
+
+        private fun pct(v: Float, of: Float): String = if (of <= 0f) "0" else SvgInk.n(v / of * 100f) + "%"
 
         private fun chapterTitle(tag: String): String = flow.book.chapters.firstOrNull { "chapter:${it.id}" == tag }?.title.orEmpty()
 
@@ -119,8 +169,8 @@ object BookHtml {
                 BookFlow.Gap.NONE -> 0
                 BookFlow.Gap.LINE -> 1
                 BookFlow.Gap.TWO -> 2
-                BookFlow.Gap.FIELD -> G.nextField(line + 1) - line
-                BookFlow.Gap.KICKER -> G.nextField(line + 2) - 1 - line
+                BookFlow.Gap.FIELD -> grid.nextField(line + 1) - line
+                BookFlow.Gap.KICKER -> grid.nextField(line + 2) - 1 - line
             }
         }
 
@@ -140,7 +190,8 @@ object BookHtml {
             piece(top, 1)
             line = 1 + top.lines
             flow.coverFigure()?.let { f ->
-                val at = maxOf(11, G.nextField(line + 1))
+                // The phone's figure on line 11 (§8); on the desk the field after the art, as the phone's is.
+                val at = if (grid == BookGrid.PHONE) maxOf(11, grid.nextField(line + 1)) else grid.nextField(line + 1)
                 piece(f, at - line)
                 line = at + f.lines
             }
@@ -154,16 +205,19 @@ object BookHtml {
 
         fun chapter(ci: Int, c: GuideBook.Chapter) {
             val ch = flow.chapter(ci, c)
-            out.append("<section class=\"chapter\" id=\"").append(attr(c.id)).append("\">")
+            out.append("<section class=\"chapter\" id=\"").append(attr(pre + c.id)).append("\">")
             line = 1
             out.append("<div class=\"opener\">")
             ch.opener.forEach { item(it) }
             out.append("</div>")
             // The head sticking to the top while the chapter is read: its number and name, shown only once the opener has
-            // gone under it (§8: an opener's own head is its folio), so the two never stand together.
-            out.append("<div class=\"head\"><div class=\"bar\">").append(svg.svg(flow.runningHead(ci + 1, c.title, "").drawing)).append("</div></div>")
+            // gone under it (§8: an opener's own head is its folio), so the two never stand together. The name is a
+            // button that opens the contents over the page.
+            out.append("<div class=\"head\"><div class=\"bar\"><button type=\"button\" class=\"tocb\" aria-expanded=\"false\" aria-controls=\"")
+                .append(toc).append("\" aria-label=\"").append(attr("${two(ci + 1)} ${Pen.clean(c.title)}: contents")).append("\">")
+                .append(svg.svg(flow.runningHead(ci + 1, c.title, "").drawing)).append("</button></div></div>")
             ch.sections.forEach { s ->
-                out.append("<article id=\"").append(attr(s.id)).append("\" style=\"margin-top:").append(3 * 24).append("px\">")
+                out.append("<article id=\"").append(attr(pre + s.id)).append("\">")
                 line = 1
                 s.items.forEach { i -> marked(i).forEach { item(it) } }
                 out.append("</article>")
@@ -184,44 +238,105 @@ object BookHtml {
         }
     }
 
-    /** Shows a chapter's head once its opener has scrolled above the window's top edge, and hides it again above. */
-    private const val SCRIPT = "document.querySelectorAll('.chapter').forEach(function(c){var o=c.querySelector('.opener'),h=c.querySelector('.head');" +
-        "if(!o||!h||!window.IntersectionObserver)return;new IntersectionObserver(function(e){var r=e[0];h.classList.toggle('on',!r.isIntersecting&&r.boundingClientRect.top<0)}).observe(o)})"
+    /**
+     * The page's script, small: a chapter's head shows once its opener has scrolled above the window's top edge; its name
+     * opens the contents over the page (a tap on a line jumps and closes, Esc or a tap off a line closes); the desk's rail
+     * marks the chapter and section being read; and an address made in one layout finds its place in the other.
+     */
+    private val SCRIPT = "(function(){var D=document,R=D.documentElement;R.classList.add('js');" +
+        "D.querySelectorAll('.chapter').forEach(function(c){var o=c.querySelector('.opener'),h=c.querySelector('.head');" +
+        "if(!o||!h||!window.IntersectionObserver)return;new IntersectionObserver(function(e){var r=e[0];h.classList.toggle('on',!r.isIntersecting&&r.boundingClientRect.top<0)}).observe(o)});" +
+        "var open=null,from=null;function shut(back){if(!open)return;open.hidden=true;D.body.style.overflow='';" +
+        "D.querySelectorAll('.tocb').forEach(function(b){b.setAttribute('aria-expanded','false')});if(back&&from)from.focus({preventScroll:true});open=null}" +
+        "D.querySelectorAll('.tocb').forEach(function(b){b.addEventListener('click',function(){if(open){shut(true);return}" +
+        "var t=D.getElementById(b.getAttribute('aria-controls'));if(!t)return;t.hidden=false;open=t;from=b;D.body.style.overflow='hidden';" +
+        "b.setAttribute('aria-expanded','true');var a=t.querySelector('a');if(a)a.focus({preventScroll:true})})});" +
+        "D.querySelectorAll('.toc').forEach(function(t){t.addEventListener('click',function(e){shut(!e.target.closest('a'))})});" +
+        "D.addEventListener('keydown',function(e){if(e.key==='Escape')shut(true)});" +
+        "function shown(el){return el&&el.offsetParent!==null}" +
+        "var rail=D.querySelector('.rail'),marks=[].slice.call(D.querySelectorAll('.desk .chapter,.desk article')),last=null;" +
+        "function track(){if(!shown(rail))return;var cur=null;marks.forEach(function(m){if(m.getBoundingClientRect().top<120)cur=m});" +
+        "if(cur===last)return;last=cur;rail.querySelectorAll('.cur').forEach(function(x){x.classList.remove('cur')});if(!cur)return;" +
+        "var ch=cur.closest('.chapter');[ch,cur].forEach(function(m){var a=m&&rail.querySelector('a[href=\"#'+m.id+'\"]');if(a){a.classList.add('cur');if(m===ch)a.parentNode.classList.add('cur')}})}" +
+        "var ticking=false;addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(function(){ticking=false;track()})}},{passive:true});addEventListener('resize',track);track();" +
+        "function find(){var h=decodeURIComponent(location.hash.slice(1));if(!h)return;var el=D.getElementById(h);if(shown(el))return;" +
+        "var o=D.getElementById(h.indexOf('${DESK_ID}')===0?h.slice(${DESK_ID.length}):'${DESK_ID}'+h);if(shown(o))o.scrollIntoView()}" +
+        "addEventListener('hashchange',find);addEventListener('load',find)})()"
 
     internal fun esc(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     internal fun attr(s: String): String = esc(s).replace("\"", "&quot;")
 
-    private fun px(v: Float) = "${SvgInk.n(v)}px"
+    private fun n(v: Float) = SvgInk.n(v)
+
+    /** [v] points of [grid] as CSS: scaled by the layout's unit, a pixel wherever the page is wide enough. */
+    private fun u(v: Float) = "calc(${n(v)}*var(--u))"
+
+    /** A layout's rules, its lengths in [grid]'s points. */
+    private fun layout(grid: BookGrid): String {
+        val l = BookGrid.LINE
+        val m = grid.margin
+        return """
+            .${grid.name} .page{width:${u(grid.width)};max-width:100%;margin:0 auto;padding:0 ${u(m)} ${u(6 * l)}}
+            .${grid.name} figure{margin:calc(var(--b,0)*${n(l)}*var(--u)) 0 0}
+            .${grid.name} .cover{padding-top:${u(grid.headLine)}}
+            .${grid.name} .chapter{margin-top:${u(4 * l)}}
+            .${grid.name} article{margin-top:${u(3 * l)}}
+            .${grid.name} .head .bar{left:${u(-m)};right:${u(-m)};padding:${u(grid.headLine)} ${u(m)} ${u(l)}}
+            .${grid.name} .chapter,.${grid.name} article,.${grid.name} figure[id]{scroll-margin-top:${u(3 * l)}}
+            .${grid.name} footer{margin-top:${u(4 * l)}}
+            .${grid.name} .lst{--c:${u(grid.column + grid.gutter)}}
+            .${grid.name} .toc .page{padding-top:${u(grid.headLine)}}
+        """.trimIndent()
+    }
 
     /**
-     * The page: paper and ink, the phone's column centred; at a desk (from 1024 px) the contents in a rail to its left.
-     * Nothing is drawn but the pieces: no rules, borders or tints (§5).
+     * The page: paper and ink. Under [DESK_FROM] the phone's layout, its unit a pixel down to 400 px and shrinking with the
+     * window below; from there the desk's, and from [RAIL_FROM] the desk's with the contents in a rail in the slides' columns
+     * 1–3 and the flow in 5–10. Nothing is drawn but the pieces and words: no rules, borders or tints (§5).
      */
-    private val STYLE = """
+    private val STYLE = run {
+        val l = BookGrid.LINE
+        val s = BookGrid.SLIDES
+        val rail = s.span(3)
+        """
         :root{color-scheme:light}
         *{box-sizing:border-box}
+        [hidden]{display:none!important}
         body{margin:0;background:#fff;color:#000;font-family:${SvgInk.FAMILY},${SvgInk.FALLBACK},sans-serif}
-        .page{max-width:${px(COLUMN + 2 * G.margin)};margin:0 auto;padding:0 ${px(G.margin)} ${px(6 * BookGrid.LINE)}}
+        .phone{--u:min(1px,calc(100vw / ${n(G.width)}))}
+        .desk{--u:1px;display:none}
         main{min-width:0}
-        figure{margin:0}
-        figure svg{display:block;overflow:visible}
-        .rail{display:none}
+        figure svg,.tocb svg{display:block;width:100%;height:auto;overflow:visible}
         .links{position:relative}
         .links a{position:absolute;left:0;right:0;display:block}
-        .cover{padding-top:${px(G.headLine)}}
-        .chapter{margin-top:${px(4 * BookGrid.LINE)}}
+        .rail{display:none}
         .head{position:sticky;top:0;height:0;z-index:1}
-        .head .bar{position:absolute;left:-${px(G.margin)};right:-${px(G.margin)};top:0;background:#fff;padding:${px(G.headLine)} ${px(G.margin)} ${px(BookGrid.LINE)};visibility:hidden}
+        .head .bar{position:absolute;top:0;background:#fff;visibility:hidden}
         .head.on .bar{visibility:visible}
-        article,figure[id]{scroll-margin-top:${px(3 * BookGrid.LINE)}}
-        footer{margin-top:${px(4 * BookGrid.LINE)}}
-        @media (min-width:1024px){
-        .page{display:grid;grid-template-columns:${px(COLUMN)} ${px(COLUMN)};column-gap:${px(4 * BookGrid.LINE)};max-width:${px(2 * COLUMN + 4 * BookGrid.LINE + 2 * G.margin)}}
-        .rail{display:block;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding-top:${px(G.top)}}
-        .contents{display:none}
+        .tocb{display:block;width:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+        .toc{position:fixed;inset:0;z-index:2;background:#fff;overflow:auto;overscroll-behavior:contain}
+        .lst,.lst ol{list-style:none;margin:0;padding:0}
+        .lst,.rail .lst{font-size:${u(16f)};line-height:${u(l)}}
+        .lst>li+li{margin-top:${u(l)}}
+        .lst a{display:block;color:#000;text-decoration:none}
+        .lst>li>a{display:grid;grid-template-columns:var(--c) 1fr}
+        .lst ol a{padding-left:var(--c)}
+        .lst .n,.lst a.cur,.lst li.cur>a .t{font-weight:500}
+        .lab{margin:0 0 ${u(l)};font-size:${u(12f)};line-height:${u(l)};font-weight:500}
+        a:focus-visible,.tocb:focus-visible{outline:2px solid #000;outline-offset:2px}
+        ${layout(BookGrid.PHONE)}
+        ${layout(BookGrid.DESK)}
+        @media (min-width:${DESK_FROM}px){.phone{display:none}.desk{display:block}}
+        @media (min-width:${RAIL_FROM}px){
+        .desk>.page{display:grid;grid-template-columns:${n(rail)}px ${n(DESK_COLUMN)}px;column-gap:${n(s.col(5) - rail)}px;width:${n(s.width)}px;padding:0 ${n(s.margin)}px ${n(6 * l)}px}
+        .rail{display:block;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:${n(BookGrid.DESK.top)}px 0 ${n(2 * l)}px}
+        .desk .rail .lst{--c:${n(s.column + s.gutter)}px}
+        .js .rail .lst>li:not(.cur) ol{display:none}
+        .desk .contents{display:none}
         }
-    """.trimIndent().replace("\n", "")
+        """.trimIndent().replace("\n", "")
+    }
 }
 
 /** A [Drawing] written out as SVG (H.6): the same marks the app and the PDF paint, for a browser. */

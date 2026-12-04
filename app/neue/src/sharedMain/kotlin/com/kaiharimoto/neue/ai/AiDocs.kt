@@ -94,21 +94,28 @@ object AiDocs {
     }
 
     /** The deck's main deck by name, when [deckId] is the one on the builder: what the book's numbers are worked out from. */
-    fun deckNames(h: NeueHolders, deckId: String?): List<String>? =
+    fun deckNames(h: NeueHolders, deckId: String?, section: DeckSection = DeckSection.MAIN): List<String>? =
         if (deckId != null && deckId == h.builder.deckId)
-            h.builder.deck[DeckSection.MAIN].mapNotNull { h.builder.index.byId(it)?.name }.takeIf { it.isNotEmpty() }
+            h.builder.deck[section].mapNotNull { h.builder.index.byId(it)?.name }.takeIf { it.isNotEmpty() }
         else null
+
+    /** Every card a book draws: its own, and the Extra and Side Decks its deck list shows when they are known. */
+    private fun drawn(book: GuideBook, extra: List<String>?, side: List<String>?): List<String> =
+        (book.cards() + extra.orEmpty() + side.orEmpty()).distinct()
 
     /**
      * A reader's guide as a PDF (1.0.67): every card it names drawn in the artwork the person chose,
      * as JPEGs small enough to send in a chat — the cover's hero at 600 pixels, every other tile at 240.
      */
-    suspend fun bookBytes(h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes(), slides: Boolean = false): ByteArray {
+    suspend fun bookBytes(
+        h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes(), slides: Boolean = false,
+        extra: List<String>? = null, side: List<String>? = null,
+    ): ByteArray {
         val hero = BookPdf.hero(book)
         val pictures = HashMap<String, PdfImage>()
         val large = HashMap<String, PdfImage>()
         withContext(Dispatchers.Default) {
-            book.cards().forEach { name ->
+            drawn(book, extra, side).forEach { name ->
                 h.builder.index.byName(name)?.let { card ->
                     GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.let { pictures[name] = it }
                     if (name == hero) GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 600, jpeg = true)?.let { large[name] = it }
@@ -124,13 +131,15 @@ object AiDocs {
         withContext(Dispatchers.Default) { coverPictures(h, book, marks).forEach { (name, card) -> GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.let { pictures.putIfAbsent(name, it) } } }
         return withContext(Dispatchers.Default) {
             // The slides (2026-12): the same book, kept chapters only, on 16 : 9 pages — and never the person's notes.
-            if (slides) BookSlides.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, marks, back = back)
-            else BookPdf.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back)
+            if (slides) BookSlides.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, marks, back = back, extra = extra, side = side)
+            else BookPdf.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back, extra = extra, side = side)
         }
     }
 
     suspend fun deliverBook(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {
-        val bytes = runCatching { bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId)) }.getOrElse {
+        val bytes = runCatching {
+            bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId), extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE))
+        }.getOrElse {
             h.neue.note = Note("The guide could not be made")
             return
         }
@@ -139,7 +148,9 @@ object AiDocs {
 
     /** A reader's guide as desktop slides (2026-12): 16 : 9 pages to present from, offered beside the phone's PDF. */
     suspend fun deliverBookSlides(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {
-        val bytes = runCatching { bookBytes(h, book, deck, slides = true) }.getOrElse {
+        val bytes = runCatching {
+            bookBytes(h, book, deck, slides = true, extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE))
+        }.getOrElse {
             h.neue.note = Note("The slides could not be made")
             return
         }
@@ -151,13 +162,16 @@ object AiDocs {
      * artwork the person chose inside it, so it opens in any browser, offline.
      */
     @OptIn(ExperimentalEncodingApi::class)
-    suspend fun bookHtml(h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes()): String {
+    suspend fun bookHtml(
+        h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes(),
+        extra: List<String>? = null, side: List<String>? = null,
+    ): String {
         val hero = BookPdf.hero(book)
         val pictures = HashMap<String, String>()
         val large = HashMap<String, String>()
         withContext(Dispatchers.Default) {
             fun uri(p: PdfImage?) = p?.jpeg?.let { "data:image/jpeg;base64," + Base64.encode(it) }
-            book.cards().forEach { name ->
+            drawn(book, extra, side).forEach { name ->
                 h.builder.index.byName(name)?.let { card ->
                     uri(GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true))?.let { pictures[name] = it }
                     if (name == hero) uri(GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 600, jpeg = true))?.let { large[name] = it }
@@ -178,12 +192,14 @@ object AiDocs {
             }
         }
         return withContext(Dispatchers.Default) {
-            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back, fallback = fallback)
+            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back, fallback = fallback, extra = extra, side = side)
         }
     }
 
     suspend fun deliverBookHtml(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {
-        val text = runCatching { bookHtml(h, SwarmBook.shared(book), deck, notesOf(h, deckId)) }.getOrElse {
+        val text = runCatching {
+            bookHtml(h, SwarmBook.shared(book), deck, notesOf(h, deckId), deckNames(h, deckId, DeckSection.EXTRA), deckNames(h, deckId, DeckSection.SIDE))
+        }.getOrElse {
             h.neue.note = Note("The guide could not be made")
             return
         }

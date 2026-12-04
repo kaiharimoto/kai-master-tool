@@ -28,6 +28,9 @@ what went). Where these words and a picture disagree, the picture wins. kai's ca
 | Slide boards | No row names on a slide's small boards |
 | Matchups | **A decklist** (kai, 4 Dec, the first of three layouts): In and Out one card a line, the count in column 1 |
 | Still from round one | The phone PDF (400 × 866) and the desktop slides; shared exports carry kept chapters only; card art wherever possible; a matchup named with its deck's art |
+| The deck list | **Printed cards, every copy** (kai, 4 Dec, of the guide at labrynth.info: "the way the decklist is presented is as it should be in screenshots in app, although should definitely have it tastefully conform to our grid system layout so it doesn't give the user style whiplash"): as the app's Picture screenshot shows the deck, on the guide's grid (§9) |
+| The desk | **A layout of its own** (kai, 4 Dec: "the layout is very tuned for mobile but not desktop … the layout should accommodate both"): the web page carries the phone's and the desk's (§2) |
+| Getting around | kai, 4 Dec: "no way to jump between sections on mobile": the sticky head's chapter name opens the contents (§2) |
 
 ## 2. The grid
 
@@ -40,9 +43,22 @@ what went). Where these words and a picture disagree, the picture wins. kai's ca
 | Running head | on the line at y 24: chapter number (col 1), chapter name (cols 2–5), folio right (col 6) | on the line at y 48: chapter number (col 1), chapter name (cols 2–8), deck name right (cols 9–10) |
 | Folio | in the head | on the line at y 672, right: `14 / 31` |
 
-- **The scroll** (the HTML and the reader in the app) is the phone's grid without a page end: the 352 column with 24
-  margins, centred in a wider window, its head sticking to the top. At a desk the contents may stand in a rail to the
-  column's left (slice 2 built one); it is set like the cover's contents, at these sizes, with no rule.
+- **The scroll** (the HTML and the reader in the app) is a grid without a page end, its head sticking to the top. Since
+  4 Dec (kai's words in §1) the web page carries **two layouts of the same flow** and the window shows one:
+  - **The phone** (a window under 800 px): the phone's grid, the 352 column with 24 margins. Under 400 px the whole page
+    scales as one unit, so nothing scrolls sideways and a link stays on its words.
+  - **The desk** (800 px and wider): `BookGrid.DESK`, the slides' six word columns — 6 of 104, gutters 16, 704 between
+    margins of 48, the same three sizes and lines of 24. Its field is the two-column square's: 224 and its gutter are 240,
+    ten lines, so **fields of nine lines with one between**. Squares, cards, boards and the engine are twice the phone's;
+    words run from column 2 to 6 (584).
+  - **The rail** (1232 px and wider): the slides' 1184 between margins of 48 — the contents in columns 1–3, the flow in
+    columns 5–10. The rail lists the chapters, the current chapter's sections under it, the current chapter and section in
+    Medium; set like the cover's contents, at these sizes, with no rule.
+  - **The contents over the page**: the sticky head's chapter name (12 Medium) is a button that opens the contents —
+    chapters, each with its sections — over the page, paper and ink at these sizes, no boxes or rules. A tap jumps and
+    closes; Esc or a tap off a line closes. Every jump lands below the head. With no script the page still reads, its
+    contents on the cover.
+  The reader in the app keeps the phone's grid.
 - **Capitals and picture tops hang from lines**: a picture's top edge and the top of a capital sit on a line, so a
   picture and the words beside it start level. The offset is computed from the face's metrics — Instrument Sans: units
   per em 1000, typo ascender 970, descender 250, cap height 720, `USE_TYPO_METRICS` set — which puts a capital's top
@@ -94,7 +110,8 @@ as a small stack (16 × 19, round one's approved mark). **A mark never ends a li
 mention of a card or deck has its mark.
 
 **(b) On the field — the printed card itself.** The card's full picture as printed (frame, name, text box), 813 : 1185,
-in a board: one column wide on the phone (52), and on a slide a fifth of the step's two columns less 4 between zones.
+in a board, a hand and **the deck list** (§9): one column wide (52 on the phone, 104 on the desk and the slides' words), and
+on a slide's strip a fifth of the step's two columns less 4 between zones.
 **A Set card** is the printed card with kai's card back (`card_back.png`, `CardBackArt`) faded in over it from 40 % to
 75 % of its height, on a smoothstep (opacity 0, 0.156, 0.5, 0.844, 1 at 40, 48.75, 57.5, 66.25 and 75 %): the card
 above, the back below. This replaces "the back at half opacity". Where a picture is drawn, its source is the card's
@@ -170,14 +187,21 @@ words at column 2, nothing drawn but cards, marks and the engine's edges, and ev
 and a board row are cards in play: printed; a role card or a callout's card: art). In particular:
 
 - **Tables**: the header as labels, rows on lines of 24, columns on grid columns, numbers right-aligned; no rules (the
-  heavy rule and hairlines go). A row too wide for the phone still stacks.
+  heavy rule and hairlines go). A row too wide for the phone still stacks, its words at column 2.
 - **Slides that are not a line**: words in columns 1–6, a lesson's or matchup's art (c) in columns 7–10.
 - **The reader's controls** (Show the answer, a tick, five or six cards, notes): words in 12 Medium, no boxes.
-- **A count of copies down a list** (the cells by role, and any list of cards with counts): the count in column 1 in
-  Medium ("3"), the card's thumbnail and name at column 2, one card a line — the contents' form. A block of them is
-  named by a label at column 2, its total right in column 6.
-- **The engine graph**: each node the card's square art **one column** wide (52), its short name as a 12 Medium label
-  under it; the edges stay, and what each arrow does is said under the graph, a sentence an arrow at 16/24 from column 2
+- **The deck list** (the cells, kai, 4 Dec — §1): each role a label at **column 1** (as "The field" names its rows) with its
+  total right in the last column; under it every copy as a **printed card**, side by side across every column of the flow
+  (six on the phone, 52 each, rows of four lines; six on the desk, 104 each, rows of seven lines: 152 and 16), copies of a
+  card together in the role's order. Then the **Extra Deck** and the **Side Deck**, each labelled with its count, every
+  card, when the deck is known as the page is drawn — passed to the painters as the main deck is, never stored in the
+  book. A row of cards a piece, so a page breaks between rows. Cards keep their chosen artwork.
+- **A count of copies down a list** (a matchup's In and Out, and any list of cards with counts but the deck list): the
+  count in column 1 in Medium ("3"), the card's thumbnail and name at column 2, one card a line — the contents' form. A
+  block of them is named by a label at column 2, its total right in column 6.
+- **The engine graph**: each node the card's square art **one column** wide (52; 104 on the desk), its short name as a
+  12 Medium label under it — every line of it, a word too wide for its room broken with a hyphen, never "…", the row as
+  tall as its names; the edges stay, and what each arrow does is said under the graph, a sentence an arrow at 16/24 from column 2
   ("Arianna adds Big Welcome Labrynth."), so the graph carries no labels on its edges; a row wider than six nodes wraps.
   The graph is the one place square art is narrower than two columns.
 - **Lanes** (your turn, their turn): a line's steps with no board after them, two lines before the other player's first.
@@ -196,6 +220,12 @@ and a board row are cards in play: printed; a role card or a callout's card: art
   column 2.
 
 When a derivation is unclear, ask the coordinating session before building it.
+
+**Never overlap, never clip** (4 Dec, after kai caught a line's note set over its wrapped name): whatever stands under
+words that may wrap — a line's note, a chapter's summary, a field row's plan — stands one line under their real height,
+and a field row ends on the next field, a line at least under its words. `BookLayoutLawTest` holds every drawing of the
+sample and of a stress book, on the phone, the desk and the slides' words: no two runs of words overlap, nothing reaches
+outside its piece.
 
 ## 10. The typeface in the app
 
