@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.tunnel.TunnelHolder
 import kotlinx.coroutines.Dispatchers
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -119,19 +120,20 @@ class LoungeCenter(private val h: NeueHolders) {
         client = null
         host.shutdown()
         LoungeDoor.close()
-        LoungeDoor.stopTunnel()
+        // The tunnel is shared (Phase K): letting go of it stops it only when the operator's door does not want it too.
+        h.tunnel.release(TunnelHolder.LOUNGE)
         tunnel = null
         open = false
     }
 
     fun startTunnel() {
-        val token = SecretStore.get(TUNNEL) ?: run { tunnel = "No tunnel token yet: friends can only come in on this network"; return }
+        if (SecretStore.get(TUNNEL) == null) { tunnel = "No tunnel token yet: friends can only come in on this network"; return }
         tunnel = "Connecting…"
-        val why = LoungeDoor.tunnel(
-            token,
-            line = { l -> scope.launch { tunnelSaid(l) } },
-            ended = { code -> scope.launch { if (open) tunnel = "The tunnel stopped ($code). Close and open the Lounge to start it again." } },
-        )
+        val line: (String) -> Unit = { l -> scope.launch { tunnelSaid(l) } }
+        val ended: (Int) -> Unit = { code -> scope.launch { if (open) tunnel = "The tunnel stopped ($code). Close and open the Lounge to start it again." } }
+        // Start again (Settings) starts the one process again for every door that wants it; else this door joins it.
+        val why = if (TunnelHolder.LOUNGE in h.tunnel.wanting) { h.tunnel.release(TunnelHolder.LOUNGE); h.tunnel.want(TunnelHolder.LOUNGE, line, ended) }
+        else h.tunnel.want(TunnelHolder.LOUNGE, line, ended)
         if (why != null) tunnel = why
     }
 

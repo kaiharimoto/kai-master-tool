@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.operator.WindowGrab
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.update.CpuArch
 import com.kaiharimoto.mastertool.core.update.DesktopOs
@@ -370,7 +371,8 @@ private fun MainWindow(deps: AppDependencies, exit: () -> Unit) {
                 MacMenuBar(h)
                 MacTitleBar(h.neue.prefs.theme)
             }
-            Handover(me) { NeueRoot(h, launchEffects = false) }
+            // desk_screenshot's picture is the window's own drawing (Phase K): the whole tree, drawn through a layer when asked.
+            WindowGrab.Surface { Handover(me) { NeueRoot(h, launchEffects = false) } }
         }
     }
 }

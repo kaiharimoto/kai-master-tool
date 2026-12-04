@@ -33,6 +33,8 @@ data class ToolSpec(
     val destructive: Boolean = false,
     /** The release phase that brings it (1: the harness, 2: the meta, 3: learning); the app offers what it has shipped. */
     val phase: Int = 1,
+    /** It only reads (Phase K, the operator's tools): listed over MCP with `readOnlyHint`. None of Ai's tools sets it. */
+    val readOnly: Boolean = false,
 )
 
 /** Builds an object schema: `schema { string("name", "The deck's name", required = true) }`. */

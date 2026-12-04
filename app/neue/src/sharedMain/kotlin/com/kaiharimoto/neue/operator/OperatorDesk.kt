@@ -1,0 +1,50 @@
+package com.kaiharimoto.neue.operator
+
+import com.kaiharimoto.mastertool.core.operator.OperatorCall
+import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
+import java.io.File
+
+/**
+ * What the operator's server reads of the app (Phase K): the data folder, the token, its switches, the live state, a
+ * picture of the window, and where each call is written down. [OperatorCenter] is the app's; a test gives its own.
+ */
+interface OperatorDesk {
+    val data: File
+    val version: String
+    fun token(): String?
+    fun prefs(): OperatorPrefs
+    /** desk_status's live part: connections, the page, what runs in the app now. */
+    suspend fun live(): String
+    /** The conversations whose crews run in the app now: their logs are read as live, not as stopped. */
+    fun liveCrews(): Set<String>
+    /** NeuePreferences (Ai's inside) as JSON: no key is ever a setting. */
+    suspend fun prefsJson(): String
+    /** The window as it is drawn now, a JPEG at most 1280 wide, or null with why. */
+    suspend fun screenshot(): Result<ByteArray>
+    /** Every value the app keeps with its secrets: withheld from every result, whatever file it turned up in. */
+    fun secrets(): Collection<String>
+    /** Settings' Test: the nonce its knock carries, while one is out. */
+    fun probeNonce(): String?
+    /** A call made: written to `<data>/operator/log.jsonl` and shown in the bar. */
+    fun called(call: OperatorCall)
+}
+
+/** A running operator server. */
+interface OperatorHandle {
+    val port: Int
+    fun stop()
+}
+
+/** The desk's server; a phone or tablet has none ([available] false). */
+expect object OperatorPlatform {
+    val available: Boolean
+
+    /** Opens the server on 127.0.0.1:[port] for [desk]; why it could not, as the failure. */
+    fun start(desk: OperatorDesk, port: Int): Result<OperatorHandle>
+
+    /** The values kept with the app's secrets. */
+    fun secrets(): Collection<String>
+
+    /** The window, drawn as it is now, as a JPEG at most [maxWidth] wide. */
+    suspend fun screenshot(maxWidth: Int): Result<ByteArray>
+}

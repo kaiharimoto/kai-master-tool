@@ -41,6 +41,9 @@ actual object SecretStore {
     actual fun put(key: String, value: String) = store.put(key, value)
 
     actual fun remove(key: String) = store.remove(key)
+
+    /** Every value kept (Phase K): the operator withholds each from every result, whatever file it turned up in. */
+    fun values(): Collection<String> = store.values()
 }
 
 /**
@@ -72,6 +75,8 @@ class SecretFileStore(private val file: File) {
     fun put(key: String, value: String) = write(all() + (key to value))
 
     fun remove(key: String) = write(all() - key)
+
+    fun values(): Collection<String> = all().values
 }
 
 actual object AiDesk {

@@ -1,0 +1,185 @@
+package com.kaiharimoto.neue.operator
+
+import com.kaiharimoto.mastertool.core.operator.OperatorProbe
+import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.net.ServerSocket
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.util.Base64
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The operator's server through the real HTTP stack on a free port (`K.md` §2 law 4, §3): the token, Origin, the tunnel's
+ * header with the door shut and open, Claude's range, the throttle's lockout, and every tool answered — the screenshot as
+ * an MCP image.
+ */
+class OperatorServerTest {
+    private val desk = FakeDesk()
+    private val server = OperatorServer(desk, OperatorHost(desk)).also { it.start(ServerSocket(0).use { s -> s.localPort }) }
+    private val url = "http://127.0.0.1:${server.port}/mcp"
+    private val http = HttpClient.newHttpClient()
+    private val token get() = desk.token!!
+
+    @AfterTest
+    fun close() = server.stop()
+
+    private fun post(body: String, auth: String? = "Bearer $token", cf: String? = null, origin: String? = null): HttpResponse<String> {
+        val b = HttpRequest.newBuilder(URI(url)).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body))
+        auth?.let { b.header("Authorization", it) }
+        cf?.let { b.header("CF-Connecting-IP", it) }
+        origin?.let { b.header("Origin", it) }
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString())
+    }
+
+    private fun rpc(method: String, params: String = "{}", id: Int = 1) = """{"jsonrpc":"2.0","id":$id,"method":"$method","params":$params}"""
+
+    private fun result(r: HttpResponse<String>): JsonObject = Json.parseToJsonElement(r.body()).jsonObject["result"]!!.jsonObject
+
+    private fun call(tool: String, args: String = "{}", cf: String? = null): JsonObject {
+        val r = post(rpc("tools/call", """{"name":"$tool","arguments":$args}"""), cf = cf)
+        assertEquals(200, r.statusCode(), r.body())
+        return result(r)
+    }
+
+    private fun text(o: JsonObject) = o["content"]!!.jsonArray.first().jsonObject["text"]!!.jsonPrimitive.content
+
+    @Test
+    fun theTokenIsAsked() {
+        assertEquals(401, post(rpc("ping"), auth = null).statusCode())
+        assertEquals(401, post(rpc("ping"), auth = "Bearer wrong").statusCode())
+        assertEquals(200, post(rpc("ping")).statusCode())
+        // Regenerated, the old one is refused from the next request.
+        val old = token
+        desk.token = "f".repeat(64)
+        assertEquals(401, post(rpc("ping"), auth = "Bearer $old").statusCode())
+        assertEquals(200, post(rpc("ping")).statusCode())
+    }
+
+    @Test
+    fun aWebPagesOriginIsRefused() {
+        assertEquals(403, post(rpc("ping"), origin = "https://evil.example").statusCode())
+        assertEquals(200, post(rpc("ping"), origin = "http://localhost:5173").statusCode())
+    }
+
+    @Test
+    fun theTunnelIsRefusedWhileTheDoorIsShutAndOutsideClaudesRange() {
+        assertEquals(403, post(rpc("ping"), cf = "160.79.104.20").statusCode(), "door off, even with the token")
+        desk.prefs = desk.prefs.copy(door = true)
+        assertEquals(403, post(rpc("ping"), cf = "203.0.113.9").statusCode(), "outside 160.79.104.0/21")
+        assertEquals(200, post(rpc("ping"), cf = "160.79.104.20").statusCode())
+        assertEquals(401, post(rpc("ping"), cf = "160.79.104.20", auth = null).statusCode())
+        desk.prefs = desk.prefs.copy(onlyClaude = false)
+        assertEquals(200, post(rpc("ping"), cf = "203.0.113.9").statusCode())
+        assertTrue(desk.calls.any { it.door == "tunnel" && it.address == "160.79.104.20" && it.tool == "ping" })
+    }
+
+    @Test
+    fun fiveWrongTokensLockAnAddressAndOnlyThatOne() {
+        desk.prefs = desk.prefs.copy(door = true, onlyClaude = false)
+        repeat(5) { assertEquals(401, post(rpc("ping"), auth = "Bearer no", cf = "198.51.100.7").statusCode()) }
+        assertEquals(429, post(rpc("ping"), cf = "198.51.100.7").statusCode(), "locked: even the right token waits")
+        assertEquals(200, post(rpc("ping"), cf = "198.51.100.8").statusCode(), "another address is not")
+        assertEquals(200, post(rpc("ping")).statusCode(), "nor this computer")
+        assertTrue(desk.calls.count { it.tool == OperatorServer.REFUSED } >= 6, "refusals are written down too")
+    }
+
+    @Test
+    fun getIs405AndDeleteIs200() {
+        val get = http.send(HttpRequest.newBuilder(URI(url)).header("Authorization", "Bearer $token").GET().build(), HttpResponse.BodyHandlers.ofString())
+        assertEquals(405, get.statusCode())
+        val del = http.send(HttpRequest.newBuilder(URI(url)).header("Authorization", "Bearer $token").DELETE().build(), HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, del.statusCode())
+    }
+
+    @Test
+    fun initializeListsTheToolsWithTheirHints() {
+        val init = result(post(rpc("initialize", """{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}""")))
+        assertEquals("neue-desk", init["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        assertTrue("ai/crews/<conversation>/log" in init["instructions"]!!.jsonPrimitive.content)
+        val tools = result(post(rpc("tools/list")))["tools"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(OperatorTools.names, tools.map { it["name"]!!.jsonPrimitive.content }.toSet())
+        tools.forEach { t -> assertEquals("true", t["annotations"]!!.jsonObject["readOnlyHint"]!!.jsonPrimitive.content, t.toString()) }
+        assertTrue(desk.calls.any { it.tool == "initialize" })
+    }
+
+    @Test
+    fun everyToolAnswers() {
+        assertTrue("conn-1: anthropic" in text(call(OperatorTools.STATUS)))
+        assertTrue("Stalled: no progress in 20 minutes" in text(call(OperatorTools.STATUS)), "the last ends with their reasons")
+        assertTrue("crews/" in text(call(OperatorTools.FILES, """{"path":"ai","depth":2}""")))
+        assertTrue("line 400" in text(call(OperatorTools.READ, """{"path":"logs/neue.log","tail":5}""")))
+        assertTrue("stalled" in text(call(OperatorTools.LOG, """{"grep":"stalled"}""")))
+        val runs = text(call(OperatorTools.RUNS, """{"id":"c1"}"""))
+        assertTrue("t2 · writer · failed · lane cli:conn-2" in runs, runs)
+        assertTrue("END: Stalled: no progress in 20 minutes" in runs)
+        assertTrue("ai/crews/c1/t2/session.json" in runs)
+        assertTrue("Overnight" in text(call(OperatorTools.RUNS)))
+        assertTrue("refused its key" in text(call(OperatorTools.RUNS, """{"id":"camp1"}""")))
+        assertTrue("\"theme\"" in text(call(OperatorTools.PREFS)))
+        val refused = call(OperatorTools.READ, """{"path":"secrets/credentials.json"}""")
+        assertEquals("true", refused["isError"]!!.jsonPrimitive.content)
+        assertFalse(FakeDesk.SECRET in refused.toString())
+        val ok = desk.calls.filter { it.tool == OperatorTools.READ }
+        assertTrue(ok.any { it.ok } && ok.any { !it.ok }, "each call is written down, ok or failed")
+    }
+
+    @Test
+    fun aLongAnswerPagesAndContinues() {
+        java.io.File(desk.data, "big.log").writeText((1..3000).joinToString("\n") { "a line of the log, number $it" })
+        val first = text(call(OperatorTools.READ, """{"path":"big.log"}"""))
+        assertTrue(first.length <= 15_000 + 400, "${first.length}")
+        val next = Regex("""offset=(\d+)""").find(first)!!.groupValues[1]
+        val second = text(call(OperatorTools.READ, """{"path":"big.log","offset":$next}"""))
+        assertTrue("number 3000" in second || "offset=" in second)
+    }
+
+    @Test
+    fun theScreenshotIsAnImage() {
+        val r = call(OperatorTools.SCREENSHOT)
+        val image = r["content"]!!.jsonArray.map { it.jsonObject }.single { it["type"]!!.jsonPrimitive.content == "image" }
+        assertEquals("image/jpeg", image["mimeType"]!!.jsonPrimitive.content)
+        assertTrue(Base64.getDecoder().decode(image["data"]!!.jsonPrimitive.content).contentEquals(desk.picture.getOrThrow()))
+    }
+
+    @Test
+    fun theProbeAnswersItsOwnNonceThroughTheTunnelOnly() {
+        fun probe(n: String, cf: String?): HttpResponse<String> {
+            val b = HttpRequest.newBuilder(URI("http://127.0.0.1:${server.port}${OperatorProbe.PATH}?n=$n")).GET()
+            cf?.let { b.header("CF-Connecting-IP", it) }
+            return http.send(b.build(), HttpResponse.BodyHandlers.ofString())
+        }
+        desk.nonce = "abc123"
+        assertEquals(404, probe("abc123", null).statusCode(), "from this computer directly: no")
+        assertEquals(403, probe("abc123", "203.0.113.1").statusCode(), "door shut")
+        desk.prefs = desk.prefs.copy(door = true)
+        assertEquals(404, probe("nope", "203.0.113.1").statusCode())
+        val ok = probe("abc123", "203.0.113.1")
+        assertEquals(200, ok.statusCode())
+        assertEquals(OperatorProbe.answer("abc123"), ok.body())
+    }
+
+    @Test
+    fun aPictureInTheDataFolderComesBackAsASmallerJpeg() {
+        val png = org.jetbrains.skia.Surface.makeRasterN32Premul(2000, 1000).let { s ->
+            s.canvas.clear(-16777216)
+            s.makeImageSnapshot().encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes
+        }
+        java.io.File(desk.data, "pictures/board.png").writeBytes(png)
+        val r = call(OperatorTools.READ, """{"path":"pictures/board.png"}""")
+        val image = r["content"]!!.jsonArray.map { it.jsonObject }.single { it["type"]!!.jsonPrimitive.content == "image" }
+        val jpeg = org.jetbrains.skia.Image.makeFromEncoded(Base64.getDecoder().decode(image["data"]!!.jsonPrimitive.content))
+        assertEquals(1280, jpeg.width)
+        assertEquals(640, jpeg.height)
+    }
+}

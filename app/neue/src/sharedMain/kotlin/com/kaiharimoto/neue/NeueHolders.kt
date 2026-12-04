@@ -9,6 +9,10 @@ import com.kaiharimoto.neue.field.FieldCache
 import com.kaiharimoto.neue.versions.DeckVersionStore
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.neue.lounge.LoungeCenter
+import com.kaiharimoto.neue.lounge.LoungeDoor
+import com.kaiharimoto.neue.ai.SecretStore
+import com.kaiharimoto.neue.operator.OperatorCenter
+import com.kaiharimoto.neue.tunnel.TunnelHolder
 import com.kaiharimoto.neue.duel.NeueTableHost
 import com.kaiharimoto.neue.duel.TableHost
 import com.kaiharimoto.neue.mapper.MapperPuzzles
@@ -101,6 +105,9 @@ class NeueHolders(
      * webs again over the live ones.
      */
     internal var started = false
+
+    /** When these holders were made: about when the app opened (desk_status's uptime). */
+    val bornAt: Long = System.currentTimeMillis()
 
     /**
      * An activity of the APK is going (2026-12, the activity leak): what its window lent the holders — the focus manager, the
@@ -266,6 +273,14 @@ class NeueHolders(
     val table: TableHost by lazy { NeueTableHost(this) }
     /** The Lounge (`docs/LOUNGE.md`): friends duel from a browser on this computer. Opened from Settings › Lounge. */
     val lounge: LoungeCenter by lazy { LoungeCenter(this) }
+
+    /** kai's Cloudflare tunnel, one process while the Lounge's door or the operator's wants it (Phase K, `K.md` §1). */
+    val tunnel: TunnelHolder by lazy {
+        TunnelHolder(LoungeDoor::tunnel, LoungeDoor::stopTunnel) { SecretStore.get(LoungeCenter.TUNNEL) }
+    }
+
+    /** Claude at your desk (Phase K): the operator's server, its switches and what it was asked. The desk's alone. */
+    val operator: OperatorCenter by lazy { OperatorCenter(this) }
     /** The person's guide on their own site (2026-12, `NEUE.md` §4φ): put up, updated and taken down by their click alone. */
     val site: SitePublisher by lazy { SitePublisher(this) }
 

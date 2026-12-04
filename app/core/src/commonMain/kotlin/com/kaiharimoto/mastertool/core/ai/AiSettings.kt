@@ -119,6 +119,9 @@ object AiSettings {
         // Gameplay Mapper's training (I.10, M.md §4.4): whether the helper runs the person's Python, which Python, and their own
         // plan are the person's alone — Ai reads the plan through train_status and never switches the helper on.
         "mapperTrain",
+        // Claude at your desk (Phase K, K.md §2 law 1): the operator's switches are the person's alone — Ai can neither set
+        // nor read them as settings it may change, and no action or command turns them on.
+        "operator",
         // Study a course: which program the study runs as its browser is the person's alone — a page the study read must
         // never be able to name a program to run. The spending cap is gone (1.1.46); its field stays internal.
         "ai.courseBrowser", "ai.courseCap",

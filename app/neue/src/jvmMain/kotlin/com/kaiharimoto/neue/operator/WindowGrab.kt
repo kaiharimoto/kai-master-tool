@@ -1,0 +1,93 @@
+package com.kaiharimoto.neue.operator
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
+
+/**
+ * desk_screenshot's picture (`K.md` §3): the window's own drawing, recorded through a graphics layer for one frame as
+ * [com.kaiharimoto.neue.Handover] keeps its last frame — the app's pixels, whatever covers the window on screen, on Windows
+ * as on the Mac. A minimised window draws no frames: then it says so rather than wait for ever.
+ */
+object WindowGrab {
+    private val waiting = ArrayList<CompletableDeferred<Image?>>()
+    /** Asked for: read in the draw, so a request makes the window draw again through the layer. */
+    private var asked by mutableIntStateOf(0)
+    @Volatile private var surfaces = 0
+
+    /** The window drawn now, as a JPEG at most [maxWidth] wide. */
+    suspend fun grab(maxWidth: Int): Result<ByteArray> {
+        if (surfaces == 0) return Result.failure(IllegalStateException("No window is open"))
+        val answer = CompletableDeferred<Image?>()
+        synchronized(waiting) { waiting += answer }
+        withContext(Dispatchers.Main) { asked++ }
+        val image = withTimeoutOrNull(WAIT_MS) { answer.await() }
+        synchronized(waiting) { waiting -= answer }
+        image ?: return Result.failure(IllegalStateException("The window drew no frame in ${WAIT_MS / 1000} s: is it minimised?"))
+        return runCatching { JpegFit.fit(image, maxWidth) }
+    }
+
+    /** [content], drawn through a layer for the frame a grab asks for. Wraps the window's whole tree. */
+    @Composable
+    fun Surface(content: @Composable () -> Unit) {
+        val layer = rememberGraphicsLayer()
+        LaunchedEffect(Unit) { surfaces++ }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { surfaces-- } }
+        LaunchedEffect(asked) {
+            if (asked == 0) return@LaunchedEffect
+            withFrameNanos { }
+            withFrameNanos { }
+            val picture = runCatching { Image.makeFromBitmap(layer.toImageBitmap().asSkiaBitmap()) }.getOrNull()
+            val all = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
+            all.forEach { it.complete(picture) }
+        }
+        Box(
+            Modifier.fillMaxSize().drawWithContent {
+                if (asked > 0 && synchronized(waiting) { waiting.isNotEmpty() }) {
+                    layer.record { this@drawWithContent.drawContent() }
+                    drawLayer(layer)
+                } else {
+                    drawContent()
+                }
+            },
+        ) { content() }
+    }
+
+    private const val WAIT_MS = 4_000L
+}
+
+/** A picture as a JPEG at most so wide (`K.md` §3: 1280), its shape kept. */
+object JpegFit {
+    fun fit(image: Image, maxWidth: Int, quality: Int = 85): ByteArray {
+        val scale = if (image.width > maxWidth) maxWidth.toFloat() / image.width else 1f
+        val w = (image.width * scale).toInt().coerceAtLeast(1)
+        val h = (image.height * scale).toInt().coerceAtLeast(1)
+        val surface = Surface.makeRasterN32Premul(w, h)
+        // JPEG has no alpha: paper under the picture, not black.
+        surface.canvas.clear(-1)
+        surface.canvas.drawImageRect(image, Rect.makeWH(w.toFloat(), h.toFloat()))
+        return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, quality)?.bytes
+            ?: error("The picture could not be encoded")
+    }
+
+    /** An encoded picture ([bytes]: PNG, JPEG, GIF, WebP, BMP) as a JPEG at most [maxWidth] wide. */
+    fun fit(bytes: ByteArray, maxWidth: Int): ByteArray = fit(Image.makeFromEncoded(bytes), maxWidth)
+}

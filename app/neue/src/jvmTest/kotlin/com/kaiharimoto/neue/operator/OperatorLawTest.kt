@@ -1,0 +1,115 @@
+package com.kaiharimoto.neue.operator
+
+import com.kaiharimoto.mastertool.core.ai.AiSettings
+import com.kaiharimoto.mastertool.core.ai.AiTools
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import com.kaiharimoto.mastertool.core.sync.InboundPath
+import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The operator's laws (Phase K, `K.md` §2): its tools are not Ai's, Ai's code never reaches it, its switches are the
+ * person's and this device's, nothing but Settings' own controls changes them, and keys never leave.
+ */
+class OperatorLawTest {
+    private fun sources(root: String) = File(root).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+
+    @Test
+    fun itsToolsAreNotAis() {
+        val ai = AiTools.all.map { it.name }.toSet()
+        assertTrue(OperatorTools.names.none { it in ai }, "an operator tool is one of Ai's")
+        assertTrue(OperatorTools.all.all { it.readOnly && !it.destructive }, "K.1 only reads")
+    }
+
+    @Test
+    fun aisCodeNeverReachesTheOperator() {
+        val ai = listOf("src/sharedMain", "src/jvmMain", "src/androidMain").flatMap { sources("$it/kotlin/com/kaiharimoto/neue/ai") }
+        assertTrue(ai.size > 20, "read ${ai.size} files of neue/ai: looking in the wrong place")
+        val found = ai.filter { f -> f.readLines().any { "neue.operator" in it || "OperatorTools" in it || "OperatorRun" in it } }
+        assertTrue(found.isEmpty(), "neue/ai names the operator: ${found.map { it.name }}")
+    }
+
+    @Test
+    fun itsSwitchesAreThisDevicesAndThePersons() {
+        assertTrue("operator" in SyncedPrefs.DEVICE)
+        assertFalse("operator" in SyncedPrefs.SYNCED)
+        assertTrue("operator" in AiSettings.INTERNAL)
+        assertTrue("operator" in InboundPath.DEVICE_FOLDERS)
+        assertTrue(InboundPath.safe("operator/log.jsonl") == null, "a sync or restore never brings the log")
+    }
+
+    @Test
+    fun noActionPaletteOrCommandTurnsItOn() {
+        assertTrue(DeskAction.entries.none { "OPERATOR" in it.name || "CLAUDE" in it.name }, "a key or run_action names the operator")
+        val shortcuts = File("../core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/input/DeskShortcuts.kt").readText()
+        assertFalse(Regex("""(?i)operator|claude at your desk""").containsMatchIn(shortcuts), "the keyboard's table names the operator")
+        // Only the operator's own package changes its switches: no `copy(operator = …)` anywhere else.
+        val writes = Regex("""copy\(\s*operator\s*=""")
+        val outside = listOf("src/sharedMain", "src/jvmMain", "src/androidMain").flatMap { sources("$it/kotlin") }
+            .filter { "/operator/" !in it.invariantSeparatorsPath && writes.containsMatchIn(it.readText()) }
+        assertTrue(outside.isEmpty(), "the operator's switches are changed outside neue/operator: ${outside.map { it.name }}")
+        // And inside it, only through OperatorCenter.update, which only Settings' section and the bar's Disconnect call.
+        val callers = listOf("src/sharedMain", "src/jvmMain").flatMap { sources("$it/kotlin") }
+            .filter { f -> Regex("""\b(operator|op)\.update\s*\{""").containsMatchIn(f.readText()) }.map { it.name }.toSet()
+        assertTrue(callers.all { it in setOf("OperatorSettings.kt") }, "the switches are changed from $callers")
+        // The palette, the menu bar and the slash commands never name it.
+        val palette = listOf("src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt", "src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiState.kt")
+        palette.map(::File).filter { it.isFile }.forEach { f -> assertFalse(Regex("""(?i)\bh\.operator\b|OperatorCenter""").containsMatchIn(f.readText()), "${f.name} reaches the operator") }
+    }
+
+    @Test
+    fun refusedPathsAreRefused() {
+        val desk = FakeDesk()
+        val host = OperatorHost(desk)
+        listOf(
+            "..", "../x", "ai/../../etc", "/etc/passwd", "C:/Windows/win.ini", "secrets", "secrets/credentials.json", "secrets/x",
+            "browser", "browser/Default/Cookies", "cli-run/mcp-1.json", "ai/credentials.json", "ai/out", "ai/keys/credentials.json", "ai/keys",
+        ).forEach { p -> assertFailsWith<Exception>(p) { host.resolve(p) } }
+        // Ordinary files read.
+        listOf("logs/neue.log", "ai/crews/c1/log-1000.jsonl", "").forEach { host.resolve(it) }
+    }
+
+    @Test
+    fun noAnswerCarriesAPlantedSecret() = runBlocking {
+        val desk = FakeDesk()
+        val host = OperatorHost(desk)
+        fun ask(name: String, vararg args: Pair<String, Any>) = runBlocking {
+            host.call(Part.ToolUse("t", name, JsonObject(args.associate { (k, v) -> k to (if (v is Number) JsonPrimitive(v) else JsonPrimitive(v.toString())) })))
+        }
+        val answers = listOf(
+            ask(OperatorTools.STATUS),
+            ask(OperatorTools.FILES, "depth" to 4),
+            ask(OperatorTools.FILES, "path" to "secrets"),
+            ask(OperatorTools.FILES, "path" to "ai", "depth" to 4),
+            ask(OperatorTools.READ, "path" to "ai/notes.md"),
+            ask(OperatorTools.READ, "path" to "secrets/credentials.json"),
+            ask(OperatorTools.READ, "path" to "ai/credentials.json"),
+            ask(OperatorTools.READ, "path" to "ai/keys/credentials.json"),
+            ask(OperatorTools.READ, "path" to "browser/Default/Cookies"),
+            ask(OperatorTools.READ, "path" to "cli-run/mcp-1.json"),
+            ask(OperatorTools.LOG),
+            ask(OperatorTools.RUNS),
+            ask(OperatorTools.RUNS, "id" to "c1"),
+            ask(OperatorTools.RUNS, "id" to "camp1"),
+            ask(OperatorTools.PREFS),
+        )
+        answers.forEach { a ->
+            assertFalse(FakeDesk.SECRET in a.content, "${a.name} carried the planted secret: ${a.content.take(300)}")
+            assertFalse(desk.token!! in a.content, "${a.name} carried the token")
+        }
+        // The leaked copy is withheld in place, the rest of the file read.
+        assertTrue("written by mistake" in answers[4].content && OperatorHost.WITHHELD in answers[4].content)
+        // The refused folder is named, never opened.
+        assertTrue("[refused" in answers[1].content && "credentials.json" !in answers[1].content.substringAfter("secrets/").substringBefore("\n"))
+        Unit
+    }
+}

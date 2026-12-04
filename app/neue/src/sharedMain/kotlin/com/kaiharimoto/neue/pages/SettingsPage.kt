@@ -104,6 +104,8 @@ import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.lounge.LoungeCenter
 import com.kaiharimoto.neue.lounge.LoungeSection
+import com.kaiharimoto.neue.operator.OperatorCenter
+import com.kaiharimoto.neue.operator.OperatorSection
 import com.kaiharimoto.neue.site.SitePublisher
 import com.kaiharimoto.neue.site.SiteSection
 import com.kaiharimoto.neue.platform.Diagnostics
@@ -143,6 +145,8 @@ class SettingsHost(
     val diagnostics: Diagnostics? = null,
     /** The person's guide on their own site (2026-12, `NEUE.md` §4φ). */
     val site: SitePublisher? = null,
+    /** Claude at your desk (Phase K, `K.md` §4): the desk's alone, null on a phone or tablet. */
+    val operator: OperatorCenter? = null,
 )
 
 /**
@@ -337,8 +341,16 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                         LoungeSection(lounge) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
                     }
                 }
-                // The person's guide on their own site (§4φ): where it goes, the token, what is up.
                 var next = if (host.lounge?.available == true) 8 else 7
+                // Claude at your desk (Phase K): the operator's switches, the desk's alone.
+                host.operator?.takeIf { it.available }?.let { op ->
+                    Column {
+                        SectionTitle(next, "Claude at your desk")
+                        OperatorSection(op) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
+                    }
+                    next++
+                }
+                // The person's guide on their own site (§4φ): where it goes, the token, what is up.
                 host.site?.let { site ->
                     Column {
                         SectionTitle(next, "Your site")

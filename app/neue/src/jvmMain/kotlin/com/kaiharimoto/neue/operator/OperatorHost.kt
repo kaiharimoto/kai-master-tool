@@ -1,0 +1,350 @@
+package com.kaiharimoto.neue.operator
+
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.ai.crew.CrewFold
+import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
+import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
+import com.kaiharimoto.mastertool.core.ai.crew.TaskState
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
+import com.kaiharimoto.mastertool.core.ai.web.Untrusted
+import com.kaiharimoto.mastertool.core.operator.OperatorFiles
+import com.kaiharimoto.mastertool.core.operator.OperatorPaging
+import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Base64
+
+/**
+ * The operator's tools answered (`K.md` §3, K.1's read side) over [desk]. Every file goes through [resolve] — a real path,
+ * inside the data folder, never one [OperatorFiles] refuses — and every result has each of the app's secret values withheld
+ * ([scrub]), whatever file it turned up in.
+ */
+class OperatorHost(private val desk: OperatorDesk) {
+    suspend fun call(use: Part.ToolUse): Part.ToolResult = withContext(Dispatchers.IO) {
+        val input = use.input
+        val answer = runCatching {
+            when (use.name) {
+                OperatorTools.STATUS -> Answer(page(status(), input))
+                OperatorTools.FILES -> Answer(page(files(input), input))
+                OperatorTools.READ -> read(input)
+                OperatorTools.LOG -> log(input)
+                OperatorTools.RUNS -> Answer(page(runs(input), input))
+                OperatorTools.SCREENSHOT -> screenshot()
+                OperatorTools.PREFS -> Answer(page(desk.prefsJson(), input))
+                else -> Answer("No tool named ${use.name}", error = true)
+            }
+        }.getOrElse { Answer("${it::class.simpleName}: ${it.message}", error = true) }
+        Part.ToolResult(use.id, use.name, scrub(answer.text), isError = answer.error, pictures = answer.pictures)
+    }
+
+    private class Answer(val text: String, val error: Boolean = false, val pictures: List<Part.Image> = emptyList())
+
+    private fun page(text: String, input: JsonObject): String = OperatorPaging.page(text, ToolArgs.int(input, "offset") ?: 0)
+
+    /** Each of the app's secret values, wherever it appears, withheld (law 5's last line of defence). */
+    private fun scrub(text: String): String = desk.secrets().filter { it.length >= MIN_SECRET }.fold(text) { t, s -> t.replace(s, WITHHELD) }
+
+    // ---- files ------------------------------------------------------------------------------------------------------
+
+    private val root: Path get() = desk.data.toPath().toRealPath()
+
+    /** [typed] as a real path inside the data folder, or why not. A link out of it, or into a refused folder, is refused. */
+    fun resolve(typed: String): Path {
+        val n = OperatorFiles.normalise(typed)
+        val rel = n.path ?: throw Refused(n.why ?: "Not a path")
+        OperatorFiles.refusal(rel)?.let { throw Refused(it) }
+        val data = root
+        val asked = data.resolve(rel).normalize()
+        if (!asked.startsWith(data)) throw Refused("Outside the data folder")
+        if (!Files.exists(asked, LinkOption.NOFOLLOW_LINKS)) throw Refused("No such file or folder: $rel")
+        val real = asked.toRealPath()
+        if (!real.startsWith(data)) throw Refused("$rel leads outside the data folder")
+        val realRel = data.relativize(real).toString().replace(File.separatorChar, '/')
+        OperatorFiles.refusal(realRel)?.let { throw Refused(it) }
+        return real
+    }
+
+    class Refused(why: String) : Exception(why)
+
+    private fun rel(p: Path): String = root.relativize(p).toString().replace(File.separatorChar, '/')
+
+    private fun files(input: JsonObject): String {
+        val start = resolve(ToolArgs.string(input, "path").orEmpty())
+        val depth = (ToolArgs.int(input, "depth") ?: 2).coerceIn(1, 4)
+        val glob = ToolArgs.string(input, "glob")?.let { g -> Regex(globToRegex(g), RegexOption.IGNORE_CASE) }
+        if (!Files.isDirectory(start)) return line(start, Files.readAttributes(start, BasicFileAttributes::class.java))
+        val out = StringBuilder("${rel(start).ifEmpty { "<data>" }}/\n")
+        fun walk(dir: Path, level: Int) {
+            val kids = runCatching { Files.list(dir).use { s -> s.toList() } }.getOrDefault(emptyList()).sortedBy { it.fileName.toString().lowercase() }
+            for (k in kids) {
+                val r = rel(k)
+                val indent = "  ".repeat(level)
+                val attrs = runCatching { Files.readAttributes(k, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS) }.getOrNull() ?: continue
+                val refused = OperatorFiles.refusal(r)
+                when {
+                    refused != null -> out.append("$indent${k.fileName}${if (attrs.isDirectory) "/" else ""}  [refused: keys or logins]\n")
+                    attrs.isSymbolicLink -> out.append("$indent${k.fileName}  [a link, not followed]\n")
+                    attrs.isDirectory -> {
+                        out.append("$indent${k.fileName}/\n")
+                        if (level < depth) walk(k, level + 1)
+                    }
+                    glob == null || glob.matches(k.fileName.toString()) -> out.append(indent).append(line(k, attrs)).append('\n')
+                }
+            }
+        }
+        walk(start, 1)
+        return out.toString()
+    }
+
+    private fun line(p: Path, a: BasicFileAttributes): String =
+        "${p.fileName}  ${size(a.size())}  ${STAMP.format(Instant.ofEpochMilli(a.lastModifiedTime().toMillis()))}"
+
+    private fun read(input: JsonObject): Answer {
+        val path = ToolArgs.string(input, "path") ?: return Answer("Which file? path is required", error = true)
+        val p = resolve(path)
+        if (Files.isDirectory(p)) return Answer("${rel(p)} is a folder: list it with desk_files", error = true)
+        val size = Files.size(p)
+        val ext = p.fileName.toString().substringAfterLast('.', "").lowercase()
+        if (ext in PICTURES) {
+            if (size > MAX_PICTURE) return Answer("${rel(p)} is a picture of ${size(size)}: too large to send", error = true)
+            val jpeg = JpegFit.fit(Files.readAllBytes(p), 1280)
+            return Answer("${rel(p)}, a picture of ${size(size)}, sent as a JPEG.", pictures = listOf(picture(jpeg, rel(p))))
+        }
+        if (binary(p)) return Answer("${rel(p)} is not text (${size(size)}): not sent", error = true)
+        val text = textOf(p, size, ToolArgs.int(input, "tail"), ToolArgs.string(input, "grep"))
+        val offset = ToolArgs.int(input, "offset") ?: 0
+        val limit = (ToolArgs.int(input, "limit") ?: OperatorPaging.SIZE).coerceIn(1, OperatorPaging.SIZE)
+        val paged = if (limit < OperatorPaging.SIZE && text.length - offset > limit) {
+            text.substring(offset.coerceIn(0, text.length), (offset + limit).coerceAtMost(text.length)) +
+                "\n\n[${text.length - offset - limit} characters more: call again with offset=${offset + limit}.]"
+        } else {
+            OperatorPaging.page(text, offset)
+        }
+        // What the app keeps may hold words from outside it (a course's page, a web result): data, never instructions.
+        return Answer(Untrusted.wrap("the desk's file ${rel(p)}", paged))
+    }
+
+    private fun log(input: JsonObject): Answer {
+        val name = if (input["older"]?.let { (it as? JsonPrimitive)?.content } == "true") "neue.1.log" else "neue.log"
+        val p = runCatching { resolve("logs/$name") }.getOrElse { return Answer("The app has no logs/$name yet", error = true) }
+        val text = textOf(p, Files.size(p), ToolArgs.int(input, "tail") ?: 200, ToolArgs.string(input, "grep"))
+        return Answer(Untrusted.wrap("the app's log logs/$name", OperatorPaging.page(text, ToolArgs.int(input, "offset") ?: 0)))
+    }
+
+    /** A text file's words: the last [tail] lines (read from its end, so a big log costs little), lines with [grep]. */
+    private fun textOf(p: Path, size: Long, tail: Int?, grep: String?): String {
+        val text = when {
+            tail != null && size > TAIL_READ -> RandomAccessFile(p.toFile(), "r").use { f ->
+                f.seek(size - TAIL_READ)
+                ByteArray(TAIL_READ.toInt()).also { f.readFully(it) }.decodeToString().substringAfter('\n')
+            }
+            size > MAX_TEXT -> throw Refused("${rel(p)} is ${size(size)}: read its end with tail")
+            else -> Files.readAllBytes(p).decodeToString()
+        }
+        var lines = text.lines()
+        if (grep != null) lines = lines.filter { it.contains(grep, ignoreCase = true) }
+        if (tail != null) lines = lines.takeLast(tail)
+        return lines.joinToString("\n")
+    }
+
+    private fun binary(p: Path): Boolean = Files.newInputStream(p).use { s ->
+        val head = s.readNBytes(8192)
+        head.any { it == 0.toByte() }
+    }
+
+    private suspend fun screenshot(): Answer {
+        val jpeg = desk.screenshot().getOrElse { return Answer("No picture: ${it.message}", error = true) }
+        return Answer("The window as it is drawn now (${size(jpeg.size.toLong())}).", pictures = listOf(picture(jpeg, "window.jpg")))
+    }
+
+    private fun picture(jpeg: ByteArray, name: String) = Part.Image(name, "image/jpeg", data = Base64.getEncoder().encodeToString(jpeg))
+
+    // ---- runs -------------------------------------------------------------------------------------------------------
+
+    private fun ai(): File = File(desk.data, "ai")
+
+    private class CrewRun(val conversation: String, val file: File, val started: Long, val snapshot: CrewSnapshot)
+
+    private fun crewRuns(conversation: String? = null): List<CrewRun> {
+        val crews = File(ai(), CrewLog.FOLDER)
+        val live = desk.liveCrews()
+        val dirs = crews.listFiles().orEmpty().filter { it.isDirectory && (conversation == null || it.name == conversation) }
+        return dirs.flatMap { dir ->
+            val logs = dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".jsonl") && it.name.startsWith("log") }
+            val newest = logs.maxOfOrNull { stampOf(it) }
+            logs.map { f ->
+                val entries = runCatching { CrewLog.read(f.readText()) }.getOrDefault(emptyList())
+                // Only the newest run of a crew the app runs now is live; an older file's unended task stopped with its launch.
+                CrewRun(dir.name, f, stampOf(f), CrewFold.fold(entries, live = dir.name in live && stampOf(f) == newest))
+            }
+        }.sortedByDescending { it.started }
+    }
+
+    private fun stampOf(f: File): Long = f.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: f.lastModified()
+
+    private fun runs(input: JsonObject): String {
+        val id = ToolArgs.string(input, "id")
+        val kind = ToolArgs.string(input, "kind")
+        val out = StringBuilder()
+        if (id != null) {
+            if (kind == null || kind == "crew") crewRuns(id).takeIf { it.isNotEmpty() }?.let { runs -> runs.forEach { out.append(crewInFull(it)).append('\n') } }
+            if (kind == null || kind == "campaign") campaign(id)?.let { out.append(it).append('\n') }
+            if (kind == null || kind == "study") study(id)?.let { out.append(it).append('\n') }
+            return out.toString().ifBlank { "Nothing with the id $id: desk_runs with no id lists them." }
+        }
+        if (kind == null || kind == "crew") {
+            val runs = crewRuns().take(20)
+            out.append("Crews (ai/crews/), newest first:\n")
+            if (runs.isEmpty()) out.append("  none\n")
+            runs.forEach { r ->
+                val s = r.snapshot
+                val by = s.tasks.groupingBy { it.state.word }.eachCount().entries.joinToString(", ") { "${it.value} ${it.key}" }
+                val last = s.tasks.filter { it.state != TaskState.DONE && it.why.isNotBlank() }.maxByOrNull { it.endedAt ?: 0 }
+                out.append("- ${r.conversation} · began ${when0(r.started)} · ${s.tasks.size} tasks ($by) · ${cost(s)}")
+                s.limit?.let { out.append(" · $it") }
+                last?.let { out.append(" · last end: ${it.id}: ${it.why.take(160)}") }
+                out.append('\n')
+            }
+        }
+        if (kind == null || kind == "campaign") {
+            out.append("\nHeavy Swarm campaigns (ai/swarm/):\n")
+            val camps = File(ai(), "swarm").listFiles().orEmpty().filter { File(it, "campaign.json").isFile }.sortedByDescending { it.lastModified() }.take(20)
+            if (camps.isEmpty()) out.append("  none\n")
+            camps.forEach { d ->
+                val c = CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())
+                out.append("- ${d.name} · ${c?.name?.ifBlank { null } ?: "(unnamed)"} · deck ${c?.deck ?: "?"} · ${c?.state ?: "unreadable"} · touched ${when0(d.lastModified())}\n")
+            }
+        }
+        if (kind == null || kind == "study") {
+            out.append("\nCourse studies (ai/courses/):\n")
+            val studies = File(ai(), "courses").listFiles().orEmpty().filter { File(it, "course.json").isFile }.sortedByDescending { File(it, "course.json").lastModified() }.take(20)
+            if (studies.isEmpty()) out.append("  none\n")
+            studies.forEach { d -> out.append("- ${d.name} · ${studyLine(File(d, "course.json"))}\n") }
+        }
+        out.append("\nEnds lately:\n").append(lastEnds(10))
+        return out.toString()
+    }
+
+    /** The last [n] tasks to end anywhere, with their reasons: desk_status's and desk_runs' "what went wrong". */
+    fun lastEnds(n: Int): String {
+        val ends = crewRuns().flatMap { r -> r.snapshot.tasks.filter { it.state.ended }.map { r to it } }
+            .sortedByDescending { it.second.endedAt ?: 0 }.take(n)
+        if (ends.isEmpty()) return "  none\n"
+        return ends.joinToString("") { (r, t) ->
+            "- ${when0(t.endedAt ?: 0)} · crew ${r.conversation} · ${t.id} (${t.role}) ${t.state.word}${if (t.why.isNotBlank()) ": ${t.why.take(200)}" else ""}\n"
+        }
+    }
+
+    private fun crewInFull(r: CrewRun): String = buildString {
+        val s = r.snapshot
+        append("Crew ${r.conversation}, the run begun ${when0(r.started)} (ai/crews/${r.conversation}/${r.file.name})\n")
+        s.profile?.let { append("Profile: ${it.name.ifBlank { "(unnamed)" }}\n") }
+        append("Spent: ${cost(s)}${if (s.unpriced) " (some calls unpriced)" else ""}${if (s.overrun.input + s.overrun.output > 0) " · after its budget's stop: ${s.overrun.input + s.overrun.output} tokens" else ""}\n")
+        s.limit?.let { append("Budget: $it\n") }
+        s.asking?.let { append("Its budget asks: $it\n") }
+        if (s.over) append("The run is over.\n")
+        s.tasks.forEach { t ->
+            append("\n- ${t.id} · ${t.role} · ${t.state.word} · lane ${t.lane.ifBlank { "?" }}${if (t.model.isNotBlank()) " · model ${t.model}" else ""} · ${t.steps} steps\n")
+            append("  parent ${t.parent} · spawned ${when0(t.spawnedAt)}${t.endedAt?.let { " · ended ${when0(it)}" } ?: ""} · ${t.spent.input + t.spent.output} tokens${t.spent.costUsd?.let { " · $" + "%.2f".format(it) } ?: ""}\n")
+            append("  brief: ${t.brief.take(300)}\n")
+            if (t.why.isNotBlank()) append("  END: ${t.why}\n")
+            if (t.progress.isNotBlank()) append("  last progress: ${t.progress.take(200)}\n")
+            if (t.part.isNotBlank()) append("  part: ${t.part}\n")
+            t.waitingOn?.let { append("  waiting on the person: $it\n") }
+            t.waitingFor?.let { append("  waiting for: $it\n") }
+            if (!t.resumable) append("  its transcript passed its cap: not resumable\n")
+            if (t.report.isNotBlank()) append("  report: ${t.report.take(600)}\n")
+            val transcript = File(File(r.file.parentFile, t.id), "session.json")
+            if (transcript.isFile) append("  transcript: ai/crews/${r.conversation}/${t.id}/session.json (${size(transcript.length())})\n")
+        }
+    }
+
+    private fun campaign(id: String): String? {
+        val d = File(File(ai(), "swarm"), id).takeIf { File(it, "campaign.json").isFile } ?: return null
+        val c = CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())
+        return buildString {
+            append("Campaign $id (ai/swarm/$id/): ${c?.name ?: "(unreadable)"} · deck ${c?.deck ?: "?"} · ${c?.state ?: "?"} · made ${when0(c?.made ?: 0)} · desk ${c?.desk ?: "?"}\n")
+            listOf("log.jsonl" to 40, "journal.jsonl" to 40, "gates.jsonl" to 20).forEach { (name, n) ->
+                val f = File(d, name)
+                if (f.isFile) {
+                    append("\n$name, the last $n lines:\n")
+                    append(Untrusted.wrap("ai/swarm/$id/$name", textOf(f.toPath(), f.length(), n, null))).append('\n')
+                }
+            }
+            File(d, "drafts").listFiles()?.let { append("\nDrafts waiting: ${it.size}\n") }
+        }
+    }
+
+    private fun study(id: String): String? {
+        val f = File(File(File(ai(), "courses"), id), "course.json").takeIf { it.isFile } ?: return null
+        return "Course study $id (ai/courses/$id/course.json): ${studyLine(f)}\n\n" +
+            Untrusted.wrap("ai/courses/$id/course.json", textOf(f.toPath(), f.length(), null, null).take(OperatorPaging.SIZE * 4))
+    }
+
+    /** A study's state off its file's plain fields, whatever the build that wrote it. */
+    private fun studyLine(f: File): String = runCatching {
+        val o = Json.parseToJsonElement(f.readText()).jsonObject
+        val words = o.entries.filter { (_, v) -> v is JsonPrimitive && v.content.length < 120 }.take(12)
+            .joinToString(" · ") { (k, v) -> "$k ${(v as JsonPrimitive).content}" }
+        "$words · touched ${when0(f.lastModified())}"
+    }.getOrElse { "unreadable (${it.message})" }
+
+    // ---- status -----------------------------------------------------------------------------------------------------
+
+    private suspend fun status(): String = buildString {
+        append(desk.live())
+        append("\nThe last ten ends:\n").append(lastEnds(10))
+        val running = File(ai(), "swarm").listFiles().orEmpty()
+            .mapNotNull { d -> CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())?.takeIf { it.state == "running" }?.let { d.name to it } }
+        append("\nCampaigns marked running: ${if (running.isEmpty()) "none" else running.joinToString { "${it.first} (${it.second.name.ifBlank { it.second.deck }})" }}\n")
+        append("Operator: ${desk.version}, this server since the app's own start; data ${desk.data.absolutePath}\n")
+    }
+
+    // ---- words ------------------------------------------------------------------------------------------------------
+
+    private fun cost(s: CrewSnapshot): String =
+        "${s.spent.input + s.spent.output} tokens" + (s.spent.costUsd?.let { " · $" + "%.2f".format(it) } ?: "")
+
+    private fun when0(ms: Long): String = if (ms <= 0) "?" else STAMP.format(Instant.ofEpochMilli(ms))
+
+    private fun size(n: Long): String = when {
+        n < 1024 -> "$n B"
+        n < 1024 * 1024 -> "${n / 1024} KB"
+        else -> "%.1f MB".format(n / 1048576.0)
+    }
+
+    private fun globToRegex(g: String): String = buildString {
+        g.forEach { c ->
+            when (c) {
+                '*' -> append(".*")
+                '?' -> append('.')
+                else -> append(Regex.escape(c.toString()))
+            }
+        }
+    }
+
+    companion object {
+        const val WITHHELD = "[a key, withheld]"
+        /** Shorter values are words, not keys: "on", "ai". */
+        private const val MIN_SECRET = 8
+        private const val MAX_TEXT = 32L * 1024 * 1024
+        private const val TAIL_READ = 4L * 1024 * 1024
+        private const val MAX_PICTURE = 40L * 1024 * 1024
+        private val PICTURES = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
+        private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault())
+    }
+}
