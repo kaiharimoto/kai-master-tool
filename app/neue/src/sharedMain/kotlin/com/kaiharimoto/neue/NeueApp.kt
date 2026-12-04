@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.neue.versions.VersionsDialog
 import com.kaiharimoto.neue.versions.carryMeasurements
 import com.kaiharimoto.neue.versions.forgetVersions
+import com.kaiharimoto.neue.site.SitePublishDialog
 import com.kaiharimoto.neue.ai.course.CourseMonitor
 import com.kaiharimoto.neue.ai.course.ReplayLibraryDialog
 import com.kaiharimoto.neue.ai.course.playDbReplay
@@ -436,6 +437,7 @@ private fun Shell(h: NeueHolders) {
                                         backups = h.backups,
                                         lounge = h.lounge,
                                         diagnostics = h.diagnostics,
+                                        site = h.site,
                                         onSetupAgain = { scope.launch { h.offerStart(again = true) } },
                                     ),
                                 )
@@ -516,6 +518,7 @@ private fun Shell(h: NeueHolders) {
                 SeminarStartDialog(h)
                 SeminarsDialog(h)
                 CrewStartDialog(h.ai)
+                SitePublishDialog(h.site)
                 RemotePanel(h.ai)
                 PictureDialog(h.ai)
                 ContextPanel(h.ai)
@@ -592,6 +595,8 @@ private fun Shell(h: NeueHolders) {
                                 if (h.mapperStarted) h.mapper.forgetDeck(id)
                                 // And its versions (Phase G, G.8).
                                 h.forgetVersions(id)
+                                // A guide of it on the person's site comes down: nothing is left to update it from (§4φ).
+                                h.site.forgetDeck(id)
                                 if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
                                     neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }
                                 }

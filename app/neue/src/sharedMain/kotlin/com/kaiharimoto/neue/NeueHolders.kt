@@ -42,6 +42,7 @@ import com.kaiharimoto.neue.art.ArtLibrary
 import com.kaiharimoto.neue.art.CustomArt
 import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.builder.NeueDrag
+import com.kaiharimoto.neue.site.SitePublisher
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cursor.FamilyCursor
 import com.kaiharimoto.neue.mapper.dismissMapper
@@ -265,6 +266,8 @@ class NeueHolders(
     val table: TableHost by lazy { NeueTableHost(this) }
     /** The Lounge (`docs/LOUNGE.md`): friends duel from a browser on this computer. Opened from Settings › Lounge. */
     val lounge: LoungeCenter by lazy { LoungeCenter(this) }
+    /** The person's guide on their own site (2026-12, `NEUE.md` §4φ): put up, updated and taken down by their click alone. */
+    val site: SitePublisher by lazy { SitePublisher(this) }
 
     /**
      * Everything waiting on a debounce written now, without waiting: the APK leaving the screen (the red team,

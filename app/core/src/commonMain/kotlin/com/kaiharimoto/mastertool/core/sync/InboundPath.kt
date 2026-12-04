@@ -19,9 +19,10 @@ object InboundPath {
      * folder — and (1.1.1) the banlists read from Yugipedia, a cache each device fetches for itself — and (Phase D step 2)
      * `fxcache/`, the effects' verdicts and test runs, which each device recomputes: a planted "verified" never arrives —
      * and (Phase G, G.5) `field/`, the tournament lists last read, a cache each device reads for itself — and (2026-12)
-     * `seminar-audio/`, the sound of the person's seminars, kept beside them to transcribe again and never sent anywhere.
+     * `seminar-audio/`, the sound of the person's seminars, kept beside them to transcribe again and never sent anywhere —
+     * and (2026-12) `site/`, where this device publishes the guide (`SitePublish`): an arriving file never points it elsewhere.
      */
-    val DEVICE_FOLDERS = setOf("secrets", "cli-run", "banlists", "fxcache", "field", "seminar-audio")
+    val DEVICE_FOLDERS = setOf("secrets", "cli-run", "banlists", "fxcache", "field", "seminar-audio", "site")
 
     /** Under Ai's folder (`ai/`), what never travels: [rel] is the path inside it. */
     fun aiPrivate(rel: String): Boolean =

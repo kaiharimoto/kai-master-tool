@@ -6455,6 +6455,44 @@ that is not saved, and starts Learn from a seminar.
 
 `tools/shoot.sh --seminar=recording|list|review` photographs it.
 
+### 4φ. Your site: the guide you choose, at your own address (kai, 2026-12)
+
+kai: "have it show the guide that I designate (I'm only ever working on one guide at a time)", on labrynth.info. kai chose
+*always on*: the page lives on GitHub Pages, so it stays up while the computer is off.
+
+**What happens.** One guide at a time is one page, `index.html`, written to a GitHub repository that the person's host
+builds the site from. For kai that is `kaiharimoto/CORI-NAWCQ-Prep`, branch `main`, with `CNAME` labrynth.info.
+- `core/site/SitePublish` holds the arithmetic: the contents API's address, headers and body; GitHub's answers read in words
+  (`failure`); the placeholder; and the state's shape.
+- `neue/site/SitePublisher` (`h.site`) makes the page and writes it. The page is the reader's own HTML (`AiDocs.bookHtml`),
+  built from the deck in the library by card, never from what the builder has open.
+- It reads the file's `sha`, then PUTs the page over it. A page the same as the last one written is not written again
+  (`pageHash`). The site's address is read once from the repository's `CNAME`.
+
+**Only the person's click.**
+- The reader's **Publish** opens `SitePublishDialog`. The dialog says where the guide goes, what it replaces, what goes up
+  and what stays home, and warns that anyone can read it. Only its yes writes.
+- Settings › Your site has **Update** (it says when the guide has changed since it went up) and **Take down**, which
+  puts the placeholder back.
+- A deleted deck's guide comes down by itself, from both delete paths (the library's and Ai's `delete_deck`). Nothing is
+  left to update it from, and it only ever comes down, never goes up.
+- There is no `DeskAction`, no tool and no preference for any of it. `SiteLawTest` holds Ai's code to opening nothing but
+  that dialog (the reader) and to `forgetDeck`.
+
+**What never goes up.**
+- The person's notes and highlights: the page is drawn with `BookNotes()`.
+- Heavy Swarm's chapters: `SwarmBook.shared`.
+
+**What stays on this device.**
+- The token, a fine-grained GitHub token for that one repository with Contents: read and write, is kept in `SecretStore`
+  (`site:github`).
+- The state is `<data>/site/site.json`: which repository and branch, which guide is up, when, and the hash of the page.
+  `site/` is one of `InboundPath.DEVICE_FOLDERS`, so nothing arriving by sync or from a backup can point it elsewhere.
+
+**The host.** labrynth.info was moved off a Cloudflare Worker onto the repository's Pages.
+- The repository keeps Neue's `privacy.html` and `terms.html`, so those addresses keep working.
+- Neue's own project page (`site/`, the `Website` workflow) is at kaiharimoto.github.io/kai-master-tool/.
+
 ## 5. Releases, updates and feedback — the permanent numbers
 
 `release-neue.yml`, dispatched with a version, builds a `.msi` (Windows), two

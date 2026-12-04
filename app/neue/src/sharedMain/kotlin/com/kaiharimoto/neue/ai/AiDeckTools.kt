@@ -844,6 +844,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         h.effects.forgetDeck(id)
         if (h.mapperStarted) h.mapper.forgetDeck(id)
         h.forgetVersions(id)
+        // A guide of it on the person's site comes down with it (§4φ): only ever down, never up.
+        h.site.forgetDeck(id)
         if (state.deckId == id) {
             val next = StartingDeck.pick(h.deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
             if (next != null) state.load(next) else state.newDeck()

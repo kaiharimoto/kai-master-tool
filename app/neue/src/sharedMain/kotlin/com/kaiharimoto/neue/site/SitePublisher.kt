@@ -1,0 +1,193 @@
+package com.kaiharimoto.neue.site
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.model.DeckSection
+import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
+import com.kaiharimoto.mastertool.core.site.SitePublish
+import com.kaiharimoto.mastertool.core.site.SiteState
+import com.kaiharimoto.mastertool.core.sync.Sha256
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.ai.AiDocs
+import com.kaiharimoto.neue.ai.SecretStore
+import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.Platform
+import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.content.TextContent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * The person's guide on their own site (kai, 2026-12; [SitePublish]): one guide at a time, put up, updated and taken down
+ * **only by the person's click** — the Publish dialog's yes, Settings › Your site's Update and Take down. Nothing here runs
+ * by itself, and nothing in Ai's code reaches it (`SiteLawTest`).
+ */
+class SitePublisher(private val h: NeueHolders) {
+    private val file = File(Platform.dataDir, SitePublish.STATE)
+
+    var state by mutableStateOf(SitePublish.read(runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()))
+        private set
+
+    var hasToken by mutableStateOf(SecretStore.get(SitePublish.TOKEN) != null)
+        private set
+
+    /** The deck whose guide the person is being asked to publish: [SitePublishDialog] is open while it is set. */
+    var asking by mutableStateOf<String?>(null)
+
+    /** What is under way, in words, or null. */
+    var working by mutableStateOf<String?>(null)
+        private set
+
+    /** The last outcome, in words: said in Settings and in a note. */
+    var said by mutableStateOf<String?>(null)
+        private set
+
+    private val scope = Background.scope("the site", Dispatchers.Main)
+
+    /** Why nothing can be published yet, in words, or null when the site is set up. */
+    val problem: String?
+        get() = SitePublish.repoProblem(state.repo) ?: SitePublish.branchProblem(state.branch)
+            ?: if (!hasToken) "Save a token for the repository first (Settings › Your site)." else null
+
+    val ready: Boolean get() = problem == null
+
+    private fun save(s: SiteState) {
+        state = s
+        val text = SitePublish.write(s)
+        runCatching { file.parentFile?.mkdirs(); file.writeText(text) }
+            .onFailure { DiagnosticLog.event("the site's state could not be written: ${it.javaClass.simpleName}") }
+    }
+
+    /** The repository and branch, as typed. A different repository forgets what was up on the last one. */
+    fun setRepo(typed: String, branch: String) {
+        val repo = SitePublish.repoOf(typed)
+        val b = branch.trim().ifBlank { "main" }
+        if (repo == state.repo && b == state.branch) return
+        save(if (repo == state.repo) state.copy(branch = b) else SiteState(repo = repo, branch = b))
+    }
+
+    fun setToken(token: String) {
+        val t = token.trim()
+        if (t.isEmpty()) SecretStore.remove(SitePublish.TOKEN) else SecretStore.put(SitePublish.TOKEN, t)
+        hasToken = t.isNotEmpty()
+    }
+
+    /** Whether the guide that is up has been changed since it went up: what Update is for. Read by [refresh]. */
+    var behind by mutableStateOf(false)
+        private set
+
+    /** [deckId]'s guide as stored, or null when it has none; read off the frame thread (a book may be a megabyte). */
+    suspend fun book(deckId: String): GuideBook? = withContext(Dispatchers.IO) { GuideBook.read(h.ai.files.read(GuideBook.path(deckId))) }
+
+    /** Reads again whether the guide that is up has changed since: Settings calls it as it opens. */
+    suspend fun refresh() {
+        val s = state
+        behind = s.deck.isNotBlank() && SitePublish.behind(s, book(s.deck)?.updatedAt ?: 0)
+    }
+
+    /** The person's yes: [deckId]'s guide goes up as it is now, in place of whatever was there. */
+    fun publish(deckId: String) = run("Publishing…") { publishNow(deckId) }
+
+    /** The person's Take down: the placeholder goes back up. */
+    fun takeDown() = run("Taking it down…") { takeDownNow() }
+
+    /**
+     * The deck [id] was deleted: a guide of it that is up comes down (the review of the site's plan), since the person can no
+     * longer reach it to take it down.
+     */
+    fun forgetDeck(id: String) {
+        if (state.deck != id) return
+        if (ready) takeDown() else save(state.copy(deck = "", title = ""))
+    }
+
+    private fun run(what: String, body: suspend () -> String) {
+        if (working != null) return
+        working = what
+        scope.launch {
+            val words = try {
+                body()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DiagnosticLog.event("the site: ${e.javaClass.simpleName}")
+                "The site could not be reached: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                working = null
+            }
+            said = words
+            h.neue.note = Note(words)
+            refresh()
+        }
+    }
+
+    private suspend fun publishNow(deckId: String): String {
+        val stored = h.deps.deckRepository.byId(deckId) ?: return "That deck is gone."
+        val book = book(deckId)?.withIds() ?: return "That deck has no guide yet."
+        // The deck's own list from the library, so the page never depends on what the builder has open.
+        val names = stored.entry.deck[DeckSection.MAIN].mapNotNull { h.builder.index.byId(it)?.name }.takeIf { it.isNotEmpty() }
+        val page = AiDocs.bookHtml(h, SitePublish.bookFor(book), names, SitePublish.NOTES)
+        val hash = Sha256.hex(page)
+        val title = book.title.ifBlank { stored.entry.name }
+        val now = System.currentTimeMillis()
+        if (hash == state.pageHash && state.deck == deckId) {
+            save(state.copy(bookAt = book.updatedAt))
+            return "Already up to date at ${SitePublish.shownAt(state)}."
+        }
+        upload(page.encodeToByteArray(), SitePublish.message(title))?.let { return it }
+        save(state.copy(deck = deckId, title = title, publishedAt = now, bookAt = book.updatedAt, pageHash = hash))
+        DiagnosticLog.event("the site: a guide published (${page.length / 1024} KB)")
+        return "Published “$title” at ${SitePublish.shownAt(state)}. It shows there in a minute or two."
+    }
+
+    private suspend fun takeDownNow(): String {
+        upload(SitePublish.PLACEHOLDER.encodeToByteArray(), SitePublish.TAKE_DOWN)?.let { return it }
+        save(state.copy(deck = "", title = "", publishedAt = System.currentTimeMillis(), bookAt = 0, pageHash = Sha256.hex(SitePublish.PLACEHOLDER)))
+        return "Taken down: ${SitePublish.shownAt(state)} shows the placeholder in a minute or two."
+    }
+
+    /** Writes [page] to the repository's `index.html`, over the one there; the problem in words, or null. */
+    private suspend fun upload(page: ByteArray, message: String): String? {
+        problem?.let { return it }
+        val token = SecretStore.get(SitePublish.TOKEN) ?: return "Save a token first (Settings › Your site)."
+        val s = state
+        val http: HttpClient = HttpClientFactory.create()
+        try {
+            fun HttpRequestBuilder.signed() = SitePublish.headers(token).forEach { (k, v) -> header(k, v) }
+            val there = http.get(SitePublish.contentsUrl(s.repo, SitePublish.PAGE, s.branch)) { signed() }
+            val sha = when (there.status.value) {
+                200 -> SitePublish.shaIn(there.bodyAsText())
+                404 -> null
+                else -> return SitePublish.failure(there.status.value, there.bodyAsText(), s)
+            }
+            val body = SitePublish.putBody(message, page, s.branch, sha).toString()
+            val put = http.put(SitePublish.contentsUrl(s.repo, SitePublish.PAGE)) {
+                signed()
+                setBody(TextContent(body, ContentType.Application.Json))
+            }
+            if (put.status.value !in 200..201) return SitePublish.failure(put.status.value, put.bodyAsText(), s)
+            // The site's own address, once: its CNAME, so the person is told where to look.
+            if (s.address.isBlank()) {
+                val cname = http.get(SitePublish.contentsUrl(s.repo, "CNAME", s.branch)) { signed() }
+                if (cname.status.value == 200) {
+                    SitePublish.addressFrom(SitePublish.textIn(cname.bodyAsText())).takeIf { it.isNotEmpty() }?.let { save(state.copy(address = it)) }
+                }
+            }
+            return null
+        } finally {
+            http.close()
+        }
+    }
+}

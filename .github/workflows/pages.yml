@@ -1,7 +1,9 @@
 name: Website
 
 # The project's page, privacy policy and terms (site/), on GitHub Pages: Google's consent screen
-# links to them. Turn Pages on once: Settings › Pages › Source: GitHub Actions.
+# links to them. Turn Pages on once: Settings › Pages › Source: GitHub Actions. It has no custom
+# domain: it is at kaiharimoto.github.io/kai-master-tool/. labrynth.info is the guide's (NEUE.md §4φ),
+# from kaiharimoto/CORI-NAWCQ-Prep, which keeps a copy of privacy.html and terms.html.
 on:
   push:
     branches: [main]

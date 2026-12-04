@@ -1242,6 +1242,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     through `SwarmBook.shared`, which leaves every `swarm-` chapter home (`VIEW_PREFIX`, never renamed).
   - **One instance runs campaigns** (`swarm/desk.lock`); a campaign from another desk or a restored backup is paused until
     the person's Go on (`CampaignDecisions`). An outage is read from typed signals only, never a model's words.
+- **Your site** (kai, 2026-12, `NEUE.md` §4φ): the guide kai chooses is one `index.html` written to a GitHub repository
+  that Pages builds (labrynth.info is `CORI-NAWCQ-Prep`'s `main`): `core/site/SitePublish`, `neue/site/SitePublisher`
+  (`h.site`), the token in `SecretStore` and `<data>/site/` device-only. **Only the person's click puts it up, updates it
+  or takes it down**: no action, tool or preference names it (`SiteLawTest`). Ai's code opens only the reader's dialog and
+  takes a deleted deck's guide down. The page never carries notes or Heavy Swarm's chapters.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's
   learning and real-world intelligence, its research and the roadmap: `docs/AI-INTELLIGENCE.md`.

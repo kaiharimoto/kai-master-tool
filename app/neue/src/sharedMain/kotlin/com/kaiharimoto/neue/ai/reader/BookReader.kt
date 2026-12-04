@@ -657,6 +657,8 @@ private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<
     MuButton("Slides", { make { AiDocs.deliverBookSlides(h, deckId, book, deck) } }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !making, reason = "A file is being made")
     MuButton("HTML", { make { AiDocs.deliverBookHtml(h, deckId, book, deck) } }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !making, reason = "A file is being made")
     MuButton("JSON", { scope.launch { AiDocs.deliverBookJson(h, book) } }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+    // The person's own site (§4φ): only ever opens the dialog that asks; the page goes up on its yes.
+    MuButton(if (h.site.state.deck == deckId) "Update site" else "Publish", { h.site.asking = deckId }, variant = BtnVariant.GHOST, size = BtnSize.SM, arrow = true)
 }
 
 @Composable
