@@ -6507,6 +6507,73 @@ builds the site from. For kai that is `kaiharimoto/CORI-NAWCQ-Prep`, branch `mai
 - The repository keeps Neue's `privacy.html` and `terms.html`, so those addresses keep working.
 - Neue's own project page (`site/`, the `Website` workflow) is at kaiharimoto.github.io/kai-master-tool/.
 
+### 4Ω. Claude at your desk: the operator, K.1 the read side (kai, 2026-12; `docs/phases/K.md`)
+
+kai: "connect you directly to my master tool on my PC so that you can diagnose, run, debug, and make improvements on my
+behalf. I tried doing an overnight run but it failed part way and I don't know why." K.1 is the read side alone: the first
+release that faces the internet changes nothing. K.2 adds operating, as kai.
+
+**What it is.** A second MCP server inside Neue on the desk, **the operator**, apart from the per-run servers the CLIs get
+(`AiPlatform.startMcp`, `ownMcp`): its own tools, its own switch, its own token. It is not Ai and shares nothing with Ai's
+tool list.
+- `core/operator/`: `OperatorPrefs` (`on`, `door`, `onlyClaude` = true, `port` = 47617, `hostname`), `OperatorDoor` (who may
+  knock, decided whole before the body is read), `TokenLockout`, `OperatorFiles` (what is never opened), `OperatorPaging`
+  (15,000 characters a page, the footer says the `offset` that continues), `OperatorTools` (the specs and the server's
+  `instructions`), `OperatorLog` (`OperatorCall`), `OperatorProbe` (Settings' Test).
+- `McpServerCore` gained `pictures` (default off: a result's `pictures` as MCP `image` blocks) and `ToolSpec.readOnly`
+  (`readOnlyHint`). No tool of Ai's sets `readOnly`, and the CLIs' servers leave `pictures` off, so what they list and answer
+  is byte for byte as before.
+- `neue/operator/` (sharedMain): `OperatorCenter` (`h.operator`: the switches, the token `operator:token` in `SecretStore`,
+  the server and its share of the tunnel, the log, Test), `OperatorDesk` (what the server reads of the app; a test gives its
+  own), `OperatorStatus` (desk_status's live part), `OperatorSection` (Settings), `OperatorBadge` (the bar).
+  `OperatorPlatform` is expect/actual: the APK's is `available = false`, no server, no section.
+- `neue/operator/` (jvmMain): `OperatorServer` (`HttpServer` on 127.0.0.1, `/mcp`; POST one JSON body, GET 405, DELETE 200;
+  `/probe-neue-desk` for Test alone), `OperatorHost` (the tools), `WindowGrab` (the window's own drawing through a graphics
+  layer for one frame, as `Handover` keeps its last; wraps the window's tree in `Main.kt`), `JpegFit`.
+
+**Who may knock** (`OperatorDoor.knock`):
+- a peer that is not this computer: refused;
+- this computer with no `CF-Connecting-IP`: **here** — the token and `McpServerCore.originAllowed`;
+- this computer with `CF-Connecting-IP`: **through the door** — refused while `door` is off, refused when the header is no
+  address, and with `onlyClaude` refused outside `160.79.104.0/21`; counted under the visitor's address, as `LoungeAddress`
+  counts the Lounge's;
+- then the lockout (five wrong tokens from one address in ten minutes, and it waits ten), then the token as `Bearer`,
+  compared in constant time. `DoorThrottle` bounds requests per address and at once.
+
+**The tunnel is shared** (`neue/tunnel/TunnelHolder`, `h.tunnel`): one `cloudflared` while the Lounge's door **or** the
+operator's wants it, the one token `lounge:tunnel`. Each door `want`s and `release`s by name; the process stops only when
+nobody wants it, an old process's late end is not heard as the new one's, and a door that arrives after the connection hears
+that it is connected. `LoungeCenter` goes through it; `LoungeDoor.tunnel`/`stopTunnel` are only its process.
+
+**The tools** (all `readOnlyHint`): `desk_status` (version, OS, uptime, memory, the data folder, connections by provider,
+label and model, the routes, the page, crews running now, the swarm, the Lounge and tunnel, the last ten ends with their
+reasons, campaigns marked running), `desk_files` (`path`, `depth` ≤ 4, `glob`; refused folders named, never opened; links
+not followed), `desk_read` (`path`, `tail`, `offset`/`limit`, `grep`; a picture as an image; another binary refused with its
+size; text wrapped by `Untrusted.wrap`), `desk_log` (`logs/neue.log` or `neue.1.log`), `desk_runs` (crews folded by `CrewFold`
+— role, lane, model, state, spend, the END's words, the transcript's path — campaigns' `campaign.json` and their log,
+journal and gates, studies' `course.json`; with no id the last twenty of each and the ends lately), `desk_screenshot` (a JPEG
+at most 1280 wide, as an MCP image), `desk_prefs` (NeuePreferences with Ai's inside: no key is a setting).
+
+**Secrets never.** `OperatorHost.resolve` takes the real path, refuses `..`, absolute paths, drives and links out of `<data>`,
+and asks `OperatorFiles.refusal` of the real relative path too (a link inside `<data>` to `secrets/` is refused):
+`secrets/`, `cli-run/`, `browser/`, `ai/credentials.*`, `ai/remote/`, any `credentials.*`, `members.json`, key files. And every
+result has each value `SecretStore` keeps withheld wherever it turns up (`SecretStore.values`, the desk's).
+
+**Written down.** Every request, refusals included, is a line of `<data>/operator/log.jsonl` (`operator` is in
+`InboundPath.DEVICE_FOLDERS`: never synced, never restored); a new client's first call is a `DiagnosticLog.event`; the bar
+shows **Claude** with the Ai mark for two minutes after a call, its menu the last calls and Disconnect.
+
+**Settings › Claude at your desk** (numbered after the Lounge): the switch; this computer's address and port; the token with
+Copy and Regenerate; the `claude mcp add` line with Copy; Through your door; the hostname with Cloudflare's steps; Only
+Claude's servers; Test (`OperatorProbe`: out through the internet and back in through the tunnel, its own nonce answered only
+through the tunnel and only with the door open); the claude.ai steps; What Claude did (the last fifty calls).
+
+**Its laws are tests.** `OperatorLawTest` (its tools are not Ai's; `neue/ai` never names the operator; `OperatorPrefs` is
+DEVICE and INTERNAL; no `DeskAction`, palette entry or code outside `neue/operator` changes the switches; refused paths; no
+answer carries a planted secret), `OperatorServerTest` (the real HTTP stack: auth, Origin, the door, Claude's range, the
+lockout, every tool, paging, the image), `OperatorDoorTest` (core), `TunnelHolderTest`, `OldDataTest` (absent → off).
+`OperatorServeProbe` serves a fixture data folder for a real client when `NEUE_OPERATOR_SERVE=<port>` is set.
+
 ## 5. Releases, updates and feedback — the permanent numbers
 
 `release-neue.yml`, dispatched with a version, builds a `.msi` (Windows), two

@@ -142,6 +142,8 @@ import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.Progress
 import com.kaiharimoto.neue.kit.ProvideTextMenus
 import com.kaiharimoto.neue.kit.ToastBox
+import com.kaiharimoto.neue.operator.OperatorBadge
+import com.kaiharimoto.neue.operator.OperatorPlatform
 import com.kaiharimoto.neue.pages.DecksPage
 import com.kaiharimoto.neue.pages.FormatPage
 import com.kaiharimoto.neue.pages.SettingsHost
@@ -307,6 +309,8 @@ private fun Shell(h: NeueHolders) {
             // On the Duel page the bar is the duel's (1.0.78): full screen is in its row, Ai in the log.
             switches = neue.page != Page.DUEL,
             trailing = {
+                // Claude at your desk (Phase K): while Claude has called in the last two minutes, said in the bar on every page.
+                OperatorBadge(h)
                 // On the World page the taskbar's Ai cell is Ai's place: one face on screen (DESKTOP.md §2.2).
                 if (neue.prefs.ai.enabled && neue.page != Page.DUEL && neue.page != Page.WORLD) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -438,6 +442,7 @@ private fun Shell(h: NeueHolders) {
                                         lounge = h.lounge,
                                         diagnostics = h.diagnostics,
                                         site = h.site,
+                                        operator = if (OperatorPlatform.available) h.operator else null,
                                         onSetupAgain = { scope.launch { h.offerStart(again = true) } },
                                     ),
                                 )

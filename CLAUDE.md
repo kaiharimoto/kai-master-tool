@@ -1257,6 +1257,22 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   (`h.site`), the token in `SecretStore` and `<data>/site/` device-only. **Only the person's click puts it up, updates it
   or takes it down**: no action, tool or preference names it (`SiteLawTest`). Ai's code opens only the reader's dialog and
   takes a deleted deck's guide down. The page never carries notes or Heavy Swarm's chapters.
+- **Claude at your desk** (Phase K, `docs/phases/K.md`, `NEUE.md` §4Ω): **the operator**, a second MCP server in Neue on the
+  desk for Claude working for kai from outside the app — not Ai, sharing nothing with `AiTools`. **K.1 is the read side**
+  (`desk_status`, `desk_files`, `desk_read`, `desk_log`, `desk_runs`, `desk_screenshot`, `desk_prefs`, all `readOnlyHint`);
+  K.2 adds operating, as kai.
+  - `core/operator/` (door, lockout, refused paths, paging, specs) and `neue/operator/` (`OperatorCenter` = `h.operator`, the
+    jvm `OperatorServer`/`OperatorHost`/`WindowGrab`). 127.0.0.1:`OperatorPrefs.port` `/mcp`, a bearer token `operator:token`.
+  - **Off by default and the person's alone**: `OperatorPrefs` is `SyncedPrefs.DEVICE` and `AiSettings.INTERNAL`; only
+    Settings' section changes it (`OperatorLawTest` fails on `copy(operator =` elsewhere, a `DeskAction` or palette entry).
+  - **Two doors**: here (no `CF-Connecting-IP`: token + Origin) and through kai's tunnel (refused while `door` is off; with
+    `onlyClaude`, only `160.79.104.0/21`). **The tunnel is shared** (`TunnelHolder`, `h.tunnel`): one `cloudflared` while
+    the Lounge or the operator wants it; a door `want`s and `release`s, never stops it itself.
+  - **Keys never leave**: real paths inside `<data>` only, `OperatorFiles.refusal` on them (`secrets/`, `cli-run/`,
+    `browser/`, credentials), and every `SecretStore` value withheld from every result. A new place that keeps a secret on
+    disk outside `secrets/` joins `OperatorFiles`.
+  - **Written down**: `<data>/operator/log.jsonl` (a `DEVICE_FOLDERS` folder), the bar's **Claude** for two minutes after a call.
+  - `McpServerCore(pictures = true)` and `ToolSpec.readOnly` are the operator's: the CLIs' servers leave both off.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's
   learning and real-world intelligence, its research and the roadmap: `docs/AI-INTELLIGENCE.md`.

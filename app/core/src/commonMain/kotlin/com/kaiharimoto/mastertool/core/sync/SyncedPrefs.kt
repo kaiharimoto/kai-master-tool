@@ -59,6 +59,8 @@ object SyncedPrefs {
         "sound", "railPinned", "hdArt", "lensKeys", "groupsPanel", "inspectorFolded", "window", "extraSideVisible",
         "extraVisible", "sideVisible", "deckZoom", "groupGap", "touchIntroSeen", "poolList", "textScale",
         "orientation", "phoneDockStop", "foilTilt", "sync", "start", "world", "record", "lounge", "mapperTrain",
+        // Claude at your desk (Phase K): opening this computer to Claude is this device's decision, never synced.
+        "operator",
     )
 
     /** Ai's settings that travel; its connections are this device's (their keys never leave it). */

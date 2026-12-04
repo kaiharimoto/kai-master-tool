@@ -1,0 +1,188 @@
+package com.kaiharimoto.neue.operator
+
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.mcp.McpReply
+import com.kaiharimoto.mastertool.core.ai.mcp.McpServerCore
+import com.kaiharimoto.mastertool.core.ai.remote.DoorThrottle
+import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.threads
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAddress
+import com.kaiharimoto.mastertool.core.operator.OperatorCall
+import com.kaiharimoto.mastertool.core.operator.OperatorDoor
+import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.OperatorProbe
+import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import com.kaiharimoto.mastertool.core.operator.TokenLockout
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * The operator's server (Phase K, `K.md` §1): Streamable HTTP in [McpServerCore]'s plain form at `/mcp` on 127.0.0.1 —
+ * every POST answered with one JSON body, GET 405, DELETE 200 — behind [OperatorDoor] (who may knock), [DoorThrottle] (how
+ * often) and [TokenLockout] (five wrong tokens and the address waits). Every request is written down ([OperatorDesk.called]),
+ * refusals included. `/probe-neue-desk` answers Settings' Test alone ([OperatorProbe]).
+ */
+class OperatorServer(private val desk: OperatorDesk, private val host: OperatorHost) {
+    private var server: HttpServer? = null
+    private var pool: java.util.concurrent.ExecutorService? = null
+    private val throttle = DoorThrottle(perAddress = 240, total = 600, open = 16, openPerAddress = 8)
+    private val lockout = TokenLockout()
+    private val core = McpServerCore(
+        tools = { OperatorTools.all },
+        call = { use -> called(use) },
+        serverName = "neue-desk",
+        serverVersion = desk.version,
+        instructions = OperatorTools.INSTRUCTIONS,
+        pictures = true,
+    )
+
+    val port: Int get() = server?.address?.port ?: 0
+
+    fun start(port: Int) {
+        stop()
+        // Loopback only: Cloudflare's tunnel dials localhost; nothing on the network reaches this socket.
+        val s = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
+        val p = Executors.newFixedThreadPool(8, Background.threads("Claude at your desk"))
+        s.executor = p
+        s.createContext("/mcp") { ex -> serve(ex) }
+        s.createContext(OperatorProbe.PATH) { ex -> probe(ex) }
+        s.start()
+        server = s
+        pool = p
+    }
+
+    fun stop() {
+        server?.stop(0)
+        server = null
+        pool?.shutdownNow()
+        pool = null
+    }
+
+    /** Who knocked, carried to the tool's call so it is written down with its door and address. */
+    private class Knock(val way: OperatorDoor.Way, val address: String, val client: String) : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<Knock>
+    }
+
+    private fun serve(ex: HttpExchange) {
+        val peer = ex.remoteAddress?.address?.hostAddress.orEmpty()
+        val cf = ex.requestHeaders.getFirst(LoungeAddress.HEADER)
+        val client = ex.requestHeaders.getFirst("User-Agent").orEmpty().take(80)
+        val started = System.currentTimeMillis()
+        // Counted per address before anything is read: the visitor's when Cloudflare names one from this computer.
+        val counted = LoungeAddress.of(peer, cf)
+        val busy = synchronized(throttle) { throttle.admit(counted, started) }
+        if (busy != null) {
+            answer(ex, McpReply(429, null))
+            return
+        }
+        try {
+            if (ex.requestURI.path != "/mcp") return answer(ex, McpReply(404, null))
+            val v = OperatorDoor.knock(
+                peer, cf, ex.requestHeaders.getFirst("Origin"), ex.requestHeaders.getFirst("Authorization"), desk.token(), desk.prefs(),
+            ) { a -> synchronized(lockout) { lockout.waitMs(a, System.currentTimeMillis()) } }
+            if (!v.open) {
+                if (v.badToken) synchronized(lockout) { lockout.failed(v.address, System.currentTimeMillis()) }
+                desk.called(OperatorCall(started, v.way.word, v.address, REFUSED, "${ex.requestMethod} ${v.status}", ok = false, client = client, why = v.why.orEmpty()))
+                if (v.status == 401) ex.responseHeaders.add("WWW-Authenticate", "Bearer")
+                return answer(ex, McpReply(v.status, null))
+            }
+            when (ex.requestMethod) {
+                "DELETE" -> return answer(ex, McpReply(200, null))
+                "POST" -> Unit
+                else -> {
+                    ex.responseHeaders.add("Allow", "POST, DELETE")
+                    return answer(ex, McpReply(405, null))
+                }
+            }
+            val bytes = ex.requestBody.readNBytes(MAX_BODY + 1)
+            if (bytes.size > MAX_BODY) return answer(ex, McpReply(413, null))
+            val body = bytes.decodeToString()
+            // The methods that are not a tool's call are written down here; a tool's, with its time, where it runs.
+            methods(body).filter { it != "tools/call" && !it.startsWith("notifications/") }.forEach { m ->
+                desk.called(OperatorCall(started, v.way.word, v.address, m, ok = true, client = client))
+            }
+            val reply = runBlocking(Dispatchers.IO + Knock(v.way, v.address, client)) { core.handle(body) }
+            answer(ex, reply)
+        } catch (t: Throwable) {
+            runCatching { ex.sendResponseHeaders(500, -1) }
+        } finally {
+            synchronized(throttle) { throttle.release(counted) }
+            ex.close()
+        }
+    }
+
+    private suspend fun called(use: Part.ToolUse): Part.ToolResult {
+        val k = currentCoroutineContext()[Knock]
+        val t0 = System.currentTimeMillis()
+        val result = host.call(use)
+        desk.called(
+            OperatorCall(
+                t0, k?.way?.word ?: "?", k?.address ?: "?", use.name, OperatorLog.short(use.input), ok = !result.isError,
+                ms = System.currentTimeMillis() - t0, client = k?.client.orEmpty(), why = if (result.isError) result.content.take(200) else "",
+            ),
+        )
+        return result
+    }
+
+    /** Settings' Test: its own nonce, through the tunnel only, and only while the door is open. Nothing else. */
+    private fun probe(ex: HttpExchange) {
+        try {
+            val peer = ex.remoteAddress?.address?.hostAddress.orEmpty()
+            val cf = ex.requestHeaders.getFirst(LoungeAddress.HEADER)
+            val own = LoungeAddress.parse(peer)
+            val n = (ex.requestURI.rawQuery ?: "").split('&').firstOrNull { it.startsWith("n=") }?.removePrefix("n=")
+            val pending = desk.probeNonce()
+            when {
+                own == null || !LoungeAddress.loopback(own) || cf.isNullOrBlank() || ex.requestMethod != "GET" -> answerText(ex, 404, "")
+                pending == null || n == null || !OperatorDoor.same(n, pending) -> answerText(ex, 404, "")
+                !desk.prefs().door -> answerText(ex, 403, OperatorProbe.CLOSED)
+                else -> answerText(ex, 200, OperatorProbe.answer(pending))
+            }
+        } catch (t: Throwable) {
+            runCatching { ex.sendResponseHeaders(500, -1) }
+        } finally {
+            ex.close()
+        }
+    }
+
+    private fun answer(ex: HttpExchange, reply: McpReply) {
+        val bytes = reply.body?.toByteArray()
+        if (bytes != null) ex.responseHeaders.add("Content-Type", "application/json")
+        ex.sendResponseHeaders(reply.status, bytes?.size?.toLong() ?: -1L)
+        bytes?.let { ex.responseBody.use { out -> out.write(it) } }
+    }
+
+    private fun answerText(ex: HttpExchange, status: Int, text: String) {
+        val bytes = text.toByteArray()
+        ex.responseHeaders.add("Content-Type", "text/plain")
+        ex.sendResponseHeaders(status, if (bytes.isEmpty()) -1L else bytes.size.toLong())
+        if (bytes.isNotEmpty()) ex.responseBody.use { it.write(bytes) }
+    }
+
+    private fun methods(body: String): List<String> = runCatching {
+        when (val e = json.parseToJsonElement(body)) {
+            is JsonObject -> listOfNotNull((e["method"] as? JsonPrimitive)?.contentOrNull)
+            is JsonArray -> e.mapNotNull { ((it as? JsonObject)?.get("method") as? JsonPrimitive)?.contentOrNull }
+            else -> emptyList()
+        }
+    }.getOrDefault(emptyList())
+
+    companion object {
+        const val REFUSED = OperatorCenter.REFUSED
+        const val MAX_BODY = 1024 * 1024
+        private val json = Json { ignoreUnknownKeys = true }
+    }
+}

@@ -63,6 +63,11 @@ fun NeueEffects(h: NeueHolders) {
             neue.note = Note("Something in ${f.where} failed: ${f.what}. The app carries on, and it is written in the log.", lastsMs = 9000)
         }
     }
+    // Claude at your desk (Phase K): the operator's server and its door as the switches say, once the settings are read.
+    // Its switches are this device's, set only from Settings; this only follows them.
+    LaunchedEffect(neue.ready, neue.prefs.operator) {
+        if (neue.ready) h.operator.apply()
+    }
     // Ai turned off, however it was (the Settings switch, or a sync from another device), closes the remote's door
     // (the re-check of f3caf14a): its listener, its feed and any pairing window stop with it.
     LaunchedEffect(Unit) {

@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.layout.GroupArrangement
 import com.kaiharimoto.mastertool.core.present.PresentPrefs
 import com.kaiharimoto.mastertool.core.start.StartPrefs
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
+import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.world.WorldPrefs
 import kotlinx.serialization.Serializable
 
@@ -566,6 +567,11 @@ data class NeuePreferences(
      * their own plan, the last probe. This device's own, and the person's alone: Ai never turns it on.
      */
     val mapperTrain: MapperTrainPrefs = MapperTrainPrefs(),
+    /**
+     * Claude at your desk (Phase K, `docs/phases/K.md`): the operator's server, its door through the tunnel, its port. This
+     * device's own and the person's alone: set only from its Settings section, never by Ai, an action or a command.
+     */
+    val operator: OperatorPrefs = OperatorPrefs(),
 ) {
     /**
      * The text size in force: the chosen one, else a size up on a tablet held at arm's
@@ -602,6 +608,7 @@ data class NeuePreferences(
         phoneDockStop = phoneDockStop.takeIf { it in DOCK_STOPS } ?: DEFAULT_DOCK_STOP,
         textScale = textScale?.takeIf { it.isFinite() }?.let { t -> TEXT_SCALES.minBy { kotlin.math.abs(it - t) } },
         ai = ai.sanitised(),
+        operator = operator.sanitised(),
         window = window?.takeIf {
             it.x.isFinite() && it.y.isFinite() && it.width.isFinite() && it.height.isFinite() &&
                 it.width >= MIN_WINDOW_WIDTH && it.height >= MIN_WINDOW_HEIGHT

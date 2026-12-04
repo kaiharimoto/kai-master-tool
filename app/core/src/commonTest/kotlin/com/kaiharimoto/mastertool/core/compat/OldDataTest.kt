@@ -147,6 +147,20 @@ class OldDataTest {
     }
 
     @Test
+    fun settingsFromBeforeTheOperatorReadItAsOff() {
+        // Every build before Phase K.1 wrote no `operator`: Claude at your desk reads as off, its door shut, Claude's range only.
+        val p = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"INK","lounge":{"port":47380}}""").sanitised()
+        assertFalse(p.operator.on)
+        assertFalse(p.operator.door)
+        assertTrue(p.operator.onlyClaude)
+        assertEquals(47617, p.operator.port)
+        assertEquals("", p.operator.hostname)
+        // K.1's own shape reads back as written.
+        val k1 = prefs.decodeFromString(NeuePreferences.serializer(), """{"operator":{"on":true,"door":true,"onlyClaude":false,"port":48000,"hostname":"desk.labrynth.info"}}""").sanitised()
+        assertEquals(com.kaiharimoto.mastertool.core.operator.OperatorPrefs(true, true, false, 48000, "desk.labrynth.info"), k1.operator)
+    }
+
+    @Test
     fun settingsFromALaterVersionStillReadHere() {
         val future = """{"theme":"PAPER","somethingNew":{"a":1},"ai":{"name":"Kai","futureField":true},"sync":{"service":"folder","folder":"/x","later":2}}"""
         val p = prefs.decodeFromString(NeuePreferences.serializer(), future)

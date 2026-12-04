@@ -36,6 +36,11 @@ class McpServerCore(
     private val serverName: String = "neue",
     private val serverVersion: String = "1",
     private val instructions: String? = null,
+    /**
+     * Phase K (the operator): a result's [Part.ToolResult.pictures] sent as MCP `image` content blocks after its text. Off for
+     * the command-line apps' own servers, whose answers stay exactly as they were.
+     */
+    private val pictures: Boolean = false,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private var nextCall = 1L
@@ -77,7 +82,12 @@ class McpServerCore(
                             put("name", t.name)
                             put("description", t.description)
                             put("inputSchema", t.schema)
-                            if (t.destructive) putJsonObject("annotations") { put("destructiveHint", true) }
+                            if (t.destructive || t.readOnly) {
+                                putJsonObject("annotations") {
+                                    if (t.readOnly) put("readOnlyHint", true)
+                                    if (t.destructive) put("destructiveHint", true)
+                                }
+                            }
                         })
                     }
                 }
@@ -95,6 +105,16 @@ class McpServerCore(
                             // Capped as on every other wire (1.0.98, the red team): one result never floods a CLI's context.
                             put("text", Compaction.cut(answer.content, Compaction.RESULT_CAP))
                         })
+                        if (pictures) {
+                            answer.pictures.forEach { p ->
+                                val data = p.data ?: return@forEach
+                                add(buildJsonObject {
+                                    put("type", "image")
+                                    put("data", data)
+                                    put("mimeType", p.mime)
+                                })
+                            }
+                        }
                     }
                     put("isError", answer.isError)
                 })
