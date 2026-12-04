@@ -49,10 +49,13 @@ object BookSlides {
         kept: (GuideBook.Chapter) -> Boolean = GuideBook::kept,
         /** kai's card back: what a set card fades into, one picture in the file. */
         back: PdfImage? = null,
+        /** The Extra and Side Decks by name, every copy, when known: the deck list shows them. */
+        extra: List<String>? = null,
+        side: List<String>? = null,
     ): ByteArray {
         val shown = GuideBook.forExport(book) { kept(it) && it.written }
         val faces = Faces.of(type)
-        val flow = BookFlow.of(faces, shown, deck, kind, marks, WORDS, aside = true)
+        val flow = BookFlow.of(faces, shown, deck, kind, marks, WORDS, aside = true, extra = extra, side = side)
         val first = Deck(type, art, hero, null, shown.title, back)
         Layout(first, shown, flow, updated, null).run()
         val second = Deck(type, art, hero, zlib, shown.title, back)

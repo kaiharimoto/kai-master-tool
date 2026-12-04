@@ -42,9 +42,12 @@ object BookPdf {
         back: PdfImage? = null,
         /** Which chapters a shared PDF carries: kept ones only — never a planned one, a draft or a progress view. */
         kept: (GuideBook.Chapter) -> Boolean = GuideBook::kept,
+        /** The Extra and Side Decks by name, every copy, when known: the deck list shows them (never stored in the book). */
+        extra: List<String>? = null,
+        side: List<String>? = null,
     ): ByteArray {
         val shown = GuideBook.forExport(book, kept)
-        val flow = BookFlow.of(Faces.of(type), shown, deck, kind, marks, GRID)
+        val flow = BookFlow.of(Faces.of(type), shown, deck, kind, marks, GRID, extra = extra, side = side)
         val first = Paper(type, art, hero, null, shown.title, back)
         Layout(first, shown, flow, updated, null, notes).run()
         val second = Paper(type, art, hero, zlib, shown.title, back)

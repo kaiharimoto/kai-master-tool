@@ -87,6 +87,17 @@ data class BookGrid(
             headLine = 48f, folioLine = 672f, fieldLines = 7, type = THREE,
         )
 
+        /**
+         * The scroll at a desk (§2, kai, 4 Dec: "the layout should accommodate both"): the slides' six word columns, 6 of 104
+         * with gutters 16 — 704 between margins of 48 — and the same three sizes. Its field is the two-column square's: 224
+         * and its gutter are 240, ten lines, so nine lines with one between. Squares, cards, boards and the engine are twice
+         * the phone's; words run from column 2 to 6 (584). A scroll, so [lines] only bounds what one piece may hold.
+         */
+        val DESK = BookGrid(
+            "desk", 800f, 866f, columns = 6, column = 104f, gutter = 16f, margin = 48f, top = 72f, lines = 29,
+            headLine = 24f, fieldLines = 9, type = THREE,
+        )
+
         val ALL = listOf(PHONE, SLIDES)
 
         /** A card's height for its width: the printed card's 813 : 1185, the thumbnail's 1 : 1.4583 (§6). */
