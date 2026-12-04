@@ -249,6 +249,25 @@ class AiState(internal val h: NeueHolders) {
     /** The composer's draft, kept while the panel is closed. */
     var draft by mutableStateOf("")
 
+    /** Messages sent while Ai worked (2026-12), in order, until the run reads them or the answer lands (`AiQueue.kt`). */
+    var queued by mutableStateOf<List<QueuedMessage>>(emptyList())
+        internal set
+    internal var queuedIds = 0L
+
+    /**
+     * Whether the run under way reads queued messages before it ends (an API, Claude Code) or sends them when it finishes
+     * (Codex): what the queue's rows say.
+     */
+    var queueMidRun by mutableStateOf(true)
+        internal set
+
+    /**
+     * The model the provider last said answered (2026-12), and the connection and setting it answered under: the panel's
+     * head shows it while that connection and setting stand, when it differs from the setting. Never stored.
+     */
+    var served by mutableStateOf<Triple<String, String, String>?>(null)
+        internal set
+
     val prefs: AiPrefs get() = h.neue.prefs.ai
     /** The assistant's name as shown and as the model is told it: Chessy while she is the assistant, else Ai's own. */
     val name: String get() = if (prefs.persona == AiPrefs.PERSONA_CHESSY) CHESSY_NAME else prefs.name
@@ -433,7 +452,7 @@ class AiState(internal val h: NeueHolders) {
 
     /** Pictures waiting in the composer for the next message. */
     var attached by mutableStateOf<List<Attachment>>(emptyList())
-        private set
+        internal set
 
     /** A picture being read into the composer, so the composer can say so. */
     var attaching by mutableStateOf(false)

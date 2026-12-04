@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEnds
 import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
 import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
@@ -279,9 +280,16 @@ class Crews(private val ai: AiState) {
         // Checked and written under one lock with forget's clear: an old crew never writes the panel after Forget.
         ai.scope.launch {
             var kept: CrewHistory? = null
+            // Every task's end and the crew's own, said in the diagnostic log once each (2026-12, kai: an overnight crew
+            // "failed part way and I don't know why"): names and reasons only, never a word of the conversation.
+            // What an earlier run of the app already said (a crew taken up from its log) is not said again.
+            val before = CrewFold.fold(history)
+            val told = before.tasks.filter { it.state.ended }.map { it.id }.toHashSet()
+            var crewTold = before.over || before.limit != null
             engine.entries.takeWhile { era == mine }.collect { f ->
                 val folded = CrewFold.fold(f)
                 synchronized(shownLock) { if (era == mine) shown[conversation] = folded }
+                if (era == mine) crewTold = tellEnds(conversation, folded, told, crewTold)
                 // Finished, it is history the person's other devices may show (O.5d): its asks and reports, read-only there.
                 val history = CrewHistory.of(conversation, file.name.removeSuffix(".jsonl"), folded, System.currentTimeMillis())
                 if (history != null && history.tasks != kept?.tasks) {
@@ -638,6 +646,26 @@ class Crews(private val ai: AiState) {
         }
     }
 
+    /**
+     * Says each newly ended task of [conversation]'s crew in the diagnostic log, and the crew's own end once (finished, or
+     * stopped and why, with a note when it stopped short); [told] and the returned flag remember what was said.
+     */
+    private fun tellEnds(conversation: String, s: CrewSnapshot, told: MutableSet<String>, crewTold: Boolean): Boolean {
+        s.tasks.filter { it.state.ended && told.add(it.id) }.forEach { t ->
+            val on = laneConnection(t.lane)
+            DiagnosticLog.event(CrewEnds.taskLine(conversation, t, on?.provider ?: t.lane.substringBefore(':'), on?.model.orEmpty()))
+        }
+        val ending = s.over || s.limit != null
+        if (!ending || crewTold) return crewTold
+        DiagnosticLog.event(CrewEnds.crewLine(conversation, s))
+        CrewEnds.stopped(s)?.let { why -> ai.h.neue.note = com.kaiharimoto.neue.Note("The crew stopped: $why") }
+        return true
+    }
+
+    /** The connection a task's lane names (`cli:<id>`, `api:<id>`), if it is one of the person's. */
+    private fun laneConnection(lane: String): AiConnection? =
+        lane.substringAfter(':', "").takeIf { it.isNotEmpty() }?.let { id -> ai.prefs.connections.firstOrNull { it.id == id } }
+
     /** One agent's work: its own backend, its role's tools as the person's tiers and its crew's mode allow them, the loop, its report. */
     private suspend fun run(
         w: CrewEngine.Work,
@@ -718,6 +746,8 @@ class Crews(private val ai: AiState) {
             var report = ""
             var failed: String? = null
             var cut = false
+            // The model the provider said answered (2026-12): on each round's spend and on the task's end.
+            var answeredBy = ""
             withContext(crewRun) {
                 AgentLoop(
                     model,
@@ -744,22 +774,28 @@ class Crews(private val ai: AiState) {
                             report = e.turn.text
                             w.draft(report)
                         }
-                        is AgentEvent.Round -> w.spent(priced(e.usage, connection))
+                        is AgentEvent.Round -> {
+                            if (e.served.isNotBlank()) answeredBy = e.served
+                            w.spent(priced(e.usage, connection), e.served)
+                        }
                         // The backend's typed reason kept in front of its words: a campaign's failover reads it (CrewFailure).
                         is AgentEvent.Failed -> failed = CrewFailure.word(e.message, e.auth, e.retryable)
-                        is AgentEvent.Done -> cut = e.outOfSteps
+                        is AgentEvent.Done -> {
+                            cut = e.outOfSteps
+                            if (e.served.isNotBlank()) answeredBy = e.served
+                        }
                         else -> Unit
                     }
                 }
             }
-            return when {
+            return (when {
                 failed != null -> CrewEngine.Outcome(report, failed)
                 circled -> CrewEngine.Outcome(report, "Went round in circles: the same tool with the same input three times running.")
                 // What it went on without, counted by the app (Overnight): never left to the model to mention.
                 cut -> CrewEngine.Outcome(Assumptions.appended("${PromptBuilder.HELPER_CUT_SHORT}\n\n${report.ifBlank { "(Nothing written yet.)" }}", turns))
                 report.isBlank() -> CrewEngine.Outcome(Assumptions.appended("", turns).trim(), "It ended without a report.")
                 else -> CrewEngine.Outcome(Assumptions.appended(report, turns))
-            }
+            }).copy(served = answeredBy)
         } finally {
             withContext(NonCancellable) { claims.releaseAll(claimant(conversation, w.task)) }
             closeBackend(model)

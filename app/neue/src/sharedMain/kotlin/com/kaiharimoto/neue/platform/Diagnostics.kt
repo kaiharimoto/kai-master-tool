@@ -60,6 +60,12 @@ class Diagnostics internal constructor(private val h: NeueHolders) {
             appendLine("Memory: ${DiagnosticSystem.memory()}")
             appendLine("Written: ${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))}")
             appendLine("Ai: " + if (!ai.prefs.enabled) "off" else connection?.let { "${it.provider} · ${it.model.ifBlank { "its default model" }}" } ?: "no connection")
+            // Every connection's provider and model (2026-12): which model a run was on is read beside its trace. Never a
+            // label (the person's words) or a key.
+            ai.prefs.connections.forEachIndexed { i, c ->
+                appendLine("Connection ${i + 1}: ${c.provider} · ${c.model.ifBlank { "its default model" }}" + if (c.id == connection?.id) " (in use)" else "")
+            }
+            runs.map { it.served }.filter { it.isNotBlank() }.distinct().takeIf { it.isNotEmpty() }?.let { appendLine("Models that answered, two weeks: " + it.joinToString(", ")) }
             appendLine("Ai's runs, two weeks: ${TraceWords.total(runs)}")
             TraceWords.slowest(runs).takeIf { it.isNotEmpty() }?.let { appendLine("Slowest tools: " + it.joinToString(" · ")) }
             appendLine("Ai's runs that failed: ${runs.count { it.failure.isNotEmpty() }}")

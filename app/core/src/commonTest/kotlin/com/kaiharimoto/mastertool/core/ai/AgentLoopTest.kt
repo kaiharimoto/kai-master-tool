@@ -245,6 +245,102 @@ class AgentLoopTest {
         val events = AgentLoop(backend, { c -> Part.ToolResult(c.id, c.name, "ok") }, retryDelays = listOf(1L)).run(request).toList()
         assertTrue(AgentEvent.Retrying in events)
     }
+
+    @Test
+    fun aMessageQueuedDuringAToolCallArrivesWithTheNextResults() = runTest {
+        // kai, 2026-12: a message sent while Ai works joins the next step, never interrupting and never dropped.
+        val backend = Scripted(
+            listOf(
+                listOf(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(call("a", "search_cards"))))),
+                listOf(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Done, with the Ash too."), served = "claude-fable-5-2")),
+            ),
+        )
+        val queue = ArrayDeque<Queued>()
+        val picture = Part.Image("images/s/q.png", "image/png", data = "iVBOR")
+        val events = AgentLoop(
+            backend,
+            { c ->
+                // The person writes while the tool runs.
+                queue += Queued("Add an Ash Blossom too", listOf(picture))
+                Part.ToolResult(c.id, c.name, "ok")
+            },
+            inbox = { queue.toList().also { queue.clear() } },
+        ).run(request).toList()
+
+        val answer = backend.sent[1].history.last()
+        assertTrue(answer.isToolResults, "still the results turn: the run goes on, no new message starts")
+        assertEquals(listOf("a"), answer.toolResults.map { it.id })
+        val words = answer.parts.mapNotNull { QueuedWords.of(it) }
+        assertEquals(listOf("Add an Ash Blossom too"), words, "the person's words, as read")
+        assertTrue(answer.parts.filterIsInstance<Part.Text>().single().text.startsWith("While you worked, the person wrote: "))
+        assertTrue(answer.parts.indexOfFirst { it is Part.Text } > answer.parts.indexOfLast { it is Part.ToolResult }, "after the results")
+        assertEquals(listOf(picture), answer.images)
+        assertTrue(queue.isEmpty(), "taken once")
+        val done = events.last()
+        assertIs<AgentEvent.Done>(done)
+        assertEquals("claude-fable-5-2", done.served, "the model the provider says answered")
+    }
+
+    @Test
+    fun aMessageQueuedDuringTheLastRoundIsLeftForTheNextTurn() = runTest {
+        val queue = ArrayDeque<Queued>()
+        val backend = object : ModelBackend {
+            override val runsOwnLoop = false
+            val sent = mutableListOf<TurnRequest>()
+            override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
+                sent += request
+                // The person writes while the final answer streams: no tool call follows.
+                if (sent.size == 1) queue += Queued("And the Extra Deck?")
+                emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant(if (sent.size == 1) "Main Deck done." else "Extra Deck next.")))
+            }
+        }
+        val loop = AgentLoop(backend, { c -> Part.ToolResult(c.id, c.name, "ok") }, inbox = { queue.toList().also { queue.clear() } })
+        val first = loop.run(request).toList()
+        assertIs<AgentEvent.Done>(first.last())
+        assertEquals(1, backend.sent.size, "the answer is not held up")
+        assertEquals(listOf("And the Extra Deck?"), queue.map { it.text }, "left in the queue: no results turn to carry it")
+
+        // The caller sends it as the next message once the answer lands.
+        val history = request.history + first.filterIsInstance<AgentEvent.Appended>().map { it.turn }
+        val next = queue.removeFirst()
+        loop.run(request.copy(history = history + ChatTurn.user(next.text))).toList()
+        val turn = backend.sent[1].history.last()
+        assertEquals(Role.USER, turn.role)
+        assertTrue(!turn.isToolResults)
+        assertEquals("And the Extra Deck?", turn.text, "the person's own words, as a message of its own")
+    }
+
+    @Test
+    fun aCliThatReadsMidRunIsHandedTheQueueAndItsDeliveryIsThePersons() = runTest {
+        val queue = ArrayDeque(listOf(Queued("Also check the Side Deck")))
+        val backend = object : ModelBackend {
+            override val runsOwnLoop = true
+            override val takesQueueMidRun = true
+            override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
+                val taken = request.inbox?.invoke().orEmpty()
+                emit(BackendEvent.Delivered(ChatTurn(Role.USER, QueuedWords.parts(taken))))
+                emit(BackendEvent.Finished(StopReason.END, null, text = "Checked both.", served = "claude-opus-5-5"))
+            }
+        }
+        val events = AgentLoop(backend, { c -> Part.ToolResult(c.id, c.name, "ok") }, inbox = { queue.toList().also { queue.clear() } }).run(request).toList()
+        val appended = events.filterIsInstance<AgentEvent.Appended>().map { it.turn }
+        assertEquals(2, appended.size)
+        assertEquals("Also check the Side Deck", appended[0].parts.firstNotNullOf { QueuedWords.of(it) }, "the person's, where it was read")
+        assertEquals(Role.ASSISTANT, appended[1].role)
+        assertEquals("claude-opus-5-5", (events.last() as AgentEvent.Done).served)
+
+        // A CLI that cannot read mid-run is never handed it.
+        val plain = object : ModelBackend {
+            override val runsOwnLoop = true
+            var handed: Boolean? = null
+            override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
+                handed = request.inbox != null
+                emit(BackendEvent.Finished(StopReason.END, null, text = "ok"))
+            }
+        }
+        AgentLoop(plain, { c -> Part.ToolResult(c.id, c.name, "ok") }, inbox = { emptyList() }).run(request).toList()
+        assertEquals(false, plain.handed)
+    }
 }
 
 class CompactionTest {
@@ -269,5 +365,6 @@ class CompactionTest {
         assertEquals(turns[1], pruned[1], "an assistant's own turn is never touched")
         assertTrue(Compaction.overflowed("This model's maximum context length is 128000 tokens"))
     }
+
 
 }

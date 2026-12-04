@@ -38,6 +38,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
         return false
     }
     running = true
+    queueMidRun = model.takesQueueMidRun
     runConnection = connection
     consultsInRun = 0
     clearWritten()
@@ -128,7 +129,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                 serverWeb = ToolTiers.serverWeb(prefs, connection),
                 advisor = advisor,
             )
-            AgentLoop(model, runner, maxSteps = steps + matchupRounds, now = System::currentTimeMillis, budget = budget).run(request).tracedFor(this@respond, start.mode.ifEmpty { "chat" }, start.id, connection).collect { event ->
+            AgentLoop(model, runner, maxSteps = steps + matchupRounds, now = System::currentTimeMillis, budget = budget, inbox = { takeQueued(runSession) }).run(request).tracedFor(this@respond, start.mode.ifEmpty { "chat" }, start.id, connection).collect { event ->
                 when (event) {
                     is AgentEvent.Text -> appendWritten(event.delta)
                     is AgentEvent.Reasoning -> reasoning += event.delta
@@ -158,18 +159,23 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                             clearWritten()
                             reasoning = ""
                         }
-                        activity = emptyList()
+                        // The person's words a CLI read mid-run (2026-12) leave its lines for the answer they lead to.
+                        if (turn.role == Role.ASSISTANT || turn.isToolResults) activity = emptyList()
                         session?.let { commit(it.copy(turns = it.turns + turn, updatedAt = System.currentTimeMillis())) }
                     }
                     // What the model read this round is how full the window is now (1.0.56).
                     is AgentEvent.Round -> {
+                        if (event.served.isNotBlank()) served = Triple(connection.id, connection.model, event.served)
                         // Every round's tokens, all told: what a written effect cost is read off this (Phase D step 2).
                         spent += event.usage
                         // A crew's root spends from the crew's budget (O.2), read before its next tool (inline, never launched).
                         crews.rootSpent(start.id, event.usage, connection)
                         if (event.measured) session?.let { commit(it.copy(context = event.usage.window)) }
                     }
-                    is AgentEvent.Done -> session?.let { commit(it.copy(usage = it.usage + event.usage)) }
+                    is AgentEvent.Done -> {
+                        if (event.served.isNotBlank()) served = Triple(connection.id, connection.model, event.served)
+                        session?.let { commit(it.copy(usage = it.usage + event.usage)) }
+                    }
                     is AgentEvent.Failed -> problem = (
                         // A model that cannot see, sent a picture, says so in its own words; say it plainly.
                         if (start.turns.any { t -> t.images.isNotEmpty() } && Vision.refused(event.message)) {
@@ -293,4 +299,7 @@ internal fun AiState.finish(token: Int, runSession: String) {
         pendingCompact = null
         if (problem == null) compactNow(focus.ifBlank { null })
     }
+    // What the person queued while it worked (2026-12): back into the box after a Stop or a problem, as Claude Code does;
+    // else sent as the next message now the answer has landed. Last, so nothing above clears the new run's state.
+    if (wasStopped || problem != null || s == null) queueToBox() else sendQueuedNext()
 }

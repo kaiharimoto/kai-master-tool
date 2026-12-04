@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
@@ -585,7 +586,7 @@ private fun ModelStep(w: WizardState) {
     val recommended = if (p.wire == Wire.ANTHROPIC) AnthropicModels.DEFAULT else Providers.recommended(p, offered)
     Help(
         when (p.wire) {
-            Wire.CLAUDE_CLI -> "Default is whatever Claude Code uses; opus, sonnet and fable are its names for the newest of each."
+            Wire.CLAUDE_CLI -> "${ModelNames.defaultMeans(p.id)} An alias (fable, opus, sonnet…) follows the newest of its kind; a full id pins one. ${ModelNames.note(p.id).orEmpty()}"
             Wire.CODEX_CLI -> "Leave it on the default, or type a model your plan includes."
             else -> "The stronger the model, the better the decks and the plans — and the more each answer costs."
         },
@@ -605,7 +606,7 @@ private fun ModelStep(w: WizardState) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Mono(m.ifBlank { "Default" }, color = if (w.model == m) c.paper else c.ink, modifier = Modifier.weight(1f))
+                Mono(ModelNames.label(m, p.id), color = if (w.model == m) c.paper else c.ink, modifier = Modifier.weight(1f))
                 if (m == recommended && m.isNotBlank()) {
                     if (w.model == m) Micro("Recommended", color = c.paper) else Badge("Recommended")
                 }

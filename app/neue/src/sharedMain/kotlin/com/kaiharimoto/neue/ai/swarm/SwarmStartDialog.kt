@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.swarm
 
+import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,7 +102,7 @@ private fun Order(ai: AiState, title: String, words: String, rows: List<StartOrd
 private fun ModelPick(ai: AiState, c: AiConnection, model: String, onPick: (String) -> Unit) {
     val listed by produceState<List<String>?>(null, c.id) { value = ai.crews.liveModels(c) }
     val options = listOf("") + listed.orEmpty().let { l -> if (model.isNotBlank() && model !in l) l + model else l }
-    MuSelect(model, options, { m -> m.ifBlank { "Its own (${c.model.ifBlank { "default" }})" } }, onPick, small = true)
+    MuSelect(model, options, { m -> if (m.isBlank()) "Its own (${ModelNames.label(c.model, c.provider)})" else ModelNames.label(m, c.provider) }, onPick, small = true)
 }
 
-private fun named(c: AiConnection) = c.label.ifBlank { c.provider } + (c.model.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+private fun named(c: AiConnection) = c.label.ifBlank { c.provider } + (c.model.takeIf { it.isNotBlank() }?.let { " · ${ModelNames.label(it, c.provider).substringBefore(':')}" } ?: "")

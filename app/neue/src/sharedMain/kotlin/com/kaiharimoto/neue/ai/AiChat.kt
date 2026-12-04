@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
+import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.crew.TaskView
 import androidx.compose.runtime.produceState
 import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
 import kotlinx.coroutines.withContext
@@ -97,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.QueuedWords
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.text.Block
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
@@ -124,7 +128,8 @@ import com.kaiharimoto.neue.theme.MuType
 
 /** One thing drawn in the transcript. */
 private sealed interface Entry {
-    data class Person(val text: String, val images: List<Part.Image> = emptyList()) : Entry
+    /** [queued]: written while Ai worked and read where it stands (2026-12). */
+    data class Person(val text: String, val images: List<Part.Image> = emptyList(), val queued: Boolean = false) : Entry
     data class Reply(val text: String, val check: FactCheck.Check? = null) : Entry
     data class Line(val summary: String, val isError: Boolean) : Entry
     data class Thought(val text: String) : Entry
@@ -152,6 +157,7 @@ private fun rows(
         if (i == summarized && summarized > 0 && summary.isNotBlank()) add(Entry.Summarized(summary, carried = false))
         when {
             turn.role == Role.USER && turn.isToolResults -> turn.toolResults.forEach { r ->
+                // (the person's queued words, read with these results, are added after them below)
                 val offer = if (r.name == "fx_request" && !r.isError) FxOffers.read(r.content) else null
                 val proposal = if (r.name.removePrefix("mcp__neue__") == "deck_propose" && !r.isError) Proposals.read(r.content) else null
                 add(
@@ -162,6 +168,7 @@ private fun rows(
                     },
                 )
             }
+            turn.role == Role.USER && turn.parts.any { QueuedWords.of(it) != null } -> Unit
             turn.role == Role.USER -> if (turn.text.isNotBlank() || turn.images.isNotEmpty()) add(Entry.Person(turn.text, turn.images))
             else -> {
                 turn.parts.filterIsInstance<Part.Reasoning>().forEach { add(Entry.Thought(it.text)) }
@@ -169,7 +176,31 @@ private fun rows(
                 turn.text.takeIf { it.isNotBlank() }?.let { add(Entry.Reply(it, checks.lastOrNull { c -> c.turn == i })) }
             }
         }
+        // Words the person queued while Ai worked (2026-12), where the run read them: each with the pictures after it.
+        if (turn.role == Role.USER) addAll(queuedWords(turn))
     }
+}
+
+/** The person's queued messages in [turn], in order: each [QueuedWords] text and the pictures that follow it. */
+private fun queuedWords(turn: ChatTurn): List<Entry.Person> {
+    val out = mutableListOf<Entry.Person>()
+    var words: String? = null
+    var pictures = mutableListOf<Part.Image>()
+    fun close() {
+        words?.let { out += Entry.Person(if (it == QueuedWords.PICTURE && pictures.isNotEmpty()) "" else it, pictures.toList(), queued = true) }
+        words = null
+        pictures = mutableListOf()
+    }
+    turn.parts.forEach { p ->
+        val w = QueuedWords.of(p)
+        when {
+            w != null -> { close(); words = w }
+            p is Part.Image && words != null -> pictures += p
+            p is Part.Text -> close()
+        }
+    }
+    close()
+    return out
 }
 
 /**
@@ -241,7 +272,7 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
         ) {
             items(rows) { row ->
                 when (row) {
-                    is Entry.Person -> PersonSays(ai, row.text, row.images)
+                    is Entry.Person -> PersonSays(ai, row.text, row.images, row.queued)
                     is Entry.Reply -> {
                         ReplyView(ai, row.text)
                         row.check?.let { CheckLine(it) }
@@ -349,9 +380,11 @@ private fun Suggestions(ai: AiState) {
 }
 
 @Composable
-private fun PersonSays(ai: AiState, text: String, images: List<Part.Image>) {
+private fun PersonSays(ai: AiState, text: String, images: List<Part.Image>, queued: Boolean = false) {
     val c = Mu.colors
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Sent while Ai worked, and read here (2026-12): said, so the order on the page is the order it was read in.
+        if (queued) Mono("Read while it worked", color = c.ink70)
         // What they showed (1.0.55), above what they said, as they sent it.
         if (images.isNotEmpty()) SentPictures(ai, images)
         if (text.isNotBlank()) {
@@ -754,6 +787,8 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FaceStrip(ai, phone, compact)
+        // Messages sent while it works (2026-12): each read at its next step, or sent when it finishes.
+        QueuedRows(ai)
         AttachedRow(ai)
         Box(
             Modifier
@@ -779,7 +814,13 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
                         val paste = e.key == Key.V && (e.isCtrlPressed || e.isMetaPressed) && e.type == KeyEventType.KeyDown
                         when {
                             enter && e.type == KeyEventType.KeyDown && !e.isShiftPressed -> {
-                                ai.send(ai.draft)
+                                // While Ai works, queued: never dropped, never an interruption (2026-12).
+                                ai.submit(ai.draft)
+                                true
+                            }
+                            // Esc in the box while it works stops it, the queue back in the box (2026-12, as Claude Code).
+                            e.key == Key.Escape && e.type == KeyEventType.KeyDown && ai.running -> {
+                                ai.stop()
                                 true
                             }
                             // A copied picture goes with the message (1.0.55); copied words paste as ever.
@@ -848,7 +889,8 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
                     ai.talkMode -> Help(if (ai.aloud) "Talk mode · speaking · the talk button ends it" else "Talk mode · the talk button ends it", maxLines = 1)
                     else -> Help(
                         when {
-                            ai.running -> "${ai.name} is answering"
+                            ai.running && enterSends -> "Enter queues it · Esc stops"
+                            ai.running -> "${ai.name} is answering · Queue to add"
                             !enterSends && phone -> "Tap Send to send"
                             !enterSends -> "Tap Send to send · Enter for a new line"
                             phone -> "Enter sends"
@@ -859,6 +901,8 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
                 }
             }
             if (ai.running) {
+                // Something typed while it works queues (2026-12); Stop gives the queue back to the box.
+                if (ai.draft.isNotBlank() || ai.attached.isNotEmpty()) MuButton("Queue", { ai.submit(ai.draft) }, variant = BtnVariant.PRIMARY, size = BtnSize.SM)
                 MuButton("Stop", ai::stop, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
             } else {
                 MuButton("Send", { ai.send(ai.draft) }, variant = BtnVariant.PRIMARY, size = BtnSize.SM, enabled = ai.draft.isNotBlank() || ai.attached.isNotEmpty(), reason = "Write something first")
@@ -1040,6 +1084,15 @@ internal fun ReasoningView(ai: AiState, text: String, live: Boolean, opened: Mut
 private fun crewShown(ai: AiState): CrewSnapshot? =
     ai.session?.id?.let { id -> if (ai.crews.here) ai.crews.shown[id] else null }?.takeIf { it.tasks.isNotEmpty() }
 
+/** "on Claude Code · Fable 5.2": a task's connection (from its lane) and the model that answered, or null for a lane of the app's own. */
+private fun taskOn(ai: AiState, t: TaskView): String? {
+    val id = t.lane.substringAfter(':', "").takeIf { it.isNotEmpty() } ?: return null
+    val cn = ai.prefs.connections.firstOrNull { it.id == id } ?: return null
+    val named = cn.label.ifBlank { Providers.byId(cn.provider)?.label ?: cn.provider }
+    val model = t.served.ifBlank { t.model.ifBlank { cn.model } }
+    return "on $named" + if (model.isBlank()) "" else " · " + ModelNames.short(model)
+}
+
 /**
  * The agents Ai started for this conversation (Phase O, O.1): each one's role, how it stands and its latest line, with Stop
  * for one or all of them. Words, never colour.
@@ -1058,6 +1111,9 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
                 Mono(t.id, color = c.ink45)
                 val line = buildString {
                     append(t.role).append(" · ").append(t.state.word)
+                    // Where it runs and on what (2026-12): its connection, and the model the provider says answered, else
+                    // the one its route resolved to.
+                    taskOn(ai, t)?.let { append(" · ").append(it) }
                     if (!t.state.ended && t.progress.isNotBlank()) append(" · ").append(t.progress)
                     if (t.state.ended && t.why.isNotBlank()) append(" · ").append(t.why)
                 }

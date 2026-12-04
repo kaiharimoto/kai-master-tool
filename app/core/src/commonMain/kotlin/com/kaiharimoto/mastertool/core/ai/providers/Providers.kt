@@ -68,7 +68,12 @@ object Providers {
         kind = ConnectKind.PLAN,
         wire = Wire.CLAUDE_CLI,
         blurb = "Your Claude Pro or Max plan, through Claude Code installed on this computer.",
-        presetModels = listOf("", "opus", "sonnet", "fable"),
+        // Claude Code's aliases and full ids (code.claude.com/docs/en/model-config, 2026-12): an alias follows the newest of
+        // its kind, a full id pins one. `ModelNames` says each by name.
+        presetModels = listOf(
+            "", "default", "best", "fable", "opus", "sonnet", "haiku", "opus[1m]", "sonnet[1m]", "opusplan",
+            "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+        ),
         efforts = EFFORTS,
         defaultEffort = "medium",
         desktopOnly = true,
@@ -104,7 +109,7 @@ object Providers {
         envVars = listOf("ANTHROPIC_API_KEY"),
         keyPrefix = "sk-ant-",
         needsKey = true,
-        prefer = listOf("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-haiku-4-5"),
+        prefer = listOf("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1", "claude-haiku-5-5", "claude-haiku-4-5"),
         efforts = EFFORTS,
         defaultEffort = "medium",
         docs = "https://docs.claude.com/en/api/getting-started",

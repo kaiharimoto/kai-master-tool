@@ -39,6 +39,11 @@ data class CrewEntry(
     val model: String? = null,
     /** On [SPAWNED] (O.4a): what it claimed ("write playbook:d1"), so a resume claims the same. */
     val claims: List<String>? = null,
+    /**
+     * On [SPENT] and [ENDED] (2026-12): the model the provider said answered — not the setting, which [model] says. Null
+     * when it never said, and on every entry written before this build.
+     */
+    val served: String? = null,
 ) {
     companion object {
         const val ROOT = "root"

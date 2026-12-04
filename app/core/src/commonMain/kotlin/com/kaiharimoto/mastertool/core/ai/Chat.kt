@@ -145,8 +145,11 @@ data class ChatTurn(
     val toolUses: List<Part.ToolUse> get() = parts.filterIsInstance<Part.ToolUse>()
     val toolResults: List<Part.ToolResult> get() = parts.filterIsInstance<Part.ToolResult>()
 
-    /** A turn of tool results only: the app answering, not the person speaking. */
-    val isToolResults: Boolean get() = role == Role.USER && parts.isNotEmpty() && parts.all { it is Part.ToolResult }
+    /**
+     * A turn answering tool calls: the app answering, not the person starting a message. It may carry pictures a result
+     * brought and words the person queued while Ai worked (`QueuedWords`, 2026-12), but always a result.
+     */
+    val isToolResults: Boolean get() = role == Role.USER && parts.any { it is Part.ToolResult }
 
     companion object {
         fun user(text: String, context: String? = null, at: Long = 0, images: List<Part.Image> = emptyList()) = ChatTurn(

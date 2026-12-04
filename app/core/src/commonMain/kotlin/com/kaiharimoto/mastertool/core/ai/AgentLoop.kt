@@ -41,6 +41,12 @@ data class TurnRequest(
      * of a conversation once sent (set once). Only the Anthropic wire reads it.
      */
     val advisor: String? = null,
+    /**
+     * Messages the person queued while this run works (2026-12), taken as they are read: a backend that runs its own loop
+     * and can take words mid-run ([ModelBackend.takesQueueMidRun], Claude Code over stream-json) reads them itself. Null:
+     * nothing is taken mid-run.
+     */
+    val inbox: (() -> List<Queued>)? = null,
 )
 
 /** What a backend reports while it answers. */
@@ -66,14 +72,19 @@ sealed interface BackendEvent {
     /**
      * The answer is complete. [turn] is the assistant's turn to append — with its tool
      * calls when [stop] is [StopReason.TOOL_USE] — or null when the provider kept the
-     * turn itself (a CLI) and only [text] is known.
+     * turn itself (a CLI) and only [text] is known. [served]: the model the provider says answered (Anthropic's
+     * `message.model`, an OpenAI-compatible chunk's `model`, Claude Code's `init`), never the setting; empty when unsaid.
      */
     data class Finished(
         val stop: StopReason,
         val turn: ChatTurn?,
         val usage: Usage? = null,
         val text: String = "",
+        val served: String = "",
     ) : BackendEvent
+
+    /** Words the person queued, taken in by a backend that runs its own loop at its next step: [turn] is the person's. */
+    data class Delivered(val turn: ChatTurn) : BackendEvent
 
     /** It could not answer. [auth]: the login or key is the problem, which the wizard can fix. */
     data class Failed(val message: String, val auth: Boolean = false, val retryable: Boolean = false) : BackendEvent
@@ -90,6 +101,12 @@ interface ModelBackend {
      * answers with the finished turn, so [AgentLoop] does not run tools for it.
      */
     val runsOwnLoop: Boolean
+
+    /**
+     * Whether words the person queued reach the model before the run ends (2026-12): an API does, with the next tool
+     * results; a command-line app only where it reads stdin mid-run (Claude Code, proven). Else they go as the next message.
+     */
+    val takesQueueMidRun: Boolean get() = !runsOwnLoop
 
     fun turn(request: TurnRequest): Flow<BackendEvent>
 }
@@ -131,10 +148,13 @@ sealed interface AgentEvent {
      * One call to the model is done, and what it read and wrote (1.0.56). [measured] is false when
      * the backend runs its own loop and the numbers are the whole run's, not one call's.
      */
-    data class Round(val usage: Usage, val measured: Boolean) : AgentEvent
+    data class Round(val usage: Usage, val measured: Boolean, val served: String = "") : AgentEvent
 
-    /** The run is over. [outOfSteps]: it was stopped at its cap of rounds, not finished, so its last words are not its answer. */
-    data class Done(val stop: StopReason, val usage: Usage, val outOfSteps: Boolean = false) : AgentEvent
+    /**
+     * The run is over. [outOfSteps]: it was stopped at its cap of rounds, not finished, so its last words are not its answer.
+     * [served]: the model the provider last said answered; empty when it never said.
+     */
+    data class Done(val stop: StopReason, val usage: Usage, val outOfSteps: Boolean = false, val served: String = "") : AgentEvent
     /** [retryable]: the provider said it was busy or unreachable — worth trying again later (unattended work waits it out). */
     data class Failed(val message: String, val auth: Boolean, val retryable: Boolean = false) : AgentEvent
 }
@@ -159,10 +179,18 @@ class AgentLoop(
      * tools. None by default — the panel's tools change the one deck on screen, in the order the model wrote them.
      */
     private val together: (Part.ToolUse) -> Boolean = { false },
+    /**
+     * What the person queued while the run works (2026-12), taken as read: on an API, with the next tool results, led by
+     * [QueuedWords.LEAD]; a backend that runs its own loop is handed it on the request. What is queued during the last
+     * round is left here, for the caller to send as the next message once the answer lands.
+     */
+    private val inbox: () -> List<Queued> = { emptyList() },
 ) {
     fun run(request: TurnRequest): Flow<AgentEvent> = flow {
         var history = request.history
         var usage = Usage()
+        var served = ""
+        val handed = if (backend.runsOwnLoop && backend.takesQueueMidRun) inbox else null
         var resume = request.resume
         var pruned = false
         for (step in 0 until maxSteps) {
@@ -183,7 +211,7 @@ class AgentLoop(
                 finished = null
                 failed = null
                 var said = false
-                backend.turn(request.copy(history = history, resume = resume)).collect { event ->
+                backend.turn(request.copy(history = history, resume = resume, inbox = handed)).collect { event ->
                     when (event) {
                         is BackendEvent.TextDelta -> {
                             said = true
@@ -198,6 +226,10 @@ class AgentLoop(
                         }
                         is BackendEvent.Finished -> finished = event
                         is BackendEvent.Failed -> failed = event
+                        is BackendEvent.Delivered -> {
+                            history = history + event.turn
+                            emit(AgentEvent.Appended(event.turn))
+                        }
                     }
                 }
                 val f = failed ?: break
@@ -229,9 +261,10 @@ class AgentLoop(
                 emit(AgentEvent.Failed("The model stopped without an answer.", auth = false))
                 return@flow
             }
+            if (done.served.isNotBlank()) served = done.served
             done.usage?.let {
                 usage += it
-                emit(AgentEvent.Round(it, measured = !backend.runsOwnLoop))
+                emit(AgentEvent.Round(it, measured = !backend.runsOwnLoop, served = done.served))
             }
             val turn = done.turn ?: done.text.takeIf { it.isNotBlank() }?.let { ChatTurn.assistant(it, now()) }
             if (turn != null) {
@@ -246,7 +279,7 @@ class AgentLoop(
                 emit(AgentEvent.Notice(if (calls.isEmpty()) CUT_ANSWER else CUT_CALLS))
             }
             if (backend.runsOwnLoop || done.stop != StopReason.TOOL_USE || calls.isEmpty()) {
-                emit(AgentEvent.Done(done.stop, usage))
+                emit(AgentEvent.Done(done.stop, usage, served = served))
                 return@flow
             }
             // One after another, on purpose: tools change the one deck on screen, and the order the model wrote them in is
@@ -259,13 +292,14 @@ class AgentLoop(
                 done.forEach { emit(AgentEvent.ToolDone(it)); results += it }
             }
             // Every result in one turn: splitting them teaches a model to stop calling tools together. Pictures a
-            // result brings (1.1.x) follow the results in that turn, where every wire may put a picture.
-            val answer = ChatTurn(Role.USER, results + results.flatMap { it.pictures }, now())
+            // result brings (1.1.x) follow the results in that turn, where every wire may put a picture. Words the person
+            // queued while the tools ran (2026-12) come last, read by the model at this step, never as an interruption.
+            val answer = ChatTurn(Role.USER, results + results.flatMap { it.pictures } + QueuedWords.parts(inbox()), now())
             history = history + answer
             emit(AgentEvent.Appended(answer))
         }
         emit(AgentEvent.Notice("Stopped after $maxSteps rounds of tools. Say “go on” to continue."))
-        emit(AgentEvent.Done(StopReason.MAX_TOKENS, usage, outOfSteps = true))
+        emit(AgentEvent.Done(StopReason.MAX_TOKENS, usage, outOfSteps = true, served = served))
     }
 
     /** One call, its result held to [Compaction.RESULT_CAP] and its failure said, never thrown. */

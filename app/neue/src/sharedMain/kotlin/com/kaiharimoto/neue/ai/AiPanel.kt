@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import com.kaiharimoto.neue.kit.MicroLink
 import com.kaiharimoto.neue.kit.keepsPresses
 import com.kaiharimoto.neue.ai.chessy.chessySpot
@@ -152,7 +153,11 @@ private fun Head(ai: AiState, phone: Boolean) {
                     AiSession.MODE_PRINCIPLES -> "first principles"
                     else -> "being taught"
                 } + " · " + provider.label
-                else -> provider.label + (connection?.model?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+                // The model by name, and the one the provider says answered when that differs (2026-12, kai: "It's not
+                // clear which models I'm using").
+                else -> provider.label + (connection?.model?.takeIf { it.isNotBlank() }?.let { " · " + ModelNames.label(it, connection.provider).substringBefore(':') } ?: "") +
+                    (ai.served?.takeIf { (id, setting, ran) -> connection != null && id == connection.id && setting == connection.model && ran != setting }
+                        ?.let { " → " + ModelNames.short(it.third) } ?: "")
             }
             // The model's name is the way to its settings (1.0.54): model, effort and the rest, without the setup.
             if (provider != null && !ai.wizardOpen) {

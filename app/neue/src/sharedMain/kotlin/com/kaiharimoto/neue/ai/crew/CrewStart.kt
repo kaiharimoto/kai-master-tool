@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.neue.ai.ModelPicker
+import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.duel.effects.FxCost
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
@@ -134,9 +137,12 @@ fun CrewStartDialog(ai: AiState) {
                 // on and decides on. Changed here as the quick settings change it.
                 FieldLabel("Orchestrator")
                 MuSelect(connection?.id.orEmpty(), ai.prefs.connections.map { it.id }, { id ->
-                    ai.prefs.connections.firstOrNull { it.id == id }?.let { cn -> cn.label.ifBlank { cn.provider } + (cn.model.takeIf { m -> m.isNotBlank() }?.let { m -> " · $m" } ?: "") } ?: "None set up"
+                    ai.prefs.connections.firstOrNull { it.id == id }?.let { cn -> cn.label.ifBlank { Providers.byId(cn.provider)?.label ?: cn.provider } + " · " + ModelNames.label(cn.model, cn.provider).substringBefore(':') } ?: "None set up"
                 }, { id -> if (id != connection?.id) ai.use(id) }, small = true)
                 Help("It decides and gives the agents their work; it is the panel's connection, so this changes the panel's too.", Modifier.padding(top = 4.dp))
+                // Its model (2026-12, kai: "I can't choose fable 5.2 as my orchestrator"): the quick settings' picker, the
+                // connection's own model changed as there.
+                connection?.let { cn -> Column(Modifier.padding(top = 6.dp)) { ModelPicker(ai, cn, small = true, label = "Orchestrator's model") } }
             }
             Column {
                 FieldLabel("Agents' models")

@@ -91,7 +91,7 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
         }
         val stop = stopOf(reason)
         if (stop == StopReason.REFUSAL && parts.none { it is Part.Text }) parts.add(0, Part.Text("I can't help with that one."))
-        emit(BackendEvent.Finished(stop, ChatTurn(Role.ASSISTANT, parts, now()), usageOf(model, message.usage())))
+        emit(BackendEvent.Finished(stop, ChatTurn(Role.ASSISTANT, parts, now()), usageOf(model, message.usage()), served = runCatching { message.model().asString() }.getOrDefault("")))
     } catch (c: kotlinx.coroutines.CancellationException) {
         throw c
     } catch (t: Throwable) {
