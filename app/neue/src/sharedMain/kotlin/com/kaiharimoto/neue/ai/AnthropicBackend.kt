@@ -160,6 +160,8 @@ class AnthropicBackend(
                     stop,
                     ChatTurn(Role.ASSISTANT, parts, now()),
                     Usage(u.inputTokens(), u.outputTokens(), u.cacheReadInputTokens().orElse(0L), u.cacheCreationInputTokens().orElse(0L)),
+                    // The model Anthropic says answered (2026-12), never the setting.
+                    served = runCatching { message.model().asString() }.getOrDefault(""),
                 ),
             )
         } catch (c: kotlinx.coroutines.CancellationException) {

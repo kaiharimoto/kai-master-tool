@@ -235,6 +235,9 @@ class OpenAiStream(
     private val calls = LinkedHashMap<Int, Call>()
     private var finish: String? = null
     private var usage: Usage? = null
+
+    /** The model the server says answered, from any chunk's `model` (2026-12); empty when none says. */
+    private var served: String = ""
     private var error: String? = null
 
     /** An event's `data:` lines so far: servers may split one JSON over several (SSE joins them). */
@@ -273,6 +276,7 @@ class OpenAiStream(
             error = (e as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: e.toString()
             return emptyList()
         }
+        (chunk["model"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { served = it }
         (chunk["usage"] as? JsonObject)?.let { u ->
             usage = Usage(
                 // OpenAI counts the cached tokens inside prompt_tokens; Anthropic apart. Kept apart here
@@ -354,7 +358,7 @@ class OpenAiStream(
             reasoning = reasoning.toString().takeIf { dialect == WireDialect.DEEPSEEK && it.isNotEmpty() },
             extra = messageExtra,
         )
-        return BackendEvent.Finished(stop, turn, usage)
+        return BackendEvent.Finished(stop, turn, usage, served = served)
     }
 
     private fun parseArgs(raw: String): JsonObject {

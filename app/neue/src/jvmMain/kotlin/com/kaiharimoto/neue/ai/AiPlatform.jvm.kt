@@ -169,7 +169,7 @@ actual object AiDesk {
             }.getOrElse { ProcessResult(-1, "", it.message ?: it::class.simpleName.orEmpty()) }
         }
 
-    actual fun lines(args: List<String>, stdin: String?, workDir: File?, env: Map<String, String>): Flow<ProcessLine> = callbackFlow {
+    actual fun lines(args: List<String>, stdin: String?, workDir: File?, env: Map<String, String>, feed: kotlinx.coroutines.channels.ReceiveChannel<String>?): Flow<ProcessLine> = callbackFlow {
         val p = try {
             builder(args, workDir, env).start()
         } catch (t: Throwable) {
@@ -190,9 +190,18 @@ actual object AiDesk {
             }
         }
         // Interrupted when the answer is let go (awaitClose): a wait cut short there ends the thread, said nowhere.
+        // stdin kept open for the person's queued words (2026-12): written as each comes, closed when the feed is.
+        val inWriter = if (feed == null) null else Background.thread("a command-line app's input") {
+            runCatching {
+                p.outputStream.use { out ->
+                    stdin?.let { out.write(it.toByteArray()); out.flush() }
+                    kotlinx.coroutines.runBlocking { for (line in feed) { out.write(line.toByteArray()); out.flush() } }
+                }
+            }
+        }
         val outReader = Background.thread("a command-line app's output") {
             runCatching {
-                p.outputStream.use { out -> stdin?.let { out.write(it.toByteArray()) } }
+                if (inWriter == null) p.outputStream.use { out -> stdin?.let { out.write(it.toByteArray()) } }
                 // Every line, in order, never dropped: a CLI streams one line per delta, and a
                 // full buffer that let a line go was the "bits of typos" of 1.0.43 (1.0.46).
                 p.inputStream.bufferedReader(Charsets.UTF_8).forEachLine { trySendBlocking(ProcessLine.Out(it)) }
@@ -209,6 +218,8 @@ actual object AiDesk {
                 p.destroy()
             }
             outReader.interrupt()
+            inWriter?.interrupt()
+            feed?.cancel()
         }
     }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO)
 

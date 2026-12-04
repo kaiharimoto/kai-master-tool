@@ -181,6 +181,8 @@ fun AiState.compactNow(focus: String? = null) {
             running = false
             status = null
             job = null
+            // Words sent while it summarised (2026-12) go now, as the next message.
+            sendQueuedNext()
         }
     }
 }
@@ -220,6 +222,8 @@ fun AiState.startFresh() {
             running = false
             status = null
             job = null
+            // Words sent while it summarised (2026-12) go now, as the next message.
+            sendQueuedNext()
         }
     }
 }

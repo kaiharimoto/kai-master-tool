@@ -1545,7 +1545,41 @@ private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: St
             )))
         }
     }
+    // 2026-12: a Claude Code connection on an alias, so the head shows the alias and the model that answered.
+    if (mode == "queue" || mode == "orchestrator") {
+        h.neue.update {
+            it.copy(ai = it.ai.copy(
+                connections = it.ai.connections + AiConnection("claude-code-demo", "claude-code", "", "fable"),
+                active = "claude-code-demo",
+            ))
+        }
+    }
     when (mode) {
+        // 2026-12: two messages queued while it works, read at its next step; the head says which model answered.
+        "queue" -> {
+            val now = System.currentTimeMillis()
+            ai.preview(
+                AiSession(
+                    id = "studio-queue", title = "Side for Maliss", connection = "claude-code-demo",
+                    turns = listOf(
+                        ChatTurn.user("Side this deck for a field of Maliss and Mitsurugi."),
+                        ChatTurn.assistant("Reading the deck and the field first."),
+                        ChatTurn(
+                            com.kaiharimoto.mastertool.core.ai.Role.USER,
+                            listOf(Part.ToolResult("t-1", "get_deck", "{}", summary = "Read the open deck")) +
+                                com.kaiharimoto.mastertool.core.ai.QueuedWords.parts(listOf(com.kaiharimoto.mastertool.core.ai.Queued("Keep three Ash Blossom whatever you do."))),
+                        ),
+                    ),
+                    createdAt = now, updatedAt = now,
+                ),
+            )
+            ai.pretendWorking("Reading the field's lists")
+            ai.pretendQueued(listOf("And write the plan for going second as well", "Then check the Side Deck stays at fifteen"), midRun = true, answered = "claude-fable-5-2")
+            ai.draft = "Also"
+        }
+        "orchestrator" -> {
+            ai.crewStartOpen = true
+        }
         "wizard", "setup", "saved" -> {
             ai.openWizard()
             step?.let { spec ->

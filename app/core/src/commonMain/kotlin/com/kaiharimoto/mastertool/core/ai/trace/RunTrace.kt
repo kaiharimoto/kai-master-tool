@@ -41,6 +41,11 @@ data class RunTrace(
     val usage: Usage = Usage(),
     /** In US dollars: the provider's own figure, else the list price's ([Prices]), else null. */
     val costUsd: Double? = null,
+    /**
+     * The model the provider said answered (2026-12), which may differ from [model], the setting (an alias resolved, a
+     * fallback). Empty when it never said, and in every trace written before this build.
+     */
+    val served: String = "",
 ) {
     /** One round: what the model read and wrote. */
     @Serializable
@@ -85,6 +90,12 @@ class RunTracer(
     private var usage = Usage()
     private var failure = ""
     private var outOfSteps = false
+    private var served = ""
+
+    /** The model the provider says answered; the latest said wins. */
+    fun served(model: String) {
+        if (model.isNotBlank()) served = model
+    }
 
     fun round(u: Usage) {
         rounds += RunTrace.Round(u.input, u.output, u.cacheRead, u.cacheWrite)
@@ -128,11 +139,12 @@ class RunTracer(
         // A call still open when the run ended (a Stop between call and answer) is kept as unanswered.
         open.forEach { (_, p) -> tools += RunTrace.ToolCall(p.first, (at - p.second).coerceAtLeast(0), failed = true) }
         open.clear()
-        val price = Prices.of(provider, model)
+        val price = Prices.of(provider, served.ifBlank { model }) ?: Prices.of(provider, model)
         val cost = usage.costUsd ?: price?.let { Prices.cost(it, usage) }
         return RunTrace(
             id = id, session = session, mode = mode, provider = provider, model = model, started = started, ended = at,
             rounds = rounds.toList(), tools = tools.toList(), retries = retries, end = end, failure = failure, usage = usage, costUsd = cost,
+            served = served,
         )
     }
 }
@@ -247,11 +259,17 @@ object TraceWords {
 /** The loop's [e] at [at], fed to the trace: the events that say what a run did and cost; the words are passed over. */
 fun RunTracer.feed(e: AgentEvent, at: Long) {
     when (e) {
-        is AgentEvent.Round -> round(e.usage)
+        is AgentEvent.Round -> {
+            served(e.served)
+            round(e.usage)
+        }
         AgentEvent.Retrying -> retry()
         is AgentEvent.ToolRunning -> toolStarted(e.call.id, e.call.name, at)
         is AgentEvent.ToolDone -> toolDone(e.result.id, e.result.name, e.result.isError, e.result.content, at)
-        is AgentEvent.Done -> done(e.usage, e.outOfSteps)
+        is AgentEvent.Done -> {
+            served(e.served)
+            done(e.usage, e.outOfSteps)
+        }
         is AgentEvent.Failed -> failed(e.message)
         else -> Unit
     }
@@ -275,7 +293,10 @@ fun Flow<AgentEvent>.traced(tracer: RunTracer, now: () -> Long, keep: (RunTrace)
 fun Flow<BackendEvent>.tracedTurn(tracer: RunTracer, now: () -> Long, keep: (RunTrace) -> Unit): Flow<BackendEvent> =
     onEach { e ->
         when (e) {
-            is BackendEvent.Finished -> e.usage?.let(tracer::round)
+            is BackendEvent.Finished -> {
+                tracer.served(e.served)
+                e.usage?.let(tracer::round)
+            }
             is BackendEvent.Failed -> tracer.failed(e.message)
             else -> Unit
         }

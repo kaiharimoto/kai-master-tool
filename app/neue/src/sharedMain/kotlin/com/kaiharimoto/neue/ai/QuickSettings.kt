@@ -54,17 +54,6 @@ fun QuickSettings(ai: AiState) {
     val prefs = ai.prefs
     val connection = prefs.connection
     val provider = Providers.byId(connection?.provider)
-    var models by remember(connection?.id) { mutableStateOf(provider?.presetModels.orEmpty()) }
-    var listing by remember(connection?.id) { mutableStateOf(false) }
-    // The provider's own list of models, fetched once per connection shown.
-    LaunchedEffect(connection?.id) {
-        val p = provider ?: return@LaunchedEffect
-        if (connection == null || p.wire == Wire.CLAUDE_CLI || p.wire == Wire.CODEX_CLI) return@LaunchedEffect
-        listing = true
-        listModels(p, ai.secret(connection).orEmpty(), connection.baseUrl ?: p.baseUrl).onSuccess { if (it.isNotEmpty()) models = it }
-        listing = false
-    }
-    var typed by remember(connection?.id) { mutableStateOf(connection?.model.orEmpty()) }
     var name by remember { mutableStateOf(ai.name) }
     MuDialog(
         title = "${ai.name} · settings",
@@ -97,22 +86,8 @@ fun QuickSettings(ai: AiState) {
                 MuSelect(connection, prefs.connections, { it?.label?.ifBlank { null } ?: Providers.byId(it?.provider)?.label ?: "None" }, { it?.let { ai.use(it.id) } }, Modifier.fillMaxWidth())
             }
             if (connection != null && provider != null) {
-                FieldLabel("Model", hint = if (listing) "asking ${provider.label}…" else "${provider.label}${if (models.isNotEmpty()) " · ${models.size} offered" else ""}")
-                if (models.isNotEmpty()) {
-                    MuSelect(connection.model.takeIf { it in models } ?: "", listOf("") + models, { it.ifBlank { "Default" } }, { m ->
-                        typed = m
-                        ai.tweak(connection.id) { it.copy(model = m) }
-                    }, Modifier.fillMaxWidth())
-                }
-                MuInput(typed, { typed = it.trim() }, Modifier.fillMaxWidth(), placeholder = "Or type a model's id", mono = true, dense = true, onSubmit = {
-                    ai.tweak(connection.id) { it.copy(model = typed) }
-                })
-                if (typed != connection.model) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MuButton("Use ${typed.ifBlank { "the default" }}", { ai.tweak(connection.id) { it.copy(model = typed) } }, variant = BtnVariant.SECONDARY)
-                        Small("Enter does the same.", color = c.ink45)
-                    }
-                }
+                // The model (2026-12): shared with the crew start's Orchestrator, each said by name.
+                ModelPicker(ai, connection)
                 // How much the model reads at once (1.0.56): read off its name, unless the person knows better.
                 if (provider.wire != com.kaiharimoto.mastertool.core.ai.providers.Wire.CLAUDE_CLI && provider.wire != com.kaiharimoto.mastertool.core.ai.providers.Wire.CODEX_CLI) {
                     val guessed = ContextWindows.of(connection.provider, connection.model, provider.kind == ConnectKind.LOCAL)

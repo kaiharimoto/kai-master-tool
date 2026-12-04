@@ -1,0 +1,140 @@
+package com.kaiharimoto.neue
+
+import com.kaiharimoto.mastertool.core.ai.BackendEvent
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.ModelBackend
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.QueuedWords
+import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.StopReason
+import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.neue.ai.submit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * Messages queued while Ai works (kai, 2026-12: "queue messages while the ai works without interrupting like how claude
+ * currently works"): the composer's send while a run is under way queues, the run reads the queue at its next step, what is
+ * left when the answer lands goes as the next message, and Stop gives the queue back to the box.
+ */
+class AiQueueTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** A model whose rounds are scripted: each may wait on a gate before it answers; it keeps what each request held. */
+    private class Gated(val rounds: List<suspend (TurnRequest) -> BackendEvent>) : ModelBackend {
+        override val runsOwnLoop = false
+        val requests = mutableListOf<TurnRequest>()
+        override fun turn(request: TurnRequest) = flow {
+            requests += request
+            emit(rounds[(requests.size - 1).coerceAtMost(rounds.size - 1)](request))
+        }
+    }
+
+    private suspend fun NeueHolders.connect(model: ModelBackend) = withContext(Dispatchers.Main) {
+        val conn = AiConnection("c-queue", "anthropic", model = "scripted")
+        neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to model
+    }
+
+    private suspend fun until(what: String, check: () -> Boolean) = withTimeout(20_000) {
+        while (!withContext(Dispatchers.Main) { check() }) delay(20)
+    }
+
+    private val calc = Part.ToolUse("c1", "calculate", buildJsonObject { put("expression", "1+1") })
+
+    @Test
+    fun aMessageSentWhileItWorksIsQueuedAndReadWithTheNextResults() = runBlocking {
+        val h = TestHolders.make(scope)
+        val gate = CompletableDeferred<Unit>()
+        val model = Gated(
+            listOf(
+                { gate.await(); BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(calc)), Usage(10, 2)) },
+                { BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Two, and noted."), Usage(10, 2), served = "claude-fable-5-2") },
+            ),
+        )
+        h.connect(model)
+        withContext(Dispatchers.Main) { h.ai.submit("What is one and one?") }
+        until("running") { h.ai.running }
+        // Sent while it works: queued, never dropped and never an interruption.
+        withContext(Dispatchers.Main) {
+            h.ai.draft = "Also, keep it short"
+            h.ai.submit(h.ai.draft)
+            assertEquals(listOf("Also, keep it short"), h.ai.queued.map { it.text })
+            assertEquals("", h.ai.draft, "the box is free again")
+            assertTrue(h.ai.running, "the run goes on")
+        }
+        gate.complete(Unit)
+        until("done") { !h.ai.running }
+        val second = model.requests[1].history.last()
+        assertTrue(second.isToolResults, "it rode with the tool results")
+        assertEquals(listOf("Also, keep it short"), second.parts.mapNotNull { QueuedWords.of(it) })
+        withContext(Dispatchers.Main) {
+            assertTrue(h.ai.queued.isEmpty())
+            // Where it was read, in the conversation, as the person's.
+            val turns = h.ai.session!!.turns
+            val at = turns.indexOfFirst { t -> t.parts.any { QueuedWords.of(it) != null } }
+            assertTrue(at > 0 && turns[at - 1].toolUses.isNotEmpty() && turns[at + 1].role == Role.ASSISTANT, "between the call and the answer")
+            assertEquals(2, model.requests.size, "nothing left to send after")
+            assertEquals("claude-fable-5-2", h.ai.served?.third, "the model the provider said answered")
+        }
+    }
+
+    @Test
+    fun aMessageQueuedDuringTheLastRoundIsTheNextMessage() = runBlocking {
+        val h = TestHolders.make(scope)
+        val gate = CompletableDeferred<Unit>()
+        val model = Gated(
+            listOf(
+                { gate.await(); BackendEvent.Finished(StopReason.END, ChatTurn.assistant("The Main Deck is done."), Usage(10, 2)) },
+                { BackendEvent.Finished(StopReason.END, ChatTurn.assistant("The Extra Deck next."), Usage(10, 2)) },
+            ),
+        )
+        h.connect(model)
+        withContext(Dispatchers.Main) { h.ai.submit("Build the Main Deck") }
+        until("running") { h.ai.running }
+        withContext(Dispatchers.Main) { h.ai.submit("And the Extra Deck?") }
+        gate.complete(Unit)
+        until("both answered") { model.requests.size == 2 && !h.ai.running }
+        val next = model.requests[1].history.last { it.role == Role.USER }
+        assertFalse(next.isToolResults)
+        assertEquals("And the Extra Deck?", next.text, "a message of its own, once the answer landed")
+        withContext(Dispatchers.Main) { assertTrue(h.ai.queued.isEmpty()) }
+    }
+
+    @Test
+    fun stopGivesTheQueueBackToTheBox() = runBlocking {
+        val h = TestHolders.make(scope)
+        val model = Gated(listOf({ awaitCancellation() }))
+        h.connect(model)
+        withContext(Dispatchers.Main) { h.ai.submit("Study the whole format") }
+        until("running") { h.ai.running }
+        withContext(Dispatchers.Main) {
+            h.ai.submit("first thought")
+            h.ai.submit("second thought")
+            h.ai.draft = "typing"
+            assertEquals(2, h.ai.queued.size)
+            h.ai.stop()
+            assertFalse(h.ai.running)
+            assertTrue(h.ai.queued.isEmpty(), "nothing left queued")
+            assertEquals("typing\n\nfirst thought\n\nsecond thought", h.ai.draft, "back in the box, in order, never lost")
+        }
+        delay(300)
+        assertEquals(1, model.requests.size, "nothing was sent after the Stop")
+    }
+}

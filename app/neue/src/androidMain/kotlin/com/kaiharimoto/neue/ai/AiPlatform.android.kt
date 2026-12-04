@@ -83,7 +83,7 @@ actual object AiDesk {
     actual suspend fun run(args: List<String>, stdin: String?, workDir: File?, env: Map<String, String>, timeoutMs: Long): ProcessResult =
         ProcessResult(-1, "", "Command-line apps run on the desktop app only.")
 
-    actual fun lines(args: List<String>, stdin: String?, workDir: File?, env: Map<String, String>): Flow<ProcessLine> =
+    actual fun lines(args: List<String>, stdin: String?, workDir: File?, env: Map<String, String>, feed: kotlinx.coroutines.channels.ReceiveChannel<String>?): Flow<ProcessLine> =
         flowOf(ProcessLine.Exit(-1, "Command-line apps run on the desktop app only."))
 
     actual fun openTerminal(command: String): Boolean = false

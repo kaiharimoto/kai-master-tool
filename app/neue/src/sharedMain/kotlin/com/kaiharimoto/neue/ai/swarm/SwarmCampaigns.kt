@@ -106,6 +106,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         // One line each, its words capped: a model's failure or a long reason never grows the log past reading.
         val entry = made.copy(why = CampaignDecisions.why(made.why).takeIf { made.why.length > CampaignDecisions.WHY_CHARS || '\n' in made.why } ?: made.why)
         SwarmFiles.append(f, CampaignLog.line(entry))
+        // A campaign's pause or stop says why in the app's log too (2026-12): its reason, never a word of the work.
+        if (entry.kind == CampaignKinds.PAUSED || entry.kind == CampaignKinds.STOPPED) {
+            DiagnosticLog.event("heavy-swarm campaign $id ${if (entry.kind == CampaignKinds.PAUSED) "paused" else "stopped"}: ${entry.why.ifBlank { "by the person" }}")
+        }
         tails[id] = f.length() to (entry.n + 1)
         revision++
         entry
@@ -168,6 +172,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
      * and run again only when the switch is on and the app is opened — the desk let sleep, and the start at login taken out.
      */
     fun switchedOff() {
+        if (loops.isNotEmpty()) DiagnosticLog.event("heavy-swarm switched off: ${loops.size} campaign loop(s) stopped, their state kept")
         // A declared gate series stops with the switch (§17): it writes nothing after.
         ai.h.playbookSeries.stopDeclared()
         loops.values.toList().forEach { it.cancel() }

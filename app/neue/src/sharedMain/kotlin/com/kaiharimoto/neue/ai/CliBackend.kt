@@ -14,7 +14,15 @@ import com.kaiharimoto.mastertool.core.ai.cli.CodexCli
 import com.kaiharimoto.mastertool.core.ai.cli.CodexStream
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Queued
+import com.kaiharimoto.mastertool.core.ai.QueuedWords
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import java.io.File
@@ -41,6 +49,13 @@ class CliBackend(
 ) : ModelBackend {
     override val runsOwnLoop = true
 
+    /**
+     * Claude Code reads a user message written to its stdin mid-run at its next step (2026-12, proven on 2.1.336 with
+     * `--input-format stream-json`: the message joined the same turn after a tool's result). Codex's `exec` takes its
+     * prompt once, so words queued for it go as the next message.
+     */
+    override val takesQueueMidRun: Boolean get() = wire == Wire.CLAUDE_CLI
+
     override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
         val last = request.history.lastOrNull { it.role == Role.USER && !it.isToolResults }
         val message = last?.parts?.mapNotNull {
@@ -61,7 +76,7 @@ class CliBackend(
                 val system = CliRun.turnFile(workDir, "system", "md", request.system).also { made += it }
                 // The token lives in memory for the app's lifetime; on disk only in this file, only while this turn runs.
                 val config = CliRun.turnFile(workDir, "mcp", "json", ClaudeCli.mcpConfig(mcp.url, mcp.token)).also { made += it }
-                ClaudeCli.launch(program, words, system.absolutePath, config.absolutePath, request.model, request.effort, resume, last?.images.orEmpty(), web, request.maxTurns)
+                ClaudeCli.launch(program, words, system.absolutePath, config.absolutePath, request.model, request.effort, resume, last?.images.orEmpty(), web, request.maxTurns, streamInput = request.inbox != null)
             }
             else -> {
                 // Codex takes no system prompt from the command line: the first message of a
@@ -73,12 +88,12 @@ class CliBackend(
             }
         }
         try {
-            var run = run(launch(message, request.resume))
+            var run = run(launch(message, request.resume), request.inbox)
             // A Claude Code conversation begun in the old working folder is not found from this one (1.0.99):
             // its words go to a new session instead, before anything of this turn was shown.
             if (wire == Wire.CLAUDE_CLI && !request.resume.isNullOrBlank() && !run.spoke && run.lostSession) {
                 made.forEach { it.delete() }
-                run = run(launch(CliCarry.message(request.history, message), null))
+                run = run(launch(CliCarry.message(request.history, message), null), request.inbox)
             }
             val exit = run.exit
             emit(
@@ -98,20 +113,53 @@ class CliBackend(
             get() = CliCarry.lostSession((finished as? BackendEvent.Failed)?.message) || CliCarry.lostSession(exit?.errTail)
     }
 
-    private suspend fun FlowCollector<BackendEvent>.run(launch: CliLaunch): Run {
+    private suspend fun FlowCollector<BackendEvent>.run(launch: CliLaunch, inbox: (() -> List<Queued>)?): Run {
         val claude = ClaudeStream()
         val codex = CodexStream()
         var exit: ProcessLine.Exit? = null
         var spoke = false
-        AiDesk.lines(launch.args, launch.stdin, workDir, launch.env).collect { line ->
-            when (line) {
-                is ProcessLine.Out -> (if (wire == Wire.CLAUDE_CLI) claude.line(line.text) else codex.line(line.text)).forEach {
-                    if (it is BackendEvent.TextDelta || it is BackendEvent.ToolSeen || it is BackendEvent.ReasoningDelta) spoke = true
-                    emit(it)
+        // The person's queued words (2026-12): looked for while Claude Code works, written to its stdin as a user message,
+        // and shown as theirs with the next line it prints. Closed at its `result`: a message written in that very moment
+        // is a turn of its own, whose `result` is read too, so nothing written is ever lost.
+        val feed = if (inbox != null && wire == Wire.CLAUDE_CLI) Channel<String>(Channel.UNLIMITED) else null
+        val delivered = java.util.concurrent.ConcurrentLinkedQueue<ChatTurn>()
+        suspend fun flushDelivered() {
+            while (true) emit(BackendEvent.Delivered(delivered.poll() ?: break))
+        }
+        coroutineScope {
+            val watcher = if (feed == null || inbox == null) null else launch {
+                while (isActive && !feed.isClosedForSend) {
+                    val taken = inbox()
+                    if (taken.isNotEmpty()) {
+                        val turn = ChatTurn(Role.USER, QueuedWords.parts(taken), System.currentTimeMillis())
+                        if (feed.trySend(ClaudeCli.userLine(QueuedWords.line(taken), taken.flatMap { it.images })).isSuccess) delivered += turn
+                    }
+                    delay(QUEUE_LOOK_MS)
                 }
-                is ProcessLine.Exit -> exit = line
             }
+            AiDesk.lines(launch.args, launch.stdin, workDir, launch.env, feed).collect { line ->
+                flushDelivered()
+                when (line) {
+                    is ProcessLine.Out -> (if (wire == Wire.CLAUDE_CLI) claude.line(line.text) else codex.line(line.text)).forEach {
+                        if (it is BackendEvent.TextDelta || it is BackendEvent.ToolSeen || it is BackendEvent.ReasoningDelta) spoke = true
+                        emit(it)
+                    }
+                    is ProcessLine.Exit -> exit = line
+                }
+                if (feed != null && claude.finished != null && !feed.isClosedForSend) {
+                    feed.close()
+                    watcher?.cancel()
+                }
+            }
+            watcher?.cancel()
+            feed?.close()
+            flushDelivered()
         }
         return Run(if (wire == Wire.CLAUDE_CLI) claude.finished else codex.finished, exit, spoke)
+    }
+
+    companion object {
+        /** How often the queue is looked at while Claude Code works. */
+        const val QUEUE_LOOK_MS = 300L
     }
 }

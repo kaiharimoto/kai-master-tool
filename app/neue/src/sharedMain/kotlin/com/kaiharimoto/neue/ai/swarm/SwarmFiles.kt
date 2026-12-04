@@ -67,6 +67,7 @@ internal object SwarmFiles {
         if (!f.isFile) return
         val all = CampaignLog.read(f.readText())
         append(f, CampaignLog.line(CampaignEntry(CampaignLog.next(all), System.currentTimeMillis(), CampaignKinds.PAUSED, why = RESTORED)))
+        DiagnosticLog.event("heavy-swarm campaign $campaign paused: $RESTORED")
     }
 
     const val RESTORED = "restored from a backup: press Go on to run it again"

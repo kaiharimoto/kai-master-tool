@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.mcp.McpReply
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 
@@ -58,8 +59,12 @@ expect object AiDesk {
         timeoutMs: Long = 20_000,
     ): ProcessResult
 
-    /** Runs a command, its standard output line by line; cancelling the flow ends the command. */
-    fun lines(args: List<String>, stdin: String?, workDir: File?, env: Map<String, String>): Flow<ProcessLine>
+    /**
+     * Runs a command, its standard output line by line; cancelling the flow ends the command. [feed] (2026-12): stdin is
+     * kept open after [stdin] and each line sent on it is written as it comes, until it is closed — Claude Code reading
+     * the person's queued words mid-run. Null: stdin is [stdin] alone, closed at once, as always.
+     */
+    fun lines(args: List<String>, stdin: String?, workDir: File?, env: Map<String, String>, feed: ReceiveChannel<String>? = null): Flow<ProcessLine>
 
     /** A terminal window running [command], for a sign-in that wants a person at the keyboard. */
     fun openTerminal(command: String): Boolean

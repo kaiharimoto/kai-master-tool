@@ -2885,6 +2885,42 @@ don't want there to be a cap to the knowledge". **Unbounded storage, budgeted re
   already past its old cap ("Memory is full") until Ai replaces or removes an entry, and puts the whole file into its
   prompt — it never deletes anything. Backups and sync carry the files as they are.
 
+#### Queued messages and which model answered (2026-12)
+
+kai: "i should also be able to queue messages while the ai works without interrupting like how claude currently works",
+and "It's not clear which models I'm using, and I can't choose fable 5.2 as my orchestrator."
+
+- **Queue.** The composer's Enter and Send call `AiState.submit` (`AiQueue.kt`): idle, it sends; while a run works, the
+  message (words and pictures) joins `AiState.queued`, drawn above the box by `QueuedRows` — the words on one line, Edit (back
+  into the box) and Remove, and when it goes: "reads it at its next step" or "sent when it finishes". `send` itself is
+  unchanged, so the app's own callers (Fine Tuning, Shootout, Effects) are still refused while a run works.
+- **Delivery at the next step.** `AgentLoop` takes an `inbox`: on an API the queued words ride in the turn of the next tool
+  results, after them, as ordinary `Part.Text` led by `QueuedWords.LEAD` ("While you worked, the person wrote: "), pictures
+  after each. No new `Part`: an older build reads such a turn as a results turn with text. `ChatTurn.isToolResults` is now
+  "has a result" (it already failed for a results turn carrying a picture). The chat draws each as the person's, marked
+  "Read while it worked", where it was read.
+- **Claude Code reads stdin mid-run.** Verified on Claude Code 2.1.336 (logged in): with `--input-format stream-json` and
+  stdin left open, a user message written while a Bash tool ran was taken in at the next step of the same turn (one `result`,
+  the answer obeying it). Written after a `result`, it starts a turn of its own with its own `result` (tokens per turn, cost
+  the process's so far). So `CliBackend` (Claude Code, a run with an inbox) launches with stream-json input, keeps stdin open
+  (`AiDesk.lines(feed = …)`), looks at the queue every 300 ms, writes each as a user message and shows it as the person's
+  (`BackendEvent.Delivered`), and closes stdin at the `result`; `ClaudeStream` adds a second turn's tokens. **Codex** takes
+  its prompt once (`exec`): its queue is sent when it finishes (`ModelBackend.takesQueueMidRun`).
+- **The end.** A queue left when the answer lands is sent as one next message (`sendQueuedNext`, also after a compaction).
+  Stop, Esc in the box while it works, or a failed run give every queued message back to the box, in order, its pictures
+  re-attached (`queueToBox`). The duel log's box (`sendDuel`) is not queued: it carries the table as it stands when sent,
+  so a queued cue would be stale; it still refuses while Ai answers.
+- **Which model.** `ModelNames.label` says Claude's ids by name ("Fable 5.2") and Claude Code's aliases with what each means
+  (`fable`: the newest Fable, 5.2 on Claude Code 2.1.321+; `default`, `best`, `opus`, `sonnet`, `haiku`, `opus[1m]`,
+  `sonnet[1m]`, `opusplan`), `defaultMeans` what Default is per provider, `note` that Fable on a Pro/Max plan may draw on
+  usage credits. `ModelPicker` (presets or the live list, a typed id) is quick settings' and the crew start's Orchestrator's.
+- **The model that answered** is the provider's word, never the setting: Anthropic's `message.model`, an OpenAI-compatible
+  chunk's `model`, Claude Code's `system`/`init` `model` and each `assistant` message's `message.model` (seen on 2.1.336:
+  `"model":"claude-haiku-5-5"` for `--model haiku`). It travels as `BackendEvent.Finished.served`, `AgentEvent.Round`/`Done`
+  `served`, `RunTrace.served`, and a crew's `CrewEntry.served` on `spent` and `ended`. The panel's head shows "setting → served"
+  when they differ (`AiState.served`, never stored); Diagnostics lists every connection's provider and model and the models
+  that answered.
+
 #### Going further — the roadmap
 
 The roadmap lives in `docs/AI-INTELLIGENCE.md` (1.0.97), built on the research: lessons that cite their runs and an
@@ -6405,6 +6441,20 @@ this app be a fully fledged harness". O.1 is the mechanism, with agents that onl
   - writing agents and claims (O.4).
 
   A task's transcript is not kept yet; its report and progress are in the log.
+
+#### Why a crew stopped (2026-12)
+
+kai: an overnight crew "failed part way and I don't know why". The crew's log kept each end, but the app's own log never heard
+it. Now every task's end goes to `DiagnosticLog.event` (`CrewEnds.taskLine`: crew, task, role, the connection's provider, the
+model that answered, its state and the end's own words — "Stalled: …", "Stopped: …", a `CrewFailure` word), and so does the
+crew's own end (`CrewEnds.crewLine`), once, from `Crews`' fold of the log (an earlier run's ends are not said again). A crew
+that stops short of finishing — its budget, a task failed, stopped or cut off — puts a note up: "The crew stopped: <why>". The
+chat's crew rows say "on <connection> · <model>", the served model once a round reports it. Heavy Swarm says a campaign's
+pause or stop, with its reason, in the same log (`SwarmCampaigns.append`, a restore's pause, the switch turned off).
+Names and reasons only: never a brief, a report or a word of the conversation.
+
+The Orchestrator row of the start dialog has the model picker under it (`ModelPicker`): the panel's connection's model,
+changed as quick settings change it.
 
 ### 4χ. Seminars: teaching Ai by doing (kai, 2026-12)
 

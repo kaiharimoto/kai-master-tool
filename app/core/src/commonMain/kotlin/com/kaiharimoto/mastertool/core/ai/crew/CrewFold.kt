@@ -37,6 +37,8 @@ data class TaskView(
     val lane: String = "",
     /** O.3c: the model its route resolved to when it started; empty before routes, or on the connection's default. */
     val model: String = "",
+    /** The model the provider last said answered it (2026-12); empty until one said. */
+    val served: String = "",
     /** O.2b: the part it last began, where a resume starts again. */
     val part: String = "",
     /** O.2b: false once its transcript passed its cap. */
@@ -141,11 +143,12 @@ object CrewFold {
                     spent += u
                     if (limit != null) overrun += u
                     if (e.costUsd == null && e.input + e.output + e.cacheRead + e.cacheWrite > 0) unpriced = true
-                    tasks.update(e.from) { it.copy(spent = it.spent + u) }
+                    tasks.update(e.from) { it.copy(spent = it.spent + u, served = e.served ?: it.served) }
                 }
                 CrewEntry.REPORT -> tasks.update(e.from) { it.copy(report = e.text) }
                 CrewEntry.ENDED -> tasks.update(e.from) {
                     it.copy(
+                        served = e.served ?: it.served,
                         state = when (e.state) {
                             CrewEntry.DONE -> TaskState.DONE
                             CrewEntry.CANCELLED -> TaskState.CANCELLED

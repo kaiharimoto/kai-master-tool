@@ -542,6 +542,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   buffer was the "typos"), and Claude Code's answer is committed from its snapshots.
   Setup ends on **Start chatting** and **What can you do?** (`AiDemo`); the name renames in
   place from the panel's head; the panel docks in immersive mode too.
+  **Queued messages and the served model** (2026-12, `NEUE.md` §4k): the composer's send while Ai works queues (`AiState.submit`,
+  `AiQueue.kt`, `QueuedRows`), read at the next step — with the next tool results as `Part.Text` led by `QueuedWords.LEAD`
+  (never a new `Part`), or on Claude Code through stdin (stream-json, verified on 2.1.336) — else sent when the answer lands;
+  Stop gives it back to the box. The provider's own word for the model that answered travels as `served` (`BackendEvent.Finished`,
+  `AgentEvent.Round`/`Done`, `RunTrace`, `CrewEntry`); models are said by name (`ModelNames.label`, `ModelPicker`).
   **1.0.47, the harness**: `calculate` (`Calc`), `hand_odds`, `todo_write`, `web_search`/
   `web_fetch` (Anthropic's server tools on Anthropic; DuckDuckGo then Yugipedia elsewhere),
   `rulings`/`archetype_guide` (Yugipedia, CC BY-SA, cached a week), `delegate` (a look-only
@@ -1182,6 +1187,8 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     looser than the person's tiers, failing closed when the budget cannot be measured. Only the person's Start begins
     one (`profile_propose` fills the dialog). A plan's own meter (`PlanUsage`) gets a reader only from a real capture of
     kai's plan.
+  - **Every task's end and the crew's own go to `DiagnosticLog.event` with their reasons** (`CrewEnds`, 2026-12), and a crew
+    that stops short puts a note up; names and reasons only. The Orchestrator row has the `ModelPicker`.
   - **Routes mix providers** (2026-12): scouts, workers and advisors each take any connection and a model from its live
     list (`RouteEditor`); the start dialog shows the orchestrator (the panel's connection) and edits each route. A Claude
     family on another maker's connection falls back to its own model, said. Routes are the person's clicks, never a

@@ -229,13 +229,13 @@ class CrewEngine(
         }
 
         /** One model call's use. Past the budget's stop, the second call after it cuts the task, with its last words as its report. */
-        suspend fun spent(u: Usage) {
+        suspend fun spent(u: Usage, served: String = "") {
             // A task cut off or cancelled ends at its next word to the engine, whatever its own code catches (O.2).
             currentCoroutineContext().ensureActive()
             active(task)
             // The call that reaches the stop is not one after it: only calls made once it was spent count toward the grace.
             val after = stopped != null
-            append(CrewEntry(0, now(), task, kind = CrewEntry.SPENT, input = u.input, output = u.output, cacheRead = u.cacheRead, cacheWrite = u.cacheWrite, costUsd = u.costUsd))
+            append(CrewEntry(0, now(), task, kind = CrewEntry.SPENT, input = u.input, output = u.output, cacheRead = u.cacheRead, cacheWrite = u.cacheWrite, costUsd = u.costUsd, served = served.ifBlank { null }))
             check()
             // Past the grace only: the calls up to it may be the one under way at the stop and the one writing the report,
             // whose words come after its use is counted (AgentLoop's Round before its Appended). A call that asks for no
@@ -304,7 +304,8 @@ class CrewEngine(
     }
 
     /** What a task's work ends with: its report, or why it failed. */
-    data class Outcome(val report: String, val failed: String? = null)
+    /** [served]: the model the provider last said answered (2026-12), kept on the task's end; empty when unsaid. */
+    data class Outcome(val report: String, val failed: String? = null, val served: String = "")
 
     /** A spawn granted ([task]) or refused ([refused]). */
     data class Spawned(val task: String? = null, val refused: String? = null)
@@ -449,11 +450,11 @@ class CrewEngine(
                         }
                         o != null && o.failed == null -> {
                             if (o.report.isNotBlank()) append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.REPORT, text = o.report))
-                            append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.DONE))
+                            append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.DONE, served = o.served.ifBlank { null }))
                         }
                         o != null -> {
                             if (o.report.isNotBlank()) append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.REPORT, text = o.report))
-                            append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.FAILED, text = o.failed!!))
+                            append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.FAILED, text = o.failed!!, served = o.served.ifBlank { null }))
                         }
                         stalled != null -> append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.FAILED, text = stalled))
                         else -> append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.CANCELLED, text = if (cancelled) "Cancelled." else "Ended."))

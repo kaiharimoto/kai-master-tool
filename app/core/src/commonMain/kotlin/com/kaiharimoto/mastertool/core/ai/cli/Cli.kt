@@ -119,6 +119,11 @@ object ClaudeCli {
         web: CliWeb = CliWeb.NONE,
         /** Its turns' limit ([TurnRequest.maxTurns]), passed as `--max-turns`; none when null. */
         maxTurns: Int? = null,
+        /**
+         * stdin as stream-json even with no picture (2026-12): kept open, the person's queued words are written to it as
+         * user messages and taken at the run's next step — proven on 2.1.336.
+         */
+        streamInput: Boolean = false,
     ): CliLaunch = CliLaunch(
         args = buildList {
             add(program)
@@ -126,7 +131,7 @@ object ClaudeCli {
             addAll(listOf("--output-format", "stream-json", "--verbose", "--include-partial-messages"))
             // A message with pictures (1.0.55) goes in as one stream-json user message, which
             // can carry image blocks; a message of words stays plain text on stdin.
-            if (images.any { it.data != null }) addAll(listOf("--input-format", "stream-json"))
+            if (streamInput || images.any { it.data != null }) addAll(listOf("--input-format", "stream-json"))
             addAll(listOf("--system-prompt-file", systemFile))
             addAll(listOf("--mcp-config", mcpFile, "--strict-mcp-config"))
             // Of Claude Code's own tools at most web search and fetch, and only those the turn was
@@ -145,7 +150,7 @@ object ClaudeCli {
             if (!resume.isNullOrBlank()) addAll(listOf("--resume", resume))
             if (maxTurns != null) addAll(listOf("--max-turns", maxTurns.toString()))
         },
-        stdin = if (images.any { it.data != null }) userLine(prompt, images) else prompt,
+        stdin = if (streamInput || images.any { it.data != null }) userLine(prompt, images) else prompt,
         // A question to the person (ask_user) waits on them through MCP: half an hour, not a minute (1.0.63).
         env = mapOf("MCP_TOOL_TIMEOUT" to TOOL_WAIT_MS.toString()),
     )
@@ -210,6 +215,16 @@ class ClaudeStream {
     private var needsBreak = false
     private var result: BackendEvent? = null
 
+    /**
+     * The model Claude Code says it runs (2026-12): `system`/`init`'s `model`, then each `assistant` message's
+     * `message.model` (proven on 2.1.336: `"model":"claude-haiku-5-5"` for `--model haiku`). Read tolerantly: absent is "".
+     */
+    var served: String = ""
+        private set
+
+    /** The usage so far: a message taken after a `result` starts another turn with a `result` of its own (2026-12). */
+    private var spent: Usage? = null
+
     val finished: BackendEvent? get() = result
 
     /** Words arriving: a new message's first words start a new paragraph. */
@@ -231,6 +246,7 @@ class ClaudeStream {
         when (o.str("type")) {
             "system" -> if (o.str("subtype") == "init") {
                 o.str("session_id")?.let { out += BackendEvent.Session(it) }
+                o.str("model")?.takeIf { it.isNotBlank() }?.let { served = it }
                 val servers = o["mcp_servers"] as? JsonArray
                 val ours = servers?.mapNotNull { it as? JsonObject }?.firstOrNull { it.str("name") == CliNames.MCP_NAME }
                 val status = ours?.str("status")
@@ -257,6 +273,7 @@ class ClaudeStream {
             }
             "assistant" -> {
                 val message = o["message"] as? JsonObject
+                message?.str("model")?.takeIf { it.isNotBlank() && it != "<synthetic>" }?.let { served = it }
                 val content = message?.get("content") as? JsonArray
                 content?.mapNotNull { it as? JsonObject }?.forEach { block ->
                     when (block.str("type")) {
@@ -290,12 +307,14 @@ class ClaudeStream {
                         cacheWrite = u.long("cache_creation_input_tokens"),
                         costUsd = o["total_cost_usd"]?.jsonPrimitive?.doubleOrNull,
                     )
-                }
+                // Tokens are each turn's own, the cost the process's so far (2.1.336): summed, and the latest cost.
+                }?.let { u -> spent?.let { (it + u).copy(costUsd = u.costUsd ?: it.costUsd) } ?: u }
+                if (usage != null) spent = usage
                 result = if (isError) {
                     val message = said.ifBlank { o.str("subtype") ?: "Claude Code stopped with an error." }
                     BackendEvent.Failed(message, auth = looksLikeAuth(message))
                 } else {
-                    BackendEvent.Finished(StopReason.END, turn = null, usage = usage, text = this.said.toString().ifBlank { text.toString().trim() }.ifBlank { said })
+                    BackendEvent.Finished(StopReason.END, turn = null, usage = usage, text = this.said.toString().ifBlank { text.toString().trim() }.ifBlank { said }, served = served)
                 }
             }
         }

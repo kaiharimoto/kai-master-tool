@@ -2166,4 +2166,42 @@ class OldDataTest {
         val now = j.encodeToString(com.kaiharimoto.mastertool.core.ai.AiSession.serializer(), s.copy(turns = s.turns + t.copy(wireFrom = "deepseek", reasoning = "r")))
         assertEquals("r", j.decodeFromString(com.kaiharimoto.mastertool.core.ai.AiSession.serializer(), now).turns.last().reasoning)
     }
+
+    /**
+     * 2026-12 (the queue and the served model): a trace and a crew log written before `served` read with it empty, and the
+     * new key is passed over by an older reader; a conversation carrying queued words is ordinary text in a results turn.
+     */
+    @Test
+    fun tracesCrewLogsAndConversationsFromBeforeTheServedModelStillRead() {
+        val trace = """{"version":1,"id":"s1-5","session":"s1","mode":"chat","provider":"claude-code","model":"fable","started":5,"ended":905,"end":"done"}"""
+        val r = com.kaiharimoto.mastertool.core.ai.trace.TraceBook.read(trace).single()
+        assertEquals("", r.served)
+        val newer = com.kaiharimoto.mastertool.core.ai.trace.TraceBook.line(r.copy(served = "claude-fable-5-2"))
+        assertTrue("\"served\":\"claude-fable-5-2\"" in newer)
+        // An older build's reader (unknown keys ignored) reads the new line.
+        val older = Json { ignoreUnknownKeys = true }.decodeFromString(com.kaiharimoto.mastertool.core.ai.trace.RunTrace.serializer(), newer)
+        assertEquals("fable", older.model)
+
+        val log = """
+            {"seq":1,"at":1,"from":"t1","to":"root","kind":"spawned","text":"Read","role":"scout","parent":"root","steps":12,"lane":"cli:c1"}
+            {"seq":2,"at":2,"from":"t1","kind":"spent","input":120,"output":30}
+            {"seq":3,"at":3,"from":"t1","to":"root","kind":"ended","state":"failed","text":"Stalled: nothing for 10 minutes."}
+        """.trimIndent()
+        val t = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(log), live = false).task("t1")!!
+        assertEquals("", t.served)
+        assertEquals("Stalled: nothing for 10 minutes.", t.why)
+        val served = com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(log + "\n" + """{"seq":4,"at":4,"from":"t2","kind":"spent","input":1,"served":"claude-opus-5-5","later":true}""")
+        assertEquals("claude-opus-5-5", served.last().served)
+
+        // Queued words travel as a text part after the results: an older build reads the turn, words and all.
+        val turn = com.kaiharimoto.mastertool.core.ai.ChatTurn(
+            com.kaiharimoto.mastertool.core.ai.Role.USER,
+            listOf(com.kaiharimoto.mastertool.core.ai.Part.ToolResult("a", "card_info", "ok")) +
+                com.kaiharimoto.mastertool.core.ai.QueuedWords.parts(listOf(com.kaiharimoto.mastertool.core.ai.Queued("And the Side Deck"))),
+        )
+        val j = Json { ignoreUnknownKeys = true }
+        val read = j.decodeFromString(com.kaiharimoto.mastertool.core.ai.ChatTurn.serializer(), j.encodeToString(com.kaiharimoto.mastertool.core.ai.ChatTurn.serializer(), turn))
+        assertEquals(turn, read)
+        assertTrue(read.isToolResults)
+    }
 }
