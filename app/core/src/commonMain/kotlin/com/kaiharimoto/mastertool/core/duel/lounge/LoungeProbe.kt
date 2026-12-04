@@ -45,13 +45,13 @@ object LoungeProbe {
             val e = error.lowercase()
             return when {
                 listOf("unknownhost", "unresolved", "name or service not known", "nodename", "no such host", "could not resolve").any { it in e } ->
-                    fail("$address does not resolve yet. Check that labrynth.info's nameservers are Cloudflare's (it can take a few hours) and that the tunnel has a public hostname for it.")
+                    fail("$address does not resolve yet. Check that labrynth.info's nameservers are Cloudflare's (it can take a few hours) and that the tunnel has a published application route for it (the tunnel's Routes tab).")
                 listOf("certificate", "ssl", "tls", "handshake").any { it in e } ->
                     fail("$address has no certificate yet. Cloudflare issues one a few minutes after the hostname is added: try again shortly.")
                 listOf("timed out", "timeout").any { it in e } ->
                     fail("Nothing answered at $address in time. Is the tunnel connected (Settings › The Lounge)?")
                 listOf("refused", "connect").any { it in e } ->
-                    fail("$address refused the connection. Check the address is the one the tunnel's public hostname names.")
+                    fail("$address refused the connection. Check the address is the one the tunnel's published application route names.")
                 else -> fail("$address could not be reached: $error")
             }
         }
@@ -59,20 +59,20 @@ object LoungeProbe {
         return when {
             status == null -> fail("$address gave no answer.")
             status == 530 || "1033" in text -> fail("Cloudflare knows $address, but the tunnel is not connected. Open the Lounge with the tunnel on, and check its token.")
-            status == 502 || status == 504 -> fail("The tunnel is up but finds nothing at its service. In Cloudflare, the public hostname's service should be http://localhost:$port.")
+            status == 502 || status == 504 -> fail("The tunnel is up but finds nothing at its service. In Cloudflare, the tunnel's Routes › Published application should have the Service URL http://localhost:$port.")
             status == 403 && ("cloudflare access" in text.lowercase() || "cf-access" in text.lowercase()) ->
                 Probe(Verdict.WARN, "Cloudflare Access stands in front of $address: this check cannot sign in, but friends on its list can.")
-            status in 300..399 -> Probe(Verdict.WARN, "$address sends visitors elsewhere ($status). If it is Cloudflare Access's sign-in, that is expected; otherwise check the public hostname.")
+            status in 300..399 -> Probe(Verdict.WARN, "$address sends visitors elsewhere ($status). If it is Cloudflare Access's sign-in, that is expected; otherwise check the tunnel's published application route.")
             status == 200 -> {
                 val o = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
                 when {
-                    o == null || o.str("lounge") != "1" -> fail("Something answers at $address, but not a Lounge. Check the public hostname's service is http://localhost:$port.")
+                    o == null || o.str("lounge") != "1" -> fail("Something answers at $address, but not a Lounge. Check the published application route's Service URL is http://localhost:$port.")
                     o.str("n") != nonce -> fail("A Lounge answers at $address, but not to this check (a cache in between?). Try again.")
                     door != null && o.str("door") != door -> fail("Another computer's Lounge answers at $address. The tunnel's token may be that computer's.")
                     else -> Probe(Verdict.OK, "Friends can reach this Lounge at $address.")
                 }
             }
-            status == 404 -> fail("Something answers at $address, but not the Lounge (404). Check the public hostname's service is http://localhost:$port.")
+            status == 404 -> fail("Something answers at $address, but not the Lounge (404). Check the published application route's Service URL is http://localhost:$port.")
             status == 429 -> Probe(Verdict.WARN, "The Lounge answered, but asks this check to wait: it has been asked many times. Try again in a minute.")
             else -> fail("$address answered $status.")
         }

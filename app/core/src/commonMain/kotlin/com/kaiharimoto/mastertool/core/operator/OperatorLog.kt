@@ -51,3 +51,18 @@ object OperatorLog {
     /** The newest [n] calls, newest first. */
     fun newest(text: String, n: Int): List<OperatorCall> = read(text).takeLast(n).reversed()
 }
+
+/**
+ * `<data>/operator/alive.json`, written each time the operator's server starts: which version started it and when. K.2's
+ * updater reads it after an install as the health check — a version that never writes it is rolled back.
+ */
+@Serializable
+data class OperatorAlive(val version: String, val at: Long, val port: Int = 0) {
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+        fun encode(a: OperatorAlive): String = json.encodeToString(serializer(), a)
+
+        fun decode(text: String): OperatorAlive? = runCatching { json.decodeFromString(serializer(), text) }.getOrNull()
+    }
+}

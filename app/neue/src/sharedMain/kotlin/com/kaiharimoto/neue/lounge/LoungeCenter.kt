@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
+import com.kaiharimoto.mastertool.core.duel.lounge.TunnelToken
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.SecretStore
@@ -93,9 +94,10 @@ class LoungeCenter(private val h: NeueHolders) {
         return null
     }
 
-    /** Cloudflare's tunnel token (Zero Trust › Networks › Tunnels › your tunnel › install): kept with the app's secrets. */
+    /** Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets. */
     fun setTunnelToken(token: String) {
-        val t = token.trim().removePrefix("cloudflared service install").removePrefix("cloudflared tunnel run --token").trim()
+        // Whatever was pasted, the token alone: Windows' line is `cloudflared.exe service install eyJ…` (Phase K).
+        val t = if (token.isBlank()) "" else TunnelToken.extract(token)
         if (t.isEmpty()) SecretStore.remove(TUNNEL) else SecretStore.put(TUNNEL, t)
         hasTunnelToken = t.isNotEmpty()
     }

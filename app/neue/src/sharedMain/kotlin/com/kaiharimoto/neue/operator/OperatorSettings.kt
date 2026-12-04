@@ -94,7 +94,8 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
     row(
         "Through your door",
         "Claude on claude.ai reaches this app through the Cloudflare tunnel the Lounge uses (its token is in Settings › Lounge). " +
-            "Off, every call through the tunnel is refused, even with the token. ${op.tunnel ?: ""}",
+            "The tunnel starts with the app and starts itself again if it stops. Off, every call through the tunnel is refused, " +
+            "even with the token. ${op.tunnel ?: ""}",
         doorToggle,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -107,8 +108,8 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
     val keepHost = { op.update { it.copy(hostname = host) } }
     row(
         "Hostname",
-        "In Cloudflare Zero Trust › Networks › Tunnels › your tunnel › Public Hostname, add one such as desk.labrynth.info, " +
-            "service HTTP, URL localhost:${p.port}. Type the same name here.",
+        "In Cloudflare, Networking › Tunnels › your tunnel › Routes › Add route › Published application: a subdomain such as " +
+            "desk, your domain, and the Service URL http://localhost:${p.port}. Type the whole name here: desk.labrynth.info.",
         null,
     ) {
         MuInput(host, { host = it.take(200) }, Modifier.widthIn(min = 200.dp, max = 300.dp), placeholder = "desk.labrynth.info", mono = true, dense = true,

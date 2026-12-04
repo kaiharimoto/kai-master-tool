@@ -28,8 +28,8 @@ connected the bar says **Claude**; its menu has **Disconnect**.
 
 **Through your door (claude.ai).** It uses the Cloudflare tunnel the Lounge uses (its token in Settings › Lounge); one
 tunnel serves both, and closing the Lounge never cuts Claude off.
-1. In Cloudflare Zero Trust › Networks › Tunnels › your tunnel › Public Hostname, add `desk.labrynth.info` (or another name),
-   service HTTP, URL `localhost:47617`.
+1. In the Cloudflare dashboard, **Networking › Tunnels**, open the Lounge's tunnel, then its **Routes** tab › **Add route ›
+   Published application**: subdomain `desk`, your domain in the Domain drop-down, **Service URL** `http://localhost:47617`.
 2. In Settings › Claude at your desk, turn on **Through your door** and type the hostname. Leave **Only Claude's servers** on:
    only Anthropic's connector range (160.79.104.0/21) is let in.
 3. Press **Test**: it knocks from outside and says what is wrong if it does not come back.
@@ -37,12 +37,22 @@ tunnel serves both, and closing the Lounge never cuts Claude off.
    `Authorization` with `Bearer <token>`.
 5. Start a new chat: connectors are read when a chat begins.
 
+**It comes back by itself.** While it is on, it starts with the app after every restart and update, and the tunnel starts
+with it; if the tunnel stops, it starts it again (after 5 s, 30 s, 2 min, then every 5 minutes) and writes each restart in the
+app's log.
+
 **Regenerate** the token in Settings to shut every client out at once. Five wrong tokens from one address make it wait ten
 minutes.
+
+## Fixed: pasting the tunnel's install line on Windows
+Settings › Lounge › Cloudflare tunnel now keeps only the token from any install line Cloudflare shows, Windows'
+`cloudflared.exe service install eyJ…` included. Copy the command; don't run it — Neue runs `cloudflared` itself, and the
+command would install a Windows service. The steps in the app and in `docs/LOUNGE.md` follow Cloudflare's new dashboard
+(Networking › Tunnels, Routes › Published application).
 
 ## Stored data
 - A new preference, `operator` (`on`, `door`, `onlyClaude`, `port`, `hostname`): this device's own, never synced; absent, it
   reads as off.
-- A new folder, `<data>/operator/`, with `log.jsonl` (every call): this device's own, never synced, never restored.
+- A new folder, `<data>/operator/`, with `log.jsonl` (every call) and `alive.json` (the version that last started the server, and when): this device's own, never synced, never restored.
 - A new secret, `operator:token`, kept with the app's other secrets.
 - The schema and the deck file are unchanged.

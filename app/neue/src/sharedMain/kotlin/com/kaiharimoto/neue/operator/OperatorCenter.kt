@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorDoor
+import com.kaiharimoto.mastertool.core.operator.OperatorAlive
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.operator.OperatorProbe
@@ -16,13 +17,14 @@ import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.SecretStore
+import com.kaiharimoto.neue.lounge.LoungeCenter
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.neue.tunnel.TunnelHolder
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -61,12 +63,26 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     var check by mutableStateOf<LoungeProbe.Probe?>(null)
         private set
 
-    private var handle: OperatorHandle? = null
-    private var runningPort = 0
-    private var doorWanted = false
     @Volatile private var nonce: String? = null
     private val clients = HashSet<String>()
     private var loaded = false
+
+    /** The server and the door's tunnel, kept alive by themselves (`OperatorLife`). */
+    private val life = OperatorLife(
+        start = { port -> OperatorPlatform.start(this, port) },
+        tunnel = h.tunnel,
+        hasTunnelToken = { SecretStore.get(LoungeCenter.TUNNEL) != null },
+        alive = { port -> writeAlive(port) },
+        note = DiagnosticLog::event,
+        schedule = { ms, block -> scope.launch { delay(ms); block() } },
+        post = { block -> scope.launch { block() } },
+    ).also { l ->
+        l.changed = {
+            running = l.running
+            problem = l.problem
+            tunnel = l.tunnelWords
+        }
+    }
 
     /** Changes the switches — Settings' controls are the only callers. */
     fun update(change: (OperatorPrefs) -> OperatorPrefs) {
@@ -74,41 +90,21 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         apply()
     }
 
-    /** The server and the tunnel made to match the switches: run on opening, and after every change. */
+    /**
+     * The server and the tunnel made to match the switches: run from the app's lifetime at every launch (`NeueEffects`),
+     * and after every change. Nobody needs to open Settings for it to come back after a restart or an update.
+     */
     fun apply() {
         if (!available) return
-        val p = prefs
-        if (p.on && (handle == null || runningPort != p.port)) {
-            stopServer()
-            token()
-            OperatorPlatform.start(this, p.port).fold(
-                onSuccess = { handle = it; runningPort = it.port; running = true; problem = null },
-                onFailure = { problem = "The server could not open on port ${p.port}: ${it.message ?: "it is in use"}. Choose another port."; running = false },
-            )
-        } else if (!p.on) {
-            stopServer()
-        }
-        val wantDoor = p.on && p.door && running
-        if (wantDoor && !doorWanted) {
-            doorWanted = true
-            tunnel = "Connecting…"
-            val why = h.tunnel.want(
-                TunnelHolder.OPERATOR,
-                line = { l -> scope.launch { if (TunnelHolder.CONNECTED in l) tunnel = "Connected: Claude can knock at ${OperatorDoor.connectorUrl(prefs.hostname) ?: "your hostname"}" } },
-                ended = { code -> scope.launch { if (doorWanted) tunnel = "The tunnel stopped ($code). Turn the door off and on to start it again." } },
-            )
-            if (why != null) tunnel = why
-        } else if (!wantDoor && doorWanted) {
-            doorWanted = false
-            h.tunnel.release(TunnelHolder.OPERATOR)
-            tunnel = null
-        }
+        if (prefs.on) token()
+        life.apply(prefs)
     }
 
-    private fun stopServer() {
-        handle?.stop()
-        handle = null
-        running = false
+    /** `<data>/operator/alive.json`: this version started its server, and when (K.2's updater reads it after an install). */
+    private fun writeAlive(port: Int) {
+        val f = File(File(Platform.dataDir, OperatorLog.FOLDER), ALIVE)
+        f.parentFile.mkdirs()
+        f.writeText(OperatorAlive.encode(OperatorAlive(Platform.version, System.currentTimeMillis(), port)))
     }
 
     /** The bar's Disconnect: the switch off, the server closed, the door let go. */
@@ -222,6 +218,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     companion object {
         const val TOKEN = "operator:token"
+        const val ALIVE = "alive.json"
         const val REFUSED = "refused"
         const val KEEP = 50
         const val MAX_WIDTH = 1280

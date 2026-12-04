@@ -1271,6 +1271,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   - **Keys never leave**: real paths inside `<data>` only, `OperatorFiles.refusal` on them (`secrets/`, `cli-run/`,
     `browser/`, credentials), and every `SecretStore` value withheld from every result. A new place that keeps a secret on
     disk outside `secrets/` joins `OperatorFiles`.
+  - **It comes back by itself** (`OperatorLife`): started from `NeueEffects` at every launch while on, the tunnel with
+    it when the door is on, an ended tunnel claimed again with backoff (5 s, 30 s, 2 min, 5 min); `<data>/operator/alive.json`
+    at each start is K.2's post-install health check. Never start it from a window or Settings.
   - **Written down**: `<data>/operator/log.jsonl` (a `DEVICE_FOLDERS` folder), the bar's **Claude** for two minutes after a call.
   - `McpServerCore(pictures = true)` and `ToolSpec.readOnly` are the operator's: the CLIs' servers leave both off.
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,

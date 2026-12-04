@@ -6531,6 +6531,18 @@ tool list.
   `/probe-neue-desk` for Test alone), `OperatorHost` (the tools), `WindowGrab` (the window's own drawing through a graphics
   layer for one frame, as `Handover` keeps its last; wraps the window's tree in `Main.kt`), `JpegFit`.
 
+**It comes back by itself** (kai: "autonomously improve the app and install the updates without me being there";
+`OperatorLife`): with the switch on the server starts at every launch from `NeueEffects` (the app's lifetime, never a window
+or Settings); with the door on and a tunnel token kept, the tunnel starts with it; an ended tunnel is claimed again after
+5 s, 30 s, 2 min, then every 5 min, each restart a `DiagnosticLog.event`, a connection setting the wait back. Each start of
+the server writes `<data>/operator/alive.json` (`OperatorAlive`: version, time, port), the health check K.2's updater reads
+after an install. `OperatorLifeTest` holds all of it with a stubbed process and clock.
+
+**The tunnel's token** is read out of whatever is pasted (`TunnelToken.extract`: the last `eyJ…` word of Cloudflare's
+install line on any OS, `cloudflared.exe service install …` included), and the words follow Cloudflare's dashboard since
+2026-06: *Networking › Tunnels*, the tunnel's *Routes › Add route › Published application*, *Service URL*. The person copies
+the command and never runs it: Neue runs `cloudflared` itself.
+
 **Who may knock** (`OperatorDoor.knock`):
 - a peer that is not this computer: refused;
 - this computer with no `CF-Connecting-IP`: **here** — the token and `McpServerCore.originAllowed`;
