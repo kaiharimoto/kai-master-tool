@@ -30,6 +30,12 @@ object BookHtml {
     const val DESK_FROM = 800
     const val RAIL_FROM = 1232
 
+    /**
+     * The word in the sticky head's folio and over the contents (kai, 4 Dec: "no way to jump between sections on mobile"):
+     * the head is the button that opens them, and says so.
+     */
+    const val CONTENTS = "Contents"
+
     /** What a desk layout's id starts with, the phone's being the book's own. */
     const val DESK_ID = "d-"
 
@@ -86,7 +92,9 @@ object BookHtml {
             // The contents over the page, opened from the head's chapter name: chapters and their sections, a tap to jump.
             if (book.chapters.isNotEmpty()) {
                 body.append("<div class=\"toc\" id=\"").append(toc).append("\" role=\"dialog\" aria-label=\"Contents\" hidden><div class=\"page\">")
-                body.append("<p class=\"lab\">Contents</p>").append(list(book, pre)).append("</div></div>")
+                // Its label and a word to close it, on one line (a tap anywhere off a link closes it too, and Esc).
+                body.append("<p class=\"lab\"><span>").append(CONTENTS).append("</span><button type=\"button\" class=\"x\">Close</button></p>")
+                    .append(list(book, pre)).append("</div></div>")
             }
             body.append("</div>")
         }
@@ -190,8 +198,9 @@ object BookHtml {
             piece(top, 1)
             line = 1 + top.lines
             flow.coverFigure()?.let { f ->
-                // The phone's figure on line 11 (§8); on the desk the field after the art, as the phone's is.
-                val at = if (grid == BookGrid.PHONE) maxOf(11, grid.nextField(line + 1)) else grid.nextField(line + 1)
+                // The phone's figure on line 11 (§8). On the desk a line under the art: its square is a third of a line taller
+                // than a field of nine, and the next field left ten empty lines under it.
+                val at = if (grid == BookGrid.PHONE) maxOf(11, grid.nextField(line + 1)) else line + 1
                 piece(f, at - line)
                 line = at + f.lines
             }
@@ -215,7 +224,7 @@ object BookHtml {
             // button that opens the contents over the page.
             out.append("<div class=\"head\"><div class=\"bar\"><button type=\"button\" class=\"tocb\" aria-expanded=\"false\" aria-controls=\"")
                 .append(toc).append("\" aria-label=\"").append(attr("${two(ci + 1)} ${Pen.clean(c.title)}: contents")).append("\">")
-                .append(svg.svg(flow.runningHead(ci + 1, c.title, "").drawing)).append("</button></div></div>")
+                .append(svg.svg(flow.runningHead(ci + 1, c.title, CONTENTS).drawing)).append("</button></div></div>")
             ch.sections.forEach { s ->
                 out.append("<article id=\"").append(attr(pre + s.id)).append("\">")
                 line = 1
@@ -244,8 +253,10 @@ object BookHtml {
      * marks the chapter and section being read; and an address made in one layout finds its place in the other.
      */
     private val SCRIPT = "(function(){var D=document,R=D.documentElement;R.classList.add('js');" +
-        "D.querySelectorAll('.chapter').forEach(function(c){var o=c.querySelector('.opener'),h=c.querySelector('.head');" +
-        "if(!o||!h||!window.IntersectionObserver)return;new IntersectionObserver(function(e){var r=e[0];h.classList.toggle('on',!r.isIntersecting&&r.boundingClientRect.top<0)}).observe(o)});" +
+        // A head is on while its opener is above the window's top: read on every scroll, since a jump from the contents
+        // past an opener never crosses it (an IntersectionObserver left the head hidden after a jump, 4 Dec).
+        "var chs=[].slice.call(D.querySelectorAll('.chapter')).map(function(c){return[c.querySelector('.opener'),c.querySelector('.head')]}).filter(function(p){return p[0]&&p[1]});" +
+        "function heads(){chs.forEach(function(p){p[1].classList.toggle('on',p[0].getBoundingClientRect().bottom<=0)})}" +
         "var open=null,from=null;function shut(back){if(!open)return;open.hidden=true;D.body.style.overflow='';" +
         "D.querySelectorAll('.tocb').forEach(function(b){b.setAttribute('aria-expanded','false')});if(back&&from)from.focus({preventScroll:true});open=null}" +
         "D.querySelectorAll('.tocb').forEach(function(b){b.addEventListener('click',function(){if(open){shut(true);return}" +
@@ -258,7 +269,7 @@ object BookHtml {
         "function track(){if(!shown(rail))return;var cur=null;marks.forEach(function(m){if(m.getBoundingClientRect().top<120)cur=m});" +
         "if(cur===last)return;last=cur;rail.querySelectorAll('.cur').forEach(function(x){x.classList.remove('cur')});if(!cur)return;" +
         "var ch=cur.closest('.chapter');[ch,cur].forEach(function(m){var a=m&&rail.querySelector('a[href=\"#'+m.id+'\"]');if(a){a.classList.add('cur');if(m===ch)a.parentNode.classList.add('cur')}})}" +
-        "var ticking=false;addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(function(){ticking=false;track()})}},{passive:true});addEventListener('resize',track);track();" +
+        "var ticking=false;addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(function(){ticking=false;heads();track()})}},{passive:true});addEventListener('resize',function(){heads();track()});heads();track();" +
         "function find(){var h=decodeURIComponent(location.hash.slice(1));if(!h)return;var el=D.getElementById(h);if(shown(el))return;" +
         "var o=D.getElementById(h.indexOf('${DESK_ID}')===0?h.slice(${DESK_ID.length}):'${DESK_ID}'+h);if(shown(o))o.scrollIntoView()}" +
         "addEventListener('hashchange',find);addEventListener('load',find)})()"
@@ -323,8 +334,9 @@ object BookHtml {
         .lst>li>a{display:grid;grid-template-columns:var(--c) 1fr}
         .lst ol a{padding-left:var(--c)}
         .lst .n,.lst a.cur,.lst li.cur>a .t{font-weight:500}
-        .lab{margin:0 0 ${u(l)};font-size:${u(12f)};line-height:${u(l)};font-weight:500}
-        a:focus-visible,.tocb:focus-visible{outline:2px solid #000;outline-offset:2px}
+        .lab{display:flex;justify-content:space-between;margin:0 0 ${u(l)};font-size:${u(12f)};line-height:${u(l)};font-weight:500}
+        .lab .x{margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;line-height:inherit;cursor:pointer}
+        a:focus-visible,.tocb:focus-visible,.lab .x:focus-visible{outline:2px solid #000;outline-offset:2px}
         ${layout(BookGrid.PHONE)}
         ${layout(BookGrid.DESK)}
         @media (min-width:${DESK_FROM}px){.phone{display:none}.desk{display:block}}

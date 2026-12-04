@@ -24,13 +24,20 @@ class BookHtmlSampleTest {
     fun theSamplePageWithPictures() {
         val book = BookSample.labrynth
         val cache = HashMap<String, String>()
-        val art: (String) -> String? = { name -> if (BookGlossary.find(name) != null) null else cache.getOrPut(name) { picture(name) } }
+        val dir = System.getenv("GUIDE_ART_DIR")?.let(::File)
+        val asked = java.util.LinkedHashSet<String>()
+        val art: (String) -> String? = { name -> if (BookGlossary.find(name) != null) null else cache.getOrPut(name) {
+            asked += name
+            val real = dir?.resolve(name.replace(Regex("[^A-Za-z0-9]"), "_") + ".jpg")?.takeIf { it.exists() }
+            if (real != null) "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(real.readBytes()) else picture(name)
+        } }
         val html = BookHtml.render(book, GuideTestType.raw, GuideTestType.faces, art, "4 December 2026", fallback = GuideTestType.fallback, extra = EXTRA, side = SIDE)
         File("build/report-samples").apply { mkdirs() }.resolve("book-shots.html").writeText(html)
+        File("build/report-samples/names.txt").writeText(asked.joinToString("\n"))
         // Each picture once in the page, however many copies the two layouts draw.
         val defined = Regex("<image id=\"(p\\d+)\"").findAll(html).map { it.groupValues[1] }.toList()
         assertTrue(defined.size == defined.toSet().size && defined.size <= cache.size)
-        assertTrue(Regex("href=\"data:image/png").findAll(html).count() == defined.size)
+        assertTrue(Regex("href=\"data:image/(png|jpeg)").findAll(html).count() == defined.size)
     }
 
     private fun picture(name: String): String {

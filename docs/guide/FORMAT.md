@@ -136,7 +136,9 @@ Areas are (line, column, lines deep, columns wide) on §2's phone grid.
 cover art (c) at (1, 1, 5, 2); beside it the label "A guide to the deck" (1, 3), the book's `title` at 24/32 (2, 3) and
 its `bigIdea` at 16/24 from line 4, column 3. On line 11, the cover's figure at 24/32 in columns 1–2 with its words
 beside it at column 3 and its proof's word under them — only when `GuideFacts` can say the chance to open a starter
-going first (the deck has a starters role); else the cover has no figure. The contents end on line 28: number (Medium,
+going first (the deck has a starters role); else the cover has no figure. On the web page's desk layout the figure stands
+a line under the art, not on the next field: the art's square is taller than a field of nine, and the field after it
+left ten empty lines. The contents end on line 28: number (Medium,
 column 1), title (columns 2–5), page (column 6, right), one line each, kept chapters only; more than fit start a page of
 their own after the cover.
 
