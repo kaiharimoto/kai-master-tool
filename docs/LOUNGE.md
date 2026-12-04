@@ -31,14 +31,15 @@ may see.
       - Debian/Ubuntu: the `.deb` from Cloudflare's downloads page.
 
       While it is missing, Settings › The Lounge shows *Install cloudflared* with this computer's line to copy.
-   3. In the Cloudflare dashboard, open *Zero Trust › Networks › Tunnels › Create a tunnel*. Choose *Cloudflared* and
-      name it (for example *lounge*). Copy the token from the install command it shows: the long string after
-      `--token`, or the whole line.
-   4. In the same tunnel, under *Public hostname*, set:
+   3. In the Cloudflare dashboard (its layout since 2026-06), open *Networking › Tunnels › Create a tunnel* and name it
+      (for example *lounge*). Choose this computer's OS and **copy** the install command it shows — the whole line is
+      fine (Windows' reads `cloudflared.exe service install eyJ…`); Neue keeps only the token, the long `eyJ…` word.
+      **Do not run the command**: Neue runs `cloudflared` itself, and the command would install a Windows service that
+      runs the tunnel beside it.
+   4. Open the tunnel's *Routes* tab, then *Add route › Published application*:
       - subdomain `duel`;
-      - domain `labrynth.info`;
-      - service type `HTTP`;
-      - URL `localhost:47380`.
+      - domain `labrynth.info` in the *Domain* drop-down;
+      - *Service URL* `http://localhost:47380`.
 
       WebSockets need nothing extra.
    5. In Neue, under Settings › The Lounge:
@@ -54,7 +55,7 @@ may see.
       - the name does not resolve yet (nameservers);
       - no certificate yet;
       - Cloudflare's 1033/530 (the tunnel is not connected);
-      - 502 (the public hostname's service is not `localhost:<port>`);
+      - 502 (the published application's Service URL is not `http://localhost:<port>`);
       - another computer's Lounge answers (the token is that computer's);
       - Cloudflare Access is in front (a *?*, since the check cannot sign in).
 4. **Optional, a second wall: Cloudflare Access.** In *Zero Trust › Access › Applications*, add a self-hosted

@@ -119,8 +119,9 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
     var token by remember { mutableStateOf("") }
     row(
         "Cloudflare tunnel",
-        "Started with the Lounge, so the address reaches this computer without opening your router. Paste the tunnel's token " +
-            "(or its whole install line); cloudflared must be installed. ${lounge.tunnel ?: if (lounge.hasTunnelToken) "A token is kept." else "No token yet."}",
+        "Started with the Lounge, so the address reaches this computer without opening your router. In Cloudflare, Networking › " +
+            "Tunnels › Create a tunnel, then copy the install command it shows and paste it here: only the token is kept. Do not run " +
+            "that command: Neue runs cloudflared itself, and the command would install a Windows service. cloudflared must be installed. ${lounge.tunnel ?: if (lounge.hasTunnelToken) "A token is kept." else "No token yet."}",
         { lounge.update { it.copy(tunnel = !it.tunnel) } },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

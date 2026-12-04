@@ -18,7 +18,7 @@ object OperatorProbe {
 
     fun read(status: Int?, body: String?, error: String?, nonce: String, hostname: String, port: Int): LoungeProbe.Probe {
         val at = OperatorDoor.host(hostname) ?: hostname
-        val route = "In Cloudflare Zero Trust › Networks › Tunnels › your tunnel › Public Hostname, route $at to http://localhost:$port."
+        val route = "In Cloudflare, Networking › Tunnels › your tunnel › Routes › Add route › Published application: $at, Service URL http://localhost:$port."
         return when {
             status == null -> LoungeProbe.Probe(
                 LoungeProbe.Verdict.FAIL,

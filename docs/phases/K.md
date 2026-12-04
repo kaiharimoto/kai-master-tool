@@ -27,8 +27,8 @@ from outside the app. It is not Ai and shares nothing with Ai's tool list. The i
   answered 405, DELETE 200. Claude Code on the PC adds it with
   `claude mcp add --transport http neue-desk http://127.0.0.1:47617/mcp --header "Authorization: Bearer <token>"`.
   Settings shows that command whole, with Copy.
-- **Through the door.** kai's tunnel (the one the Lounge uses, `LoungeCenter.TUNNEL`) gets a second public hostname in
-  Cloudflare's dashboard, for example `desk.labrynth.info` → `http://localhost:47617`. In claude.ai › Customize ›
+- **Through the door.** kai's tunnel (the one the Lounge uses, `LoungeCenter.TUNNEL`) gets a second published application route
+  (Networking › Tunnels › the tunnel › Routes › Add route › Published application), for example `desk.labrynth.info` → `http://localhost:47617`. In claude.ai › Customize ›
   Connectors › Add custom connector, the address is `https://desk.labrynth.info/mcp` and the request header is
   `Authorization` with `Bearer <token>`. That header name is pre-approved on every plan (claude.com/docs/connectors/
   custom/add-unlisted). Claude calls from Anthropic's infrastructure, from `160.79.104.0/21`.
@@ -221,7 +221,7 @@ fixed without them. Four parts, none a new program:
 - **Through your door:**
   - the switch;
   - the hostname typed once (`desk.labrynth.info`);
-  - the steps in Cloudflare (a public hostname in the same tunnel → `http://localhost:<port>`);
+  - the steps in Cloudflare (a published application route in the same tunnel, Service URL `http://localhost:<port>`);
   - **Only Claude's servers** (on);
   - **Test**, which knocks from this computer out and back in, as `LoungeProbe` does, and says what is wrong;
   - the claude.ai steps (address, header).
@@ -254,7 +254,7 @@ Android: the section is not shown, and there is no server.
 ## 7. The way to Claude reading the desk itself
 
 1. Release K.1, and kai installs it.
-2. kai sets up the tunnel, which is not set up yet: install `cloudflared` and create a tunnel in Cloudflare Zero Trust.
+2. kai sets up the tunnel, which is not set up yet: install `cloudflared` and create a tunnel in Cloudflare (Networking › Tunnels).
    Paste its token in Settings › Lounge, then add the `desk.labrynth.info` hostname.
 3. kai turns the operator and its door on, and runs Test.
 4. kai adds the connector at claude.ai › Customize › Connectors.
