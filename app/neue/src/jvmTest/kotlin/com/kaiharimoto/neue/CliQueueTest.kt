@@ -85,17 +85,18 @@ class CliQueueTest {
     @Test
     fun withNoInboxTheProgramGetsPlainWordsOnAClosedStdinAsBefore() = runBlocking {
         // A crew's task, a study step, a helper: no inbox. Its stdin is the message's words alone, then end of file.
+        val out = Files.createTempDirectory("fake-claude-out").toFile()
         val fake = program(
             """
             input=$(cat)
-            printf '%s' "${'$'}input" > "${'$'}(dirname "${'$'}0")/stdin.txt
-            printf '%s\n' "${'$'}@" > "${'$'}(dirname "${'$'}0")/args.txt
+            printf '%s' "${'$'}input" > '${out.absolutePath}/stdin.txt'
+            printf '%s\n' "${'$'}@" > '${out.absolutePath}/args.txt'
             echo '{"type":"result","subtype":"success","result":"ok"}'
             """.trimIndent(),
         )
         val events = withTimeout(20_000) { backend(fake).turn(request).toList() }
         assertIs<BackendEvent.Finished>(events.last())
-        assertEquals("Read the field", File(fake.parentFile, "stdin.txt").readText(), "plain words, stdin closed")
-        assertTrue("--input-format" !in File(fake.parentFile, "args.txt").readLines())
+        assertEquals("Read the field", File(out, "stdin.txt").readText(), "plain words, stdin closed")
+        assertTrue("--input-format" !in File(out, "args.txt").readLines())
     }
 }
