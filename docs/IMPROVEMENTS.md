@@ -228,6 +228,26 @@ word on why, never deleted.
   - It is still proof by a tool, never by Claude's word (AUTONOMY A1).
 - **Size**: S–M. **Release**: yes.
 
+### 21. A seminar that heard nothing says so
+- **What happened** (2026-12-05): kai's seminar on Raise Moon Labrynth kept its actions well, but its speech was Whisper's
+  inventions over silence: "Thanks for watching!" and "a a a…". kai's card decisions, the reason for the seminar, were lost.
+- **Change**:
+  - While recording, warn when the microphone's level stays near zero for 20 s (the wrong input, or muted).
+  - Drop the segments Whisper is known to invent over quiet (`CommandClip`'s list, plus runs of one repeated letter),
+    using the same filter as the duel's voice.
+  - Keep the seminar's audio until the person deletes it, so a fixed transcription can run again.
+- **Size**: S–M. **Release**: yes.
+
+### 22. `hand_odds` can count a draw and an excavation
+- **What happened** (2026-12-05): "how often is Bright Lights live on their turn" needs Back Jack's look at the top three
+  and Squeeze's draw. `hand_odds` deals only the opening hand and ignores `turn`, so each number was built by hand from
+  hand-odds strata times `calculate` products. A crew can get those products wrong without noticing.
+- **Change**:
+  - Add `look: {cards: N, after: k}` (does the next N cards after k leave the Deck hold X) and `draws: N` (N more
+    cards) to a condition. Compute both exactly from the remaining Deck.
+  - Add a test that reproduces the guide's 60.1% from one call.
+- **Size**: M. **Release**: yes.
+
 ## Done
 
 (none yet)
