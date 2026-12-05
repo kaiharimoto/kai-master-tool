@@ -208,6 +208,26 @@ word on why, never deleted.
   - Tell the root in its crew note which tools each role has, so it never delegates what an agent cannot do.
 - **Size**: S. **Release**: yes.
 
+### 19. `hand_odds` reads card names with commas
+- **What happened** (2026-12-05): `hand_odds` refused `any(…, Lilith, Lady of Lament, …)` and
+  `any(Squeeze, the New Moon of Raise Moon, …)`, quoted or not, with "“Lilith” is neither a group … nor a card". Every
+  row that needs those cards (a starter and a hand trap, a brick hand) had to be computed outside the app. A crew's
+  memory note even says the opposite ("names with commas are fine"), so Ai believes a wrong thing about its own tool.
+- **Change**:
+  - The condition parser matches the longest card name in the deck first, and accepts `"…"` quotes and passcodes.
+  - Add a test with every comma-named card in the sample decks.
+- **Size**: S. **Release**: yes.
+
+### 20. Claude at your desk can prove a number it computed
+- **What happened** (2026-12-05): Claude re-ran the guide's odds through `desk_ai_tool hand_odds` and found two rows
+  wrong. The corrected chapter was refused: "nothing computed '96.0%'". The evidence check reads only a conversation's
+  tool results, and an operator call has no conversation. The fix had to go through a crew that ran `hand_odds` again.
+- **Change**:
+  - Operator calls under one `OperatorRun` share a short-lived evidence scope: a `hand_odds` or `calculate` result in
+    it proves the number for a write in the same scope.
+  - It is still proof by a tool, never by Claude's word (AUTONOMY A1).
+- **Size**: S–M. **Release**: yes.
+
 ## Done
 
 (none yet)
