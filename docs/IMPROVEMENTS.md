@@ -124,6 +124,18 @@ word on why, never deleted.
   - Claude wakes only then, and reads `desk_runs brief` (#9).
 - **Size**: M. **Release**: yes.
 
+### 12. An orchestrator on an API connection runs out of steps mid-work
+- **What happened** (2026-12-04 20:38, crew `7fd3d553`): the DeepSeek orchestrator wrote parts 1 and 2, then ended
+  "out of steps". `AgentLoop.MAX_STEPS` = 24 for the panel's run, and a crew's root is the panel's run. The last turn
+  was a tool result with no answer, and the crew ended there with 6 h of its 7 h budget left. A Claude Code root never
+  meets this, because the CLI runs its own loop. Worked around tonight by one crew per part (AUTONOMY A7, A6).
+- **Change**:
+  - A crew's root takes its step cap from the run profile (e.g. 200 overnight), still under the budget.
+  - When a root does run out of steps with budget left, the engine continues it with a "carry on" turn rather than
+    ending (#1's cue, bounded by its no-change stop).
+  - Log "out of steps" as a crew end reason in `CrewEnds`, so `desk_runs` says it.
+- **Size**: S–M. **Release**: yes.
+
 ## Done
 
 (none yet)
