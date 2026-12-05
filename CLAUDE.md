@@ -55,7 +55,10 @@ Kotlin Multiplatform + Compose Multiplatform. `app/README.md` has the modules.
    `core/input/DeskShortcuts.kt`, its mouse in `core/input/DeskMouse.kt`, and a
    finger's in `core/input/DeskTouch.kt`, held to the mouse's by a test. The palette and the help
    dialog render the tables, so they can never drift.
-4. **Finish by shipping it.** See *Ship Every Change* below — kai judges the app
+4. **Write down what could be better.** `docs/IMPROVEMENTS.md` is Claude's running list (kai, 2026-12): whenever you notice
+   something the app could do better (building, reading a log, watching a run through Claude at your desk), add an entry
+   there in its shape. Move an entry to Done when its release ships. kai picks what gets built.
+5. **Finish by shipping it.** See *Ship Every Change* below — kai judges the app
    on their own machines, so work that is only on a branch is work they cannot
    see.
 
