@@ -248,6 +248,18 @@ word on why, never deleted.
   - Add a test that reproduces the guide's 60.1% from one call.
 - **Size**: M. **Release**: yes.
 
+### 23. The evidence check says why an unchanged number now fails
+- **What happened** (2026-12-05): Claude rewrote the guide's chapters one at a time through `desk_ai_tool reader_guide`,
+  each write keeping the chapter's numbers as they were. The same numbers passed and failed by turn. Chapter 1 with the
+  room's shares (22%, 20%, …) was kept at one write and refused at the next. Siding was refused over shares that
+  Matchups, written minutes before, had just been allowed. Claude worked around it by dropping the shares from Siding.
+- **Change**:
+  - A number already in the stored chapter, unchanged and in the same block, passes the check: it was judged when it
+    was written.
+  - A refusal names, for each number, what it looked for: this conversation's tools, the ledger, the deck's facts.
+  - The event web's shares are a deck fact (the web is the app's own data), so `facts` lists them.
+- **Size**: S–M. **Release**: yes.
+
 ## Done
 
 (none yet)
