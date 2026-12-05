@@ -183,6 +183,31 @@ word on why, never deleted.
   - Add `OldDataTest` coverage for the merge.
 - **Size**: S–M. **Release**: yes.
 
+### 17. A chapter is never rewritten from a read that was cut short
+- **What happened** (2026-12-04 22:07, crew `b35afd98`): `reader_guide` cuts a long chapter to fit ("[… 7290 characters
+  cut to fit …]"). The root then rewrote chapters 3 and 4 whole, from what it had seen. Its own reasoning said so: "I
+  rewrote ch3 … from partial knowledge — the reads were truncated." There is no undo for a chapter write, and the
+  earlier text survives only in the previous crew's transcript. It left a known slip in ch.2 ("the five above" over
+  seven traps) because rewriting the whole of ch.2 blind would have cost more (AUTONOMY A4).
+- **Change**:
+  - `reader_guide` reads a chapter a section at a time, with paging, never silently cut.
+  - A `write_chapter` whose chapter was last read truncated is refused, unless the write is a `replace_block` on a
+    named block.
+  - Add block-level edits (`replace_block`, `replace_text` within a block) so a one-word fix never rewrites a chapter.
+  - Keep the previous version of each chapter (`<deck>.book.prev.json`, or a version in the deck's history) so a bad
+    rewrite can be undone.
+- **Size**: M. **Release**: yes.
+
+### 18. A crew's scouts and workers can read the guide
+- **What happened** (same crew): the root asked two scouts for a cold read of the book. Neither had `reader_guide`,
+  because it is not in an agent's tool set, so both reported they could not open it. The root did the read itself and
+  spent its own limited steps (#12).
+- **Change**:
+  - Give `reader_guide`'s read actions (outline, read a chapter, paged per #17) to every crew role. They are read-only.
+  - Writes stay with the root.
+  - Tell the root in its crew note which tools each role has, so it never delegates what an agent cannot do.
+- **Size**: S. **Release**: yes.
+
 ## Done
 
 (none yet)
