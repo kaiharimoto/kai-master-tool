@@ -122,6 +122,10 @@ word on why, never deleted.
   - The app sends the one thing Claude needs: a crew end, a stall, a crash or a budget question, through a webhook
     Claude subscribes to (`watch_url`).
   - Claude wakes only then, and reads `desk_runs brief` (#9).
+  - kai's idea (2026-12-05): the crew itself can message Claude. A crew's root gets a `tell_claude` tool ("part done",
+    "stuck", "the advisor and I disagree") that goes out through the same webhook. It is a message only, never a request
+    for permission (O's rule), and it is rate-limited.
+  - Today nothing in the app can reach Claude's session, so Claude polls.
 - **Size**: M. **Release**: yes.
 
 ### 12. An orchestrator on an API connection runs out of steps mid-work
