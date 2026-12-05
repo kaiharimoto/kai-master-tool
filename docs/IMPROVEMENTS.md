@@ -7,6 +7,14 @@ here ships until kai says so.
 Claude at your desk's own instructions (`OperatorTools.INSTRUCTIONS`) ask for this on every connection, so the list
 grows whenever Claude is working on kai's desk, not only while building.
 
+**The lens** (kai, 2026-12): the app is Claude's own tool, an extension of Claude working for kai. Judge every
+entry by what it saves Claude and kai over years: fewer tokens and calls to learn the same thing, fewer runs that end in
+nothing, fewer decisions a model makes that code could make, and results that can be checked. Prefer:
+- a compact read over a long one;
+- one call that answers over five that browse;
+- code that decides over a prompt that asks;
+- a checklist the engine holds over a brief it hopes for.
+
 **How an entry is written**
 - **What happened**: what was seen, and where.
 - **Change**: the change proposed.
@@ -86,6 +94,31 @@ word on why, never deleted.
 - **Change**: a `guide_review` step the engine runs before a writing crew ends. It reads the book whole and checks it
   against the deck's editorial spine, saved with the guide. It reports repetition, chapters about cards the deck's
   groups mark as minor, and lines longer than two cards, as a list the root must answer.
+- **Size**: M. **Release**: yes.
+
+### 9. A crew's state in one compact read
+- **What happened** (2026-12-04): to see how tonight's crew was doing, Claude read desk_runs. Every task came with
+  its brief and report (thousands of characters), and the traces needed a separate read.
+- **Change**:
+  - `desk_runs` takes `brief: true`: one line per task (role, model, state, minutes, cost, last progress), the
+    root's state, the parts done (#1), and the last error. Full text only on request.
+  - The served model and any refusal come straight from the traces.
+- **Size**: S. **Release**: yes.
+
+### 10. The guide read by chapter, not by byte
+- **What happened**: the reader's guide is a 210 KB JSON. Reading it through `desk_read` means paging raw JSON to find
+  a chapter.
+- **Change**: a `desk_guide` read tool for one deck. It returns the chapter list with each chapter's length and last
+  edit, or one chapter as plain text. It is read-only.
+- **Size**: S. **Release**: yes.
+
+### 11. Check-ins that cost nothing while all is well
+- **What happened**: Claude watches an overnight run by waking every hour and reading several files, even when nothing
+  has changed.
+- **Change**:
+  - The app sends the one thing Claude needs: a crew end, a stall, a crash or a budget question, through a webhook
+    Claude subscribes to (`watch_url`).
+  - Claude wakes only then, and reads `desk_runs brief` (#9).
 - **Size**: M. **Release**: yes.
 
 ## Done
