@@ -15,6 +15,9 @@ nothing, fewer decisions a model makes that code could make, and results that ca
 - code that decides over a prompt that asks;
 - a checklist the engine holds over a brief it hopes for.
 
+The standing loop kai plans (24/7, autonomous) runs under `docs/AUTONOMY.md`: its loop artifacts A1–A14 and the rules
+against them. An entry that builds part of that loop names the rule it serves.
+
 **How an entry is written**
 - **What happened**: what was seen, and where.
 - **Change**: the change proposed.

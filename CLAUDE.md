@@ -58,6 +58,8 @@ Kotlin Multiplatform + Compose Multiplatform. `app/README.md` has the modules.
 4. **Write down what could be better.** `docs/IMPROVEMENTS.md` is Claude's running list (kai, 2026-12): whenever you notice
    something the app could do better (building, reading a log, watching a run through Claude at your desk), add an entry
    there in its shape. Move an entry to Done when its release ships. kai picks what gets built.
+   The app is Claude's own tool and kai's partner for life; the autonomous loop kai plans runs under `docs/AUTONOMY.md`
+   (loop artifacts A1–A14 and the rule against each). Read it before building any part of a loop.
 5. **Finish by shipping it.** See *Ship Every Change* below — kai judges the app
    on their own machines, so work that is only on a branch is work they cannot
    see.
