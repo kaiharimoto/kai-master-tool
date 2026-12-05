@@ -220,8 +220,9 @@ word on why, never deleted.
 
 ### 20. Claude at your desk can prove a number it computed
 - **What happened** (2026-12-05): Claude re-ran the guide's odds through `desk_ai_tool hand_odds` and found two rows
-  wrong. The corrected chapter was refused: "nothing computed '96.0%'". The evidence check reads only a conversation's
-  tool results, and an operator call has no conversation. The fix had to go through a crew that ran `hand_odds` again.
+  wrong. The corrected chapter was refused: "nothing computed '96.0%'". An operator call's own tool results are not
+  evidence: a `desk_ai_tool` write is judged against the newest crew's conversation (its tool results and brief), not
+  the operator's calls. The fix had to go through a crew that ran `hand_odds` again.
 - **Change**:
   - Operator calls under one `OperatorRun` share a short-lived evidence scope: a `hand_odds` or `calculate` result in
     it proves the number for a write in the same scope.
@@ -250,12 +251,15 @@ word on why, never deleted.
 
 ### 23. The evidence check says why an unchanged number now fails
 - **What happened** (2026-12-05): Claude rewrote the guide's chapters one at a time through `desk_ai_tool reader_guide`,
-  each write keeping the chapter's numbers as they were. The same numbers passed and failed by turn. Chapter 1 with the
-  room's shares (22%, 20%, …) was kept at one write and refused at the next. Siding was refused over shares that
-  Matchups, written minutes before, had just been allowed. Claude worked around it by dropping the shares from Siding.
+  each write keeping the chapter's numbers as they were. The same numbers passed and then failed. The cause: a
+  `desk_ai_tool` write is judged against the newest crew's conversation, so a number passes only while the latest crew
+  happened to compute or quote it. The room's shares (22%, 20%, …) passed while the crew that read the web was the newest
+  one, and were refused once another crew had started. Claude worked around it by starting a crew per write whose brief
+  quotes the numbers and reads the web first, and by dropping the shares from Siding.
 - **Change**:
   - A number already in the stored chapter, unchanged and in the same block, passes the check: it was judged when it
     was written.
+  - An operator write is judged against its own `OperatorRun` (see #20), never against whichever crew ran last.
   - A refusal names, for each number, what it looked for: this conversation's tools, the ledger, the deck's facts.
   - The event web's shares are a deck fact (the web is the app's own data), so `facts` lists them.
 - **Size**: S–M. **Release**: yes.
