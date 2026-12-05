@@ -136,6 +136,32 @@ word on why, never deleted.
   - Log "out of steps" as a crew end reason in `CrewEnds`, so `desk_runs` says it.
 - **Size**: S–M. **Release**: yes.
 
+### 13. The orchestrator settles a disagreement with the advisor by a tool, not by its own word
+- **What happened** (2026-12-04 20:47, crew `f09ceb8b`): the Fable advisor said "every count 5–19 reachable" was false
+  (6 and 16 dead). The DeepSeek root answered that the advisor "forgot Hugin is a Level 2" and kept its sentence. The
+  fact-check also marked it UNSURE. Nothing re-ran the enumeration, so a claim two readers doubted went into the guide
+  (AUTONOMY A1, A4).
+- **Change**:
+  - When the advisor's report contradicts a claim, the engine requires a tool call (`calculate`, `card_info`, `rulings`)
+    on that claim before the chapter is kept.
+  - A claim the fact-check leaves UNSURE in a guide write is listed in the review rather than kept silently.
+- **Size**: M. **Release**: yes.
+
+### 14. A crew ends as soon as one chapter is written
+- **What happened** (2026-12-04 night): each crew wrote its one part and answered in 7–10 minutes of a 2-hour budget.
+  kai: "these runs seem to end very quickly". The work was done, but the depth kai wanted (theory, maths, checks)
+  needs more passes than the root chooses to make. The same cause as #1, seen from kai's side.
+- **Change**: #1's checklist, plus a profile setting "depth": the engine asks for a review pass (#8) and one
+  revision after it before a writing crew may end.
+- **Size**: with #1. **Release**: yes.
+
+### 15. The site updated at a time kai chooses
+- **What happened** (2026-12-05): kai asked for the guide to be updated on labrynth.info when they wake at 7 am. Only
+  kai's click publishes, by law (`SiteLawTest`), so it waits for kai to be awake.
+- **Change**: kai's own click can schedule a publish ("Publish at 07:00"), shown in the reader with a cancel. The click
+  is still kai's; the app carries it out at the time. It needs kai's agreement because it relaxes the site rule.
+- **Size**: S–M. **Release**: yes.
+
 ## Done
 
 (none yet)
