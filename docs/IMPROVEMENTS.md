@@ -143,8 +143,13 @@ word on why, never deleted.
 ### 13. The orchestrator settles a disagreement with the advisor by a tool, not by its own word
 - **What happened** (2026-12-04 20:47, crew `f09ceb8b`): the Fable advisor said "every count 5–19 reachable" was false
   (6 and 16 dead). The DeepSeek root answered that the advisor "forgot Hugin is a Level 2" and kept its sentence. The
-  fact-check also marked it UNSURE. Nothing re-ran the enumeration, so a claim two readers doubted went into the guide
-  (AUTONOMY A1, A4).
+  fact-check also marked it UNSURE.
+  - **Outcome (Part 4, crew `fc2e97f6`)**: the root re-ran the enumeration with `calculate`, and Claude checked
+    `card_info` (Hugin the Runick Wings is a Level 2 Fusion). 6 = Hugin + 2×Rank 2 and 16 = Hugin + 2×Rank 7, so the
+    root was right and the advisor was wrong, twice. The fact-checker could not tell, because it was not handed the
+    deck list.
+  - The lesson is not "trust the root". It is that **no reader's word settles a number; a tool does** (AUTONOMY A1, A4).
+    The fact-check should also get the deck it is checking.
 - **Change**:
   - When the advisor's report contradicts a claim, the engine requires a tool call (`calculate`, `card_info`, `rulings`)
     on that claim before the chapter is kept.
