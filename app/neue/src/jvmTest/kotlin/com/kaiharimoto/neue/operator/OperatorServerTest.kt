@@ -110,6 +110,8 @@ class OperatorServerTest {
         val init = result(post(rpc("initialize", """{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}""")))
         assertEquals("neue-desk", init["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
         assertTrue("ai/crews/<conversation>/log" in init["instructions"]!!.jsonPrimitive.content)
+        // kai, 2026-12: every connection looks for improvements and writes them down.
+        assertTrue("docs/IMPROVEMENTS.md" in init["instructions"]!!.jsonPrimitive.content)
         val tools = result(post(rpc("tools/list")))["tools"]!!.jsonArray.map { it.jsonObject }
         assertEquals(OperatorTools.names, tools.map { it["name"]!!.jsonPrimitive.content }.toSet())
         tools.forEach { t ->

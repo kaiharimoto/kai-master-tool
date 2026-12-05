@@ -4,6 +4,9 @@ Claude keeps this list. Whenever Claude notices something in the app that could 
 building, while watching a run through Claude at your desk, or after reading a log. kai picks what gets built. Nothing
 here ships until kai says so.
 
+Claude at your desk's own instructions (`OperatorTools.INSTRUCTIONS`) ask for this on every connection, so the list
+grows whenever Claude is working on kai's desk, not only while building.
+
 **How an entry is written**
 - **What happened**: what was seen, and where.
 - **Change**: the change proposed.

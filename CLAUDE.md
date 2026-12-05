@@ -1297,6 +1297,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     numbers); `desk_crashes` lists them with a computed status ("fixed in vX" when release X's notes say `Fixes crash
     <id>` — **a release that fixes a crash names its fingerprint so**). A crash handler never throws or waits unbounded.
   - **Written down**: `<data>/operator/log.jsonl` (a `DEVICE_FOLDERS` folder), the bar's **Claude** for two minutes after a call.
+  - **Every connection improves the app** (kai, 2026-12: "lifelong … continuously grow and improve"): the server's
+    `instructions` tell Claude to look for what would make the workflow better, more robust or cheaper, and write each
+    one in `docs/IMPROVEMENTS.md` (else a desk_note "Improvement: …"). `OperatorServerTest` holds the instruction.
   - `McpServerCore(pictures = true)` and `ToolSpec.readOnly` are the operator's: the CLIs' servers leave both off.
   - **Where the operator is the exception** (K.2, on kai's word of 2026-12-04; never "fix" these back). Claude at your desk
     operates *as kai*, so it may do what this file elsewhere reserves for the person's own hand:
