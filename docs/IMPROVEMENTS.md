@@ -171,6 +171,18 @@ word on why, never deleted.
   is still kai's; the app carries it out at the time. It needs kai's agreement because it relaxes the site rule.
 - **Size**: S–M. **Release**: yes.
 
+### 16. A deck's siding plans are kept under two keys that disagree
+- **What happened** (2026-12-04 21:58, crew `79bc8221`): the deck holds two plan sets for the same matchups, one keyed by
+  the web's deck ids and one by opponent names. They disagree: the name-keyed plan for one field deck says "out
+  nothing". `side_coverage` then weighs the field across both, and the guide had to pick one.
+- **Change**:
+  - Find where name-keyed plans come from: legacy opponents (`OpponentDialog`), or `set_siding_plan` given a name
+    where an id exists.
+  - Resolve a name to its web deck id when one matches, so there is one plan per matchup.
+  - Have `side_coverage` report a duplicate instead of averaging it.
+  - Add `OldDataTest` coverage for the merge.
+- **Size**: S–M. **Release**: yes.
+
 ## Done
 
 (none yet)
