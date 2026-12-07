@@ -73,7 +73,7 @@ object CrashJournalWriter {
     fun atLaunch(data: File, last: CrashJournal.LastRun?, version: String, system: String, places: List<File>) {
         runCatching {
             val dir = folder(data)
-            val sessions = entries(data).map { it.session }.toSet()
+            val sessions = crashes(data).map { it.session }.toSet()
             if (CrashJournal.owesUnclean(last, sessions)) {
                 val print = CrashFingerprint.UNCLEAN
                 write(
@@ -115,6 +115,9 @@ object CrashJournalWriter {
                 )
             }
     }
+
+    /** The entries that are crashes ([CrashJournal.crashes]): what counts crashes reads this, never [entries]. */
+    fun crashes(data: File): List<CrashEntry> = CrashJournal.crashes(entries(data))
 
     fun entries(data: File): List<CrashEntry> =
         folder(data).listFiles().orEmpty().filter { CrashJournal.isEntry(it.name) }

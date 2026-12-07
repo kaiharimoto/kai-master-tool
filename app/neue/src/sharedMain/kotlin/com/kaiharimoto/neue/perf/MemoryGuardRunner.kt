@@ -61,7 +61,7 @@ suspend fun NeueHolders.guardMemory() {
                 DiagnosticLog.event("memory-guard: $gb, over ${limits.restartMb} MB; not restarted: ${busy.ifEmpty { listOf("in use") }.joinToString(", ")}")
                 withContext(Dispatchers.Main) {
                     neue.note = Note(
-                        "Neue's memory has grown to $gb. Restart it when convenient: it comes back where it was.",
+                        "Neue's memory has grown to $gb. Restart it when convenient: it opens again on the deck you saved last, in the same place on the screen. The page you are on is not kept.",
                         action = "Restart",
                         lastsMs = 60_000,
                         onAction = { restartForMemory(data, gb, recover = true) },
@@ -89,7 +89,8 @@ private fun NeueHolders.restartForMemory(data: File, gb: String, recover: Boolea
     flushPresent()
     flushSeminar()
     val at = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
-    val said = "Neue restarted itself at $at because its memory had grown to $gb. It is in the crash journal." +
+    val said = "Neue restarted itself at $at because its memory had grown to $gb, and opened again on the deck you saved last. " +
+        "It is written in the crash journal." +
         (copy?.let { " Your unsaved deck was kept as ${it.name} in the recovered folder." } ?: "")
     runCatching { File(data, MARKER).apply { parentFile.mkdirs() }.writeText(said) }
     journal(data, "memory-guard: restarted", "Restarted at $gb" + (copy?.let { ", unsaved deck kept as ${it.path}" } ?: ""))

@@ -62,7 +62,8 @@ the lines are 4 GB and 8 GB; on larger computers they scale with the memory (a q
   - a seminar or a take recording, a backup, a sync, an update downloading;
   - a deck with unsaved changes while Auto save is off.
 
-  It comes back on your deck in the same window, and a note says what happened.
+  It opens again on the deck you saved last, in the same place on the screen, and a note says what happened. The page you
+  were on and immersive mode are not kept.
 - **While you are using it**, it never restarts. It shows a note with a **Restart** button instead, at most once an hour.
 - **Only at the very edge** (three quarters of what the computer can hold, or under 3 GB left for everything) does it
   restart while in use. It first keeps a copy of an unsaved deck in the `recovered` folder.
@@ -88,3 +89,5 @@ The schema and the deck file are unchanged. New, all read as absent or off from 
 - That the app comes back exactly where it was after a guard restart. It reopens your deck and the window where it was;
   the page and immersive mode are not restored.
 - The Mac's lock and sleep listeners (written to AWT's interface, not run on a Mac here).
+- The guard on the Mac reads resident memory. The Mac compresses memory nobody touches, so a leak may stay out of resident
+  memory and the guard may never act there. The process's footprint (`phys_footprint`) is the later fix.

@@ -127,10 +127,11 @@ instrument for it: bytes per frame by renderer, page and live face.
 
 ### What kai's machine reports now
 
-The minute line in `logs/neue.log` and `desk_status` read:
+The minute line in `logs/neue.log` and `desk_status` read, for example (a real line from the Windows soak on
+`windows-latest`, the app at rest after a minute; `page:` and `live faces:` join it from 3dec7746):
 
 ```
-memory heap 98 of 4056 MB, the computer 9,812 MB free of 16,207 · process private 812 MB, working set 640 MB · 42 frames in the last minute, DIRECT3D
+2026-12-07 19:57:26  memory heap 126 of 4096 MB, the computer 12339 MB free of 16378 · process private 731 MB, working set 470 MB · 326 frames in the last minute, DIRECT3D
 ```
 
 - **Private bytes**: on Windows, `jdk.management`'s committed virtual memory, which is `PrivateUsage`. The module was

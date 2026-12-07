@@ -123,6 +123,13 @@ object CrashJournal {
 
     fun decode(text: String): CrashEntry? = runCatching { json.decodeFromString(CrashEntry.serializer(), text) }.getOrNull()
 
+    /**
+     * The entries that are crashes: every kind but the memory guard's ([CrashEntry.GUARD], `docs/PERFORMANCE.md` §1),
+     * which says memory was high or the app restarted itself, never that it crashed. Whatever counts crashes (an unclean
+     * end owed, the rollback after an update, a crash loop at start) reads this, never the whole journal.
+     */
+    fun crashes(entries: List<CrashEntry>): List<CrashEntry> = entries.filter { it.kind != CrashEntry.GUARD }
+
     /** `20261204-153012.json`; [taken] says a name is already used, and `-2`, `-3`… follow. */
     fun name(stamp: String, taken: (String) -> Boolean): String {
         var n = "$stamp.json"

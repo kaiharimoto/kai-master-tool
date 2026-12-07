@@ -130,7 +130,7 @@ class OperatorUnattended(private val h: NeueHolders) {
             val text = logFile.takeIf { it.isFile }?.readText() ?: return
             if (Unattended.firstStart(text, version)) logFile.appendText(Unattended.startedLine(version, System.currentTimeMillis()) + "\n")
             val now = logFile.readText()
-            val crashes = CrashJournalWriter.entries(data).map { it.at to it.version }
+            val crashes = CrashJournalWriter.crashes(data).map { it.at to it.version }
             if (!Unattended.crashRollback(Unattended.startedAt(now, version), version, crashes)) return
             val from = now.lines().lastOrNull { it.contains("${Unattended.INSTALLING} $version over ") }?.substringAfter(" over ")?.trim()?.substringBefore(' ')
             val dir = File(data, Unattended.UPDATES)

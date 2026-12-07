@@ -179,7 +179,7 @@ fun main() {
  * by the journal's `session`, the local time its log's "started" line was written.
  */
 private fun crashLoopTrace(): String? = runCatching {
-    val entries = CrashJournalWriter.entries(Platform.dataDir)
+    val entries = CrashJournalWriter.crashes(Platform.dataDir)
     val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     fun ms(session: String) = runCatching { LocalDateTime.parse(session, stamp).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
     val runs = entries.mapNotNull { e -> ms(e.session)?.let { it to e.at } }
