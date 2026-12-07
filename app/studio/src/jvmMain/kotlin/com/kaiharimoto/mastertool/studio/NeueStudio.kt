@@ -1471,11 +1471,18 @@ fun neueMain(args: Array<String>) {
                 val awakeFps = asked(restMs)
                 Ambient.restNow()
                 asked(300) // what was asked for before rest drains
-                val restFps = asked(restMs)
+                // Every write to snapshot state during the rest window, by the first frame of ours that made it: a loop that
+                // sleeps with `delay` and writes state asks for frames with no waiter for FrameAskers to see.
+                val writers = java.util.concurrent.ConcurrentHashMap<String, Int>()
+                val watch = androidx.compose.runtime.snapshots.Snapshot.registerGlobalWriteObserver { _ ->
+                    val ours = Throwable().stackTrace.firstOrNull { it.className.startsWith("com.kaiharimoto.") && !it.className.contains(".studio.") }
+                    writers.merge(ours?.let { "${it.className.substringAfterLast('.')}.${it.methodName}(${it.fileName}:${it.lineNumber})" } ?: "outside the app", 1, Int::plus)
+                }
+                val restFps = try { asked(restMs) } finally { watch.dispose() }
                 // Who still waits for a frame at rest, by the line it waits on: the law's failure names its cause.
                 val askers = if (restFps > 0) {
                     repeat(40) { if (!scene.hasInvalidations()) delay(5) }
-                    FrameAskers.of(scene)
+                    FrameAskers.of(scene) + writers.entries.sortedByDescending { it.value }.map { (w, n) -> "wrote state ×$n at $w" }
                 } else {
                     emptyList()
                 }
