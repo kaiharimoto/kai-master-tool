@@ -162,6 +162,8 @@ class OperatorOperate(private val h: NeueHolders) {
                 .getOrElse { return@onMain Operated("Not applied: ${it.message?.lineSequence()?.firstOrNull() ?: "the settings could not be read"}", true) }
             val back = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), decoded).jsonObject
             OperatorPatch.unkept(patch, back)?.let { return@onMain Operated("Not applied: $it.", true) }
+            // The loop never widens Ai (REDTEAM X4, AUTONOMY A5): only toward safety, whatever kai's own hand may do.
+            OperatorReach.widening(h.neue.prefs.ai, decoded.ai)?.let { return@onMain Operated("Not applied: $it", true) }
             OperatorActing.asOperator { h.neue.update { decoded.copy(operator = it.operator.let { o -> if (patch["operator"] != null) o.copy(on = false) else o }).sanitised() } }
             // Turning itself off is applied a moment later (REDTEAM R14): this answer gets out before the server stops.
             if (patch["operator"] != null) h.operator.applySoon() else h.operator.apply()
@@ -199,6 +201,17 @@ class OperatorOperate(private val h: NeueHolders) {
                     if (!ai.crews.has(c)) return@onMain Operated("No crew $c is open in the app: nothing to stop.", true)
                     ai.crews.stop(c)
                     Operated("Stopping crew $c.")
+                }
+            }
+            "open" -> {
+                val c = ToolArgs.string(input, "conversation") ?: return Operated("open needs a conversation.", true)
+                OperatorReach.shellRefusal(providersInPlay(), "Taking a crew up again")?.let { return Operated(it, true) }
+                onMain {
+                    if (!ai.crews.here) return@onMain Operated("Crews run on the desktop app only.", true)
+                    if (ai.crews.has(c)) return@onMain Operated("Crew $c is already open in the app.")
+                    // Its log read back as the app left it (REDTEAM R2), without changing the panel's conversation.
+                    ai.crews.restore(c)
+                    Operated("Crew $c taken up again: tasks the app closed under go on when its profile says so, else wait for resume. desk_runs $c brief:true shows them.")
                 }
             }
             "resume" -> {

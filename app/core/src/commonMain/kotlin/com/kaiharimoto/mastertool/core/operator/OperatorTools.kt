@@ -218,12 +218,14 @@ object OperatorTools {
         ToolSpec(
             CREW,
             "Ai's crews, through kai's own buttons. op start: a new crew with `brief` under a `preset` (look-only, study, " +
-                "free-hand, overnight) and an optional `minutes` budget. stop: a crew (`conversation`). resume: a stopped task " +
+                "free-hand, overnight) and an optional `minutes` budget; refused while another crew works, since starting one would stop it. " +
+                "stop: a crew (`conversation`). open: a crew the app closed under, taken up again from its log without changing " +
+                "the panel (`conversation`); crews begun in the last day are taken up at launch by themselves. resume: a stopped task " +
                 "(`conversation`, `task`). answer: a question in the Questions tray (`row` from desk_status, `yes`). keep / " +
                 "undo: a Heavy Swarm journal entry (`campaign`, `n`, `why`) or a crew's write waiting for review " +
                 "(`conversation`, `n`). hold: a Heavy Swarm draft held for later (`campaign`, `n`). Refused while a connection the crew would use is Codex.",
             schema {
-                enum("op", "What to do.", listOf("start", "stop", "resume", "answer", "keep", "undo", "hold"), required = true)
+                enum("op", "What to do.", listOf("start", "stop", "open", "resume", "answer", "keep", "undo", "hold"), required = true)
                 string("brief", "start: what the crew is to do.")
                 enum("preset", "start: the run profile.", listOf("look-only", "study", "free-hand", "overnight"))
                 integer("minutes", "start: a clock budget in minutes.", min = 1)

@@ -719,9 +719,11 @@ class AiState(internal val h: NeueHolders) {
      * Stops the answer under way and ends its run now (1.0.98, the red team): what follows a Stop — a new conversation,
      * Fine Tuning's first message — finds Ai idle, instead of racing the cancelled run's end.
      */
-    fun stop() {
+    fun stop(keepProfiledCrew: Boolean = false) {
         // The person's Stop stops the conversation's agents too (O.1): nothing works on for an answer no one waits for.
-        crews.stop(session?.id)
+        // A new conversation leaves a crew started under a profile working (REDTEAM R1): an overnight run is never cut by a
+        // New chat. Its agents are headless (O.4b), reading the library, never the screen.
+        if (!keepProfiledCrew || crews.profileOf(session?.id) == null) crews.stop(session?.id)
         // What was queued, and what a run took and never showed, goes back to the box first (2026-12): whatever the job is —
         // an answer, or a summary whose end would otherwise send it on.
         queueToBox()
@@ -739,7 +741,7 @@ class AiState(internal val h: NeueHolders) {
 
     /** A new conversation, with the memory as it stands now. */
     fun newChat(mode: String = AiSession.MODE_CHAT) {
-        stop()
+        stop(keepProfiledCrew = true)
         settleTuning()
         todos = emptyList()
         session?.let(::reflect)
@@ -859,7 +861,8 @@ class AiState(internal val h: NeueHolders) {
     fun open(id: String) {
         if (running) return
         // Another conversation opened: the agents of the one left stop (O.1's review: they read the new one's scope).
-        if (session?.id != id) crews.stop(session?.id)
+        // A crew under a profile works on (REDTEAM R1): its agents are headless (O.4b) and its end is said in the tray.
+        if (session?.id != id && crews.profileOf(session?.id) == null) crews.stop(session?.id)
         if (session?.id != id) settleTuning()
         session?.takeIf { it.id != id }?.let(::reflect)
         stored(id)?.let {

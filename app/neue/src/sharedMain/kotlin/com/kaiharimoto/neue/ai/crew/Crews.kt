@@ -72,6 +72,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -196,6 +197,37 @@ class Crews(private val ai: AiState) {
      * tasks the app closed under, the crew is read back — those tasks stopped, a Go on beside each — and, when its profile
      * says so, they go on by themselves. Its budget and its question, stop or end hold as the log says.
      */
+    private var reopened = false
+
+    /**
+     * At launch (REDTEAM R2): every crew started under a profile whose newest log is not over, begun within
+     * [REOPEN_WINDOW_MS], is restored as [restore] restores it — its stopped tasks going on by themselves when the profile
+     * says so — so an update or a crash in the night never leaves a crew dead until the person opens its conversation. Once
+     * a run of the app; off the frame thread for the reading.
+     */
+    fun reopen(now: Long = System.currentTimeMillis()) {
+        if (!here || reopened) return
+        reopened = true
+        work.launch {
+            val found = File(ai.files.root, CrewLog.FOLDER).listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { d ->
+                val f = d.listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
+                    .maxByOrNull { it.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: -1L } ?: return@mapNotNull null
+                val began = f.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: f.lastModified()
+                if (now - began > REOPEN_WINDOW_MS) return@mapNotNull null
+                val was = runCatching { CrewFold.fold(CrewLog.read(f.readText()), live = true) }.getOrNull() ?: return@mapNotNull null
+                d.name.takeIf { !was.over && was.profile != null && was.tasks.any { !it.state.ended || it.state == TaskState.STOPPED } }
+            }
+            withContext(Dispatchers.Main) {
+                found.forEach { c ->
+                    if (synchronized(engines) { c in engines }) return@forEach
+                    DiagnosticLog.event("crew $c taken up again at launch")
+                    restore(c)
+                    ai.h.operator.tell(OperatorInbox.NOTICE, "crew $c was taken up again at launch (it was working when the app closed)", listOf("crew:$c"))
+                }
+            }
+        }
+    }
+
     fun restore(conversation: String) {
         if (!here) return
         val engine = of(conversation)
@@ -539,7 +571,15 @@ class Crews(private val ai: AiState) {
         ai.h.operator.tell(OperatorInbox.QUESTION, "${agent.label} asks: $title (tray row ${row.id})", listOf("crew:${agent.crew}", "task:${agent.crew}/${agent.task}"))
         var yes = false
         try {
-            yes = row.answer.await()
+            // Under a profile a question never waits for ever (REDTEAM R5): unanswered for [TRAY_DEADLINE_MS], it is no — the
+            // safe answer — and said so, in the log and to Claude at the desk. A crew no one watches never hangs on a question.
+            val deadline = if (profileOf(agent.crew) != null) TRAY_DEADLINE_MS else null
+            yes = if (deadline == null) row.answer.await() else withTimeoutOrNull(deadline) { row.answer.await() } ?: run {
+                val words = "No answer in ${deadline / 60_000} minutes to ${agent.label}'s question (\"$title\"): taken as no."
+                DiagnosticLog.event("crew ${agent.crew}: $words")
+                ai.h.operator.tell(OperatorInbox.NOTICE, words, listOf("crew:${agent.crew}", "task:${agent.crew}/${agent.task}"))
+                false
+            }
         } finally {
             withContext(NonCancellable + Dispatchers.Main) { tray.remove(row) }
             withContext(NonCancellable) { engine.answered(agent.task, yes) }
@@ -847,6 +887,12 @@ class Crews(private val ai: AiState) {
         runCatching { TRANSCRIPT_JSON.decodeFromString(ListSerializer(ChatTurn.serializer()), file.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     companion object {
+        /** How long after it began a crew the app closed under is still taken up at launch (REDTEAM R2). */
+        const val REOPEN_WINDOW_MS = 24 * 3_600_000L
+
+        /** How long a question in the tray waits under a profile before it is taken as no (REDTEAM R5). */
+        const val TRAY_DEADLINE_MS = 30 * 60_000L
+
         /** The holders that are the app's own jobs, not a crew's tasks. */
         val JOB_HOLDERS = listOf("sleep/", "study/", "exam/")
 
