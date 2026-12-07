@@ -2,7 +2,161 @@
 
 Material is Neue UI's third version, between Light and Dark: a ground that is a pixel matrix, digital and in colour,
 subtle, layered and alive (kai, 2026-12-07). These are proposals for kai to react to; nothing here is app code.
-`MATERIAL.md` is the app's side, a draft until kai chooses round four's far layer.
+`MATERIAL.md` is the app's side, a draft until kai chooses round five's motion and colour.
+
+## Round five (2026-12-07): Halftone, in motion
+
+kai on round four: *"let's go with my current choices. now lets focus on these things: 1) animation - reactivity to the
+cursor, how it should look, ambient 2) color choices again, more options and explorations 3) the artifact board keeps
+shifting the slider panel when i adjust the sliders its annoying, and its not animating properly"*. kai's choices are the
+base, and the structure is settled (Halftone, not my Plates; ink A turned from 292° to 320°):
+
+> Material r4 · Halftone · kai's Graphite, edited · far 4× · boldness 0.67 · specks +0.070 · intensity 0.65 · pixel 1.5 ·
+> speed 2.0× · inks 320° 0.016 / 36° 0.020 · ground 0.31 · band 40 s, 0.40, 0°, ×1.0 · words nothing · ink 7:1 · quiet 62 %
+
+`round-5.html` opens on exactly that, with my pick of motion on top: **Wander**, the pointer **parting** the layers,
+**lighting** the ground under it and leaving a **wake**, at character 0.75.
+
+### The page, fixed first
+
+kai's two complaints were real. Each cause is fixed and tested by a script committed beside the page
+(`tools/neue-ui-material/panel-5.js`, `frames-5.js`, `sim-5.js`).
+
+**The panel shifted.** Dragging round four's sliders in a script moved 11 of its 13 sliders by up to 100 px. The cause:
+the live numbers ("Measured") sat *above* the controls and were measured again while a slider moved, so their block
+changed height (676, 576, 596 px within one drag of Intensity) and pushed every slider below it; the settings line above
+them rewrapped too. Round five:
+- every control has a fixed row (28 px) and its value a fixed 64 px column in tabular figures that never wraps;
+- everything that changes as you work (the settings line, the numbers, the descriptions) sits below all the controls,
+  and each has a fixed height, so the panel's length never changes either (a shorter panel, scrolled to its end, makes
+  the browser pull everything down: the test caught this in round five's first draft); a second script tries every
+  ambient, palette and measure to prove each text fits its height;
+- the scrollbar's gutter is reserved, so a change of length could not narrow the panel either.
+
+`panel-5.js` drags all 28 sliders end to end and back with the mouse and checks the panel's, the stage's and every
+control's box at every step: nothing moves, at 1600 × 1000, 1280 × 760 and phone width (where only the page scrolls).
+
+**It did not animate properly** (the frame test, `frames-5.js`, plain and in a sandboxed iframe that never has focus, as
+claude.ai shows an artifact):
+
+| Cause in round four | Measured then | Now |
+|---|---|---|
+| A whole step ran in one frame on the main thread | 16.6 ms a step at kai's desk size, a dropped frame twelve times a second | a step's work is spread over frames, at most 6 ms in any one (every slice ≤ 9 ms, even with all eight reactions on) |
+| Measuring after every change: the cost bench and the contrast sweep ran on the main thread after each slider move and after the publisher's `set` ~1 s after load | bench 110 ms after each change | the bench runs only when you press it; the sweep waits 1.5 s after the controls rest, runs in tasks of a few ms and stops when a newer one starts |
+| The live contrast read the canvas back (`getImageData`, a GPU readback) | 7.9 ms every half second | read from the image's own memory, no readback |
+| `materialState.set` and every slider rebuilt the ground (new buffers, a full step) | after the publisher's `set`: p95 50 ms, max 117 ms, six frames over 50 ms | an identical `set` does nothing; colours and amounts retune in place; only pixel, form and what is over the page rebuild, 120 ms after the last change |
+| Steps landed unevenly: the remainder was thrown away, so steps came every 5 or 6 frames alternately | 83 / 100 ms | a steady 15 a second (66.7 ms median, the remainder kept, a late step never made up twice) |
+| Every layer moved by whole pixels, so at 2× speed the far layer jumped a pixel every second or so, all at once | — | the layers move by real time × speed, in fractions of a pixel set by the new *character* control (an eighth at my pick), Drift's dots shared between pixels |
+
+Focus was never the cause in kai's state (round four's "unfocused" was *keeps going*); round five has no focus test at
+all, only the page's visibility. Measured now (1600 × 1000 at 2x, headless Chromium, software canvas), plain and in the
+sandboxed frame alike: at rest, while dragging, 3 s after a `materialState.set` and with the pointer moving, every frame
+16.7–16.8 ms and steps every 66.4–67.1 ms (median); in the first 4 s, through load and the publisher's `set`, one frame of
+33 ms. The clock never runs backward and no layer ever moves faster than its own speed (a jump would show as one). What
+still costs frames: a resize (the page lays itself out again, up to 83 ms), and once in five runs a 383 ms pause I could
+not make happen again. At a size where the pixel rounds down to one device pixel the step's work grows (27 ms at
+1400 × 900, 2x) and steps come every 84 ms instead of 67, still without a long frame.
+
+### Ambient: six ways to move when nothing is touched (header, keys 1–6)
+
+Every number is `sim-5.js`'s: 40 s of steps on the builder, the same each run. *Line* is how fast the ground's average
+changes under a line of words, in relative luminance a second, at its worst (the mean in brackets): it is what an eye reads
+as the ground moving behind text. The worst single pixel is 0.5–1.0 a second for every option, because a halftone pixel
+flips whole; it says nothing about how calm a choice looks.
+
+| Ambient | What moves | Line | Ink · quiet |
+|---|---|---|---|
+| 1 Still | the layers at a third of round four's pace, the wash at half, the band lifting the dots a little | 0.019 (0.004) | 10.3 · 5.1 |
+| 2 Drift | round four as kai left it: each layer its own fixed way, the band lifting the dots and bringing out specks | 0.027 (0.008) | 10.3 · 5.1 |
+| 3 Current | all three layers one way, the far slowest, like slow water seen from above; the band swells the clusters as it passes | 0.026 (0.007) | 10.3 · 5.1 |
+| **4 Wander** | each layer's direction turns on its own long cycle (7, 11, 13 minutes), so they part and rejoin and never repeat in a session; a faint breath, a slight swell under the band | 0.023 (0.009) | 10.3 · 5.1 |
+| 5 Breath | the clusters grow and shrink on an 11 s cycle that travels across the window as a slow wave; Drift at half pace | 0.022 (0.008) | 10.3 · 5.1 |
+| 6 Weather | the lively end: wandering in gusts, a quicker wash, the band swelling the clusters and leaning the screen as it crosses | 0.028 (0.011) | 10.3 · 5.1 |
+
+### The pointer: eight reactions, each a switch with a strength and a radius
+
+Each moves, grows or shrinks marks the ground already draws; none makes a colour the contrast proof has not counted, so
+the rule holds with the pointer anywhere (the page sweeps every reaction at full strength). Each eases in over 0.08–0.58 s
+as the pointer arrives and out three times slower when it leaves or rests 3 s (both set by character). Measured with the
+pointer circling the builder for 40 s on Wander; cost is the nodes' arithmetic at 1920 × 1080 with the pointer mid-window,
+a full trail and four ripples (it is 1.7 ms with none).
+
+| Reaction | What it does | Line | Ink · quiet | Nodes |
+|---|---|---|---|---|
+| Swell | the far clusters swell under the pointer, as if it pressed into the ground | 0.038 | 10.3 · 5.1 | 1.6 ms |
+| **Part** | the layers part by depth as the pointer crosses the window, far least, near most; on a phone, as it tilts | 0.032 | 10.3 · 5.1 | 1.5 ms |
+| **Wake** | the pointer's path clears the clusters behind it, closing over 1.6 s | 0.050 | 10.3 · 5.1 | 2.0 ms |
+| Ripple | a press sends a ring across the far layer, swelling what it crosses, gone in 2 s | 0.023 | 10.3 · 5.1 | 2.1 ms |
+| **Light** | the pointer is a light: clusters under it shrink so the tone lifts, and more specks show | 0.032 | 10.3 · 5.1 | 1.9 ms |
+| Lean | the halftone screen leans toward the pointer, clusters sliding sideways like filings near a magnet | 0.028 | 10.3 · 5.1 | 1.9 ms |
+| Scatter | the near specks move out of the pointer's way and drift back | 0.030 | 10.3 · 5.1 | 1.9 ms |
+| Calm | stillness where you work: under the pointer the band, the breath and the other reactions fade | 0.031 | 10.3 · 5.1 | 1.9 ms |
+| *My pick, Wander + Part, Light, Wake* | | 0.058 (0.014) | 10.3 · 5.1 | |
+| *Everything on, Weather* | | 0.057 (0.014) | 10.1 · 5.1 | |
+
+All of it is still **one image a step**: a reaction changes the nodes (every colour and size a pixel can take near it),
+never adds a draw. On a phone a finger is the pointer while it is down and moving; a tap is a ripple; tilt drives Part
+where the browser gives the page `deviceorientation` (claude.ai's frame may not, and iOS asks permission, so Part falls
+back to the last touch). Nothing runs while nothing moves: at rest the reactions have eased out and the ground keeps its
+own pace.
+
+### How it moves: character
+
+**Character** runs from *stepped* to *fluid*. At 0 the layers move by whole pixels and the pointer's reactions answer in
+0.08 s: crisp, digital, a matrix updating. At 1 they move by sixteenths of a pixel, Drift's dots shared between pixels,
+and the reactions ease in over 0.58 s and out over 1.7 s: soft, like something in water. **My pick is 0.75**: an eighth of
+a pixel, the halftone still reads as pixels standing still while the picture under them glides, and a reaction arrives in
+about half a second, which reads as the ground noticing you rather than a cursor effect. Speed stays kai's 2.0×.
+
+### Colour: fourteen palettes on kai's structure
+
+Swatches apply live; the contrast beside each is its worst moment over the animation, every reaction at full strength
+(`ink · quiet`). Chroma is what the ground actually draws (OKLab, the median pixel and the 98th percentile): **every
+palette stays under card art's median of 0.046**, the strongest at 0.029. The sliders stay, and *Over time* (the inks
+drift ±28° over twenty minutes) and *Pointer tint* (the mix leans toward ink B near the pointer) work with any of them.
+
+| Palette | Family | Inks · ground | Ink · quiet | Chroma |
+|---|---|---|---|---|
+| kai's | the reference | 320° 0.016 → 36° 0.020 · L 0.31 | 10.2 · 5.1 | 0.013 / 0.017 |
+| Deep dusk | dusk | kai's inks · L 0.25 | 12.9 · 6.0 | 0.013 / 0.017 |
+| Ink blue | cool | 252° 0.030 → 215° 0.026 · 0.29 | 10.8 · 5.3 | 0.022 / 0.024 |
+| Deep sea | cool | 200° 0.032 → 255° 0.030 · 0.27 | 11.7 · 5.6 | 0.024 / 0.026 |
+| Night violet | cool | 300° 0.030 → 265° 0.026 · 0.30 | 10.4 · 5.1 | 0.023 / 0.025 |
+| Ember | warm | 32° 0.030 → 66° 0.034 · 0.30 | 10.5 · 5.2 | 0.026 / 0.029 |
+| Umber | warm | 58° 0.018 → 82° 0.022 · 0.32 | 9.6 · 4.9 | 0.017 / 0.019 |
+| Spell and trap | card frames | 182° 0.032 → 346° 0.032 · 0.30 | 10.6 · 5.2 | 0.009 / 0.027 |
+| Monster | card frames | 55° 0.034 → 28° 0.026 · 0.31 | 10.1 · 5.0 | 0.024 / 0.027 |
+| One violet ink | monochrome, one tint | grey → 320° 0.030 · 0.31 | 10.1 · 5.0 | 0.015 / 0.026 |
+| Band turns gold | shifting with the band | kai's, ink B turning 50° toward gold under the band | 10.0 · 5.0 | 0.014 / 0.017 |
+| Mist | mist, black ink | 230° 0.024 → 62° 0.028 · 0.80 | 9.5 · 4.5 | 0.007 / 0.023 |
+| Middle slate | nearer the middle | kai's inks · 0.42 | 6.2 · 4.7 | 0.013 / 0.017 |
+| Middle mist | nearer the middle | 230° 0.020 → 62° 0.024 · 0.66 | 5.5 · 4.6 | 0.006 / 0.020 |
+
+The last two use round two's **middle rule** and say so: ink 4.5 : 1 with quiet at 80 % (they do not reach 7 : 1). Under
+the spec's rule kai's structure reads up to L 0.34 with white ink and from L 0.80 with black (the page's sweep, every
+reaction at full strength); Deep dusk has the most margin of any palette.
+
+### My pick
+
+**Wander, with Part, Light and Wake at 0.6, character 0.75, in kai's colour.** Wander answers "alive" over a session
+without ever looking busy in a moment (its line change is below Drift's), and its layers turning apart is the layering
+made visible. The three reactions each say something different: Part is depth (the layers are at different distances),
+Light is attention (where you look, the ground clears a little), Wake is touch (you were here). Swell and Ripple compete
+with the band, Lean and Scatter are hard to see at a calm strength, and Calm is the right idea for a later build: once
+kai has lived with it, the place you are working can be the stillest. For colour I would keep kai's and offer **Deep
+dusk**, **Ink blue** and **Ember** beside it: one lower, one cool, one warm, all with more margin than kai's own.
+
+### For kai to decide
+
+1. The ambient (1–6), the reactions (each on or off, its strength and radius), and the character.
+2. Which palettes ship: kai's alone, a handful, or the sliders too; and whether the two middle-rule palettes are offered
+   with their rule said beside them.
+3. Colour over time and the pointer's tint: both are off in my pick.
+
+`round-5/`: my pick on the desk and phone at 2x, still and with the pointer resting after a stroke (`a-*.jpg`); each
+reaction alone on the bare ground round the pointer at 2x (`r<n>-<reaction>.jpg`, the trail behind it, a ripple 0.6 s
+old); the fourteen palettes on the builder (`p<nn>-<palette>.jpg`); a menu and a dialog (`m-*.jpg`); the page at desk and
+phone width (`0-page-*.png`). Motion is not in a still: `sim-5.js` gives the numbers above.
 
 ## Round four (2026-12-07): round two's Drift, its far layer drawn on purpose
 
