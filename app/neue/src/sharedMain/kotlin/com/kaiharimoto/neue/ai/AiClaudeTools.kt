@@ -29,8 +29,14 @@ import kotlinx.serialization.json.JsonObject
 internal class AiClaudeTools(private val ai: AiState) {
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
-    suspend fun run(name: String, i: JsonObject): MetaAnswer? {
-        if (name !in ClaudeTools.names) return null
+    /** Answers its own tool by name, as every handler does (`ArchitectureLawTest` reads the branch); passes on the rest. */
+    suspend fun run(name: String, i: JsonObject): MetaAnswer? = when (name) {
+        "tell_claude" -> tell(i)
+        else -> null
+    }
+
+    private suspend fun tell(i: JsonObject): MetaAnswer {
+        val name = ClaudeTools.TELL
         val ctx = currentCoroutineContext()
         if (ctx[CrewRun] != null || ctx[StudyRun] != null) return fail("Only the conversation the person is in messages Claude: say it in your report.")
         val session = ai.session ?: return fail("There is no conversation to send from.")
