@@ -79,19 +79,20 @@ def main():
     for i in ids:
         p = fetch(f"https://images.ygoprodeck.com/images/cards_small/{i}.jpg", os.path.join(a.cache, f"{i}.jpg"))
         im = Image.open(p).convert("RGB")
-        w = 136
+        w = 168
         small = im.resize((w, round(w * 1185 / 813)), Image.LANCZOS)
         # the art window of a standard frame (ArtFrame.kt: 86,205 to 728,846 of 813x1185)
         W, H = im.size
         art = im.crop((round(86 / 813 * W), round(205 / 1185 * H), round(728 / 813 * W), round(846 / 1185 * H)))
-        px = list(art.resize((24, 24), Image.BOX).getdata())
+        px = list(art.resize((24, 24), Image.BOX).get_flattened_data()) if hasattr(Image.Image, 'get_flattened_data') else list(art.resize((24, 24), Image.BOX).getdata())
         labs = [oklab(*p) for p in px]
         L = sum(x[0] for x in labs) / len(labs)
         A = sum(x[1] for x in labs) / len(labs)
         B = sum(x[2] for x in labs) / len(labs)
         chromas += [math.hypot(x[1], x[2]) for x in labs]
         c = info.get(i, {})
-        cards[i] = {"img": jpeg(small, 74), "lab": [round(L, 4), round(A, 4), round(B, 4)],
+        sq = art.resize((96, 96), Image.LANCZOS)
+        cards[i] = {"img": jpeg(small, 74), "sq": jpeg(sq, 76), "lab": [round(L, 4), round(A, 4), round(B, 4)],
                     "name": c.get("name", str(i)), "type": c.get("type", "")}
     chromas.sort()
     crop = fetch(f"https://images.ygoprodeck.com/images/cards_cropped/{INSPECT}.jpg",
@@ -100,7 +101,9 @@ def main():
     data = {
         "main": m, "extra": e, "side": s, "pool": POOL, "cards": {str(k): v for k, v in cards.items()},
         "inspect": {"id": INSPECT, "name": lady["name"], "line": f"{lady['type']} · {lady.get('race','')} · Level {lady.get('level','')}",
-                    "desc": lady["desc"], "art": jpeg(Image.open(crop).convert("RGB").resize((576, 576), Image.LANCZOS), 78)},
+                    "desc": lady["desc"], "atk": lady.get("atk"), "race": lady.get("race"), "def": lady.get("def"), "attr": lady.get("attribute", ""),
+                    "card": jpeg(Image.open(fetch(f"https://images.ygoprodeck.com/images/cards/{INSPECT}.jpg", os.path.join(a.cache, f"big-{INSPECT}.jpg"))).convert("RGB").resize((484, 705), Image.LANCZOS), 80),
+                    "art": jpeg(Image.open(crop).convert("RGB").resize((576, 576), Image.LANCZOS), 78)},
         "artChroma": {"median": round(chromas[len(chromas) // 2], 4), "p90": round(chromas[int(len(chromas) * 0.9)], 4)},
     }
     html = open(os.path.join(HERE, "round-1.template.html")).read()
