@@ -4,7 +4,7 @@ For the session that takes Part 2. Read `CLAUDE.md` whole and `docs/PERFORMANCE.
 go to the coordinating session (`session_01Sk61mSf6aes9jMAkfMz1bN`) with `send_message`. Never push `main`, tag or
 dispatch a release. `docs/IMPROVEMENTS.md` is the coordinator's: send entries in reports.
 
-## 1. What is done (checkpoint 1; candidate 354a811e, see §5)
+## 1. What is done (checkpoint 1: shipped as neue-v1.2.19 / v1.4.95, see §5)
 
 | what | where | held by |
 |---|---|---|
@@ -133,8 +133,18 @@ The release was held by the studio's `restFps` check. What was learned, in order
     with no frame (at most 5 s in).
   - The `SnapshotStateList | SnapshotStateList` that CI saw is not yet named. It is likely written by the same face
     change, but this is not proven.
-  - Local on 354a811e: builder-chessy 0.0 and builder-kai 0.0. builder-ai's first run died before measuring; it was
-    re-run.
+  - **354a811e passed every job** (build-app 47929246422; android-smoke 47929246483, whose tablet leg failed once on the
+    emulator's "timeout publishing content providers" kill and passed on re-run). It is released as neue-v1.2.19 / v1.4.95
+    from acd499a9. Studio at rest, every page 0.0, no waiters: builder 171.9 ms median, builder-ai 184.8, builder-chessy
+    185.7, builder-kai 187.1, duel 37.8, present 55.1, world 4.0. The SnapshotStateList did not show again.
 - **Pushes**: the coordinator asked for one push per candidate. The stop hook asks to push everything, so diagnostic
   commits were held locally until a fix.
+
+## 6. Where to start
+
+- Part 2 begins with zen (§3 item 1): measure, propose, change nothing until kai decides.
+- The first thing to read after the release is kai's minute line, through the coordinator (`desk_log`, `grep frames in the
+  last minute`). It shows private bytes, frames, the page and live faces. Flat private bytes over about five hours of
+  uptime is the proof the leak is gone. If they still rise, read the live faces and the render API on those lines first,
+  then the renderer A/B (`renderer: opengl`).
 
