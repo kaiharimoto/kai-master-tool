@@ -223,7 +223,9 @@ class OperatorOperate(private val h: NeueHolders) {
                 val preset = ToolArgs.string(input, "preset") ?: RunProfile.LOOK_ONLY
                 if (preset !in RunProfile.PRESETS) return Operated("No preset $preset: ${RunProfile.PRESETS.joinToString()}.", true)
                 val minutes = ToolArgs.int(input, "minutes")
+                val parts = ToolArgs.strings(input, "parts")
                 val profile = RunProfile.preset(preset).let { p -> if (minutes != null) p.copy(budget = RunBudget(RunBudget.CLOCK, minutes = minutes).sanitised()) else p }
+                    .copy(parts = parts).sanitised()
                 onMain {
                     if (!ai.crews.here) return@onMain Operated("Crews run on the desktop app only.", true)
                     if (ai.running) return@onMain Operated("Ai is answering in the panel now: start the crew when it has finished.", true)

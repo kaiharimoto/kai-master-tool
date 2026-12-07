@@ -55,6 +55,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.ai.AiDesk
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.resumeRoot
 import com.kaiharimoto.neue.ai.listModelsOf
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
@@ -234,6 +235,8 @@ class Crews(private val ai: AiState) {
         if (profileOf(conversation)?.resume == true) work.launch {
             engine.snapshot().tasks.filter { it.state == TaskState.STOPPED && it.resumable }.forEach { resume(conversation, it.id) }
         }
+        // Its root was cut off too (G1): cued to carry on when it is the panel's and idle, else Claude is told.
+        if (!engine.ended) ai.resumeRoot(conversation)
     }
 
     /**

@@ -165,6 +165,25 @@ version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew 
   back through a Skia `Bitmap`; the channel order does not matter to a diff.
 - **Tests:** core `DeskSightTest`; neue `OperatorSightTest` (through the host, with a desk of fake pixels and tree).
 
+## 4⅞+. G1 as built (successor, 2026-12-07)
+
+- `CrewCarryOn.next(parts, plan, outOfSteps, budgetLeft, stopped, failed, changes, memo)` is core and pure. It is called
+  from `AiRun.finish` through `AiState.carryOn` (`neue/ai/AiCarryOn.kt`) before `crews.rootDone`. On a cue, rootDone is not
+  called. The cue is sent 1.5 s later through `sendTurn(…, CrewCarryOn.BY)`, and rootDone is called if that fails.
+  - `AiState.cutShort` comes from `AgentEvent.Done.outOfSteps`.
+  - `carryMemos` is per conversation, in memory: a restart starts the count again.
+  - `workDone` is shared with S5's governor.
+- `RunProfile.parts` / `rootSteps` are `@EncodeDefault(NEVER)`, so old prints and schedules are unchanged. `rootRounds`
+  joins `narrows`. `startCrew` seeds `todos` and names the parts in the brief. `sendTurn` leads only Claude's words with
+  Claude's lead.
+- `Crews.restore` calls `ai.resumeRoot`. That cues the root when its profile resumes, its last turn is unanswered, and its
+  conversation is the panel's and idle; otherwise it posts an inbox notice.
+- **Not built**:
+  - #14's depth (review pass) is left to the root's plan.
+  - The end reason is not written into the crew log: it goes to DiagnosticLog and the inbox, and the fold has no field for
+    it.
+- Tests: core `CrewCarryOnTest`; neue `CrewCarryOnRunTest` (a scripted root cued once, then the run ends).
+
 ## 5. S5 as it was planned
 
 Design: REDTEAM §3b C1 and §5a. How I meant to build it:

@@ -27,7 +27,7 @@ object OperatorTools {
     const val TREE = "desk_tree"
 
     /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. */
-    const val CONTRACT = 4
+    const val CONTRACT = 5
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -239,7 +239,7 @@ object OperatorTools {
         ToolSpec(
             CREW,
             "Ai's crews, through kai's own buttons. op start: a new crew with `brief` under a `preset` (look-only, study, " +
-                "free-hand, overnight) and an optional `minutes` budget; refused while another crew works, since starting one would stop it. " +
+                "free-hand, overnight), an optional `minutes` budget and its `parts` (the app keeps the root going while one is open); refused while another crew works, since starting one would stop it. " +
                 "stop: a crew (`conversation`). open: a crew the app closed under, taken up again from its log without changing " +
                 "the panel (`conversation`); crews begun in the last day are taken up at launch by themselves. resume: a stopped task " +
                 "(`conversation`, `task`). answer: a question in the Questions tray (`row` from desk_status, `yes`). keep / " +
@@ -250,6 +250,7 @@ object OperatorTools {
                 string("brief", "start: what the crew is to do.")
                 enum("preset", "start: the run profile.", listOf("look-only", "study", "free-hand", "overnight"))
                 integer("minutes", "start: a clock budget in minutes.", min = 1)
+                strings("parts", "start: the parts the work is made of; the app cues the crew's root to carry on while one is not marked done in its plan and budget remains.")
                 string("conversation", "The crew's conversation id.")
                 string("task", "resume: the task's id.")
                 string("row", "answer: the tray row's id.")

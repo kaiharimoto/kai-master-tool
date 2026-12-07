@@ -7,6 +7,8 @@ import com.kaiharimoto.neue.ai.crew.CrewProposal
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
+import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
+import java.util.concurrent.ConcurrentHashMap
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
 
 import com.kaiharimoto.mastertool.core.ai.chessy.SlashCommand
@@ -210,6 +212,12 @@ class AiState(internal val h: NeueHolders) {
 
     /** Ai's plan for the job in hand ([x] done, [>] doing, [ ] to do), from `todo_write` (1.0.47). */
     var todos by mutableStateOf<List<String>>(emptyList())
+
+    /** The panel's last run ended out of rounds with its work unfinished (G1, IMPROVEMENTS #12): the supervisor reads it. */
+    internal var cutShort = false
+
+    /** The crew supervisor's cues so far, by conversation (G1): how many, and whether they changed anything. */
+    internal val carryMemos = ConcurrentHashMap<String, CrewCarryOn.Memo>()
 
     /** A line that outlives the answer (a limit reached), until the next message (1.0.46). */
     var notice by mutableStateOf<String?>(null)
@@ -603,8 +611,9 @@ class AiState(internal val h: NeueHolders) {
         }
         val context = PromptBuilder.context(revoiced + renamed + host.situation() + guide, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
         // Words Claude sent from outside the app are Claude's (REDTEAM S1): marked, and led so the model sees who spoke.
+        // Claude's are led by Claude's lead; any other speaker's words (the crew's supervisor, G1) come led by their caller.
         val turn = if (by.isEmpty()) ChatTurn.user(words, context, System.currentTimeMillis(), images)
-        else ChatTurn.user(OperatorWords.led(words), context, System.currentTimeMillis(), images).copy(by = by)
+        else ChatTurn.user(if (by == OperatorWords.BY) OperatorWords.led(words) else words, context, System.currentTimeMillis(), images).copy(by = by)
         val next = current.copy(
             turns = current.turns + turn,
             updatedAt = System.currentTimeMillis(),
@@ -696,9 +705,14 @@ class AiState(internal val h: NeueHolders) {
         RemoteDesk.remember(this, profile)
         // Who asked (Phase K, law 7): the person's own Start, or Claude at their desk acting for them ("operator:claude").
         val asker = if (by == null) "the person started" else "Claude started for the person ($by)"
+        // Its parts (G1): the root's plan begins with them, and the supervisor holds the run to them.
+        val parts = profile.sanitised().parts
+        if (parts.isNotEmpty()) todos = CrewCarryOn.seed(parts)
+        val plan = if (parts.isEmpty()) "" else " Its parts: " + parts.mapIndexed { i, p -> "${i + 1}. $p" }.joinToString(" ") +
+            " Keep your plan with todo_write and mark each part [x] once it is done: the run goes on while one is open."
         send(
             brief.trim() + "\n\n(A crew run $asker, under '${profile.name}' with a budget of ${profile.budget.words}: " +
-                "split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.)",
+                "split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.$plan)",
             // Claude's brief is Claude's words, never the person's (REDTEAM X1): never evidence, never learned as theirs.
             by = if (by == null) "" else OperatorWords.BY,
         )

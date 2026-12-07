@@ -41,6 +41,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
         return false
     }
     running = true
+    cutShort = false
     queueMidRun = model.takesQueueMidRun
     runConnection = connection
     consultsInRun = 0
@@ -70,7 +71,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
         AiSession.MODE_EFFECTS -> AgentLoop.MAX_STEPS * 3
         // Thinking hard at the table is reading more before moving: the playbook, the course, the cards.
         AiSession.MODE_DUEL -> DuelPrefs.steps(h.neue.prefs.duel.aiStrength, AgentLoop.MAX_STEPS)
-        else -> AgentLoop.MAX_STEPS
+        // A crew's root takes its rounds from its profile (G1, IMPROVEMENTS #12): an overnight answer is not 24 rounds long.
+        else -> crews.profileOf(start.id)?.sanitised()?.rootRounds ?: AgentLoop.MAX_STEPS
     }
     // A matchup learned with the deck (wave 1) is a second study in the same run: half as many rounds again.
     val matchupRounds = if (start.againstId != null && start.mode in AiSession.DECK_MODES) (if (start.mode == AiSession.MODE_TUNE) intensity.questions * 2 else intensity.steps / 2) else 0
@@ -188,6 +190,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                     is AgentEvent.Done -> {
                         if (event.served.isNotBlank()) served = Triple(connection.id, connection.model, event.served)
                         session?.let { commit(it.copy(usage = it.usage + event.usage)) }
+                        cutShort = event.outOfSteps
                     }
                     is AgentEvent.Failed -> problem = (
                         // A model that cannot see, sent a picture, says so in its own words; say it plainly.
@@ -255,8 +258,9 @@ internal fun AiState.finish(token: Int, runSession: String) {
     working = null
     tool = null
     running = false
-    // A crew's root has answered: with no agent working, the crew's run is over (O.2a's review, 3).
-    crews.rootDone(runSession)
+    // A crew's root has answered: the supervisor cues it on while its work and budget remain (G1); else, with no agent
+    // working, the crew's run is over (O.2a's review, 3).
+    if (!carryOn(runSession)) crews.rootDone(runSession)
     // An answer to Claude's turn goes back to Claude (S6), in the envelope and under the governor.
     replyToClaude(runSession, stopping, problem?.first)
     // The run is over before anything below starts another (completeTuning stops, then begins).

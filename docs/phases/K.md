@@ -331,6 +331,16 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
     rates, no change).
   - The person speaking there closes Claude's thread, said in the inbox.
   - The panel shows Claude's turns under "Claude, for you".
+- **Crews that keep going (G1; IMPROVEMENTS #1, #12, #14).** When a profiled crew's root ends an answer with budget left,
+  `CrewCarryOn` cues it again. That happens while its own plan (`todo_write`) or the profile's `parts` have an open item,
+  or when it ran out of rounds.
+  - The profile's `rootSteps` sets the root's rounds; overnight is 200.
+  - The cue is the app's turn (`by = "app:crew"`). The chat shows it as the app's line, never the person's words.
+  - Cueing stops after a Stop or an error, past the budget, after 3 cues that changed nothing, and at 40 cues. The reason
+    goes to the log and the inbox.
+  - `desk_crew start` takes `parts` (contract 5).
+  - A crew taken up after a restart has its root cued again when its conversation is the panel's and idle. Otherwise
+    Claude is told.
 - **Seeing the window (S7).**
   - `desk_tree` reads the window's accessibility tree through Java's own accessibility API, on the window's thread
     (`WindowSight`). That is what a screen reader reads, which Compose builds from the kit's semantics (a control's

@@ -1,0 +1,84 @@
+package com.kaiharimoto.mastertool.core.ai.crew
+
+/**
+ * A crew that keeps going until its work is done, not until its root says so (`docs/operator/REDTEAM.md` G1;
+ * IMPROVEMENTS #1, #12, #14). When a profiled crew's root ends an answer with budget left, the supervisor — the app's code —
+ * decides whether to cue it again: when it ran out of rounds mid-work (#12), or when its own plan (`todo_write`) or the
+ * profile's parts still have something open (#1). The cue is the app's words, marked as the app's ([BY]), never the person's.
+ *
+ * Bounded (AUTONOMY A6): never after the person's Stop or an error; never past the budget; a stop after [NO_CHANGE] cues in
+ * a row that changed nothing (no write, no agent started or ended); and at most [CUES_MAX] cues a run. A part is done only
+ * when the plan marks it [x]: the model saying "done" elsewhere changes nothing, and marking one done can only end a run
+ * sooner. Pure.
+ */
+object CrewCarryOn {
+    /** [com.kaiharimoto.mastertool.core.ai.ChatTurn.by] for the supervisor's cue: the app's words, never the person's. */
+    const val BY = "app:crew"
+
+    /** At the front of the cue: who speaks, for the model and for an older build that does not know [BY]. */
+    const val LEAD = "The app (the crew's supervisor): "
+
+    const val NO_CHANGE = 3
+    const val CUES_MAX = 40
+
+    /** What the supervisor remembers of a run's cues: how many, and the work counted at the last one. */
+    data class Memo(val cues: Int = 0, val unchanged: Int = 0, val changes: Long = -1)
+
+    sealed interface Next {
+        /** Let the run end; [why] says why it ended short when it did (a crew end's reason), null when its work is done. */
+        data class End(val why: String? = null) : Next
+
+        /** Cue the root again with [words]. */
+        data class Cue(val words: String, val memo: Memo) : Next
+    }
+
+    /**
+     * What follows a root's answer. [plan] is the root's own checklist as it last sent it ("[ ] …", "[>] …", "[x] …");
+     * [parts] the profile's; [changes] the work counted now (writes, agents started and ended).
+     */
+    fun next(
+        parts: List<String>,
+        plan: List<String>,
+        outOfSteps: Boolean,
+        budgetLeft: Boolean,
+        stopped: Boolean,
+        failed: Boolean,
+        changes: Long,
+        memo: Memo,
+    ): Next {
+        if (stopped || failed || !budgetLeft) return Next.End()
+        val open = open(parts, plan)
+        if (!outOfSteps && open.isEmpty()) return Next.End()
+        val unchanged = if (changes == memo.changes) memo.unchanged + 1 else 0
+        if (unchanged >= NO_CHANGE) {
+            return Next.End("the supervisor stopped cueing: $NO_CHANGE cues in a row changed nothing" + if (outOfSteps) " (out of rounds)" else "")
+        }
+        if (memo.cues >= CUES_MAX) return Next.End("the supervisor stopped cueing after $CUES_MAX cues")
+        val next = Memo(memo.cues + 1, unchanged, changes)
+        val todo = open.take(3).joinToString("; ")
+        val words = when {
+            outOfSteps -> "You ran out of rounds mid-work and the crew's budget is not spent: carry on where you were." +
+                if (open.isNotEmpty()) " Still open: $todo." else ""
+            else -> "Not done yet — still open: $todo. Carry on, and mark each part [x] in your plan (todo_write) once it is done."
+        }
+        return Next.Cue(lead(words), next)
+    }
+
+    /** The profile's parts not marked done in [plan], then the plan's own open items, each once. */
+    fun open(parts: List<String>, plan: List<String>): List<String> {
+        val done = plan.filter { done(it) }.map { body(it).lowercase() }
+        val partsOpen = parts.map { it.trim() }.filter { it.isNotEmpty() }.filter { p -> done.none { d -> p.lowercase() in d } }
+        val planOpen = plan.filter { !done(it) }.map { body(it) }.filter { it.isNotEmpty() }
+        return (partsOpen + planOpen).distinctBy { it.lowercase() }
+    }
+
+    /** The plan a run begins with when its profile has parts: each part to do. */
+    fun seed(parts: List<String>): List<String> = parts.map { it.trim() }.filter { it.isNotEmpty() }.map { "[ ] $it" }
+
+    private fun done(item: String): Boolean = item.trimStart().let { it.startsWith("[x]", ignoreCase = true) }
+
+    private fun body(item: String): String = item.trim().removePrefix("[ ]").removePrefix("[>]").removePrefix("[x]").removePrefix("[X]").trim()
+
+    /** [words] as the cue is kept: led by [LEAD], once. */
+    fun lead(words: String): String = if (words.startsWith(LEAD)) words else LEAD + words
+}

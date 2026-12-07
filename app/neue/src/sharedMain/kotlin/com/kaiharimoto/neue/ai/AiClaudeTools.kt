@@ -66,13 +66,11 @@ internal suspend fun AiState.claudeEnvelope(session: AiSession, kind: String, wo
     val connection = runConnection ?: prefs.connection
     val servedBy = served?.takeIf { it.first == connection?.id }?.third.orEmpty()
     val model = listOfNotNull(connection?.label?.ifBlank { null } ?: connection?.provider, servedBy.ifBlank { null } ?: connection?.model?.ifBlank { null }).joinToString(" · ")
-    val writes = ChannelThread.writes(session.turns).toLong()
-    val crew = if (crews.has(conversation)) crews.of(conversation).snapshot() else null
     return withContext(Dispatchers.IO) {
         // What the conversation had read from outside: its own reads, the reports it read, the provider's web it ran.
         val taint = crews.reviews.outsideOf(conversation, CrewEntry.ROOT)
         // What changed: its own writes, and its crew's agents started and ended and their writes (the no-change stop).
-        val changes = writes + (crew?.tasks?.size ?: 0) + (crew?.tasks?.count { it.state.ended } ?: 0) + crews.reviews.of(conversation).size
+        val changes = workDone(session)
         val message = InboxMessage(
             0, 0, kind, words, listOf("crew:$conversation"), from = "${OperatorInbox.AI_FROM}$conversation/${CrewEntry.ROOT}",
             taint = taint, thread = thread, deck = deck.orEmpty(), print = print, model = model, changes = changes, replyTo = replyTo,

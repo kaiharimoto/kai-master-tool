@@ -1328,6 +1328,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       answer goes to the inbox as `ai_reply` (`replyToClaude`), governed like any message of Ai's. One speaker at a time
       (`[busy]`), the panel is never switched under kai, a turn is taken only when its answer could arrive
       (`ChannelGovernor.mayTurn`), and the person speaking there closes Claude's thread.
+    - **Crews that keep going** (G1, `CrewCarryOn`): at a profiled crew root's answer, the supervisor (code) cues it on while
+      its plan (`todo_write`) or the profile's `parts` are open, or when it ran out of rounds (`RunProfile.rootSteps`,
+      overnight 200) — never after a Stop or an error, never past the budget, a stop after 3 unchanged cues, at most 40. The
+      cue is a turn by `CrewCarryOn.BY` ("app:crew"), never the person's words; a part is done only when the plan marks it
+      `[x]`. A root cut off by a restart is cued again when its conversation is the panel's and idle (`resumeRoot`).
     - **Seeing the window** (S7): `desk_tree` is the window's accessibility tree through Java's own API (`WindowSight`, on
       the window's thread), and `desk_screenshot` crops and compares (`ShotCompare`) in the window's pixels. Never a second
       tree or an offscreen render over the live holders.

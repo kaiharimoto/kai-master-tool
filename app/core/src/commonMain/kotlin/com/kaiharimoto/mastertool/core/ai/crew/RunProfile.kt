@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
@@ -50,6 +51,16 @@ data class RunProfile(
      * at its default, so a schedule's print — what the desk said yes to — is the same as before it existed.
      */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val consults: Int = ConsultBrief.DEFAULT_CAP,
+    /**
+     * The parts the work is made of (G1, IMPROVEMENTS #1): while one is not marked done in the root's plan and budget remains,
+     * the supervisor cues the root to carry on ([CrewCarryOn]). Never written empty, so an older profile's print is unchanged.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val parts: List<String> = emptyList(),
+    /**
+     * The rounds of tools the crew's root may take in one answer (G1, IMPROVEMENTS #12): 0 is the panel's own
+     * (`AgentLoop.MAX_STEPS`). Within [ROOT_STEPS_MAX]; never written at 0.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val rootSteps: Int = 0,
 ) {
     /** Unknown words read as the strictest, numbers within the engine's bounds: a profile from anywhere is safe to run. */
     fun sanitised(bounds: CrewBounds = CrewBounds()): RunProfile = copy(
@@ -63,6 +74,8 @@ data class RunProfile(
         depth = depth.coerceIn(1, bounds.depth),
         asks = asks.takeIf { it in ASKS } ?: WAIT,
         consults = consults.coerceIn(0, ConsultBrief.MOST_CAP),
+        parts = parts.map { it.trim().take(PART_MAX) }.filter { it.isNotEmpty() }.distinct().take(PARTS_MAX),
+        rootSteps = rootSteps.coerceIn(0, ROOT_STEPS_MAX),
     )
 
     /**
@@ -93,16 +106,25 @@ data class RunProfile(
         return "This crew may change only what its profile names ($allowed): that change is outside it."
     }
 
+    /** The rounds the root may take in one answer: [rootSteps], or the panel's own when 0. */
+    val rootRounds: Int get() = if (rootSteps > 0) rootSteps else AgentLoop.MAX_STEPS
+
     /** True when [other] gives nothing this one does not: the only change Ai's proposals may make to one in use. */
     fun narrows(other: RunProfile): Boolean {
         val a = sanitised()
         val b = other.sanitised()
         return a.tiers.within(b.tiers) && strict(a.writeEffects) >= strict(b.writeEffects) && a.effectsBudget <= b.effectsBudget && a.scope.toSet().let { s -> b.scope.containsAll(s) || "*" in b.scope } &&
-            a.parallel <= b.parallel && a.depth <= b.depth && a.budget.within(b.budget) && (!a.resume || b.resume)
+            a.parallel <= b.parallel && a.depth <= b.depth && a.budget.within(b.budget) && (!a.resume || b.resume) &&
+            a.rootRounds <= b.rootRounds
     }
 
     companion object {
         const val VERSION = 1
+
+        /** A root's rounds in one answer at most (G1): the budget still bounds the run. */
+        const val ROOT_STEPS_MAX = 400
+        const val PARTS_MAX = 40
+        const val PART_MAX = 200
 
         /**
          * Tools whose only write is a proof the app computed — a check's record, never the model's words — which a crew's
@@ -155,6 +177,8 @@ data class RunProfile(
                 budget = RunBudget(RunBudget.CLOCK, minutes = 8 * 60),
                 asks = ASSUME,
                 resume = true,
+                // An overnight root works long answers (IMPROVEMENTS #12): its budget, not 24 rounds, is what ends it.
+                rootSteps = 200,
             )
             else -> RunProfile(name = LOOK_ONLY, writeEffects = writeEffects, budget = RunBudget(RunBudget.CLOCK, minutes = 30))
         }.sanitised()
