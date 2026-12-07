@@ -24,7 +24,7 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
 | `c3cecd7` | the coordinator's review: ground budget, the cheap cursor, a finger's disabled, the measures for slice 2 |
 | `dbf48e2` | **slice 1, tokens and fonts** (below) |
 | `57bccfa` … `2ee03ec` | the real Ai face on the boards, Chessy (§15, board `24-chessy`), Material's notes (§9.2), §3.4 corrected, slice 1's shots, this file, the Lounge walk's coordinates |
-| `235ab3d` … `4314d99` | **slice 2, the kit and the triangle cursor** (below); `6e4772c` merges `main` at acd499a (the leak fix, `Ambient`) |
+| `235ab3d` … `d2c0d9b` | **slice 2, the kit and the triangle cursor** (below); `6e4772c` merges `main` at acd499a (the leak fix, `Ambient`); `d269d8f`, `bae9a22`, `888a3d0`, `d2c0d9b` the fixes CI asked for |
 
 **Slice 1** (`dbf48e2`), in `app/table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/`:
 - `Nu.kt`: `NuLook` (LIGHT, DARK), `Ground` (a flat one now: paper, veil, band, isDarkish, stepsPerSecond), `NuColors`
@@ -144,7 +144,7 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 ## 6. What is next, in order
 
 1. **Report slice 1** to the coordinator if not yet done (§8 has the CI state at writing).
-2. Slice 2 is done (§2); its run of record is in §8.
+2. Slice 2 is done (§2) and green (§8).
 3. Slice 3 (the shell and bars, Chessy's line), 3½ (the app's logo is Ai, with a setting; one mark for outside the app —
    NEUE-UI §16–§17, from kai's notes of 2026-12-07), then 4–6 (pages, dialogs, Duel/World/Present chrome; subagents allowed
    once 3 is green), 7 (the Lounge page), 8 (the law switched over; `Mono` stays for chessy and code), 8½ (Material from
@@ -192,11 +192,15 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 **Slice 1**: build-app 47923458998 on `e4fa1a4`, every job green; Android smoke 47909918818 and 3DS 47909918940 green on
 `dbf48e2`.
 
-**Slice 2's run of record**: build-app 47940191490 and android-smoke 47940191446 on `4314d99` (the last commit that touches
-`app/`; what follows it is docs and shots, which start no CI). _Results: see the end of this section._ Earlier runs on
-`235ab3d`, `6e4772c`, `ade5b88` and `68c21d9` were cancelled by the next push; `68c21d9`'s finished Core tests, Neue Master Tool
-(411 tests, the ratchet included), Android APK and Studio shots and budgets green first. The `:core` suite here: 4,692 tests,
-0 failed, on the merge with main.
+**Slice 2's run of record**: build-app **47945210990** and android-smoke **47945210864** on `d2c0d9b`, **every job green**:
+Core tests, Neue Master Tool, Android APK, Studio shots and budgets, Mapper trainer, Browser (WebAssembly, with the Lounge
+walk), and both emulator walks (pixel_7, pixel_tablet); soak skipped as on every push. Before it, `4314d99` (build-app
+47940191490, android-smoke 47940191446) failed in two places, both fixed in that one push: the phone's walk found no
+`Download` (an action's `…`/`→` had joined its name: now drawn apart, under `clearAndSetSemantics`, held by
+`ScreenReaderTest.anActionIsNamedByItsWordsAloneNotItsEllipsisOrArrow`), and the Lounge walk's chat was never heard (a
+field took presses only on its text line, and the walk's clicks had moved: §7). Earlier runs on `235ab3d`, `6e4772c`,
+`ade5b88` and `68c21d9` were cancelled by the next push. The `:core` suite here: 4,692 tests, 0 failed, on the merge with
+main.
 
 **First frames** (the studio, `--measure-open=`, 1920 × 1080, software Skia on this machine; the first opening cold, then
 the median of five; Settings is opened from the builder, the dialog and the menu over Settings):
