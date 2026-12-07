@@ -2,7 +2,69 @@
 
 Material is Neue UI's third version, between Light and Dark: a ground that is a pixel matrix, digital and in colour,
 subtle, layered and alive (kai, 2026-12-07). These are proposals for kai to react to; nothing here is app code.
-`MATERIAL.md` is the app's side, a draft until kai chooses round three's far layer.
+`MATERIAL.md` is the app's side, a draft until kai chooses round four's far layer.
+
+## Round four (2026-12-07): round two's Drift, its far layer drawn on purpose
+
+kai on round three: *"round two's drift is steps above all the new layers because the new ones just look like a gray
+background"*. kai still stands by round two's complaint (the big blocks and the quiets read as compression), so round four
+keeps round two's Drift as the thing itself, at kai's settings, and fixes only what made two parts of it look accidental.
+
+**What round three lost, measured** on the stills (OKLab lightness, ground only, the range between the 2nd and 98th
+percentile after averaging over squares of each size):
+
+| | 2 pt | 8 pt | 16 pt | 64 pt | variance at 8 pt and up | largest mark |
+|---|---|---|---|---|---|---|
+| Round two's Drift | 0.044 | 0.043 | 0.041 | 0.035 | 43 % | 16 pt squares (8 × the 2 pt dots) |
+| Round three's Stipple | 0.051 | 0.010 | 0.007 | 0.005 | 3 % | 2 pt (every mark) |
+
+Round three kept the contrast of a single pixel and lost everything at viewing distance: five to eight times less tone
+once averaged over 8 pt or more, and no scale contrast between layers. That is "a gray background". Round four is aimed
+at round two's numbers: at least 0.03 at 16–64 pt, and a far layer several times the dots' size.
+
+`round-4.html` keeps Drift whole: its translucent dot matrix, its specks fading in over three strengths, its parallax and
+drift, its tonal range. Only the far layer is redrawn, four ways (keys 1–4; round two's Drift itself is 0), all baked into
+one image a step. Controls: **Far scale** (the far unit against a cell: 4 × as round two, 6 ×, 8 ×), **Boldness** (from
+round three's single fine pixels and narrow range at 0 to round two's size and range at 1), **Pixel** (down to half a
+point) and **Speed** (to 4 ×), and **Specks** (their brightness). It opens on Plates at kai's settings.
+
+| | The far layer | Why not compression | Why not flat grey (16 pt · 64 pt) | Arithmetic, pixel 2 | Drawing, pixel 2 · 4 |
+|---|---|---|---|---|---|
+| 1 Plates | squares of one size on an exact pitch, each one flat tone of five, a pixel of ground between them | codec blocks are mixed in size, softly and unevenly stepped, gapless; these are one size, five exact tones, crisp, with grout | 0.031 · 0.027 (8 ×: 0.040 · 0.034) | 7.7 ms | 2.2 · 1.8 ms |
+| 2 Halftone | clusters of the dot's own pixel on a 45° screen, larger where the wash is dark | round clusters on a diagonal screen are print's most familiar deliberate texture | 0.024 · 0.019 | 7.3 | 2.0 · 1.8 |
+| 3 Terraces | the slow wash as four flat terraces, each edge a one-pixel stepped contour | accidental banding has no edges; a contour says the steps are the point | 0.046 · 0.037 | 11.0 | 2.3 · 1.8 |
+| 4 Lipped plates | plates without gaps, a one-cell drop of tone on each lower and right edge, drifting at 0.4 × | every plate shares the same lip and the layer moves as one surface, slower than the dots | 0.043 · 0.036 | 8.3 | 2.2 · 1.8 |
+| 0 Round two's Drift | soft squares of continuous tone | (what kai saw) | 0.041 · 0.035 | 16.6 (cell 4) | 6.0 |
+
+Arithmetic is JavaScript at 1920 × 1080 plus 0.4 ms of field, off the frame thread in the app; drawing is headless
+Chromium's software canvas, upload included. Halftone is the one that keeps the least large-scale tone: its clusters
+carry the wash at the scale of a cell, so it reads as texture more than as forms.
+
+**Words.** No patch stops the pattern. *Nothing changes* is the default; *The whole window quieter* lowers every layer to
+60 %; *The far layer dims* lowers only the far layer's range, window-wide; *Round two's calming* is offered on round two's
+Drift alone, for reference. Measured: round two's Drift at kai's settings with nothing calming sits at the edge. At the
+band's crest its near specks (90 % strength, 0.11 above the ground) fall under words, quiet words drop to 4.5 : 1, and the
+sweep over the animation fails kai's ground of 0.31; round two's calming had hidden the specks under words. **The smallest
+global change that passes is the specks at 0.09 above the ground instead of 0.11**, the page's default: every far layer
+then holds ink at 9.4–9.5 : 1 and quiet at 4.8–4.9 : 1 over every word, and stays readable up to L 0.32. Round two's own
+sweep still reads 0.30 because it counts its translucent dots at full strength; its live worst is quiet 4.8 : 1.
+
+Fastest change reads 0.21–0.29 against round two's 0.011, for the reason given in round three: the layers move whole
+pixels in one image now, and round two's figure read only its middle layer's colours.
+
+**My pick: Plates, at far scale 4 × and full boldness.** It is the smallest change to what kai liked: round two's squares,
+at round two's size and nearly its range, with exactly the three things that made them look accidental taken away (mixed
+tones become five exact ones, soft edges become crisp, adjacent blocks become tiles with a gap). At 8 × it matches round
+two's large-scale range exactly. Lipped plates is the runner-up, a touch more depth for a touch more pattern. Terraces
+is the boldest and most designed, and the furthest from Drift; Halftone reads as a patterned wallpaper.
+
+**For kai to decide:** the far layer; its scale (4, 6 or 8 ×) and boldness; and whether the specks at 0.09 above the
+ground (the contrast fix) still feel like Drift's.
+
+`round-4/`: each far layer and round two's Drift on the desk and phone (2x), all at kai's settings; Plates at boldness 0
+and 0.5 on the phone and at 8 × on the desk (`b-*.jpg`); Plates under a menu and a dialog (`m-*.jpg`); the page at desk
+and phone width (`0-page-*.png`). Rebuild: `python3 tools/neue-ui-material/build.py --round 4 --data-from
+docs/neue-ui/material/round-1.html`, then `node tools/neue-ui-material/shoot-4.js`.
 
 ## Round three (2026-12-07): Drift's far layer, without blocks
 
