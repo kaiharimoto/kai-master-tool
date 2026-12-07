@@ -220,6 +220,25 @@ Root-taint laundering is proposed, not built: never within the same conversation
 taint. Start fresh (`carriedFrom`) carries it when it carries a summary. Only the person's Keep of a tainted write clears
 what that write carried, and the root's own mark stays.
 
+
+## 4⅞+++. G2 as built (successor, 2026-12-07)
+
+- `desk_decisions` (read, `OperatorTools.DECISIONS`, contract 6): `OperatorDecisions` (neue/operator) reads
+  `ai/proposals/*.json`, `ai/swarm/*/journal.jsonl`, `ai/crews/*/wrote.json` and `operator/log(.1).jsonl` into core's
+  `Decision`s (`DecisionLog.proposals/swarm/crew/settings`), filtered by days, kind and deck, newest first; each row says who
+  its record names (`DecidedWho`) and its file and id. No new store.
+- Provenance: a swarm entry's `DecidedBy` (desk or phone is kai, `operator` is Claude, gate or keepers the code); a crew
+  write kept with "Claude…" in `why` is Claude's; a proposal, an undone write and a write kept before K6 name no one and are
+  read as kai's (`UNKNOWN.kais`); Claude's settings come from its own logged patches.
+- `DecisionLaw` (30 days), asked in `OperatorOperate`: a draft decided against kai's standing decision (`swarm`); an
+  `edit_deck` through desk_ai_tool that does again what kai declined or takes back what kai applied, on the builder's deck
+  (`deckEdit`); an UNDO while the deck's print is still the one kai's applied proposal left (`undo`); a setting Claude set
+  that has changed since (`settings`, "the same change twice in 30 days goes to kai"). Each refusal is `refused_law` with
+  the record's file and id, and says to ask kai with desk_note.
+- Not covered: a reversal Ai makes on its own (Ai's own tools are under kai's tiers), and A3's check of Claude's words in
+  `desk_ai_say` (words cannot be judged by code: what they lead to is held instead).
+- Tests: core `DecisionLogTest`, `OldDataTest` (old records read as kai's); neue `OperatorDecisionsTest`.
+
 ## 5. S5 as it was planned
 
 Design: REDTEAM §3b C1 and §5a. How I meant to build it:

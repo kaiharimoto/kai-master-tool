@@ -2343,4 +2343,26 @@ class OldDataTest {
         assertNotNull(lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.TARGETED, ai, read, 1765000070000L))
         assertEquals(null, lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.TARGETED, ai, read, 1765000060000L + lock.WINDOW_MS))
     }
+
+    /**
+     * G2: the decision log reads the stores as older builds wrote them. A crew's write kept before K6 (no `why`), a proposal
+     * decided with no word of who, and a swarm entry with no `by`: each names no one, and is read as kai's, never as Claude's.
+     */
+    @Test
+    fun decisionsOlderBuildsWroteAreReadAsKaisWhenTheyNameNoOne() {
+        val writes = com.kaiharimoto.mastertool.core.ai.crew.CrewReview.read(
+            """[{"n":1,"task":"t1","role":"worker","tool":"memory","resource":"guide:d1","words":"Added an entry","at":1765000000000,"path":"guides/d1.md","kind":"memory","added":["x"],"state":"kept"}]""",
+        )
+        val crew = com.kaiharimoto.mastertool.core.operator.DecisionLog.crew("c1", writes, "ai/crews/c1/wrote.json").single()
+        assertEquals(com.kaiharimoto.mastertool.core.operator.DecidedWho.UNKNOWN, crew.who)
+        assertTrue(crew.who.kais)
+        val book = com.kaiharimoto.mastertool.core.ai.proposals.ProposalCodec.decode(
+            """{"deckId":"d1","proposals":[{"id":"p1","deckId":"d1","title":"Ash in","ops":[{"op":"add","card":"Ash Blossom & Joyous Spring","count":1}],"state":"declined","decidedAt":1765000000000}]}""",
+        )
+        assertTrue(com.kaiharimoto.mastertool.core.operator.DecisionLog.proposals(book.proposals, "ai/proposals/d1.json").single().who.kais)
+        val journal = com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal.read(
+            """{"n":1,"at":1765000000000,"campaign":"camp1","draft":"a","outcome":"HELD"}""",
+        )
+        assertTrue(com.kaiharimoto.mastertool.core.operator.DecisionLog.swarm(journal, "ai/swarm/camp1/journal.jsonl").single().who.kais)
+    }
 }

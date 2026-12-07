@@ -23,6 +23,7 @@ import com.kaiharimoto.mastertool.core.update.AppVersion
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
+import com.kaiharimoto.mastertool.core.operator.DecisionLog
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.mastertool.core.operator.RunsBrief
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,7 @@ class OperatorHost(private val desk: OperatorDesk) {
                 OperatorTools.READ -> read(input)
                 OperatorTools.LOG -> log(input)
                 OperatorTools.RUNS -> Answer(page(runs(input), input))
+                OperatorTools.DECISIONS -> Answer(page(decisions(input), input))
                 OperatorTools.SCREENSHOT -> screenshot(input)
                 OperatorTools.TREE -> tree(input)
                 OperatorTools.PREFS -> Answer(page(desk.prefsJson(), input))
@@ -356,6 +358,18 @@ class OperatorHost(private val desk: OperatorDesk) {
         return GuidePages.text(c, ToolArgs.int(input, "from") ?: 0).text
     }
 
+    /** The decision log (G2): read off each store, newest first, each row with its file and id. */
+    private fun decisions(input: JsonObject): String {
+        val days = (ToolArgs.int(input, "days") ?: 30).coerceIn(1, 365)
+        val kind = ToolArgs.string(input, "kind")?.takeIf { it in DecisionLog.KINDS }
+        val deck = ToolArgs.string(input, "deck")?.trim()?.takeIf { it.isNotEmpty() }
+        val now = System.currentTimeMillis()
+        val all = OperatorDecisions.read(desk.data, kind?.let { setOf(it) } ?: DecisionLog.KINDS.toSet())
+            .filter { now - it.at <= days * 24L * 3_600_000L }
+            .filter { deck == null || it.deck == deck }
+        return DecisionLog.lines(all, now) { DAY.format(Instant.ofEpochMilli(it)) }
+    }
+
     private fun runs(input: JsonObject): String {
         val id = ToolArgs.string(input, "id")
         val kind = ToolArgs.string(input, "kind")
@@ -573,5 +587,6 @@ class OperatorHost(private val desk: OperatorDesk) {
         private const val MAX_PICTURE = 40L * 1024 * 1024
         private val PICTURES = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
         private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault())
+        private val DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
     }
 }

@@ -9,6 +9,15 @@ import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalOp
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
+import com.kaiharimoto.mastertool.core.deck.DeckVersions
+import com.kaiharimoto.mastertool.core.operator.Decision
+import com.kaiharimoto.mastertool.core.operator.DecisionLaw
+import com.kaiharimoto.mastertool.core.operator.DecisionLog
+import com.kaiharimoto.neue.ai.proposalBook
+import kotlinx.serialization.json.JsonArray
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
 import com.kaiharimoto.mastertool.core.operator.OperatorLock
 import com.kaiharimoto.mastertool.core.operator.OperatorKeep
@@ -151,6 +160,27 @@ class OperatorOperate(private val h: NeueHolders) {
         }
     }
 
+    /**
+     * The 30-day law over the builder's open deck (G2): [check] given the deck's id and its proposals' decisions, read off
+     * `ai/proposals/<deck>.json`. Null when no deck is open.
+     */
+    private suspend fun deckLaw(check: (deck: String, decisions: List<Decision>) -> OperatorLock.Refusal?): OperatorLock.Refusal? {
+        val deck = withTimeoutOrNull(MAIN_MS) { withContext(Dispatchers.Main) { h.builder.deckId } } ?: return null
+        val decisions = withContext(Dispatchers.IO) {
+            runCatching { DecisionLog.proposals(h.ai.proposalBook(deck).proposals, "ai/${ProposalPaths.of(deck)}") }.getOrDefault(emptyList())
+        }
+        return check(deck, decisions)
+    }
+
+    /** `edit_deck`'s ops as a proposal's ops, so the law reads both the same way. */
+    private fun editOps(args: JsonObject): List<ProposalOp> = (args["ops"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        ProposalOp(
+            ToolArgs.string(o, "op") ?: return@mapNotNull null, ToolArgs.string(o, "card") ?: return@mapNotNull null,
+            ToolArgs.int(o, "count"), ToolArgs.string(o, "section"), ToolArgs.string(o, "to_section"),
+        )
+    }
+
     /** The providers a run started now would use: the panel's connection, and every connection an agent's route names. */
     private fun providersInPlay(): List<String> {
         val ai = h.neue.prefs.ai
@@ -164,6 +194,11 @@ class OperatorOperate(private val h: NeueHolders) {
         val action = DeskAction.entries.firstOrNull { it.name == name }
             ?: return Operated("No action named $name. Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL…).", true)
         if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }
+        // The 30-day law (G2): an undo while the deck is as kai's applied proposal left it would take that proposal back.
+        if (action == DeskAction.UNDO) {
+            val print = withTimeoutOrNull(MAIN_MS) { withContext(Dispatchers.Main) { runCatching { DeckVersions.print(h.builder.deck, h.builder.index::byId) }.getOrNull() } }
+            deckLaw { deck, decided -> DecisionLaw.undo(deck, print, decided, System.currentTimeMillis()) }?.let { return Operated(it.said, true) }
+        }
         return onMain {
             val python = action == DeskAction.WORLD_RUN && h.worldStarted && h.world.editorPath?.let { WorldPaths.lang(it) == WorldPaths.LANG_PY } == true
             OperatorReach.actionRefusal(action, python)?.let { return@onMain Operated(it, true) }
@@ -183,6 +218,8 @@ class OperatorOperate(private val h: NeueHolders) {
         if (!h.neue.prefs.ai.enabled) return Operated("Ai is off in this app: its tools do not run.", true)
         OperatorReach.toolRefusal(tool, args)?.let { return Operated(it, true) }
         OperatorReach.shellRefusal(providersInPlay(), tool)?.let { return Operated(it, true) }
+        // The 30-day law (G2): an edit that does again what kai declined, or takes back what kai applied, is kai's.
+        if (tool == "edit_deck") deckLaw { deck, decided -> DecisionLaw.deckEdit(deck, editOps(args), decided, System.currentTimeMillis()) }?.let { return Operated(it.said, true) }
         // Ai's own host, as the person: OperatorRun in the context is how it knows (only this package makes one).
         // The id first, so the marker answers for this one call and no call a handler makes inside it (the review).
         val id = "operator-${System.nanoTime()}"
@@ -205,8 +242,11 @@ class OperatorOperate(private val h: NeueHolders) {
 
     private suspend fun setPrefs(input: JsonObject): Operated {
         val patch = (input["patch"] as? JsonObject) ?: return Operated("patch must be an object: a JSON merge-patch.", true)
+        // The 30-day law (G2): a value Claude set that someone has changed since is kai's to set again; read off the log.
+        val mine = DecisionLog.settings(h.operator.calls(), "${OperatorLog.FOLDER}/${OperatorLog.FILE}")
         return onMain {
             val current = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), h.neue.prefs).jsonObject
+            DecisionLaw.settings(patch, current, mine, System.currentTimeMillis())?.let { return@onMain Operated(it.said, true) }
             val r = OperatorPatch.apply(current, patch)
             r.refusal?.let { return@onMain Operated(it, true) }
             // Decoded whole before anything is applied: a value of the wrong kind fails here, and nothing is written.
@@ -304,6 +344,11 @@ class OperatorOperate(private val h: NeueHolders) {
                             }
                         }
                         val to = when (op) { "keep" -> JournalOutcome.KEPT; "hold" -> JournalOutcome.HELD; else -> JournalOutcome.UNDONE }
+                        // The 30-day law (G2): a decision of kai's on this draft is kai's to reverse, read off the journal.
+                        withContext(Dispatchers.IO) { runCatching { h.swarm.journal(campaign) }.getOrNull() }?.let { all ->
+                            val draft = all.firstOrNull { it.n == n }?.draft ?: return@let null
+                            DecisionLaw.swarm(draft, to.word, DecisionLog.swarm(all, "ai/${SwarmPaths.journal(campaign)}"), System.currentTimeMillis())
+                        }?.let { return Operated(it.said, true) }
                         // A swarm decision by kai's hand, said as Claude's (law 7): its gates run as they do for kai.
                         Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, why))
                     }

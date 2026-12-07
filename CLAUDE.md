@@ -1345,6 +1345,12 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       root's run ended is kept in its crew's log (`CrewEntry.why`, `CrewSnapshot.overWhy`, said by desk_runs).
     - **Every turn that is not the person's says who wrote it** (`ChatTurn.by`): Claude's, the supervisor's, an agent's brief,
       a schedule's (`Schedules.BY`). A thread begins only at the person's words or Claude's opening brief.
+    - **The decision log** (G2, `desk_decisions`, `core/operator/DecisionLog`): read off the stores that keep each decision,
+      never a second copy — proposals, Heavy Swarm's journal, crews' writes, the operator's own settings changes — each row
+      with its file and id and who its record says decided. **The 30-day law** (`DecisionLaw`): the operator never reverses a
+      decision of kai's within 30 days (a draft's, an edit or an undo against a proposal, a setting changed since Claude set
+      it); kai's are read only from records with a person's provenance or none, never one Claude or Ai wrote. A new store of
+      decisions joins `DecisionLog`, and a new operate path that can reverse one asks `DecisionLaw`.
     - **Seeing the window** (S7): `desk_tree` is the window's accessibility tree through Java's own API (`WindowSight`, on
       the window's thread), and `desk_screenshot` crops and compares (`ShotCompare`) in the window's pixels. Never a second
       tree or an offscreen render over the live holders.

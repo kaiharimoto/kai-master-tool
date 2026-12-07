@@ -25,9 +25,10 @@ object OperatorTools {
     const val WAIT = "desk_wait"
     const val HELLO = "desk_hello"
     const val TREE = "desk_tree"
+    const val DECISIONS = "desk_decisions"
 
     /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. */
-    const val CONTRACT = 5
+    const val CONTRACT = 6
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -161,6 +162,22 @@ object OperatorTools {
                 string("id", "A crew's conversation id, a campaign's id or a course's id. Empty lists them.")
                 boolean("brief", "One line a task, no briefs or reports (default false).")
                 enum("kind", "Only this kind.", listOf("crew", "campaign", "study"))
+                integer("offset", "Where to continue, from the last page's footer.", min = 0)
+            },
+            ToolGroup.APP, readOnly = true,
+        ),
+        ToolSpec(
+            DECISIONS,
+            "The decision log (G2), read off the stores that keep each decision — never a second copy: proposals applied or " +
+                "declined (ai/proposals/), Heavy Swarm's journal (ai/swarm/<campaign>/journal.jsonl), a crew's writes kept or " +
+                "undone (ai/crews/<conversation>/wrote.json) and your own settings changes (operator/log.jsonl). Each row names " +
+                "who its record says decided — kai, Claude for kai, the app's code or advisor, or no one (read as kai's) — and its " +
+                "file and id, to check. The 30-day law: you never reverse a decision of kai's within 30 days of it; such a call is " +
+                "refused, and kai is asked. $PAGE",
+            schema {
+                integer("days", "How far back, in days (default 30, at most 365).", min = 1, max = 365)
+                enum("kind", "Only this kind.", DecisionLog.KINDS)
+                string("deck", "Only decisions about this deck (its proposals, and drafts and writes on it).")
                 integer("offset", "Where to continue, from the last page's footer.", min = 0)
             },
             ToolGroup.APP, readOnly = true,
