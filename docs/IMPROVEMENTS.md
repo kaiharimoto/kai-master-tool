@@ -394,6 +394,14 @@ word on why, never deleted.
 - **Change**: those cues carry `by` "app:duel", and the misplay finder and the records read it.
 - **Size**: S. **Release**: any.
 
+### 41. Ai's face never asks for a frame because the pointer moved
+- **What happened** (2026-12-07): with the new cursor a sweep across Settings costs 26 frames for the cursor. The
+  window still repaints on most pointer moves while input is fresh: the asker is Ai's face in the bar (`FrameAskers`
+  names `AiAvatar.kt`), not the cursor.
+- **Change**: the face's steps follow its own clock only. A test sweeps the pointer and holds the frames asked to the
+  cursor's.
+- **Size**: S. **Release**: with the performance round.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
