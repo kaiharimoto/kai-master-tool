@@ -599,3 +599,48 @@ japanese emoticon in a terminal style since shes a hacker."*
   prose (a sentence that names her, the system words, her own lines), because prose is not chrome; only chrome writes
   `chessy`. Her persona key (`AiPrefs.persona = chessy`) is unchanged.
 
+
+## 16. The app's logo is Ai
+
+kai, 2026-12-07: *"the app itself's logo should be Ai, and toggle-able in settings to be the basic one if they don't like
+it."*
+
+- **Ai's still mark** (`AiMark`, the real traced art, `AvatarGeometry`; content, §11) stands wherever the app's own logo
+  stands: the bar's logo that opens the index, the window and taskbar icon, the installers' icons, the Android launcher
+  icon, the About line. The basic logo (today's `Mark`/`NeueMark`) is the alternative.
+- **A setting**: `NeuePreferences.logo: String = "ai"` (`"ai"` or `"basic"`; a string, never an enum, §14), synced,
+  described in `AiSettings`, in Settings › Appearance as `Logo  Ai  Basic`. The in-app logo and the window icon follow it at
+  once.
+- **Where the system lets an app change its own icon**, and the help under the setting says so plainly ("The icon on your
+  desktop or home screen changes only where the system allows it"):
+  - **The desk**: the window's icon and therefore the taskbar's (Windows, Linux) and the Dock's while running (macOS,
+    `Taskbar.setIconImage`) follow the setting live. The installed shortcut's icon (the `.msi`'s, the `.dmg` app bundle's,
+    the `.deb`'s `.desktop` entry) is fixed at install: **Ai**.
+  - **Android**: two launcher `activity-alias` entries (Ai, Basic) in the manifest, one enabled at a time by
+    `PackageManager.setComponentEnabledSetting` with `DONT_KILL_APP`. Some launchers redraw the home screen or drop the
+    pinned shortcut when the alias changes: the help says so, and the switch asks once before it does it.
+  - **The browser** (the Lounge's page): its favicon follows §17's mark, not the setting.
+- **With Ai disabled** (`AiPrefs.enabled` off, which hides every trace of Ai) the **basic logo** shows everywhere the app
+  can change it, whatever the setting says; the setting is greyed with that reason.
+
+## 17. One mark for outside the app
+
+kai, 2026-12-07: *"I see the cori nawcq prep thumbnail sometimes for labrynth.info and our connector on claude. lets have
+them be our new styling instead."*
+
+- **The mark**: Ai's still mark, alone, on paper (Light) — no box, no border, no gradient — with, where there is room
+  (the link thumbnail), the words in Instrument Sans: the deck's guide title in Title and `Neue Master Tool` as a label.
+  One SVG source and PNGs at the sizes each place needs: favicon `favicon.svg` + 32 and 16 px; `apple-touch-icon.png`
+  180 px; the link thumbnail `og.png` 1200 × 630; the connector's icon 512, 256, 128 and 64 px square.
+- **The published page** (`core/site/SitePublish`, the book's HTML head in `BookHtml`): its head gains
+  `<link rel="icon" href="favicon.svg">`, the PNG fallbacks, `apple-touch-icon`, `og:title`, `og:description`,
+  `og:image` (absolute, from the site's address) and `twitter:card`; the asset files are written beside `index.html` in the
+  same publish (the contents API, one commit per file, as the page is). **Publishing stays kai's click alone** (`SiteLawTest`).
+- **Where the old picture comes from** (checked 2026-12-07): labrynth.info's head has no icon and no `og:image`, and
+  `/favicon.ico` is a 404, so a previewer falls back to something else — most likely **the GitHub repository's own social
+  preview** (`CORI-NAWCQ-Prep`), which GitHub serves for the repository, or a previewer's cache. **What kai's Update will
+  replace**: the page's head and the asset files beside it, so previewers that read the page get the new mark. **What it
+  will not**: the repository's social-preview image (a repository setting, Settings › Social preview, kai's to change or
+  remove) and a previewer's cache (they refresh on their own schedule).
+- **The connector's icon on Claude**: the asset and its sizes go to the coordinator; the operator session wires it into
+  the operator's MCP server.

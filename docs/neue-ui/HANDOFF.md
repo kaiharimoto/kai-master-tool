@@ -73,6 +73,11 @@ kai (via the coordinator), 2026-12-07:
   JetBrains Mono; her face stays. Four treatments boarded for kai (A bare, B + block caret, C prompt, D prompt + caret;
   recommended D, still); the emoticon follows her twenty moods (`CHESSY_MOODS` in `boards.py`, every glyph JetBrains
   Mono's). Nothing stored is renamed; prose keeps "Chessy". Mono therefore stays: chessy's line and code.
+- **The app's logo is Ai** (§16): `AiMark` wherever the app's logo stands, a synced `logo` setting back to the basic one,
+  basic when Ai is disabled, the installers Ai; Android switches by launcher aliases. **One outside mark** (§17): favicon,
+  `og:image`, `apple-touch-icon` on the published page and the connector's icon, in the new styling. labrynth.info's head
+  has no icon or `og:image` and `/favicon.ico` 404s today, so the CORI-NAWCQ-Prep thumbnail kai sees is most likely the
+  repository's own GitHub social preview, which no Update replaces (kai's repository setting).
 - **Ai's face is never a stand-in**: the boards draw it from `AvatarGeometry` (`boards/src/avatar.py`). In the app the face
   and `AiMark` stay as they are.
 - Coordinator's choices: one release on both tracks after slice 8, no early desktop pre-release unless kai asks; menus
@@ -113,7 +118,8 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
    leave it for slice 8's deletion) → the cursor (its own spec `docs/neue-ui/CURSOR.md`, `NeueCursor`, core arithmetic and
    tests; delete Crop caption's drawing). Start the ratchet. Measure first frames and the cursor's sweep; shoot a menu over
    Settings; settle §3.4 (characters card names need that Instrument Sans lacks).
-3. Slice 3 (the shell and bars, Chessy's line), then 4–6 (pages, dialogs, Duel/World/Present chrome; subagents allowed
+3. Slice 3 (the shell and bars, Chessy's line), 3½ (the app's logo is Ai, with a setting; one mark for outside the app —
+   NEUE-UI §16–§17, from kai's notes of 2026-12-07), then 4–6 (pages, dialogs, Duel/World/Present chrome; subagents allowed
    once 3 is green), 7 (the Lounge page), 8 (the law switched over; `Mono` stays for chessy and code), 8½ (Material from
    its spec), 9 (docs).
 
