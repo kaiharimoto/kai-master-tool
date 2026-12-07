@@ -17,6 +17,8 @@ import com.kaiharimoto.mastertool.core.operator.OperatorBecause
 import com.kaiharimoto.mastertool.core.operator.OperatorDeliveries
 import com.kaiharimoto.mastertool.core.operator.OperatorLock
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import com.kaiharimoto.mastertool.core.operator.ShotBox
+import com.kaiharimoto.mastertool.core.operator.SightNode
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
@@ -371,6 +373,8 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     override suspend fun operate(name: String, input: JsonObject, who: String): Operated = operating.run(name, input, who)
     override fun secrets(): Collection<String> = OperatorPlatform.secrets()
     override suspend fun screenshot(): Result<ByteArray> = OperatorPlatform.screenshot(MAX_WIDTH)
+    override suspend fun shot(crop: ShotBox?): Result<Shot> = OperatorPlatform.shot(MAX_WIDTH, crop)
+    override suspend fun tree(): Result<SightNode> = OperatorPlatform.tree()
     override fun liveCrews(): Set<String> = runCatching { h.ai.crews.shown.filterValues { s -> s.active.isNotEmpty() }.keys.toSet() }.getOrDefault(emptySet())
 
     override suspend fun live(): String =

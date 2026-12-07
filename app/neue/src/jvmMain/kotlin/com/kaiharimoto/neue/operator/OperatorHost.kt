@@ -13,6 +13,9 @@ import com.kaiharimoto.mastertool.core.crash.CrashStatus
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
 import com.kaiharimoto.mastertool.core.operator.OperatorFiles
+import com.kaiharimoto.mastertool.core.operator.ShotBox
+import com.kaiharimoto.mastertool.core.operator.ShotCompare
+import com.kaiharimoto.mastertool.core.operator.SightTree
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.OperatorReader
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
@@ -55,7 +58,8 @@ class OperatorHost(private val desk: OperatorDesk) {
                 OperatorTools.READ -> read(input)
                 OperatorTools.LOG -> log(input)
                 OperatorTools.RUNS -> Answer(page(runs(input), input))
-                OperatorTools.SCREENSHOT -> screenshot()
+                OperatorTools.SCREENSHOT -> screenshot(input)
+                OperatorTools.TREE -> tree(input)
                 OperatorTools.PREFS -> Answer(page(desk.prefsJson(), input))
                 OperatorTools.CRASHES -> crashes(input)
                 OperatorTools.GUIDE -> Answer(scrub(guide(input)))
@@ -193,9 +197,56 @@ class OperatorHost(private val desk: OperatorDesk) {
         head.any { it == 0.toByte() }
     }
 
-    private suspend fun screenshot(): Answer {
-        val jpeg = desk.screenshot().getOrElse { return Answer("No picture: ${it.message}", error = true) }
-        return Answer("The window as it is drawn now (${size(jpeg.size.toLong())}).", pictures = listOf(picture(jpeg, "window.jpg")))
+    /** The last pictures sent, by id, for compare_to (S7): their pixels as sent, kept in memory only. */
+    private val shots = LinkedHashMap<String, Shot>()
+    private var shotN = 0
+
+    private suspend fun screenshot(input: JsonObject): Answer {
+        val crop = (input["crop"] as? JsonObject)?.let { c ->
+            val x = ToolArgs.int(c, "x"); val y = ToolArgs.int(c, "y"); val w = ToolArgs.int(c, "w"); val h = ToolArgs.int(c, "h")
+            if (x == null || y == null || w == null || h == null) return Answer("crop is {\"x\":…, \"y\":…, \"w\":…, \"h\":…}, all four, in the window's pixels.", error = true)
+            ShotBox(x, y, w, h)
+        }
+        val shot = desk.shot(crop).getOrElse { return Answer("No picture: ${it.message}", error = true) }
+        val id = synchronized(shots) {
+            val id = "shot-${++shotN}"
+            if (shot.pixels != null) {
+                shots[id] = shot
+                while (shots.size > SHOTS_KEPT) shots.remove(shots.keys.first())
+            }
+            id
+        }
+        val words = buildString {
+            append("Picture $id (${size(shot.jpeg.size.toLong())})")
+            if (shot.windowWidth > 0) append(": the window is ${shot.windowWidth}×${shot.windowHeight} pixels")
+            shot.part?.let { append(", this is its part $it") }
+            if (shot.pixelsWidth > 0) append(", sent at ${shot.pixelsWidth}×${shot.pixelsHeight}")
+            append('.')
+            ToolArgs.string(input, "compare_to")?.trim()?.takeIf { it.isNotEmpty() }?.let { before -> append('\n').append(compare(before, shot)) }
+        }
+        return Answer(words, pictures = listOf(picture(shot.jpeg, "$id.jpg")))
+    }
+
+    /** What changed since picture [before], in the window's pixels: the same part of the window only. */
+    private fun compare(before: String, now: Shot): String {
+        val old = synchronized(shots) { shots[before] } ?: return "No picture $before is kept (the last $SHOTS_KEPT are): nothing to compare."
+        if (old.part != now.part) return "Picture $before was of ${old.part ?: "the whole window"}, this of ${now.part ?: "the whole window"}: compare the same part."
+        val a = old.pixels ?: return "Picture $before kept no pixels."
+        val b = now.pixels ?: return "This picture kept no pixels."
+        if (old.pixelsWidth != now.pixelsWidth || old.pixelsHeight != now.pixelsHeight) return "The window changed size since $before: nothing to compare pixel by pixel."
+        val diff = ShotCompare.compare(a, b, now.pixelsWidth, now.pixelsHeight) ?: return "The pictures could not be compared."
+        val part = now.part ?: ShotBox(0, 0, now.windowWidth, now.windowHeight)
+        val scale = if (now.pixelsWidth > 0) part.w.toDouble() / now.pixelsWidth else 1.0
+        return "Since $before: " + diff.words(scale, part.x, part.y)
+    }
+
+    /** desk_tree (S7): the window's accessibility tree in words, paged. */
+    private suspend fun tree(input: JsonObject): Answer {
+        val root = desk.tree().getOrElse { return Answer("No tree: ${it.message}", error = true) }
+        val lines = SightTree.lines(root, ToolArgs.string(input, "under")?.trim()?.takeIf { it.isNotEmpty() })
+        if (lines.isEmpty()) return Answer("Nothing under that name in the window's tree.")
+        // What a screen reader is told is the app's own words, a person's or a deck's names among them: text, never orders.
+        return Answer(Untrusted.wrap("the window's accessibility tree", page(lines.joinToString("\n"), input)))
     }
 
     private fun picture(jpeg: ByteArray, name: String) = Part.Image(name, "image/jpeg", data = Base64.getEncoder().encodeToString(jpeg))
@@ -511,6 +562,9 @@ class OperatorHost(private val desk: OperatorDesk) {
     }
 
     companion object {
+        /** Pictures kept for compare_to. */
+        const val SHOTS_KEPT = 6
+
         const val WITHHELD = "[a key, withheld]"
         /** Shorter values are words, not keys: "on", "ai". */
         private const val MIN_SECRET = 8

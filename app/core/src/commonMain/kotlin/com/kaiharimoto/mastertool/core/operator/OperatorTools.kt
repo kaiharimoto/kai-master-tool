@@ -24,9 +24,10 @@ object OperatorTools {
     const val INBOX = "desk_inbox"
     const val WAIT = "desk_wait"
     const val HELLO = "desk_hello"
+    const val TREE = "desk_tree"
 
     /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. */
-    const val CONTRACT = 3
+    const val CONTRACT = 4
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -166,9 +167,28 @@ object OperatorTools {
         ),
         ToolSpec(
             SCREENSHOT,
-            "The app's window as it is drawn now, as a JPEG at most 1280 pixels wide. A picture is sent as it is: keys are " +
-                "withheld from text, never from pixels, so the app never shows a key on screen to begin with.",
-            schema { },
+            "The app's window as it is drawn now, as a JPEG at most 1280 pixels wide, with an id. `crop` sends only a part of the " +
+                "window, in the window's own pixels (the answer says its size; desk_tree gives each control's box in the same " +
+                "pixels), at up to 1280 wide: a small part comes back sharp. `compare_to` an earlier picture's id says what " +
+                "changed since, as regions in the window's pixels (same crop only). The last six pictures are kept for it. " +
+                "A picture is sent as it is: keys are withheld from text, never from pixels, so the app never shows a key on " +
+                "screen to begin with.",
+            schema {
+                any("crop", "A part of the window: {\"x\":…, \"y\":…, \"w\":…, \"h\":…} in the window's pixels.")
+                string("compare_to", "An earlier picture's id (shot-3): what changed since.")
+            },
+            ToolGroup.APP, readOnly = true,
+        ),
+        ToolSpec(
+            TREE,
+            "The window's tree as a screen reader reads it: each control's role, its name (the label the app gives it), its " +
+                "state (focused, selected, checked, disabled…) and its box in the window's pixels, the same pixels desk_screenshot's " +
+                "crop takes. What the window shows and what can be pressed, in words; read it before a picture to find where to " +
+                "look. `under` keeps only the part under a node whose name holds those words. $PAGE",
+            schema {
+                string("under", "Only the part under the node whose name holds these words, e.g. \"Groups\".")
+                integer("offset", "Where to continue, from the last page's footer.", min = 0)
+            },
             ToolGroup.APP, readOnly = true,
         ),
         ToolSpec(
@@ -318,7 +338,7 @@ object OperatorTools {
      */
     const val INSTRUCTIONS = """You are connected to Neue Master Tool on kai's computer: kai's Yu-Gi-Oh! deck builder and tournament-prep app, with an in-app assistant called Ai that runs crews of agents, Heavy Swarm campaigns and course studies, often overnight. This server is "the operator": Claude working for kai from outside the app. It is not Ai and shares none of Ai's tools. It reads, and it operates as kai (below).
 
-Start with desk_crashes: every crash kept, one line a fingerprint, with whether a release fixed it or it came back. A new or returned fingerprint: read its newest entry (desk_crashes with its id), then the log around it. Then desk_status. To diagnose a run that failed: desk_runs (no id lists crews, campaigns and studies; an id gives a crew's tasks with each end's reason), then desk_log for the app's own log around that time, then desk_read on the files below.
+Start with desk_crashes: every crash kept, one line a fingerprint, with whether a release fixed it or it came back. A new or returned fingerprint: read its newest entry (desk_crashes with its id), then the log around it. Then desk_status. To see the window: desk_tree first (what it shows and what can be pressed, each with its box in the window's pixels), then desk_screenshot of that part (crop), and compare_to an earlier picture to see what moved. To diagnose a run that failed: desk_runs (no id lists crews, campaigns and studies; an id gives a crew's tasks with each end's reason), then desk_log for the app's own log around that time, then desk_read on the files below.
 
 The data folder:
 - logs/neue.log (and neue.1.log): the app's log. A launch with no final "closed" ended in a way the app could not catch (killed, out of memory, a native crash); its last lines say what ran and the memory it had.

@@ -323,3 +323,12 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
     rates, no change).
   - The person speaking there closes Claude's thread, said in the inbox.
   - The panel shows Claude's turns under "Claude, for you".
+- **Seeing the window (S7).**
+  - `desk_tree` reads the window's accessibility tree through Java's own accessibility API, on the window's thread
+    (`WindowSight`). That is what a screen reader reads, which Compose builds from the kit's semantics (a control's
+    `Modifier.cursor` label is its name). It lists roles, names, states and boxes in the window's pixels, with the quiet
+    wrappers folded (`SightTree`). `under` keeps one part. There is no offscreen render and no second tree over the live
+    holders.
+  - `desk_screenshot` takes `crop` (the window's pixels; a small part comes back at its own size), gives every picture an
+    id, and `compare_to` an earlier id says what moved, as regions in the window's pixels (`ShotCompare`, 16-pixel cells,
+    a tolerance for JPEG's noise). The last six are kept in memory only.

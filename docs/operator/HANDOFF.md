@@ -141,6 +141,21 @@ version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew 
   `EvidenceTest.aWorldScriptsNumberIsATierNeverACheck`, `OldDataTest.aLedgerRecordAWorldScriptProvedBefore…`.
   BrainItems still reads an old script-CHECKED record as checked (untouched, by the coordinator's word).
 
+## 4⅞. S7 as built (successor, 2026-12-07)
+
+- **`desk_tree`** (read tool, contract 4) walks `Window.getWindows()`' `accessibleContext` on `Dispatchers.Main` (the EDT),
+  with a budget of 6,000 nodes and a depth of 60 (`WindowSight`). Bounds are converted to the window's pixels by its
+  `graphicsConfiguration` scale. `SightTree.lines` folds unnamed wrappers and says roles, names, states and boxes; `under`
+  filters. The answer is wrapped as outside text (names can be a person's words) and scrubbed of keys.
+  - **Untested live:** whether Compose Desktop's window exposes its semantics through `javax.accessibility` this way. No
+    window opens in CI. On a desk where it does not, the tree shows only AWT containers: say so and fall back to the
+    cursor-node registry idea (the kit's `CursorNode`s, label and bounds), which needs no window internals.
+- **`desk_screenshot`** takes `crop {x,y,w,h}` in the window's pixels (`ShotBox.inside`; a part is drawn at its own size
+  up to 1280 wide) and `compare_to` an id (`shot-N`, the last six kept in memory). `ShotCompare` compares 16-pixel cells
+  with a tolerance of 24 a channel and says up to eight regions in window pixels. `JpegFit.fitPart` reads the pixels
+  back through a Skia `Bitmap`; the channel order does not matter to a diff.
+- **Tests:** core `DeskSightTest`; neue `OperatorSightTest` (through the host, with a desk of fake pixels and tree).
+
 ## 5. S5 as it was planned
 
 Design: REDTEAM §3b C1 and §5a. How I meant to build it:
