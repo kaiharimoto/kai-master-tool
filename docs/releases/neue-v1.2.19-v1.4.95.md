@@ -29,6 +29,8 @@ nothing, and draws exactly the same pixels. A test holds both:
 - 1.2.18 drew more than 33 frames a second all night, each one the whole window. A page at rest now draws none. The build
   checks this on every page, with Ai's panel open as Ai and as Chessy.
 
+Ai's face falls asleep when the window loses focus or after a minute without input, and wakes on the next input.
+
 Replies streaming in, replays, presentations, dice and cards you carry are never held: they move because you asked them to.
 
 ## New: what the app draws and holds, written down
