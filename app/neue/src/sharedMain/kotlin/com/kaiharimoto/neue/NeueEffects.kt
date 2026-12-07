@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.remote.RemoteDoor
 import com.kaiharimoto.neue.platform.CrashScene
 import androidx.compose.runtime.getValue
@@ -57,6 +58,9 @@ import kotlinx.coroutines.withContext
 fun NeueEffects(h: NeueHolders) {
     val neue = h.neue
     val state = h.builder
+    // Ambient motion's rest (docs/PERFORMANCE.md §1): idle after a minute without input, awake while Ai works.
+    LaunchedEffect(Unit) { Ambient.watch() }
+    LaunchedEffect(Unit) { snapshotFlow { h.ai.running }.collect { Ambient.held = it } }
     // Work in the background that fails is written down and said quietly, never the app's end (Phase H, H.1).
     LaunchedEffect(Unit) {
         DiagnosticLog.watchBackground()

@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
@@ -91,6 +92,12 @@ fun ChessyAvatar(
     LaunchedEffect(rig) {
         var last = 0L
         while (true) {
+            // At rest (`Ambient`) she holds the frame she last drew and asks for nothing until she wakes
+            // (docs/PERFORMANCE.md §1).
+            if (!Ambient.awake) {
+                Ambient.awaitAwake()
+                last = 0L
+            }
             withFrameNanos { now ->
                 val dt = if (last == 0L) 16f else ((now - last) / 1e6f).coerceIn(0f, ChessyRig.MAX_STEP)
                 last = now

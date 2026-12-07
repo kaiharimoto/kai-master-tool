@@ -14,7 +14,7 @@ import json
 import pathlib
 import sys
 
-CHECKS = (("medianMs", "median", "ms"), ("p95Ms", "p95", "ms"), ("heapMb", "heap", "MB"))
+CHECKS = (("medianMs", "median", "ms"), ("p95Ms", "p95", "ms"), ("heapMb", "heap", "MB"), ("restFps", "frames at rest", "/s"))
 
 
 def main(argv):
@@ -29,11 +29,13 @@ def main(argv):
         m = measured.get(name)
         if m is None:
             breaches.append(f"{name}: budgeted, not measured")
-            rows.append(f"| {name} | — | — | — | — | not measured |")
+            rows.append(f"| {name} | — | — | — | — | — | not measured |")
             continue
         over = []
         for key, word, unit in CHECKS:
-            if key in budget and m.get(key, 0) > budget[key]:
+            if key in budget and m.get(key) is None:
+                over.append(f"{word} not measured")
+            elif key in budget and m[key] > budget[key]:
                 over.append(f"{word} {m[key]} {unit} over {budget[key]}")
         if budget.get("idle") and not m.get("idle", False):
             over.append("asks for frames with nothing moving")
@@ -43,11 +45,11 @@ def main(argv):
         rows.append(f"| {name} | {' | '.join(cells)} | {idle} | {'over: ' + '; '.join(over) if over else 'within'} |")
     for name in measured:
         if name not in pages:
-            rows.append(f"| {name} | {measured[name].get('medianMs')} | {measured[name].get('p95Ms')} | {measured[name].get('heapMb')} | — | no budget |")
+            rows.append(f"| {name} | {measured[name].get('medianMs')} | {measured[name].get('p95Ms')} | {measured[name].get('heapMb')} | {measured[name].get('restFps')} | — | no budget |")
     print("### Frame and memory budgets\n")
     print(f"Measured at {next(iter(measured.values()), {}).get('width', '?')}×{next(iter(measured.values()), {}).get('height', '?')}, software Skia: measured / budget.\n")
-    print("| page | median ms | p95 ms | heap MB | when still | verdict |")
-    print("|---|---|---|---|---|---|")
+    print("| page | median ms | p95 ms | heap MB | frames/s at rest | when still | verdict |")
+    print("|---|---|---|---|---|---|---|")
     print("\n".join(rows))
     if breaches:
         print("\n**Over budget:** " + "; ".join(breaches))

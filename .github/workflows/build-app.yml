@@ -297,6 +297,9 @@ jobs:
           shoot --page=duel --name=duel --duel=two --duel-play=true
           shoot --page=world --name=world --world=demo
           shoot --page=present --name=present --present=demo
+          # The Ai panel docked, as Ai and as Chessy: their faces must rest too (docs/PERFORMANCE.md §1).
+          shoot --page=builder --name=builder-ai --groups=true --ai=panel
+          shoot --page=builder --name=builder-chessy --groups=true --ai=panel --persona=chessy
           ls -l "$out"
 
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.

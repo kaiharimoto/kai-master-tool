@@ -72,6 +72,7 @@ import com.kaiharimoto.mastertool.ui.update.InstallOutcome
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.WindowFrames
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.mastertool.core.async.Background
@@ -81,6 +82,9 @@ import com.kaiharimoto.neue.platform.reportIssue
 import com.kaiharimoto.neue.platform.writeCrash
 import com.kaiharimoto.neue.update.NeueUpdates
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import com.kaiharimoto.mastertool.core.prefs.Renderer
+import com.kaiharimoto.neue.kit.Ambient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import java.awt.Dimension
@@ -131,6 +135,12 @@ fun main() {
         }
     }
     val deps = buildDependencies()
+    // What draws the window, the person's choice (docs/PERFORMANCE.md §1), set before the first window: Skiko reads it once.
+    val renderer = runCatching { runBlocking { deps.preferencesRepository.loadNeue() }.renderer }.getOrDefault(Renderer.AUTO)
+    Renderer.properties(renderer, Platform.os).forEach { (key, value) -> System.setProperty(key, value) }
+    DiagnosticLog.event("renderer: ${Renderer.label(renderer)} asked for")
+    // Measuring only (docs/PERFORMANCE.md §1): -Dneue.ambient=always keeps ambient motion drawing at rest, as before 1.2.19.
+    if (System.getProperty("neue.ambient") == "always") Ambient.alwaysAwake = true
 
     application {
         var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
@@ -458,6 +468,8 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 withFrameNanos { }
                 withFrameNanos { }
                 me.ready = true
+                // Its frames counted where Skia draws them, and its render API, for the minute line (docs/PERFORMANCE.md §1).
+                WindowFrames.attach(window)
             }
             if (mac) {
                 MacMenuBar(h)

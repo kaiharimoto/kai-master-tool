@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.mastertool.core.input.KeyChord
 import com.kaiharimoto.mastertool.core.layout.GroupArrangement
 import com.kaiharimoto.neue.ai.toggleVoice
@@ -29,6 +30,7 @@ import com.kaiharimoto.neue.shootout.runShootout
 
 /** The window's key handler: one table, one resolve, one dispatch (`DeskShortcuts`). */
 fun NeueHolders.onKey(event: KeyEvent): Boolean {
+    Ambient.input()
     if (event.type == KeyEventType.KeyUp) {
         held.remove(event.key)
         // Ctrl let go while the World's strip of windows is out: the one chosen comes forward (DESKTOP.md §9.1).

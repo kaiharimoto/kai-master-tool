@@ -572,6 +572,12 @@ data class NeuePreferences(
      * device's own and the person's alone: set only from its Settings section, never by Ai, an action or a command.
      */
     val operator: OperatorPrefs = OperatorPrefs(),
+    /**
+     * What draws the desktop's windows (`docs/PERFORMANCE.md` §1): `auto` (Skiko's choice: Direct3D on Windows, Metal on
+     * the Mac, OpenGL on Linux), `direct3d`, `opengl` or `software`, read before the first window opens, so a
+     * change takes effect at the next start ([Renderer]). This device's own: a graphics card is not a setting to sync.
+     */
+    val renderer: String = Renderer.AUTO,
 ) {
     /**
      * The text size in force: the chosen one, else a size up on a tablet held at arm's

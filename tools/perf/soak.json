@@ -1,0 +1,10 @@
+{
+  "about": "memory-soak.yml's runs when a branch pushes a change to this file (docs/PERFORMANCE.md §1). ambient=always is the app before 1.2.19, drawing at rest.",
+  "runs": [
+    { "renderer": "auto", "minutes": "25", "motion": "rest", "ambient": "always" },
+    { "renderer": "auto", "minutes": "25", "motion": "rest", "ambient": "normal" },
+    { "renderer": "auto", "minutes": "25", "motion": "moving", "ambient": "normal" },
+    { "renderer": "OPENGL", "minutes": "25", "motion": "rest", "ambient": "always" },
+    { "renderer": "SOFTWARE", "minutes": "25", "motion": "rest", "ambient": "always" }
+  ]
+}

@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
+import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -91,6 +92,13 @@ fun AiAvatar(
             // Calm (only a slow breath moving), a step every ~65 ms instead of every frame (the red team, 2026-10, as
             // Chessy's): it asked for a frame for ever, asleep too, and each one repaints the whole window.
             val every = if (rig.lively) frame else CALM_STEP
+            // At rest (`Ambient`: no input for a minute, or the window unfocused, and Ai not working) the face holds
+            // the frame it last drew and asks for nothing until it wakes (docs/PERFORMANCE.md §1).
+            if (!Ambient.awake) {
+                Ambient.awaitAwake()
+                last = 0L
+                owed = 0f
+            }
             // Asleep until the next step is nearly due (1.0.92): a frame asked for that steps nothing
             // still redraws the window, and the bar's glyph asked for one every vsync. It wakes early
             // enough to ask for the same vsync the step fell on before, so the face moves as it did.

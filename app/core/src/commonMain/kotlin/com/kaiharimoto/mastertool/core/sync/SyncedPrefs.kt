@@ -61,6 +61,8 @@ object SyncedPrefs {
         "orientation", "phoneDockStop", "foilTilt", "sync", "start", "world", "record", "lounge", "mapperTrain",
         // Claude at your desk (Phase K): opening this computer to Claude is this device's decision, never synced.
         "operator",
+        // What draws the window (docs/PERFORMANCE.md §1): this computer's graphics card, never another's.
+        "renderer",
     )
 
     /** Ai's settings that travel; its connections are this device's (their keys never leave it). */

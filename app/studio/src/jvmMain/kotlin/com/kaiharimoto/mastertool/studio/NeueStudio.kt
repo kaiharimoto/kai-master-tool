@@ -109,6 +109,7 @@ import com.kaiharimoto.neue.duel.Replay
 import com.kaiharimoto.neue.duel.dice.DiceCarry
 import com.kaiharimoto.neue.duel.dice.RESTING
 import com.kaiharimoto.neue.duel.dice.DIE_HOME
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.pages.GuideExport
 import com.kaiharimoto.neue.phoneMenu
@@ -1448,13 +1449,36 @@ fun neueMain(args: Array<String>) {
                 val idle = !scene.hasInvalidations()
                 repeat(5) { clock.timed() }
                 val times = List(30) { clock.timed() / 1e6 }.sorted()
+                // Frames asked for over real seconds, drawn only when the scene asks (docs/PERFORMANCE.md §1): awake, as a
+                // person at the window sees it, and at rest (`Ambient`: no input for its minute). A loop that sleeps
+                // between frames (a face's calm step) is caught here, where the snapshot above misses it.
+                suspend fun asked(ms: Long): Double {
+                    var frames = 0
+                    val started = System.nanoTime()
+                    val until = started + ms * 1_000_000
+                    while (System.nanoTime() < until) {
+                        if (scene.hasInvalidations()) {
+                            clock.timed()
+                            frames++
+                        } else {
+                            delay(2)
+                        }
+                    }
+                    return frames * 1e9 / (System.nanoTime() - started)
+                }
+                val restMs = (map["rest-ms"] ?: "3000").toLong()
+                Ambient.input()
+                val awakeFps = asked(restMs)
+                Ambient.restNow()
+                asked(300) // what was asked for before rest drains
+                val restFps = asked(restMs)
                 val rt = Runtime.getRuntime()
                 repeat(2) { System.gc(); Thread.sleep(150) }
                 val heap = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
                 fun ms(x: Double) = "%.1f".format(java.util.Locale.ROOT, x)
                 val json = "{\"name\":\"$name\",\"width\":$width,\"height\":$height,\"frames\":${times.size}," +
                     "\"medianMs\":${ms(times[times.size / 2])},\"p95Ms\":${ms(times[(times.size * 95) / 100])},\"worstMs\":${ms(times.last())}," +
-                    "\"heapMb\":$heap,\"idle\":$idle}"
+                    "\"heapMb\":$heap,\"idle\":$idle,\"awakeFps\":${ms(awakeFps)},\"restFps\":${ms(restFps)}}"
                 File(out, "$name.measure.json").writeText(json + "\n")
                 println("[neue-studio] $name measured: $json")
             }

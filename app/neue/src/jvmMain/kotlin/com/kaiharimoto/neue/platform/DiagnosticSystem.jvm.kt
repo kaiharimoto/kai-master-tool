@@ -15,7 +15,11 @@ internal actual object DiagnosticSystem {
             val os = ManagementFactory.getOperatingSystemMXBean() as OperatingSystemMXBean
             ", the computer ${os.freeMemorySize / MB} MB free of ${os.totalMemorySize / MB}"
         }.getOrDefault("")
-        return heap + free
+        // The process as the system counts it, the frames drawn and what draws them (docs/PERFORMANCE.md §1): a native
+        // leak is outside the heap, and a window drawing at rest shows here.
+        val process = ProcessMemory.words().takeIf { it.isNotEmpty() }?.let { " · process $it" }.orEmpty()
+        val frames = WindowFrames.api()?.let { api -> " · ${WindowFrames.lastMinute()} frames in the last minute, $api" }.orEmpty()
+        return heap + free + process + frames
     }
 
     actual fun process(): String = " · process ${ProcessHandle.current().pid()}"
