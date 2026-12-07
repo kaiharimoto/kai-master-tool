@@ -80,12 +80,11 @@ The schema and the deck file are unchanged. New, all read as absent or off from 
 
 ## Not verified
 
-- **That the leak on kai's PC is gone.** The leak in Chessy's face is proven and fixed. Two more things are expected but
-  not yet proven:
-  - The 6 MB a second at rest with only her name in the bar was faster than her face alone explains. The app no longer
-    draws at rest, which removes that case, but the cause under Direct3D on kai's AMD card is not found.
-  - Windows test machines have no graphics card, and the app's Direct3D refuses their software adapter.
-  The new minute line on kai's PC is the measure: private bytes flat over two of 1.2.18's lifetimes (about five hours).
+- **That the leak on kai's PC is gone.** The leak in Chessy's face is proven and fixed. On 2026-12-07, at rest, kai's
+  window showed two live Chessy faces with Ai's panel docked: the large one in the empty chat and the composer's. So her
+  face was drawing at rest too, and the same leak plausibly explains both rates, 6 MB a second at rest and 16 in use. It is
+  proven only when the app's private bytes stay flat on kai's PC for two of 1.2.18's lifetimes (about five hours). The new
+  minute line is the measure.
 - That the app comes back exactly where it was after a guard restart. It reopens your deck and the window where it was;
   the page and immersive mode are not restored.
 - The Mac's lock and sleep listeners (written to AWT's interface, not run on a Mac here).

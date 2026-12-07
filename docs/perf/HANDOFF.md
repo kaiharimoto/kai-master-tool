@@ -1,0 +1,112 @@
+# Performance work: handoff (2026-12-07)
+
+For the session that takes Part 2. Read `CLAUDE.md` whole and `docs/PERFORMANCE.md` first. Branch `claude/perf`; reports
+go to the coordinating session (`session_01Sk61mSf6aes9jMAkfMz1bN`) with `send_message`. Never push `main`, tag or
+dispatch a release. `docs/IMPROVEMENTS.md` is the coordinator's: send entries in reports.
+
+## 1. What is done (checkpoint 1, candidate 45c5a574)
+
+| what | where | held by |
+|---|---|---|
+| Ambient motion rests: one clock of the last input. Awake a minute; held by work or shows (`showsWork`) to 10 min; rest on focus lost; away when minimised or (Mac) locked or asleep | `table/…/kit/Ambient.kt`, `neue/…/perf/AppWork.kt`, `NeueEffects`, `NeueApp` (focus), `Main.kt` (minimised), `platform/SessionRest.kt` (Mac) | studio `restFps` = 0 on every budgeted page (`tools/budgets.json`) |
+| Things that wait on Ambient | `AiAvatar`, `ChessyAvatar`, `Breathe` (kit/Parts), `GroupSlides`, `ChessyGlitchName` | the same |
+| Speech is input | `AiVoice.kt` (Partial/Final), `DuelVoice.kt` (Final) | — |
+| Chessy's mesh drawn without indices on the desk (`MeshFlat`): Skiko < 0.150 leaks 2 bytes an index per `drawVertices` | `neue/src/jvmMain/…/ai/chessy/ChessyMesh.jvm.kt` | `ChessyMeshLeakTest`: same pixels; 2,000 calls grow nothing against 84,288 KB for the indexed call |
+| Minute line: process private and working set (Windows), resident (Linux, Mac), frames in the last minute, render API, page, live faces | `platform/ProcessMemory.kt`, `platform/WindowFrames.kt` (wraps each `SkiaLayer.renderDelegate`), `DiagnosticSystem.jvm.kt`, `perf/LiveFaces.kt` | — (`desk_status` calls the same `memory()`) |
+| `jdk.management` in the packaged runtime (private bytes on Windows; the computer's free memory had been missing) | `neue/build.gradle.kts` `modules(…)` | — |
+| Renderer choice `NeuePreferences.renderer` (auto, direct3d, opengl, software), device-only, Ai-internal, set as `skiko.renderApi` before the first window; Settings › Diagnostics › Drawing | `core/…/prefs/Renderer.kt`, `Main.kt`, `SettingsPage.kt` | `RendererTest`, `OldDataTest` |
+| WindowGrab lets the window's layers go after a grab | `neue/src/jvmMain/…/operator/WindowGrab.kt` | — |
+| Memory guard: warn max(4 GB, 25 % RAM); idle restart max(8 GB, 50 %); ceiling 75 % of the commit limit, or the restart line with < 3 GB commit free; at most 2 restarts in 6 h; "rising" line; a recovery copy of an unsaved deck at the ceiling | `core/…/perf/MemoryGuard.kt` (pure), `neue/…/perf/MemoryGuardRunner.kt` (desk only) | `MemoryGuardTest` |
+| One list of what a restart would cut short (the guard, `desk_restart`, `desk_update`) | `perf/AppWork.restartBlockers` (`OperatorUnattended.busy()` returns it) | — |
+| Guard journal entries (kind `guard`) are never counted as crashes | `CrashJournal.crashes`, used by `CrashJournalWriter.atLaunch`, `OperatorUnattended.atLaunch`, `Main.crashLoopTrace` | `GuardEntriesTest` |
+| Studio rest measure and waiter names | `studio/…/NeueStudio.kt` (`--measure`: `awakeFps`, `restFps`, `askers`), `studio/…/FrameAskers.kt` | `tools/budgets.py` |
+| Windows soak | `.github/workflows/memory-soak.yml`, called by `build-app.yml` dispatched with input `soak` (JSON runs); `tools/perf/soak_summary.py` reads the app's minute lines | — |
+| Linux soak | `tools/perf/soak-linux.sh` (Xvfb; no xdotool here, so rest only) | — |
+| Release notes draft | `docs/releases/neue-v1.2.19-v1.4.95.md` | — |
+
+Debug switch, measuring only: `-Dneue.ambient=always` (old behaviour). The soak job puts it in the jpackage `.cfg`.
+
+## 2. What is measured, and where
+
+- **The mesh leak**: `ChessyMeshLeakTest` output (neue jvmTest). 2,000 indexed calls grew 84,288 KB of `RssAnon`, against
+  84,375 KB predicted. `drawMesh` grew none. Her pack: 18,746 cells at cell 24, 2,862 at cell 64, 12 bytes a cell a step.
+- **Windows soak**, run 47903214804 on app code 6f0c373 (persona Ai, no Chessy; `PERFORMANCE.md` §1 has the table).
+  - Direct3D did run on `windows-latest`.
+  - Flat private bytes in every configuration (0.003–0.030 MB/s), against kai's 6.0. A generic per-frame leak in Skiko's
+    Direct3D path is ruled out on that adapter.
+  - At rest the first Ambient build still drew about 315 frames a minute for 22 minutes, then 0. The causes were
+    GroupSlides (gated since) and the fresh install's download progress.
+- **kai's PC** (through the operator's read tools):
+  - 1.2.18 died 17 times at 52–53 GB private.
+  - The native libraries loaded were Skiko, SQLite, AWT, FreeType and AMD's D3D12 driver (`amdxc64.dll`).
+  - On 2026-12-07 its window rested with Ai's panel docked and two live Chessy faces.
+  - 1.2.15 also died silently after 2–3 h. 1.1.60 ran 11 h cleanly.
+  - Compose and Skiko are unchanged across that range (1.11.1 / 0.144.6). The JDK went from 21.0.12 to 21.0.13.
+- **Studio, kai's state** (local, software Skia, 1920×1080): builder-kai median repaint 144.6 ms, p95 190.6. `restFps` was
+  0.7 before the GroupSlides gate. CI's main baseline: builder 99 ms, duel 22.5, present 40.6, world 3.9.
+- **Not yet**: the checkpoint on kai's PC. The coordinator reads the minute line's slope after the release, then tries
+  `renderer: opengl` and a restart to compare.
+
+## 3. Part 2, in the coordinator's order, with what is already known
+
+1. **Zen** (a proposal before any change; kai decides).
+   - `ZenClockwork.kt`: `LaunchedEffect(floating)` asks for every frame while `h.zen.deep > 0f`, unpaced, focused or not,
+     minimised or not.
+   - Measure it with the studio's `--zen=deep --measure=true`, then propose a rule. The coordinator's lean is to stop at
+     once when minimised or unfocused, and to hold still after the ten minutes.
+   - The fluttering is kai's design (CLAUDE.md, zen), so pixels while awake must not change.
+2. **The pointer's cost**, for the Neue UI session.
+   - Measure frames a minute while the pointer moves over a page with no leaning cards, the frame's cost by page, and
+     whether the app-drawn cursor (`table/…/cursor/FamilyCursor.kt` `CursorLayer`, drawn last over the whole window) is
+     what forces them.
+   - The studio can drive the pointer: `--mouse=`, `--hovers=` (see `studio/…/Pointer.kt`).
+   - Every pointer move redraws the cursor's Canvas over the whole window. On the desk that is a whole-window repaint
+     per move. A cursor in its own small layer or window would cost less: measure first.
+3. **Lively faces in use.** `core/…/ai/avatar/AvatarRig.kt`:
+   `lively = clock - since < FACE_SETTLE || (!still && (e !in CALM || …))`, with `CALM` = idle, sad, sleeping. Any other
+   expression steps every frame for ever (30/s glyph, 60/s panel).
+   - Proposed fix: step at full rate through `FACE_SETTLE` and while the expression's own motion needs it, else at the
+     calm pace.
+   - Measure each expression's motion per calm step, as was done for Chessy (`ChessyPacingTest`), and prove the settled
+     frames are the same pixels.
+4. **The diagnosis** (`PERFORMANCE.md` §2). kai feels "cards stutter" (the pool scrolling, dragging, the deck re-fitting,
+   the foil) and "opening things is slow" (start-up, page switches, dialogs). Rank those first, on the builder at real
+   size: a 40–60 card deck with groups, the pool at 13,000+ cards (the studio has 14,711).
+   - The studio's `FrameClock.timed()` and `--measure` give whole repaints. Composition, layout and draw apart need a
+     `Recomposer`/`FrameMeter`-style breakdown.
+   - Start-up: time to the first frame and to usable, from `DiagnosticLog`'s "started" line to `WindowFrames`' first
+     frame.
+   - Engine hot loops: `TurnSearch`, the Mapper (`MapSearch`), the goldfish, Shootout's fit. Use JFR on the JVM
+     (`-XX:+FlightRecorder`); core's tests can drive them.
+   - The APK: `android-smoke.yml` only, no emulator here (no KVM).
+5. **The language question** (`PERFORMANCE.md` §3). Answer it from the numbers. Weigh each layer (UI toolkit, renderer,
+   engine, storage, Ai's harness), the cost against this codebase and its tests, and the three platforms (desktop,
+   Android, the wasm guest). Also weigh the options in between: JNI/FFM kernels, JVM flags, AOT/CDS, a shrunk build, the
+   renderer choice, and the Compose/Skiko upgrade.
+6. **Compose and Skiko upgrade.**
+   - Skiko ≥ 0.150 carries the `drawVertices` fix (5138f53, #1217); then `MeshFlat` can go.
+   - Find the Compose version that pulls it, and what else it changes. Do not force Skiko under Compose 1.11.1.
+
+## 4. Things a successor would otherwise rediscover
+
+- **Local Gradle**: Maven Central answers 429 through the proxy. Loop the build: `--max-workers=2` and
+  `-Dorg.gradle.internal.repository.max.retries=8`, retrying on 429. The studio needs `-Pmastertool.studio=true` (it is
+  not included otherwise). `tools/shoot.sh` runs the studio, about 4 minutes a page.
+- **CI triggers**: a push to `claude/perf` starts build-app and android-smoke about 10 minutes late, and a later push
+  cancels the earlier run. Stop pushing while a candidate's run is in flight. Changes only under `docs/` or `tools/perf/`
+  start nothing. Dispatching `build-app.yml` on the branch runs the branch's copy. Its `soak` input runs only the
+  Windows soak, in its own concurrency group.
+- **A workflow not on `main` cannot be dispatched by name**. That is why memory-soak is a reusable workflow.
+- **jpackage on Windows**: the PID of `Start-Process` is not the JVM's; read the app's own minute lines.
+- **OpenGL on `windows-latest`** falls back to SOFTWARE_FAST (no GL driver).
+- **Skiko counts a frame** in `SkiaLayer.update` (`FrameWatcher.nextFrame`). An AWT `paint()` also asks for a redraw,
+  which the studio cannot see; `WindowFrames` counts both on a real window.
+- **FrameAskers** finds waiters by reflection on Compose's `BroadcastFrameClock`. A loop that sleeps with `delay` and
+  writes state shows as frames with no waiter (GroupSlides did). Search for `delay(` loops that write snapshot state.
+- **The operator's tools** (`desk_status`, `desk_log`, `desk_read`, `desk_crashes`, `desk_files`) are available here. The
+  coordinator allows the reading ones only. `desk_read` greps one substring and pages at 15,000 characters.
+- **NMT would see the mesh leak** as "Internal": HotSpot's `Get*ArrayElements` copy is `NEW_C_HEAP_ARRAY`. Driver memory
+  is untracked. A one-run `-XX:NativeMemoryTracking=summary` in the `.cfg` would split the two if a leak remains after
+  1.2.19.
+- **kai's PC**: Windows 11, i7-12700F, an AMD GPU, 16 GB RAM, commit limit 65 GB. The persona is Chessy, the theme Ink, a
+  40-card Labrynth deck with groups Fitted, Ai's panel often docked, and crews run overnight through the operator.

@@ -121,9 +121,11 @@ kept per mesh (`MeshFlat`), so a step allocates nothing, and the index argument 
 draws **exactly the same pixels** as the indexed mesh, pixel for pixel. Android's own `Canvas.drawVertices` is untouched.
 A newer Skiko is not forced under Compose 1.11.1; the Compose and Skiko upgrade is a Part 2 item.
 
-**What it does not explain**: 6.0 MB/s at rest with only her name in the bar, where no mesh is drawn. That case is removed
-by the rule above (zero frames at rest). Its cause under Direct3D on kai's AMD card is not found. The minute line is the
-instrument for it: bytes per frame by renderer, page and live face.
+**At rest too**: the brief said only her name was in kai's bar, which would leave 6.0 MB/s at rest unexplained. On
+2026-12-07, at rest, `desk_screenshot` showed kai's window with Ai's panel docked and two live Chessy faces: the large one
+in the empty chat and the composer's. So the mesh was drawn at rest as well, at her calm pace, and this leak plausibly
+explains both rates. Two things make it certain: the build with the fix on kai's PC, and its private bytes flat for two of
+1.2.18's lifetimes. The minute line names the live faces, so the reading can be checked against them.
 
 ### What kai's machine reports now
 
