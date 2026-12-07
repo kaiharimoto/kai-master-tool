@@ -1497,6 +1497,8 @@ fun neueMain(args: Array<String>) {
                 var changes = 0
                 var entered = 0
                 var lastTarget: Any? = h.cursor.debugTarget()
+                val waiters = sortedMapOf<String, Int>()
+                val cursorBefore = h.cursor.framesAsked
                 var last: Any? = h.cursor.debugResolve()
                 clock.run(10)
                 val rows = (map["sweep-rows"] ?: "4").toInt()
@@ -1510,18 +1512,29 @@ fun neueMain(args: Array<String>) {
                         if (now != last) { changes++; last = now }
                         val target = h.cursor.debugTarget()
                         if (target !== lastTarget) { entered++; lastTarget = target }
-                        if (scene.hasInvalidations()) { asked++; clock.timed() }
+                        // A frame the window would draw (FrameAskers.wantsFrame: not a coroutine waking from a delay), and who
+                        // waited for it: the cursor's own are counted by the cursor (NeueCursor.framesAsked).
+                        if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) {
+                            asked++
+                            FrameAskers.of(scene).ifEmpty { listOf("no frame waiter: state read in a draw or a layout") }.forEach { waiters.merge(it, 1, Int::plus) }
+                            clock.timed()
+                        }
                     }
                 }
-                val json = "{\"name\":\"$name\",\"cursor\":\"${if (h.cursor.drawsTriangle) "drawn" else "system"}\",\"moves\":$moves,\"framesAsked\":$asked,\"cursorChanges\":$changes,\"targetsEntered\":$entered}"
+                val cursorFrames = h.cursor.framesAsked - cursorBefore
+                val who = waiters.entries.sortedByDescending { it.value }.take(6).joinToString(",") { (k, v) -> "\"" + k.replace("\"", "'") + "\":" + v }
+                val json = "{\"name\":\"$name\",\"cursor\":\"${if (h.cursor.drawsTriangle) "drawn" else "system"}\",\"moves\":$moves,\"framesAsked\":$asked," +
+                    "\"cursorFrames\":$cursorFrames,\"cursorChanges\":$changes,\"targetsEntered\":$entered,\"waiters\":{$who}}"
                 File(out, "$name-sweep.json").writeText(json + "\n")
                 println("[neue-studio] swept: $json")
                 scene.sendPointerEvent(PointerEventType.Exit, Offset(-1f, -1f))
                 clock.run(10)
             }
             // --open=menu|dialog (Neue UI, slice 2): Export's menu over the page, or the delete confirmation, left open for the picture.
+            // --open-at=x,y (fractions): where the menu opens, to put it over the densest words of a page.
+            val openAt = map["open-at"]?.split(",")?.map { it.toFloat() }?.let { (fx, fy) -> Offset(fx * width, fy * height) } ?: Offset(width * 0.45f, height * 0.3f)
             when (map["open"]) {
-                "menu" -> { h.neue.menu = MenuSpec(Offset(width * 0.45f, height * 0.3f), CardActions.exportMenu(h.builder, h.neue)); clock.run(10) }
+                "menu" -> { h.neue.menu = MenuSpec(openAt, CardActions.exportMenu(h.builder, h.neue)); clock.run(10) }
                 "dialog" -> { h.neue.confirmDelete = "studio" to "lab"; clock.run(20) }
             }
             // --point=x,y (fractions): the pointer there at the end, for the cursor and its caption in the picture.

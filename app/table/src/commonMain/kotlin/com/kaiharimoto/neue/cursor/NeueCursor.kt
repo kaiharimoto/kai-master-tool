@@ -132,6 +132,14 @@ class NeueCursor {
     /** The window's density, for the arithmetic in dp: set by the layer. */
     internal var density: Float = 1f
 
+    /**
+     * How many frames the cursor itself has asked for: each write of a state its layer or the shell reads (the caption,
+     * the pointer, the paw, the focus mark, and the pointer's place while the app draws the pointer). Plain; the studio's
+     * sweep reads it (`CURSOR.md` §3).
+     */
+    var framesAsked: Long = 0L
+        private set
+
     // What the caption was last placed for: a move that changes none of these draws nothing.
     private var placedHook: CursorHook? = null
     private var placedMode: CursorMode? = null
@@ -172,7 +180,10 @@ class NeueCursor {
 
     /** The window's pointer watcher reports here, on every event. */
     fun moved(at: Offset?, buttonsDown: Boolean) {
-        if (position != at) position = at
+        if (position != at) {
+            position = at
+            if (drawsTriangle || paw) framesAsked++
+        }
         if (buttonsDown && !pressed) {
             pressed = true
             keysLed = false
@@ -206,7 +217,10 @@ class NeueCursor {
     private fun showFocus() {
         val f = focused
         val rect = if (keysLed && f != null) f.bounds else null
-        if (rect != focusMark) focusMark = rect
+        if (rect != focusMark) {
+            focusMark = rect
+            framesAsked++
+        }
     }
 
     /**
@@ -219,9 +233,15 @@ class NeueCursor {
         val target = hook?.target()
         val mode = TriangleCursor.modeOf(target, busy)
         val next = TriangleCursor.pointerOf(mode, target, pressed, hidden = carrying)
-        if (next != pointer) pointer = next
+        if (next != pointer) {
+            pointer = next
+            framesAsked++
+        }
         val isPaw = mode == CursorMode.PAW
-        if (isPaw != paw) paw = isPaw
+        if (isPaw != paw) {
+            paw = isPaw
+            framesAsked++
+        }
         if (at == null || carrying) {
             place(null, null, null, Rect.Zero, Offset.Zero, null)
             return
@@ -249,7 +269,10 @@ class NeueCursor {
         placedWords = words
         placedBounds = bounds
         placedAt = at
-        if (next != shown) shown = next
+        if (next != shown) {
+            shown = next
+            framesAsked++
+        }
     }
 
     companion object {
