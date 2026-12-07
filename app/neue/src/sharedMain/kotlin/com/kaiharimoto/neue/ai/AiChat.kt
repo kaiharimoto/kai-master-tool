@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.text.Block
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
@@ -128,7 +129,7 @@ import com.kaiharimoto.neue.theme.MuType
 /** One thing drawn in the transcript. */
 private sealed interface Entry {
     /** [queued]: written while Ai worked and read where it stands (2026-12). */
-    data class Person(val text: String, val images: List<Part.Image> = emptyList(), val queued: Boolean = false) : Entry
+    data class Person(val text: String, val images: List<Part.Image> = emptyList(), val queued: Boolean = false, val claude: Boolean = false) : Entry
     data class Reply(val text: String, val check: FactCheck.Check? = null) : Entry
     data class Line(val summary: String, val isError: Boolean) : Entry
     data class Thought(val text: String) : Entry
@@ -168,6 +169,8 @@ private fun rows(
                 )
             }
             turn.role == Role.USER && turn.hasQueued -> Unit
+            // Claude's turns (S6) on the person's side of the page, under Claude's name and without the lead the model reads.
+            turn.role == Role.USER && turn.by == OperatorWords.BY -> if (turn.text.isNotBlank()) add(Entry.Person(turn.text.removePrefix(OperatorWords.LEAD), claude = true))
             turn.role == Role.USER -> if (turn.text.isNotBlank() || turn.images.isNotEmpty()) add(Entry.Person(turn.text, turn.images))
             else -> {
                 turn.parts.filterIsInstance<Part.Reasoning>().forEach { add(Entry.Thought(it.text)) }
@@ -249,7 +252,7 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
         ) {
             items(rows) { row ->
                 when (row) {
-                    is Entry.Person -> PersonSays(ai, row.text, row.images, row.queued)
+                    is Entry.Person -> PersonSays(ai, row.text, row.images, row.queued, row.claude)
                     is Entry.Reply -> {
                         ReplyView(ai, row.text)
                         row.check?.let { CheckLine(it) }
@@ -357,11 +360,13 @@ private fun Suggestions(ai: AiState) {
 }
 
 @Composable
-private fun PersonSays(ai: AiState, text: String, images: List<Part.Image>, queued: Boolean = false) {
+private fun PersonSays(ai: AiState, text: String, images: List<Part.Image>, queued: Boolean = false, claude: Boolean = false) {
     val c = Mu.colors
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Sent while Ai worked, and read here (2026-12): said, so the order on the page is the order it was read in.
         if (queued) Mono("Read while it worked", color = c.ink70)
+        // Claude at the desk said this, for the person (S6): never their words.
+        if (claude) Mono("Claude, for you", color = c.ink70)
         // What they showed (1.0.55), above what they said, as they sent it.
         if (images.isNotEmpty()) SentPictures(ai, images)
         if (text.isNotBlank()) {

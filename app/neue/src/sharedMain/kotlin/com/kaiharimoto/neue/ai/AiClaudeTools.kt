@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
@@ -45,34 +46,42 @@ internal class AiClaudeTools(private val ai: AiState) {
             ?: return fail("kind is one of ${ClaudeTools.KINDS.joinToString()}.")
         val words = ToolArgs.string(i, "words")?.trim()?.takeIf { it.isNotEmpty() } ?: return fail("Say something: words is empty.")
         if (words.length > ClaudeTools.WORDS) return fail("At most ${ClaudeTools.WORDS} characters: Claude reads the run itself for the rest.")
-        val conversation = session.id
-        val h = ai.h
-        // Read where the app's state lives (the panel's own thread): the deck, its print, the thread and the model.
-        val deck = session.deckId ?: h.builder.deckId
-        val print = if (deck != null && deck == h.builder.deckId) runCatching { Ledger.fingerprint(h.builder.deck, h.builder.index::byId) }.getOrDefault("") else ""
-        val (thread, claude) = ChannelThread.of(conversation, session.turns)
-        val connection = ai.runConnection ?: ai.prefs.connection
-        val served = ai.served?.takeIf { it.first == connection?.id }?.third.orEmpty()
-        val model = listOfNotNull(connection?.label?.ifBlank { null } ?: connection?.provider, served.ifBlank { null } ?: connection?.model?.ifBlank { null }).joinToString(" · ")
-        val writes = ChannelThread.writes(session.turns).toLong()
-        val crews = ai.crews
-        val crew = if (crews.has(conversation)) crews.of(conversation).snapshot() else null
-        val draft = withContext(Dispatchers.IO) {
-            // What the conversation had read from outside: its own reads, the reports it read, the provider's web it ran.
-            val taint = crews.reviews.outsideOf(conversation, CrewEntry.ROOT)
-            // What changed: its own writes, and its crew's agents started and ended and their writes (the no-change stop).
-            val changes = writes + (crew?.tasks?.size ?: 0) + (crew?.tasks?.count { it.state.ended } ?: 0) + crews.reviews.of(conversation).size
-            val message = InboxMessage(
-                0, 0, "ai_$kind", words, listOf("crew:$conversation"), from = "${OperatorInbox.AI_FROM}$conversation/${CrewEntry.ROOT}",
-                taint = taint, thread = thread, deck = deck.orEmpty(), print = print, model = model, changes = changes,
-            )
-            val traces = runCatching { ai.traces.read(7) }.getOrDefault(emptyList())
-            val now = System.currentTimeMillis()
-            fun tokens(span: Long) = Spend.window(traces, now, span).usage.let { it.read + it.output }
-            val today = tokens(Spend.DAY)
-            message to ChannelAsk(conversation, thread, claude, changes, spentToday = today, spentBefore = (tokens(Spend.WEEK) - today).coerceAtLeast(0))
-        }
-        val said = h.operator.fromAi(draft.first, draft.second)
+        val draft = ai.claudeEnvelope(session, "ai_$kind", words)
+        val said = ai.h.operator.fromAi(draft.first, draft.second)
         return MetaAnswer(said.text, said.summary, isError = !said.sent)
     }
 }
+
+/**
+ * The envelope of a message of Ai's to Claude (S5, S6), every field of it this code's: who spoke, what it had read from outside
+ * (the crew's taint, the root's included), what it is about, its thread and hop, the deck and its print, the model, what had
+ * changed, and — for a reply — the time of Claude's turn it answers. With what the governor is asked about it.
+ */
+internal suspend fun AiState.claudeEnvelope(session: AiSession, kind: String, words: String, replyTo: Long = 0): Pair<InboxMessage, ChannelAsk> {
+    val conversation = session.id
+    // Read where the app's state lives (the panel's own thread): the deck, its print, the thread and the model.
+    val deck = session.deckId ?: h.builder.deckId
+    val print = if (deck != null && deck == h.builder.deckId) runCatching { Ledger.fingerprint(h.builder.deck, h.builder.index::byId) }.getOrDefault("") else ""
+    val (thread, claude) = ChannelThread.of(conversation, session.turns)
+    val connection = runConnection ?: prefs.connection
+    val servedBy = served?.takeIf { it.first == connection?.id }?.third.orEmpty()
+    val model = listOfNotNull(connection?.label?.ifBlank { null } ?: connection?.provider, servedBy.ifBlank { null } ?: connection?.model?.ifBlank { null }).joinToString(" · ")
+    val writes = ChannelThread.writes(session.turns).toLong()
+    val crew = if (crews.has(conversation)) crews.of(conversation).snapshot() else null
+    return withContext(Dispatchers.IO) {
+        // What the conversation had read from outside: its own reads, the reports it read, the provider's web it ran.
+        val taint = crews.reviews.outsideOf(conversation, CrewEntry.ROOT)
+        // What changed: its own writes, and its crew's agents started and ended and their writes (the no-change stop).
+        val changes = writes + (crew?.tasks?.size ?: 0) + (crew?.tasks?.count { it.state.ended } ?: 0) + crews.reviews.of(conversation).size
+        val message = InboxMessage(
+            0, 0, kind, words, listOf("crew:$conversation"), from = "${OperatorInbox.AI_FROM}$conversation/${CrewEntry.ROOT}",
+            taint = taint, thread = thread, deck = deck.orEmpty(), print = print, model = model, changes = changes, replyTo = replyTo,
+        )
+        val ran = runCatching { traces.read(7) }.getOrDefault(emptyList())
+        val now = System.currentTimeMillis()
+        fun tokens(span: Long) = Spend.window(ran, now, span).usage.let { it.read + it.output }
+        val today = tokens(Spend.DAY)
+        message to ChannelAsk(conversation, thread, claude, changes, spentToday = today, spentBefore = (tokens(Spend.WEEK) - today).coerceAtLeast(0))
+    }
+}
+

@@ -104,6 +104,14 @@ object ChannelGovernor {
         return ChannelVerdict(true, hop = hop)
     }
 
+    /**
+     * Whether Claude may take a turn in [ask]'s thread (S6, `desk_ai_say`): only when Ai's answer to it could still be
+     * delivered — the turn counted as a hop, the answer judged as any message of Ai's would be. Never puts a notice up: the
+     * refusal is said to Claude, who asked.
+     */
+    fun mayTurn(ask: ChannelAsk, kept: List<InboxMessage>, now: Long): ChannelVerdict =
+        judge(ask.copy(claudeTurns = ask.claudeTurns + 1), kept, now).let { v -> if (v.ok) v else v.copy(notify = false) }
+
     /** Whether [today]'s use is a spike over the [before] six days' average (AUTONOMY A6). */
     fun spike(today: Long, before: Long): Boolean {
         if (today < SPIKE_FLOOR || before <= 0) return false

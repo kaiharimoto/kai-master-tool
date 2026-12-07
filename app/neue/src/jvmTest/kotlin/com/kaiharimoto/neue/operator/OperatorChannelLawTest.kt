@@ -44,9 +44,13 @@ class OperatorChannelLawTest {
         // REDTEAM C2: a queued or sent message is the person's words; Claude's turns are written with `by`, never through these.
         val operator = listOf("src/sharedMain", "src/jvmMain", "src/androidMain").flatMap { sources("$it/kotlin/com/kaiharimoto/neue/operator") }
         assertTrue(operator.size > 10, "read ${operator.size} of the operator's files")
-        val speaking = Regex("""\.(send|submit|sendDuel)\(""")
+        val speaking = Regex("""\.(send|submit|sendDuel|sendTurn)\(""")
         val found = operator.filter { f -> f.readLines().any { speaking.containsMatchIn(it) } }
         assertTrue(found.isEmpty(), "the operator sends into Ai's conversation as the person: ${found.map { it.name }}")
+        // Its one way in (S6) marks every word as Claude's.
+        val turns = File("src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiClaudeTurns.kt").readText()
+        assertTrue("sendTurn(words, OperatorWords.BY)" in turns, "Claude's turn is written as Claude's")
+        assertTrue(Regex("""sendTurn\(""").findAll(turns).count() == 1, "and only so")
     }
 
     @Test

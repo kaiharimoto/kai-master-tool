@@ -45,6 +45,8 @@ data class InboxMessage(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val model: String = "",
     /** Writes, agents started and agents ended in the conversation when it spoke: the governor's no-change stop reads it. */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val changes: Long = 0,
+    /** An [OperatorInbox.AI_REPLY]'s: the time of Claude's turn it answers (S6, `desk_ai_say` gave it). */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val replyTo: Long = 0,
 ) {
     /** Whether Ai wrote its words (S5), not the app's code. */
     val isAi: Boolean get() = from.startsWith(OperatorInbox.AI_FROM)
@@ -175,7 +177,10 @@ class OperatorInbox(private val now: () -> Long, private val append: (String) ->
         const val AI_DECISION = "ai_decision"
         const val AI_DISAGREE = "ai_disagree"
         const val AI_FINDING = "ai_finding"
-        val AI_KINDS = setOf(AI_DONE, AI_STUCK, AI_DECISION, AI_DISAGREE, AI_FINDING)
+
+        /** Ai's answer to Claude's turn (S6): its words posted by code when the answer lands, under the same governor. */
+        const val AI_REPLY = "ai_reply"
+        val AI_KINDS = setOf(AI_DONE, AI_STUCK, AI_DECISION, AI_DISAGREE, AI_FINDING, AI_REPLY)
 
         /** [from] of Ai's messages: "ai:<conversation>/<task>". */
         const val AI_FROM = "ai:"
@@ -213,6 +218,7 @@ class OperatorInbox(private val now: () -> Long, private val append: (String) ->
                 add("from ${m.from}")
                 if (m.model.isNotEmpty()) add(m.model)
                 if (m.thread.isNotEmpty()) add("thread ${m.thread}, hop ${m.hop}")
+                if (m.replyTo > 0) add("answers your turn ${m.replyTo}")
                 if (m.deck.isNotEmpty()) add("deck ${m.deck}" + if (m.print.isNotEmpty()) " (print ${m.print.take(12)})" else "")
                 if (m.taint.isNotEmpty()) add(Taint.words(m.taint))
             }

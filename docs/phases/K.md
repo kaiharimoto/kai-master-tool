@@ -314,4 +314,12 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
 - **`because` (E5).** Each operate call's log line names the inbox messages read since the operate call before it.
 - **Root taint (X2).** The crew's root is a task in the taint, and a spawn or a note carries its sender's taint.
 
-Not built yet: Claude ↔ Ai turns (`desk_ai_say`, S6).
+- **Turns (S6).** `desk_ai_say {words, conversation?, new?}`:
+  - It writes Claude's turn, marked and led, into the conversation open in the panel (never switching it under kai) or
+    a new one. It never takes the person's draft or attached pictures (`sendTurn`).
+  - Ai answers under the person's own tiers and asks. Its answer reaches the inbox as `ai_reply` with `replyTo` (the turn's
+    time) and its first 480 characters; the rest is read from the conversation's file.
+  - Refused while Ai answers (`[busy]`), and when the answer could not be delivered (`ChannelGovernor.mayTurn`: hops,
+    rates, no change).
+  - The person speaking there closes Claude's thread, said in the inbox.
+  - The panel shows Claude's turns under "Claude, for you".

@@ -1319,6 +1319,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       needs Claude's own read logged after it (`OperatorCall.reads`). A new operate tool takes its place in `OperatorLock.reach`.
     - **The crew's root is a task in the taint** (`outside.json` under `root`): its outside reads, the reports it reads and
       the provider's own web it ran; a spawn and a note carry the sender's taint to the receiver.
+    - **Turns between them** (S6, `desk_ai_say`): Claude's turn goes in only through `claudeSays` → `sendTurn(…, BY)`, which
+      never takes the person's draft or pictures; Ai answers under the person's own tiers (never an `OperatorRun`), and its
+      answer goes to the inbox as `ai_reply` (`replyToClaude`), governed like any message of Ai's. One speaker at a time
+      (`[busy]`), the panel is never switched under kai, a turn is taken only when its answer could arrive
+      (`ChannelGovernor.mayTurn`), and the person speaking there closes Claude's thread.
     - **Operate tools take `request_id`.** A new operate tool gets it from `OperatorTools.operate`.
   - **Where the operator is the exception** (K.2, on kai's word of 2026-12-04; never "fix" these back). Claude at your desk
     operates *as kai*, so it may do what this file elsewhere reserves for the person's own hand:

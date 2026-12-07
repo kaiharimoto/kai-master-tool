@@ -11,6 +11,12 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
 import com.kaiharimoto.mastertool.core.operator.OperatorLock
+import com.kaiharimoto.mastertool.core.operator.ChannelAsk
+import com.kaiharimoto.mastertool.core.operator.ChannelGovernor
+import com.kaiharimoto.mastertool.core.operator.ChannelThread
+import com.kaiharimoto.mastertool.core.operator.OperatorCodes
+import com.kaiharimoto.mastertool.core.operator.OperatorInbox
+import com.kaiharimoto.neue.ai.claudeSays
 import com.kaiharimoto.mastertool.core.operator.OperatorPatch
 import com.kaiharimoto.mastertool.core.operator.OperatorReach
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
@@ -97,6 +103,7 @@ class OperatorOperate(private val h: NeueHolders) {
         OperatorTools.NOTE -> note(input)
         OperatorTools.UPDATE -> unattended.update(input)
         OperatorTools.RESTART -> unattended.restart(input)
+        OperatorTools.AI_SAY -> aiSay(input)
         else -> Operated("No operate tool named $name", error = true)
     }
 
@@ -297,6 +304,41 @@ class OperatorOperate(private val h: NeueHolders) {
         }
     }
 
+    /**
+     * Claude's turn in Ai's conversation (REDTEAM §5b, S6): written as Claude's, never the person's, and never under an
+     * OperatorRun — what Ai does in answer runs under the person's own tiers and asks. One speaker at a time; a turn is taken
+     * only when Ai's answer to it could still be delivered (the governor's hops, rates and no-change stop).
+     */
+    private suspend fun aiSay(input: JsonObject): Operated {
+        val words = ToolArgs.string(input, "words")?.trim()?.takeIf { it.isNotEmpty() } ?: return Operated("words is required.", true)
+        if (words.length > SAY_CAP) return Operated("At most $SAY_CAP characters a turn.", true)
+        val fresh = ToolArgs.bool(input, "new") == true
+        val asked = ToolArgs.string(input, "conversation")?.trim()?.takeIf { it.isNotEmpty() }
+        if (!h.neue.prefs.ai.enabled) return Operated("Ai is off in this app.", true)
+        OperatorReach.shellRefusal(providersInPlay(), "Talking with Ai")?.let { return Operated(it, true) }
+        return onMain {
+            val ai = h.ai
+            if (ai.running) return@onMain Operated(OperatorCodes.say(OperatorCodes.BUSY, "Ai is answering in the panel now: one speaker at a time. desk_wait for its answer, then speak."), true)
+            if (fresh && ai.crews.working.isNotEmpty()) {
+                return@onMain Operated("Not said: a crew is working (${ai.crews.working.joinToString()}), and a new conversation would stop it.", true)
+            }
+            val open = ai.session
+            if (!fresh) {
+                if (open == null) return@onMain Operated("No conversation is open in the panel: send new: true.", true)
+                if (asked != null && asked != open.id) return@onMain Operated("Conversation $asked is not the one open in the panel (${open.id}): kai's panel is never switched under them. Send new: true, or speak in ${open.id}.", true)
+                // Only when Ai's answer could still reach you: the thread's hops, the day's and the hour's messages.
+                val (thread, claude) = ChannelThread.of(open.id, open.turns)
+                val kept = h.operator.inbox.after(0, OperatorInbox.KEEP)
+                val v = ChannelGovernor.mayTurn(ChannelAsk(open.id, thread, claude, ChannelThread.writes(open.turns).toLong()), kept, System.currentTimeMillis())
+                if (!v.ok) return@onMain Operated(v.why, true)
+            }
+            val turn = ai.claudeSays(words, fresh) ?: return@onMain Operated("Not said: Ai has no connection in the panel, or it began to answer.", true)
+            val id = ai.session?.id.orEmpty()
+            DiagnosticLog.event("Claude at your desk said a turn in conversation $id")
+            Operated("Said in conversation $id as turn ${turn.at}. Ai answers under the person's own tiers; its answer comes to your inbox as ai_reply with replyTo ${turn.at} (desk_wait).")
+        }
+    }
+
     private suspend fun note(input: JsonObject): Operated {
         val text = ToolArgs.string(input, "text")?.trim()?.take(NOTE_CAP) ?: return Operated("text is required.", true)
         onMain { h.neue.note = Note("Claude: $text", lastsMs = 15_000); Operated("") }.takeIf { it.error }?.let { return it }
@@ -307,6 +349,8 @@ class OperatorOperate(private val h: NeueHolders) {
         /** Who asked, where the app keeps an asker (law 7). */
         const val ASKER = "operator:claude"
         const val NOTE_CAP = 600
+        /** The most Claude says to Ai in one turn (S6). */
+        const val SAY_CAP = 4_000
         /** How long an operate call waits for the window's frame thread (REDTEAM R4). */
         const val MAIN_MS = 20_000L
         const val PAGES_MAX = 20

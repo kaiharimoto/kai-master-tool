@@ -64,6 +64,8 @@ object OperatorLog {
      */
     fun inputFor(tool: String, input: JsonObject): String = when (tool) {
         OperatorTools.NOTE -> "text: " + ((input["text"] as? JsonPrimitive)?.content.orEmpty()).take(NOTE)
+        // What Claude said to Ai (S6): kept as a note is, so kai reads the turns between them.
+        OperatorTools.AI_SAY -> "words: " + ((input["words"] as? JsonPrimitive)?.content.orEmpty()).take(NOTE)
         OperatorTools.SET_PREFS -> "patch: " + input["patch"].toString().take(NOTE)
         OperatorTools.AI_TOOL -> "tool: " + ((input["tool"] as? JsonPrimitive)?.content.orEmpty()) + ", input: " + input["input"].toString().take(INPUT)
         else -> short(input)

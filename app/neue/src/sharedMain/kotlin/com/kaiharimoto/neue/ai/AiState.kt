@@ -552,24 +552,36 @@ class AiState(internal val h: NeueHolders) {
 
     /** The person's message, sent; Ai answers, acting through its tools. */
     fun send(text: String, by: String = "") {
+        sendTurn(text, by)
+    }
+
+    /**
+     * [send], returning the turn it put in the conversation, or null when nothing was sent. Words of someone else's ([by]:
+     * Claude's, S1/S6) never take the person's box: their draft and the pictures they attached stay where they were.
+     */
+    internal fun sendTurn(text: String, by: String = ""): ChatTurn? {
         val words = text.trim()
-        val pictures = attached
-        if ((words.isEmpty() && pictures.isEmpty()) || running) return
+        val pictures = if (by.isEmpty()) attached else emptyList()
+        if ((words.isEmpty() && pictures.isEmpty()) || running) return null
         // A whole message that is a command is the app's, never the model's (/chessy, /catmode, /ai) — and only the person's:
         // words Claude sent are never run as one (REDTEAM S1).
-        if (pictures.isEmpty() && by.isEmpty()) SlashCommand.parse(words)?.let { command(it); return }
+        if (pictures.isEmpty() && by.isEmpty()) SlashCommand.parse(words)?.let { command(it); return null }
         val connection = prefs.connection ?: run {
-            openWizard()
-            return
+            if (by.isEmpty()) openWizard()
+            return null
         }
         problem = null
         status = null
         notice = null
-        draft = ""
-        attached = emptyList()
-        if (MoodTracker.isThanks(words)) mood.thanked(clock())
+        if (by.isEmpty()) {
+            draft = ""
+            attached = emptyList()
+            if (MoodTracker.isThanks(words)) mood.thanked(clock())
+        }
         // A seat's conversation of an Ai vs Ai match is read, never carried on: a message starts a new one.
         val current = session?.takeIf { it.connection == connection.id && it.mode != AiSession.MODE_MATCH } ?: begin(connection, query = words)
+        // The person speaking where Claude has been talking closes Claude's thread there (S6): said to Claude by code.
+        if (by.isEmpty()) personSpoke(current)
         val images = pictures.map { files.putImage(current.id, it.bytes, it.mime, it.width, it.height) }
         val scope = host.scope()
         val scopeChanged = scope?.path != current.scopeShown
@@ -602,6 +614,7 @@ class AiState(internal val h: NeueHolders) {
         ).titled()
         commit(next)
         respond(next, connection)
+        return turn
     }
 
     /**

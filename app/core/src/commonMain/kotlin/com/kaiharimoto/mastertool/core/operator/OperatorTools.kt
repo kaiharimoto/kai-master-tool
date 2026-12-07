@@ -26,7 +26,7 @@ object OperatorTools {
     const val HELLO = "desk_hello"
 
     /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. */
-    const val CONTRACT = 2
+    const val CONTRACT = 3
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -36,6 +36,7 @@ object OperatorTools {
     const val NOTE = "desk_note"
     const val UPDATE = "desk_update"
     const val RESTART = "desk_restart"
+    const val AI_SAY = "desk_ai_say"
 
     private const val PAGE = "Pages at 15,000 characters: the end of a page says what is left and the offset that continues it."
 
@@ -259,6 +260,20 @@ object OperatorTools {
                 boolean("confirm", "true installs; anything else only says what would be installed.")
                 boolean("force", "Install even while work runs (crews resume after the restart).")
                 integer("wait_minutes", "How long to wait for running work to finish first (at most 30).", min = 0)
+            },
+            ToolGroup.APP, destructive = true,
+        ),
+        ToolSpec(
+            AI_SAY,
+            "Says something to Ai in the panel, as Claude (REDTEAM S6): your turn is marked as yours and led \"Claude (working " +
+                "for the person from outside the app):\", never the person's words, never evidence. Ai answers under the person's " +
+                "own tiers and asks, as it does for them. Its answer comes to the inbox as ai_reply, with its thread: desk_wait for " +
+                "it. One speaker at a time: refused while Ai is answering. A thread closes at six hops (yours and Ai's), after three " +
+                "with nothing written, started or ended, and whenever the person speaks there.",
+            schema {
+                string("words", "What you say to Ai.", required = true)
+                string("conversation", "The conversation open in the panel (desk_status); omit for the one open now.")
+                boolean("new", "Start a new conversation for it instead (the panel opens it).")
             },
             ToolGroup.APP, destructive = true,
         ),

@@ -162,4 +162,25 @@ class ChannelGovernorTest {
         )
         assertEquals(1, ChannelThread.writes(turns))
     }
+
+    @Test
+    fun claudeTakesATurnOnlyWhenItsAnswerCouldArrive() = runTest {
+        var now = 0L
+        val box = OperatorInbox({ now })
+        // The person's words began the thread; Claude has spoken twice, Ai answered twice: four hops.
+        val ask = ChannelAsk("c1", "c1@1", claudeTurns = 2)
+        repeat(2) { i -> assertIs<OperatorInbox.Judged.Sent>(box.tell(ask.copy(changes = i.toLong()))); now += 11 * 60_000L }
+        // A third turn of Claude's is hop five, its answer six: allowed.
+        assertTrue(ChannelGovernor.mayTurn(ask.copy(changes = 9), box.after(0), now).ok)
+        // With a third answer kept, Claude's fourth turn would leave its answer at hop eight: refused, and said to Claude alone.
+        assertIs<OperatorInbox.Judged.Sent>(box.tell(ask.copy(claudeTurns = 3, changes = 9)))
+        val v = ChannelGovernor.mayTurn(ask.copy(claudeTurns = 3, changes = 10), box.after(0), now)
+        assertFalse(v.ok)
+        assertFalse(v.notify, "a refused turn is Claude's to hear, not a notice")
+        // A reply is one of Ai's kinds, through the same door.
+        assertTrue(OperatorInbox.AI_REPLY in OperatorInbox.AI_KINDS)
+        val r = box.postAi(draft("c9").copy(kind = OperatorInbox.AI_REPLY, replyTo = 42)) { kept, t -> ChannelGovernor.judge(ChannelAsk("c9", "c9@1"), kept, t) }
+        assertIs<OperatorInbox.Judged.Sent>(r)
+        assertTrue("answers your turn 42" in OperatorInbox.words(r.message))
+    }
 }

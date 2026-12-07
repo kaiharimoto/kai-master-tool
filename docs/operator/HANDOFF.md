@@ -124,6 +124,18 @@ version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew 
 - **Not built in S5**: A13's stale mark on a message whose deck print moved, leases (A11), X6's "logged with the row's words",
   the decision-log check (needs G2).
 
+## 4¾. S6 as built (successor, 2026-12-07)
+
+- **S6, turns**: `desk_ai_say {words ≤ 4,000, conversation?, new?}` (`OperatorOperate.aiSay`, contract 3). It goes in only
+  through `AiState.claudeSays` → `sendTurn(words, OperatorWords.BY)` (`neue/ai/AiClaudeTurns.kt`). `send` now leaves the
+  person's draft and pictures alone for any `by` turn, which fixes `desk_crew start` wiping kai's draft. It is refused
+  `[busy]` while Ai answers, on a conversation not open in the panel, and with `new` while a crew works (a new chat would
+  stop it). It is also refused when the answer could not be delivered (`ChannelGovernor.mayTurn`). `AiRun.finish` calls
+  `replyToClaude`: `ai_reply` with `replyTo` = the turn's `at`, the first 480 characters and the file to read for the
+  rest. The person speaking there tells Claude the thread closed (`personSpoke`). `AiChat` labels Claude's turns
+  "Claude, for you" and drops the lead. Tests: `OperatorTurnsTest`, `ChannelGovernorTest.claudeTakesATurnOnly…`,
+  `OperatorChannelLawTest` (`sendTurn` only with BY).
+
 ## 5. S5 as it was planned
 
 Design: REDTEAM §3b C1 and §5a. How I meant to build it:

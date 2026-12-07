@@ -257,6 +257,8 @@ internal fun AiState.finish(token: Int, runSession: String) {
     running = false
     // A crew's root has answered: with no agent working, the crew's run is over (O.2a's review, 3).
     crews.rootDone(runSession)
+    // An answer to Claude's turn goes back to Claude (S6), in the envelope and under the governor.
+    replyToClaude(runSession, stopping, problem?.first)
     // The run is over before anything below starts another (completeTuning stops, then begins).
     job = null
     // Finish asked Ai for its report first (1.0.54): now the session ends for real.

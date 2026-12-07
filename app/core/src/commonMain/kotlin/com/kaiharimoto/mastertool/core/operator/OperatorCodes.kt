@@ -15,7 +15,10 @@ object OperatorCodes {
     /** The channel's governor (REDTEAM C1.4): rates, hops, no change, a spend spike. */
     const val GOVERNOR = "refused_governor"
 
-    val ALL: Set<String> = setOf(LOCK, LAW, GOVERNOR)
+    /** One speaker at a time (S6): Ai is answering. Retry after its answer (desk_wait). */
+    const val BUSY = "busy"
+
+    val ALL: Set<String> = setOf(LOCK, LAW, GOVERNOR, BUSY)
 
     /** [words] with [code] in front, as a refusal is said. */
     fun say(code: String, words: String): String {
