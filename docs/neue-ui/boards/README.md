@@ -21,6 +21,7 @@ and beside it the same screen in Master UI as the app draws it today.
 | `21-cursor` | the new cursor (kai's triangle, its caption bare type) in every state, and focus as a small triangle |
 | `22-play-marks` | the marks on cards and play surfaces, Master UI today beside their quiet Neue redraw (kai: chrome only) |
 | `23-menu-veil-light` | the other way to put a menu over the page |
+| `24-chessy` | Chessy as `chessy`, lower case, an emoticon, terminal style: four treatments in four places, her twenty moods, still and moving |
 
 `NN-name.png` (no suffix) is the comparison: Master UI, Neue Light and Neue Dark side by side at 1×. Master UI's
 pictures are the studio's (`tools/shoot.sh`) on `main` at 618733c; the builder's and the duel's are CI's own shots of
@@ -35,5 +36,5 @@ comparisons. The card art is YGOPRODeck's, fetched by `src/fetch_cards.py` into 
     NODE_PATH=$(npm root -g) node docs/neue-ui/boards/src/render.cjs
     python3 docs/neue-ui/boards/src/compare.py <folder of Master UI shots>
 
-Two stand-ins: Ai's face is drawn as a simple magatama (the app draws the real one, content), and the duel's card
-backs are the app's own `card_back.png`.
+Ai's face is drawn from the app's own traced geometry (`src/avatar.py` reads `AvatarGeometry.kt`), as `AiAvatar` draws
+it at rest; the duel's card backs are the app's own `card_back.png`. No stand-ins.

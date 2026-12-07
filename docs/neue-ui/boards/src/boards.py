@@ -11,6 +11,8 @@ cards, group markers, Ai's face, and the four things kai chose by name, drawn as
 """
 import html
 import re
+
+import avatar
 import json
 import os
 
@@ -85,12 +87,8 @@ def page(name, theme, w, h, body):
 
 
 def ai_face(x, y, size, theme):
-    """Ai's face is content (NEUE-UI §11): a stand-in drawn in ink here, the real magatama in the app."""
-    ink = '#000' if theme == 'light' else '#fff'
-    paper = '#fff' if theme == 'light' else '#000'
-    return at(x, y, f'''<svg width="{size}" height="{size}" viewBox="0 0 32 32">
-      <path d="M16 3a13 13 0 1 1-9.2 22.2A8 8 0 0 0 16 13a5 5 0 0 1 0-10z" fill="{ink}"/>
-      <circle cx="12" cy="17" r="1.6" fill="{paper}"/><circle cx="20" cy="17" r="1.6" fill="{paper}"/></svg>''')
+    """Ai's face, from the app's own traced geometry (avatar.py): content (NEUE-UI §11), the same in both looks."""
+    return at(x, y, avatar.svg(size))
 
 
 # ---------------------------------------------------------------------------------------------------------------- desk
@@ -902,6 +900,61 @@ def play_marks(theme):
     page('22-play-marks', theme, w, h, ''.join(out))
 
 
+# Chessy's moods (core Expression), each worn as an emoticon every glyph of which JetBrains Mono carries (NEUE-UI §15).
+CHESSY_MOODS = [
+    ('Idle', '(=^·ω·^=)'), ('Listening', '(=^°ω°^=)'), ('Thinking', '(=^-ω·^=)'), ('Working', '(=^•ω•^=)>'),
+    ('Reading', '(=^·ω·^=)_'), ('Speaking', '(=^·o·^=)'), ('Found', '(=^°ω°^=)!'), ('Done', '(=^‿^=)'),
+    ('Waiting', '(=^·ω·^=)~'), ('Oops', '(=^×ω×^=)'), ('Surprised', '(=^ºoº^=)!?'), ('Wink', '(=^·ω-^=)'),
+    ('Sad', '(=^;ω;^=)'), ('Sleeping', '(=^-ω-^=)zZ'), ('Waking', '(=^·ω·^=)?'), ('Delighted', '(=^˘ω˘^=)'),
+    ('Love', '(=^˘ω˘^=)<3'), ('Shy', '(=^/ω\\^=)'), ('Angry', '(=^`ω´^=)'), ('Crying', '(=^TωT^=)'),
+]
+
+CHESSY_TREATMENTS = [
+    ('A · Bare', lambda mood, caret: f'chessy {mood}'),
+    ('B · Bare, a block caret', lambda mood, caret: f'chessy {mood}' + ('█' if caret else ' ')),
+    ('C · A prompt', lambda mood, caret: f'chessy:~$ {mood}'),
+    ('D · A prompt, a block caret', lambda mood, caret: f'chessy:~$ {mood}' + ('█' if caret else ' ')),
+]
+
+
+def chessy_board(theme):
+    """kai, 2026-12-07: her name and logo go; `chessy`, lower case, with a Japanese emoticon, terminal style."""
+    w, h = 1920, 1280
+    out = [at(48, 32, '<div class="label">Chessy in Neue UI</div><div class="title">chessy, lower case, an emoticon, set like a terminal</div>', 1500)]
+    mood = CHESSY_MOODS[0][1]
+    heads = ['In the bar (desk)', 'The panel’s head', 'A reply’s byline', 'The phone’s bar']
+    xs = [48, 520, 1000, 1440]
+    for i, t in enumerate(heads):
+        out.append(at(xs[i], 112, f'<div class="label">{t}</div>', 420))
+    for r, (name, f) in enumerate(CHESSY_TREATMENTS):
+        y = 192 + r * 120
+        out.append(at(48, y - 28, f'<div class="label q">{esc(name)}</div>', 400))
+        line_ = esc(f(mood, True))
+        # the bar: the words right-aligned among the bar's actions
+        out.append(line(xs[0], y, 440, f'{words(("Auto save", "m"), ("Saved", "q"), gap=16)}<span style="width:20px"></span><span class="term">{line_}</span>'))
+        # the panel's head
+        out.append(line(xs[1], y, 440, f'<span class="term grow">{line_}</span>{words(("40k", "label"), "Crew", "More…", gap=12)}'))
+        # a reply's byline, at the label's size, then the reply
+        out.append(at(xs[2], y, f'<div class="term" style="font-size:12px;line-height:16px;font-weight:500">{line_}</div><div>Your engine is tight — the flex slots are the problem.</div>', 400))
+        # the phone's bar
+        out.append(line(xs[3], y, 412 - 32, f'<span class="title grow">lab</span><span class="term" style="margin-right:16px">{esc(f(mood, True).replace("chessy:~$ ", "~$ "))}</span>{words("More")}'))
+    # The moods.
+    y = 192 + 4 * 120 + 24
+    out.append(at(48, y, '<div class="label">The emoticon follows her mood — her twenty, worn on the line (every glyph JetBrains Mono’s)</div>', 1500))
+    y += 32
+    for i, (m, e) in enumerate(CHESSY_MOODS):
+        col, row = i % 5, i // 5
+        out.append(line(48 + col * 360, y + row * 32, 340, f'<span class="label" style="width:96px">{m}</span><span class="term">chessy {esc(e)}</span>'))
+    y += 4 * 32 + 40
+    out.append(at(48, y, '<div class="label">Still, and moving</div>', 1500))
+    y += 28
+    out.append(line(48, y, 900, '<span class="label" style="width:200px">Still (recommended)</span><span class="term">chessy:~$ (=^·ω·^=)█</span><span style="width:24px"></span><span class="q">the caret drawn, never blinking</span>'))
+    out.append(line(48, y + 32, 1400, '<span class="label" style="width:200px">Blinking</span><span class="term nowrap">chessy:~$ (=^·ω·^=)█</span><span style="width:24px"></span><span class="term nowrap">chessy:~$ (=^·ω·^=)</span><span style="width:24px"></span><span class="q nowrap">on 530 ms, off 530 ms, while awake (Ambient), still at rest</span>'))
+    out.append(line(48, y + 64, 900, '<span class="label" style="width:200px">Glitch on a mood change</span><span class="term">chessy:~$ (=^·ω·^=)</span><span style="width:16px"></span><span class="term">→</span><span style="width:16px"></span><span class="term">c#e$sy:~$ (=^°ω°^=)!</span><span style="width:16px"></span><span class="term">→</span><span style="width:16px"></span><span class="term">chessy:~$ (=^°ω°^=)!</span>'))
+    out.append(at(48, y + 120, '<div style="width:1800px">Recommendation: <span class="m">D, still</span>, the emoticon following her mood. The prompt says “hacker” before a word is read, the block caret says “at a terminal”, and the mood is the one moving part — it changes only when her mood does, a frame each time. A blinking caret is ambient motion: it waits on <span class="term">Ambient</span> and keeps PERFORMANCE.md §1’s budget (two steps a second).</div>', 1800))
+    page('24-chessy', theme, w, h, ''.join(out))
+
+
 def choices_menu(theme='light'):
     menu(theme, name='23-menu-veil', mode='veil')
 
@@ -971,6 +1024,7 @@ def main():
         specimen(theme)
         cursor_board(theme)
         play_marks(theme)
+        chessy_board(theme)
     choices_selection()
     choices_menu()
     print('wrote', len(os.listdir(OUT)), 'pages into', OUT)

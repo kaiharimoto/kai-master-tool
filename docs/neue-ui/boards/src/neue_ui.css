@@ -32,3 +32,6 @@ body {
 .ground { position: absolute; background: var(--paper); }
 .caret { display: inline-block; width: 1px; height: 18px; background: var(--ink); vertical-align: -4px; margin-left: 1px; }
 .card[style*="back.png"] { background-size: 100% 100%; }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url("../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_regular.ttf"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url("../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_medium.ttf"); }
+.term { font-family: "JetBrains Mono", monospace; font-variant-ligatures: none; }

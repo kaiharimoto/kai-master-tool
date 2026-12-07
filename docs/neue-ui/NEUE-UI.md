@@ -24,8 +24,9 @@ caption, replaces Crop caption (§8).
 
 1. **Nothing in chrome is a box, line, border, rule, bar, frame, fill, tint, shadow or icon.** Chrome is everything the
    app draws that is not content (§11). Its only marks are letters.
-2. **One family, two weights.** Instrument Sans, Regular 400 and Medium 500. No other face in chrome; Inter only as the
-   per-character fallback for what the family lacks (§3.4). No bold, no italic, no capitals for emphasis.
+2. **One family, two weights.** Instrument Sans, Regular 400 and Medium 500. No other face in chrome but chessy's line
+   (JetBrains Mono, §15); Inter only as the
+   fallback for what the family lacks (§3.4). No bold, no italic, no capitals for emphasis.
 3. **Three sizes.** 12, 14 and 20 (§3). Nothing larger: the cards are the large things.
 4. **Two fills, one quiet step, one veil** (§4). Ink on paper; *quiet* for what is off, not chosen, disabled or a
    placeholder; the veil only behind what interrupts. Dark is the exact inversion.
@@ -119,9 +120,12 @@ never into an icon. The phone's bar holds the page's or deck's name, `Undo` and 
 
 ### 3.4 Fallback
 
-Instrument Sans lacks some characters card names use (☆ ★ Ω α) and some text uses (● ≥ ≤ ½). The family is built as
-Instrument Sans with **Inter as a per-character fallback**, as `BookType` already does; a test holds that no string the
-kit draws maps to `.notdef`.
+Instrument Sans lacks some characters card names use (☆ ★ Ω α) and some text uses (● ≥ ≤ ½). **In documents** (the PDFs,
+`BookType`) the app embeds Inter for them, per character. **On screen** Compose has no fallback from one bundled family to
+another (found in slice 1): the desk and Android fall back to a system font, and **the Lounge's browser page, which has no
+system fonts, would draw an empty box**. Slice 2 settles it with a test that lists every character the pool's card names
+use that Instrument Sans lacks, and either adds them to the bundled cuts (a subset of Inter's glyphs merged in by
+`tools/fonts/instrument_sans.py`, so the family is one font) or proves the list empty in the strings chrome draws.
 
 ## 4. Colour
 
@@ -402,7 +406,9 @@ all users. We can hold a separate design session that calls for me to provide fe
 
 Material is **the in-between version**: neither light nor dark, a coloured, digital pixel matrix as the ground, subtle,
 layered, alive. Its proposals are a design round of their own with kai (the session on `claude/neue-ui-material`), which
-ends in `docs/neue-ui/material/MATERIAL.md`; this branch builds it from that spec. **This system's type and grid are its
+ends in `docs/neue-ui/material/MATERIAL.md`; this branch builds it from that spec. Its direction in round two
+(2026-12-07) is **Tide**. Whether Material may relax `ink`'s 7 : 1 to 4.5 : 1 over its band is kai's to decide there;
+until kai says, this section's 7 : 1 stands. **This system's type and grid are its
 authority**: Material changes the ground, never the words, the sizes, the grid or the kit.
 
 **Constraints every proposal meets** (engineering, not taste):
@@ -424,10 +430,10 @@ Material is a third. A ground provides:
 | Slot | What it is | Light / Dark fill it with |
 |---|---|---|
 | `draw` | the ground itself, under everything, at its declared frame rate (0 for a flat ground) | paper, flat |
-| `band` | the luminance range the ground stays within, everywhere and at every moment | 1.0 / 0.0 |
+| `band` | the luminance range the ground stays within, everywhere and at every moment — **two figures**: the band itself, and the contrast `quiet` (62 %) keeps over it, which must still clear 4.5 : 1 | 1.0 / 0.0; quiet 6.2 : 1 / 7.8 : 1 |
 | `ink`, `quiet` | the two word colours that clear 4.5 : 1 (ink 7 : 1) against every luminance in the band | black and black at 62 % / white and white at 62 % |
 | `selection`, `caret` | the text field's two marks, from `ink` | from ink |
-| `recede` | how the ground settles under a dialog, the palette or a drawer: **the ground's own quieter state** (slower, closer to one end of its band), drawn by the ground | the veil, paper at 88 % |
+| `recede` | how the ground settles under a dialog, the palette or a drawer: **the ground's own quieter state** (slower, closer to one end of its band), drawn by the ground. **A dialog over a ground that is not flat stands on `recede` alone** — never `hold` as well, which behind a dialog would be a scrim. The Material session finds 92 % rather than Light's 88 % may be wanted there | the veil, paper at 88 % |
 | `hold(rect)` | how the ground calms locally under a menu, a tip or a note: the ground's own still, even state inside the rect, with **no edge** | paper inside the rect |
 | `still` | the frame it shows at rest (`Ambient`: unfocused, hidden or idle), for reduced motion, and while it yields to card work | itself |
 | `budget` | its declared step rate (≤ 15 a second) and its measured cost a step (≤ 2 ms), held in `tools/budgets.json` | 0 and 0 |
@@ -561,3 +567,35 @@ fail to decode the whole document and fall back to every default. So the look is
 nearest of the two (`PAPER` for light, `INK` for dark, and for Material whichever its own fills are), so an older build
 reads a sensible theme. `OldDataTest` holds both shapes. Present's stored theme ids (`paper`, `ink`, named "Master UI"
 and "Master UI Dark" in the editor) keep their ids; only their display names may change.
+
+## 15. Chessy: `chessy`, lower case, an emoticon, set like a terminal (`24-chessy`)
+
+kai, 2026-12-07: *"For chessy let's just remove the name and logo entirely, just have it as chessy (lower case) with a
+japanese emoticon in a terminal style since shes a hacker."*
+
+- **Where her name and her ears mark stand today** — `AiName` with `ChessyMark`, `ChessyTag` in the bar and in spots under
+  104 dp, `ChessyGlitchName`, the panel's head, a reply's byline, Settings — Neue UI writes **`chessy`**, lower case, with
+  an emoticon, in a terminal style. **The ears mark goes from chrome entirely** (`ChessyEars`, `ChessyMark` in chrome).
+  **Her face stays** — in the chat box, her room, her copies, the takeover: that is not "name and logo", it is her
+  (the coordinator's reading, told to kai).
+- **Terminal style is a monospace face: JetBrains Mono**, the one face in chrome that is not Instrument Sans, held by the
+  law to `chessy`'s line alone (and to code, which is content: §3.2). Sizes stay the system's: 14 in the bar and the
+  panel's head, 12 Medium in a byline.
+- **Four treatments for kai to pick** (board, Light and Dark, in the bar, the panel's head, a byline and the phone's bar):
+  A bare `chessy (=^·ω·^=)`; B bare with a block caret; C a prompt, `chessy:~$ (=^·ω·^=)`; D a prompt with a block caret.
+  On the phone's bar the prompt shortens to `~$ (=^·ω·^=)█`. **Recommended: D, still.**
+- **The emoticon follows her mood.** Her twenty moods (`Expression`: Idle, Listening, Thinking, Working, Reading, Speaking,
+  Found, Done, Waiting, Oops, Surprised, Wink, Sad, Sleeping, Waking, Delighted, Love, Shy, Angry, Crying) each wear one
+  (`CHESSY_MOODS` in `boards/src/boards.py`, to move into core as `ChessyFaces` with a test), so the line says how she
+  is. It changes only when her mood does: one frame each time.
+- **Every glyph is JetBrains Mono's**, which the app already carries on every platform, the Lounge's browser page
+  included (no system font is reached for). The emoticons are chosen from what it covers — `ω`, `·`, `•`, `°`, `º`, `˘`, `´`, `‿`, `×`, the
+  block `█` and ASCII — and a test holds every emoticon and the caret to the face's map. It has **no** `･ ・ ≧ ≦
+  ⌒ ♡ ♥ ☆ ★ ♪`, which most kaomoji lean on: those are refused, never fallen back to.
+- **Still or moving.** Still is the recommendation: the caret drawn, never blinking. A blinking caret (530 ms on, 530 off)
+  or a glitch on a mood change is ambient motion: it waits on `Ambient.awaitAwake()` and keeps `docs/PERFORMANCE.md` §1's
+  budget, still at rest; both are on the board for kai.
+- **Stored data: nothing is renamed.** `AiState.name` while she is the assistant stays `Chessy` in what is stored and in
+  prose (a sentence that names her, the system words, her own lines), because prose is not chrome; only chrome writes
+  `chessy`. Her persona key (`AiPrefs.persona = chessy`) is unchanged.
+
