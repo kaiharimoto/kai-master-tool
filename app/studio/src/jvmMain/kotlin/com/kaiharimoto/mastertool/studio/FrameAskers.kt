@@ -19,16 +19,32 @@ internal object FrameAskers {
         return clocks.flatMap { clock -> waiters(clock) }.map(::where).distinct()
     }
 
-    private fun waiters(clock: Any): List<Any> = fields(clock).flatMap { v ->
-        when (v) {
-            is Collection<*> -> v.filterNotNull()
-            else -> emptyList()
+    /**
+     * The continuations a clock holds, whatever keeps them: Compose 1.11 keeps its waiters in an `AwaiterQueue` of
+     * androidx.collection lists, not a java Collection, so the walk goes to any continuation within a few fields.
+     */
+    private fun waiters(clock: Any): List<Any> {
+        val found = ArrayList<Any>()
+        fun go(o: Any, seen: IdentityHashMap<Any, Unit>, depth: Int) {
+            if (depth > 5 || seen.put(o, Unit) != null) return
+            if (o.javaClass.name.contains("CancellableContinuation")) {
+                found += o
+                return
+            }
+            val next: List<Any> = when (o) {
+                is Array<*> -> o.filterNotNull()
+                is Collection<*> -> o.filterNotNull()
+                else -> if (o.javaClass.name.startsWith("java.")) emptyList() else fields(o)
+            }
+            next.forEach { go(it, seen, depth + 1) }
         }
+        go(clock, IdentityHashMap(), 0)
+        return found
     }
 
-    /** "AiAvatarKt$AiAvatar$1$1.invokeSuspend(AiAvatar.kt:102)", from the continuation a waiter holds. */
+    /** "AiAvatarKt$AiAvatar$1$1.invokeSuspend(AiAvatar.kt:102)", from a waiting continuation. */
     private fun where(waiter: Any): String {
-        val text = fields(waiter).firstOrNull { it.javaClass.name.contains("Continuation") }?.toString() ?: waiter.toString()
+        val text = waiter.toString()
         return Regex("""Continuation at ([^\])]+\))""").find(text)?.groupValues?.get(1) ?: text.take(240)
     }
 
