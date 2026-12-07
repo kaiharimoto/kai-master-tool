@@ -284,4 +284,6 @@ tasks.withType<Test>().configureEach {
     environment("XDG_DATA_HOME", File(home, "data").path)
     environment("APPDATA", File(home, "appdata").path)
     systemProperty("user.home", home.path)
+    // A failure says why in CI's log, not only where (Neue UI's ratchet lists every count that rose in its message).
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
