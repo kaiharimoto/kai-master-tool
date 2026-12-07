@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
@@ -535,6 +536,7 @@ class Crews(private val ai: AiState) {
         val row = TrayRow(agent.crew, agent.task, agent.label, title, detail)
         engine.waiting(agent.task, title)
         withContext(Dispatchers.Main) { tray += row }
+        ai.h.operator.tell(OperatorInbox.QUESTION, "${agent.label} asks: $title (tray row ${row.id})", listOf("crew:${agent.crew}", "task:${agent.crew}/${agent.task}"))
         var yes = false
         try {
             yes = row.answer.await()
@@ -653,11 +655,15 @@ class Crews(private val ai: AiState) {
     private fun tellEnds(conversation: String, s: CrewSnapshot, told: MutableSet<String>, crewTold: Boolean): Boolean {
         s.tasks.filter { it.state.ended && told.add(it.id) }.forEach { t ->
             val on = laneConnection(t.lane)
-            DiagnosticLog.event(CrewEnds.taskLine(conversation, t, on?.provider ?: t.lane.substringBefore(':'), on?.model.orEmpty()))
+            val line = CrewEnds.taskLine(conversation, t, on?.provider ?: t.lane.substringBefore(':'), on?.model.orEmpty())
+            DiagnosticLog.event(line)
+            // Claude at the desk hears a task that ended short of done (REDTEAM S4a): the typed end, never a model's words.
+            if (t.state != TaskState.DONE) ai.h.operator.tell(OperatorInbox.TASK_ENDED, line, listOf("crew:$conversation", "task:$conversation/${t.id}"))
         }
         val ending = s.over || s.limit != null
         if (!ending || crewTold) return crewTold
         DiagnosticLog.event(CrewEnds.crewLine(conversation, s))
+        ai.h.operator.tell(OperatorInbox.CREW_ENDED, CrewEnds.crewLine(conversation, s), listOf("crew:$conversation"))
         CrewEnds.stopped(s)?.let { why -> ai.h.neue.note = com.kaiharimoto.neue.Note("The crew stopped: $why") }
         return true
     }

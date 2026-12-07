@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.operator.OperatorRefusal
 import kotlinx.serialization.json.JsonObject
+import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import java.io.File
 
 /**
@@ -12,6 +13,9 @@ import java.io.File
  */
 interface OperatorDesk {
     val data: File
+
+    /** What the app has to say to Claude (REDTEAM S4a), or null where there is none (a test's desk). */
+    val inbox: OperatorInbox? get() = null
     val version: String
     fun token(): String?
     fun prefs(): OperatorPrefs

@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
+import kotlinx.coroutines.runBlocking
+import com.kaiharimoto.neue.platform.CrashJournalWriter
+import com.kaiharimoto.mastertool.core.operator.Unattended
+import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
@@ -84,6 +88,50 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     private val clients = HashSet<String>()
     private var loaded = false
 
+    /**
+     * What the app has to say to Claude (REDTEAM S4a): written by code at a crew's end, a task's end short of done, a question
+     * in the tray, a crash or an update found at launch; read by desk_inbox and desk_wait. Kept in `operator/inbox.jsonl`
+     * (device-only, rolled at [OperatorInbox.FILE_LIMIT]) so ids keep rising across restarts.
+     */
+    override val inbox: OperatorInbox by lazy {
+        val file = File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorInbox.FILE)
+        OperatorInbox({ System.currentTimeMillis() }) { line ->
+            synchronized(writeLock) {
+                file.parentFile.mkdirs()
+                if (file.length() > OperatorInbox.FILE_LIMIT) {
+                    val tail = file.readLines().takeLast(OperatorInbox.KEEP)
+                    file.writeText(tail.joinToString("\n", postfix = "\n"))
+                }
+                file.appendText(line + "\n")
+            }
+        }.also { box -> runBlocking { box.restore(runCatching { file.readLines() }.getOrDefault(emptyList()).asSequence()) } }
+    }
+
+    /** Says [words] to Claude, while the operator is on (off, nothing is kept: nobody would read it). Any thread. */
+    fun tell(kind: String, words: String, about: List<String> = emptyList()) {
+        if (!available || !prefs.on) return
+        Background.thread("Claude's inbox") { runBlocking { runCatching { inbox.post(kind, words, about) } } }
+    }
+
+    /** At launch, once the operator is on: a crash or an update outcome this inbox has not said yet. */
+    private fun tellLaunch() {
+        if (!available || !prefs.on) return
+        Background.thread("Claude's inbox at launch") {
+            runBlocking {
+                val said = inbox.after(0, OperatorInbox.KEEP).flatMap { it.about }.toSet()
+                val weekAgo = System.currentTimeMillis() - 7 * 24 * 3_600_000L
+                CrashJournalWriter.entries(Platform.dataDir).filter { it.at > weekAgo && "crash:${it.at}" !in said }.takeLast(5).forEach { c ->
+                    inbox.post(OperatorInbox.CRASH, "${c.kind} on ${c.version}: ${c.headline.ifBlank { "(no headline)" }}. desk_crashes has it.", listOf("crash:${c.at}"))
+                }
+                val update = runCatching { OperatorUnattended.updateLog(Platform.dataDir).takeIf { it.isFile }?.readText() }.getOrNull()
+                Unattended.last(update)?.let { o ->
+                    val key = "update:${o.word}:${o.version}"
+                    if (key !in said) inbox.post(OperatorInbox.UPDATE, o.line, listOf(key))
+                }
+            }
+        }
+    }
+
     /** The server and the door's tunnel, kept alive by themselves (`OperatorLife`). */
     private val life = OperatorLife(
         start = { port -> OperatorPlatform.start(this, port) },
@@ -119,7 +167,13 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
             return
         }
         life.apply(prefs)
+        if (prefs.on && !launchTold) {
+            launchTold = true
+            tellLaunch()
+        }
     }
+
+    private var launchTold = false
 
     /**
      * Keep Neue running made to match its switch: registered at every launch while on (so it starts the build installed now),

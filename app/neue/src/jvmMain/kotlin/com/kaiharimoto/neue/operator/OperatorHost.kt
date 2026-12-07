@@ -13,6 +13,9 @@ import com.kaiharimoto.mastertool.core.crash.CrashStatus
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
 import com.kaiharimoto.mastertool.core.operator.OperatorFiles
+import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.OperatorReader
+import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.mastertool.core.update.AppVersion
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
@@ -56,6 +59,9 @@ class OperatorHost(private val desk: OperatorDesk) {
                 OperatorTools.PREFS -> Answer(page(desk.prefsJson(), input))
                 OperatorTools.CRASHES -> crashes(input)
                 OperatorTools.GUIDE -> Answer(scrub(guide(input)))
+                OperatorTools.INBOX -> Answer(scrub(inbox(input, wait = false, who)))
+                OperatorTools.WAIT -> Answer(scrub(inbox(input, wait = true, who)))
+                OperatorTools.HELLO -> Answer(hello(input, who))
                 else -> Answer("No tool named ${use.name}", error = true)
             }
         }.getOrElse { Answer("${it::class.simpleName}: ${it.message}", error = true) }
@@ -216,6 +222,66 @@ class OperatorHost(private val desk: OperatorDesk) {
     }
 
     private fun stampOf(f: File): Long = f.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: f.lastModified()
+
+    // ---- the inbox (REDTEAM S4a) ---------------------------------------------------------------------------------------
+
+    /** Each reader's cursor and last read, kept in `operator/readers.json` so a restart keeps them (A7: who last listened). */
+    private val readers: MutableMap<String, OperatorReader> by lazy {
+        runCatching { OperatorReader.read(File(File(desk.data, OperatorLog.FOLDER), OperatorReader.FILE).readText()) }.getOrDefault(emptyMap()).toMutableMap()
+    }
+
+    private fun reader(input: JsonObject): String =
+        (ToolArgs.string(input, "reader")?.trim()?.takeIf { it.isNotEmpty() } ?: OperatorReader.DEFAULT).take(40).filter { it.isLetterOrDigit() || it in "-_." }.ifEmpty { OperatorReader.DEFAULT }
+
+    private fun keepReader(name: String, cursor: Long) = synchronized(readers) {
+        readers[name] = OperatorReader(cursor, System.currentTimeMillis())
+        runCatching {
+            val f = File(File(desk.data, OperatorLog.FOLDER), OperatorReader.FILE)
+            f.parentFile.mkdirs()
+            f.writeText(OperatorReader.write(readers))
+        }
+    }
+
+    /** Waits running now: at most [OperatorReader.WAITS], so waits never take every thread (REDTEAM R4). */
+    private val waits = java.util.concurrent.atomic.AtomicInteger()
+
+    private suspend fun inbox(input: JsonObject, wait: Boolean, who: String): String {
+        val box = desk.inbox ?: return "This desk has no inbox."
+        val name = reader(input)
+        val cursor = ToolArgs.int(input, "after")?.toLong() ?: synchronized(readers) { readers[name]?.cursor } ?: 0L
+        val limit = (ToolArgs.int(input, "limit") ?: 50).coerceIn(1, 200)
+        val messages = if (!wait) box.after(cursor, limit) else {
+            val cap = if (who.startsWith("tunnel")) OperatorInbox.WAIT_TUNNEL_MS else OperatorInbox.WAIT_HERE_MS
+            val ms = ((ToolArgs.int(input, "seconds") ?: (cap / 1000).toInt()) * 1000L).coerceIn(1_000, cap)
+            if (waits.incrementAndGet() > OperatorReader.WAITS) {
+                waits.decrementAndGet()
+                throw Refused("${OperatorReader.WAITS} waits are already open: read with desk_inbox, or wait when one ends")
+            }
+            try { box.wait(cursor, ms, limit) } finally { waits.decrementAndGet() }
+        }
+        val next = messages.lastOrNull()?.id ?: cursor
+        keepReader(name, next)
+        return buildString {
+            if (box.missed(cursor)) append("Some messages after $cursor were let go before they were read (the inbox keeps ${OperatorInbox.KEEP}).\n")
+            if (messages.isEmpty()) append("Nothing new after $cursor.") else messages.forEach { append(OperatorInbox.words(it)).append('\n') }
+            append("\n[cursor: $next · newest: ${box.last}${if (box.last > next) " · more: read again" else ""}]")
+        }.trim()
+    }
+
+    private fun hello(input: JsonObject, who: String): String {
+        val name = reader(input)
+        val p = desk.prefs()
+        return buildString {
+            appendLine("Neue Master Tool ${desk.version} · the operator's contract v${OperatorTools.CONTRACT}")
+            appendLine("You came in ${if (who.startsWith("tunnel")) "through the tunnel" else "on this computer"} · the door is ${if (p.door) "open" else "shut"}")
+            appendLine("Read: " + OperatorTools.all.joinToString(", ") { it.name })
+            appendLine("Operate, as kai (each asks first): " + OperatorTools.operate.joinToString(", ") { it.name })
+            appendLine("Limits: pages of ${OperatorPaging.SIZE} characters · desk_wait at most ${OperatorInbox.WAIT_HERE_MS / 1000} s here, ${OperatorInbox.WAIT_TUNNEL_MS / 1000} s through the tunnel · ${OperatorReader.WAITS} waits at once")
+            desk.inbox?.let { box ->
+                append("Inbox: newest #${box.last} · reader \"$name\" read to #${synchronized(readers) { readers[name]?.cursor } ?: 0}")
+            } ?: append("Inbox: none on this desk")
+        }.trim()
+    }
 
     /** desk_guide (REDTEAM S3, IMPROVEMENTS #10): the guide read as words, a chapter a page of whole blocks at a time. */
     private fun guide(input: JsonObject): String {
