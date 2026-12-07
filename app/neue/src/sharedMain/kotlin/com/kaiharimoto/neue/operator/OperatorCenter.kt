@@ -175,6 +175,14 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     private var launchTold = false
 
+    /** [apply] a second from now: for a change made from inside a call, whose answer must leave before the server stops. */
+    fun applySoon() {
+        scope.launch {
+            delay(1_000)
+            apply()
+        }
+    }
+
     /**
      * Keep Neue running made to match its switch: registered at every launch while on (so it starts the build installed now),
      * removed once when turned off. Off the frame thread: it runs Task Scheduler or launchctl.

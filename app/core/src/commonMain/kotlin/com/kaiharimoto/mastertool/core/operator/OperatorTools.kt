@@ -3,6 +3,9 @@ package com.kaiharimoto.mastertool.core.operator
 import com.kaiharimoto.mastertool.core.ai.ToolGroup
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.schema
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonObject
 
 /**
  * The operator's tools (`K.md` §3): Claude working for kai from outside the app, never Ai's (`AiTools.all` holds none of
@@ -267,9 +270,25 @@ object OperatorTools {
             },
             ToolGroup.APP, destructive = true,
         ),
-    )
+    ).map(::withRequestId)
 
     val operateNames: Set<String> = operate.map { it.name }.toSet()
+
+    /** The argument that makes an operate call safe to send again (REDTEAM R3, E3). */
+    const val REQUEST_ID = "request_id"
+
+    /**
+     * [spec] with [REQUEST_ID] beside its own arguments: the same id within a day answers with the first call's answer and
+     * runs nothing again, so a retry after a timeout through the tunnel never does a thing twice.
+     */
+    private fun withRequestId(spec: ToolSpec): ToolSpec {
+        val props = (spec.schema["properties"] as? JsonObject).orEmpty()
+        val id = buildJsonObject {
+            put("type", "string")
+            put("description", "Any id you choose for this one request: sent again within a day, the first answer is given back and nothing runs twice.")
+        }
+        return spec.copy(schema = JsonObject(spec.schema + ("properties" to JsonObject(props + (REQUEST_ID to id)))))
+    }
 
     /** Every tool the server lists: the read side, then operating. */
     val served: List<ToolSpec> get() = all + operate

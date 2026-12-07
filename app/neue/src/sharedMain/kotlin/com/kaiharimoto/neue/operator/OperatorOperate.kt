@@ -21,6 +21,11 @@ import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.run
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
+import kotlinx.coroutines.withTimeoutOrNull
+import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.OperatorRequests
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -43,7 +48,47 @@ class OperatorOperate(private val h: NeueHolders) {
     /** The operator's evidence scopes (REDTEAM S1): kept for the app's lifetime, on the main thread. */
     private val evidence = OperatorEvidence { System.currentTimeMillis() }
 
-    suspend fun run(name: String, input: JsonObject, who: String): Operated = when (name) {
+    /**
+     * [name] run once per request id (REDTEAM R3): a retry after a timeout, or after a restart, gets the first answer back.
+     * With no request id it runs as it always has.
+     */
+    suspend fun run(name: String, input: JsonObject, who: String): Operated {
+        val rid = ToolArgs.string(input, OperatorTools.REQUEST_ID)?.trim()?.take(OperatorRequests.ID_MAX)?.takeIf { it.isNotEmpty() }
+            ?: return once(name, input, who)
+        synchronized(requests) { requests.before(rid, name) }?.let { return Operated(it.text, it.error) }
+        val out = try {
+            once(name, input, who)
+        } catch (t: Throwable) {
+            synchronized(requests) { requests.after(rid, name, "It failed: ${t.message ?: t::class.simpleName}", true) }
+            throw t
+        }
+        val line = synchronized(requests) { requests.after(rid, name, out.text, out.error) }
+        runCatching { requestsFile.parentFile.mkdirs(); requestsFile.appendText(line + "\n") }
+        return out
+    }
+
+    private val requestsFile get() = File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorRequests.FILE)
+
+    private val requests: OperatorRequests by lazy {
+        OperatorRequests { System.currentTimeMillis() }.also { r ->
+            runCatching {
+                val lines = requestsFile.takeIf { it.isFile }?.readLines().orEmpty()
+                r.restore(lines.asSequence())
+                // Kept small: the day's answers only, written back once at start.
+                if (lines.size > OperatorRequests.MAX) requestsFile.writeText(lines.takeLast(OperatorRequests.MAX).joinToString("\n", postfix = "\n"))
+            }
+        }
+    }
+
+    /**
+     * [block] on the main thread, or an answer that it did not come (REDTEAM R4): a hung frame thread never holds the
+     * operator's threads for ever, and the reads that would show the hang stay open.
+     */
+    private suspend fun onMain(block: suspend () -> Operated): Operated =
+        withTimeoutOrNull(MAIN_MS) { withContext(Dispatchers.Main) { block() } }
+            ?: Operated("The app's window did not answer in ${MAIN_MS / 1000} s (its frame thread is busy or hung): nothing was done. desk_status and desk_log still answer.", true)
+
+    private suspend fun once(name: String, input: JsonObject, who: String): Operated = when (name) {
         OperatorTools.ACTION -> action(input)
         OperatorTools.AI_TOOL -> aiTool(input, who)
         OperatorTools.SET_PREFS -> setPrefs(input)
@@ -67,9 +112,9 @@ class OperatorOperate(private val h: NeueHolders) {
         val action = DeskAction.entries.firstOrNull { it.name == name }
             ?: return Operated("No action named $name. Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL…).", true)
         if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }
-        return withContext(Dispatchers.Main) {
+        return onMain {
             val python = action == DeskAction.WORLD_RUN && h.worldStarted && h.world.editorPath?.let { WorldPaths.lang(it) == WorldPaths.LANG_PY } == true
-            OperatorReach.actionRefusal(action, python)?.let { return@withContext Operated(it, true) }
+            OperatorReach.actionRefusal(action, python)?.let { return@onMain Operated(it, true) }
             OperatorActing.asOperator { h.run(action) }
             Operated("Ran ${action.name}." + (h.neue.note?.message?.let { " The app says: $it" } ?: ""))
         }
@@ -108,17 +153,18 @@ class OperatorOperate(private val h: NeueHolders) {
 
     private suspend fun setPrefs(input: JsonObject): Operated {
         val patch = (input["patch"] as? JsonObject) ?: return Operated("patch must be an object: a JSON merge-patch.", true)
-        return withContext(Dispatchers.Main) {
+        return onMain {
             val current = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), h.neue.prefs).jsonObject
             val r = OperatorPatch.apply(current, patch)
-            r.refusal?.let { return@withContext Operated(it, true) }
+            r.refusal?.let { return@onMain Operated(it, true) }
             // Decoded whole before anything is applied: a value of the wrong kind fails here, and nothing is written.
             val decoded = runCatching { OperatorPatch.json.decodeFromJsonElement(NeuePreferences.serializer(), r.merged!!) }
-                .getOrElse { return@withContext Operated("Not applied: ${it.message?.lineSequence()?.firstOrNull() ?: "the settings could not be read"}", true) }
+                .getOrElse { return@onMain Operated("Not applied: ${it.message?.lineSequence()?.firstOrNull() ?: "the settings could not be read"}", true) }
             val back = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), decoded).jsonObject
-            OperatorPatch.unkept(patch, back)?.let { return@withContext Operated("Not applied: $it.", true) }
+            OperatorPatch.unkept(patch, back)?.let { return@onMain Operated("Not applied: $it.", true) }
             OperatorActing.asOperator { h.neue.update { decoded.copy(operator = it.operator.let { o -> if (patch["operator"] != null) o.copy(on = false) else o }).sanitised() } }
-            h.operator.apply()
+            // Turning itself off is applied a moment later (REDTEAM R14): this answer gets out before the server stops.
+            if (patch["operator"] != null) h.operator.applySoon() else h.operator.apply()
             Operated("Applied." + if (patch["operator"] != null) " Claude at your desk is off: this server closes now." else "")
         }
     }
@@ -134,18 +180,26 @@ class OperatorOperate(private val h: NeueHolders) {
                 if (preset !in RunProfile.PRESETS) return Operated("No preset $preset: ${RunProfile.PRESETS.joinToString()}.", true)
                 val minutes = ToolArgs.int(input, "minutes")
                 val profile = RunProfile.preset(preset).let { p -> if (minutes != null) p.copy(budget = RunBudget(RunBudget.CLOCK, minutes = minutes).sanitised()) else p }
-                withContext(Dispatchers.Main) {
-                    if (!ai.crews.here) return@withContext Operated("Crews run on the desktop app only.", true)
-                    if (ai.running) return@withContext Operated("Ai is answering in the panel now: start the crew when it has finished.", true)
-                    OperatorActing.asOperator { ai.startCrew(brief, profile, by = ASKER) }
+                onMain {
+                    if (!ai.crews.here) return@onMain Operated("Crews run on the desktop app only.", true)
+                    if (ai.running) return@onMain Operated("Ai is answering in the panel now: start the crew when it has finished.", true)
+                    // A new crew's start opens a new conversation, which stops the one in view (REDTEAM R1): never while a crew works.
+                    ai.crews.working.takeIf { it.isNotEmpty() }?.let { w ->
+                        return@onMain Operated("Not started: a crew is working (${w.joinToString()}), and starting another would stop it. Wait for its end (desk_wait), or stop it first.", true)
+                    }
+                    val id = OperatorActing.asOperator { ai.startCrew(brief, profile, by = ASKER) }
+                        ?: return@onMain Operated("Not started: Ai has no connection in the panel, or it began to answer. desk_status says which.", true)
                     DiagnosticLog.event("Claude at your desk started a crew ($preset, ${profile.budget.words})")
-                    Operated("Started a crew under '$preset' with a budget of ${profile.budget.words}, in conversation ${ai.session?.id}.")
+                    Operated("Started a crew under '$preset' with a budget of ${profile.budget.words}, in conversation $id. desk_wait tells you when it ends.")
                 }
             }
             "stop" -> {
                 val c = ToolArgs.string(input, "conversation") ?: return Operated("stop needs a conversation.", true)
-                withContext(Dispatchers.Main) { ai.crews.stop(c) }
-                Operated("Stopping crew $c.")
+                onMain {
+                    if (!ai.crews.has(c)) return@onMain Operated("No crew $c is open in the app: nothing to stop.", true)
+                    ai.crews.stop(c)
+                    Operated("Stopping crew $c.")
+                }
             }
             "resume" -> {
                 val c = ToolArgs.string(input, "conversation") ?: return Operated("resume needs a conversation.", true)
@@ -157,8 +211,8 @@ class OperatorOperate(private val h: NeueHolders) {
             "answer" -> {
                 val id = ToolArgs.string(input, "row") ?: return Operated("answer needs a row.", true)
                 val yes = (input["yes"] as? JsonPrimitive)?.booleanOrNull ?: return Operated("answer needs yes (true or false).", true)
-                withContext(Dispatchers.Main) {
-                    val row = ai.crews.tray.firstOrNull { it.id == id } ?: return@withContext Operated("No question $id in the tray.", true)
+                onMain {
+                    val row = ai.crews.tray.firstOrNull { it.id == id } ?: return@onMain Operated("No question $id in the tray.", true)
                     row.reply(yes)
                     Operated("Answered ${if (yes) "yes" else "no"} to ${row.who}: ${row.title}")
                 }
@@ -174,7 +228,7 @@ class OperatorOperate(private val h: NeueHolders) {
                         Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, ToolArgs.string(input, "why").orEmpty()))
                     }
                     op == "hold" -> Operated("hold is for a Heavy Swarm draft: it needs a campaign.", true)
-                    conversation != null -> withContext(Dispatchers.Main) {
+                    conversation != null -> onMain {
                         if (op == "keep") {
                             ai.crews.reviews.keep(conversation, n)
                             Operated("Kept write $n of $conversation.")
@@ -191,7 +245,7 @@ class OperatorOperate(private val h: NeueHolders) {
 
     private suspend fun note(input: JsonObject): Operated {
         val text = ToolArgs.string(input, "text")?.trim()?.take(NOTE_CAP) ?: return Operated("text is required.", true)
-        withContext(Dispatchers.Main) { h.neue.note = Note("Claude: $text", lastsMs = 15_000) }
+        onMain { h.neue.note = Note("Claude: $text", lastsMs = 15_000); Operated("") }.takeIf { it.error }?.let { return it }
         return Operated("Shown in the app: Claude: $text")
     }
 
@@ -199,6 +253,8 @@ class OperatorOperate(private val h: NeueHolders) {
         /** Who asked, where the app keeps an asker (law 7). */
         const val ASKER = "operator:claude"
         const val NOTE_CAP = 600
+        /** How long an operate call waits for the window's frame thread (REDTEAM R4). */
+        const val MAIN_MS = 20_000L
         const val PAGES_MAX = 20
         const val PAGES_KEPT_MS = 10 * 60_000L
     }

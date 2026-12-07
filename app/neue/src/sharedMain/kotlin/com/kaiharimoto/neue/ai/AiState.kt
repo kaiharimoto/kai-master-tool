@@ -670,10 +670,10 @@ class AiState(internal val h: NeueHolders) {
      * Starts a crew the person set up (O.2): a new conversation whose agents run under [profile], held by the engine, and
      * [brief] sent as its first message. Only the start dialog calls it.
      */
-    fun startCrew(brief: String, profile: RunProfile, by: String? = null) {
-        if (!crews.here || running) return
+    fun startCrew(brief: String, profile: RunProfile, by: String? = null): String? {
+        if (!crews.here || running) return null
         newChat()
-        val id = session?.id ?: return
+        val id = session?.id ?: return null
         crews.begin(id, profile)
         // The phone's next default for this preset (O.3e): the minutes the person just chose.
         RemoteDesk.remember(this, profile)
@@ -685,6 +685,7 @@ class AiState(internal val h: NeueHolders) {
             // Claude's brief is Claude's words, never the person's (REDTEAM X1): never evidence, never learned as theirs.
             by = if (by == null) "" else OperatorWords.BY,
         )
+        return id
     }
     /** The sets opened out to their details and misses in the Test scores table (the design review, finding 12); none at first. */
     var trustExpanded by mutableStateOf<Set<String>>(emptySet())

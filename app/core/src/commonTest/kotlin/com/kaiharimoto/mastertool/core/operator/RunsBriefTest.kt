@@ -16,7 +16,7 @@ class RunsBriefTest {
     private fun task(id: String, state: TaskState, why: String = "", progress: String = "") = TaskView(
         id = id, parent = "root", role = "worker", brief = long, steps = 40, state = state, progress = progress,
         spent = Usage(input = 12_000, output = 3_000, costUsd = 0.4), report = long, why = why,
-        spawnedAt = 0, endedAt = if (state.ended) 600_000 else null, model = "m1", served = "m1-served", part = "Part 2",
+        spawnedAt = 1, endedAt = if (state.ended) 600_000 else null, model = "m1", served = "m1-served", part = "Part 2",
     )
 
     @Test

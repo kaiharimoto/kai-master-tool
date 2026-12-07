@@ -596,6 +596,12 @@ class Crews(private val ai: AiState) {
         work.launch { engine.cancelAll() }
     }
 
+    /** Whether [conversation]'s crew is open in the app (its engine built), for a stop or a resume to say so (REDTEAM R6). */
+    fun has(conversation: String): Boolean = synchronized(engines) { conversation in engines }
+
+    /** The conversations whose crews have a task at work now (REDTEAM R1). */
+    val working: Set<String> get() = shown.filterValues { it.active.isNotEmpty() }.keys.toSet()
+
     /** Stops one agent of [conversation]'s crew, and those it started: the person's Stop on its row. */
     fun cancel(conversation: String?, task: String) {
         val engine = conversation?.let { synchronized(engines) { engines[it] } } ?: return
