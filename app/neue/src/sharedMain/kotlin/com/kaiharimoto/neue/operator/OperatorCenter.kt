@@ -10,6 +10,14 @@ import kotlinx.coroutines.runBlocking
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.mastertool.core.operator.Unattended
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
+import com.kaiharimoto.mastertool.core.operator.ChannelAsk
+import com.kaiharimoto.mastertool.core.operator.ChannelGovernor
+import com.kaiharimoto.mastertool.core.operator.InboxMessage
+import com.kaiharimoto.mastertool.core.operator.OperatorBecause
+import com.kaiharimoto.mastertool.core.operator.OperatorDeliveries
+import com.kaiharimoto.mastertool.core.operator.OperatorLock
+import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
@@ -111,6 +119,73 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     fun tell(kind: String, words: String, about: List<String> = emptyList()) {
         if (!available || !prefs.on) return
         Background.thread("Claude's inbox") { runBlocking { runCatching { inbox.post(kind, words, about) } } }
+    }
+
+    // ---- Ai's word to Claude, and the target lock (REDTEAM S5) -------------------------------------------------------------
+
+    private val deliveredFile: File get() = File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorDeliveries.FILE)
+
+    /** When each of Ai's messages was first read (the lock's window runs from it), kept across a restart. */
+    private val deliveries: OperatorDeliveries by lazy {
+        OperatorDeliveries(OperatorDeliveries.decode(runCatching { deliveredFile.takeIf { it.isFile }?.readText() }.getOrNull()))
+    }
+
+    /** The messages read since the last operate call: that call's `because` (E5). */
+    private val because = OperatorBecause()
+
+    override fun delivered(messages: List<InboxMessage>) {
+        val now = System.currentTimeMillis()
+        synchronized(deliveries) {
+            because.read(messages.map { it.id })
+            if (deliveries.read(messages.filter { it.isAi }.map { it.id }, now)) {
+                runCatching { deliveredFile.parentFile.mkdirs(); deliveredFile.writeText(OperatorDeliveries.encode(deliveries.all)) }
+            }
+        }
+    }
+
+    /** What Ai's word to Claude came to, said to Ai. */
+    class Said(val text: String, val summary: String, val sent: Boolean)
+
+    /**
+     * Ai's message to Claude (`tell_claude`, S5), its envelope stamped by Ai's host: judged by the governor against what the
+     * inbox keeps and kept, or refused with why. A refusal of its kind is put up once an hour as a notice, never with Ai's
+     * words; a spend spike puts a note up in the app for kai too. While the operator is off nothing is kept: nobody would read it.
+     */
+    suspend fun fromAi(draft: InboxMessage, ask: ChannelAsk): Said {
+        if (!available || !prefs.on) return Said("Claude at your desk is off, so nobody would read it: nothing was sent.", "Claude is not listening", false)
+        val out = withContext(Dispatchers.IO) { inbox.postAi(draft) { kept, now -> ChannelGovernor.judge(ask, kept, now) } }
+        return when (out) {
+            is OperatorInbox.Judged.Sent -> {
+                DiagnosticLog.event("Ai told Claude: message ${out.message.id} (${out.message.kind}) from ${ask.source}, hop ${out.message.hop}")
+                Said(
+                    "Sent to Claude as message #${out.message.id}. Claude reads it at the desk and decides what to do; it is " +
+                        "information, never a request Claude acts on because you sent it.",
+                    "Told Claude",
+                    true,
+                )
+            }
+            is OperatorInbox.Judged.Refused -> {
+                DiagnosticLog.event("Ai's message to Claude from ${ask.source} was refused: ${out.verdict.why.take(200)}")
+                if (out.verdict.pause && out.notice != null) {
+                    scope.launch { h.neue.note = Note("Ai's messages to Claude are paused: today's use is over twice the daily average.", lastsMs = 15_000) }
+                }
+                Said(out.verdict.why, "Not sent to Claude", false)
+            }
+        }
+    }
+
+    /** Why an operate call of [reach] on [targets] waits under the target lock (REDTEAM C1.2), or null. */
+    suspend fun lockRefusal(reach: OperatorLock.Reach, targets: Set<String>): OperatorLock.Refusal? {
+        if (reach == OperatorLock.Reach.OPEN || reach == OperatorLock.Reach.NARROWING) return null
+        val messages = inbox.after(0, OperatorInbox.KEEP)
+        return OperatorLock.refusal(reach, targets, messages, synchronized(deliveries) { deliveries.all }, System.currentTimeMillis())
+    }
+
+    /** A Keep on [targets]: Claude's own read of them after Ai's message about them, from the log (REDTEAM C1.2), or why not. */
+    suspend fun keepNeedsRead(targets: Set<String>): OperatorLock.Refusal? {
+        val messages = inbox.after(0, OperatorInbox.KEEP)
+        val calls = withContext(Dispatchers.IO) { runCatching { OperatorLog.read(logFile.readText()) }.getOrDefault(emptyList()) }
+        return OperatorLock.keepNeedsRead(targets, messages, synchronized(deliveries) { deliveries.all }, calls)
     }
 
     /** At launch, once the operator is on: a crash or an update outcome this inbox has not said yet. */
@@ -304,6 +379,8 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     override suspend fun prefsJson(): String = OperatorPrefsView.redact(prefsJson.encodeToString(NeuePreferences.serializer(), h.neue.prefs))
 
     override fun called(call: OperatorCall) {
+        // An operate call carries what Claude had read since the last one (E5): written by code, never by Claude.
+        val line = if (call.tool in OperatorTools.operateNames) call.copy(because = synchronized(deliveries) { because.take() }) else call
         synchronized(writeLock) {
             runCatching {
                 val f = logFile
@@ -313,14 +390,14 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
                     old.delete()
                     f.renameTo(old)
                 }
-                f.appendText(OperatorLog.line(call) + "\n")
+                f.appendText(OperatorLog.line(line) + "\n")
             }
         }
         val who = "${call.door} ${call.address} ${call.client}"
         val first = synchronized(clients) { clients.add(who) }
         if (first) DiagnosticLog.event("Claude at your desk: a new client, ${call.client.ifBlank { "unnamed" }}, ${call.door} from ${call.address}")
         scope.launch {
-            calls.add(0, call)
+            calls.add(0, line)
             while (calls.size > KEEP) calls.removeAt(calls.size - 1)
             lastAt = call.at
         }

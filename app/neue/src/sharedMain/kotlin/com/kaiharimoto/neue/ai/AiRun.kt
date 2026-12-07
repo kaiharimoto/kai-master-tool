@@ -1,6 +1,9 @@
 package com.kaiharimoto.neue.ai
 
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.kaiharimoto.mastertool.core.ai.crew.Taint
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import kotlinx.coroutines.NonCancellable
 import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
@@ -143,7 +146,15 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                         ranResults = ranResults + (event.result.id to event.result)
                         runningCall = null
                     }
-                    is AgentEvent.ToolSeen -> activity = activity + Part.Activity(event.name, event.summary)
+                    is AgentEvent.ToolSeen -> {
+                        activity = activity + Part.Activity(event.name, event.summary)
+                        // The provider's own web or a command-line app's own reach never passes through the app: the root that
+                        // ran it is tainted by it (REDTEAM X2, S5), as an agent offered the provider's web is from its start.
+                        if (crews.here && Taint.providerReads(event.name)) {
+                            val source = "${Taint.PROVIDER_WEB}: ${event.name} ${event.summary}".trim().take(160)
+                            withContext(Dispatchers.IO) { crews.reviews.taint(start.id, CrewEntry.ROOT, listOf(source)) }
+                        }
+                    }
                     is AgentEvent.Appended -> {
                         // What it thought, kept in front of what it said, for the chat alone (1.0.47).
                         val thought = reasoning.trim().takeIf { it.isNotEmpty() && event.turn.role == Role.ASSISTANT }?.let { listOf(Part.Reasoning(it)) }.orEmpty()

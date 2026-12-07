@@ -1158,6 +1158,7 @@ object AiTools {
             if (!m.opensOtherDecks) addAll(SWITCHING_DECKS)
             if (!m.takesAdvice) add("consult")
             if (m.blind) addAll(SeminarTools.names)
+            if (!m.tellsClaude || m.blind) addAll(ClaudeTools.names)
         }
     }
 
@@ -1169,6 +1170,7 @@ object AiTools {
         tool == "consult" -> "consult is closed in this session: what is measured or played here is yours alone, without an advisor's word."
         tool in CourseTools.names -> "$tool is the course study's own, and answers only while a course is studied."
         tool in SeminarTools.names -> "$tool is closed in this session: the person's own words about the deck are held out from it."
+        tool in ClaudeTools.names -> "$tool is closed in this session: only the person's own conversation and a crew's root message Claude."
         tool in SWITCHING_DECKS -> "$tool is closed in this session: it is about the deck open now, and its guide is written to that deck. Stay on it."
         else -> "$tool is closed in this session: the person's decks are not changed here. Propose the change with deck_propose instead: the person applies it when they choose."
     }
@@ -1736,7 +1738,7 @@ object AiTools {
         presentState, presentEdit, presentView,
         duelState, duelMoves, duelSolve, duelSearch, duelOpponent, duelAct, duelPeek, duelLog, duelSetup, duelCombo, duelRuling, duelWatch, duelRecords, duelLadder, duelReview, valuePropose, matchRequest, matchResults,
         worldState, worldNew, worldWrite, worldRead, worldRun, worldTool, worldShow, worldApp, worldOpen,
-    ) + ShootoutTools.all + FxTools.all + MapperTools.all + TrainTools.all + CourseTools.all + LearnTools.all + CrewTools.all + BrainTools.all + UsageTools.all + ScheduleTools.all + CodeTools.all + SeminarTools.all
+    ) + ShootoutTools.all + FxTools.all + MapperTools.all + TrainTools.all + CourseTools.all + LearnTools.all + CrewTools.all + BrainTools.all + UsageTools.all + ScheduleTools.all + CodeTools.all + SeminarTools.all + ClaudeTools.all
 
     /** The tools a build that has shipped up to [phase] offers. */
     fun offered(phase: Int): List<ToolSpec> = all.filter { it.phase <= phase }

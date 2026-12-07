@@ -364,7 +364,11 @@ class Crews(private val ai: AiState) {
         val on = if (to.model == to.connection.model) to.connection else to.connection.copy(model = to.model)
         val lane = (if (runsAsCli(on)) CLI else API) + on.id
         val runMode = mode ?: caller?.mode ?: ai.session?.mode ?: AiSession.MODE_CHAT
-        return of(conversation).spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, steps, lane, model = to.model, claims = claims, waitClaims = waitClaims) { w ->
+        val parent = caller?.task ?: CrewEntry.ROOT
+        return of(conversation).spawn(parent, caller?.role, role, brief, steps, lane, model = to.model, claims = claims, waitClaims = waitClaims) { w ->
+            // Its brief is its starter's words: what the starter had read from outside, the root's included, is the agent's too
+            // (REDTEAM X2, S5) — taken as it begins, so it holds everything the starter read before the brief was sent.
+            withContext(Dispatchers.IO) { reviews.inherit(conversation, w.task, listOf(parent)) }
             run(w, conversation, on, runMode, effort = to.effort.ifBlank { null }, judgedOn = on.copy(ceiling = on.ceiling.with(panel.ceiling)))
         }
     }

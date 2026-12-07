@@ -1309,14 +1309,25 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       marks them so.
     - **An operator write is proved only by its own scope** (`OperatorEvidence` through `OperatorRun.evidence`; read
       through `ownProofTurns`), never by the panel's conversation.
-    - **The inbox is written by code** (`OperatorInbox`, `h.operator.tell`), never by a model's words.
+    - **The inbox is written by code** (`OperatorInbox`, `h.operator.tell`), never by a model's words. **Ai's own word**
+      (`tell_claude`, S5) gives only a kind and words; its envelope (`from`, `about`, `taint`, `thread`, `hop`, `deck`,
+      `print`) is stamped by `AiClaudeTools`, judged by `ChannelGovernor` (rates, hops, no-change stop, spend spike) and
+      delivered inside `Untrusted.wrap`. A new field of the envelope is stamped by code, never read from Ai's input
+      (`OperatorChannelLawTest`).
+    - **The target lock** (`OperatorLock`): no exception call (a crew's Start, Keep, a tray answer, `PERSON_ONLY`, update,
+      restart) on what an Ai message is about, from its posting until 30 minutes after Claude first read it; a Keep after that
+      needs Claude's own read logged after it (`OperatorCall.reads`). A new operate tool takes its place in `OperatorLock.reach`.
+    - **The crew's root is a task in the taint** (`outside.json` under `root`): its outside reads, the reports it reads and
+      the provider's own web it ran; a spawn and a note carry the sender's taint to the receiver.
     - **Operate tools take `request_id`.** A new operate tool gets it from `OperatorTools.operate`.
   - **Where the operator is the exception** (K.2, on kai's word of 2026-12-04; never "fix" these back). Claude at your desk
     operates *as kai*, so it may do what this file elsewhere reserves for the person's own hand:
     - **`DeskAction.PERSON_ONLY`**: `desk_action` runs any action, these included (they stay out of `run_action`: Ai is not kai);
     - **a crew's Start** (`desk_crew` `start`, recorded as asker `operator:claude`) and **Keep / Undo / Hold** of a crew's
       writes and Heavy Swarm's drafts (journalled `DecidedBy.OPERATOR`, said "Claude, for you at the desk"), through the
-      person's own functions, past every gate the person passes and no other;
+      person's own functions, past every gate the person passes and no other — **but a write that read from outside the app
+      is kai's own Keep** (K6, `OperatorLock.taintedKeep`, one constant, set by the coordinator's word of 2026-12-07 pending
+      kai's), and none of these while the target lock holds;
     - **Ai's tools as the person** (`desk_ai_tool`, under `OperatorRun`: tiers read as Allow, no ask-first) — for **the one
       call its `callId` names**, never a loop a handler runs inside it — and only `neue/operator/` makes an `OperatorRun`
       (`OperatorLawTest`);

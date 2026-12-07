@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
+import com.kaiharimoto.mastertool.core.operator.OperatorLock
 import com.kaiharimoto.mastertool.core.operator.OperatorPatch
 import com.kaiharimoto.mastertool.core.operator.OperatorReach
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
@@ -88,7 +89,7 @@ class OperatorOperate(private val h: NeueHolders) {
         withTimeoutOrNull(MAIN_MS) { withContext(Dispatchers.Main) { block() } }
             ?: Operated("The app's window did not answer in ${MAIN_MS / 1000} s (its frame thread is busy or hung): nothing was done. desk_status and desk_log still answer.", true)
 
-    private suspend fun once(name: String, input: JsonObject, who: String): Operated = when (name) {
+    private suspend fun once(name: String, input: JsonObject, who: String): Operated = locked(name, input) ?: when (name) {
         OperatorTools.ACTION -> action(input)
         OperatorTools.AI_TOOL -> aiTool(input, who)
         OperatorTools.SET_PREFS -> setPrefs(input)
@@ -97,6 +98,38 @@ class OperatorOperate(private val h: NeueHolders) {
         OperatorTools.UPDATE -> unattended.update(input)
         OperatorTools.RESTART -> unattended.restart(input)
         else -> Operated("No operate tool named $name", error = true)
+    }
+
+    /**
+     * The target lock (REDTEAM C1.2, S5): an exception call — a crew's Start or Keep, a tray answer, kai's own moves, an update,
+     * a restart — waits while a message of Ai's about what it touches holds, and a Keep after that needs Claude's own read of
+     * it. What a call touches is worked out here from its arguments and the app's state, never from any message's words.
+     */
+    private suspend fun locked(name: String, input: JsonObject): Operated? {
+        val op = ToolArgs.string(input, "op")?.trim()
+        val action = if (name == OperatorTools.ACTION) ToolArgs.string(input, "action")?.trim()?.uppercase()?.let { a -> DeskAction.entries.firstOrNull { it.name == a } } else null
+        val reach = OperatorLock.reach(
+            name, op,
+            personOnly = action != null && action in DeskAction.PERSON_ONLY,
+            confirm = name == OperatorTools.UPDATE && ToolArgs.bool(input, "confirm") == true,
+        )
+        if (reach == OperatorLock.Reach.OPEN || reach == OperatorLock.Reach.NARROWING) return null
+        val targets = targetsOf(op, input)
+        h.operator.lockRefusal(reach, targets)?.let { return Operated(it.said, true) }
+        if (name == OperatorTools.CREW && op == "keep") h.operator.keepNeedsRead(targets)?.let { return Operated(it.said, true) }
+        return null
+    }
+
+    /** What a crew's or a campaign's call touches: its crew, its campaign and the campaign's deck, a tray row's crew. */
+    private suspend fun targetsOf(op: String?, input: JsonObject): Set<String> = buildSet {
+        ToolArgs.string(input, "conversation")?.trim()?.takeIf { it.isNotEmpty() }?.let { add("crew:$it") }
+        ToolArgs.string(input, "campaign")?.trim()?.takeIf { it.isNotEmpty() }?.let { c ->
+            add("campaign:$c")
+            withContext(Dispatchers.IO) { runCatching { h.swarm.campaigns.campaign(c)?.deck }.getOrNull() }?.takeIf { it.isNotEmpty() }?.let { add("deck:$it") }
+        }
+        if (op == "answer") ToolArgs.string(input, "row")?.let { row ->
+            withTimeoutOrNull(MAIN_MS) { withContext(Dispatchers.Main) { h.ai.crews.tray.firstOrNull { it.id == row }?.conversation } }?.let { add("crew:$it") }
+        }
     }
 
     /** The providers a run started now would use: the panel's connection, and every connection an agent's route names. */
@@ -236,6 +269,11 @@ class OperatorOperate(private val h: NeueHolders) {
                 val conversation = ToolArgs.string(input, "conversation")
                 when {
                     campaign != null -> {
+                        // Taint means Keep (K6): a draft that read from outside the app is kai's own Keep, never Claude's.
+                        if (op == "keep") {
+                            val outside = withContext(Dispatchers.IO) { runCatching { h.swarm.journal(campaign).firstOrNull { it.n == n }?.outside }.getOrNull() }.orEmpty()
+                            OperatorLock.taintedKeep(outside)?.let { return Operated(it.said, true) }
+                        }
                         val to = when (op) { "keep" -> JournalOutcome.KEPT; "hold" -> JournalOutcome.HELD; else -> JournalOutcome.UNDONE }
                         // A swarm decision by kai's hand, said as Claude's (law 7): its gates run as they do for kai.
                         Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, ToolArgs.string(input, "why").orEmpty()))
@@ -243,6 +281,9 @@ class OperatorOperate(private val h: NeueHolders) {
                     op == "hold" -> Operated("hold is for a Heavy Swarm draft: it needs a campaign.", true)
                     conversation != null -> onMain {
                         if (op == "keep") {
+                            // Taint means Keep (K6): a write that read from outside the app is kai's own Keep, never Claude's.
+                            val write = ai.crews.reviews.of(conversation).firstOrNull { it.n == n }
+                            OperatorLock.taintedKeep(write?.outside.orEmpty())?.let { return@onMain Operated(it.said, true) }
                             ai.crews.reviews.keep(conversation, n)
                             Operated("Kept write $n of $conversation.")
                         } else {

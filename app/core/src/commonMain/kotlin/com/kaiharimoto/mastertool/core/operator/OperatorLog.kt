@@ -24,6 +24,15 @@ data class OperatorCall(
     val client: String = "",
     /** Why it failed, when it did. */
     val why: String = "",
+    /** The refusal's code ([OperatorCodes]), when it said one. */
+    val code: String = "",
+    /**
+     * An operate call's: the inbox messages read since the operate call before it (REDTEAM E5, [OperatorBecause]), written by
+     * code — "what Claude did after Ai's message" is a query on these.
+     */
+    val because: List<Long> = emptyList(),
+    /** A read's: the crews, campaigns and studies it read ([OperatorLock.readTargets]), so a Keep can be held to a read after. */
+    val reads: List<String> = emptyList(),
 )
 
 object OperatorLog {

@@ -293,5 +293,25 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   - Operate calls wait at most 20 s for the window.
   - `desk_crew start` is refused while a crew works.
 
-Not built until the coordinator and kai have read the report: Ai's own messages (`tell_claude`), Claude ↔ Ai turns, and the
-target lock and governor that must come with them (§3b of the report).
+- **Ai's word to Claude (S5).**
+  - `tell_claude {kind: done | stuck | decision | disagree | finding, words ≤ 600}` is Ai's tool, offered only while the
+    operator is on, on the desk, to the panel's conversation and a crew's root. It has no field for an action, a tool or an
+    argument.
+  - The envelope is code's: `from` ("ai:<conversation>/root"), `about` ("crew:<conversation>"), `taint` (the root's outside
+    reads, the reports it read, the provider's own web it ran), `thread` (from the person's latest words), `hop`, `deck`,
+    `print`, the model, and what had changed. Claude reads the words inside `Untrusted.wrap`.
+  - `ChannelGovernor` judges each one against what the inbox keeps: 40 a day from all of Ai, 6 an hour from one
+    conversation, 6 hops a thread (Claude's turns counted), a stop after 3 messages with nothing written, started or ended,
+    and a pause while the last day's use is over twice the six days' average. A refusal is a notice once an hour of its kind,
+    never Ai's words.
+- **The target lock (S5).** From its posting until 30 minutes after Claude first read it, an Ai message holds what it is
+  about: a Keep, a tray answer, a resume or open on its crew, a swarm keep on its campaign or deck are refused, and a crew's
+  Start, kai's own moves (`PERSON_ONLY`), an update that installs and a restart are refused while any holds. Stop, hold, undo
+  and notes stay open. After the window, a Keep on what a message was about needs Claude's own read of it (`desk_runs` with
+  its id, or `desk_read` of its log) logged after the message. A refusal says `[refused_lock]`, and the log keeps the code.
+- **Taint means Keep, for the operator (K6).** A write that read from outside the app is kai's own Keep, never the
+  operator's: `OperatorLock.taintedKeep`, one constant, on by the coordinator's word pending kai's.
+- **`because` (E5).** Each operate call's log line names the inbox messages read since the operate call before it.
+- **Root taint (X2).** The crew's root is a task in the taint, and a spawn or a note carries its sender's taint.
+
+Not built yet: Claude ↔ Ai turns (`desk_ai_say`, S6).

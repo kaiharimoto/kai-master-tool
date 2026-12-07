@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.operator.OperatorRefusal
 import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
+import com.kaiharimoto.mastertool.core.operator.InboxMessage
 import java.io.File
 
 /**
@@ -39,6 +40,12 @@ interface OperatorDesk {
 
     /** Knocks refused, a line an address a minute: `<data>/operator/refused.jsonl`, apart from the calls. */
     fun refused(rows: List<OperatorRefusal>)
+
+    /**
+     * [messages] were just given to a reader (desk_inbox, desk_wait): the first read of each of Ai's starts the target lock's
+     * window, and each is a reason for the next operate call (REDTEAM S5, E5).
+     */
+    fun delivered(messages: List<InboxMessage>) {}
 }
 
 /**

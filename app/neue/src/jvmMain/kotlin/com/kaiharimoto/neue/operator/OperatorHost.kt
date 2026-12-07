@@ -261,6 +261,7 @@ class OperatorHost(private val desk: OperatorDesk) {
         }
         val next = messages.lastOrNull()?.id ?: cursor
         keepReader(name, next)
+        if (messages.isNotEmpty()) desk.delivered(messages)
         return buildString {
             if (box.missed(cursor)) append("Some messages after $cursor were let go before they were read (the inbox keeps ${OperatorInbox.KEEP}).\n")
             if (messages.isEmpty()) append("Nothing new after $cursor.") else messages.forEach { append(OperatorInbox.words(it)).append('\n') }

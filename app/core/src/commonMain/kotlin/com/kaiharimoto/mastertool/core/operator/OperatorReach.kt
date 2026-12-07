@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 
 import com.kaiharimoto.mastertool.core.ai.BlindWork
+import com.kaiharimoto.mastertool.core.ai.ClaudeTools
+import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import kotlinx.serialization.json.Json
@@ -81,9 +83,15 @@ object OperatorReach {
                 "files, keys included. Switch the panel's connection and the agents' routes to Claude Code or an API connection first."
         }
 
-    /** Why [tool] with [input] is refused under the operator, or null: a World's Python, Mapper training's Python (law 5). */
+    /**
+     * Why [tool] with [input] is refused under the operator, or null: a World's Python, Mapper training's Python (law 5); the
+     * crew's tools, which would run as the root of whatever conversation is open with no profile (REDTEAM X8: desk_crew is the
+     * door); and Ai's word to Claude, which Claude never writes for Ai (S5).
+     */
     fun toolRefusal(tool: String, input: JsonObject): String? = when (tool) {
         "train_start", "train_gate" -> "Mapper training runs your own Python with the disk in reach: refused for Claude at your desk."
+        in CrewTools.names -> "$tool runs as the root of whatever conversation is open, with no profile: Claude's door to crews is desk_crew."
+        in ClaudeTools.names -> "$tool is Ai's word to you: Claude never writes it for Ai."
         "world_run" -> {
             val lang = ToolArgs.string(input, "lang")?.lowercase()
             val path = ToolArgs.string(input, "path")?.lowercase().orEmpty()

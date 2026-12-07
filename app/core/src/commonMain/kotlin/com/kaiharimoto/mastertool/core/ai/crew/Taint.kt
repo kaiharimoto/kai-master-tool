@@ -25,6 +25,14 @@ object Taint {
     /** What the provider's own web search is said as: a task offered it is tainted from its start (it never reaches the app). */
     const val PROVIDER_WEB = "the provider's own web search"
 
+    /**
+     * Whether a tool the provider ran on its own side ([name] as the run saw it, `ToolSeen`) read outside the app: its web
+     * search or fetch, or a command-line app's own web or shell. The app's own tools (`mcp__…`) are judged where they run.
+     */
+    fun providerReads(name: String): Boolean = !name.startsWith("mcp__") && name.lowercase() in PROVIDER_READS
+
+    private val PROVIDER_READS = setOf("web_search", "web_fetch", "websearch", "webfetch", "command", "bash")
+
     /** The source as the review says it: the tool and what it was asked. */
     fun source(tool: String, input: JsonObject): String {
         val what = listOf("url", "query", "q", "name", "player", "card", "course_id", "id").firstNotNullOfOrNull { ToolArgs.string(input, it)?.trim()?.takeIf { s -> s.isNotEmpty() } }

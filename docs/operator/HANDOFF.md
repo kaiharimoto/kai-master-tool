@@ -93,7 +93,38 @@ dependencies (`ui-test`) and wasm klibs often 429, so retry with a sleep, or let
 version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew start`) is a separate, narrower question:
 "would a new crew stop a running one".
 
-## 5. Next: S5, Ai → Claude (`tell_claude`), with the lock and the governor
+## 4½. S5 as built (successor, 2026-12-07)
+
+- **`tell_claude`** (`core/ai/ClaudeTools`, answered by `neue/ai/AiClaudeTools`, one more line in `AiHost.handlers`):
+  `{kind, words ≤ 600}`, nothing else. It is CONVERSATION tier, offered only while `operator.on` on the desk (`AiState.tools`),
+  and barred by `AiModes.tellsClaude = false` (agent, course, match, swarm, keeper, planner) and in blind modes. A `CrewRun`
+  or `StudyRun` is refused in the handler. `desk_ai_tool` refuses it and the crew's tools (X8, `OperatorReach.toolRefusal`).
+- **The envelope** (`InboxMessage`'s new defaulted fields): `taint`, `thread`, `hop`, `deck`, `print`, `model`, `changes`.
+  Ai's kinds are `OperatorInbox.AI_KINDS` and go only through `postAi`. The app's `post` refuses them. `words(m)` puts an
+  Ai message's words in `Untrusted.wrap`, tainted or not.
+- **The governor** (`ChannelGovernor.judge`, pure, judged under the inbox's lock against what it keeps): 40/day, 6/hour a
+  conversation, 6 hops a thread (`ChannelThread.of`: from the person's latest words, Claude's turns counted), no-change stop
+  after 3, spend spike (tokens, the last day over 2× the six days' average, at least 100,000). A refusal posts a notice once
+  an hour of its kind (and an app note for a pause), never Ai's words.
+- **The lock** (`OperatorLock`, pure): Ai messages only. Unread holds; read holds 30 min from the *first* read
+  (`OperatorDeliveries`, `operator/delivered.json`). ALWAYS: crew start, PERSON_ONLY, update confirm, restart. TARGETED:
+  crew keep, answer (the row's crew), resume, open, swarm keep (campaign + its deck). Open: the rest, desk_ai_tool and
+  settings included. A crew keep after the window needs a read of Claude's own, logged after the first read
+  (`OperatorCall.reads`, from `desk_runs id` or `desk_read ai/crews/<c>/…` / `ai/swarm/<id>/…`). `OperatorOperate.once` asks
+  `locked()` first.
+- **K6** (`OperatorLock.taintedKeep`, `TAINT_MEANS_KEEP = true`): on by the coordinator's brief ("tainted writes stay kai's own
+  Keep"), asked back to confirm, since today's operator could keep them. One constant either way.
+- **Root taint**: `AiHost.rootRead` (outside reads, agent_wait/inbox/consult inherit, knowledge reads launder), `AiRun`'s
+  `ToolSeen` via `Taint.providerReads`, spawn copies its starter's taint (`Crews.spawn`), and `agent_send` carries taint
+  to and from the root.
+- **E5**: `OperatorCall.because` (filled by `OperatorCenter.called` from `OperatorBecause`), `code` (`OperatorCodes.of` the
+  result's `[code]`), `reads`.
+- **Tests**: core `ChannelGovernorTest`, `OperatorLockTest`, `OldDataTest.anInboxLineAndALogLineFromBeforeAisMessagesReadAsTheyDid`;
+  neue `OperatorChannelTest` (real holders), `OperatorChannelLawTest`.
+- **Not built in S5**: A13's stale mark on a message whose deck print moved, leases (A11), X6's "logged with the row's words",
+  the decision-log check (needs G2).
+
+## 5. S5 as it was planned
 
 Design: REDTEAM §3b C1 and §5a. How I meant to build it:
 

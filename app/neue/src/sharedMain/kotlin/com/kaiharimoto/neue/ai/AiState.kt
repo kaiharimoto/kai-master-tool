@@ -6,6 +6,7 @@ import com.kaiharimoto.neue.remote.RemoteDesk
 import com.kaiharimoto.neue.ai.crew.CrewProposal
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
+import com.kaiharimoto.mastertool.core.ai.ClaudeTools
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
 
 import com.kaiharimoto.mastertool.core.ai.chessy.SlashCommand
@@ -288,6 +289,9 @@ class AiState(internal val h: NeueHolders) {
     val tools: List<ToolSpec> get() = AiTools.offered(PHASE).let { all ->
         // Agents run on the desk alone (kai, 2026-11-30): a phone or tablet is never offered the crew's tools.
         if (AiDesk.canRunCli) all else all.filter { it.name !in CrewTools.names && it.name !in ScheduleTools.names }
+    }.let { all ->
+        // A word to Claude only while Claude at your desk is on, on the desk (S5): with nobody listening, it is never offered.
+        if (AiDesk.canRunCli && h.neue.prefs.operator.on) all else all.filter { it.name !in ClaudeTools.names }
     }
 
     internal var job: Job? = null

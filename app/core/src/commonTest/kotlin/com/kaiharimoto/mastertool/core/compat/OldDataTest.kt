@@ -2261,4 +2261,26 @@ class OldDataTest {
         assertEquals(null, com.kaiharimoto.mastertool.core.ai.Compaction.cutAt(convo, keepTokens = 1), "never a cut at the turn answering a call")
         assertTrue(turn.isToolResults)
     }
+
+    /**
+     * `docs/operator/REDTEAM.md` S5: the operator's inbox and log gained fields (Ai's envelope; a refusal's code, `because`,
+     * `reads`). Every line S4a wrote reads as it did: the app's own message, from "app", locking nothing; a call with no code.
+     */
+    @Test
+    fun anInboxLineAndALogLineFromBeforeAisMessagesReadAsTheyDid() = kotlinx.coroutines.test.runTest {
+        val box = com.kaiharimoto.mastertool.core.operator.OperatorInbox({ 0L })
+        box.restore(sequenceOf("""{"id":7,"at":1765000000000,"kind":"crew_ended","words":"crew c1 finished","about":["crew:c1"]}"""))
+        val m = box.after(0).single()
+        assertEquals("app", m.from)
+        assertFalse(m.isAi)
+        assertEquals(emptyList(), m.taint)
+        assertEquals("", m.thread)
+        assertTrue(com.kaiharimoto.mastertool.core.operator.OperatorLock.targets(m).isEmpty(), "the app's own signals hold nothing")
+        val calls = com.kaiharimoto.mastertool.core.operator.OperatorLog.read(
+            """{"at":1765000000000,"door":"here","address":"127.0.0.1","tool":"desk_crew","input":"op: keep","ok":false,"ms":3,"why":"No crew"}""",
+        )
+        assertEquals("", calls.single().code)
+        assertEquals(emptyList(), calls.single().because)
+        assertEquals(emptyList(), calls.single().reads)
+    }
 }
