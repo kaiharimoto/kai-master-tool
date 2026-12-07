@@ -1484,7 +1484,20 @@ fun neueMain(args: Array<String>) {
                 Ambient.input()
                 val awakeFps = asked(restMs)
                 Ambient.restNow()
-                asked(300) // what was asked for before rest drains
+                // Rest begins with a settle: faces fall asleep and finish their entrance (at most 3 s, REST_SETTLE_NS). The law is
+                // about what follows, so the window opens once a whole second has passed without a frame (at most 5 s in).
+                run {
+                    val until = System.nanoTime() + 5_000_000_000L
+                    var quietSince = System.nanoTime()
+                    while (System.nanoTime() < until && System.nanoTime() - quietSince < 1_000_000_000L) {
+                        if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) {
+                            clock.timed()
+                            quietSince = System.nanoTime()
+                        } else {
+                            delay(2)
+                        }
+                    }
+                }
                 // Every write to snapshot state during the rest window, by the first frame of ours that made it: a loop that
                 // sleeps with `delay` and writes state asks for frames with no waiter for FrameAskers to see.
                 val writers = java.util.concurrent.ConcurrentHashMap<String, Int>()

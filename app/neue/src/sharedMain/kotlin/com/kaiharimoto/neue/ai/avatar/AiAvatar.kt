@@ -88,6 +88,7 @@ fun AiAvatar(
     LaunchedEffect(rig) {
         var last = 0L
         var owed = 0f
+        var restAt = 0L
         // The glyph is small: thirty frames a second are all it can show.
         val frame = if (glyph) 1f / 30f else 1f / 60f
         while (true) {
@@ -96,10 +97,17 @@ fun AiAvatar(
             val every = if (rig.lively) frame else CALM_STEP
             // At rest (`Ambient`: no input for a minute, or the window unfocused, and Ai not working) the face holds
             // the frame it last drew and asks for nothing until it wakes (docs/PERFORMANCE.md §1).
+            // It finishes settling first (falling asleep as rest begins), for at most REST_SETTLE_NS.
             if (!Ambient.awake) {
-                Ambient.awaitAwake()
-                last = 0L
-                owed = 0f
+                if (restAt == 0L) restAt = System.nanoTime()
+                if (!rig.lively || System.nanoTime() - restAt > REST_SETTLE_NS) {
+                    Ambient.awaitAwake()
+                    last = 0L
+                    owed = 0f
+                    restAt = 0L
+                }
+            } else {
+                restAt = 0L
             }
             // Asleep until the next step is nearly due (1.0.92): a frame asked for that steps nothing
             // still redraws the window, and the bar's glyph asked for one every vsync. It wakes early
@@ -312,3 +320,6 @@ object AvatarSizes {
     val composerPhone = 40.dp
     val greeting = 120.dp
 }
+
+/** At rest a face finishes settling (falling asleep) for at most this long, then holds still (docs/PERFORMANCE.md §1). */
+internal const val REST_SETTLE_NS = 3_000_000_000L
