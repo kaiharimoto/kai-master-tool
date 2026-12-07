@@ -64,6 +64,27 @@ class UnattendedTest {
         assertTrue("no installer of 1.2.17 was kept" in none)
     }
 
+    /**
+     * 2026-12-07, kai's PC: 1.2.18's script put 1.2.18 back ten seconds after installing 1.2.19. It runs with no console
+     * and its input redirected, where `timeout` ends at once, so the 120 s check waited no time at all.
+     */
+    @Test
+    fun noWindowsScriptWaitsWithTimeout() {
+        val scripts = listOf(
+            Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 1),
+            Unattended.windowsRollback("n.msi", "o.msi", "N.exe", "1.2.19", "1.2.18", "l", 1, "why"),
+            Unattended.windowsRestart("N.exe", 1),
+        )
+        scripts.forEach { assertTrue("timeout" !in it, "timeout ends at once without a console: wait with ping") }
+        val s = scripts[0]
+        assertTrue("ping -n 6 127.0.0.1 >nul" in s, "each of the 24 steps waits five seconds")
+        assertTrue("ping -n 2 127.0.0.1 >nul & goto wait" in s, "and the wait for the old build is a second a turn")
+        val installed = s.indexOf("installed 1.2.19, starting it")
+        assertTrue(installed in s.indexOf("msiexec /i \"%NEW%\"") until s.indexOf("for /L"), "the log says the installer ended well")
+        // The new line is not an outcome: a reader still sees "installing" as the last word until the check ends.
+        assertEquals(Unattended.INSTALLING, Unattended.last("d t installing 1.2.19 over 1.2.18\nd t installed 1.2.19, starting it")!!.word)
+    }
+
     @Test
     fun theMacScriptChecksTooAndThePlainOneIsUnchanged() {
         val plain = MacInstall.script("/tmp/n.dmg", "/Applications/Neue Master Tool.app", 7, "/tmp/l")
