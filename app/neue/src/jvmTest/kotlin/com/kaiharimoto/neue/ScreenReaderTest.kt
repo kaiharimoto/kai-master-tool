@@ -76,4 +76,25 @@ class ScreenReaderTest {
         assertEquals(listOf("Zoom"), slider.config[SemanticsProperties.ContentDescription])
         assertEquals("50%", slider.config[SemanticsProperties.StateDescription])
     }
+
+    /**
+     * An action's name is its words (Neue UI, slice 2): the `…` of one that asks first and the `→` of one that goes
+     * somewhere are drawn apart, with no semantics. The phone's emulator walk finds the update's Download by its words, and
+     * a screen reader should never say "right arrow".
+     */
+    @Test
+    fun anActionIsNamedByItsWordsAloneNotItsEllipsisOrArrow() = runComposeUiTest {
+        setContent {
+            MuTheme(ink = false) {
+                Column {
+                    MuButton("Download", {}, arrow = true)
+                    com.kaiharimoto.neue.kit.Action("Export", {}, opens = true)
+                    com.kaiharimoto.neue.kit.Action("All decks", {}, goes = true)
+                }
+            }
+        }
+        val pressable = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes()
+        val texts = pressable.map { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } }
+        assertEquals(listOf("Download", "Export", "All decks"), texts)
+    }
 }
