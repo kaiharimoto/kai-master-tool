@@ -23,7 +23,8 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
 | `3ce8009`, `afe4376` | Phase 0: `INVENTORY.md`, `NEUE-UI.md`, `PLAN.md`, the boards, `tools/neue-ui/inventory.py` |
 | `c3cecd7` | the coordinator's review: ground budget, the cheap cursor, a finger's disabled, the measures for slice 2 |
 | `dbf48e2` | **slice 1, tokens and fonts** (below) |
-| this commit | the real Ai face on the boards, Chessy (§15, board `24-chessy`), Material's notes (§9.2), §3.4 corrected, slice 1's shots, this file |
+| `57bccfa` … `2ee03ec` | the real Ai face on the boards, Chessy (§15, board `24-chessy`), Material's notes (§9.2), §3.4 corrected, slice 1's shots, this file, the Lounge walk's coordinates |
+| `235ab3d` … `4314d99` | **slice 2, the kit and the triangle cursor** (below); `6e4772c` merges `main` at acd499a (the leak fix, `Ambient`) |
 
 **Slice 1** (`dbf48e2`), in `app/table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/`:
 - `Nu.kt`: `NuLook` (LIGHT, DARK), `Ground` (a flat one now: paper, veil, band, isDarkish, stepsPerSecond), `NuColors`
@@ -48,6 +49,37 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   studio's `measure.json` (median repaint: builder 137 ms, Settings 8, Duel 30–57, phone builder 123–161; software
   Skia, the studio's machine). Known and expected until slices 2–3: the phone's tab bar truncates (micro caps grew 11 →
   12), the duel's score box clips "Thinking", boxes and caps are still Master UI's.
+
+**Slice 2** (`235ab3d` … `4314d99`, the code; shots after it):
+- **The kit** (`app/table/.../neue/kit/`): `NuKit.kt` — `Words`, `Label`, `Title`, `Figure`, `Keys`, `Working`, `Action`
+  (`primary`, `toggled: Boolean?`, `opens` → `…`, `goes` → `→`), `Glyph`, `Choice.row`/`Choice.menu`, `Toggle` (`On  Off`
+  in forms, the word in bars), `Amount` (`−  value  +`, a drag scrubs, keys step), `Notice` (the spec's `Note`, renamed:
+  `com.kaiharimoto.neue.Note` is the window's state), `Space`. `Grounds.kt` — `hold()`, `recede()`, the only fills.
+  `NuWidths` (theme) — one cached measurer for the Medium width a choosable word keeps (`NuType.widthOf`).
+- **Every `Mu*` control forwards** onto it with its old signature: `MuButton`, `IconButton` (its label's words, or `Icons.glyphOf`:
+  `× + − ↑ ↓ ‹ ›`), `MicroLink`, `MuInput` → `Field` (no underline), `MuSelect`, `Segmented`, `WordToggle`, `MuSwitch`,
+  `MuCheckbox` (one word, `On`/`Off`), `MuSlider`, `Stepper`, `MuTabs`, `MenuRow`, `MenuColumn` → `Menu`, `MuDialog`
+  (`NuDialog`, on the veil, no frame or close button, 584 wide), `MuDrawer` (`NuDrawer`), `ToastBox`, `Badge`, `Tag`, `Kbd`,
+  `HRule`/`VRule` (space), `Progress`/`Meter` (figures), `Hatch` (nothing). `Micro` keeps its case. `animatedColor` returns
+  its target (state changes are instant). Not `@Deprecated` yet: two thousand warnings would bury the real ones; slice 8
+  deletes them. Scrollbars are undrawn: a drag in an 8 dp right gutter on the desk, nothing on Android (§6.16).
+- **The cursor** (`docs/neue-ui/CURSOR.md`): core `TriangleCursor` (+ `TriangleCursorTest`), `CursorTarget.kt`;
+  `NeueCursor` (`FamilyCursor` an alias), the triangle as the platform's pointer (`CursorImages`: AWT, Android's
+  `PointerIcon`, none in the browser), `CursorIconBox` at the shell's root, `CursorLayer` drawing the caption (and the
+  pointer only where the platform cannot), `cursorTip` (what `Tip` is on the desk), the focus mark after a key
+  (`NeueKeys` calls `cursor.keyed()`). Crop caption is deleted; its easing lives on as `core/motion/FamilyEase`.
+  X11 was checked under Xvfb (`docs/neue-ui/cursor/`): two colours and a one-bit mask, so half strength is a dither.
+- **The law**: `NeueUiLawTest` counts ten laws by file against `tools/neue-ui/ratchet.json` (seeded by a Python port of its
+  counts; `-Dneue.ratchet.write=true` writes it from the test) and holds ink and quiet's contrast over every look.
+  `:neue`'s tests now log failures in full (`testLogging`), so CI says why.
+- **§3.4**: of 14,711 card names, four characters were missing from Instrument Sans (★ ☆ Ω α); the cuts now carry them and
+  ≈ ± ≥ ≤, borrowed from the app's Inter by `tools/fonts/instrument_sans.py` (`--check` passes). `FontCoverageTest` holds
+  them to `tools/fonts/card_name_chars.txt` (`card_name_chars.py` refreshes it). The guide's two fallback tests take ● now.
+  Chrome's own strings still use 111 characters the family lacks (`✕ ✓ ▾ ⏎`…), counted by the ratchet's last law.
+- **The studio**: `--kit=specimen` (`KitStudio.kt`; `--kit-point`, `--kit-press`, `--kit-dialog`), `--measure-open=`,
+  `--sweep` (`--cursor=system|drawn`; the cursor's own frames from `NeueCursor.framesAsked`, the rest named by
+  `FrameAskers`), `--open=menu|dialog`, `--open-at=`, `--point=`.
+- **Shots**: `docs/neue-ui/shots/slice-2/`. **Numbers**: §8.
 
 ## 3. What is decided, and why
 
@@ -89,10 +121,12 @@ kai (via the coordinator), 2026-12-07:
 
 ## 4. The ratchet
 
-Not started. It begins in slice 2: `NeueUiLawTest` in counting mode, failing if a law's breaches rise above
-`tools/neue-ui/ratchet.json`; slice 8 sets every count to zero and it refuses. Today's counts are
-`python3 tools/neue-ui/inventory.py` (1,441 marks of chrome in 148 files, before slice 1; slice 1 changed none of them).
-`MasterUiLawTest` keeps running until slice 8.
+Started in slice 2: `NeueUiLawTest` counts each law's breaches by file (chrome only; content and the play marks' files
+are outside) and fails when any count rises above `tools/neue-ui/ratchet.json`; a count that falls is printed for the file
+to follow. After slice 2 (with main merged): boxes and lines 630, fills 318, icons 279, one family 445, two weights 21,
+three sizes 145, two fills one quiet 435, no capitals 63, Master UI's kit 1,965 (its names, the forwarders' own
+definitions included), glyphs the family lacks 111. Lower it with `-Dneue.ratchet.write=true` on `:neue:jvmTest`, or by
+hand. Slice 8 sets every count to zero and it refuses. `MasterUiLawTest` keeps running until then.
 
 ## 5. How the boards are made
 
@@ -110,14 +144,7 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 ## 6. What is next, in order
 
 1. **Report slice 1** to the coordinator if not yet done (§8 has the CI state at writing).
-2. **Slice 2, the kit** (PLAN §2). Do the components in place under their `Mu*` names first (source-compatible for the
-   other branches), with the new names beside them; every `IconButton` already has a `label` (91 of 91), so it becomes its
-   words. Order that de-risks: `Micro` without capitals → buttons and links → selects, segmented, tabs, switches,
-   checkbox, slider/stepper → inputs (no underline) → menus on a ground → dialog without a frame → tips into the caption →
-   `HRule`/`VRule` to space → `Badge`, `Tag`, `Kbd` → `Progress`, `Meter`, `Hatch` (`Breathe` changed on `claude/perf`;
-   leave it for slice 8's deletion) → the cursor (its own spec `docs/neue-ui/CURSOR.md`, `NeueCursor`, core arithmetic and
-   tests; delete Crop caption's drawing). Start the ratchet. Measure first frames and the cursor's sweep; shoot a menu over
-   Settings; settle §3.4 (characters card names need that Instrument Sans lacks).
+2. Slice 2 is done (§2); its run of record is in §8.
 3. Slice 3 (the shell and bars, Chessy's line), 3½ (the app's logo is Ai, with a setting; one mark for outside the app —
    NEUE-UI §16–§17, from kai's notes of 2026-12-07), then 4–6 (pages, dialogs, Duel/World/Present chrome; subagents allowed
    once 3 is green), 7 (the Lounge page), 8 (the law switched over; `Mono` stays for chessy and code), 8½ (Material from
