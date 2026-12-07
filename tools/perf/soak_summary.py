@@ -29,9 +29,21 @@ def main(argv):
         return 2
     soak = pathlib.Path(argv[1])
     rows = []
-    with open(soak / "samples.csv") as f:
-        for r in csv.DictReader(f):
-            rows.append((int(r["seconds"]), int(r["privateMb"]), int(r["workingSetMb"])))
+    # The app's own minute lines first: they read the JVM's process, where a sampler outside may read the launcher's.
+    stamps = []
+    for log in sorted(soak.glob("neue*.log")):
+        for line in log.read_text(errors="replace").splitlines():
+            m = re.search(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d).*process (?:private|resident) (\d+) MB, (?:working set|anonymous) (\d+) MB", line)
+            if m:
+                stamps.append((m.group(1), int(m.group(2)), int(m.group(3))))
+    if stamps:
+        import datetime
+        t0 = datetime.datetime.strptime(stamps[0][0], "%Y-%m-%d %H:%M:%S")
+        rows = [(int((datetime.datetime.strptime(t, "%Y-%m-%d %H:%M:%S") - t0).total_seconds()) + 60, a, b) for t, a, b in stamps]
+    elif (soak / "samples.csv").exists():
+        with open(soak / "samples.csv") as f:
+            for r in csv.DictReader(f):
+                rows.append((int(r["seconds"]), int(r["privateMb"]), int(r["workingSetMb"])))
     print(f"### Memory soak: {argv[2]}\n")
     if not rows:
         print("No samples: the app did not start.")
