@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Material, round one</title>
+<style>
+@font-face { font-family: "IS"; font-weight: 400; src: url(data:font/ttf;base64,__FONT_R__) format("truetype"); }
+@font-face { font-family: "IS"; font-weight: 500; src: url(data:font/ttf;base64,__FONT_M__) format("truetype"); }
+:root { --page: #161616; --pink: #ecebe7; --ink: #f3f1ec; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--page); color: var(--pink); font-family: "IS", system-ui, sans-serif; font-size: 16px; line-height: 24px;
+  -webkit-font-smoothing: antialiased; overflow: hidden; }
+.m { font-weight: 500; font-size: 12px; line-height: 24px; }
+.big { font-size: 24px; line-height: 32px; letter-spacing: -0.01em; }
+#app { display: grid; grid-template-columns: 1fr 360px; grid-template-rows: 96px 1fr; height: 100%; }
+header { grid-column: 1 / 3; padding: 24px 24px 0 24px; display: flex; gap: 40px; align-items: baseline; }
+header .title { min-width: 200px; }
+#names { display: flex; gap: 28px; flex-wrap: wrap; }
+#names button { all: unset; cursor: pointer; font-size: 24px; line-height: 32px; letter-spacing: -0.01em; opacity: .42; }
+#names button span { font-size: 12px; font-weight: 500; margin-right: 8px; vertical-align: top; }
+#names button.on { opacity: 1; }
+#names button:focus-visible { outline: 1px solid currentColor; outline-offset: 4px; }
+#stagebox { position: relative; overflow: hidden; margin: 0 0 24px 24px; }
+#stage { position: absolute; left: 0; top: 0; }
+#ground { position: absolute; left: 0; top: 0; }
+#overlay { position: absolute; left: 0; top: 0; transform-origin: 0 0; color: var(--ink); }
+#overlay .t { position: absolute; white-space: nowrap; width: max-content; }
+#overlay .p { position: absolute; white-space: normal; overflow: hidden; }
+#overlay .r { text-align: right; }
+#overlay img { position: absolute; display: block; }
+aside { padding: 0 24px 24px 32px; overflow-y: auto; }
+aside h2 { font-size: 24px; line-height: 32px; font-weight: 400; letter-spacing: -0.01em; }
+aside p { margin: 0 0 24px 0; }
+.row { display: grid; grid-template-columns: 120px 1fr; column-gap: 12px; }
+.row > .m { padding-top: 0; }
+.nums .v { font-variant-numeric: tabular-nums; }
+.ctl { display: grid; grid-template-columns: 120px 1fr 44px; column-gap: 12px; align-items: center; min-height: 32px; }
+.ctl input[type=range] { width: 100%; accent-color: var(--pink); }
+.ctl .val { text-align: right; font-variant-numeric: tabular-nums; }
+.seg { display: flex; gap: 16px; }
+.seg button { all: unset; cursor: pointer; opacity: .42; }
+.seg button.on { opacity: 1; }
+.seg button:disabled { opacity: .18; cursor: default; }
+.seg button:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }
+.gap { height: 24px; }
+.pass { }
+.fail { text-decoration: underline; text-underline-offset: 4px; }
+body.shot #app { display: block; }
+body.shot header, body.shot aside { display: none; }
+body.shot #stagebox { position: absolute; left: 0; top: 0; margin: 0; }
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  #app { grid-template-columns: 1fr; grid-template-rows: auto 70vh auto; height: auto; }
+  header { grid-column: 1; flex-direction: column; gap: 8px; padding: 16px; }
+  #names button { font-size: 16px; line-height: 24px; }
+  #stagebox { margin: 0 16px; }
+  aside { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title"><div class="m">Neue UI · Material · round one</div><div>Six grounds</div></div>
+    <nav id="names"></nav>
+  </header>
+  <div id="stagebox"><div id="stage"><canvas id="ground"></canvas><div id="overlay"></div></div></div>
+  <aside>
+    <div class="m" id="pidx"></div>
+    <h2 id="pname"></h2>
+    <p id="pidea"></p>
+    <div class="m">Measured, live</div>
+    <div class="nums" id="nums"></div>
+    <div class="gap"></div>
+    <div class="m">Play with it</div>
+    <div id="ctls"></div>
+    <div class="gap"></div>
+    <div class="m">How to read the numbers</div>
+    <p style="font-size:12px;line-height:16px;opacity:.7">Contrast is read off the canvas's real pixels under every line of text, every half second, and the worst since the last change is kept: change a control and it starts again. Its range is a sweep of the ground's lightness over three moments of the animation. Luminance change is relative luminance (0 black, 1 white) per second at the worst cell. Cost is this prototype's JavaScript on the CPU for a 2560 × 1440 frame; the shader note says what it would be in the app. Freeze stops the clock as an unfocused window will: it resumes where it stopped.</p>
+  </aside>
+</div>
+<script>
+"use strict";
+const D = /*__DATA__*/null;
+const Q = new URLSearchParams(location.search);
+const SHOT = Q.get("shot");                         // desk | phone: the stage alone, at 1:1, for the stills
+if (SHOT) document.body.classList.add("shot");
+
+/* ───────────────────────────── colour ───────────────────────────── */
+const ENC = new Uint8ClampedArray(4096);
+for (let i = 0; i < 4096; i++) { const c = i / 4095; ENC[i] = Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)); }
+const enc = v => ENC[v <= 0 ? 0 : v >= 1 ? 4095 : (v * 4095) | 0];
+function okLin(L, a, b, o, k) {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b, m_ = L - 0.1055613458 * a - 0.0638541728 * b, s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+  o[k] = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  o[k + 1] = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  o[k + 2] = -0.0041960863 * l - 0.7034186147 * m + 1.7076956850 * s;
+}
+function linOk(r, g, b) {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
+}
+const Y = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const decode = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+const DEC = new Float32Array(256); for (let i = 0; i < 256; i++) DEC[i] = decode(i);
+const okCss = (L, a, b) => { const o = [0, 0, 0]; okLin(L, a, b, o, 0); return `rgb(${enc(o[0])},${enc(o[1])},${enc(o[2])})`; };
+const okY = (L, a = 0, b = 0) => { const o = [0, 0, 0]; okLin(L, a, b, o, 0); return Y(Math.max(0, o[0]), Math.max(0, o[1]), Math.max(0, o[2])); };
+const INKS = { light: { css: "#f3f1ec", Y: Y(decode(0xf3), decode(0xf1), decode(0xec)) }, dark: { css: "#131313", Y: Y(decode(0x13), decode(0x13), decode(0x13)) } };
+const contrast = (y1, y2) => (Math.max(y1, y2) + 0.05) / (Math.min(y1, y2) + 0.05);
+
+/* ───────────────────────────── noise ───────────────────────────── */
+const PERM = new Uint8Array(512), GX = new Float32Array(256), GY = new Float32Array(256);
+(() => { let s = 1337; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const p = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 512; i++) PERM[i] = p[i & 255];
+  for (let i = 0; i < 256; i++) { const a = rnd() * Math.PI * 2; GX[i] = Math.cos(a); GY[i] = Math.sin(a); } })();
+function perlin(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, X = xi & 255, Yi = yi & 255;
+  const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+  const a = PERM[X + PERM[Yi]], b = PERM[X + 1 + PERM[Yi]], c = PERM[X + PERM[Yi + 1]], d = PERM[X + 1 + PERM[Yi + 1]];
+  const n00 = GX[a] * xf + GY[a] * yf, n10 = GX[b] * (xf - 1) + GY[b] * yf, n01 = GX[c] * xf + GY[c] * (yf - 1), n11 = GX[d] * (xf - 1) + GY[d] * (yf - 1);
+  const x1 = n00 + u * (n10 - n00), x2 = n01 + u * (n11 - n01);
+  return 1.41 * (x1 + v * (x2 - x1));                  // about −1…1
+}
+function n3(x, y, z) {                                // a slowly evolving field: two slices of the plane, eased between
+  const zi = Math.floor(z), f = z - zi, s = f * f * (3 - 2 * f);
+  const a = perlin(x + zi * 17.13, y + zi * 31.71), b = perlin(x + (zi + 1) * 17.13, y + (zi + 1) * 31.71);
+  return a + s * (b - a);
+}
+const hash = (i, j, k) => { let h = (i * 374761393 + j * 668265263 + k * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const DEG = Math.PI / 180;
+
+/* ───────────────────────────── the proposals ─────────────────────────────
+   Each shades a tile of cells into linear RGB (o), optionally a glow buffer and a per-cell mark level.
+   F carries: cols, rows, cell (logical px), t (clock, seconds × speed), I (intensity 0…1), base (OKLab L), hue,
+   px/py (parallax −1…1), mask (1 under text), quiet (0/1), light (card colour per cell: a, b, weight).          */
+const PROPOSALS = [
+{
+  id: "strata", name: "Strata",
+  idea: "Square pixels over three noise fields at three scales, drifting in three directions at three speeds, which slide against each other as the pointer or the phone moves: the layers are the depth. Colour is everywhere and faint, and its hue turns once every eight minutes, so the room changes colour the way daylight does, unseen.",
+  sits: "Dusk: the dark side of the middle, light ink.",
+  shape: "square", cell: 6, fps: 12, base: 0.42, hue: 230, quiet: true, gapDL: -0.018, usesHue: true,
+  shader: "One fragment shader: three gradient-noise lookups a cell, snapped to the cell grid. Or a tile at cell resolution (427 × 240 at 6 px) scaled up nearest-neighbour with the seam drawn by a repeating pattern.",
+  shade(F, o) {
+    const { cols, rows, cell, t, I, base, mask, quiet } = F, A = 0.025 + 0.11 * I, C0 = 0.006 + 0.05 * I;
+    const hue0 = (F.hue + 360 * (t / 480)) * DEG, ox = F.px, oy = F.py;
+    for (let j = 0, k = 0; j < rows; j++) { const y = (j + 0.5) * cell;
+      for (let i = 0; i < cols; i++, k++) { const x = (i + 0.5) * cell;
+        const n1 = n3((x + ox * 6) / 460, (y + oy * 6) / 460 + t * 0.010, t * 0.020);
+        const n2 = n3((x + ox * 14) / 140 + t * 0.030, (y + oy * 14) / 140, t * 0.045 + 3);
+        const nn = n3((x + ox * 26) / 40 - t * 0.050, (y + oy * 26) / 40 + t * 0.025, t * 0.10 + 7);
+        const q = 1 - (quiet ? 0.82 * mask[k] : 0);
+        const L = base + A * (0.55 * n1 + 0.30 * n2 + 0.15 * nn) * q;
+        const C = C0 * (0.55 + 0.45 * n2) * (1 - (quiet ? 0.4 * mask[k] : 0)), h = hue0 + 1.3 * n1;
+        okLin(L, C * Math.cos(h), C * Math.sin(h), o, k * 3);
+      } }
+  }
+},
+{
+  id: "phosphor", name: "Phosphor",
+  idea: "A grid of LED dots, nearly all of them resting; now and then one ignites and its light spreads outward as a slow ring through an excitable medium, then the dots behind it rest again, so the ground breathes in ripples that never repeat. Only lit dots carry colour, and each borrows its hue from the cards nearest it, so the deck tints the light around it.",
+  sits: "Deep middle: dark enough for light ink at any moment.",
+  shape: "led", cell: 14, fps: 12, base: 0.34, hue: 200, quiet: true, gapDL: -0.012, usesHue: true, cards: true,
+  shader: "Not one shader: the medium is state, stepped three times a second on a grid of cells (103 × 58 at 14 px, 6,000 bytes) on the CPU, then uploaded as a small texture that one shader draws as dots with their glow.",
+  init(F) { const n = F.cols * F.rows; F.S = { s: new Uint8Array(n), e: new Float32Array(n), acc: 0, step: 0 }; },
+  step(F, dt) {
+    const S = F.S, { cols, rows } = F, R = 11; S.acc += dt;
+    const rate = 2.6;                                          // steps a second of clock
+    while (S.acc >= 1 / rate) { S.acc -= 1 / rate; S.step++;
+      const s = S.s, nx = new Uint8Array(s.length);
+      for (let j = 0, k = 0; j < rows; j++) for (let i = 0; i < cols; i++, k++) {
+        const v = s[k];
+        if (v === 1) nx[k] = 2; else if (v >= 2) nx[k] = v >= R ? 0 : v + 1;
+        else { let c = 0;
+          for (let dj = -1; dj <= 1; dj++) { const jj = j + dj; if (jj < 0 || jj >= rows) continue;
+            for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const ii = i + di; if (ii < 0 || ii >= cols) continue; if (s[jj * cols + ii] === 1) c++; } }
+          nx[k] = c >= 2 ? 1 : 0; }
+      }
+      const sparks = 0.1 + 0.6 * F.I;                          // rings begun a second over the whole window, about
+      const p = 2 * sparks / rate / (cols * rows);
+      for (let j = 0, k = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++, k++) {
+        if (hash(i, j, S.step) < p * (0.5 + 0.5 * n3(i / 25, j / 25, S.step * 0.01)) && !nx[k] && !nx[k + 1]) { nx[k] = nx[k + 1] = nx[k + cols] = nx[k + cols + 1] = 1; }
+      }
+      F.S.s = nx;
+    }
+    const s = S.s, e = S.e, kUp = 1 - Math.exp(-dt / 1.4), kDn = 1 - Math.exp(-dt / 2.4);
+    for (let k = 0; k < e.length; k++) { const tgt = s[k] === 1 ? 1 : s[k] >= 2 ? Math.max(0, 0.55 * (1 - (s[k] - 2) / 9)) : 0; e[k] += (tgt - e[k]) * (tgt > e[k] ? kUp : kDn); }
+  },
+  shade(F, o, g) {
+    const { cols, rows, I, base, mask, quiet, light } = F, e = F.S.e, A = 0.05 + 0.16 * I, C0 = 0.02 + 0.10 * I;
+    const h0 = F.hue * DEG;
+    for (let k = 0, n = cols * rows; k < n; k++) {
+      const q = 1 - (quiet ? 0.88 * mask[k] : 0), E = e[k] * q;
+      const la = light[k * 3], lb = light[k * 3 + 1], lw = light[k * 3 + 2];
+      const h = lw > 0.04 ? Math.atan2(lb, la) : h0, C = C0 * E * (0.6 + 0.4 * Math.min(1, lw * 3));
+      okLin(base + 0.014 + A * E, C * Math.cos(h), C * Math.sin(h), o, k * 3);
+      okLin(0.2 + 0.5 * E, C * 1.4 * Math.cos(h), C * 1.4 * Math.sin(h), g, k * 3);
+      const z = E * E * 0.32; g[k * 3] *= z; g[k * 3 + 1] *= z; g[k * 3 + 2] *= z;
+    }
+  }
+},
+{
+  id: "triad", name: "Triad",
+  idea: "A screen seen too close: every cell is a red, a green and a blue stripe, and from a step back the ground is a pale grey; colour lives only in the balance of the three, which a slow domain-warped flow moves like ink in water. It is the light side of the middle, with dark ink, and it is the most literally a pixel matrix.",
+  sits: "Fog: the light side of the middle, dark ink.",
+  shape: "triad", cell: 9, fps: 10, base: 0.74, hue: 0, quiet: true, gapDL: -0.035, usesHue: false, triad: true,
+  shader: "One fragment shader: a warped noise field read three times a cell, the stripe chosen by x mod 3. Or a tile three times as wide as the cell grid, scaled up nearest-neighbour.",
+  shade(F, o) {
+    const { cols, rows, cell, t, I, base, mask, quiet } = F, A = 0.05 + 0.20 * I, P = 0.10 + 0.32 * I;
+    const lin0 = okY(base), ox = F.px * 8, oy = F.py * 8;
+    for (let j = 0, k = 0; j < rows; j++) { const y = (j + 0.5) * cell + oy;
+      for (let i = 0; i < cols; i++, k++) { const x = (i + 0.5) * cell + ox;
+        const wx = n3(x / 320, y / 320, t * 0.03), wy = n3(x / 320 + 9.2, y / 320 + 4.1, t * 0.03);
+        const f = n3(x / 170 + 1.7 * wx + t * 0.015, y / 170 + 1.7 * wy, t * 0.025);
+        const q = 1 - (quiet ? 0.85 * mask[k] : 0);
+        for (let c = 0; c < 3; c++) {
+          const fc = f + 0.9 * n3(x / 110 + c * 3.1 + wx, y / 110 - c * 2.3 + wy, t * 0.04 + c * 5);
+          const lv = lin0 * (1 + A * q * fc), p = P * q, b = (k * 3 + c) * 3;
+          o[b] = lv * (1 - p + (c === 0 ? 3 * p : 0)); o[b + 1] = lv * (1 - p + (c === 1 ? 3 * p : 0)); o[b + 2] = lv * (1 - p + (c === 2 ? 3 * p : 0));
+        } } }
+  }
+},
+{
+  id: "tide", name: "Tide",
+  idea: "Raster dashes in two inks, a duotone: two noise scales wash one ink into the other, and a broad soft band of light passes down the window once every thirty-six seconds, like a slow scan or a tide line. The scan is the only thing that travels, and it is wide and dim enough that the eye feels it more than sees it.",
+  sits: "Dusk: the dark side of the middle, light ink.",
+  shape: "dash", cell: 7, fps: 12, base: 0.43, hue: 0, quiet: true, gapDL: -0.03, usesHue: false, palettes: true,
+  shader: "One fragment shader: two noise lookups and a Gaussian band, mixed between two colours, cut into dashes by the fragment's position in its cell.",
+  shade(F, o) {
+    const { cols, rows, cell, t, I, base, mask, quiet } = F, A = 0.025 + 0.10 * I, pal = TIDE[F.palette];
+    const H = rows * cell, ys = ((t / 36) % 1) * (H + 600) - 300, Cm = 0.45 + 0.6 * I;
+    const ha = pal[0] * DEG, ca = pal[1] * Cm, hb = pal[2] * DEG, cb = pal[3] * Cm;
+    const aA = ca * Math.cos(ha), bA = ca * Math.sin(ha), aB = cb * Math.cos(hb), bB = cb * Math.sin(hb);
+    for (let j = 0, k = 0; j < rows; j++) { const y = (j + 0.5) * cell, dy = (y - ys) / 170, band = Math.exp(-dy * dy);
+      for (let i = 0; i < cols; i++, k++) { const x = (i + 0.5) * cell + F.px * 6;
+        const n = 0.62 * n3(x / 300, y / 300 - t * 0.010, t * 0.022) + 0.38 * n3(x / 80 + t * 0.025, y / 80, t * 0.06 + 2);
+        const q = 1 - (quiet ? 0.8 * mask[k] : 0);
+        const m = clamp(0.5 + 0.9 * n + 0.45 * band, 0, 1);
+        okLin(base + A * (0.7 * n + 0.75 * band) * q, (aA + (aB - aA) * m) * (1 - 0.3 * (1 - q)), (bA + (bB - bA) * m) * (1 - 0.3 * (1 - q)), o, k * 3);
+      } }
+  }
+},
+{
+  id: "typecase", name: "Type case",
+  idea: "Each cell is a mark, from a point to a dash to a cross, set darker than a pale ground like a page of type seen from across the room; a slow field passes through and each cell eases from one mark to the next. Its colour is a single low hue that drifts over minutes, and under text the marks thin out to points, so the words sit in a clearing.",
+  sits: "Fog: the light side of the middle, dark ink.",
+  shape: "glyph", cell: 12, fps: 10, base: 0.72, hue: 40, quiet: true, gapDL: 0, usesHue: true, glyph: true,
+  shader: "One fragment shader with a glyph atlas: a noise lookup picks two marks and their blend, read from a small texture of seven shapes. Here it is two image draws a cell, the slowest of the six.",
+  shade(F, o, g, lv) {
+    const { cols, rows, cell, t, I, base, mask, quiet } = F, A = 0.06 + 0.26 * I, C = 0.012 + 0.05 * I;
+    const h = (F.hue + 360 * (t / 600)) * DEG;
+    for (let j = 0, k = 0; j < rows; j++) { const y = (j + 0.5) * cell + F.py * 6;
+      for (let i = 0; i < cols; i++, k++) { const x = (i + 0.5) * cell + F.px * 6;
+        const v = 0.5 + 0.5 * (0.62 * n3(x / 260 + t * 0.008, y / 260, t * 0.025) + 0.38 * n3(x / 64, y / 64 - t * 0.018, t * 0.07 + 4));
+        const q = 1 - (quiet ? 0.9 * mask[k] : 0);
+        lv[k] = clamp(v * 1.25 - 0.1, 0, 1) * (GLYPHS - 1) * q;
+        okLin(base - A * (0.55 + 0.45 * v) * (0.4 + 0.6 * q), C * Math.cos(h), C * Math.sin(h), o, k * 3);
+      } }
+  }
+},
+{
+  id: "cast", name: "Cast light",
+  idea: "A neutral grey matrix in two depths, a coarse far layer and a fine near one, parting slightly with the pointer or the phone's tilt; it has no colour of its own. Colour exists only as light thrown by the cards onto the cells around them, breathing slowly, so a deck of blues sits in a blue room and the ground is always the deck's.",
+  sits: "Deep middle: dark enough for light ink at any moment.",
+  shape: "square", cell: 8, fps: 12, base: 0.46, hue: 0, quiet: true, gapDL: -0.02, usesHue: false, cards: true,
+  shader: "One fragment shader: two noise lookups and a lookup into a small light texture (the cards' colours blurred, rebuilt only when the layout changes).",
+  shade(F, o) {
+    const { cols, rows, cell, t, I, base, mask, quiet, light } = F, A = 0.02 + 0.09 * I, G = 0.4 + 1.2 * I;
+    const breath = 0.78 + 0.22 * Math.sin(2 * Math.PI * t / 11), far = cell * 4;
+    for (let j = 0, k = 0; j < rows; j++) { const y = (j + 0.5) * cell;
+      for (let i = 0; i < cols; i++, k++) { const x = (i + 0.5) * cell;
+        const fx = Math.floor((x + F.px * 16) / far) * far, fy = Math.floor((y + F.py * 16) / far) * far;
+        const nf = n3(fx / 200, fy / 200, t * 0.022), nn = n3((x + F.px * 4) / 46 + t * 0.02, (y + F.py * 4) / 46, t * 0.06 + 1);
+        const q = 1 - (quiet ? 0.8 * mask[k] : 0);
+        const kk = G * breath * (0.65 + 0.35 * (0.5 + 0.5 * nn)) * (1 - (quiet ? 0.35 * mask[k] : 0));
+        okLin(base + A * (0.6 * nf + 0.4 * nn) * q, light[k * 3] * kk, light[k * 3 + 1] * kk, o, k * 3);
+      } }
+  }
+}];
+const TIDE = [[250, 0.045, 55, 0.05, "Slate and ember"], [150, 0.04, 30, 0.045, "Moss and clay"], [290, 0.045, 10, 0.045, "Night and rose"], [210, 0.04, 95, 0.04, "Sea and sand"]];
+const GLYPHS = 7;
+
+/* ───────────────────────────── the screen, in Neue UI's manner ───────────────────────────── */
+const FORMS = { desk: { w: 1440, h: 900 }, phone: { w: 390, h: 844 } };
+const overlay = document.getElementById("overlay");
+function el(tag, cls, x, y, text, w) {
+  const e = document.createElement(tag); if (cls) e.className = cls; e.style.left = x + "px"; e.style.top = y + "px";
+  if (w != null) e.style.width = w + "px"; if (text != null) e.textContent = text; overlay.appendChild(e); return e;
+}
+const T = (x, y, text, size = "", w) => el("div", "t " + size, x, y, text, w);
+const R = (xr, y, text, size = "") => { const e = T(0, y, text, size); e.classList.add("r"); e.dataset.right = xr; return e; };
+const P = (x, y, w, h, text, size = "") => { const e = el("div", "p " + size, x, y, text, w); e.style.height = h + "px"; return e; };
+function card(id, x, y, w) { const c = D.cards[id]; const e = el("img", "", x, y); e.src = "data:image/jpeg;base64," + c.img; e.width = w; e.height = Math.round(w * 1185 / 813); e.dataset.card = id; e.alt = c.name; return e; }
+const CARDS = [];
+function screenDesk() {
+  T(24, 12, "01 Builder", "m"); T(176, 12, "Labrynth, regional"); T(340, 12, "Legal in TCG", "m");
+  R(1416, 12, "Undo Redo History TCG Import Export Screenshot Save", "m").style.wordSpacing = "18px";
+  T(24, 60, "Search", "m"); T(24, 80, "Lady Lab"); T(24, 112, "24 of 14,582", "m");
+  D.pool.forEach((id, n) => CARDS.push(card(id, 24 + (n % 4) * 72, 144 + Math.floor(n / 4) * 101, 64)));
+  T(336, 60, "Groups", "m"); T(400, 60, "As is", "m"); T(448, 60, "Fitted", "m"); T(504, 60, "Separate", "m"); R(1096, 60, "40 · 15 · 15", "m");
+  D.main.forEach((id, n) => CARDS.push(card(id, 336 + (n % 10) * 76, 84 + Math.floor(n / 10) * 107, 68)));
+  D.extra.forEach((id, n) => CARDS.push(card(id, 336 + n * 51.07, 528, 45)));
+  D.side.forEach((id, n) => CARDS.push(card(id, 336 + n * 51.07, 606, 45)));
+  T(336, 700, "Opening hands, going first", "m");
+  const odds = [["At least one starter in five cards", "90%"], ["Two starters", "61%"], ["A Welcome trap to set on turn one", "52%"]];
+  odds.forEach(([a, b], n) => { T(336, 724 + n * 24, a); R(1096, 724 + n * 24, b); }); R(1096, 796, "Computed", "m");
+  const art = el("img", "", 1128, 60); art.src = "data:image/jpeg;base64," + D.inspect.art; art.width = 288; art.height = 288; art.dataset.card = D.inspect.id; CARDS.push(art);
+  T(1128, 364, D.inspect.line, "m");
+  P(1128, 388, 288, 64, D.inspect.name, "big");
+  P(1128, 460, 288, 408, D.inspect.desc);
+}
+function screenPhone() {
+  T(16, 12, "Labrynth, regional"); T(170, 12, "Legal in TCG", "m"); R(374, 12, "More", "m"); R(330, 12, "Save", "m");
+  D.main.forEach((id, n) => CARDS.push(card(id, 16 + (n % 10) * 36, 56 + Math.floor(n / 10) * 52, 34)));
+  D.extra.forEach((id, n) => CARDS.push(card(id, 16 + n * 24, 274, 22)));
+  D.side.forEach((id, n) => CARDS.push(card(id, 16 + n * 24, 310, 22)));
+  T(16, 360, "Cards", "m"); T(64, 360, "Groups", "m").style.opacity = ""; T(16, 388, "Lady Lab"); R(374, 388, "24 of 14,582", "m");
+  D.pool.slice(0, 15).forEach((id, n) => CARDS.push(card(id, 16 + (n % 5) * 73.25, 428 + Math.floor(n / 5) * 103, 65)));
+  const tabs = ["Builder", "Decks", "Siding", "Duel", "More"]; tabs.forEach((s, n) => T(16 + n * 76, 800, s, "m"));
+}
+
+/* ───────────────────────────── state ───────────────────────────── */
+const S = {
+  p: +(Q.get("p") || 0), form: SHOT || Q.get("form") || "desk", I: 0.5, speed: 1, overlay: true, reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
+  freezeOnBlur: true, frozenByHand: false, blurred: false, cell: null, base: null, hue: null, quiet: null, palette: 0,
+};
+if (Q.get("i")) S.I = +Q.get("i");
+const prop = () => PROPOSALS[S.p];
+const canvas = document.getElementById("ground"), ctx = canvas.getContext("2d");
+let F = null, scale = 1, dpr = Math.min(2, window.devicePixelRatio || 1), cellpx = 6, tile, tctx, gtile, gctx, img, gimg, glyphLayer, gl2, atlas, maskPat;
+let clock = 0, pointer = { x: 0, y: 0, sx: 0, sy: 0 }, textRects = [];
+
+function inkFor(base) { return okY(base) < 0.18 ? "light" : "dark"; }
+
+function layout() {
+  const box = document.getElementById("stagebox"), f = FORMS[S.form];
+  overlay.innerHTML = ""; CARDS.length = 0;
+  overlay.style.width = f.w + "px"; overlay.style.height = f.h + "px";
+  (S.form === "desk" ? screenDesk : screenPhone)();
+  let s;
+  if (SHOT) { s = 1; box.style.width = f.w + "px"; box.style.height = f.h + "px"; }
+  else { const r = box.getBoundingClientRect(); s = Math.min(r.width / f.w, r.height / f.h); }
+  scale = s; overlay.style.transform = `scale(${s})`;
+  const stage = document.getElementById("stage"); stage.style.width = f.w * s + "px"; stage.style.height = f.h * s + "px";
+  if (!SHOT) { const r = box.getBoundingClientRect(); stage.style.left = Math.max(0, (r.width - f.w * s) / 2) + "px"; }
+  canvas.style.width = f.w * s + "px"; canvas.style.height = f.h * s + "px";
+  canvas.width = Math.round(f.w * s * dpr); canvas.height = Math.round(f.h * s * dpr);
+  overlay.style.visibility = S.overlay ? "visible" : "hidden";
+  // right-aligned words
+  overlay.querySelectorAll("[data-right]").forEach(e => { e.style.left = (+e.dataset.right - e.offsetWidth) + "px"; });
+  build();
+}
+
+function build() {
+  const p = prop(), f = FORMS[S.form], cell = S.cell ?? p.cell;
+  cellpx = Math.max(2, Math.round(cell * scale * dpr)); if (p.triad) cellpx = Math.max(3, Math.round(cellpx / 3) * 3);
+  const cl = cellpx / (scale * dpr), cols = Math.ceil(canvas.width / cellpx), rows = Math.ceil(canvas.height / cellpx);
+  F = mkField(cols, rows, cl, f.w, f.h);
+  if (p.init) p.init(F);
+  // text rectangles in logical units, and the mask under them
+  const orect = overlay.getBoundingClientRect();
+  textRects = [...overlay.querySelectorAll(".t,.p")].map(e => { const r = e.getBoundingClientRect(); return { x: (r.left - orect.left) / scale, y: (r.top - orect.top) / scale, w: r.width / scale, h: r.height / scale }; });
+  fillMask(F, textRects); fillLight(F, cardRects());
+  tile = document.createElement("canvas"); tile.width = cols * (p.triad ? 3 : 1); tile.height = rows; tctx = tile.getContext("2d");
+  img = tctx.createImageData(tile.width, rows);
+  gtile = document.createElement("canvas"); gtile.width = cols; gtile.height = rows; gctx = gtile.getContext("2d"); gimg = gctx.createImageData(cols, rows);
+  glyphLayer = document.createElement("canvas"); glyphLayer.width = canvas.width; glyphLayer.height = canvas.height; gl2 = glyphLayer.getContext("2d");
+  atlas = p.glyph ? makeAtlas(cellpx) : null;
+  maskPat = makeMask(p.shape, cellpx, gapCss());
+  prevY = null; resetMeasures();
+  if (SHOT) { const tt = +(Q.get("t") || 40); const dt = 1 / p.fps; if (p.step) for (let x = 0; x < tt; x += dt) { F.t = x; p.step(F, dt); } clock = tt; }
+  frame(0, true);
+}
+function mkField(cols, rows, cell, W, H) {
+  const p = prop(), n = cols * rows;
+  return { pid: S.p, cols, rows, cell, W, H, t: clock, I: S.I, base: S.base ?? p.base, hue: S.hue ?? p.hue, quiet: S.quiet ?? p.quiet, palette: S.palette,
+    px: 0, py: 0, mask: new Float32Array(n), light: new Float32Array(n * 3), out: new Float32Array(n * (p.triad ? 9 : 3)), glow: new Float32Array(n * 3), lv: new Float32Array(n), Y: new Float32Array(n) };
+}
+function gapCss() { const p = prop(), b = S.base ?? p.base; return okCss(b + p.gapDL, 0, 0); }
+function cardRects() {
+  const o = overlay.getBoundingClientRect();
+  return CARDS.map(e => { const r = e.getBoundingClientRect(), c = D.cards[e.dataset.card]; return { x: (r.left - o.left) / scale, y: (r.top - o.top) / scale, w: r.width / scale, h: r.height / scale, lab: c.lab }; });
+}
+function fillMask(F, rects) {
+  const { cols, rows, cell, mask } = F, pad = 4, fe = Math.max(10, cell * 1.5);
+  if (!S.overlay) return;
+  for (const r of rects) {
+    const x0 = r.x - pad, y0 = r.y - pad, x1 = r.x + r.w + pad, y1 = r.y + r.h + pad;
+    const i0 = Math.max(0, Math.floor((x0 - fe) / cell)), i1 = Math.min(cols - 1, Math.ceil((x1 + fe) / cell)), j0 = Math.max(0, Math.floor((y0 - fe) / cell)), j1 = Math.min(rows - 1, Math.ceil((y1 + fe) / cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + 0.5) * cell, y = (j + 0.5) * cell;
+      const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1), d = Math.hypot(dx, dy), v = clamp(1 - d / fe, 0, 1), k = j * cols + i;
+      if (v > F.mask[k]) F.mask[k] = v; }
+  }
+}
+function fillLight(F, rects) {
+  const { cols, rows, cell, light } = F, sg = 70;
+  if (!S.overlay || !prop().cards) return;
+  for (let j = 0, k = 0; j < rows; j++) for (let i = 0; i < cols; i++, k++) {
+    const x = (i + 0.5) * cell, y = (j + 0.5) * cell; let A = 0, B = 0, W = 0;
+    for (const r of rects) { const dx = Math.max(r.x - x, 0, x - r.x - r.w), dy = Math.max(r.y - y, 0, y - r.y - r.h); const d2 = dx * dx + dy * dy; if (d2 > 9 * sg * sg) continue;
+      const w = Math.exp(-d2 / (2 * sg * sg)) * Math.min(1, r.w * r.h / 6000); A += w * r.lab[1]; B += w * r.lab[2]; W += w; }
+    if (W > 0) { const sat = Math.min(1, W) * 0.9; light[k * 3] = A / W * sat; light[k * 3 + 1] = B / W * sat; light[k * 3 + 2] = W; }
+  }
+}
+
+/* cell shapes: a pattern the size of one cell, the gap colour with a transparent hole */
+function makeMask(shape, cp, gap) {
+  if (shape === "glyph") return null;
+  const c = document.createElement("canvas"); c.width = cp; c.height = cp; const x = c.getContext("2d");
+  x.fillStyle = gap; x.fillRect(0, 0, cp, cp); x.globalCompositeOperation = "destination-out"; x.fillStyle = "#000";
+  const g = Math.max(1, Math.round(cp * 0.14));
+  if (shape === "square") x.fillRect(Math.floor(g / 2), Math.floor(g / 2), cp - g, cp - g);
+  else if (shape === "dot" || shape === "led") { x.beginPath(); x.arc(cp / 2, cp / 2, cp * (shape === "led" ? 0.34 : 0.4), 0, 7); x.fill(); }
+  else if (shape === "dash") { const h = Math.max(1, Math.round(cp * 0.46)); x.fillRect(Math.min(1, cp * 0.1), Math.round((cp - h) / 2), cp - Math.max(1, Math.round(cp * 0.16)), h); }
+  else if (shape === "triad") { const hb = Math.max(1, Math.round(cp * 0.16)); x.fillRect(0, 0, cp - 1, cp - hb); }
+  return ctx.createPattern(c, "repeat");
+}
+const BLEND = 6;                                       // crossfade steps between two marks, baked into the atlas
+function makeAtlas(cp) {
+  const m = makeMarks(cp), c = document.createElement("canvas"); c.width = cp * ((GLYPHS - 1) * BLEND + 1); c.height = cp; const x = c.getContext("2d");
+  for (let q = 1; q <= (GLYPHS - 1) * BLEND; q++) { const lo = Math.floor(q / BLEND), f = q / BLEND - lo;
+    if (lo >= 1) { x.globalAlpha = 1 - f; x.drawImage(m, lo * cp, 0, cp, cp, q * cp, 0, cp, cp); }
+    if (f > 0 && lo + 1 < GLYPHS) { x.globalAlpha = f; x.drawImage(m, (lo + 1) * cp, 0, cp, cp, q * cp, 0, cp, cp); } }
+  return c;
+}
+function makeMarks(cp) {
+  const c = document.createElement("canvas"); c.width = cp * GLYPHS; c.height = cp; const x = c.getContext("2d"); x.fillStyle = "#000"; x.strokeStyle = "#000"; x.lineCap = "butt";
+  for (let gi = 1; gi < GLYPHS; gi++) { const cx = gi * cp + cp / 2, cy = cp / 2, u = cp;
+    x.beginPath();
+    if (gi === 1) { x.arc(cx, cy, u * 0.07, 0, 7); x.fill(); }
+    else if (gi === 2) { x.arc(cx, cy, u * 0.12, 0, 7); x.fill(); }
+    else if (gi === 3) { x.fillRect(cx - u * 0.2, cy - u * 0.05, u * 0.4, u * 0.1); }
+    else if (gi === 4) { x.fillRect(cx - u * 0.22, cy - u * 0.05, u * 0.44, u * 0.1); x.fillRect(cx - u * 0.05, cy - u * 0.22, u * 0.1, u * 0.44); }
+    else if (gi === 5) { x.lineWidth = u * 0.11; x.moveTo(cx - u * 0.18, cy - u * 0.18); x.lineTo(cx + u * 0.18, cy + u * 0.18); x.moveTo(cx + u * 0.18, cy - u * 0.18); x.lineTo(cx - u * 0.18, cy + u * 0.18); x.stroke(); }
+    else { x.fillRect(cx - u * 0.28, cy - u * 0.075, u * 0.56, u * 0.15); x.fillRect(cx - u * 0.075, cy - u * 0.28, u * 0.15, u * 0.56); }
+  }
+  return c;
+}
+
+/* ───────────────────────────── a frame ───────────────────────────── */
+let prevY = null, dYmax = 0, dYwin = [], cmax = 0, costMs = 0, lastDraw = 0;
+function shadeInto(Fx, dt, stepIt) {
+  const p = prop(); Fx.t = clock; Fx.I = S.I; Fx.base = S.base ?? p.base; Fx.hue = S.hue ?? p.hue; Fx.quiet = S.quiet ?? p.quiet; Fx.palette = S.palette;
+  if (stepIt && p.step) p.step(Fx, dt);
+  p.shade(Fx, Fx.out, Fx.glow, Fx.lv);
+}
+function frame(dt, forced) {
+  const p = prop(), t0 = performance.now();
+  if (!F || F.pid !== S.p || (p.glyph && !atlas)) return;
+  pointer.sx += (pointer.x - pointer.sx) * (1 - Math.exp(-dt / 0.6)); pointer.sy += (pointer.y - pointer.sy) * (1 - Math.exp(-dt / 0.6));
+  if (forced) { pointer.sx = pointer.x; pointer.sy = pointer.y; }
+  F.px = pointer.sx; F.py = pointer.sy;
+  shadeInto(F, dt, !forced && !S.reduced);
+  // encode the tile, and read luminance per cell for the motion budget
+  const o = F.out, d = img.data, n = F.cols * F.rows;
+  if (p.triad) {
+    for (let k = 0; k < n * 3; k++) { const b = k * 3; d[k * 4] = enc(o[b]); d[k * 4 + 1] = enc(o[b + 1]); d[k * 4 + 2] = enc(o[b + 2]); d[k * 4 + 3] = 255; }
+    for (let k = 0; k < n; k++) { let y = 0; for (let c = 0; c < 3; c++) { const b = (k * 3 + c) * 3; y += Y(o[b], o[b + 1], o[b + 2]); } F.Y[k] = y / 3; }
+  } else {
+    for (let k = 0; k < n; k++) { const b = k * 3; d[k * 4] = enc(o[b]); d[k * 4 + 1] = enc(o[b + 1]); d[k * 4 + 2] = enc(o[b + 2]); d[k * 4 + 3] = 255; F.Y[k] = Y(Math.max(0, o[b]), Math.max(0, o[b + 1]), Math.max(0, o[b + 2])); }
+  }
+  tctx.putImageData(img, 0, 0);
+  // compose
+  const W = canvas.width, H = canvas.height;
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
+  if (p.glyph) {
+    const b = S.base ?? p.base; ctx.fillStyle = okCss(b, 0, 0); ctx.fillRect(0, 0, W, H);
+    gl2.globalCompositeOperation = "source-over"; gl2.clearRect(0, 0, W, H);
+    const lv = F.lv, cp = cellpx;
+    for (let j = 0, k = 0; j < F.rows; j++) for (let i = 0; i < F.cols; i++, k++) {
+      const q = Math.round(lv[k] * BLEND); if (q <= 0) continue;
+      gl2.drawImage(atlas, q * cp, 0, cp, cp, i * cp, j * cp, cp, cp);
+    }
+    gl2.globalAlpha = 1; gl2.globalCompositeOperation = "source-in"; gl2.imageSmoothingEnabled = false;
+    gl2.drawImage(tile, 0, 0, F.cols, F.rows, 0, 0, F.cols * cp, F.rows * cp);
+    ctx.drawImage(glyphLayer, 0, 0);
+  } else {
+    ctx.drawImage(tile, 0, 0, tile.width, F.rows, 0, 0, F.cols * cellpx, F.rows * cellpx);
+    ctx.fillStyle = maskPat; ctx.fillRect(0, 0, W, H);
+    if (p.shape === "led") {
+      const g = F.glow, gd = gimg.data; for (let k = 0; k < n; k++) { const b = k * 3; gd[k * 4] = enc(g[b]); gd[k * 4 + 1] = enc(g[b + 1]); gd[k * 4 + 2] = enc(g[b + 2]); gd[k * 4 + 3] = 255; }
+      gctx.putImageData(gimg, 0, 0); ctx.globalCompositeOperation = "lighter"; ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(gtile, 0, 0, F.cols, F.rows, 0, 0, F.cols * cellpx, F.rows * cellpx);
+      ctx.globalCompositeOperation = "source-over";
+    }
+  }
+  costMs = costMs * 0.9 + (performance.now() - t0) * 0.1;
+  // motion budget: the largest change of luminance a second at any cell
+  if (prevY && dt > 0) { let m = 0; for (let k = 0; k < n; k++) { const v = Math.abs(F.Y[k] - prevY[k]); if (v > m) m = v; } const r = m / dt; dYwin.push([performance.now(), r]); }
+  const now = performance.now(); dYwin = dYwin.filter(a => now - a[0] < 4000); dYmax = dYwin.reduce((a, b) => Math.max(a, b[1]), 0);
+  prevY = Float32Array.from(F.Y);
+  // chroma of the ground, sampled
+  let cm = 0; for (let k = 0; k < n; k += 7) { let r, g, b; if (p.triad) { r = g = b = 0; for (let c = 0; c < 3; c++) { const q = (k * 3 + c) * 3; r += o[q] / 3; g += o[q + 1] / 3; b += o[q + 2] / 3; } } else { r = o[k * 3]; g = o[k * 3 + 1]; b = o[k * 3 + 2]; }
+    const lab = linOk(Math.max(0, r), Math.max(0, g), Math.max(0, b)); const c = Math.hypot(lab[1], lab[2]); if (c > cm) cm = c; }
+  cmax = Math.max(cmax * 0.995, cm);
+  const ink = inkFor(S.base ?? p.base); overlay.style.setProperty("--ink", INKS[ink].css);
+}
+
+/* ───────────────────────────── the clock: stops when frozen, resumes without a jump ───────────────────────────── */
+let last = performance.now(), acc = 0, everFocused = false;
+const frozen = () => S.frozenByHand || document.hidden || (S.freezeOnBlur && everFocused && S.blurred);
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((now - last) / 1000, 0.25); last = now;
+  if (SHOT || frozen() || S.reduced) return;
+  const p = prop(); acc += dt; if (acc < 1 / p.fps) return;
+  const fdt = Math.min(acc, 3 / p.fps); acc = 0; clock += fdt * S.speed;
+  frame(fdt * S.speed);
+}
+document.addEventListener("visibilitychange", () => { last = performance.now(); acc = 0; renderNums(); });
+window.addEventListener("blur", () => { S.blurred = true; renderNums(); });
+window.addEventListener("focus", () => { S.blurred = false; everFocused = true; last = performance.now(); renderNums(); });
+window.addEventListener("pointerdown", () => { everFocused = true; S.blurred = false; }, true);
+window.addEventListener("pointermove", e => { const r = canvas.getBoundingClientRect(); pointer.x = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1); pointer.y = clamp(((e.clientY - r.top) / r.height) * 2 - 1, -1, 1); });
+window.addEventListener("deviceorientation", e => { if (e.gamma == null) return; pointer.x = clamp(e.gamma / 30, -1, 1); pointer.y = clamp((e.beta - 45) / 30, -1, 1); });
+
+/* ───────────────────────────── measures ───────────────────────────── */
+let minC = Infinity, worstY = { lo: 1, hi: 0 }, sweep = null, bench = null, sweepToken = 0;
+function resetMeasures() { minC = Infinity; worstY = { lo: 1, hi: 0 }; dYwin = []; cmax = 0; }
+function measureContrast() {
+  if (!S.overlay || SHOT) return;
+  const ink = INKS[inkFor(S.base ?? prop().base)], k = scale * dpr;
+  for (const r of textRects) {
+    const x = Math.max(0, Math.floor(r.x * k)), y = Math.max(0, Math.floor(r.y * k)), w = Math.min(canvas.width - x, Math.ceil(r.w * k)), h = Math.min(canvas.height - y, Math.ceil(r.h * k));
+    if (w <= 0 || h <= 0) continue;
+    const d = ctx.getImageData(x, y, w, h).data;
+    for (let i = 0; i < d.length; i += 8) { const yy = Y(DEC[d[i]], DEC[d[i + 1]], DEC[d[i + 2]]); if (yy < worstY.lo) worstY.lo = yy; if (yy > worstY.hi) worstY.hi = yy; }
+  }
+  minC = Math.min(contrast(ink.Y, worstY.lo), contrast(ink.Y, worstY.hi));
+}
+async function runSweep() {
+  const token = ++sweepToken, p = prop(), f = FORMS[S.form];
+  const Fs = mkField(F.cols, F.rows, F.cell, f.w, f.h); Fs.mask.set(F.mask); Fs.light.set(F.light); if (p.init) { Fs.S = F.S; }
+  const res = { light: [], dark: [], lightLoud: [], darkLoud: [] };
+  for (const loud of [false, true]) for (let b = 0.20; b <= 0.901; b += 0.02) {
+    if (token !== sweepToken) return; await new Promise(r => setTimeout(r, 0));
+    let lo = 1, hi = 0; const saveClock = clock, saveBase = S.base, saveQ = S.quiet; if (loud) S.quiet = false;
+    for (const dtm of [0, 23, 61]) {
+      S.base = b; clock = saveClock + dtm; shadeInto(Fs, 0, false);
+      const n = Fs.cols * Fs.rows, o = Fs.out;
+      for (let k = 0; k < n; k++) { if (Fs.mask[k] < 0.99) continue;
+        const subs = p.triad ? 3 : 1;
+        for (let c = 0; c < subs; c++) { const q = (k * subs + c) * 3; const yy = Y(Math.max(0, o[q]), Math.max(0, o[q + 1]), Math.max(0, o[q + 2])); if (yy < lo) lo = yy; if (yy > hi) hi = yy; } }
+      const gy = okY(b + p.gapDL); if (gy < lo) lo = gy; if (gy > hi) hi = gy;
+      if (p.glyph) { const by = okY(b); if (by > hi) hi = by; }
+    }
+    clock = saveClock; S.base = saveBase; S.quiet = saveQ;
+    const sfx = loud ? "Loud" : "";
+    if (Math.min(contrast(INKS.light.Y, lo), contrast(INKS.light.Y, hi)) >= 4.5) res["light" + sfx].push(b);
+    if (Math.min(contrast(INKS.dark.Y, lo), contrast(INKS.dark.Y, hi)) >= 4.5) res["dark" + sfx].push(b);
+  }
+  if (token === sweepToken) { sweep = res; renderNums(); }
+}
+function runBench() {
+  const p = prop(), cell = F.cell, cols = Math.ceil(2560 / cell), rows = Math.ceil(1440 / cell);
+  const Fb = mkField(cols, rows, cell, 2560, 1440); if (p.init) p.init(Fb);
+  const t0 = performance.now(); const N = 5;
+  for (let i = 0; i < N; i++) { shadeInto(Fb, 1 / p.fps, true); }
+  const shade = (performance.now() - t0) / N;
+  // composing at full size: encode, upload and scale (the glyph path draws each mark)
+  const cv = document.createElement("canvas"); cv.width = 2560; cv.height = 1440; const c2 = cv.getContext("2d");
+  const tl = document.createElement("canvas"); tl.width = cols * (p.triad ? 3 : 1); tl.height = rows; const t2 = tl.getContext("2d"); const id = t2.createImageData(tl.width, rows);
+  const cp = Math.round(cell); const t1 = performance.now();
+  for (let i = 0; i < N; i++) {
+    const o = Fb.out, d = id.data; for (let k = 0; k < o.length / 3; k++) { d[k * 4] = enc(o[k * 3]); d[k * 4 + 1] = enc(o[k * 3 + 1]); d[k * 4 + 2] = enc(o[k * 3 + 2]); d[k * 4 + 3] = 255; }
+    t2.putImageData(id, 0, 0); c2.imageSmoothingEnabled = false; c2.drawImage(tl, 0, 0, tl.width, rows, 0, 0, cols * cp, rows * cp);
+    if (p.glyph) { const at = makeAtlas(cp); for (let k = 0; k < cols * rows; k++) { const q = 1 + (k * 7) % ((GLYPHS - 1) * BLEND); c2.drawImage(at, q * cp, 0, cp, cp, (k % cols) * cp, ((k / cols) | 0) * cp, cp, cp); } }
+  }
+  c2.getImageData(0, 0, 1, 1);
+  const comp = (performance.now() - t1) / N;
+  bench = { shade, comp, cols, rows }; renderNums();
+}
+
+/* ───────────────────────────── the panel ───────────────────────────── */
+const fmt = (v, d = 2) => v.toFixed(d);
+function ranges(arr) { if (!arr.length) return "nowhere"; const out = []; let a = arr[0], b = arr[0];
+  for (let i = 1; i < arr.length; i++) { if (arr[i] - b > 0.021) { out.push([a, b]); a = arr[i]; } b = arr[i]; } out.push([a, b]);
+  return out.map(([x, y]) => `L ${fmt(x)} to ${fmt(y)}`).join(", "); }
+function renderNums() {
+  const p = prop(), base = S.base ?? p.base, ink = inkFor(base), state = SHOT ? "still" : S.reduced ? "a still frame (reduced motion)" : frozen() ? "frozen, the clock stopped" : "running";
+  const rows = [
+    ["Where it sits", `${p.sits} Ground L ${fmt(base)} (luminance ${fmt(okY(base), 3)}), ${ink} ink.`],
+    ["Worst contrast", minC === Infinity ? "measuring…" : `<span class="${minC >= 4.5 ? "pass" : "fail"}">${fmt(minC, 1)} : 1</span> under text, worst pixel since the last change ${minC >= 4.5 ? "(passes 4.5)" : "(fails 4.5)"}${(S.quiet ?? p.quiet) ? ", quieting under text" : ", not quieting"}`],
+    ["Readable", sweep ? `quieting: light ink ${ranges(sweep.light)}, dark ink ${ranges(sweep.dark)}. Not quieting: light ink ${ranges(sweep.lightLoud)}, dark ink ${ranges(sweep.darkLoud)} (at this intensity)` : "sweeping…"],
+    ["Fastest change", `${fmt(dYmax, 3)} luminance a second at the worst cell`],
+    ["Colour", `ground chroma at most ${fmt(cmax, 3)}; card art's median ${fmt(D.artChroma.median, 3)}, top tenth ${fmt(D.artChroma.p90, 3)}`],
+    ["Frame rate", `${p.fps} a second, ${state}`],
+    ["In the app", p.shader],
+    ["Cost here", bench ? `${fmt(bench.shade + bench.comp, 1)} ms a 2560 × 1440 frame (${bench.cols} × ${bench.rows} cells: shading ${fmt(bench.shade, 1)}, composing ${fmt(bench.comp, 1)}); ${fmt(costMs, 1)} ms for this view` : "timing…"],
+  ];
+  document.getElementById("nums").innerHTML = rows.map(([a, b]) => `<div class="row"><div class="m">${a}</div><div class="v">${b}</div></div>`).join("");
+}
+function slider(label, min, max, step, get, set, show = v => v) {
+  const d = document.createElement("div"); d.className = "ctl";
+  d.innerHTML = `<div class="m">${label}</div><input type="range" min="${min}" max="${max}" step="${step}" aria-label="${label}"><div class="val m"></div>`;
+  const i = d.querySelector("input"), v = d.querySelector(".val"); i.value = get(); v.textContent = show(+i.value);
+  i.oninput = () => { set(+i.value); v.textContent = show(+i.value); }; return d;
+}
+function seg(label, opts, get, set) {
+  const d = document.createElement("div"); d.className = "ctl"; d.innerHTML = `<div class="m">${label}</div><div class="seg" style="grid-column: 2 / 4"></div>`;
+  const s = d.querySelector(".seg");
+  opts.forEach(([v, name, disabled]) => { const b = document.createElement("button"); b.textContent = name; if (disabled) b.disabled = true; if (get() === v) b.classList.add("on");
+    b.onclick = () => { set(v); s.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); }; s.appendChild(b); });
+  return d;
+}
+let rebuildT = 0;
+function soon(full) { clearTimeout(rebuildT); rebuildT = setTimeout(() => { full ? layout() : build(); renderNums(); sweep = null; if (SHOT) return; setTimeout(runSweep, 200); setTimeout(runBench, 900); }, 60); }
+function ctls() {
+  const p = prop(), c = document.getElementById("ctls"); c.innerHTML = "";
+  c.append(
+    slider("Intensity", 0, 1, 0.01, () => S.I, v => { S.I = v; resetMeasures(); if (S.reduced) frame(0, true); soon(false); }, v => v < 0.2 ? "subtle" : v > 0.7 ? "present" : fmt(v)),
+    slider("Cell", 3, 24, 1, () => S.cell ?? p.cell, v => { S.cell = v; soon(false); }, v => v + " px"),
+    slider("Speed", 0, 2, 0.05, () => S.speed, v => { S.speed = v; resetMeasures(); }, v => fmt(v, 1) + "×"),
+    p.palettes ? seg("Palette", TIDE.map((x, i) => [i, x[4].split(" and ")[0]]), () => S.palette, v => { S.palette = v; resetMeasures(); if (S.reduced) frame(0, true); })
+      : slider("Hue", 0, 360, 1, () => S.hue ?? p.hue, v => { S.hue = v; resetMeasures(); if (S.reduced) frame(0, true); }, v => p.usesHue ? v + "°" : "none"),
+    slider("Ground", 0.2, 0.9, 0.01, () => S.base ?? p.base, v => { S.base = v; soon(false); }, v => "L " + fmt(v)),
+    seg("Under text", [[true, "Quiets"], [false, "Does not"]], () => S.quiet ?? p.quiet, v => { S.quiet = v; soon(false); }),
+    seg("Screen", [[true, "Over it"], [false, "Ground alone"]], () => S.overlay, v => { S.overlay = v; soon(true); }),
+    seg("Form", [["desk", "Desk"], ["phone", "Phone"]], () => S.form, v => { S.form = v; soon(true); }),
+    seg("Motion", [[false, "Moving"], [true, "Still frame"]], () => S.reduced, v => { S.reduced = v; frame(0, true); renderNums(); }),
+    seg("Clock", [[false, "Running"], [true, "Freeze"]], () => S.frozenByHand, v => { S.frozenByHand = v; last = performance.now(); renderNums(); }),
+    seg("Unfocused", [[true, "Stops"], [false, "Keeps going"]], () => S.freezeOnBlur, v => { S.freezeOnBlur = v; }),
+  );
+  const r = document.createElement("div"); r.className = "ctl"; r.innerHTML = `<div class="m"></div><div class="seg" style="grid-column: 2 / 4"><button>Reset this proposal</button></div>`;
+  r.querySelector("button").onclick = () => { S.cell = S.base = S.hue = S.quiet = null; S.I = 0.5; S.speed = 1; S.palette = 0; ctls(); soon(false); }; c.append(r);
+}
+function pick(i) {
+  S.p = i; S.cell = S.base = S.hue = S.quiet = null; S.palette = 0; clock = 0;
+  document.querySelectorAll("#names button").forEach((b, j) => b.classList.toggle("on", j === i));
+  const p = prop(); document.getElementById("pidx").textContent = `Proposal ${i + 1} of ${PROPOSALS.length}`;
+  document.getElementById("pname").textContent = p.name; document.getElementById("pidea").textContent = p.idea;
+  ctls(); soon(false);
+}
+const nav = document.getElementById("names");
+PROPOSALS.forEach((p, i) => { const b = document.createElement("button"); b.innerHTML = `<span>${i + 1}</span>${p.name}`; b.onclick = () => pick(i); nav.appendChild(b); });
+document.addEventListener("keydown", e => { if (e.target.tagName === "INPUT") return; const n = +e.key; if (n >= 1 && n <= PROPOSALS.length) pick(n - 1); });
+
+document.fonts.ready.then(() => {
+  if (Q.get("ground") === "alone") S.overlay = false;
+  layout(); pick(S.p); renderNums();
+  if (SHOT) { setTimeout(() => { build(); window.__ready = true; }, 100); return; }
+  requestAnimationFrame(loop);
+  setInterval(() => { measureContrast(); renderNums(); }, 500);
+  let rt = 0; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { layout(); }, 120); });
+});
+</script>
+</body>
+</html>
