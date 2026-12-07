@@ -1462,7 +1462,10 @@ fun neueMain(args: Array<String>) {
                     val until = started + ms * 1_000_000
                     while (System.nanoTime() < until) {
                         if (scene.hasInvalidations()) {
-                            if (noting) FrameAskers.of(scene).ifEmpty { listOf("no frame waiter") }.forEach { waitedAtRest.merge(it, 1, Int::plus) }
+                            if (noting) {
+                                FrameAskers.of(scene).ifEmpty { listOf("no frame waiter") }.forEach { waitedAtRest.merge(it, 1, Int::plus) }
+                                FrameAskers.recomposerWork(scene).forEach { waitedAtRest.merge("recomposer: $it", 1, Int::plus) }
+                            }
                             clock.timed()
                             frames++
                         } else {

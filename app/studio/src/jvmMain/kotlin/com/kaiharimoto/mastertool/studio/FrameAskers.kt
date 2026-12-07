@@ -20,6 +20,29 @@ internal object FrameAskers {
     }
 
     /**
+     * What the recomposer holds to do (`snapshotInvalidations`: the state objects whose change it will recompose for;
+     * `compositionInvalidations`: compositions invalidated directly), in words: when the recomposer is what waits for a
+     * frame, this says why.
+     */
+    fun recomposerWork(root: Any): List<String> {
+        val out = ArrayList<String>()
+        walk(root, IdentityHashMap(), 0) { o ->
+            if (o.javaClass.name == "androidx.compose.runtime.Recomposer") {
+                var c: Class<*>? = o.javaClass
+                while (c != null) {
+                    c.declaredFields.filter { it.name.contains("Invalidation") || it.name.contains("AwaitingApply") }.forEach { f ->
+                        val v = runCatching { f.isAccessible = true; f.get(o) }.getOrNull()
+                        val text = v?.toString()?.take(400).orEmpty()
+                        if (text.isNotBlank() && text != "[]" && !text.endsWith("[]")) out += "${f.name}: $text"
+                    }
+                    c = c.superclass
+                }
+            }
+        }
+        return out
+    }
+
+    /**
      * The continuations a clock holds, whatever keeps them: Compose 1.11 keeps its waiters in an `AwaiterQueue` of
      * androidx.collection lists, not a java Collection, so the walk goes to any continuation within a few fields.
      */
