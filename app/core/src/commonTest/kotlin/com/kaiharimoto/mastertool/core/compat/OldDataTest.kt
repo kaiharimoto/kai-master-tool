@@ -2283,4 +2283,20 @@ class OldDataTest {
         assertEquals(emptyList(), calls.single().because)
         assertEquals(emptyList(), calls.single().reads)
     }
+
+    /**
+     * REDTEAM X5: a World script's output no longer proves a number. A ledger record written before, CHECKED on `world_run`,
+     * is kept as it was and said with its kind; one beside a real check keeps that check's word.
+     */
+    @Test
+    fun aLedgerRecordAWorldScriptProvedBeforeKeepsItsStatusAndSaysItsKind() {
+        val old = com.kaiharimoto.mastertool.core.ai.evidence.Ledger.read(
+            """[{"entry":"Ash is live 96.0% of the time.","proofs":[{"tool":"world_run","input":"{\"path\":\"lib/odds.js\"}","excerpt":"96.0%","at":1,"deck":"d"}],"status":"CHECKED","checkedAt":1},""" +
+                """{"entry":"Opens 74.2% and bricks 25%.","proofs":[{"tool":"hand_odds","input":"{}","excerpt":"74.2%"},{"tool":"world_run","input":"{}","excerpt":"25%"}],"status":"CHECKED"}]""",
+        )
+        assertEquals(2, old.size)
+        assertEquals(com.kaiharimoto.mastertool.core.ai.evidence.Proven.Status.CHECKED, old[0].status, "kept as it was")
+        assertEquals("computed by a World script, not checked by the app", com.kaiharimoto.mastertool.core.ai.evidence.Ledger.mark(old[0]))
+        assertEquals("checked by hand_odds; a World script's numbers not checked by the app", com.kaiharimoto.mastertool.core.ai.evidence.Ledger.mark(old[1]))
+    }
 }

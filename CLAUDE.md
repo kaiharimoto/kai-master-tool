@@ -1128,7 +1128,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   `Evidence.judge`), else it is refused unless marked "(estimate)"; its proof is kept in `ai/evidence/<deck>.json`
   (`Ledger`), marked stale when the deck changes and checked again (`recheckGuide`). The fact-check's "ok" is held to what
   it looked up (`FactCheck.ground`). Rulings read Konami's OCG Q&A from YGOrganization first (`YgoOrg`), always with the
-  OCG caveat, then Yugipedia. A new place Ai writes numbers people rely on goes through the same check.
+  OCG caveat, then Yugipedia. A new place Ai writes numbers people rely on goes through the same check. **A free World
+  script is a tier, never a check** (X5, `Evidence.SCRIPT_TOOLS`): a number only `world_run` printed is written "(per a World
+  script)" and kept as QUOTED; the instruments (`world_tool`, `run_instrument`) and admitted packages stay proofs, and an
+  older record proved by a script keeps its status and is said with its kind (`Ledger.mark`). No new `Proven.Status` value:
+  an older build reads an unknown one as CHECKED.
 - **Verification** (Phase I, I.6; `NEUE.md` §4k Test scores):
   - **Every Test scores set is graded in CI on a scripted model** (`EvalOracleTest`): an oracle passes and a guesser
     fails. A new answer set goes in its list.

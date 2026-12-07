@@ -124,7 +124,7 @@ version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew 
 - **Not built in S5**: A13's stale mark on a message whose deck print moved, leases (A11), X6's "logged with the row's words",
   the decision-log check (needs G2).
 
-## 4¾. S6 as built (successor, 2026-12-07)
+## 4¾. S6 and X5 as built (successor, 2026-12-07)
 
 - **S6, turns**: `desk_ai_say {words ≤ 4,000, conversation?, new?}` (`OperatorOperate.aiSay`, contract 3). It goes in only
   through `AiState.claudeSays` → `sendTurn(words, OperatorWords.BY)` (`neue/ai/AiClaudeTurns.kt`). `send` now leaves the
@@ -135,6 +135,11 @@ version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew 
   rest. The person speaking there tells Claude the thread closed (`personSpoke`). `AiChat` labels Claude's turns
   "Claude, for you" and drops the lead. Tests: `OperatorTurnsTest`, `ChannelGovernorTest.claudeTakesATurnOnly…`,
   `OperatorChannelLawTest` (`sendTurn` only with BY).
+- **X5**: `Evidence.SCRIPT_TOOLS = {world_run}` counts as quoted (`quoted()`). Such an entry needs "(per a World script)",
+  else it is refused; it is kept QUOTED, and `Ledger.mark` says "per a World script". Old CHECKED records on `world_run`
+  are untouched and said with their kind. `world_tool` runs instruments only, so it stays a proof. Tests:
+  `EvidenceTest.aWorldScriptsNumberIsATierNeverACheck`, `OldDataTest.aLedgerRecordAWorldScriptProvedBefore…`.
+  BrainItems still reads an old script-CHECKED record as checked (untouched, by the coordinator's word).
 
 ## 5. S5 as it was planned
 
