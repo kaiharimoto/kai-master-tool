@@ -166,7 +166,9 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 
 - **`tools/lounge/smoke.sh` clicks fixed pixel coordinates** on the guest page at 1280 × 800. Any change to type or
   layout that reaches `:guest` (every slice from 1 on) moves them: slice 1 moved the room's chat field (480 → 504) and the
-  deck's Use (427 → 446), and CI's Browser job failed with "kai never heard the room's chat". Fix them from the job's
+  deck's Use (427 → 446), and CI's Browser job failed with "kai never heard the room's chat"; slice 2 moved them again
+  (the chat 504 → 492, Sit 1104,345 → 1128,357, Use 1219,446 → 1224,448: a rule is now 12 px of space, and an action's
+  target is its words plus a few pixels, no longer a box). The table's throw (668,635) held. Fix them from the job's
   `lounge-smoke` artifact (its numbered screenshots), and prove it locally: `./gradlew :guest:guestBundle
   -Pmastertool.android=true`, then `NODE_PATH=/opt/node-tools/node_modules tools/lounge/smoke.sh`.
 - `WindowHandoverTest.aHandoverCalledOffBringsTheTreeBack` is frame-timing and flaky on CI (failed once on `dbf48e2`, passed

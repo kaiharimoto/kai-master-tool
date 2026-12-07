@@ -36,8 +36,8 @@ cd "$shots"
 rm -rf profile
 node "$here/walk.js" http://127.0.0.1:47391/ . "wait:15000;;shot:1-passcode;;type:labrynth-night;;key:Enter;;wait:8000;;shot:2-name;;\
 type:Rin;;key:Enter;;wait:8000;;shot:3-lobby;;click:1232,24;;wait:3000;;click:234,200;;type:$ydke;;click:477,200;;wait:3000;;shot:4-decks;;\
-click:1169,24;;wait:2000;;click:1214,177;;wait:2500;;click:234,504;;type:hello from the rail;;key:Enter;;wait:2000;;\
-click:1104,345;;wait:2500;;shot:5-seated;;click:1219,446;;wait:10000;;shot:6-table;;\
+click:1169,24;;wait:2000;;click:1214,177;;wait:2500;;click:234,492;;type:hello from the rail;;key:Enter;;wait:2000;;\
+click:1128,357;;wait:2500;;shot:5-seated;;click:1224,448;;wait:10000;;shot:6-table;;\
 click:668,635;;wait:10000;;shot:7-thrown;;cut:;;wait:300;;shot:8-dropped;;wait:15000;;shot:9-back"
 
 fail() { grep "\[lounge\]" "$log" | tail -20; echo "$1"; exit 1; }
