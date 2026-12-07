@@ -3883,7 +3883,7 @@ lean on slash commands (`/excavate`, `/banishhand`) — our command line, but as
 The classic play stage's rules hold here too (`docs/classic`): point-and-drop beats menus; the indicator is
 the intent; a gesture holds a card, not a place; seed everything; no modal viewers.
 
-**The model** (`core/duel`, beside `core/board` — which is ported to the 3DS and frozen by golden vectors, so it
+**The model** (`core/duel`, beside `core/board` — which was ported to the 3DS (retired 2026-12) and is kept as it is, so it
 is never the duel's): `DuelState` is two `SeatState`s (LP; hand, deck, Extra Deck, GY, banished; five Monster
 and five Spell & Trap Zones — 0 and 4 the Pendulum Zones — and a Field Zone), the two Extra Monster Zones they
 share, the turn, the phase, a **chain written down by hand** (`ChainLink`s), target `Arrow`s, who is thinking.

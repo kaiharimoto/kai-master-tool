@@ -15,6 +15,8 @@ package com.kaiharimoto.mastertool.core.input
  * [ShortcutTable] binds, spelled the same way — the guide renders both lists and
  * they must not disagree with each other on the same screen.
  *
+ * (The 3DS port was retired in 2026-12; the column below stays as its record, and nothing checks it against C now.)
+ *
  * [button] is the **3DS port's** idiom, and it is optional for a second reason
  * on top of that one: the console is behind, so a gesture that has no console
  * idiom *yet* is a fact rather than a fault. What it buys is that the ones which

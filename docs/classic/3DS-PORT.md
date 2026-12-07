@@ -1,4 +1,8 @@
-# The 3DS port
+# The 3DS port (retired)
+
+> **Retired on kai's word, 2026-12-07.** The `3ds/` tree, its workflows and the golden vectors are deleted from the
+> repository; they live in history at the commit before this file moved here. The published `3ds-v*` releases stay,
+> and `AppVersion.parse` keeps telling their tags apart from the APK's. What follows is the record as it stood.
 
 kai asked for the app on a New 3DS, sideloaded as a `.cia`, redesigned around
 the touchscreen, with the fishbowl as the demo — and then, on being told the

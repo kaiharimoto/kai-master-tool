@@ -78,24 +78,6 @@ both are written on the files they bit:
   card is drawn and where a finger lands are two different places**. Hit-test
   against the quad the thing is drawn as.
 
-## Changing the 3DS port
-
-`3ds/` shares no code with `app/` and cannot — there is no Kotlin target for
-Horizon OS. It shares the *arithmetic*, and it proves it:
-
-```bash
-make -C 3ds/test test     # host gcc, no devkitARM, about a second
-```
-
-`GoldenVectorExportTest` in `:core` writes `3ds/test/vectors/`, and the C
-compiled with the host compiler asserts against the same files. **If a change in
-`:core` moves a zone, the `vectors` CI job goes red — that is not a bug.** It
-means the console's copy of the rule has to move too, and the regenerated vectors
-belong in the same commit so a reviewer can see it happen.
-
-One rule keeps all of that true: `3ds/src/core/` may never `#include` a libctru
-header. See [`docs/PORT.md`](docs/PORT.md).
-
 ## Pull requests
 
 - Say which module you changed and whether `./gradlew :core:jvmTest` passed.
