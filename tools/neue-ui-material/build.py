@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Builds docs/neue-ui/material/round-1.html: the template with its fonts and card pictures inlined.
+"""Builds docs/neue-ui/material/round-<n>.html: the round's template with its fonts and card pictures inlined.
 
-    python3 tools/neue-ui-material/build.py --cache <dir>
+    python3 tools/neue-ui-material/build.py --cache <dir>                 # round one, downloading the pictures once
+    python3 tools/neue-ui-material/build.py --round 2 --data-from docs/neue-ui/material/round-1.html
+                                                                          # round two, the pictures lifted from round one
 
 Card pictures are YGOPRODeck's renders of the lab deck (lab.ydkx) and a few staples, downloaded into the cache once and
 shrunk to what the mockup draws (136 px wide, the deck's card at 2x). Each card's mean colour in OKLab is computed here,
@@ -13,7 +15,6 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FONTS = os.path.join(ROOT, "app/neue/src/commonMain/composeResources/font")
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(ROOT, "docs/neue-ui/material/round-1.html")
 
 POOL = [14558127, 23434538, 97268402, 94145021, 10045474, 24224830, 65681983, 38814750, 89631139,
         81497285, 2347656, 73602965, 1225009, 37629703, 74018812, 5380979, 92714517, 80101899,
@@ -65,8 +66,19 @@ def jpeg(img, q):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cache", required=True)
+    ap.add_argument("--cache")
+    ap.add_argument("--round", type=int, default=1)
+    ap.add_argument("--data-from", help="a page this script built, whose cards and fonts are reused instead of downloading")
     a = ap.parse_args()
+    out = os.path.join(ROOT, f"docs/neue-ui/material/round-{a.round}.html")
+    template = os.path.join(HERE, f"round-{a.round}.template.html")
+    if a.data_from:
+        page = open(a.data_from).read()
+        i = page.index("const D = ") + len("const D = ")
+        data = json.loads(page[i:page.index(";\nconst Q =", i)])
+        return write(template, out, data)
+    if not a.cache:
+        ap.error("--cache or --data-from is needed")
     os.makedirs(a.cache, exist_ok=True)
     m, e, s = deck()
     ids = sorted(set(m + e + s + POOL))
@@ -106,13 +118,17 @@ def main():
                     "art": jpeg(Image.open(crop).convert("RGB").resize((576, 576), Image.LANCZOS), 78)},
         "artChroma": {"median": round(chromas[len(chromas) // 2], 4), "p90": round(chromas[int(len(chromas) * 0.9)], 4)},
     }
-    html = open(os.path.join(HERE, "round-1.template.html")).read()
+    write(template, out, data)
+
+
+def write(template, out, data):
+    html = open(template).read()
     html = html.replace("__FONT_R__", b64(os.path.join(FONTS, "guide_instrumentsans_regular.ttf")))
     html = html.replace("__FONT_M__", b64(os.path.join(FONTS, "guide_instrumentsans_medium.ttf")))
     html = html.replace("/*__DATA__*/null", json.dumps(data, separators=(",", ":")))
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    open(OUT, "w").write(html)
-    print(OUT, len(html) // 1024, "KB")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    open(out, "w").write(html)
+    print(out, len(html) // 1024, "KB")
 
 
 if __name__ == "__main__":
