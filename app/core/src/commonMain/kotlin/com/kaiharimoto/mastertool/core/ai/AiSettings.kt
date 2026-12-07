@@ -137,6 +137,9 @@ object AiSettings {
         "ai.sleepCueCooling",
         // Heavy Swarm (Phase X): whether a standing study runs on this desk is the person's alone, never Ai's.
         "ai.heavySwarm", "ai.swarmKeepAwake", "ai.swarmLoginStart",
+        // What draws the window (docs/PERFORMANCE.md §1): one that cannot draw on this computer is a window that never
+        // opens, so it is the person's alone (Settings › Diagnostics, or Claude at your desk for them), never Ai's.
+        "renderer",
     )
 
     /**

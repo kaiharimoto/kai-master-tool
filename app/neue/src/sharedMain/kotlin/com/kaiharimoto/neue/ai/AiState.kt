@@ -376,8 +376,12 @@ class AiState(internal val h: NeueHolders) {
     /** A face Ai chose for itself (the `express` tool). */
     fun express(e: Expression, seconds: Int) = mood.express(e, seconds.toDouble(), clock())
 
-    /** The face now, from what Ai is doing. */
-    fun tickFace() {
+    /**
+     * The face now, from what Ai is doing. [restNow]: ambient motion has come to rest (`Ambient`), so the face falls asleep
+     * now rather than at its own minute: the two minutes agree, and the face clock stops until input (docs/PERFORMANCE.md §1).
+     */
+    fun tickFace(restNow: Boolean = false) {
+        val now = clock()
         face = mood.at(
             AiSignals(
                 running = running,
@@ -391,8 +395,8 @@ class AiState(internal val h: NeueHolders) {
                 hearing = hearing,
                 aloud = aloud,
             ),
-            clock(),
-            h.lastInput / 1e9,
+            now,
+            if (restNow) now - MoodTracker.SLEEP_AFTER - 1.0 else h.lastInput / 1e9,
         )
     }
 

@@ -13,6 +13,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,6 +52,7 @@ object WindowGrab {
     @Composable
     fun Surface(content: @Composable () -> Unit) {
         val layer = rememberGraphicsLayer()
+        val density = LocalDensity.current
         LaunchedEffect(Unit) { surfaces++ }
         androidx.compose.runtime.DisposableEffect(Unit) { onDispose { surfaces-- } }
         LaunchedEffect(asked) {
@@ -56,6 +60,10 @@ object WindowGrab {
             withFrameNanos { }
             withFrameNanos { }
             val picture = runCatching { Image.makeFromBitmap(layer.toImageBitmap().asSkiaBitmap()) }.getOrNull()
+            // Let the window's layers go (docs/PERFORMANCE.md §1): recording the whole tree made this layer the parent of
+            // every layer in it, and Compose never closes a released layer while a parent still holds it. Recorded empty,
+            // it holds none, and a layer released since the grab is closed now instead of never.
+            runCatching { layer.record(density, LayoutDirection.Ltr, IntSize(1, 1)) {} }
             val all = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
             all.forEach { it.complete(picture) }
         }

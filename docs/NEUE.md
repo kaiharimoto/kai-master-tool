@@ -4964,8 +4964,10 @@ dimming pool cards with an overlay instead of a layer, smaller decoded art on th
   difference is reported, never failed, since a layout may change on purpose: read the summary before a fast-forward.
   The pool and art are cached a week, so a late picture is not mistaken for a change.
 - **Frame and memory budgets.** With `--measure` the studio times 30 whole repaints once the page has settled and reads
-  the heap after a collection (`<name>.measure.json`). It also notes whether the page still asks for frames with nothing
-  moving: Ai's face paces itself, so that is reported, not budgeted. `tools/budgets.py` holds each page to
+  the heap after a collection (`<name>.measure.json`). It counts the frames the page asks for over three real seconds,
+  awake and at rest (`awakeFps`, `restFps`), and **every page is held to 0 at rest** (1.2.19, `docs/PERFORMANCE.md` §1):
+  faces and breathing squares wait on `Ambient`. That was "reported, not budgeted" until 1.2.18 drew all night and died of
+  native memory. The builder is shot with the Ai panel docked as Ai and as Chessy too. `tools/budgets.py` holds each page to
   `tools/budgets.json`, set at about twice what CI measured; a page over its budget fails the build. Raise a budget only
   with the reason in the commit.
 

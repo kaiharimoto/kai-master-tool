@@ -1358,6 +1358,14 @@ proves it (a raster comparison, a memo-against-old test, studio shots). The rule
   itself: Chessy steps every frame only while she is `lively`, else every ~65 ms (`ChessyPacingTest`); each frame asked
   for is the whole window repainted. Measure with the palette's *Show
   frame times* (`FrameStats`, `FrameMeter`).
+- **Ambient motion rests** (`docs/PERFORMANCE.md` §1). Neue 1.2.18 drew 33+ frames a second all night through its faces,
+  and died of native memory at 52 GB. A loop that moves on its own (a face, a breathing square) waits on
+  `Ambient.awaitAwake()` (`kit/Ambient.kt`). The app rests after a minute with no input, or while the window is unfocused,
+  and stays awake while Ai works. Input wakes it. The studio's `restFps` is held to **0 on every page** by
+  `tools/budgets.json`. A new page or face is shot there too.
+- The minute line in `logs/neue.log` (and `desk_status`) carries the process's private bytes, its working set, the frames
+  drawn in the last minute and the render API (`ProcessMemory`, `WindowFrames`). `NeuePreferences.renderer` chooses the
+  renderer before the first window. Windows soaks: dispatch `build-app.yml` with `soak`.
 - A modifier on every card is a `Modifier.Node` (`CursorNode`, `onPointer`), never a keyless `composed {}`; never read
   layout-written state (bounds) in composition.
 - Pointer, drag, animation and z-order values are read in `offset {}`/`layout {}`/`graphicsLayer {}`/draw

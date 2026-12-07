@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.perf.LiveFaces
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
+import com.kaiharimoto.neue.ai.avatar.REST_SETTLE_NS
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyEye
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyFaces
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyFit
@@ -88,9 +91,24 @@ fun ChessyAvatar(
     val saying by rememberUpdatedState(spoken)
     val centre = remember { FloatArray(3) }
     val foils = remember { ChessyFoils() }
+    if (!still) LiveFaces.Showing("chessy", size.value.toInt())
     LaunchedEffect(rig) {
         var last = 0L
+        var restAt = 0L
         while (true) {
+            // At rest (`Ambient`) she finishes settling (falling asleep) for at most REST_SETTLE_NS, then holds the frame
+            // she last drew and asks for nothing until she wakes (docs/PERFORMANCE.md §1).
+            if (!Ambient.awake) {
+                if (restAt == 0L) restAt = System.nanoTime()
+                val settling = rig.frame.lively || body.busy || blend.busy
+                if (!settling || System.nanoTime() - restAt > REST_SETTLE_NS) {
+                    Ambient.awaitAwake()
+                    last = 0L
+                    restAt = 0L
+                }
+            } else {
+                restAt = 0L
+            }
             withFrameNanos { now ->
                 val dt = if (last == 0L) 16f else ((now - last) / 1e6f).coerceIn(0f, ChessyRig.MAX_STEP)
                 last = now

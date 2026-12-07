@@ -182,6 +182,15 @@ class OldDataTest {
     }
 
     @Test
+    fun settingsFromBeforeTheRendererChoiceDrawAsTheyDid() {
+        // 1.2.18 and before wrote no `renderer`: Skiko chooses, as it always did (docs/PERFORMANCE.md §1).
+        val p = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"INK","operator":{"on":true}}""").sanitised()
+        assertEquals(com.kaiharimoto.mastertool.core.prefs.Renderer.AUTO, p.renderer)
+        // 1.2.19's own shape reads back as written.
+        assertEquals("opengl", prefs.decodeFromString(NeuePreferences.serializer(), """{"renderer":"opengl"}""").sanitised().renderer)
+    }
+
+    @Test
     fun settingsFromALaterVersionStillReadHere() {
         val future = """{"theme":"PAPER","somethingNew":{"a":1},"ai":{"name":"Kai","futureField":true},"sync":{"service":"folder","folder":"/x","later":2}}"""
         val p = prefs.decodeFromString(NeuePreferences.serializer(), future)

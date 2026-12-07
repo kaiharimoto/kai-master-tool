@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.chessy
 
+import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
@@ -365,6 +366,8 @@ fun ChessyGlitchName(name: String, color: Color, modifier: Modifier = Modifier, 
         val r = kotlin.random.Random(name.hashCode())
         while (true) {
             delay(1800L + r.nextLong(3200L))
+            // At rest her name holds still (docs/PERFORMANCE.md §1): each tear is five frames of the whole window.
+            Ambient.awaitAwake()
             repeat(5) { tear = r.nextInt(1, 1000); delay(55L) }
             tear = 0
         }

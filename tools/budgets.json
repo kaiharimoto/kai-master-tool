@@ -1,9 +1,49 @@
 {
-  "about": "Phase I, I.7: each studio page's frame and memory budget, held by tools/budgets.py in build-app.yml's studio job. A repaint is the whole 1920x1080 window in software Skia, timed 30 times once the page has settled; the heap is after a collection. Set at about twice what CI measured on 2026-10-12 (builder 263 ms, duel 58, present 72, world 5 — world held at twice the 57 ms a desk measured, since CI's reading is far below it; heaps 43-59 MB); raise one only with a reason in the commit.",
+  "about": "Phase I, I.7: each studio page's frame and memory budget, held by tools/budgets.py in build-app.yml's studio job. A repaint is the whole 1920x1080 window in software Skia, timed 30 times once the page has settled; the heap is after a collection. Set at about twice what CI measured on 2026-10-12 (builder 263 ms, duel 58, present 72, world 5 — world held at twice the 57 ms a desk measured, since CI's reading is far below it; heaps 43-59 MB); raise one only with a reason in the commit. restFps (docs/PERFORMANCE.md §1): the frames a page asks for per second once at rest (Ambient: no input for its minute), counted over three real seconds; held at 0 on every page, the Ai panel docked as Ai and as Chessy too. A page may allow frames at rest by name for content that changes by itself on a clock (restFramesPerMinute, with restWhy): at most that many frames in each started minute of the rest window.",
   "pages": {
-    "builder": { "medianMs": 530, "p95Ms": 600, "heapMb": 120 },
-    "duel": { "medianMs": 120, "p95Ms": 140, "heapMb": 120 },
-    "world": { "medianMs": 120, "p95Ms": 150, "heapMb": 120 },
-    "present": { "medianMs": 145, "p95Ms": 160, "heapMb": 120 }
+    "builder": {
+      "medianMs": 530,
+      "p95Ms": 600,
+      "heapMb": 120,
+      "restFps": 0
+    },
+    "duel": {
+      "medianMs": 120,
+      "p95Ms": 140,
+      "heapMb": 120,
+      "restFps": 0
+    },
+    "world": {
+      "medianMs": 120,
+      "p95Ms": 150,
+      "heapMb": 120,
+      "restFps": 0,
+      "restFramesPerMinute": 1,
+      "restWhy": "The taskbar's clock: the time changes once a minute (Taskbar.kt Clock), real content, not ambient motion."
+    },
+    "present": {
+      "medianMs": 145,
+      "p95Ms": 160,
+      "heapMb": 120,
+      "restFps": 0
+    },
+    "builder-ai": {
+      "medianMs": 530,
+      "p95Ms": 600,
+      "heapMb": 120,
+      "restFps": 0
+    },
+    "builder-chessy": {
+      "medianMs": 530,
+      "p95Ms": 600,
+      "heapMb": 120,
+      "restFps": 0
+    },
+    "builder-kai": {
+      "medianMs": 530,
+      "p95Ms": 600,
+      "heapMb": 120,
+      "restFps": 0
+    }
   }
 }

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.ai.swarm.SwarmJournalDialog
 import com.kaiharimoto.neue.ai.swarm.SwarmStartDialog
 import com.kaiharimoto.neue.remote.RemotePanel
@@ -201,7 +202,12 @@ fun NeueRoot(h: NeueHolders, launchEffects: Boolean = true) {
     h.focus = focus
     // The window losing the keyboard ends what a held key started (1.0.87): its key-up will never come.
     val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(windowFocused) { if (!windowFocused) h.keysLost() }
+    LaunchedEffect(windowFocused) {
+        if (!windowFocused) h.keysLost()
+        // An unfocused window is at rest: its faces and breathing squares hold still (docs/PERFORMANCE.md §1). One clock: a
+        // focus lost rests it now, and any input (a focus gained too) wakes it, whichever window says so last.
+        if (windowFocused) Ambient.input() else Ambient.rest()
+    }
 
     if (launchEffects) NeueEffects(h)
 

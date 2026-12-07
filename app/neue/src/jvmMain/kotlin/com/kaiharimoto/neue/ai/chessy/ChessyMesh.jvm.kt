@@ -26,7 +26,37 @@ internal actual fun DrawScope.drawMesh(
 ) {
     val paint = MeshPaints.paint(image)
     paint.setAlphaf(alpha.coerceIn(0f, 1f))
-    drawIntoCanvas { it.nativeCanvas.drawVertices(VertexMode.TRIANGLES, positions, colors, texs, indices, BlendMode.MODULATE, paint) }
+    // Never with an index array (docs/PERFORMANCE.md §1): Skiko before 0.150 takes the indices with
+    // GetShortArrayElements and never releases them, so every indexed draw leaked two bytes an index of native memory,
+    // hundreds of kilobytes a step of her face. The same triangles as a plain list draw the same pixels.
+    val flat = MeshFlat.of(positions, texs, colors, indices)
+    drawIntoCanvas { it.nativeCanvas.drawVertices(VertexMode.TRIANGLES, flat.positions, flat.colors, flat.texs, null, BlendMode.MODULATE, paint) }
+}
+
+/**
+ * A mesh's triangles as a plain list: each index's vertex written out in turn. Kept per mesh (by its index array, which a
+ * mesh keeps for life), so a step of her face writes into the same three arrays and allocates nothing.
+ */
+internal class MeshFlat(val positions: FloatArray, val texs: FloatArray, val colors: IntArray) {
+    companion object {
+        private val kept = WeakHashMap<ShortArray, MeshFlat>()
+
+        fun of(positions: FloatArray, texs: FloatArray, colors: IntArray, indices: ShortArray): MeshFlat {
+            val n = indices.size
+            val flat = synchronized(kept) {
+                kept[indices]?.takeIf { it.colors.size == n } ?: MeshFlat(FloatArray(n * 2), FloatArray(n * 2), IntArray(n)).also { kept[indices] = it }
+            }
+            for (k in 0 until n) {
+                val v = indices[k].toInt() and 0xFFFF
+                flat.positions[2 * k] = positions[2 * v]
+                flat.positions[2 * k + 1] = positions[2 * v + 1]
+                flat.texs[2 * k] = texs[2 * v]
+                flat.texs[2 * k + 1] = texs[2 * v + 1]
+                flat.colors[k] = colors[v]
+            }
+            return flat
+        }
+    }
 }
 
 /** A picture's paint, its shader made once: the same picture drawn every frame needs no new native objects. */
