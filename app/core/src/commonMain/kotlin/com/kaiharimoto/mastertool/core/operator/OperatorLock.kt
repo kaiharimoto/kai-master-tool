@@ -218,7 +218,8 @@ class OperatorDeliveries(initial: Map<String, Long> = emptyMap()) {
     fun read(messages: List<InboxMessage>, now: Long): Boolean {
         var changed = false
         messages.forEach { m -> key(m).let { k -> if (k !in first) { first[k] = now; changed = true } } }
-        if (first.size > KEEP) first.entries.sortedBy { it.value }.take(first.size - KEEP).forEach { first.remove(it.key) }
+        // The keys first, then the removals: an entry read after its map changed is refused on some platforms (wasm).
+        if (first.size > KEEP) first.entries.sortedBy { it.value }.take(first.size - KEEP).map { it.key }.forEach { first.remove(it) }
         return changed
     }
 
