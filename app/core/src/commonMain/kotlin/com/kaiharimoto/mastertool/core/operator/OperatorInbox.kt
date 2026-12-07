@@ -314,7 +314,15 @@ class OperatorInbox(
 
 /** A reader of the inbox (S4a): where it read to, and when it last read — the app's side of "who is listening" (A7). */
 @Serializable
-data class OperatorReader(val cursor: Long = 0, val at: Long = 0) {
+data class OperatorReader(
+    val cursor: Long = 0,
+    val at: Long = 0,
+    /**
+     * How often this reader said it checks in, in milliseconds (G3, `desk_hello`'s `check_in_hours`); 0 when it said
+     * nothing. Past it, with room ([CheckIns.grace]), the app tells kai the check-in was missed.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val every: Long = 0,
+) {
     companion object {
         const val FILE = "readers.json"
         const val DEFAULT = "claude"

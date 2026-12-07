@@ -25,6 +25,12 @@ import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
 import com.kaiharimoto.mastertool.core.operator.DecisionLog
+import com.kaiharimoto.mastertool.core.ai.trace.TraceBook
+import com.kaiharimoto.mastertool.core.operator.RefusalTally
+import com.kaiharimoto.mastertool.core.operator.OperatorDigest
+import com.kaiharimoto.mastertool.core.operator.DigestInput
+import com.kaiharimoto.mastertool.core.operator.DigestCrew
+import com.kaiharimoto.mastertool.core.operator.CheckIns
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.mastertool.core.operator.RunsBrief
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +67,7 @@ class OperatorHost(private val desk: OperatorDesk) {
                 OperatorTools.LOG -> log(input)
                 OperatorTools.RUNS -> Answer(page(runs(input), input))
                 OperatorTools.DECISIONS -> Answer(page(decisions(input), input))
+                OperatorTools.DIGEST -> Answer(page(digest(input), input))
                 OperatorTools.SCREENSHOT -> screenshot(input)
                 OperatorTools.TREE -> tree(input)
                 OperatorTools.PREFS -> Answer(page(desk.prefsJson(), input))
@@ -288,12 +295,17 @@ class OperatorHost(private val desk: OperatorDesk) {
         (ToolArgs.string(input, "reader")?.trim()?.takeIf { it.isNotEmpty() } ?: OperatorReader.DEFAULT).take(40).filter { it.isLetterOrDigit() || it in "-_." }.ifEmpty { OperatorReader.DEFAULT }
 
     private fun keepReader(name: String, cursor: Long) = synchronized(readers) {
-        readers[name] = OperatorReader(cursor, System.currentTimeMillis())
-        runCatching {
-            val f = File(File(desk.data, OperatorLog.FOLDER), OperatorReader.FILE)
-            f.parentFile.mkdirs()
-            f.writeText(OperatorReader.write(readers))
-        }
+        // Its cadence (G3) stays as it said it.
+        readers[name] = (readers[name] ?: OperatorReader()).copy(cursor = cursor, at = System.currentTimeMillis())
+        writeReaders()
+    }
+
+    private fun writeReaders() = runCatching {
+        val f = File(File(desk.data, OperatorLog.FOLDER), OperatorReader.FILE)
+        f.parentFile.mkdirs()
+        val temp = File(f.parentFile, "." + f.name + ".tmp")
+        temp.writeText(OperatorReader.write(readers))
+        java.nio.file.Files.move(temp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
     }
 
     /** Waits running now: at most [OperatorReader.WAITS], so waits never take every thread (REDTEAM R4). */
@@ -326,14 +338,29 @@ class OperatorHost(private val desk: OperatorDesk) {
     private fun hello(input: JsonObject, who: String): String {
         val name = reader(input)
         val p = desk.prefs()
+        val now = System.currentTimeMillis()
+        // G3: how often this reader checks in, as it says; 0 stops the watch.
+        ToolArgs.int(input, "check_in_hours")?.let { h ->
+            synchronized(readers) {
+                readers[name] = (readers[name] ?: OperatorReader()).copy(every = h.coerceIn(0, CheckIns.MAX_HOURS) * CheckIns.HOUR_MS)
+                writeReaders()
+            }
+        }
+        val mine = synchronized(readers) { readers[name] }
+        val lastDigest = lastDigest(now)
         return buildString {
             appendLine("Neue Master Tool ${desk.version} · the operator's contract v${OperatorTools.CONTRACT}")
             appendLine("You came in ${if (who.startsWith("tunnel")) "through the tunnel" else "on this computer"} · the door is ${if (p.door) "open" else "shut"}")
             appendLine("Read: " + OperatorTools.all.joinToString(", ") { it.name })
             appendLine("Operate, as kai (each asks first): " + OperatorTools.operate.joinToString(", ") { it.name })
             appendLine("Limits: pages of ${OperatorPaging.SIZE} characters · desk_wait at most ${OperatorInbox.WAIT_HERE_MS / 1000} s here, ${OperatorInbox.WAIT_TUNNEL_MS / 1000} s through the tunnel · ${OperatorReader.WAITS} waits at once")
+            appendLine(
+                "You: last read " + (mine?.at?.takeIf { it > 0 }?.let { OperatorDigest.hours(now - it) + " ago" } ?: "never") +
+                    " · last digest " + (lastDigest.takeIf { it > 0 }?.let { OperatorDigest.hours(now - it) + " ago" } ?: "never") +
+                    " · check-in " + (mine?.every?.takeIf { it > 0 }?.let { "every " + OperatorDigest.hours(it) } ?: "not set (check_in_hours)"),
+            )
             desk.inbox?.let { box ->
-                append("Inbox: newest #${box.last} · reader \"$name\" read to #${synchronized(readers) { readers[name]?.cursor } ?: 0}")
+                append("Inbox: newest #${box.last} · reader \"$name\" read to #${mine?.cursor ?: 0}")
             } ?: append("Inbox: none on this desk")
         }.trim()
     }
@@ -357,6 +384,40 @@ class OperatorHost(private val desk: OperatorDesk) {
             ?: return GuidePages.outline(book) + "\n\nChanged ${when0(file.lastModified())}."
         val c = GuidePages.find(book, chapter) ?: return "No chapter $chapter.\n\n" + GuidePages.outline(book)
         return GuidePages.text(c, ToolArgs.int(input, "from") ?: 0).text
+    }
+
+    /** When a digest was last read, before [now]: the operator's log's last desk_digest that answered. */
+    private fun lastDigest(now: Long): Long = runCatching {
+        OperatorLog.read(File(File(desk.data, OperatorLog.FOLDER), OperatorLog.FILE).readText())
+            .filter { it.tool == OperatorTools.DIGEST && it.ok && it.at < now }.maxOfOrNull { it.at }
+    }.getOrNull() ?: 0L
+
+    /** The digest (G4): every line computed from a log the app's own code wrote. */
+    private suspend fun digest(input: JsonObject): String {
+        val now = System.currentTimeMillis()
+        val last = lastDigest(now)
+        val from = ToolArgs.int(input, "hours")?.let { now - it.coerceIn(1, 168) * CheckIns.HOUR_MS }
+            ?: last.takeIf { it > 0 && now - it <= 168 * CheckIns.HOUR_MS } ?: (now - 24 * CheckIns.HOUR_MS)
+        val folder = File(desk.data, OperatorLog.FOLDER)
+        val calls = listOf("log.1.jsonl", OperatorLog.FILE).flatMap { n -> runCatching { OperatorLog.read(File(folder, n).readText()) }.getOrDefault(emptyList()) }
+        val traces = File(ai(), "traces").listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".jsonl") && it.lastModified() >= from - CheckIns.HOUR_MS * 24 }
+            .flatMap { f -> runCatching { TraceBook.read(f.readText()) }.getOrDefault(emptyList()) }
+        val knocks = runCatching { RefusalTally.read(File(folder, "refused.jsonl").readText()) }.getOrDefault(emptyList())
+            .filter { it.minute in from..now }.sumOf { it.count }
+        val input0 = DigestInput(
+            from, now,
+            crews = crewRuns().map { r -> DigestCrew(r.conversation, r.started, r.file.lastModified(), r.snapshot) },
+            calls = calls,
+            inbox = desk.inbox?.after(0, OperatorInbox.AI_KEEP + OperatorInbox.KEEP).orEmpty(),
+            decisions = OperatorDecisions.read(desk.data),
+            traces = traces,
+            crashes = CrashJournalWriter.entries(desk.data),
+            readers = synchronized(readers) { readers.toMap() },
+            alive = runCatching { OperatorAlive.decode(File(folder, "alive.json").readText()) }.getOrNull(),
+            knocksRefused = knocks,
+            lastDigest = last,
+        )
+        return OperatorDigest.of(input0) { DAY.format(Instant.ofEpochMilli(it)) }
     }
 
     /** The decision log (G2): read off each store, newest first, each row with its file and id. */

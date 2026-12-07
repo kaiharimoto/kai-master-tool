@@ -26,9 +26,10 @@ object OperatorTools {
     const val HELLO = "desk_hello"
     const val TREE = "desk_tree"
     const val DECISIONS = "desk_decisions"
+    const val DIGEST = "desk_digest"
 
     /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. */
-    const val CONTRACT = 6
+    const val CONTRACT = 7
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -46,8 +47,13 @@ object OperatorTools {
         ToolSpec(
             HELLO,
             "Start here: the contract's version, what this desk offers and its limits (page size, the longest desk_wait here and " +
-                "through the tunnel), whether the operator's door is open, and the inbox's newest id and your reader's cursor.",
-            schema { string("reader", "Your name as a reader of the inbox (default \"claude\"): one name per Claude.") },
+                "through the tunnel), whether the operator's door is open, the inbox's newest id and your reader's cursor, and how " +
+                "long since your last read and your last digest. `check_in_hours` says how often you check in: past it, the app " +
+                "tells kai you missed one, and the digest says so (0 to stop).",
+            schema {
+                string("reader", "Your name as a reader of the inbox (default \"claude\"): one name per Claude.")
+                integer("check_in_hours", "How often you check in, in hours (0 stops it; at most ${CheckIns.MAX_HOURS}).", min = 0, max = CheckIns.MAX_HOURS)
+            },
             ToolGroup.APP, readOnly = true,
         ),
         ToolSpec(
@@ -162,6 +168,18 @@ object OperatorTools {
                 string("id", "A crew's conversation id, a campaign's id or a course's id. Empty lists them.")
                 boolean("brief", "One line a task, no briefs or reports (default false).")
                 enum("kind", "Only this kind.", listOf("crew", "campaign", "study"))
+                integer("offset", "Where to continue, from the last page's footer.", min = 0)
+            },
+            ToolGroup.APP, readOnly = true,
+        ),
+        ToolSpec(
+            DIGEST,
+            "The digest (G4): what ran, what ended and why, what was decided, what was refused, the channel's volume, what was " +
+                "spent, the app's health and who has been in touch, over a window — by default since the digest you last read, " +
+                "else the last day. Computed from the app's logs alone, never written by a model; each line names the files it " +
+                "came from. A quiet night is a few lines. Read it first at each check-in. $PAGE",
+            schema {
+                integer("hours", "The window, in hours back from now (default: since your last digest, else 24; at most 168).", min = 1, max = 168)
                 integer("offset", "Where to continue, from the last page's footer.", min = 0)
             },
             ToolGroup.APP, readOnly = true,

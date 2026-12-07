@@ -24,6 +24,9 @@ import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorDoor
+import java.time.Instant
+import com.kaiharimoto.mastertool.core.operator.OperatorReader
+import com.kaiharimoto.mastertool.core.operator.CheckIns
 import com.kaiharimoto.mastertool.core.operator.OperatorAlive
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
@@ -293,6 +296,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         }
         life.apply(prefs)
         if (prefs.on && prefs.door) watchTunnel()
+        if (prefs.on) watchCheckIns()
         if (prefs.on && !launchTold) {
             launchTold = true
             tellLaunch()
@@ -369,6 +373,34 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     /** Whether Claude called in the last two minutes, at [now]. */
     fun connected(now: Long): Boolean = lastAt > 0 && now - lastAt < CONNECTED_MS
+
+    /** The missed spells already said to kai, by reader and its last read: said once each (G3). */
+    private val saidMissed = HashSet<String>()
+    private var watchingCheckIns = false
+
+    /**
+     * Missed check-ins (REDTEAM G3, R15): at opening and every hour while the operator is on, a reader past the cadence it
+     * declared in desk_hello is said to kai as a note and written down — once a spell, never again until it reads again.
+     */
+    private fun watchCheckIns() {
+        if (watchingCheckIns) return
+        watchingCheckIns = true
+        scope.launch {
+            while (true) {
+                if (prefs.on) {
+                    val readers = withContext(Dispatchers.IO) {
+                        runCatching { OperatorReader.read(File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorReader.FILE).readText()) }.getOrDefault(emptyMap())
+                    }
+                    CheckIns.missed(readers, System.currentTimeMillis()).filter { saidMissed.add("${it.reader}@${it.last}") }.forEach { m ->
+                        val words = CheckIns.words(m) { STAMP.format(Instant.ofEpochMilli(it)) }
+                        DiagnosticLog.event("Claude at your desk: $words")
+                        h.neue.note = Note(words, lastsMs = 20_000)
+                    }
+                }
+                delay(CheckIns.HOUR_MS)
+            }
+        }
+    }
 
     /** When a knock last came through the tunnel, a call or a refusal: either proves the way in works (REDTEAM R13). */
     @Volatile private var tunnelKnock = 0L
@@ -516,6 +548,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         const val KEEP = 50
         const val MAX_WIDTH = 1280
         const val CONNECTED_MS = 2 * 60_000L
+        private val STAMP = java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm").withZone(java.time.ZoneId.systemDefault())
         /** No knock through the tunnel this long, with the door on: it is tested from outside (REDTEAM R13). */
         const val QUIET_MS = 30 * 60_000L
         private const val CHECK_MS = 10_000L

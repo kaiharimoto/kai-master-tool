@@ -255,6 +255,21 @@ what that write carried, and the root's own mark stays.
 - Untested live: the close path on a real hand-off; the lock against Keep Neue running's keeper; cloudflared's exact
   drop lines on kai's version (the drop words are cloudflared's own, read from its logs as I know them).
 
+## 4⅞+++++. G3 and G4 as built (successor, 2026-12-07)
+
+- `desk_digest` (read, contract 7): `OperatorHost.digest` gathers crew logs, the operator's log (both files), the inbox
+  (app's and Ai's), G2's decisions, the traces, the crash journal, readers, `alive.json` and `refused.jsonl`, and core's
+  `OperatorDigest.of` writes it. Default window: since the last desk_digest that answered (from the operator's log), else
+  24 h; `hours` overrides. Sections: Ran (runs of Ai by mode, crews begun), Ended (crew overs with `overWhy`, tasks short of
+  done), Decided (by who), Refused (calls by code, the governor, knocks), Channel (Ai's messages by kind, Claude's turns),
+  Spent (tokens, list-price dollars, unpriced runs), Health (crashes, alive stamps), Missed, Contact. Paired measures wait
+  for AUTONOMY's step 3.
+- G3: `OperatorReader.every` (defaulted, NEVER encoded at 0); `desk_hello` takes `check_in_hours` and says the last read,
+  the last digest and the cadence. `CheckIns.missed`: past the cadence plus a quarter of it (at least 15 min).
+  `OperatorCenter.watchCheckIns`: at opening and hourly while on, a note to kai and a log line, once per reader and last
+  read. readers.json is now written whole and moved into place, and a cursor's update keeps the cadence.
+- Tests: core `OperatorDigestTest`, `OldDataTest` (readers without a cadence); neue `OperatorDigestHostTest`.
+
 ## 5. S5 as it was planned
 
 Design: REDTEAM §3b C1 and §5a. How I meant to build it:

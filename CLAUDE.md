@@ -1356,6 +1356,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       decision of kai's within 30 days (a draft's, an edit or an undo against a proposal, a setting changed since Claude set
       it); kai's are read only from records with a person's provenance or none, never one Claude or Ai wrote. A new store of
       decisions joins `DecisionLog`, and a new operate path that can reverse one asks `DecisionLaw`.
+    - **The digest** (G4, `desk_digest`, `core/operator/OperatorDigest`): what ran, ended, was decided, refused, spent, the
+      channel's volume apart, health and contact, since the last digest read — computed from the logs, never by a model, each
+      line naming its files. **Missed check-ins** (G3, `CheckIns`): a reader declares its cadence in `desk_hello`
+      (`check_in_hours`, kept as `OperatorReader.every`); past it and its grace, the app tells kai once a spell (at opening
+      and hourly) and the digest says it. A new log the loop writes joins the digest.
     - **Seeing the window** (S7): `desk_tree` is the window's accessibility tree through Java's own API (`WindowSight`, on
       the window's thread), and `desk_screenshot` crops and compares (`ShotCompare`) in the window's pixels. Never a second
       tree or an offscreen render over the live holders.

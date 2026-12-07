@@ -2375,4 +2375,13 @@ class OldDataTest {
         assertEquals(0L, old.serverAt)
         assertTrue("\"1.2.11\"" in com.kaiharimoto.mastertool.core.operator.OperatorAlive.encode(old.copy(version = "1.2.11", serverAt = 5)), "the updater finds its version")
     }
+
+    /** G3: `operator/readers.json` gained each reader's cadence (`every`); a file written before reads with none expected. */
+    @Test
+    fun readersFromBeforeTheCadenceExpectNothing() {
+        val r = com.kaiharimoto.mastertool.core.operator.OperatorReader.read("""{"claude":{"cursor":41,"at":1765000000000}}""")
+        assertEquals(41L, r.getValue("claude").cursor)
+        assertEquals(0L, r.getValue("claude").every)
+        assertTrue(com.kaiharimoto.mastertool.core.operator.CheckIns.missed(r, 1765000000000L + 30L * 24 * 3_600_000L).isEmpty())
+    }
 }
