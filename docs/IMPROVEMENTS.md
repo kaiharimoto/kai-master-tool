@@ -311,6 +311,33 @@ word on why, never deleted.
   takes the command's words. The palette and the tool read one list.
 - **Size**: S. **Release**: yes.
 
+### 29. A new kind of journal entry is checked against everything that reads the journal
+- **What happened** (2026-12-07): the memory guard wrote its notes into the crash journal as kind `guard`. Three readers
+  counted every entry as a crash, so three guard notes after an update would have rolled it back. A review caught it,
+  not a test.
+- **Change**: a test lists every reader of the crash journal and fails when a kind is added that a reader has not been
+  told how to treat. The same for any other journal more than one place reads.
+- **Size**: S. **Release**: no.
+
+### 30. A page that asks kai to tune something can say what kai chose
+- **What happened** (2026-12-07): kai tuned five sliders on the Material round-one page. The values lived only in kai's
+  browser, so the next round began from kai's description, not the numbers.
+- **Change**: every review page with controls shows one line of its settings to copy, and keeps them where Claude can
+  read them back.
+- **Size**: S. **Release**: no.
+
+### 31. A loop that waits by the clock is refused unless it rests with the app
+- **What happened** (2026-12-07): the faces, the group slides and the glitching name each ran their own timed loop and
+  kept the window drawing while nobody was there.
+- **Change**: a law test refuses a `delay` loop in drawing code that does not wait on `Ambient.awaitAwake()`.
+- **Size**: S. **Release**: no.
+
+### 32. The index-free mesh goes when the leak upstream is fixed
+- **What happened** (2026-12-07): Chessy's mesh is drawn without indices (`MeshFlat`) because the indexed call leaks
+  in the drawing library the app ships.
+- **Change**: when the library is at a version with the fix, `ChessyMeshLeakTest` says so, and `MeshFlat` is removed.
+- **Size**: S. **Release**: yes.
+
 ## Done
 
 (none yet)
