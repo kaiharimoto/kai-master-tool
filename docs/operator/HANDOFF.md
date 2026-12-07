@@ -1,0 +1,180 @@
+# Operator loop: handoff
+
+Branch `claude/operator-loop` (from `main` 618733cc). The coordinator is session `session_01Sk61mSf6aes9jMAkfMz1bN`.
+Read `docs/operator/REDTEAM.md` first: it has the findings (R*, U*, X*, C*, E*), the channel design (§5) and the build list
+(§6). This file covers what is done, what is not, and what a successor would otherwise rediscover.
+
+## 1. Built, in commit order
+
+| Commit | What | Closes |
+|---|---|---|
+| 04ed143 | `docs/operator/REDTEAM.md` | Deliverable 1 |
+| dbed5a9 | S1: `ChatTurn.by` + `OperatorWords`, the operator's evidence scope (`OperatorEvidence`, `OperatorRun.evidence`, `ownProofTurns`), a chapter's own unchanged numbers pass. S2: `desk_runs brief:true` (`RunsBrief`). | X1, X2 (evidence half), X3, U3, U4; #9, #20, #23 |
+| c0b677d | S3: `GuidePages` (whole-block pages, `base` stamp on the last page only), `read_chapter from`, `write_chapter base`, `replace_block`, `desk_guide`, `desk_ai_tool page_of` | U5, R12; #10, #17 |
+| 7d66dfb | S4a: `OperatorInbox` and `OperatorReader`, `desk_inbox`, `desk_wait`, `desk_hello`, `OperatorTools.CONTRACT` = 2. The inbox's events come from code: a task ended short of done, a crew's end, a tray question, a crash or update found at launch. | U1, R15 (part); #11 (first half) |
+| 9e8632d | S4b: `request_id` on every operate tool (`OperatorRequests`); `desk_update confirm` runs as a job (mutex, busy re-check, end said in the inbox); operate calls on Main time out at 20 s (`onMain`); `desk_crew start` is refused while a crew works; `startCrew` returns the id; `stop` says when there is no such crew; R14. | R1 (first half), R3, R4, R6, R7, R14 |
+| 05947a0 | K.md §8 and a CLAUDE.md bullet under "Claude at your desk" | — |
+| 4a431ad | X4: `OperatorReach.widening` (settings only stricter, `ai.active` and routes via `ToolTiers.switchRefusal`). R1, second half: New chat and opening another conversation keep a profiled crew. G1a: `Crews.reopen()` at launch (24 h window), `desk_crew open`, and the tray deadline (30 min, "no", under a profile). | X4, R1, R2, R5 |
+| ce14b06 | Fix: `OperatorEvidence` used the JVM-only access-ordered `LinkedHashMap`, which broke `:core:compileKotlinWasmJs` | — |
+
+**Tests that hold it** (core commonTest): `OperatorProvenanceTest`, `OldDataTest.aTurnFromBeforeItsSpeakerWasMarkedIsThePersons`,
+`RunsBriefTest`, `GuidePagesTest`, `OperatorInboxTest`, `OperatorRequestsTest`, `OperatorWideningTest`.
+
+**Verified locally:**
+- all of the above;
+- `BookWriterTest`, `McpServerCoreTest`;
+- on neue: `*Operator*`, `TunnelHolderTest`, `AiToolsTest`, `ArchitectureLawTest`, `ToolTiersTest`, `BackgroundScopeLawTest`,
+  `MasterUiLawTest`, `SharedPortabilityTest`, `NonLocalReturnTest`, `SyncTest` (72 tests, no failure).
+
+**CI.**
+- Every run on this branch before ce14b06 was cancelled by the next push. Pushes from the sandbox **do** start CI here when
+  `app/**` changes, and `cancel-in-progress` kills the previous run. A docs-only push does not start `build-app`.
+- On 05947a0, Core tests, Android APK and Studio passed. The WebAssembly job failed (fixed by ce14b06); the rest were
+  cancelled.
+- **ce14b06's runs are the first that may finish.** Check them before building on.
+
+**Maven Central rate-limits this sandbox (429).** Main sources compile offline (`--offline`) once the cache is warm. Test
+dependencies (`ui-test`) and wasm klibs often 429, so retry with a sleep, or let CI decide.
+
+## 2. Untested live
+
+- R1's second half: a profiled crew kept through New chat or opening another conversation. The reasoning is that O.1 stopped
+  crews because agents read the panel's scope, and O.4b made agents headless. No test exercises a profiled crew across
+  `newChat`.
+- `Crews.reopen()` at launch. The conversation is taken as its directory name under `ai/crews/` (`AiMemory.safeId(id)`), which
+  is right for the app's own ids. Unverified on a real crash or update.
+- `desk_wait` through the tunnel. The 50 s cap rests on Cloudflare's documented 100 s, never measured on kai's door. The
+  coordinator measures it after the release.
+- The update job (`OperatorUnattended.install`). The installing path runs only on an installed Windows or Mac build.
+- The tray deadline applies to kai's own profiled crews too: after 30 min a question is answered "no". The preset that runs
+  overnight (`asks = ASSUME`) never asks anyway.
+
+## 3. Behaviour changes to say in the release notes
+
+- Claude's crew brief, and an agent's brief from its starter, no longer prove numbers or count as the person's words. A crew's
+  agent must compute a number itself; a number in its brief is refused. (#23's workaround no longer works, by design.)
+- `reader_guide`:
+  - `read_chapter` returns pages, not the whole chapter;
+  - rewriting a written chapter needs `base` (the `write-guide` skill says so);
+  - `replace_block` is new.
+- `desk_set_prefs` refuses changes that widen Ai (X4).
+- `desk_crew start` is refused while a crew works.
+- `desk_update confirm` now returns at once and runs as a job.
+- A profiled crew survives New chat and restarts, and a tray question under a profile times out to "no" after 30 min.
+- Stored shapes:
+  - `ChatTurn.by`, new and never written empty (held in `OldDataTest`);
+  - `operator/inbox.jsonl`, `operator/readers.json` and `operator/requests.jsonl`, all device-only under the operator's folder.
+
+## 4. Decisions
+
+**From the coordinator (2026-12-07):**
+- X4 is built.
+- The target lock is built with S5.
+- **Taint means Keep for the operator: NOT built.** It is kai's decision, and the coordinator asks kai. Leave one seam for it.
+- X5 comes as its own slice after S5, as a tier rather than a refusal: a number from a free World script is written "per a
+  World script" and is never CHECKED. Instruments and admitted packages stay proofs. Old ledger proofs are untouched and
+  shown with their kind. The old shape goes in `OldDataTest`.
+- Order: S5, S6, X5, S7, then the rest of G1, G2, G3–G4 and the leftovers.
+
+**kai's, through the coordinator, not built:**
+
+| Item | What | Default meanwhile |
+|---|---|---|
+| K1 | The operator sets a connection's model and effort | none |
+| K2 | Tool hints | the new read tools are `readOnly`; existing hints untouched |
+| K3 | Pointer and keys | not built |
+| K4 | A scheduled site publish | not built |
+| K5 | An outward wake-up credential | not built |
+| K6 | Taint means Keep | as above |
+| K7 | The loop's A14 window | 3 days, a named constant, when built |
+| K8 | Shell-bearing Ai and the operator | a note plus the parent-process check; never refuse to serve |
+
+**Busy.** `OperatorUnattended.busy()` becomes perf's `perf/AppWork.restartBlockers` when `main` is merged. Take perf's
+version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew start`) is a separate, narrower question:
+"would a new crew stop a running one".
+
+## 5. Next: S5, Ai → Claude (`tell_claude`), with the lock and the governor
+
+Design: REDTEAM §3b C1 and §5a. How I meant to build it:
+
+1. **The Ai tool.** `tell_claude {kind: done|stuck|decision|disagree|finding, words ≤ 600}`.
+   - Put it in a handler group (a new `AiOperatorTools`, one more line in `AiHost.handlers`).
+   - Tier: `ToolTiers.CONVERSATION`.
+   - Offered only while `OperatorPrefs.on` (filter in `AiState.tools`), to the panel and to a crew's root; never to an Ai vs
+     Ai seat, the Lounge, or a study step.
+   - `AiToolsTest` and `ArchitectureLawTest` need the new name.
+   - Give it no field for an action, a tool or arguments.
+2. **The envelope.** Code stamps it.
+   - Extend `InboxMessage` with defaulted fields: `taint: List<String>`, `thread`, `hop`, `deck`, `print`, and `from` =
+     `"ai:<conversation>/<task>"`.
+   - Add kinds to `OperatorInbox.KINDS` (`ai_done`, `ai_stuck`, …). Keep app kinds and Ai kinds apart.
+   - Taint comes from `CrewReviews` (the task's `outside.json`) plus the root's taint (next point).
+   - A tainted message's words are delivered through `Untrusted.wrap` in `OperatorHost.inbox()`.
+   - Rate: 6 an hour per crew, 40 a day overall; `progress` coalesced.
+3. **Root taint (X2, taint half).**
+   - Treat ROOT as a task in `CrewReviews.taints`: tainted by its own `Taint.readsOutside` calls (they take the panel path in
+     `AiHost.run`, after the CrewRun branch) and by every report it waits on (`agent_wait`, `agent_inbox`, `consult`).
+   - `spawn` and `agent_send` copy the sender's taint to the receiver.
+4. **The target lock (C1.2).**
+   - `OperatorLock` in core, pure: `targets(message)` (from `about`, computed by code).
+   - `refusal(tool, input, delivered: List<InboxMessage>, now)`: 30 minutes after a message about a target is *delivered*
+     (record delivery per reader in `OperatorReader`, with ids and times), refuse `desk_crew keep|answer|start` on that crew,
+     `desk_action` in `DeskAction.PERSON_ONLY`, a swarm keep on that campaign, and always `desk_update` and `desk_restart`.
+   - Narrowing calls stay open: stop, hold, undo, note.
+   - After the window, a Keep of a write a message named needs an operator read of that crew (`desk_runs` with its id, or
+     `desk_read` of its log) logged *after* the message. Check it from `operator/log.jsonl` (`OperatorLog.read`).
+   - **The seam for K6:** one function, `OperatorLock.taintedKeep(write)`, that returns null today.
+5. **The governor (C1.4)**, in core:
+   - hop cap 6 per thread;
+   - a no-change stop after 3 exchanges with no write, run or end;
+   - a spend spike over 2× the daily average pauses the channel and puts up a note.
+   - Every refusal goes in the inbox as `notice` and in the operator log with an error code.
+6. **E5.** Log `because`: the message ids delivered to this reader since its last operate call, written by code into
+   `OperatorCall`. This makes "what Claude did after Ai's message" a query.
+7. **Tests:**
+   - `OperatorChannelLawTest`:
+     - the envelope's fields are code's;
+     - `tell_claude` has no action field;
+     - the lock refuses each exception tool;
+     - `neue/operator/` never calls `send(` / `submit(` / `sendDuel(`.
+   - `ChannelGovernorTest`.
+   - Old `InboxMessage` lines (without the new fields) still read.
+
+## 6. After S5
+
+- **S6, turns** (REDTEAM §5b): `desk_ai_say {conversation | new, words, request_id}`.
+  - It calls `AiState.send(words, by = OperatorWords.BY)`. That parameter exists already, from S1. Never `submit`, never
+    `OperatorRun`.
+  - Refuse with `busy` while `ai.running`.
+  - When the answer lands (hook `AiRun.finish`), post `reply` to the inbox, with `reply_to` and the envelope.
+  - A person's message in that conversation closes Claude's thread.
+  - `AiChat` should draw `by` turns under Claude's name, from kit components only (Neue UI is restyling the kit).
+  - Compaction already labels them "Claude:".
+- **X5**: see §4.
+- **S7, the tree and pictures**:
+  - First probe whether the live window's semantics owner is reachable from outside a test. `ScreenReaderTest` reaches it
+    through `runComposeUiTest`. The live `ComposeWindow` may need `ComposeScene`'s semantics owners; this is unverified.
+  - Then `desk_tree`, and `desk_screenshot` with `crop` and `compare_to`.
+  - No offscreen rendering of the live holders: two trees over one `NeueHolders` fight over drop targets.
+- **Then** the rest of G1:
+  - #1's checklist and carry-on cues;
+  - #12's step cap from the profile;
+  - root turns resumed after a restart (`Crews.reopen` resumes agents, never the root's own interrupted answer).
+- **Then** G2 (decision log), G3–G4 (digest, missed check-ins) and REDTEAM §1's leftovers: R8, R9, R10, R13.
+
+## 7. Things a successor would otherwise rediscover
+
+- `:core` compiles for wasmJs (`:table` uses it in the browser). No `synchronized`, no `java.*`, no access-ordered
+  `LinkedHashMap` in `commonMain`. Use `kotlinx.coroutines.sync.Mutex`.
+- `Background.thread` is `core/async`'s jvmMain extension: import `com.kaiharimoto.mastertool.core.async.thread`.
+- `OperatorRun(` may be constructed only in `neue/operator/` (`OperatorLawTest`).
+- `OperatorTools.all` must be `readOnly` and never destructive (`OperatorLawTest`). Operate tools go in `operate`, which adds
+  `request_id` by itself.
+- A new Ai tool needs its handler group, its tier lists (`ToolTiers`, and `ScopeTargets` if it writes) and `AiToolsTest`.
+- `CrewRun` lives in `com.kaiharimoto.neue.ai.crew`. `ProofTurns.kt` sits in `neue/ai`.
+- `startCrew` → `newChat` → `stop(keepProfiledCrew = true)`. The person's Stop button calls `stop()`, which still stops
+  the crew.
+- `IMPROVEMENTS.md` is the coordinator's to edit: send entries, never write them. New ones still to send: none beyond R1, R2,
+  R5 and X4, which the coordinator added.
+- I have kai's PC tools (`mcp__…__desk_*`) in this session. None were used. Use only the read ones, and only if the
+  coordinator asks.
