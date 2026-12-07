@@ -264,6 +264,53 @@ word on why, never deleted.
   - The event web's shares are a deck fact (the web is the app's own data), so `facts` lists them.
 - **Size**: S–M. **Release**: yes.
 
+### 24. A crash that keeps coming back tells kai
+- **What happened** (2026-12-07): on 1.2.18 the app ran out of native memory about every 2.5 hours for three days. That
+  was 17 crashes of one fingerprint (`c51fbdbd8f`), each followed by Keep Neue running's relaunch. Nothing told kai. The
+  crash journal held every one and `desk_crashes` listed the fingerprint with its count, but nobody read it until Claude
+  connected for another reason. kai felt it only as "performance issues". This is A7, silent death.
+- **Change**:
+  - A fingerprint seen three times in 24 hours puts a note on the desk at the next launch: what it is, how often, since
+    when. One note a fingerprint a day.
+  - `desk_crashes` says the pattern on the fingerprint's line: "17 in 43 h, about every 2 h 30 m".
+  - Keep Neue running backs off, and says so, when the same crash repeats. Today only three crashes within the hour
+    after an update roll anything back.
+  - The daily digest (AUTONOMY §4.2) leads with crashes.
+- **Size**: S–M. **Release**: yes.
+
+### 25. The log's minute line measures the whole process
+- **What happened** (2026-12-07): the leak was in native memory. The minute line records the Java heap alone: it read
+  140 of 4056 MB while the process held 52 GB. Three days of logs showed nothing wrong, and only the runtime's crash
+  reports had the number.
+- **Change**: the minute line and `desk_status` carry the process's private bytes, its working set, the frames drawn in
+  the last minute and the renderer in use. A steady rise in private bytes over some hours is written as a warning. The
+  performance session is building this for the release that fixes the leak.
+- **Size**: S. **Release**: yes.
+
+### 26. A page at rest draws nothing, and CI holds it
+- **What happened** (2026-12-07): every crash report showed a full garbage collection every 30 seconds for the whole
+  life of the run. Skiko's frame watcher asks for one only after 1,000 frames, so the app drew at least 33 frames a
+  second with nobody at the PC. The rule "Nothing requests frames while nothing moves" (CLAUDE.md) had no test.
+- **Change**: a law test. Each page at rest, with the Ai panel docked and under each persona, requests zero frames once
+  it has settled. The frames-per-minute figure in the log (#25) shows the same on kai's machine.
+- **Size**: M. **Release**: yes.
+
+### 27. One call tells Claude about a crash across its entries, and about the machine
+- **What happened** (2026-12-07): to learn whose memory it was, Claude read seven crash reports a line at a time with
+  `desk_read` and a grep, two or three calls each. The diagnosis took about thirty calls.
+- **Change**:
+  - `desk_crashes` with a fingerprint adds a table across its entries: uptime at death, private bytes, working set, the
+    page, what was running.
+  - `desk_status` gains a machine block: CPU, RAM, commit limit, GPU, renderer, display rate.
+- **Size**: S. **Release**: yes.
+
+### 28. Claude can run a palette command that has no key
+- **What happened** (2026-12-07): the palette's "Show frame times" would have measured the frame rate on kai's machine
+  in one step. It is a palette command with no `DeskAction`, so `desk_action` cannot run it.
+- **Change**: every palette command has a name the operator can run, either as a `DeskAction` or through one tool that
+  takes the command's words. The palette and the tool read one list.
+- **Size**: S. **Release**: yes.
+
 ## Done
 
 (none yet)
