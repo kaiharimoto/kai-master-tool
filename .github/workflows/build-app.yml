@@ -21,13 +21,20 @@ on:
       - 'app/**'
       - 'tools/mapper-train/**'
   workflow_dispatch:
+    inputs:
+      soak:
+        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}]. Empty: the build as always.'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
-  group: build-app-${{ github.ref }}
+  group: build-app-${{ github.ref }}-${{ inputs.soak && 'soak' || 'build' }}
   cancel-in-progress: true
 
 jobs:
   core-tests:
+    if: ${{ !inputs.soak }}
     name: Core tests
     runs-on: ubuntu-latest
     steps:
@@ -60,6 +67,7 @@ jobs:
   # threads — is tested in jvmTest. Kotlin's web tooling is fetched from GitHub, which a sandbox may not
   # reach; here it always can.
   web:
+    if: ${{ !inputs.soak }}
     name: Browser (WebAssembly)
     runs-on: ubuntu-latest
     # Its own cache key (2026-10-10): main's run during a Maven Central rate limit saved a Gradle home that remembers the
@@ -118,6 +126,7 @@ jobs:
           if-no-files-found: ignore
 
   android:
+    if: ${{ !inputs.soak }}
     name: Android APK
     runs-on: ubuntu-latest
     steps:
@@ -151,6 +160,7 @@ jobs:
           if-no-files-found: error
 
   neue:
+    if: ${{ !inputs.soak }}
     name: Neue Master Tool
     runs-on: ubuntu-latest
     steps:
@@ -193,6 +203,7 @@ jobs:
   # Runtime in the JVM as the search's prior, the gate's verdict and the ladder written (MapperTrainerCpuTest, skipped
   # wherever NEUE_TRAINER_PYTHON is not set). A network worth promoting needs a GPU and is kai's to train.
   mapper-trainer:
+    if: ${{ !inputs.soak }}
     name: Mapper trainer (CPU)
     runs-on: ubuntu-latest
     steps:
@@ -253,6 +264,7 @@ jobs:
   # (tools/budgets.json). A difference is reported, never a failure: a layout may change on purpose. An empty page, or
   # a page over its budget, fails.
   studio:
+    if: ${{ !inputs.soak }}
     name: Studio shots and budgets
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -366,3 +378,10 @@ jobs:
           path: ${{ runner.temp }}/compare/*.png
           if-no-files-found: ignore
           retention-days: 14
+
+  # The Windows memory soak, run only when a dispatch asks for it (docs/PERFORMANCE.md §1).
+  soak:
+    if: ${{ inputs.soak }}
+    uses: ./.github/workflows/memory-soak.yml
+    with:
+      runs: ${{ inputs.soak }}

@@ -6,10 +6,13 @@ name: Memory soak (Windows)
 # to software; the app's log says which API drew (its minute line), and the summary repeats it.
 
 on:
-  # Before this file is on main it cannot be dispatched: a branch asks for its runs by changing tools/perf/soak.json.
-  push:
-    branches: ['claude/**']
-    paths: ['tools/perf/soak.json']
+  # Before this file is on main it cannot be dispatched by name: build-app.yml calls it, dispatched with its `soak` input.
+  workflow_call:
+    inputs:
+      runs:
+        description: 'The runs as JSON: [{"renderer","minutes","motion","ambient"}, …]'
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       renderer:
@@ -44,9 +47,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: p
+        env:
+          CALLED: ${{ inputs.runs }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            echo "runs=$(python3 -c 'import json;print(json.dumps(json.load(open("tools/perf/soak.json"))["runs"]))')" >> "$GITHUB_OUTPUT"
+          if [ -n "${CALLED:-}" ] && [ "${CALLED#[}" != "$CALLED" ]; then
+            echo "runs=$CALLED" >> "$GITHUB_OUTPUT"
           else
             echo 'runs=[{"renderer":"${{ inputs.renderer }}","minutes":"${{ inputs.minutes }}","motion":"${{ inputs.motion }}","ambient":"${{ inputs.ambient }}"}]' >> "$GITHUB_OUTPUT"
           fi
