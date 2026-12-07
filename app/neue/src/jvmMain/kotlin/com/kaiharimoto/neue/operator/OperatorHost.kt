@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.operator.ShotBox
 import com.kaiharimoto.mastertool.core.operator.ShotCompare
 import com.kaiharimoto.mastertool.core.operator.SightTree
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.OperatorAlive
 import com.kaiharimoto.mastertool.core.operator.OperatorReader
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.mastertool.core.update.AppVersion
@@ -550,6 +551,13 @@ class OperatorHost(private val desk: OperatorDesk) {
             .mapNotNull { d -> CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())?.takeIf { it.state == "running" }?.let { d.name to it } }
         append("\nCampaigns marked running: ${if (running.isEmpty()) "none" else running.joinToString { "${it.first} (${it.second.name.ifBlank { it.second.deck }})" }}\n")
         append("Operator: ${desk.version}, this server since the app's own start; data ${desk.data.absolutePath}\n")
+        // REDTEAM R10: the launch's stamp and the server's, apart.
+        val alive = runCatching { OperatorAlive.decode(File(File(desk.data, OperatorLog.FOLDER), "alive.json").readText()) }.getOrNull()
+        append(
+            if (alive == null) "alive.json: none this launch\n"
+            else "alive.json: ${alive.version} running since ${when0(alive.at)}; server " +
+                (if (alive.serverAt > 0) "open since ${when0(alive.serverAt)} on port ${alive.port}" else "not open yet") + "\n",
+        )
     }
 
     // ---- words ------------------------------------------------------------------------------------------------------

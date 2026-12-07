@@ -239,6 +239,22 @@ what that write carried, and the root's own mark stays.
   `desk_ai_say` (words cannot be judged by code: what they lead to is held instead).
 - Tests: core `DecisionLogTest`, `OldDataTest` (old records read as kai's); neue `OperatorDecisionsTest`.
 
+## 4⅞++++. R8, R9, R10, R13 as built (successor, 2026-12-07)
+
+- R8: `DeskLaunch.handOff` closes through `DeskLaunch.closeApp` (`main` sets it to `exitApplication`, so `NeueEffects`'
+  dispose flushes), 1.5 s after the call's answer, with `exitProcess` 15 s later only if the close hangs. No person's quit
+  file, so Keep Neue running still sees it as a hand-off.
+- R9: `InstanceLock` (`<data>/neue.lock`, a `FileLock` held for the process's life) at the top of `main`: a second start
+  exits before the log, the crash journal or the operator. Every hand-off script waits for the old pid first, so none trips
+  it. `OperatorLife.bindAgain`: a port in use is tried again on the tunnel's backoff while the switch is on.
+- R10: `OperatorAlive.serverAt` (defaulted). `alive.json` is written at the first `apply()` with the switch on, before the
+  keys file or the server, and again when the server opens. desk_status says both.
+- R13: core `TunnelHealth` reads `connIndex` registrations and drops; `TunnelHolder` keeps no Connected line once all
+  drop, and `OperatorLife` says "lost its connections". `OperatorCenter.watchTunnel`: door on and no tunnel knock (call or
+  refusal) for 30 min, it runs Settings' Test and logs the verdict, then waits another quiet half hour.
+- Untested live: the close path on a real hand-off; the lock against Keep Neue running's keeper; cloudflared's exact
+  drop lines on kai's version (the drop words are cloudflared's own, read from its logs as I know them).
+
 ## 5. S5 as it was planned
 
 Design: REDTEAM §3b C1 and §5a. How I meant to build it:

@@ -256,7 +256,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         start = { port -> OperatorPlatform.start(this, port) },
         tunnel = h.tunnel,
         hasTunnelToken = { SecretStore.get(LoungeCenter.TUNNEL) != null },
-        alive = { port -> writeAlive(port) },
+        alive = { port -> writeAlive(port, System.currentTimeMillis()) },
         note = DiagnosticLog::event,
         schedule = { ms, block -> scope.launch { delay(ms); block() } },
         post = { block -> scope.launch { block() } },
@@ -280,12 +280,19 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
      */
     fun apply() {
         if (!available) return
+        // REDTEAM R10: this launch is alive before the keys file is read or the server opens, so an update that starts is
+        // never rolled back for a server slow to open; when the server opens, its own stamp is added beside it.
+        if (prefs.on && launchAt == 0L) {
+            launchAt = System.currentTimeMillis()
+            runCatching { writeAlive(0, 0) }
+        }
         applyKeepRunning()
         if (prefs.on && loadToken() == null) {
             problem = "The keys file (secrets/credentials.json) could not be read, so the operator stays shut and nothing was written over it."
             return
         }
         life.apply(prefs)
+        if (prefs.on && prefs.door) watchTunnel()
         if (prefs.on && !launchTold) {
             launchTold = true
             tellLaunch()
@@ -320,11 +327,17 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         }
     }
 
-    /** `<data>/operator/alive.json`: this version started its server, and when (K.2's updater reads it after an install). */
-    private fun writeAlive(port: Int) {
+    /** When this launch's alive stamp was first written (REDTEAM R10); 0 before. */
+    private var launchAt = 0L
+
+    /**
+     * `<data>/operator/alive.json`: this version is running since [launchAt] (K.2's updater reads it after an install), and
+     * its server opened at [serverAt] on [port] (0 until it has). Written whole and moved into place.
+     */
+    private fun writeAlive(port: Int, serverAt: Long) {
+        if (launchAt == 0L) launchAt = System.currentTimeMillis()
         val f = File(File(Platform.dataDir, OperatorLog.FOLDER), ALIVE)
-        f.parentFile.mkdirs()
-        f.writeText(OperatorAlive.encode(OperatorAlive(Platform.version, System.currentTimeMillis(), port)))
+        writeWhole(f, OperatorAlive.encode(OperatorAlive(Platform.version, launchAt, port, serverAt)))
     }
 
     /** The bar's Disconnect: the switch off, the server closed, the door let go. */
@@ -356,6 +369,36 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     /** Whether Claude called in the last two minutes, at [now]. */
     fun connected(now: Long): Boolean = lastAt > 0 && now - lastAt < CONNECTED_MS
+
+    /** When a knock last came through the tunnel, a call or a refusal: either proves the way in works (REDTEAM R13). */
+    @Volatile private var tunnelKnock = 0L
+    private val bornAt = System.currentTimeMillis()
+    private var watching = false
+
+    /**
+     * The tunnel's health beyond its process (REDTEAM R13): with the door on and no knock through it for [QUIET_MS], the
+     * tunnel is tested from outside as Settings' Test does, and what it found is written down; again each quiet half hour.
+     */
+    private fun watchTunnel() {
+        if (watching) return
+        watching = true
+        scope.launch {
+            while (true) {
+                delay(QUIET_MS)
+                val p = prefs
+                if (!p.on || !p.door || !running || checking) continue
+                if (System.currentTimeMillis() - maxOf(tunnelKnock, bornAt) < QUIET_MS) continue
+                test()
+                while (checking) delay(1_000)
+                val c = check
+                DiagnosticLog.event(
+                    "Claude at your desk: no knock through the tunnel for ${QUIET_MS / 60_000} min; tested it: " +
+                        (c?.let { "${it.verdict}: ${it.words.take(200)}" } ?: "no answer"),
+                )
+                tunnelKnock = System.currentTimeMillis()
+            }
+        }
+    }
 
     /** Settings' Test: out through the internet and back in through the tunnel. */
     fun test() {
@@ -428,6 +471,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         // An operate call carries what Claude had read since the last one that did something (E5): written by code, never by
         // Claude. A refused call takes nothing (the review of S5, finding 8): what was read stays for the call that acts.
         val line = if (call.tool in OperatorTools.operateNames && call.ok) call.copy(because = synchronized(deliveries) { because.take() }) else call
+        if (call.door == OperatorDoor.Way.TUNNEL.word) tunnelKnock = maxOf(tunnelKnock, call.at)
         synchronized(writeLock) {
             runCatching {
                 val f = logFile
@@ -461,6 +505,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
             }
         }
         val n = rows.sumOf { it.count }
+        rows.filter { it.door == OperatorDoor.Way.TUNNEL.word }.maxOfOrNull { it.minute }?.let { tunnelKnock = maxOf(tunnelKnock, it) }
         scope.launch { refusedCount += n }
     }
 
@@ -471,6 +516,8 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         const val KEEP = 50
         const val MAX_WIDTH = 1280
         const val CONNECTED_MS = 2 * 60_000L
+        /** No knock through the tunnel this long, with the door on: it is tested from outside (REDTEAM R13). */
+        const val QUIET_MS = 30 * 60_000L
         private const val CHECK_MS = 10_000L
         private val prefsJson = Json { encodeDefaults = true; prettyPrint = true }
     }

@@ -82,7 +82,14 @@ object OperatorLog {
  * updater reads it after an install as the health check — a version that never writes it is rolled back.
  */
 @Serializable
-data class OperatorAlive(val version: String, val at: Long, val port: Int = 0) {
+data class OperatorAlive(
+    val version: String,
+    /** When this launch began, written before anything else can fail (REDTEAM R10): what the updater's check reads. */
+    val at: Long,
+    val port: Int = 0,
+    /** When the operator's server opened at this launch, 0 until it has (REDTEAM R10): desk_status says both. */
+    val serverAt: Long = 0,
+) {
     companion object {
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 

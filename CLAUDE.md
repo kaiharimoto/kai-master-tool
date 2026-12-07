@@ -1297,7 +1297,12 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     disk outside `secrets/` joins `OperatorFiles`.
   - **It comes back by itself** (`OperatorLife`): started from `NeueEffects` at every launch while on, the tunnel with
     it when the door is on, an ended tunnel claimed again with backoff (5 s, 30 s, 2 min, 5 min); `<data>/operator/alive.json`
-    at each start is K.2's post-install health check. Never start it from a window or Settings.
+    at each start is K.2's post-install health check. Never start it from a window or Settings. A port in use is tried again with the same backoff (R9);
+    the tunnel is connected only while one of `cloudflared`'s connections is up (`TunnelHealth`, R13), and with the door on
+    and no knock through it for 30 minutes it is tested from outside and the result logged. `alive.json` is written at
+    launch and again when the server opens (`serverAt`, R10). A restart or an update closes through the app's own close
+    path (`DeskLaunch.closeApp`, R8), and **one app runs on one data folder** (`InstanceLock`, `<data>/neue.lock`, R9): a
+    second start leaves before it touches a file.
   - **Crashes are kept and answered** (K.1b, `K.md` §3½): every caught crash, an unclean end, and the runtime's native
     reports go to `<data>/crashes/` (`CrashJournalWriter`, fingerprint `CrashFingerprint`: class + our first frames, no line
     numbers); `desk_crashes` lists them with a computed status ("fixed in vX" when release X's notes say `Fixes crash

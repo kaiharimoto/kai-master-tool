@@ -12,6 +12,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
+import java.awt.EventQueue
 
 /**
  * The desk's launching (K.2b): core's scripts written beside the installers in `<data>/updates/`, started detached, and this
@@ -42,7 +43,17 @@ actual object DeskLaunch {
 
     private fun updates(): File = File(Platform.dataDir, Unattended.UPDATES).apply { mkdirs() }
 
-    /** Starts [script] detached and quits this process a moment later. */
+    /**
+     * The app's own close (REDTEAM R8), set by `main` once the application runs: the window's close path, which flushes what
+     * waits to be saved (`NeueEffects`' dispose), without a person's quit — so Keep Neue running still sees the hand-off as
+     * one to come back from.
+     */
+    @Volatile var closeApp: (() -> Unit)? = null
+
+    /**
+     * Starts [script] detached and closes this process a moment later, through the app's own close ([closeApp]) so nothing
+     * waiting to be saved is lost; if that has not ended the process [CLOSE_GRACE_MS] later, it is ended.
+     */
     private fun handOff(script: File, why: String): Result<Unit> = runCatching {
         val pb = when (Platform.os) {
             DesktopOs.WINDOWS -> ProcessBuilder("cmd", "/c", script.absolutePath)
@@ -55,6 +66,9 @@ actual object DeskLaunch {
         DiagnosticLog.event("closing for $why")
         Background.thread("closing for $why") {
             Thread.sleep(QUIT_AFTER_MS)
+            closeApp?.let { close -> EventQueue.invokeLater { runCatching { close() } } }
+            if (closeApp != null) Thread.sleep(CLOSE_GRACE_MS)
+            DiagnosticLog.event("closing for $why: the app's close did not end the process; ending it")
             exitProcess(0)
         }
         Unit
@@ -177,4 +191,5 @@ actual object DeskLaunch {
     }
 
     private const val QUIT_AFTER_MS = 1_500L
+    private const val CLOSE_GRACE_MS = 15_000L
 }

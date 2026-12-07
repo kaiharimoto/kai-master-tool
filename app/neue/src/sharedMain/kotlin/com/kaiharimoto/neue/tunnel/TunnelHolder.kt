@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.tunnel
 
+import com.kaiharimoto.mastertool.core.operator.TunnelHealth
+
 /**
  * kai's Cloudflare tunnel, shared (Phase K, `K.md` §1): one `cloudflared` runs while **any** door wants it — the Lounge's,
  * the operator's — with the one token (`lounge:tunnel`). A door that lets go never cuts the others: the process stops only
@@ -38,7 +40,7 @@ class TunnelHolder(
             if (!running) {
                 val t = token() ?: return "No tunnel token yet: paste it in Settings › Lounge"
                 val mine = ++generation
-                connected = null
+                connected = null; links = emptySet()
                 val why = start(
                     t,
                     { l -> heard(mine, l) },
@@ -59,7 +61,7 @@ class TunnelHolder(
         if (listeners.isEmpty() && running) {
             running = false
             generation++
-            connected = null
+            connected = null; links = emptySet()
             stop()
         }
     }
@@ -67,7 +69,7 @@ class TunnelHolder(
     /** Starts the process again for everyone who wants it (Settings' Start again): a fresh token is read. The problem, or null. */
     fun restart(): String? {
         val all = synchronized(this) {
-            if (running) { running = false; generation++; connected = null; stop() }
+            if (running) { running = false; generation++; connected = null; links = emptySet(); stop() }
             listeners.toMap()
         }
         if (all.isEmpty()) return null
@@ -76,10 +78,16 @@ class TunnelHolder(
         return why
     }
 
+    /** The connections `cloudflared` has up now (REDTEAM R13): connected while any is. */
+    private var links: Set<Int> = emptySet()
+
     private fun heard(mine: Int, line: String) {
         val now = synchronized(this) {
             if (mine != generation) return
-            if (CONNECTED in line) connected = line
+            TunnelHealth.next(links, line)?.let { up ->
+                links = up
+                connected = if (up.isEmpty()) null else if (CONNECTED in line) line else connected ?: line
+            }
             listeners.values.toList()
         }
         now.forEach { it.line(line) }
@@ -90,6 +98,7 @@ class TunnelHolder(
             if (mine != generation) return
             running = false
             connected = null
+            links = emptySet()
             listeners.values.toList()
         }
         now.forEach { it.ended(code) }

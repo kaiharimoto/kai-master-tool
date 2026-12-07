@@ -2365,4 +2365,14 @@ class OldDataTest {
         )
         assertTrue(com.kaiharimoto.mastertool.core.operator.DecisionLog.swarm(journal, "ai/swarm/camp1/journal.jsonl").single().who.kais)
     }
+
+    /** REDTEAM R10: `operator/alive.json` gained `serverAt`; a stamp written before reads with the server's time unknown (0). */
+    @Test
+    fun anAliveStampFromBeforeTheServersOwnTimeReadsAsItDid() {
+        val old = com.kaiharimoto.mastertool.core.operator.OperatorAlive.decode("""{"version":"1.2.10","at":1765000000000,"port":47700}""")!!
+        assertEquals("1.2.10", old.version)
+        assertEquals(47700, old.port)
+        assertEquals(0L, old.serverAt)
+        assertTrue("\"1.2.11\"" in com.kaiharimoto.mastertool.core.operator.OperatorAlive.encode(old.copy(version = "1.2.11", serverAt = 5)), "the updater finds its version")
+    }
 }
