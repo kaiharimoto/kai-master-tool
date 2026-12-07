@@ -338,6 +338,28 @@ word on why, never deleted.
 - **Change**: when the library is at a version with the fix, `ChessyMeshLeakTest` says so, and `MeshFlat` is removed.
 - **Size**: S. **Release**: yes.
 
+### 33. Claude starting a crew or speaking never clears what kai was typing
+- **What happened** (2026-12-07): `desk_crew` `start` sent its words through the panel's own send, which takes the
+  message box for any turn. kai's half-typed message and attached pictures were cleared.
+- **Change**: Claude's turns go in by a path that leaves the box alone (`sendTurn`). Built on `claude/operator-loop`;
+  ships with the operator workflow release.
+- **Size**: S. **Release**: yes, desktop.
+
+### 34. The cloud build environment compiles the app
+- **What happened** (2026-12-07): in Claude's cloud sessions Maven Central answers 429 and the Android SDK is absent, so
+  `:neue` does not compile there and every slice's first real compile is CI's. A session found a mirror that answers,
+  and was rightly refused when it tried to point Gradle at it by itself.
+- **Change**: with kai's agreement, the environment's setup script points Gradle at a mirror of Maven Central and
+  installs the Android SDK. This widens what a session reaches, so it is kai's to approve (A5).
+- **Size**: S. **Release**: no.
+
+### 35. `desk_tree` is checked on kai's desk
+- **What happened** (2026-12-07): `desk_tree` reads the window's controls through the system's accessibility tree. CI
+  has no window, so nobody has seen whether Compose's window shows its controls there or only its containers.
+- **Change**: check it on kai's PC with the release that carries it. If it shows containers only, read the kit's own
+  cursor nodes (label and bounds) instead.
+- **Size**: M. **Release**: with the operator workflow release.
+
 ## Done
 
 (none yet)
