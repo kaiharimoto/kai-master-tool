@@ -2,6 +2,7 @@
 
 Material is Neue UI's third version, between Light and Dark: a ground that is a pixel matrix, digital and in colour,
 subtle, layered and alive (kai, 2026-12-07). These are proposals for kai to react to; nothing here is app code.
+`MATERIAL.md` is the app's side, a skeleton until kai answers round two.
 
 ## Round two (2026-12-07): Tide, without the grid
 
