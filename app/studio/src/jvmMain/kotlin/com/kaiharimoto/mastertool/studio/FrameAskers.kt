@@ -20,6 +20,30 @@ internal object FrameAskers {
         return clocks.flatMap { clock -> waiters(clock) }.map(::where).filterNot { "Recomposer\$runRecomposeAndApplyChanges" in it }.distinct()
     }
 
+    /**
+     * Whether the scene would draw a frame now, as a window decides it, or null when it cannot be read. `hasInvalidations()`
+     * also counts a task waiting on the composition's effect dispatcher: any coroutine of the app resuming from a `delay`.
+     * A window draws for neither of those; it draws when its frame clock has awaiters or snapshot state changed
+     * (`BaseComposeScene.hasPendingDraws`), or when the recomposer has work of its own (`Recomposer.hasPendingWork`).
+     */
+    fun wantsFrame(root: Any): Boolean? = runCatching {
+        var draws: Boolean? = null
+        var recompose = false
+        walk(root, IdentityHashMap(), 0) { o ->
+            var c: Class<*>? = o.javaClass
+            while (c != null && draws == null) {
+                if (c.name == "androidx.compose.ui.scene.BaseComposeScene") {
+                    draws = c.getDeclaredField("hasPendingDraws").apply { isAccessible = true }.getBoolean(o)
+                }
+                c = c.superclass
+            }
+            if (o.javaClass.name == "androidx.compose.runtime.Recomposer") {
+                recompose = recompose || (o.javaClass.getMethod("getHasPendingWork").invoke(o) as Boolean)
+            }
+        }
+        draws?.let { it || recompose }
+    }.getOrNull()
+
     /** The scene's and its owners' flags that are set now (needs layout, a draw pending…): why it has invalidations. */
     fun sceneFlags(root: Any): List<String> {
         val out = ArrayList<String>()

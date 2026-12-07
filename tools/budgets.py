@@ -32,6 +32,12 @@ def main(argv):
             rows.append(f"| {name} | — | — | — | — | — | not measured |")
             continue
         over = []
+        budget = dict(budget)
+        # Frames allowed at rest by name (a clock): that many in each started minute of the rest window, as frames a second.
+        if "restFramesPerMinute" in budget and m.get("restMs"):
+            import math
+            window = m["restMs"] / 1000.0
+            budget["restFps"] = round(budget["restFramesPerMinute"] * math.ceil(window / 60.0) / window + 0.005, 2)
         for key, word, unit in CHECKS:
             if key in budget and m.get(key) is None:
                 over.append(f"{word} not measured")

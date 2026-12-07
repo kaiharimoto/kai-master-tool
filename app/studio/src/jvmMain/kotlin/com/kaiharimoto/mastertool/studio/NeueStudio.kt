@@ -1461,7 +1461,12 @@ fun neueMain(args: Array<String>) {
                     val started = System.nanoTime()
                     val until = started + ms * 1_000_000
                     while (System.nanoTime() < until) {
-                        if (scene.hasInvalidations()) {
+                        // A frame, as a window would draw one: not a coroutine of the app resuming from a delay, which
+                        // hasInvalidations() also counts and which a window only runs (FrameAskers.wantsFrame).
+                        val frame = scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)
+                        if (!frame && scene.hasInvalidations()) {
+                            delay(2) // the resumed coroutine runs on the scene's dispatcher; nothing is drawn for it
+                        } else if (frame) {
                             if (noting) {
                                 FrameAskers.of(scene).ifEmpty { listOf("no frame waiter") }.forEach { waitedAtRest.merge(it, 1, Int::plus) }
                                 FrameAskers.recomposerWork(scene).forEach { waitedAtRest.merge("recomposer: $it", 1, Int::plus) }
@@ -1510,7 +1515,7 @@ fun neueMain(args: Array<String>) {
                 fun ms(x: Double) = "%.1f".format(java.util.Locale.ROOT, x)
                 val json = "{\"name\":\"$name\",\"width\":$width,\"height\":$height,\"frames\":${times.size}," +
                     "\"medianMs\":${ms(times[times.size / 2])},\"p95Ms\":${ms(times[(times.size * 95) / 100])},\"worstMs\":${ms(times.last())}," +
-                    "\"heapMb\":$heap,\"idle\":$idle,\"awakeFps\":${ms(awakeFps)},\"restFps\":${ms(restFps)},\"askers\":[${askers.joinToString(",") { "\"" + it.replace("\\", "/").replace("\"", "'") + "\"" }}]}"
+                    "\"heapMb\":$heap,\"idle\":$idle,\"awakeFps\":${ms(awakeFps)},\"restFps\":${ms(restFps)},\"restMs\":$restMs,\"askers\":[${askers.joinToString(",") { "\"" + it.replace("\\", "/").replace("\"", "'") + "\"" }}]}"
                 File(out, "$name.measure.json").writeText(json + "\n")
                 println("[neue-studio] $name measured: $json")
             }
