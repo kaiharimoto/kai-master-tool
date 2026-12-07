@@ -2,7 +2,69 @@
 
 Material is Neue UI's third version, between Light and Dark: a ground that is a pixel matrix, digital and in colour,
 subtle, layered and alive (kai, 2026-12-07). These are proposals for kai to react to; nothing here is app code.
-`MATERIAL.md` is the app's side, a skeleton until kai answers round two.
+`MATERIAL.md` is the app's side, a draft until kai chooses round three's far layer.
+
+## Round three (2026-12-07): Drift's far layer, without blocks
+
+kai on round two: *"I settled on Drift and graphic edited [Graphite, edited] … the big ish pixelated blocks and quiets
+seem to look like compression artifacts and not as intentional designed effects, lets reexplore that."* kai's settings,
+read back from the page: Drift in Graphite at intensity 0.50, cell 4, speed 2.0×, inks 292° 0.016 into 36° 0.020,
+ground L 0.31, the band every 40 s, ink 7 : 1 and quiet 62 %.
+
+`round-3.html` holds all of that fixed and redraws only what read as compression. What makes an artifact look like one
+is irregular block edges, mixed block sizes, smoothing beside detail, and banded tone. Round two's Drift had the first
+three: its far squares stepped softly and irregularly beside fine dots, and under words the dots stopped. So in every
+candidate:
+
+- **every mark is one pixel of one size**, on a **flat ground**: the wash lives only in the marks (how many, how dark,
+  which ink), never in a soft patch;
+- **the middle and near layers are Drift's as kai chose them**: the translucent dot matrix carrying the band, and the
+  bright specks; **only the far layer is new**, five ways (keys 1–5; round two's Drift is 0, for reference);
+- **nothing changes under words** (the switch W offers "quieter everywhere", which is the intensity over the whole
+  window, never a patch); a parting round type along a grid-aligned edge was dropped, since it needs the words' places as
+  they scroll and an edge that lags is itself an artifact;
+- **all three layers are baked into one image** a step, each drifting by whole pixels.
+
+kai drove cell to its least and speed to its most, so both reach further: **Pixel** goes down to half a point (one device
+pixel on a 2× screen) and **Speed** to 4×. Pixel 2 is kai's own scale (Drift's dots were two points on a pitch of four),
+and the page opens there, on kai's settings, with my pick. Copy and `window.materialState` work as in round two.
+
+| | The far layer | Why it does not read as compression | Layers' arithmetic, pixel 4 · 2 · 1 | Drawing, pixel 4 · 2 · 1 |
+|---|---|---|---|---|
+| 1 Stipple | single pixels scattered evenly (Roberts' R2), the wash in their density | tone by the density of identical points is how print and engraving draw on purpose; nothing steps | 2.1 · 3.7 · 12.3 ms | 1.8 · 2.2 · 3.0 ms |
+| 2 Lattice | a grid of single pixels three apart, the wash in their depth | every pixel on an exact pitch; where it crosses Drift's dot matrix, an exact, moving interference | 1.4 · 2.6 · 6.5 | 1.9 · 2.8 · 2.7 |
+| 3 Scan | a line of single pixels on every third row | the most legible regularity a screen has; also the most visibly a pattern | 1.6 · 3.2 · 8.3 | 1.9 · 2.3 · 2.8 |
+| 4 Constellation | sparse single pixels at random | isolated pixels on a flat ground, which no codec makes; random points risk reading as dust, so they stay dim | 2.0 · 4.7 · 20.1 | 1.8 · 2.3 · 3.4 |
+| 5 Ordered | an 8 × 8 threshold matrix, density in one-bit steps | the same 8 × 8 tile everywhere: a pattern that is obviously one | 1.7 · 3.4 · 11.9 | 1.6 · 2.1 · 2.7 |
+| 0 Round two's Drift | big squares carrying the wash | what kai saw | 15.9 (cell 4) | 5.9 |
+
+Costs are at 1920 × 1080 in headless Chromium's software canvas, the field adding 0.4–0.9 ms to each step. Drawing
+includes the tile's upload, which the app's software renderer does not pay (it draws from the bitmap's memory), so the
+studio decides whether pixel 2 holds the 2 ms budget; pixel 4 does here. Each step of arithmetic grows with the square of
+how fine the pixel is, and runs off the frame thread in the app.
+
+**Contrast, with nothing calming under words**: ink 10.9 : 1 and quiet 5.3–5.4 : 1 over every word for all five, and the
+readable range reaching L 0.36, so kai's 0.31 has room. Colour at most 0.016 against card art's median of 0.046.
+
+**Fastest change is 0.14–0.16 a second for all five, against round two's 0.027**, and that is the measure, not the
+motion getting faster: the layers now move by whole pixels, and a pixel that a mark arrives at or leaves counts as a
+change. Round two's figure read only its middle layer's colours, never its moving layers. Each step moves a layer at
+most one pixel, so it reads as drift, not flicker.
+
+**My pick: Stipple, at pixel 2.** Its far layer is an irregular, even scatter behind Drift's regular dot matrix, and that
+contrast (soft behind, exact in front) gives the clearest depth of the five; the wash shows at a glance as clouds of
+grain, which is how engraving draws a shadow. Ordered is the runner-up and the most "one-bit digital", but its far and
+middle layers are both regular, so they merge into one fabric. Lattice is the calmest and shows the wash least; Scan is
+the most stylised; Constellation sits closest to noise.
+
+**For kai to decide:** the far layer; the pixel size (2 is theirs; 1 is finer and costs about four times the arithmetic);
+the speed (2× is theirs; the page reaches 4×); and whether "quieter everywhere" is wanted at all.
+
+`round-3/`: each far layer and round two's Drift on the desk (`<n>-<name>-desk.jpg`, 2x) and the phone (`-phone.jpg`,
+2x), all at kai's settings with the band mid-window; Stipple at pixel 1 (`1-stipple-pixel-1-*.jpg`); Stipple under a
+menu and a dialog (`m-*.jpg`); the page at desk and phone width (`0-page-*.png`). Rebuild:
+`python3 tools/neue-ui-material/build.py --round 3 --data-from docs/neue-ui/material/round-1.html`, then
+`node tools/neue-ui-material/shoot-3.js`.
 
 ## Round two (2026-12-07): Tide, without the grid
 

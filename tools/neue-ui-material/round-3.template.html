@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Material, round three</title>
+<style>
+@font-face { font-family: "IS"; font-weight: 400; src: url(data:font/ttf;base64,__FONT_R__) format("truetype"); }
+@font-face { font-family: "IS"; font-weight: 500; src: url(data:font/ttf;base64,__FONT_M__) format("truetype"); }
+:root { --page: #161616; --pink: #ecebe7; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--page); color: var(--pink); font-family: "IS", system-ui, sans-serif; font-size: 14px; line-height: 20px;
+  -webkit-font-smoothing: antialiased; overflow: hidden; }
+.m { font-weight: 500; font-size: 12px; line-height: 16px; }
+.q { opacity: .62; }
+#app { display: grid; grid-template-columns: 1fr 392px; grid-template-rows: auto 1fr; height: 100%; }
+header { grid-column: 1 / 3; padding: 16px 24px 12px 24px; display: grid; grid-template-columns: 248px 1fr; row-gap: 8px; column-gap: 24px; align-items: baseline; }
+header .title { grid-row: 1 / 3; }
+header .title .big { font-size: 20px; line-height: 28px; letter-spacing: -0.01em; }
+.nav { display: flex; gap: 6px 20px; flex-wrap: wrap; align-items: baseline; }
+.nav .lab { width: 72px; }
+.nav button { all: unset; cursor: pointer; font-size: 20px; line-height: 28px; letter-spacing: -0.01em; opacity: .5; white-space: nowrap; }
+.nav.small button { font-size: 16px; line-height: 24px; }
+.nav button span { font-size: 12px; font-weight: 500; margin-right: 6px; vertical-align: top; line-height: 16px; }
+.nav button.on { opacity: 1; }
+.nav button.pick::after { content: " ·"; opacity: .7; }
+.nav button:focus-visible, .seg button:focus-visible, .copy:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }
+#stagewrap { display: flex; flex-direction: column; margin: 0 0 16px 24px; min-height: 0; }
+#lanes { display: flex; height: 20px; }
+#lanes div { flex: 1; }
+#stagebox { position: relative; overflow: hidden; flex: 1; min-height: 0; }
+#stage { position: absolute; left: 0; top: 0; }
+#ground, #top { position: absolute; left: 0; top: 0; }
+#top { pointer-events: none; }
+.layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; color: var(--ink); font-size: 14px; line-height: 20px; }
+.layer .t { position: absolute; white-space: nowrap; width: max-content; }
+.layer .p { position: absolute; white-space: normal; overflow: hidden; }
+.layer .e { font-weight: 500; }
+.layer .q, .layer .mq { color: var(--quiet); opacity: 1; }
+.layer .rt { color: var(--inkR); }
+.layer .rt.q, .layer .rt.mq { color: var(--quietR); }
+.layer .m, .layer .mq { font-weight: 500; font-size: 12px; line-height: 16px; }
+.layer .big { font-size: 20px; line-height: 28px; letter-spacing: -0.01em; }
+.layer img { position: absolute; display: block; }
+.layer .sw { position: absolute; width: 12px; height: 12px; }
+aside { padding: 0 24px 24px 24px; overflow-y: auto; }
+aside h2 { font-size: 20px; line-height: 28px; font-weight: 400; letter-spacing: -0.01em; }
+aside p { margin: 0 0 16px 0; }
+aside section { margin-bottom: 24px; }
+.row { display: grid; grid-template-columns: 112px 1fr; column-gap: 12px; margin-bottom: 4px; }
+.nums .v { font-variant-numeric: tabular-nums; }
+.ctl { display: grid; grid-template-columns: 112px 1fr 56px; column-gap: 12px; align-items: center; min-height: 32px; }
+.ctl input[type=range] { width: 100%; accent-color: var(--pink); }
+.ctl .val { text-align: right; font-variant-numeric: tabular-nums; }
+.seg { display: flex; gap: 4px 16px; flex-wrap: wrap; grid-column: 2 / 4; }
+.seg button { all: unset; cursor: pointer; opacity: .5; }
+.seg button.on { opacity: 1; font-weight: 500; }
+.seg.big button { font-size: 16px; line-height: 24px; }
+#line { font-size: 12px; line-height: 16px; font-weight: 500; user-select: all; -webkit-user-select: all; word-break: break-word; }
+.copy { all: unset; cursor: pointer; font-weight: 500; }
+.fail { text-decoration: underline; text-underline-offset: 3px; }
+body.shot #app { display: block; }
+body.shot header, body.shot aside, body.shot #lanes { display: none; }
+body.shot #stagewrap { margin: 0; }
+body.shot #stagebox { position: absolute; left: 0; top: 0; }
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  #app { display: block; height: auto; }
+  header { grid-template-columns: 1fr; padding: 16px; }
+  header .title { grid-row: auto; }
+  .nav .lab { width: 100%; }
+  .nav button { font-size: 16px; line-height: 24px; }
+  #stagewrap { margin: 0 16px; height: 78vh; }
+  aside { padding: 16px; }
+  .ctl { grid-template-columns: 96px 1fr 52px; }
+  .row { grid-template-columns: 96px 1fr; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title"><div class="m">Neue UI · Material · round three</div><div class="big">Drift, in kai's Graphite</div></div>
+    <nav class="nav" id="structs"><span class="m lab">Depth</span></nav>
+  </header>
+  <div id="stagewrap">
+    <div id="lanes" class="m"></div>
+    <div id="stagebox"><div id="stage"><canvas id="ground"></canvas><div id="overlay" class="layer"></div><canvas id="top"></canvas><div id="popup" class="layer"></div></div></div>
+  </div>
+  <aside>
+    <section>
+      <div class="m" id="sidx"></div>
+      <h2 id="sname"></h2>
+      <p id="sidea"></p>
+      <div class="m">Why it reads as designed</div>
+      <p id="snot"></p>
+      <div class="m" id="tidx"></div>
+      <h2 id="tname"></h2>
+      <p id="twhy"></p>
+    </section>
+    <section>
+      <div class="m">Under words</div>
+      <div id="rulectl"></div>
+      <p class="q" id="rulewhy" style="margin-top:8px"></p>
+    </section>
+    <section>
+      <div class="m">Your settings <button class="copy" id="copy" style="margin-left:12px">Copy</button> <span class="m q" id="copied"></span></div>
+      <div id="line"></div>
+    </section>
+    <section>
+      <div class="m">Measured, live</div>
+      <div class="nums" id="nums"></div>
+    </section>
+    <section>
+      <div class="m">Push it further</div>
+      <div id="ctls"></div>
+    </section>
+    <section>
+      <div class="m">How to read the numbers</div>
+      <p style="font-size:12px;line-height:16px;opacity:.7">The screens are set in NEUE-UI.md's type (12/16, 14/20, 20/28) on its grid; ink is white or black and quiet is ink at the chosen strength over the ground, as the spec's slots ask. Contrast is read off the canvas's real pixels under every line of text, every half second, and the worst since the last change is kept. Readable is a sweep of the ground's lightness over three moments of the animation, counting every colour the structure draws anywhere, since nothing calms under words. Fastest change is relative luminance (0 black, 1 white) per second at the worst point. Cost is timed at 1920 × 1080 (the budget's size): the step is this page's JavaScript on the CPU, and the drawing is this browser's canvas, which is on the GPU in a desktop browser and in software in the headless one the stills are made with (those figures are in the README). Steps stop when the window loses focus, as Ambient will; the clock resumes where it stopped.</p>
+    </section>
+  </aside>
+</div>
+<script>
+"use strict";
+const D = /*__DATA__*/null;
+const Q = new URLSearchParams(location.search);
+const SHOT = Q.get("shot");                          // desk | phone: the stage alone, at 1:1, for the stills
+if (SHOT) document.body.classList.add("shot");
+
+/* ───────────────────────────── colour ───────────────────────────── */
+const ENC = new Uint8ClampedArray(4096);
+for (let i = 0; i < 4096; i++) { const c = i / 4095; ENC[i] = Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)); }
+const enc = v => ENC[v <= 0 ? 0 : v >= 1 ? 4095 : (v * 4095) | 0];
+const decode = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+const DEC = new Float32Array(256); for (let i = 0; i < 256; i++) DEC[i] = decode(i);
+function okLin(L, a, b, o, k) {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b, m_ = L - 0.1055613458 * a - 0.0638541728 * b, s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+  o[k] = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  o[k + 1] = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  o[k + 2] = -0.0041960863 * l - 0.7034186147 * m + 1.7076956850 * s;
+}
+function linOk(r, g, b) {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
+}
+const Y = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const TMP = new Float32Array(3);
+/* writes an OKLab colour as sRGB bytes at d[i…i+2] and returns its relative luminance (as the bytes will show it) */
+function okBytes(L, a, b, d, i) {
+  okLin(L, a, b, TMP, 0);
+  const r = enc(TMP[0]), g = enc(TMP[1]), bl = enc(TMP[2]); d[i] = r; d[i + 1] = g; d[i + 2] = bl; d[i + 3] = 255;
+  return 0.2126 * DEC[r] + 0.7152 * DEC[g] + 0.0722 * DEC[bl];
+}
+const OUT4 = new Uint8ClampedArray(4);
+const okCss = (L, a = 0, b = 0, al = 1) => { okBytes(L, a, b, OUT4, 0); return al < 1 ? `rgba(${OUT4[0]},${OUT4[1]},${OUT4[2]},${al})` : `rgb(${OUT4[0]},${OUT4[1]},${OUT4[2]})`; };
+const okY = (L, a = 0, b = 0) => okBytes(L, a, b, OUT4, 0);
+const INKS = { light: { css: "#ffffff", byte: 255, Y: 1 }, dark: { css: "#000000", byte: 0, Y: 0 } };
+const contrast = (y1, y2) => (Math.max(y1, y2) + 0.05) / (Math.min(y1, y2) + 0.05);
+
+/* ───────────────────────────── noise ───────────────────────────── */
+const PERM = new Uint8Array(512), GX = new Float32Array(256), GY = new Float32Array(256);
+(() => { let s = 1337; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const p = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 512; i++) PERM[i] = p[i & 255];
+  for (let i = 0; i < 256; i++) { const a = rnd() * Math.PI * 2; GX[i] = Math.cos(a); GY[i] = Math.sin(a); } })();
+function perlin(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, X = xi & 255, Yi = yi & 255;
+  const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+  const a = PERM[X + PERM[Yi]], b = PERM[X + 1 + PERM[Yi]], c = PERM[X + PERM[Yi + 1]], d = PERM[X + 1 + PERM[Yi + 1]];
+  const n00 = GX[a] * xf + GY[a] * yf, n10 = GX[b] * (xf - 1) + GY[b] * yf, n01 = GX[c] * xf + GY[c] * (yf - 1), n11 = GX[d] * (xf - 1) + GY[d] * (yf - 1);
+  const x1 = n00 + u * (n10 - n00), x2 = n01 + u * (n11 - n01);
+  return 1.41 * (x1 + v * (x2 - x1));
+}
+function n3(x, y, z) { const zi = Math.floor(z), f = z - zi, s = f * f * (3 - 2 * f);
+  const a = perlin(x + zi * 17.13, y + zi * 31.71), b = perlin(x + (zi + 1) * 17.13, y + (zi + 1) * 31.71); return a + s * (b - a); }
+const hash = (i, j, k) => { let h = (i * 374761393 + j * 668265263 + k * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const DEG = Math.PI / 180;
+
+/* ───────────────────────────── Tide's field: one wash, one band, shared by every structure ─────────────────────────────
+   Two noise octaves (300 px and 80 px) are evaluated on coarse grids each step (48 px and 16 px) and read back
+   bilinearly, with their gradient; the band is a Gaussian front travelling across the window once a period.     */
+function makeField(W, H) {
+  const g = 16, gc = 48, fc = Math.ceil(W / g) + 3, fr = Math.ceil(H / g) + 3, cc = Math.ceil(W / gc) + 3, cr = Math.ceil(H / gc) + 3;
+  return { W, H, g, gc, fc, fr, cc, cr, NC: new Float32Array(cc * cr), NF: new Float32Array(fc * fr), N: new Float32Array(fc * fr),
+    GXa: new Float32Array(fc * fr), GYa: new Float32Array(fc * fr), px: 0, py: 0, sx: 0, sy: 1, s: 0, w: 1, Bs: 1, t: 0 };
+}
+function stepField(Fd, P, t, full = true) {
+  const { g, gc, fc, fr, cc, cr, NC, NF, N, GXa, GYa } = Fd, ox = Fd.px * 6, half = (Fd.phase = (Fd.phase || 0) + 1) & 1;
+  Fd.t = t;
+  for (let j = 0, k = 0; j < cr; j++) for (let i = 0; i < cc; i++, k++) NC[k] = n3(((i - 1) * gc + ox) / 300, ((j - 1) * gc) / 300 - t * 0.010, t * 0.022);
+  for (let j = 0, k = 0; j < fr; j++) for (let i = 0; i < fc; i++, k++) {
+    const x = (i - 1) * g, y = (j - 1) * g;
+    if (full || (j & 1) === half) NF[k] = n3((x + ox) / 80 + t * 0.025, y / 80, t * 0.06 + 2);
+    const cx = x / gc + 1, cy = y / gc + 1, ci = Math.min(cc - 2, Math.max(0, Math.floor(cx))), cj = Math.min(cr - 2, Math.max(0, Math.floor(cy))), tx = cx - ci, ty = cy - cj, q = cj * cc + ci;
+    const nc = (NC[q] * (1 - tx) + NC[q + 1] * tx) * (1 - ty) + (NC[q + cc] * (1 - tx) + NC[q + cc + 1] * tx) * ty;
+    N[k] = 0.62 * nc + 0.38 * NF[k];
+  }
+  for (let j = 0, k = 0; j < fr; j++) for (let i = 0; i < fc; i++, k++) {
+    const l = i > 0 ? k - 1 : k, r = i < fc - 1 ? k + 1 : k, u = j > 0 ? k - fc : k, d = j < fr - 1 ? k + fc : k;
+    GXa[k] = (N[r] - N[l]) / ((r - l) * g || 1); GYa[k] = (N[d] - N[u]) / (((d - u) / fc) * g || 1);
+  }
+  const a = P.bandAngle * DEG; Fd.sx = Math.sin(a); Fd.sy = Math.cos(a);
+  const ps = [0, Fd.W * Fd.sx, Fd.H * Fd.sy, Fd.W * Fd.sx + Fd.H * Fd.sy], p0 = Math.min(...ps), span = Math.max(...ps) - p0;
+  Fd.w = Math.max(40, P.bandWidth * span * 0.5);
+  Fd.s = p0 - 1.6 * Fd.w + (((t / P.bandEvery) % 1 + 1) % 1) * (span + 3.2 * Fd.w);
+  Fd.Bs = P.bandStrength;
+}
+let SN = 0, SNF = 0, SNC = 0, SB = 0, SGX = 0, SGY = 0;
+function sample(Fd, x, y) {
+  const fx = x / Fd.g + 1, fy = y / Fd.g + 1, fc = Fd.fc;
+  const i = Math.min(Fd.fc - 2, Math.max(0, fx | 0)), j = Math.min(Fd.fr - 2, Math.max(0, fy | 0)), tx = clamp(fx - i, 0, 1), ty = clamp(fy - j, 0, 1), k = j * fc + i;
+  const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+  const N = Fd.N, NF = Fd.NF, G1 = Fd.GXa, G2 = Fd.GYa;
+  SN = N[k] * w00 + N[k + 1] * w10 + N[k + fc] * w01 + N[k + fc + 1] * w11;
+  SNF = NF[k] * w00 + NF[k + 1] * w10 + NF[k + fc] * w01 + NF[k + fc + 1] * w11;
+  SGX = G1[k] * w00 + G1[k + 1] * w10 + G1[k + fc] * w01 + G1[k + fc + 1] * w11;
+  SGY = G2[k] * w00 + G2[k + 1] * w10 + G2[k + fc] * w01 + G2[k + fc + 1] * w11;
+  SNC = (SN - 0.38 * SNF) / 0.62;
+  const d = (x * Fd.sx + y * Fd.sy - Fd.s) / Fd.w; SB = Fd.Bs * Math.exp(-d * d);
+}
+
+/* ───────────────────────────── a lane: one ground at one lightness (two of them side by side to compare) ───────────────────────────── */
+let SCT = 0, SCH = 0, SMT = 0;
+function calmAt(L, x, y) {             // words (MT: 1 under a line of text, feathered), and the menu's hold (CH)
+  const i = clamp((x / 4) | 0, 0, L.c4 - 1), j = clamp((y / 4) | 0, 0, L.r4 - 1), k = j * L.c4 + i;
+  SMT = L.MT[k]; SCT = L.quietOn ? SMT : 0; SCH = Math.max(L.CH[k], L.recede);
+}
+let PL = 0, PA = 0, PB = 0, PM = 0, PCS = 0, PCALM = false;
+/* Under words the ground quiets without changing its average: the fine octave goes, the slow wash and the band are
+   halved, so the words stand in a quieter patch of the same ground and no edge or box shows round them. Under a
+   menu (hold) and a dialog (recede) it settles toward its still, even colour instead.                              */
+function tidePoint(L, Fd, x, y) {      // Tide's colour at a point: the duotone mix, the wash's lightness, the band
+  sample(Fd, x, y); calmAt(L, x, y);
+  const q = SCT, cH = SCH, nq = 0.62 * SNC * (1 - 0.5 * q) + 0.38 * SNF * (1 - q), bq = SB * (1 - 0.5 * q);
+  PM = clamp(0.5 + 0.9 * nq + 0.45 * bq, 0, 1);
+  PL = L.b + L.A * (0.7 * nq + 0.75 * bq) * (1 - cH);
+  PCS = L.Cm * (1 - 0.15 * q) * (1 - cH); PCALM = q > 0 || cH > 0;
+  PA = (L.aA + (L.aB - L.aA) * PM) * PCS; PB = (L.bA + (L.bB - L.bA) * PM) * PCS;
+}
+/* colours as packed pixels (one 32-bit write each): a table over (lightness, mix) built once per lane, as the app would */
+const LUT_M = 48, LUT_L = 160, LUT_LO = -0.14, LUT_HI = 0.18;
+const LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+const pack = (r, g, b, a = 255) => LE ? ((a << 24) | (b << 16) | (g << 8) | r) >>> 0 : ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
+let LY = 0;
+function okPack(L, a, b, al = 255) { okLin(L, a, b, TMP, 0); const r = enc(TMP[0]), g = enc(TMP[1]), bl = enc(TMP[2]); LY = 0.2126 * DEC[r] + 0.7152 * DEC[g] + 0.0722 * DEC[bl]; return pack(r, g, bl, al); }
+function buildLut(L) {
+  L.LUT = new Uint32Array(LUT_M * LUT_L); L.LUTY = new Float32Array(LUT_M * LUT_L);
+  for (let mi = 0; mi < LUT_M; mi++) { const m = mi / (LUT_M - 1), a = (L.aA + (L.aB - L.aA) * m) * L.Cm, b = (L.bA + (L.bB - L.bA) * m) * L.Cm;
+    for (let li = 0; li < LUT_L; li++) { const q = mi * LUT_L + li; L.LUT[q] = okPack(L.b + LUT_LO + (LUT_HI - LUT_LO) * li / (LUT_L - 1), a, b); L.LUTY[q] = LY; } }
+}
+function lut(L, l, m) {                // the table's colour for lightness l and mix m (no calm), else the full conversion
+  const li = Math.round((l - L.b - LUT_LO) / (LUT_HI - LUT_LO) * (LUT_L - 1));
+  if (li < 0 || li >= LUT_L) return okPack(l, (L.aA + (L.aB - L.aA) * m) * L.Cm, (L.bA + (L.bB - L.bA) * m) * L.Cm);
+  const q = Math.round(clamp(m, 0, 1) * (LUT_M - 1)) * LUT_L + li; LY = L.LUTY[q]; return L.LUT[q];
+}
+const here = L => PCALM ? okPack(PL, PA, PB) : lut(L, PL, PM);   // the colour tidePoint just computed
+function underReset(L) { L.uLo = 1; L.uHi = 0; }
+function under(L, y) { if (y < L.uLo) L.uLo = y; if (y > L.uHi) L.uHi = y; }
+function mkTile(L, w, h, key = "tile") { const c = document.createElement("canvas"); c.width = Math.max(1, w); c.height = Math.max(1, h); const x = c.getContext("2d"); L[key] = c; L[key + "Ctx"] = x; const im = x.createImageData(c.width, c.height); L[key + "Img"] = im; L[key + "32"] = new Uint32Array(im.data.buffer); return im; }
+function blit(ctx, tile, img, tctx, dx, dy, w, h) { tctx.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(tile, 0, 0, tile.width, tile.height, dx, dy, w, h); }
+const gapL = L => L.b - 0.03, GAP_ALPHA = 0.8;   // a translucent gap lets the wash show through it
+function canvasOf(w, h) { const c = document.createElement("canvas"); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; }
+
+/* ───────────────────────────── the structures: Drift's three layers, every mark one pixel ─────────────────────────────
+   kai chose Drift in Graphite and found its far layer of big blocks, and its calming under words, read as compression.
+   So every structure here draws one mark size, a single square pixel, on a flat ground; the wash lives only in the
+   marks (how many, how bright, which ink), never in soft patches; the three layers drift their own ways and part with
+   the pointer, as Drift's did; and nothing changes under words. All three layers are baked into one image a step.    */
+const BAYER = (() => { let m = [[0]]; for (let n = 1; n < 8; n *= 2) { const r = []; for (let y = 0; y < 2 * n; y++) { r.push([]); for (let x = 0; x < 2 * n; x++) { const b = m[y % n][x % n] * 4; r[y].push(b + [[0, 2], [3, 1]][(y / n) | 0][(x / n) | 0]); } } m = r; }
+  const o = new Float32Array(64); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) o[y * 8 + x] = (m[y][x] + 0.5) / 64; return o; })();
+const BIAS = 180 * 100000;                                        // keeps layer coordinates positive for % (a multiple of every pitch)
+const r2a = (x, y) => { const v = 0.7548776662 * x + 0.5698402910 * y; return v - Math.floor(v); };   // Roberts' R2: an even scatter
+const r2b = (x, y) => { const v = 0.5698402910 * x + 0.7548776662 * y + 0.5; return v - Math.floor(v); };
+const ih = (x, y, s) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function driftOffsets(Fd, t) { return [-Fd.px * 8 + t * 0.6, -Fd.py * 8 + t * 0.22, Fd.px * 3 - t * 0.42, Fd.py * 3 + t * 0.12, Fd.px * 12 + t * 0.15, Fd.py * 12 - t * 0.33]; }
+const PX = {
+  init(L) { const pp = Math.max(1, Math.round(L.pixel * L.k)); L.pp = pp; L.cols = Math.ceil(L.cw / pp); L.rows = Math.ceil(L.ch / pp); L.img = mkTile(L, L.cols, L.rows);
+    L.sh = L.pixel * L.k / pp <= 0 ? 2 : Math.max(1, Math.min(4, Math.round(Math.log2(16 * L.k / pp))));   // nodes about 16 points apart
+    L.nc = (L.cols >> L.sh) + 2; L.nr = (L.rows >> L.sh) + 2; const n = L.nc * L.nr;
+    L.dF = new Float32Array(n); L.dN = new Float32Array(n); L.cF = new Uint32Array(n); L.cM = new Uint32Array(n); L.cN = new Uint32Array(n);
+    L.U = S.words === "uniform" ? 0.6 : 1; L.amp = 0.6 + 0.8 * L.I; },
+  /* The field and every colour are worked out once per node (about 16 points apart; the field never changes faster): the far mark's colour and density, the
+     middle dot's, the near speck's. Each pixel then makes a few integer tests and picks one of four colours. */
+  shade(L, Fd) {
+    const { pp, k, cols, rows, nc, nr, dF, dN, cF, cM, cN, U, amp, kind, sh } = L, d = L.tile32, o = driftOffsets(Fd, Fd.t), s = k / pp, hn = 1 << (sh - 1);
+    const fx = Math.round(o[0] * s) + BIAS, fy = Math.round(o[1] * s) + BIAS, mx = Math.round(o[2] * s) + BIAS, my = Math.round(o[3] * s) + BIAS, nx = Math.round(o[4] * s) + BIAS, ny = Math.round(o[5] * s) + BIAS;
+    underReset(L); const ground = lut(L, L.b, 0.5); under(L, LY);
+    for (let j = 0, q = 0; j < nr; j++) for (let i = 0; i < nc; i++, q++) {
+      const x = Math.min(L.W, ((i << sh) + hn) / s), y = Math.min(L.H, ((j << sh) + hn) / s); sample(Fd, x, y); calmAt(L, x, y);
+      const F = SNC * 0.5 + 0.5, B = SB, N = Math.max(0, SNF), M = clamp(0.5 + 0.9 * SN + 0.45 * SB, 0, 1), H = SCH, g = (1 - H) * U, a = amp * (1 - H);
+      let far = -0.034;
+      switch (kind) {         // the far layer, the one thing re-explored: fine marks below the ground, the wash in their density
+        case 1: dF[q] = g * (0.10 + 0.44 * F * F); break;               // Stipple: an even scatter
+        case 2: dF[q] = g > 0.001 ? 1 : 0; far = -g * (0.01 + 0.04 * F); break;  // Lattice: every third pixel, the wash in its depth
+        case 3: dF[q] = g > 0.001 ? 1 : 0; far = -g * (0.008 + 0.03 * F); break; // Scan: every third row
+        case 4: dF[q] = g * 0.18 * (0.25 + F); break;                    // Constellation: sparse, at random
+        case 5: dF[q] = g * (0.08 + 0.4 * F); break;                     // Ordered: an 8 × 8 threshold matrix
+      }
+      cF[q] = lut(L, L.b + far * a, M); under(L, LY);
+      // the middle and near layers are Drift's, as kai chose them: a translucent dot matrix carrying the band, a few bright specks
+      cM[q] = lut(L, L.b + g * (0.012 + 0.03 * B + 0.012 * N) * a, M); under(L, LY);
+      dN[q] = g * (0.002 + 0.016 * B); cN[q] = lut(L, L.b + 0.05 * a, M); under(L, LY);
+    }
+    for (let v = 0; v < rows; v++) {
+      const r0 = ((v + hn) >> sh) * nc, yf = v + fy, ym = v + my, row3 = yf % 3 === 0, b8 = (yf & 7) << 3, w0 = v * cols;
+      const mid0 = (ym & 1) === 0 ? ((mx & 1) === 0 ? 0 : 1) : -1;     // the first column a middle dot falls on in this row, or none
+      switch (kind) {                                              // one loop per far layer, so no pixel asks which it is
+        case 1: { let a = 0.7548776662 * fx + 0.5698402910 * yf; a -= Math.floor(a);
+          for (let u = 0; u < cols; u++) { const q = r0 + ((u + hn) >> sh); d[w0 + u] = a < dF[q] ? cF[q] : ground; a += 0.7548776662; if (a >= 1) a -= 1; } break; }
+        case 2: { const sx = ((-fx) % 3 + 3) % 3;
+          for (let u = 0; u < cols; u++) d[w0 + u] = ground;
+          if (row3) for (let u = sx; u < cols; u += 3) { const q = r0 + ((u + hn) >> sh); if (dF[q] > 0) d[w0 + u] = cF[q]; } break; }
+        case 3:
+          if (row3) for (let u = 0; u < cols; u++) { const q = r0 + ((u + hn) >> sh); d[w0 + u] = dF[q] > 0 ? cF[q] : ground; }
+          else for (let u = 0; u < cols; u++) d[w0 + u] = ground; break;
+        case 4: for (let u = 0; u < cols; u++) { const q = r0 + ((u + hn) >> sh); d[w0 + u] = ih(u + fx, yf, 1) < dF[q] ? cF[q] : ground; } break;
+        case 5: for (let u = 0; u < cols; u++) { const q = r0 + ((u + hn) >> sh); d[w0 + u] = BAYER[b8 | ((u + fx) & 7)] < dF[q] ? cF[q] : ground; } break;
+      }
+      if (mid0 >= 0) for (let u = mid0; u < cols; u += 2) d[w0 + u] = cM[r0 + ((u + hn) >> sh)];
+    }
+    // near specks, in front: at most one candidate pixel in each 4 × 4 block of the near layer, lit by its own chance
+    const bx0 = (nx >> 2), by0 = (ny >> 2), ox = nx & 3, oy = ny & 3, nbx = (cols >> 2) + 2, nby = (rows >> 2) + 2;
+    for (let j = 0; j < nby; j++) for (let i = 0; i < nbx; i++) {
+      const h = ih(bx0 + i, by0 + j, 3), u = i * 4 + ((h * 16) & 3) - ox, v = j * 4 + (((h * 64) | 0) & 3) - oy;
+      if (u < 0 || v < 0 || u >= cols || v >= rows) continue;
+      const q = ((v + hn) >> sh) * nc + ((u + hn) >> sh);
+      if (ih(bx0 + i, by0 + j, 4) < dN[q] * 16) d[v * cols + u] = cN[q];
+    }
+  },
+  draw(L, ctx) { blit(ctx, L.tile, L.img, L.tileCtx, 0, 0, L.cols * L.pp, L.rows * L.pp); }
+};
+const px = (o) => Object.assign({ init: PX.init, shade: PX.shade, draw: PX.draw, passes: 1, pixels: true, app: "One image a step at the pixel's size, all three layers baked into it: one full-window draw. The step tests every pixel of it against the three layers, so its cost grows with the square of how fine the pixel is." }, o, { init(L) { L.kind = o.kind; PX.init(L); } });
+const STRUCTS = [
+{
+  id: "drift2", key: "0", name: "Round two's Drift", ref: true,
+  idea: "Round two's Drift at kai's settings, for reference: big far squares, a translucent dot matrix, near specks, and the ground calming under words. kai: the big-ish pixelated blocks and the quiets look like compression artifacts, not designed effects.",
+  notArtifact: "It is what kai saw: the far squares have soft, irregular tone steps beside fine dots, and under words the dots stop. Both are how a codec's blocks and smoothing look.",
+  app: "Two images a step (far, middle) and a few hundred specks.", passes: 2,
+  init(L) {
+    const cell = S.cell, Fp = Math.max(4, Math.round(cell * 4 * L.k)); L.Fp = Fp; L.fcols = Math.ceil(L.cw / Fp) + 2; L.frows = Math.ceil(L.ch / Fp) + 2; mkTile(L, L.fcols, L.frows, "far");
+    const cp = Math.max(2, 2 * Math.round(cell * L.k / 2)); L.cp = cp; L.mcols = Math.ceil(L.cw / cp) + 2; L.mrows = Math.ceil(L.ch / cp) + 2; L.img = mkTile(L, 2 * L.mcols, 2 * L.mrows);
+    L.sp = Math.max(1, Math.round(1.5 * L.k)); L.specks = [[], [], []]; L.cell = cell; L.quietOn = true;
+  },
+  shade(L, Fd) {
+    const k = L.k, t = Fd.t, o = [-Fd.px * 10 + t * 0.7, -Fd.py * 10 + t * 0.25, Fd.px * 4 - t * 0.45, Fd.py * 4 + t * 0.12, Fd.px * 16 + t * 0.15, Fd.py * 16 - t * 0.35]; underReset(L);
+    { const Fp = L.Fp, ox = Math.round(o[0] * k), oy = Math.round(o[1] * k), bi = Math.floor(-ox / Fp), bj = Math.floor(-oy / Fp); L.fx0 = bi * Fp + ox; L.fy0 = bj * Fp + oy;
+      const d = L.far32;
+      for (let j = 0, q = 0; j < L.frows; j++) for (let i = 0; i < L.fcols; i++, q++) {
+        const x = (L.fx0 + (i + 0.5) * Fp) / k, y = (L.fy0 + (j + 0.5) * Fp) / k; sample(Fd, x, y); calmAt(L, x, y);
+        const m = clamp(0.5 + 1.1 * SNC, 0, 1), l = L.b - 0.016 + (L.A * 0.9 * SNC * (1 - 0.5 * SCT) + 1.6 * L.J * (hash(i + bi, j + bj, 11) - 0.5) * (1 - 0.6 * SCT)) * (1 - SCH);
+        d[q] = SCT > 0 || SCH > 0 ? okPack(l, (L.aA + (L.aB - L.aA) * m) * L.Cm * (1 - 0.15 * SCT) * (1 - SCH), (L.bA + (L.bB - L.bA) * m) * L.Cm * (1 - 0.15 * SCT) * (1 - SCH)) : lut(L, l, m);
+        if (SMT > 0.99) under(L, LY); } }
+    { const cp = L.cp, ox = Math.round(o[2] * k), oy = Math.round(o[3] * k), bi = Math.floor(-ox / cp), bj = Math.floor(-oy / cp); L.mx0 = bi * cp + ox; L.my0 = bj * cp + oy;
+      const d = L.tile32, w = 2 * L.mcols; d.fill(0);
+      for (let j = 0; j < L.mrows; j++) for (let i = 0; i < L.mcols; i++) {
+        tidePoint(L, Fd, (L.mx0 + (i + 0.5) * cp) / k, (L.my0 + (j + 0.5) * cp) / k);
+        d[(2 * j) * w + 2 * i] = okPack(PL + 0.024 * (1 - SCH) * (1 - 0.5 * SCT), PA, PB, 150); if (SMT > 0.99) under(L, LY); } }
+    { const s = L.cell, ox = o[4], oy = o[5], i0 = Math.floor(-ox / s) - 1, j0 = Math.floor(-oy / s) - 1, i1 = i0 + Math.ceil(L.W / s) + 2, j1 = j0 + Math.ceil(L.H / s) + 2;
+      const B = L.specks; B[0].length = B[1].length = B[2].length = 0; const gain = 0.5 + 0.9 * L.I;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const h = hash(i, j, 77);
+        if (h > 0.08) continue;
+        const x = i * s + ox + hash(i, j, 5) * s, y = j * s + oy + hash(i, j, 6) * s; if (x < 0 || y < 0 || x >= L.W || y >= L.H) continue;
+        sample(Fd, x, y); calmAt(L, x, y);
+        const p = (0.01 + 0.06 * SB + 0.025 * Math.max(0, SNF - 0.1)) * gain * (1 - SMT) * (1 - SCH), lv = clamp((p - h) / 0.01, 0, 1);
+        if (lv > 0.05) B[lv < 0.4 ? 0 : lv < 0.75 ? 1 : 2].push(Math.round(x * k), Math.round(y * k)); } }
+    if (!L.speckCss) L.speckCss = [0.35, 0.6, 0.9].map(al => okCss(L.b + 0.11, L.aB * L.Cm * 1.2, L.bB * L.Cm * 1.2, al));
+  },
+  draw(L, ctx) {
+    blit(ctx, L.far, L.farImg, L.farCtx, L.fx0, L.fy0, L.fcols * L.Fp, L.frows * L.Fp);
+    blit(ctx, L.tile, L.img, L.tileCtx, L.mx0, L.my0, L.mcols * L.cp, L.mrows * L.cp);
+    const sp = L.sp; for (let b = 0; b < 3; b++) { const a = L.specks[b]; if (!a.length) continue; ctx.fillStyle = L.speckCss[b]; for (let i = 0; i < a.length; i += 2) ctx.fillRect(a[i], a[i + 1], sp, sp); }
+  }
+},
+px({
+  id: "stipple", key: "1", name: "Stipple", kind: 1,
+  idea: "The far layer is single pixels scattered evenly, a little darker than the ground, and only how many there are changes: where the slow wash is high they gather, where it is low they thin out, so the tone of the far distance is drawn the way an engraver stipples a shadow. Over it, unchanged, Drift's translucent dot matrix carries the band and a few bright specks drift closest. Every mark on screen is one pixel.",
+  notArtifact: "Tone by the density of identical points is how print and engraving draw on purpose. There is one mark size, no block edge anywhere, no smoothed patch beside detail, and density changes a pixel at a time, so nothing steps or bands.",
+}),
+px({
+  id: "lattices", key: "2", name: "Lattice", kind: 2,
+  idea: "The far layer is a regular grid of single pixels three apart, darker than the ground, deeper where the slow wash is high. Drift's dot matrix sits over it two pixels apart, so the two grids drift through each other and their crossings make a slow, exact interference. Depth is parallax and translucency alone; every mark is one pixel on a fixed pitch.",
+  notArtifact: "Every pixel stands on an exact pitch and nothing is irregular, mixed or smoothed. The interference where the grids cross is regular and moves with them, which reads as screens at different distances, not as damage.",
+}),
+px({
+  id: "scan", key: "3", name: "Scan", kind: 3,
+  idea: "The far layer is a line of single pixels on every third row, a screen's scanlines, darker where the slow wash is high, continuous along their length. Drift's dot matrix drifts across them the other way, and its specks above.",
+  notArtifact: "Scanlines are the most legible regularity a screen has: one row in three, exactly, continuous along its length. Nothing steps across it, nothing smears. Its risk is the other way: at a glance it is the most visibly a pattern of the five.",
+}),
+px({
+  id: "constellation", key: "4", name: "Constellation", kind: 4,
+  idea: "The far layer is sparse single pixels at random, a dim far field that gathers where the slow wash is high and thins where it is low, like stars behind thin cloud. Drift's dot matrix and its bright specks drift in front of it, each its own way.",
+  notArtifact: "Nothing in it is a block, an edge or a gradient: isolated pixels on a flat ground. A codec never makes isolated single pixels; it smears them. Its risk is that random points, if they were brighter, could read as dust or sensor noise, so they are kept dim and far.",
+}),
+px({
+  id: "ordered", key: "5", name: "Ordered", kind: 5,
+  idea: "The far layer is single pixels set by an 8 × 8 threshold matrix against the slow wash, so its density climbs through the exact patterns of early one-bit screens: a lone point, a sparse grid, a crosshatch. Drift's dot matrix and specks in front.",
+  notArtifact: "Its steps are the one-bit kind, deliberate and repeating, the same 8 × 8 tile everywhere: a pattern that is obviously a pattern. There are no soft blocks and no banded tones.",
+}),
+];
+
+/* ───────────────────────────── the base: kai's settings, read back from round two ───────────────────────────── */
+const KAI = { I: 0.5, cell: 4, speed: 2, inkA: [292, 0.016], inkB: [36, 0.020], ground: 0.31, mid: 0.24, bandEvery: 40, bandWidth: 0.4, bandAngle: 0, bandStrength: 1 };
+const TUNINGS = [{ id: "kai-graphite", name: "kai's Graphite", ...KAI, midQuiet: 0.8, why: "kai's own edit of Graphite: a faint violet into a faint amber, at L 0.31, twice the speed." }];
+
+/* ───────────────────────────── the screen, in Neue UI's type and grid (NEUE-UI.md §2, §3) ─────────────────────────────
+   Text 14/20 (class "", "e" for Medium, "q" for quiet), labels 12/16 Medium ("m", "mq"), titles 20/28 ("big").
+   The desk is the builder board (01) at 1920 × 1080; the phone is the Decks list (10) at 412 × 916.               */
+const FORMS = { desk: { w: 1920, h: 1080 }, phone: { w: 412, h: 916 } };
+const overlay = document.getElementById("overlay"), popup = document.getElementById("popup");
+let into = overlay;
+function el(tag, cls, x, y, text, w) {
+  const e = document.createElement(tag); if (cls) e.className = cls; e.style.left = x + "px"; e.style.top = y + "px";
+  if (w != null) e.style.width = w + "px"; if (text != null) e.textContent = text; into.appendChild(e); return e;
+}
+const T = (x, y, text, cls = "") => el("div", "t " + cls, x, y, text);
+const P_ = (x, y, w, h, text, cls = "") => { const e = el("div", "p " + cls, x, y, text, w); e.style.height = h + "px"; return e; };
+function row(x, y, items) { let cx = x; const out = []; for (const [t, c = "", g = 12] of items) { const e = T(cx, y, t, c); out.push(e); cx += e.offsetWidth + g; } return out; }
+function rowR(xr, y, items) { const out = row(0, y, items); let cx = xr; for (let i = out.length - 1; i >= 0; i--) { cx -= out[i].offsetWidth; out[i].style.left = cx + "px"; cx -= (items[i - 1]?.[2] ?? 12); } return out; }
+const R_ = (xr, y, text, cls = "") => rowR(xr, y, [[text, cls]])[0];
+function card(id, x, y, w) { const c = D.cards[id]; const e = el("img", "", x, y); e.src = "data:image/jpeg;base64," + c.img; e.width = w; e.height = Math.round(w * 1185 / 813); e.alt = c.name; return e; }
+function square(id, x, y, w) { const c = D.cards[id]; const e = el("img", "", x, y); e.src = "data:image/jpeg;base64," + c.sq; e.width = w; e.height = w; e.alt = c.name; return e; }
+const GROUP = { engine: ["Labrynth engine", "#2fd37a"], hand: ["Handtraps", "#36c5e6"], brk: ["Breakers", "#7d6cf2"], roll: ["Rollback", "#f04fb4"] };
+let exportEl = null, moreEl = null;
+function screenDesk() {
+  T(24, 14, "01 Builder"); T(416, 10, "lab", "big"); T(452, 16, "Legal in TCG", "m");
+  const bar = rowR(1896, 14, [["Undo"], ["Redo", "q"], ["History", "", 32], ["TCG", "e"], ["OCG", "q"], ["Genesys", "q", 32], ["Import…"], ["Export…"], ["Picture…", "", 32], ["Auto save", "e"], ["Saved", "q", 32], ["Full screen"]]);
+  exportEl = bar[7];
+  T(24, 52, "Search 14,709 cards", "q"); rowR(368, 52, [["Filters…"], ["Hide"]]);
+  row(24, 77, [["All cards", "e"], ["New list…"]]); rowR(368, 77, [["Text", "e"], ["Side", "q"]]);
+  T(24, 104, "150 of 14,709", "m");
+  const pool = [...D.pool, ...D.main, ...D.extra];
+  for (let n = 0; n < 45; n++) card(pool[n % pool.length], 24 + (n % 5) * 70, 126 + Math.floor(n / 5) * 100, 64);
+  row(400, 52, [["Groups", "e"], ["Set 1…"], ["Foil"], ["Extra"], ["Side"]]); R_(1076, 54, "40 cards · opens 99%", "m");
+  rowR(1264, 52, [["As is", "q"], ["Fitted", "e"], ["Separate", "q"]]);
+  D.main.forEach((id, n) => card(id, 400 + (n % 10) * 87.2, 84 + Math.floor(n / 10) * 123, 79));
+  D.extra.forEach((id, n) => card(id, 400 + n * 57.86, 600, 54));
+  D.side.forEach((id, n) => card(id, 400 + n * 57.86, 694, 54));
+  const X = 1296, C1 = 1484, C2 = 1520, CN = 1450;
+  T(X, 54, "Questions", "m"); R_(C1, 54, "1st", "m"); R_(C2, 54, "2nd", "m");
+  [["Opens", 99, 99], ["Opens with interaction", 57, 65]].forEach(([a, b, c], i) => { T(X, 77 + i * 24, a); R_(C1, 77 + i * 24, "" + b); R_(C2, 77 + i * 24, "" + c); });
+  T(X, 125, "New question…");
+  T(X, 177, "Groups", "m"); R_(C1, 177, "1st", "m"); R_(C2, 177, "2nd", "m");
+  const g = [["engine", 22, 99, 99], ["hand", 6, 58, 65], ["brk", 8, 67, 74], ["roll", 4, 44, 51]];
+  let y = 200;
+  g.forEach(([k, n, a, b], i) => { const sw = el("div", "sw", X, y + 4); sw.style.background = GROUP[k][1]; T(X + 21, y, GROUP[k][0]); R_(CN, y, "" + n); R_(C1, y, "" + a); R_(C2, y, "" + b); y += 24;
+    if (i === 0) { row(X + 21, y, [["Edit cards", "", 16], ["↑", "", 16], ["↓", "", 16], ["Delete"]]); y += 24; } });
+  T(X, y, "New group…");
+  T(X, 377, "Share of the deck", "m"); rowR(C2, 377, [["1 / 4", "m"], ["‹", "m"], ["›", "m", 16], ["Auto", "m"]]);
+  [["Labrynth engine", 22, "55%"], ["Handtraps", 6, "15%"], ["Breakers", 8, "20%"], ["Rollback", 4, "10%"], ["Ungrouped", 0, "0%"]].forEach(([a, b, c], i) => { T(X, 400 + i * 24, a); R_(CN, 400 + i * 24, "" + b); R_(C2, 400 + i * 24, c); });
+  P_(X, 524, 224, 40, "Ungrouped is what no group claims.", "q");
+  T(X, 588, "Palette", "m"); T(X + 56, 586, "Prism…");
+  Object.values(GROUP).concat([["", "#e8a33c"], ["", "#e3566b"]]).forEach(([, c], i) => { const sw = el("div", "sw", 1430 + i * 15, 590); sw.style.background = c; });
+  const ins = el("img", "", 1552, 58); ins.src = "data:image/jpeg;base64," + D.inspect.card; ins.width = 232; ins.height = 338;
+  [["Copies in the deck", "1 of 1"], ["Artwork", "1 / 2"], ["Limit", "Unlimited"]].forEach(([a, b], i) => { T(1800, 62 + i * 64, a, "m"); T(1800, 80 + i * 64, b); });
+  T(1552, 420, D.inspect.name, "big");
+  T(1552, 476, `${D.inspect.race || "Fiend"} · ${D.inspect.attr ? D.inspect.attr[0] + D.inspect.attr.slice(1).toLowerCase() : "Dark"} · Level 8`, "m");
+  row(1552, 494, [[`ATK ${D.inspect.atk}`, "", 16], [`DEF ${D.inspect.def}`]]);
+  P_(1552, 530, 344, 300, D.inspect.desc);
+}
+const DECKS = [["lab", "Labrynth · Trap · Handtraps", "Today", 81497285, 73602965], ["Labrynth, side test", "Labrynth · Fiend", "Yesterday", 2347656, 1225009],
+  ["Handtrap pile", "Ash · Veiler · Imperm", "2 Dec", 14558127, 97268402], ["Blue-Eyes", "Blue-Eyes · Dragon", "30 Nov", 89631139, 24224830],
+  ["Mulcharmy tests", "Mulcharmy · Handtraps", "28 Nov", 42141493, 84192580], ["Rollback", "Trap · Control", "21 Nov", 6351147, 60990740],
+  ["Synchro toolbox", "Synchro · Extra", "19 Nov", 22850702, 72444406], ["Xyz toolbox", "Xyz · Rank 4", "12 Nov", 32530043, 66011101],
+  ["Fusion line", "Fusion · Garura", "3 Nov", 11765832, 80532587], ["Trap control", "Trap · Dogmatika", "17 Oct", 82956214, 40366667]];
+function screenPhone() {
+  T(16, 10, "Decks", "big"); moreEl = rowR(396, 14, [["New…", "", 32], ["More"]])[1];
+  T(16, 60, "Find a deck, or a card in one", "q");
+  DECKS.forEach(([name, tags, when, a, b], i) => { const y = 104 + i * 72;
+    square(a, 16, y, 48); square(b, 68, y, 48); T(128, y + 2, name); T(128, y + 22, tags, "q"); R_(396, y + 2, when); });
+  const tabs = [["01", "Builder"], ["02", "Decks"], ["03", "Siding"], ["04", "Format"], ["05", "Prep"], ["", "Settings"]];
+  tabs.forEach(([n, w], i) => { const x = 16 + i * 64; if (n) T(x, 852, n, i === 1 ? "m" : "mq"); T(x, 870, w, i === 1 ? "e" : "q"); });
+}
+/* over the page: a menu stands on the ground's hold, a dialog on its recede (NEUE-UI.md §9.2) */
+let holdRect = null, dialogRect = null;
+function popups() {
+  popup.innerHTML = ""; into = popup; holdRect = dialogRect = null;
+  if (S.over === "menu") {
+    const desk = S.form === "desk", items = desk ? [".ydk file", ".ydkx, with groups", "ydke:// code to copy", "Decklist as text", "QR code…"] : ["Import…", "Export…", "Picture…", "Sync…", "Settings"];
+    const r = desk ? exportEl.getBoundingClientRect() : moreEl.getBoundingClientRect(), o = overlay.getBoundingClientRect();
+    const ax = (r.left - o.left) / scale, ay = 44;
+    const es = items.map((t, i) => T(ax, ay + i * 24, t, i === 1 ? "e" : ""));
+    const w = Math.max(...es.map(e => e.offsetWidth));
+    if (!desk) es.forEach(e => e.style.left = (396 - e.offsetWidth) + "px");
+    const x0 = desk ? ax : 396 - w;
+    holdRect = { x: x0 - 16, y: ay - 12, w: w + 32, h: items.length * 24 + 20 };
+  } else if (S.over === "dialog") {
+    const desk = S.form === "desk", x = desk ? 668 : 16, w = desk ? 584 : 380, y = desk ? 300 : 260;
+    T(x, y, "Export the deck", "big");
+    P_(x, y + 40, w, 60, "Choose what to write. A .ydkx keeps your groups and siding plans; a .ydk is read by every simulator.");
+    [[".ydkx, with groups", "e"], [".ydk", "q"], ["ydke:// code", "q"], ["QR code", "q"]].forEach(([t, c], i) => T(x, y + 112 + i * 24, t, c));
+    rowR(x + w, y + 228, [["Cancel", "", 24], ["Export", "e"]]);
+    dialogRect = { x: x - 32, y: y - 24, w: w + 64, h: 300 };
+  }
+  into = overlay;
+}
+
+/* ───────────────────────────── state ───────────────────────────── */
+const S = {
+  s: 1, tu: 0, edited: false, form: SHOT || Q.get("form") || (innerWidth < 700 ? "phone" : "desk"), overlay: true,
+  reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, freezeOnBlur: false, frozenByHand: false, blurred: false,
+  over: Q.get("over") || "none", rule: "7", quietOn: true, quietA: 0.62, pixel: 2, words: "none",
+  I: 0.45, cell: 8, speed: 1, inkA: [250, 0.04], inkB: [58, 0.044], ground: 0.35, mid: 0.44, midQuiet: 0.8, bandEvery: 40, bandWidth: 0.42, bandAngle: 0, bandStrength: 1,
+};
+const PICK = { s: 1, tu: 0, pixel: 2 };                         // the round's recommendation: Stipple, at kai's own scale (pixel 2 is round two's cell 4)
+const st = () => STRUCTS[S.s], tun = () => TUNINGS[S.tu];
+function applyTuning(i) { const t = TUNINGS[i]; S.tu = i; S.edited = false;
+  Object.assign(S, { I: t.I, cell: t.cell, speed: t.speed, inkA: [...t.inkA], inkB: [...t.inkB], ground: t.ground, mid: t.mid, midQuiet: t.midQuiet, bandEvery: t.bandEvery, bandWidth: t.bandWidth, bandAngle: t.bandAngle, bandStrength: t.bandStrength, quietA: 0.62 }); }
+const params = () => ({ bandEvery: S.bandEvery, bandWidth: S.bandWidth, bandAngle: S.bandAngle, bandStrength: S.bandStrength });
+const canvas = document.getElementById("ground"), ctx = canvas.getContext("2d");
+const topC = document.getElementById("top"), tctx2 = topC.getContext("2d");
+let Fd = null, lanes = [], scale = 1, dpr = Math.min(2, window.devicePixelRatio || 1), holdAlpha = null, clock = 0, textRects = [];
+let pointer = { x: 0, y: 0, sx: 0, sy: 0 };
+function inkFor(base) { return okY(base) < 0.18 ? "light" : "dark"; }
+/* the two rules: the spec's (ink 7 : 1, quiet at 62 %) at the tuning's own ground, and the relaxed one (ink 4.5 : 1) nearer the middle */
+function laneSpecs() { return [{ rule: "7", base: S.ground, quietA: S.quietA }]; }   // kai kept the spec's rule
+function makeLane(def, spec, W, H, k, cw, ch, MT, CH, c4, r4) {
+  const hA = S.inkA[0] * DEG, hB = S.inkB[0] * DEG, darkish = inkFor(spec.base) === "light", recede = S.over === "dialog" && S.overlay ? 0.7 : 0;
+  const L = { def, rule: spec.rule, base: spec.base, quietA: spec.quietA, ink: inkFor(spec.base), W, H, k, cw, ch, MT, CH, c4, r4, cell: S.cell, pixel: S.pixel, I: S.I, quietOn: S.quietOn,
+    recede, b: spec.base + recede * (darkish ? -0.03 : 0.025), A: 0.025 + 0.10 * S.I, Cm: 0.45 + 0.6 * S.I, J: 0.004 + 0.008 * S.I, gain: 0.85 + 0.4 * S.I,
+    aA: S.inkA[1] * Math.cos(hA), bA: S.inkA[1] * Math.sin(hA), aB: S.inkB[1] * Math.cos(hB), bB: S.inkB[1] * Math.sin(hB), uLo: 1, uHi: 0, hasHold: !!holdRect && S.overlay };
+  buildLut(L); def.init(L); return L;
+}
+
+function layout() {
+  const box = document.getElementById("stagebox"), f = FORMS[S.form];
+  overlay.innerHTML = ""; into = overlay;
+  for (const L of [overlay, popup]) { L.style.width = f.w + "px"; L.style.height = f.h + "px"; }
+  let s;
+  if (SHOT) { s = 1; box.style.width = f.w + "px"; box.style.height = f.h + "px"; }
+  else { const r = box.getBoundingClientRect(); s = Math.min(r.width / f.w, r.height / f.h); }
+  scale = s; for (const L of [overlay, popup]) L.style.transform = `scale(${s})`;
+  (S.form === "desk" ? screenDesk : screenPhone)();
+  popups();
+  const stage = document.getElementById("stage"); stage.style.width = f.w * s + "px"; stage.style.height = f.h * s + "px";
+  if (!SHOT) { const r = box.getBoundingClientRect(); stage.style.left = Math.max(0, (r.width - f.w * s) / 2) + "px"; }
+  for (const c of [canvas, topC]) { c.style.width = f.w * s + "px"; c.style.height = f.h * s + "px"; c.width = Math.round(f.w * s * dpr); c.height = Math.round(f.h * s * dpr); }
+  overlay.style.visibility = popup.style.visibility = S.overlay ? "visible" : "hidden";
+  build();
+}
+const inside = (r, h) => h && r.x < h.x + h.w && r.x + r.w > h.x && r.y < h.y + h.h && r.y + r.h > h.y;
+function rectsOf(layer) {
+  const o = layer.getBoundingClientRect();
+  return [...layer.querySelectorAll(".t,.p")].map(e => { const r = e.getBoundingClientRect(); return { e, x: (r.left - o.left) / scale, y: (r.top - o.top) / scale, w: r.width / scale, h: r.height / scale, quiet: e.classList.contains("q") || e.classList.contains("mq") }; });
+}
+let MT = null, CH = null, c4 = 0, r4 = 0;
+function build() {
+  const f = FORMS[S.form], W = f.w, H = f.h, k = scale * dpr;
+  Fd = makeField(W, H);
+  const page = S.over === "dialog" ? [] : rectsOf(overlay).filter(r => !inside(r, holdRect));
+  textRects = page.concat(rectsOf(popup));
+  const split = S.rule === "split";
+  for (const r of rectsOf(overlay).concat(rectsOf(popup))) r.e.classList.toggle("rt", split && r.x + r.w / 2 >= W / 2);
+  textRects.forEach(r => r.lane = split && r.x + r.w / 2 >= W / 2 ? 1 : 0);
+  c4 = Math.ceil(W / 4); r4 = Math.ceil(H / 4); MT = new Float32Array(c4 * r4); CH = new Float32Array(c4 * r4);
+  if (S.overlay) { fillMask(textRects); fillHold(); }
+  const specs = laneSpecs();
+  lanes = specs.map(sp => makeLane(st(), sp, W, H, k, canvas.width, canvas.height, MT, CH, c4, r4));
+  if (split) { lanes[0].clip = [0, 0, Math.round(canvas.width / 2), canvas.height]; lanes[1].clip = [Math.round(canvas.width / 2), 0, canvas.width - Math.round(canvas.width / 2), canvas.height]; }
+  holdAlpha = makeHoldAlpha();
+  prevY = null; resetMeasures();
+  if (SHOT) clock = Q.get("t") != null ? +Q.get("t") : 1.5 * S.bandEvery;   // the band mid-window
+  frame(0, true);
+  const ld = document.getElementById("lanes");
+  ld.innerHTML = "";
+}
+function fillMask(rects) {
+  const pad = 4, fe = 16;
+  for (const r of rects) {
+    const x0 = r.x - pad, y0 = r.y - pad, x1 = r.x + r.w + pad, y1 = r.y + r.h + pad;
+    const i0 = Math.max(0, Math.floor((x0 - fe) / 4)), i1 = Math.min(c4 - 1, Math.ceil((x1 + fe) / 4)), j0 = Math.max(0, Math.floor((y0 - fe) / 4)), j1 = Math.min(r4 - 1, Math.ceil((y1 + fe) / 4));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + 0.5) * 4, y = (j + 0.5) * 4;
+      const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1), v = clamp(1 - Math.hypot(dx, dy) / fe, 0, 1), k = j * c4 + i;
+      if (v > MT[k]) MT[k] = v; }
+  }
+}
+function fillHold() {
+  const r = holdRect; if (!r) return; const fe = 28;
+  for (let j = 0, k = 0; j < r4; j++) for (let i = 0; i < c4; i++, k++) { const x = (i + 0.5) * 4, y = (j + 0.5) * 4;
+    const dx = Math.max(r.x - x, 0, x - r.x - r.w), dy = Math.max(r.y - y, 0, y - r.y - r.h); CH[k] = clamp(1 - Math.hypot(dx, dy) / fe, 0, 1); }
+}
+function makeHoldAlpha() {
+  const r = holdRect || dialogRect; if (!r || !S.overlay) return null;
+  const c = canvasOf(canvas.width, canvas.height), x = c.getContext("2d"), k = scale * dpr;
+  if (dialogRect) { x.fillStyle = "rgba(0,0,0,0.88)"; x.fillRect(0, 0, c.width, c.height); return c; }
+  x.filter = `blur(${Math.round(12 * k)}px)`; x.fillStyle = "#000"; x.fillRect(r.x * k, r.y * k, r.w * k, r.h * k);
+  return c;
+}
+
+/* ───────────────────────────── a frame ───────────────────────────── */
+let prevY = null, dYmax = 0, dYwin = [], cmax = 0, costMs = 0;
+function frame(dt, forced) {
+  if (!Fd || !lanes.length) return;
+  const t0 = performance.now();
+  pointer.sx += (pointer.x - pointer.sx) * (1 - Math.exp(-dt / 0.6)); pointer.sy += (pointer.y - pointer.sy) * (1 - Math.exp(-dt / 0.6));
+  if (forced) { pointer.sx = pointer.x; pointer.sy = pointer.y; }
+  Fd.px = pointer.sx; Fd.py = pointer.sy;
+  stepField(Fd, params(), clock, forced);
+  for (const L of lanes) L.def.shade(L, Fd);
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+  for (const L of lanes) {
+    if (L.clip) { ctx.save(); ctx.beginPath(); ctx.rect(...L.clip); ctx.clip(); }
+    L.def.draw(L, ctx);
+    if (L.clip) ctx.restore();
+  }
+  tctx2.clearRect(0, 0, topC.width, topC.height);
+  if (holdAlpha) { tctx2.globalCompositeOperation = "source-over"; tctx2.drawImage(canvas, 0, 0); tctx2.globalCompositeOperation = "destination-in"; tctx2.drawImage(holdAlpha, 0, 0); tctx2.globalCompositeOperation = "source-over"; }
+  costMs = costMs * 0.9 + (performance.now() - t0) * 0.1;
+  // fastest change and colour, read off the first lane's image
+  const L = lanes[0], d = L.img.data, n = d.length >> 2, step = 13, m = Math.ceil(n / step);
+  if (!prevY || prevY.length !== m) prevY = null;
+  const cur = new Float32Array(m); let mx = 0, cm = 0;
+  for (let q = 0, i = 0; i < m; i++, q += step * 4) { const r = DEC[d[q]], g = DEC[d[q + 1]], b = DEC[d[q + 2]]; cur[i] = Y(r, g, b);
+    if (prevY) { const v = Math.abs(cur[i] - prevY[i]); if (v > mx) mx = v; }
+    if (!(i % 5)) { const lab = linOk(r, g, b), c = Math.hypot(lab[1], lab[2]); if (c > cm) cm = c; } }
+  if (prevY && dt > 0) dYwin.push([performance.now(), mx / dt]);
+  const now = performance.now(); dYwin = dYwin.filter(a => now - a[0] < 4000); dYmax = dYwin.reduce((a, b) => Math.max(a, b[1]), 0);
+  prevY = cur; cmax = Math.max(cmax * 0.995, cm);
+  const l0 = lanes[0], l1 = lanes[1] || lanes[0];
+  for (const El of [overlay, popup]) for (const [sfx, Lx] of [["", l0], ["R", l1]]) { const ink = INKS[Lx.ink];
+    El.style.setProperty("--ink" + sfx, ink.css); El.style.setProperty("--quiet" + sfx, ink.byte ? `rgba(255,255,255,${Lx.quietA})` : `rgba(0,0,0,${Lx.quietA})`); }
+}
+
+/* ───────────────────────────── the clock: steps at most 12 a second, stops when frozen, resumes without a jump ───────────────────────────── */
+const STEPS = 12;
+let last = performance.now(), acc = 0, everFocused = false;
+const frozen = () => S.frozenByHand || document.hidden || (S.freezeOnBlur && everFocused && S.blurred);
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((now - last) / 1000, 0.25); last = now;
+  if (SHOT || frozen() || S.reduced) return;
+  acc += dt; if (acc < 1 / STEPS) return;
+  const fdt = Math.min(acc, 3 / STEPS); acc = 0; const rate = S.speed * (S.over === "dialog" ? 0.4 : 1); clock += fdt * rate;
+  frame(fdt * rate);
+}
+document.addEventListener("visibilitychange", () => { last = performance.now(); acc = 0; renderNums(); });
+window.addEventListener("blur", () => { S.blurred = true; renderNums(); });
+window.addEventListener("focus", () => { S.blurred = false; everFocused = true; last = performance.now(); renderNums(); });
+window.addEventListener("pointerdown", () => { everFocused = true; S.blurred = false; }, true);
+window.addEventListener("pointermove", e => { const r = canvas.getBoundingClientRect(); if (!r.width) return; pointer.x = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1); pointer.y = clamp(((e.clientY - r.top) / r.height) * 2 - 1, -1, 1); });
+window.addEventListener("deviceorientation", e => { if (e.gamma == null) return; pointer.x = clamp(e.gamma / 30, -1, 1); pointer.y = clamp((e.beta - 45) / 30, -1, 1); });
+
+/* ───────────────────────────── measures ───────────────────────────── */
+let minInk = [Infinity, Infinity], minQuiet = [Infinity, Infinity], sweep = null, bench = null, sweepToken = 0;
+function resetMeasures() { minInk = [Infinity, Infinity]; minQuiet = [Infinity, Infinity]; dYwin = []; cmax = 0; }
+const quietY = (inkByte, gByte, a) => DEC[Math.round(a * inkByte + (1 - a) * gByte)];
+function measureContrast() {
+  if (!S.overlay || SHOT) return;
+  const k = scale * dpr;
+  for (const r of textRects) {
+    const L = lanes[r.lane] || lanes[0], ink = INKS[L.ink], a = L.quietA;
+    const x = Math.max(0, Math.floor(r.x * k)), y = Math.max(0, Math.floor(r.y * k)), w = Math.min(canvas.width - x, Math.ceil(r.w * k)), h = Math.min(canvas.height - y, Math.ceil(r.h * k));
+    if (w <= 0 || h <= 0) continue;
+    const d = ctx.getImageData(x, y, w, h).data, ln = r.lane || 0;
+    for (let i = 0; i < d.length; i += 8) {
+      const gy = Y(DEC[d[i]], DEC[d[i + 1]], DEC[d[i + 2]]);
+      if (r.quiet) { const c = contrast(Y(quietY(ink.byte, d[i], a), quietY(ink.byte, d[i + 1], a), quietY(ink.byte, d[i + 2], a)), gy); if (c < minQuiet[ln]) minQuiet[ln] = c; }
+      else { const c = contrast(ink.Y, gy); if (c < minInk[ln]) minInk[ln] = c; }
+    }
+  }
+}
+function passes(side, lo, hi, needInk, a) {
+  const ink = INKS[side];
+  for (const gy of [lo, hi]) { const gb = enc(gy); if (contrast(ink.Y, gy) < needInk) return false; if (contrast(quietY(ink.byte, gb, a), gy) < 4.5) return false; }
+  return true;
+}
+/* sweeps the ground's lightness and counts every colour the structure draws under words, at three moments */
+async function runSweep() {
+  const token = ++sweepToken, f = FORMS[S.form], W = f.w, H = f.h;
+  const F2 = makeField(W, H), moments = [0, 23, 61].map(dt => { stepField(F2, params(), clock + dt); return { N: F2.N.slice(), NF: F2.NF.slice(), GXa: F2.GXa.slice(), GYa: F2.GYa.slice(), s: F2.s, w: F2.w, sx: F2.sx, sy: F2.sy }; });
+  const res = { s7: { light: [], dark: [] }, s45: { light: [], dark: [] } };
+  const L = makeLane(st(), { rule: "7", base: S.ground, quietA: S.quietA }, W, H, 1, W, H, MT, new Float32Array(c4 * r4), c4, r4); L.recede = 0;
+  for (let b = 0.20; b <= 0.901; b += 0.02) {
+    await new Promise(r => setTimeout(r, 0)); if (token !== sweepToken) return;
+    L.b = L.base = b; buildLut(L);
+    let lo = 1, hi = 0;
+    for (const m of moments) { Object.assign(F2, { s: m.s, w: m.w, sx: m.sx, sy: m.sy }); F2.N.set(m.N); F2.NF.set(m.NF); F2.GXa.set(m.GXa); F2.GYa.set(m.GYa); L.def.shade(L, F2); lo = Math.min(lo, L.uLo); hi = Math.max(hi, L.uHi); }
+    for (const side of ["light", "dark"]) { if (passes(side, lo, hi, 7, S.quietA)) res.s7[side].push(b); if (passes(side, lo, hi, 4.5, S.midQuiet)) res.s45[side].push(b); }
+  }
+  if (token === sweepToken) { sweep = res; window.__sweep = res; renderNums(); }
+}
+function runBench() {
+  const W = 1920, H = 1080, F3 = makeField(W, H), cv = canvasOf(W, H), c2 = cv.getContext("2d");
+  const L = makeLane(st(), { rule: "7", base: S.ground, quietA: S.quietA }, W, H, 1, W, H, new Float32Array(c4 * r4), new Float32Array(c4 * r4), c4, r4);
+  stepField(F3, params(), clock); L.def.shade(L, F3); L.def.draw(L, c2); c2.getImageData(0, 0, 1, 1);
+  const N = 8; let t0 = performance.now();
+  for (let i = 0; i < N; i++) stepField(F3, params(), clock + i / STEPS, false);
+  const field = (performance.now() - t0) / N; t0 = performance.now();
+  for (let i = 0; i < N; i++) L.def.shade(L, F3);
+  const shade = (performance.now() - t0) / N; t0 = performance.now();
+  for (let i = 0; i < N; i++) { L.def.draw(L, c2); c2.getImageData(0, 0, 1, 1); }
+  bench = { field, shade, step: field + shade, draw: (performance.now() - t0) / N }; window.__bench = bench; renderNums();
+}
+
+/* ───────────────────────────── settings: one line to copy, and window.materialState ───────────────────────────── */
+const fmt = (v, d = 2) => (+v).toFixed(d);
+function stateObj() {
+  return { round: 3, structure: st().id, base: "kai-graphite", edited: S.edited, intensity: +fmt(S.I), pixel: S.pixel, cell: S.cell, speed: +fmt(S.speed),
+    inkA: { hue: S.inkA[0], chroma: +fmt(S.inkA[1], 3) }, inkB: { hue: S.inkB[0], chroma: +fmt(S.inkB[1], 3) }, ground: +fmt(S.ground),
+    band: { every: S.bandEvery, width: +fmt(S.bandWidth), angle: S.bandAngle, strength: +fmt(S.bandStrength) },
+    words: S.words, rule: "7", quiet: S.quietA, over: S.over, form: S.form, unfocused: S.freezeOnBlur ? "stops" : "keeps going" };
+}
+function line() {
+  return `Material r3 · ${st().name} · kai's Graphite${S.edited ? ", edited" : ""} · intensity ${fmt(S.I)} · pixel ${S.pixel}${st().ref ? ` · cell ${S.cell}` : ""} · speed ${fmt(S.speed, 1)}× · inks ${S.inkA[0]}° ${fmt(S.inkA[1], 3)} / ${S.inkB[0]}° ${fmt(S.inkB[1], 3)} · ground ${fmt(S.ground)} · band ${S.bandEvery} s, ${fmt(S.bandWidth)}, ${S.bandAngle}°, ×${fmt(S.bandStrength, 1)} · words ${S.words === "none" ? "nothing" : "quieter everywhere"} · ink 7:1 · quiet ${Math.round(S.quietA * 100)} %`;
+}
+const listeners = [];
+function changed() { document.getElementById("line").textContent = line(); const o = stateObj(); for (const f of listeners) { try { f(o); } catch (e) { } } }
+function setState(o) {
+  if (!o || typeof o !== "object") return;
+  if (o.structure != null) { const i = STRUCTS.findIndex(s => s.id === o.structure || (o.structure === "drift" && s.id === "drift2")); if (i >= 0) S.s = i; }
+  if (o.base === "kai-graphite" || o.tuning != null) applyTuning(0);
+  const n = (v, a, b) => typeof v === "number" && isFinite(v) ? clamp(v, a, b) : null;
+  const set = (key, v) => { if (v != null) { S[key] = v; S.edited = true; } };
+  set("I", n(o.intensity, 0, 1)); set("pixel", n(o.pixel, 0.5, 6)); set("cell", n(o.cell, 2, 20)); set("speed", n(o.speed, 0, 4)); set("ground", n(o.ground, 0.2, 0.9));
+  if (o.inkA) { const h = n(o.inkA.hue, 0, 360), c = n(o.inkA.chroma, 0, 0.08); if (h != null || c != null) { S.inkA = [h ?? S.inkA[0], c ?? S.inkA[1]]; S.edited = true; } }
+  if (o.inkB) { const h = n(o.inkB.hue, 0, 360), c = n(o.inkB.chroma, 0, 0.08); if (h != null || c != null) { S.inkB = [h ?? S.inkB[0], c ?? S.inkB[1]]; S.edited = true; } }
+  if (o.band) { set("bandEvery", n(o.band.every, 10, 180)); set("bandWidth", n(o.band.width, 0.1, 1)); set("bandAngle", n(o.band.angle, -60, 60)); set("bandStrength", n(o.band.strength, 0, 2)); }
+  if (o.edited === false) S.edited = false;
+  if (o.words === "none" || o.words === "uniform") S.words = o.words;
+  if ([0.62, 0.7, 0.78].includes(o.quiet)) S.quietA = o.quiet;
+  if (["none", "menu", "dialog"].includes(o.over)) S.over = o.over;
+  if (["desk", "phone"].includes(o.form)) S.form = o.form;
+  if (o.unfocused === "stops" || o.unfocused === "keeps going") S.freezeOnBlur = o.unfocused === "stops";
+  refresh(true);
+}
+window.materialState = { get: stateObj, set: setState, onChange(fn) { if (typeof fn === "function") listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; } };
+document.getElementById("copy").addEventListener("click", () => {
+  const text = line(), say = t => { document.getElementById("copied").textContent = t; setTimeout(() => document.getElementById("copied").textContent = "", 4000); };
+  const select = () => { const r = document.createRange(); r.selectNodeContents(document.getElementById("line")); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e) { } say(ok ? "Copied" : "Selected: press Ctrl C or ⌘ C"); };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => say("Copied"), select); else select(); } catch (e) { select(); }
+});
+
+/* ───────────────────────────── the panel ───────────────────────────── */
+function ranges(arr) { if (!arr.length) return "nowhere"; const out = []; let a = arr[0], b = arr[0];
+  for (let i = 1; i < arr.length; i++) { if (arr[i] - b > 0.021) { out.push([a, b]); a = arr[i]; } b = arr[i]; } out.push([a, b]);
+  return out.map(([x, y]) => x <= 0.205 ? `up to L ${fmt(y)}` : y >= 0.895 ? `from L ${fmt(x)}` : `L ${fmt(x)}–${fmt(y)}`).join(", "); }
+const verdict = (v, need) => v === Infinity ? "measuring…" : `<span class="${v >= need ? "" : "fail"}">${fmt(v, 1)} : 1</span> (needs ${need}, ${v >= need ? "passes" : "fails"})`;
+function renderNums() {
+  const p = st(), state = SHOT ? "still" : S.reduced ? "a still frame (reduced motion)" : frozen() ? "stopped: the window is not focused, or frozen by hand" : "running";
+  const over = { none: "nothing", menu: "a menu: the ground holds still and even in its rect, feathered, no edge", dialog: "a dialog: the ground recedes everywhere (slower, flatter, toward its band's end) and is painted over the page at 88 %, as Light and Dark's veil" }[S.over];
+  const rows = [];
+  lanes.forEach((L, i) => {
+    const tag = "";
+    rows.push([tag + "Ground", `L ${fmt(L.base)} (luminance ${fmt(okY(L.base), 3)}), ${L.ink} ink; isDarkish ${L.ink === "light"}`]);
+    rows.push([tag + "Ink", verdict(minInk[i], +L.rule) + ", worst pixel under ink words"]);
+    rows.push([tag + "Quiet", verdict(minQuiet[i], 4.5) + `, quiet at ${Math.round(L.quietA * 100)} %${S.quietOn ? "; the ground quiets under words" : ""}`]);
+  });
+  rows.push(["Readable", sweep ? `ink 7 : 1 and quiet ${Math.round(S.quietA * 100)} % at 4.5 : 1 hold for light ink ${ranges(sweep.s7.light)} and dark ink ${ranges(sweep.s7.dark)}, counting every colour drawn${p.ref ? " under words (round two calmed there)" : " anywhere: nothing calms under words"}` : "sweeping…"]);
+  rows.push(["Over the page", over]);
+  rows.push(["Fastest change", `${fmt(dYmax, 3)} luminance a second at the worst point`]);
+  rows.push(["Colour", `ground chroma at most ${fmt(cmax, 3)}; card art's median ${fmt(D.artChroma.median, 3)}, top tenth ${fmt(D.artChroma.p90, 3)}`]);
+  rows.push(["Steps", `${STEPS} a second (the budget allows 15), ${state}`]);
+  rows.push(["Draws", `${p.passes} full-window ${p.passes === 1 ? "draw" : "draws"} a step. ${p.app}`]);
+  rows.push(["Cost here", bench ? `at 1920 × 1080${p.pixels ? `, pixel ${S.pixel}` : ""}: the step ${fmt(bench.step, 1)} ms on the CPU (the field ${fmt(bench.field, 1)}, the structure ${fmt(bench.shade, 1)}), drawing ${fmt(bench.draw, 1)} ms in this browser's canvas; ${fmt(costMs, 1)} ms a frame for this view (the budget: 2 ms a step in the app's software renderer)` : "timing…"]);
+  document.getElementById("nums").innerHTML = rows.map(([a, b]) => `<div class="row"><div class="m">${a}</div><div class="v">${b}</div></div>`).join("");
+}
+function slider(label, min, max, step, get, set, show = v => v) {
+  const d = document.createElement("div"); d.className = "ctl";
+  d.innerHTML = `<div class="m">${label}</div><input type="range" min="${min}" max="${max}" step="${step}" aria-label="${label}"><div class="val m"></div>`;
+  const i = d.querySelector("input"), v = d.querySelector(".val"); i.value = get(); v.textContent = show(+i.value);
+  i.oninput = () => { set(+i.value); S.edited = true; v.textContent = show(+i.value); document.getElementById("tname").textContent = "kai's Graphite, edited"; changed(); }; return d;
+}
+function seg(label, opts, get, set, cls = "") {
+  const d = document.createElement("div"); d.className = "ctl"; d.innerHTML = `<div class="m">${label}</div><div class="seg ${cls}"></div>`;
+  const s = d.querySelector(".seg");
+  opts.forEach(([v, name]) => { const b = document.createElement("button"); b.textContent = name; if (get() === v) b.classList.add("on");
+    b.onclick = () => { set(v); s.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); changed(); }; s.appendChild(b); });
+  return d;
+}
+let rebuildT = 0;
+function soon(full) { clearTimeout(rebuildT); rebuildT = setTimeout(() => { full ? layout() : build(); renderNums(); sweep = null; if (SHOT) return; setTimeout(runSweep, 250); setTimeout(runBench, 900); }, 60); }
+function ruleCtl() {
+  const c = document.getElementById("rulectl"); c.innerHTML = "";
+  c.append(seg("Show", [["none", "Nothing changes"], ["uniform", "Quieter everywhere"]], () => S.words, v => { S.words = v; resetMeasures(); soon(false); }, "big"));
+  document.getElementById("rulewhy").textContent = st().ref
+    ? "Round two's Drift keeps its own calming under words, as kai saw it."
+    : "Nothing changes under words: the ground is tuned so ink and quiet pass over every pixel it can draw, at every moment, unaided. That is also what the app's contrast proof assumes, since in the app a list scrolls words across the ground before anything could know where they are. Quieter everywhere lowers every layer's density and brightness to 60 % across the whole window: one uniform quiet, never a patch. A designed parting round type (the layers stepping back from words along a grid-aligned edge) was considered and dropped: it needs to know where words are as they move, and an edge that lags a scroll would itself look like an artifact.";
+}
+function ctls() {
+  const c = document.getElementById("ctls"); c.innerHTML = "";
+  const re = () => { resetMeasures(); soon(false); };
+  c.append(
+    slider("Intensity", 0, 1, 0.01, () => S.I, v => { S.I = v; re(); }, v => fmt(v)),
+    st().ref ? slider("Cell", 2, 20, 1, () => S.cell, v => { S.cell = v; re(); }, v => v + " px")
+      : slider("Pixel", 0.5, 6, 0.5, () => S.pixel, v => { S.pixel = v; re(); }, v => `${v} px · ${Math.max(1, Math.round(v * scale * dpr))} here`),
+    slider("Speed", 0, 4, 0.05, () => S.speed, v => { S.speed = v; resetMeasures(); }, v => fmt(v, 1) + "×"),
+    slider("Ink A hue", 0, 360, 1, () => S.inkA[0], v => { S.inkA[0] = v; re(); }, v => v + "°"),
+    slider("Ink B hue", 0, 360, 1, () => S.inkB[0], v => { S.inkB[0] = v; re(); }, v => v + "°"),
+    slider("Colour", 0, 0.07, 0.001, () => (S.inkA[1] + S.inkB[1]) / 2, v => { const r = S.inkB[1] / Math.max(1e-4, S.inkA[1] + S.inkB[1]); S.inkA[1] = 2 * v * (1 - r); S.inkB[1] = 2 * v * r; re(); }, v => fmt(v, 3)),
+    slider("Ground", 0.2, 0.9, 0.01, () => S.ground, v => { S.ground = v; re(); }, v => "L " + fmt(v)),
+    slider("Band every", 10, 180, 1, () => S.bandEvery, v => { S.bandEvery = v; resetMeasures(); }, v => v + " s"),
+    slider("Band width", 0.1, 1, 0.01, () => S.bandWidth, v => { S.bandWidth = v; resetMeasures(); }, v => fmt(v)),
+    slider("Band angle", -60, 60, 1, () => S.bandAngle, v => { S.bandAngle = v; resetMeasures(); }, v => v + "°"),
+    slider("Band strength", 0, 2, 0.05, () => S.bandStrength, v => { S.bandStrength = v; re(); }, v => "×" + fmt(v, 1)),
+    seg("Over the page", [["none", "Nothing"], ["menu", "A menu"], ["dialog", "A dialog"]], () => S.over, v => { S.over = v; soon(true); }),
+    seg("Screen", [[true, "Over it"], [false, "Ground alone"]], () => S.overlay, v => { S.overlay = v; soon(true); }),
+    seg("Form", [["desk", "Desk, builder"], ["phone", "Phone, decks"]], () => S.form, v => { S.form = v; soon(true); }),
+    seg("Motion", [[false, "Moving"], [true, "Still frame"]], () => S.reduced, v => { S.reduced = v; frame(0, true); renderNums(); }),
+    seg("Clock", [[false, "Running"], [true, "Freeze"]], () => S.frozenByHand, v => { S.frozenByHand = v; last = performance.now(); renderNums(); }),
+    seg("Unfocused", [[true, "Stops"], [false, "Keeps going"]], () => S.freezeOnBlur, v => { S.freezeOnBlur = v; renderNums(); }),
+  );
+  const r = document.createElement("div"); r.className = "ctl"; r.innerHTML = `<div class="m"></div><div class="seg"><button>Back to kai's settings</button></div>`;
+  r.querySelector("button").onclick = () => { applyTuning(0); S.pixel = PICK.pixel; S.words = "none"; refresh(false); }; c.append(r);
+}
+function refresh(full) {
+  document.querySelectorAll("#structs button").forEach(b => b.classList.toggle("on", +b.dataset.i === S.s));
+  const p = st();
+  document.getElementById("sidx").textContent = p.ref ? "For reference, key 0" : `Depth ${p.key} of 5${S.s === PICK.s ? " · my pick" : ""}`;
+  document.getElementById("sname").textContent = p.name; document.getElementById("sidea").textContent = p.idea; document.getElementById("snot").textContent = p.notArtifact;
+  document.getElementById("tidx").textContent = "The base, fixed";
+  document.getElementById("tname").textContent = "kai's Graphite" + (S.edited ? ", edited" : "");
+  document.getElementById("twhy").textContent = "kai's settings from round two: intensity 0.50, speed 2.0×, a faint violet (292°, 0.016) into a faint amber (36°, 0.020), ground L 0.31, the band every 40 s, ink 7 : 1 and quiet 62 %. kai drove cell to its least and speed to its most, so both reach further here: the pixel down to half a point (one device pixel on a 2× screen) and speed to 4×. Pixel 2 is kai's own scale: Drift's dots were two points on a pitch of four.";
+  ruleCtl(); ctls(); changed(); soon(full);
+}
+const sn = document.getElementById("structs");
+STRUCTS.forEach((p, i) => { const b = document.createElement("button"); b.dataset.i = i; b.innerHTML = `<span>${p.key}</span>${p.name}`; if (i === PICK.s) b.classList.add("pick"); b.onclick = () => { S.s = i; refresh(false); }; sn.appendChild(b); });
+sn.appendChild(sn.children[1]);                                  // round two's Drift last
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const dg = /^Digit([0-9])$/.exec(e.code);
+  if (dg && !e.shiftKey) { const i = STRUCTS.findIndex(s => s.key === dg[1]); if (i >= 0) { S.s = i; refresh(false); } return; }
+  if (e.key === "w" || e.key === "W") { S.words = S.words === "none" ? "uniform" : "none"; resetMeasures(); ruleCtl(); changed(); soon(false); }
+});
+
+document.fonts.ready.then(() => {
+  if (Q.get("ground") === "alone") S.overlay = false;
+  applyTuning(0); S.pixel = Q.get("px") != null ? +Q.get("px") : PICK.pixel;
+  S.s = Q.get("s") != null ? +Q.get("s") : PICK.s;
+  if (Q.get("words")) S.words = Q.get("words");
+  if (Q.get("i")) { S.I = +Q.get("i"); S.edited = true; }
+  layout(); refresh(false); renderNums();
+  if (SHOT) { setTimeout(() => { layout(); window.__ready = true; }, 200); return; }
+  requestAnimationFrame(loop);
+  setInterval(() => { measureContrast(); renderNums(); }, 500);
+  let rt = 0; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { layout(); }, 120); });
+});
+</script>
+</body>
+</html>
