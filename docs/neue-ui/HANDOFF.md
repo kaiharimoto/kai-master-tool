@@ -137,8 +137,17 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 - The guide's own laws (`BookFrameATest`, `BookLayoutLawTest`) are untouched by Neue UI; `GuideInk` now reads the fonts
   from `:table`.
 
+- **`tools/lounge/smoke.sh` clicks fixed pixel coordinates** on the guest page at 1280 × 800. Any change to type or
+  layout that reaches `:guest` (every slice from 1 on) moves them: slice 1 moved the room's chat field (480 → 504) and the
+  deck's Use (427 → 446), and CI's Browser job failed with "kai never heard the room's chat". Fix them from the job's
+  `lounge-smoke` artifact (its numbered screenshots), and prove it locally: `./gradlew :guest:guestBundle
+  -Pmastertool.android=true`, then `NODE_PATH=/opt/node-tools/node_modules tools/lounge/smoke.sh`.
+- `WindowHandoverTest.aHandoverCalledOffBringsTheTreeBack` is frame-timing and flaky on CI (failed once on `dbf48e2`, passed
+  on its re-run and 3 of 3 locally). Re-run, don't chase it.
+
 ## 8. CI at writing
 
-`dbf48e2`: Build for 3DS green; build-app's Studio shots and budgets job green; the rest of `build-app.yml` (Core tests,
-Neue Master Tool, Android APK, Browser, Mapper trainer) and `android-smoke.yml` (run 47909918818) still running. Run ids:
-build-app 47909918869, smoke 47909918818, 3DS 47909918940. Check them before building on slice 1.
+`dbf48e2` (slice 1): build-app 47909918869 — attempt 1 failed Neue Master Tool (the flaky handover test) and Browser (the
+Lounge walk's coordinates); attempt 2 passed Neue and failed Browser again. The fix is the commit after this file's
+first version (`tools/lounge/smoke.sh`, proved locally end to end); its own CI run is the run of record for slice 1.
+Android smoke 47909918818 and 3DS 47909918940 green on `dbf48e2`. Docs-only commits start no CI.
