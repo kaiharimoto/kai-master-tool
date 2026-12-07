@@ -1478,7 +1478,13 @@ fun neueMain(args: Array<String>) {
                     val ours = Throwable().stackTrace.firstOrNull { it.className.startsWith("com.kaiharimoto.") && !it.className.contains(".studio.") }
                     writers.merge(ours?.let { "${it.className.substringAfterLast('.')}.${it.methodName}(${it.fileName}:${it.lineNumber})" } ?: "outside the app", 1, Int::plus)
                 }
-                val restFps = try { asked(restMs) } finally { watch.dispose() }
+                // And what a nested snapshot applied (a write made inside `withMutableSnapshot`, which the write observer cannot see).
+                val applied = androidx.compose.runtime.snapshots.Snapshot.registerApplyObserver { changed, _ ->
+                    changed.forEach { o -> writers.merge("applied ${o.toString().take(140)}", 1, Int::plus) }
+                }
+                val restStarted = System.nanoTime()
+                val restFps = try { asked(restMs) } finally { watch.dispose(); applied.dispose() }
+                println("[neue-studio] $name rest window ${(System.nanoTime() - restStarted) / 1_000_000} ms")
                 // Who still waits for a frame at rest, by the line it waits on: the law's failure names its cause.
                 val askers = if (restFps > 0) {
                     repeat(40) { if (!scene.hasInvalidations()) delay(5) }
