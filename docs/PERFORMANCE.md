@@ -55,6 +55,27 @@ and ask for nothing until the next input. Nothing in the rule ticks: one corouti
 (`restFps`). `tools/budgets.json` holds every page to **0 frames a second at rest**, with the Ai panel docked as Ai and as
 Chessy too.
 
+### The budget for motion that is meant to be there (Neue UI's animated ground)
+
+The law above is not a ban on ambient motion. It says motion stops when nobody is there. Anything that moves on its own,
+like Neue UI Material's animated pixel ground (in design, 2026-12), keeps to all of these:
+
+1. **It waits on `Ambient.awaitAwake()`.** It draws only while the window has focus and input came in the last minute (or
+   Ai works). At rest, unfocused or minimised, it holds its last frame and asks for nothing. The studio's `restFps` stays
+   0 on every page, with it on.
+2. **At most 15 frames a second, stepped**: one step every 66 ms or more, by real time, never every vsync. On the desk
+   every frame anyone asks for repaints the whole window, so the ground's rate is the window's rate while it runs. A
+   15 Hz step is what the faces and breathing squares already use.
+3. **It costs at most 2 ms a step** on the studio's software Skia at 1920×1080. It is measured as the page's median
+   repaint with the ground on minus with it off, and budgeted in `tools/budgets.json` as `awakeFps ≤ 15` plus the page's
+   usual median. It draws in its own `graphicsLayer`, so a step re-records the ground alone, and the cards are replayed
+   untouched.
+4. **It allocates nothing native per step.** Paints, shaders, paths and pictures are made once and reused (as
+   `HoloCache` and `BrushMemo` do for the foil). A step that makes native objects is the 1.2.18 failure in waiting.
+5. **It yields to the work.** It holds still while a card is carried, a list scrolls, or the deck re-fits, so it never
+   costs a frame the cards need. It also holds still while the app is past its memory warning.
+6. **The person can turn it off** (a setting). It is off where the system asks for reduced motion.
+
 ### The leak itself
 
 *Being measured: see the soak results below.*
