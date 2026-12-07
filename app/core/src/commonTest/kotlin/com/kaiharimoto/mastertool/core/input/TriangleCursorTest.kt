@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.input
 
 import com.kaiharimoto.mastertool.core.input.TriangleCursor.Pointer
+import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.test.Test
@@ -21,7 +22,7 @@ class TriangleCursorTest {
         assertEquals(16f, hypot(baseX, baseY), 1e-3f)
         assertEquals(11f, hypot(p[2] - p[4], p[3] - p[5]), 1e-3f)
         // The body runs down and to the right of the tip: it points up and to the left, as a pointer does, 20° off true.
-        val lean = Math.toDegrees(atan2(baseX.toDouble(), baseY.toDouble()))
+        val lean = atan2(baseX.toDouble(), baseY.toDouble()) * 180.0 / PI
         assertEquals(20.0, lean, 1e-3)
         // Nothing of it stands left of or above its tip by more than a hair: the tip is the corner a pointer reaches with.
         assertTrue((0 until 3).all { p[it * 2] > -0.5f && p[it * 2 + 1] >= 0f })
