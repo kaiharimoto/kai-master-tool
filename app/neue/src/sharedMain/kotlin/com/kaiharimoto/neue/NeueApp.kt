@@ -204,9 +204,9 @@ fun NeueRoot(h: NeueHolders, launchEffects: Boolean = true) {
     val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(windowFocused) {
         if (!windowFocused) h.keysLost()
-        // An unfocused window is at rest: its faces and breathing squares hold still (docs/PERFORMANCE.md §1).
-        Ambient.focused = windowFocused
-        if (windowFocused) Ambient.input()
+        // An unfocused window is at rest: its faces and breathing squares hold still (docs/PERFORMANCE.md §1). One clock: a
+        // focus lost rests it now, and any input (a focus gained too) wakes it, whichever window says so last.
+        if (windowFocused) Ambient.input() else Ambient.rest()
     }
 
     if (launchEffects) NeueEffects(h)

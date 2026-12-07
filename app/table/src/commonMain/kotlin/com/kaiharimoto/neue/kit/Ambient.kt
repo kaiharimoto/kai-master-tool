@@ -6,37 +6,47 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
 
 /**
- * Whether ambient motion may ask for frames: a face's breath, a breathing square, anything that moves on its own
- * while nobody does anything (`docs/PERFORMANCE.md` §1, the native leak of 1.2.18). Every frame asked for is the
- * whole window repainted. Faces breathing at ~15 frames a second each kept kai's PC drawing more than 33 frames a
- * second all night, with nobody there.
+ * Whether ambient motion may ask for frames: a face's breath, a breathing square, slides that turn by themselves,
+ * anything that moves on its own while nobody does anything (`docs/PERFORMANCE.md` §1, the native leak of 1.2.18).
+ * Every frame asked for is the whole window repainted. kai's PC drew more than 33 frames a second all night, with
+ * nobody there.
  *
- * Ambient motion is **awake** while the window has focus and input came in the last [idleAfterMs], or while
- * something is [held] (Ai at work: its face shows it). At rest it holds still on the frame it last drew, and
- * wakes on the next input. Motion that follows a person's hand (a drag, a hover, a scroll) is input and never
- * waits on this.
+ * One clock, the last input (a pointer, a key, speech heard):
+ * - **awake** for [idleAfterMs] after it;
+ * - **held** awake past that while something shows work or plays by itself ([held]: Ai working, talk mode, the
+ *   takeover, Chessy's room), but only until [awayAfterMs] after the last input. Crews run all night with nobody there,
+ *   and their faces must rest too;
+ * - **at rest at once** when the window loses focus ([rest]), and **away** at once when it is minimised or the session
+ *   locks ([gone]). The next input wakes it either way. Two windows (a handover, the presenter's console) cannot leave a
+ *   stale flag behind: there is only the clock.
  *
- * Nothing here ticks. One coroutine ([watch]) sleeps until the idle time is due, and input only writes a
- * timestamp, plus a state on the change from idle to awake.
+ * At rest, motion holds the frame it last drew and asks for nothing. **Real content is never ambient**: streaming text, a
+ * replay or a take playing, a presentation, dice in the air, a card carried. Those move because someone asked for them,
+ * and never wait on this.
+ *
+ * Nothing here ticks. One coroutine ([watch]) sleeps until the next deadline, and input only writes a timestamp, plus a
+ * state on the change to awake.
  */
 object Ambient {
     /** No input for this long and ambient motion holds still. */
     var idleAfterMs: Long = IDLE_AFTER_MS
+
+    /** No input for this long and even work in hand ([held]) no longer keeps it moving. */
+    var awayAfterMs: Long = AWAY_AFTER_MS
 
     private val origin = TimeSource.Monotonic.markNow()
     private fun now(): Long = origin.elapsedNow().inWholeMilliseconds
 
     @Volatile private var lastInput = 0L
     private var idle by mutableStateOf(false)
+    private var away by mutableStateOf(false)
 
-    /** The window has focus (a minimised or covered-and-unfocused window is at rest). */
-    var focused by mutableStateOf(true)
-
-    /** Something wants ambient motion even at rest: Ai working. */
+    /** Something shows work or plays by itself: keeps motion awake past [idleAfterMs], never past [awayAfterMs]. */
     var held by mutableStateOf(false)
 
     /**
@@ -46,18 +56,33 @@ object Ambient {
     var alwaysAwake by mutableStateOf(false)
 
     /** Ambient motion may ask for frames now. Snapshot state: read it in a `snapshotFlow` to wait. */
-    val awake: Boolean get() = alwaysAwake || held || (focused && !idle)
+    val awake: Boolean get() = alwaysAwake || !idle || (held && !away)
 
-    /** Input came in: a pointer event, a key. Cheap enough to call on every move. */
+    /** Input came in: a pointer event, a key, speech heard, the window focused. Cheap enough for every move. */
     fun input() {
         lastInput = now()
         if (idle) idle = false
+        if (away) away = false
+    }
+
+    /** How long since the last input, in milliseconds (the memory guard's "nobody is using it"). */
+    fun sinceInputMs(): Long = now() - lastInput
+
+    /** At rest now: the window lost focus. Work in hand keeps it moving until [awayAfterMs] after the last input. */
+    fun rest() {
+        if (!idle) idle = true
+    }
+
+    /** Nobody can see it: minimised, the session locked, the system asleep. Nothing moves until the next input. */
+    fun gone() {
+        rest()
+        if (!away) away = true
     }
 
     /** At rest at once, as after [idleAfterMs] with no input (the studio's rest measure). */
     fun restNow() {
         lastInput = now() - idleAfterMs
-        idle = true
+        rest()
     }
 
     /** Suspends until ambient motion may ask for frames again. Returns at once when it may. */
@@ -66,19 +91,28 @@ object Ambient {
         snapshotFlow { awake }.first { it }
     }
 
-    /** Keeps [awake] true to the rule: launched once for the app's lifetime. Never asks for a frame. */
+    /** Keeps the clock: launched once for the app's lifetime. Never asks for a frame. */
     suspend fun watch() {
         lastInput = now()
         while (true) {
-            val wait = lastInput + idleAfterMs - now()
-            if (wait > 0) {
-                delay(wait)
-            } else {
-                idle = true
-                snapshotFlow { idle }.first { !it }
+            val since = now() - lastInput
+            when {
+                !idle && since < idleAfterMs -> delay(idleAfterMs - since)
+                !away && since < awayAfterMs -> {
+                    if (!idle) idle = true
+                    // Until away is due, or input wakes it (and its minute must be counted again).
+                    withTimeoutOrNull(awayAfterMs - since) { snapshotFlow { idle }.first { !it } }
+                }
+                else -> {
+                    if (!idle) idle = true
+                    if (!away) away = true
+                    // Nothing is due until input comes: wait for it, then look at the clock again.
+                    snapshotFlow { !idle }.first { it }
+                }
             }
         }
     }
 
     const val IDLE_AFTER_MS = 60_000L
+    const val AWAY_AFTER_MS = 10 * 60_000L
 }

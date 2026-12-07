@@ -125,4 +125,14 @@ internal expect object DiagnosticSystem {
 
     /** [block] run as the program ends as a program should. */
     fun onExit(block: () -> Unit)
+
+    /**
+     * The memory guard's readings (`docs/PERFORMANCE.md` §1), or null where the platform cannot say (Android, which ends
+     * an app for memory itself): the process's own memory as the system counts it, the heap, the computer's memory and
+     * what it can still commit.
+     */
+    fun guardReading(): GuardReading?
 }
+
+/** One minute's reading for the memory guard, in MB. [commitLimitMb] and [commitFreeMb] are null where unknown. */
+internal data class GuardReading(val processMb: Long, val heapMb: Long, val physicalMb: Long, val commitLimitMb: Long?, val commitFreeMb: Long?)

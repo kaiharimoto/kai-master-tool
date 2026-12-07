@@ -12,6 +12,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.perf.LiveFaces
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
@@ -89,6 +90,7 @@ fun ChessyAvatar(
     val saying by rememberUpdatedState(spoken)
     val centre = remember { FloatArray(3) }
     val foils = remember { ChessyFoils() }
+    if (!still) LiveFaces.Showing("chessy", size.value.toInt())
     LaunchedEffect(rig) {
         var last = 0L
         while (true) {

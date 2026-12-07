@@ -46,14 +46,34 @@ panel), out of phase, are enough to pass 33 frames a second.
 
 ### The fix: ambient motion rests
 
-`kit/Ambient.kt` decides whether motion that moves on its own may ask for frames. It may while the window has focus and
-input came in the last minute, or while Ai is working. At rest, faces and breathing squares hold the frame they last drew
+`kit/Ambient.kt` decides whether motion that moves on its own may ask for frames. It may for a minute after the last input,
+and while Ai works for up to ten (the rule, exactly, is below). At rest, faces and breathing squares hold the frame they last drew
 and ask for nothing until the next input. Nothing in the rule ticks: one coroutine sleeps until the minute is due.
 
 **Held by CI**: the studio now counts the frames a page asks for over three real seconds, drawn only when the scene asks
 (it catches loops that sleep between frames, which the old snapshot missed). It does so awake (`awakeFps`) and at rest
 (`restFps`). `tools/budgets.json` holds every page to **0 frames a second at rest**, with the Ai panel docked as Ai and as
 Chessy too.
+
+### The rest rule, exactly
+
+`kit/Ambient.kt` keeps one clock, the time of the last input: a pointer event, a key, speech heard, or the window being
+focused.
+
+- **Awake** for a minute after it.
+- **Held** awake past that while something shows work or plays by itself (`perf/AppWork.showsWork`):
+  - Ai answering, a crew, Heavy Swarm, a study, an Ai vs Ai match;
+  - talk mode, speech aloud, the microphone;
+  - the takeover, Chessy's room.
+
+  Held only until **ten minutes** after the last input. Crews run all night with nobody there.
+- **At rest at once** when the window loses focus. **Away at once** when it is minimised, or on the Mac when the session
+  locks, the system sleeps or the screen sleeps (`SessionRest`; AWT offers these on macOS only). On Windows and Linux a
+  lock takes the window's focus, and the clock does the rest.
+- There is no separate focus flag: a focus lost rests it, and any input wakes it, whichever window says so last.
+
+**Real content is never ambient** and must never wait on this: streaming text, a replay or a take playing, a
+presentation, dice in the air, a card carried, a list scrolled. Those move because someone asked for them.
 
 ### The budget for motion that is meant to be there (Neue UI's animated ground)
 
@@ -76,9 +96,34 @@ like Neue UI Material's animated pixel ground (in design, 2026-12), keeps to all
    costs a frame the cards need. It also holds still while the app is past its memory warning.
 6. **The person can turn it off** (a setting). It is off where the system asks for reduced motion.
 
-### The leak itself
+### The leak itself: Chessy's mesh, through Skiko's `drawVertices`
 
-*Being measured: see the soak results below.*
+Found by the coordinating session in Skiko's source and confirmed here. Skiko 0.144.6's `Canvas.cc` (`_nDrawVertices`)
+takes the index array with `GetShortArrayElements` and never releases it. Positions, colours and texture coordinates
+are released; the indices are not. HotSpot always copies for `Get*ArrayElements`, so every `drawVertices` with indices
+leaks **2 bytes an index** of C heap. Upstream fixed it in 5138f53 ("Fix memory leak in drawVertices JNI call", #1217),
+first released in Skiko v0.150.0, which Compose 1.11.1 does not use.
+
+The app's only caller is Chessy's face (`ChessyMesh.jvm.kt`), once per picture per step. Her pack's 45 pictures come to
+18,746 cells at cell 24 (225 KB of indices a step) and 2,862 cells at the chat box's cell 64 (34 KB a step). That is about
+0.5 MB/s calm in the chat box, several MB/s lively, and 7–17 MB/s in her room at 60–144 Hz. kai's persona is Chessy, and
+1.2.18 grew 16.2 MB/s in use.
+
+**Measured** (`ChessyMeshLeakTest`, Linux, `RssAnon` before and after, 2,000 calls of a 60×60 grid, 21,600 indices):
+
+| call | RssAnon growth | expected at 2 bytes an index |
+|---|---|---|
+| `drawVertices` with the index array (1.2.18) | 84,288 KB | 84,375 KB |
+| `drawMesh` (a plain triangle list, no indices) | −11,796 KB (none) | 0 |
+
+**The fix**: on the desk the mesh is drawn as a plain triangle list. Each index's vertex is written out into three arrays
+kept per mesh (`MeshFlat`), so a step allocates nothing, and the index argument is null. The same test holds that the list
+draws **exactly the same pixels** as the indexed mesh, pixel for pixel. Android's own `Canvas.drawVertices` is untouched.
+A newer Skiko is not forced under Compose 1.11.1; the Compose and Skiko upgrade is a Part 2 item.
+
+**What it does not explain**: 6.0 MB/s at rest with only her name in the bar, where no mesh is drawn. That case is removed
+by the rule above (zero frames at rest). Its cause under Direct3D on kai's AMD card is not found. The minute line is the
+instrument for it: bytes per frame by renderer, page and live face.
 
 ### What kai's machine reports now
 

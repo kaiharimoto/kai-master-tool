@@ -73,6 +73,7 @@ import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.WindowFrames
+import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.mastertool.core.async.Background
@@ -139,6 +140,9 @@ fun main() {
     val renderer = runCatching { runBlocking { deps.preferencesRepository.loadNeue() }.renderer }.getOrDefault(Renderer.AUTO)
     Renderer.properties(renderer, Platform.os).forEach { (key, value) -> System.setProperty(key, value) }
     DiagnosticLog.event("renderer: ${Renderer.label(renderer)} asked for")
+    // A locked session, a sleeping system or screen: at rest at once (docs/PERFORMANCE.md §1). AWT offers these on the Mac
+    // alone; on Windows and Linux the window losing focus (a lock takes it) and the ten minutes without input do it.
+    SessionRest.listen()
     // Measuring only (docs/PERFORMANCE.md §1): -Dneue.ambient=always keeps ambient motion drawing at rest, as before 1.2.19.
     if (System.getProperty("neue.ambient") == "always") Ambient.alwaysAwake = true
 
@@ -470,6 +474,10 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 me.ready = true
                 // Its frames counted where Skia draws them, and its render API, for the minute line (docs/PERFORMANCE.md §1).
                 WindowFrames.attach(window)
+            }
+            // Minimised, nobody can see it: ambient motion stops at once, and the window's return wakes it (docs/PERFORMANCE.md §1).
+            LaunchedEffect(shownState) {
+                snapshotFlow { shownState.isMinimized }.collect { if (it) Ambient.gone() else Ambient.input() }
             }
             if (mac) {
                 MacMenuBar(h)

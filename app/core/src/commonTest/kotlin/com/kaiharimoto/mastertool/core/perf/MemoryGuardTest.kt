@@ -63,4 +63,30 @@ class MemoryGuardTest {
         // the window passes: it may restart again
         assertEquals(Act.RESTART, MemoryGuard.decide(9_000, kai, idle, twice, 7 * hour))
     }
+
+    @Test
+    fun overTheRestartWithTheComputerNearlyOutOfCommitIsTheCeiling() {
+        // other programs hold the rest: 9 GB of ours with 2 GB of commit left restarts even in use
+        assertEquals(Act.RESTART, MemoryGuard.decide(9_000, kai, using, Memory(), 0, commitFreeMb = 2_000))
+        assertEquals(Act.NOTE, MemoryGuard.decide(9_000, kai, using, Memory(), 0, commitFreeMb = 20_000))
+        // under the restart line, low commit is someone else's doing
+        assertEquals(Act.WARN, MemoryGuard.decide(5_000, kai, using, Memory(), 0, commitFreeMb = 1_000))
+    }
+
+    @Test
+    fun aSteadyRiseOutsideTheHeapIsSeenAfterTenMinutes() {
+        val r = MemoryRise()
+        // kai's 1.2.18 at rest: 6 MB/s, 360 MB a minute, the heap flat
+        val seen = (0..10).map { r.add(800L + it * 360L, 100L + (it % 3)) }
+        assertEquals(List(10) { false } + true, seen)
+        assertEquals(360L, r.perMinute())
+    }
+
+    @Test
+    fun aRiseWithTheHeapOrAPauseIsNotALeak() {
+        val heapToo = MemoryRise()
+        assertEquals(false, (0..10).map { heapToo.add(800L + it * 100L, 100L + it * 90L) }.last())
+        val paused = MemoryRise()
+        assertEquals(false, (0..10).map { paused.add(800L + (if (it == 5) 0 else it) * 100L, 100L) }.last())
+    }
 }

@@ -41,6 +41,9 @@ data class CrashEntry(
         const val CAUGHT = "caught"
         const val UNCLEAN = "unclean"
         const val NATIVE = "native"
+
+        /** The memory guard's word (`docs/PERFORMANCE.md` §1): memory high, rising, or a restart it made. Not a crash. */
+        const val GUARD = "guard"
     }
 }
 

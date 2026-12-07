@@ -28,4 +28,19 @@ internal actual object DiagnosticSystem {
         // A hook that threw would reach the crash handler, whose exit blocks for ever while the hooks run.
         Runtime.getRuntime().addShutdownHook(Background.thread("the closing line", start = false) { block() })
     }
+
+    actual fun guardReading(): GuardReading? = runCatching {
+        val process = ProcessMemory.read().let { it.privateMb ?: it.residentMb } ?: return null
+        val r = Runtime.getRuntime()
+        val os = ManagementFactory.getOperatingSystemMXBean() as OperatingSystemMXBean
+        // On Windows the "swap space" of the bean is the commit limit and what is left of it (pagefile and RAM together).
+        val windows = Platform.os == com.kaiharimoto.mastertool.core.update.DesktopOs.WINDOWS
+        GuardReading(
+            processMb = process,
+            heapMb = (r.totalMemory() - r.freeMemory()) / MB,
+            physicalMb = os.totalMemorySize / MB,
+            commitLimitMb = if (windows) os.totalSwapSpaceSize / MB else null,
+            commitFreeMb = if (windows) os.freeSwapSpaceSize / MB else null,
+        )
+    }.getOrNull()
 }

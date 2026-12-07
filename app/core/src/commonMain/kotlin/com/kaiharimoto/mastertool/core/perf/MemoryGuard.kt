@@ -48,11 +48,17 @@ object MemoryGuard {
         val restarts: List<Long> = emptyList(),
     )
 
-    /** The act for [privateMb] now, at [now] ms. */
-    fun decide(privateMb: Long, limits: Limits, scene: Scene, memory: Memory, now: Long): Act {
+    /**
+     * The act for [privateMb] now, at [now] ms. [commitFreeMb] is what the computer can still commit, where known: over
+     * the restart line with less than [COMMIT_FLOOR_MB] of it left is as good as the ceiling, since other programs hold
+     * the rest of the limit.
+     */
+    fun decide(privateMb: Long, limits: Limits, scene: Scene, memory: Memory, now: Long, commitFreeMb: Long? = null): Act {
         val looping = memory.restarts.count { now - it < LOOP_WINDOW_MS } >= LOOP_MAX
+        val pastCeiling = privateMb >= limits.ceilingMb ||
+            (privateMb >= limits.restartMb && commitFreeMb != null && commitFreeMb < COMMIT_FLOOR_MB)
         return when {
-            privateMb >= limits.ceilingMb && !looping -> Act.RESTART
+            pastCeiling && !looping -> Act.RESTART
             privateMb >= limits.restartMb && scene.idle && !scene.busy && !looping -> Act.RESTART
             privateMb >= limits.restartMb && (memory.notedAt == null || now - memory.notedAt >= NOTE_EVERY_MS) -> Act.NOTE
             privateMb >= limits.warnMb && !memory.warned -> Act.WARN
@@ -68,6 +74,13 @@ object MemoryGuard {
         Act.RESTART -> memory.copy(warned = true, restarts = memory.restarts + now)
     }
 
+    /** Whether this reading is past the ceiling (a restart even in use, after a recovery copy of unsaved work). */
+    fun pastCeiling(privateMb: Long, limits: Limits, commitFreeMb: Long?): Boolean =
+        privateMb >= limits.ceilingMb || (privateMb >= limits.restartMb && commitFreeMb != null && commitFreeMb < COMMIT_FLOOR_MB)
+
+    /** Less than this the computer can still commit, over the restart line: the ceiling. */
+    const val COMMIT_FLOOR_MB = 3_072L
+
     const val WARN_FLOOR_MB = 4_096L
     const val RESTART_FLOOR_MB = 8_192L
 
@@ -81,3 +94,39 @@ object MemoryGuard {
     const val LOOP_MAX = 2
     const val LOOP_WINDOW_MS = 6 * 60 * 60_000L
 }
+
+/**
+ * Memory that keeps rising (`docs/PERFORMANCE.md` §1): the fingerprint of a leak on a big machine that never reaches a
+ * threshold. A minute's reading is added each minute. It is rising when the process grew at least [RISE_MB_PER_MIN] a
+ * minute, every minute, for [MINUTES] minutes in a row, while the heap stayed within [HEAP_FLAT_MB]: memory outside the
+ * heap, growing steadily. Pure.
+ */
+class MemoryRise {
+    private val process = ArrayDeque<Long>()
+    private val heap = ArrayDeque<Long>()
+
+    /** Adds a minute's reading; true when the last [MINUTES] minutes rose as a leak does. */
+    fun add(processMb: Long, heapMb: Long): Boolean {
+        process.addLast(processMb)
+        heap.addLast(heapMb)
+        while (process.size > MINUTES + 1) {
+            process.removeFirst()
+            heap.removeFirst()
+        }
+        if (process.size < MINUTES + 1) return false
+        val p = process.toList()
+        val steady = (1 until p.size).all { p[it] - p[it - 1] >= RISE_MB_PER_MIN }
+        val flat = heap.max() - heap.min() <= HEAP_FLAT_MB
+        return steady && flat
+    }
+
+    /** MB a minute over the readings held. */
+    fun perMinute(): Long = if (process.size < 2) 0 else (process.last() - process.first()) / (process.size - 1)
+
+    companion object {
+        const val MINUTES = 10
+        const val RISE_MB_PER_MIN = 30L
+        const val HEAP_FLAT_MB = 256L
+    }
+}
+

@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.perf.LiveFaces
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -79,6 +80,7 @@ fun AiAvatar(
     val glyph = size.value < AvatarRig.GLYPH_BELOW_DP
     val rig = remember(glyph) { AvatarRig(glyph = glyph, seed = (System.nanoTime() % 100_000).toInt()) }
     val tick = remember { mutableIntStateOf(0) }
+    LiveFaces.Showing("ai", size.value.toInt())
     val wearing by rememberUpdatedState(expression)
     val look by rememberUpdatedState(pointer)
     // The avatar's middle in window pixels, and its width: plain, read by the loop alone.

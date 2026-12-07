@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.voice.Hints
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
@@ -59,13 +60,18 @@ fun AiState.listen(send: Boolean) {
             voice.listen(voiceModel, hints()).collect { heard ->
                 when (heard) {
                     is com.kaiharimoto.neue.platform.Heard.Level -> voiceLevel = heard.rms
-                    is com.kaiharimoto.neue.platform.Heard.Partial -> draft = joined(heard.text)
+                    is com.kaiharimoto.neue.platform.Heard.Partial -> {
+                        draft = joined(heard.text)
+                        // Speech is input: talk mode goes minutes with no key or pointer (docs/PERFORMANCE.md §1).
+                        Ambient.input()
+                    }
                     com.kaiharimoto.neue.platform.Heard.Transcribing -> {
                         hearing = false
                         transcribing = true
                     }
                     is com.kaiharimoto.neue.platform.Heard.Final -> {
                         draft = joined(heard.text)
+                        Ambient.input()
                         if (send) send(draft) else focusTick++
                     }
                     is com.kaiharimoto.neue.platform.Heard.Failed -> {

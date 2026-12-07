@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.neue.perf.restartBlockers
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.Unattended
@@ -25,17 +26,8 @@ import java.io.File
  */
 class OperatorUnattended(private val h: NeueHolders) {
 
-    /** What runs now that a restart would cut: Ai's answer, crews' tasks, Heavy Swarm's units, a course study. */
-    suspend fun busy(): List<String> = withContext(Dispatchers.Main) {
-        buildList {
-            if (h.ai.running) add("Ai is answering in the panel")
-            runCatching { h.ai.crews.shown.toMap() }.getOrDefault(emptyMap()).forEach { (c, s) ->
-                if (s.active.isNotEmpty()) add("crew $c: ${s.active.size} task${if (s.active.size == 1) "" else "s"} at work")
-            }
-            if (h.swarmStarted) runCatching { h.swarm.units.size }.getOrDefault(0).takeIf { it > 0 }?.let { add("Heavy Swarm: $it unit${if (it == 1) "" else "s"} at work") }
-            if (runCatching { h.ai.courses.running }.getOrDefault(false)) add("a course study")
-        }
-    }
+    /** What runs now that a restart would cut: the app's one list (`perf/AppWork`), which the memory guard asks too. */
+    suspend fun busy(): List<String> = withContext(Dispatchers.Main) { h.restartBlockers() }
 
     /** Waits up to [input]'s `wait_minutes` for [busy] to empty; what still runs, or nothing. */
     private suspend fun settle(input: JsonObject): List<String> {

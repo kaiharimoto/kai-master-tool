@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.duel.text.Spotlight.Mode
 import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
@@ -162,6 +163,7 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
                             is Heard.Partial -> partial = e.text
                             Heard.Transcribing -> phase = VoicePhase.TRANSCRIBING
                             is Heard.Final -> {
+                                Ambient.input()
                                 heard = e.text
                                 phase = VoicePhase.HEARD
                                 onHeard(e.text)
