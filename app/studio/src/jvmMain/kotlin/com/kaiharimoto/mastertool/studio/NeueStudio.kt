@@ -1452,12 +1452,17 @@ fun neueMain(args: Array<String>) {
                 // Frames asked for over real seconds, drawn only when the scene asks (docs/PERFORMANCE.md §1): awake, as a
                 // person at the window sees it, and at rest (`Ambient`: no input for its minute). A loop that sleeps
                 // between frames (a face's calm step) is caught here, where the snapshot above misses it.
+                // Who waited for each frame asked for at rest, read before it is drawn (a loop that asks once in a while is gone
+                // by the window's end).
+                val waitedAtRest = java.util.concurrent.ConcurrentHashMap<String, Int>()
+                var noting = false
                 suspend fun asked(ms: Long): Double {
                     var frames = 0
                     val started = System.nanoTime()
                     val until = started + ms * 1_000_000
                     while (System.nanoTime() < until) {
                         if (scene.hasInvalidations()) {
+                            if (noting) FrameAskers.of(scene).ifEmpty { listOf("no frame waiter") }.forEach { waitedAtRest.merge(it, 1, Int::plus) }
                             clock.timed()
                             frames++
                         } else {
@@ -1483,12 +1488,13 @@ fun neueMain(args: Array<String>) {
                     changed.forEach { o -> writers.merge("applied ${o.toString().take(140)}", 1, Int::plus) }
                 }
                 val restStarted = System.nanoTime()
-                val restFps = try { asked(restMs) } finally { watch.dispose(); applied.dispose() }
+                noting = true
+                val restFps = try { asked(restMs) } finally { watch.dispose(); applied.dispose(); noting = false }
                 println("[neue-studio] $name rest window ${(System.nanoTime() - restStarted) / 1_000_000} ms")
                 // Who still waits for a frame at rest, by the line it waits on: the law's failure names its cause.
                 val askers = if (restFps > 0) {
-                    repeat(40) { if (!scene.hasInvalidations()) delay(5) }
-                    FrameAskers.of(scene) + writers.entries.sortedByDescending { it.value }.map { (w, n) -> "wrote state ×$n at $w" }
+                    waitedAtRest.entries.sortedByDescending { it.value }.map { (w, n) -> "×$n waited at $w" } +
+                        writers.entries.sortedByDescending { it.value }.map { (w, n) -> "wrote state ×$n at $w" }
                 } else {
                     emptyList()
                 }
