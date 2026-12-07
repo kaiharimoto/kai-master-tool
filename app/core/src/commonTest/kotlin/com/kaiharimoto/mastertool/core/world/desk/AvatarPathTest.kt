@@ -1,6 +1,6 @@
 package com.kaiharimoto.mastertool.core.world.desk
 
-import com.kaiharimoto.mastertool.core.input.CropCaption
+import com.kaiharimoto.mastertool.core.motion.FamilyEase
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.random.Random
@@ -27,12 +27,12 @@ class AvatarPathTest {
     fun easedProgressIsMonotonic() {
         var last = -1f
         for (i in 0..1_000) {
-            val e = CropCaption.ease(i / 1_000f)
+            val e = FamilyEase.ease(i / 1_000f)
             assertTrue(e >= last - 1e-6f, "the ease went back at $i")
             last = e
         }
-        assertEquals(0f, CropCaption.ease(0f), 1e-6f)
-        assertEquals(1f, CropCaption.ease(1f), 1e-4f)
+        assertEquals(0f, FamilyEase.ease(0f), 1e-6f)
+        assertEquals(1f, FamilyEase.ease(1f), 1e-4f)
     }
 
     @Test
@@ -76,7 +76,7 @@ class AvatarPathTest {
         val w = 1920.0
         val h = 1080.0
         var steepest = 0.0
-        for (i in 0 until 2_000) steepest = maxOf(steepest, ((CropCaption.ease((i + 1) / 2_000f) - CropCaption.ease(i / 2_000f)) * 2_000).toDouble())
+        for (i in 0 until 2_000) steepest = maxOf(steepest, ((FamilyEase.ease((i + 1) / 2_000f) - FamilyEase.ease(i / 2_000f)) * 2_000).toDouble())
         val longest = hypot(w, h) * 3 + 4 * AvatarPath.MAX_LIFT
         val bound = steepest * longest * 16.0 / AvatarPath.MAX_MS
         val rnd = Random(11)

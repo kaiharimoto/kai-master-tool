@@ -58,111 +58,88 @@ import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuColors
 import com.kaiharimoto.neue.theme.MuMotion
 import com.kaiharimoto.neue.theme.MuType
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.widthOf
 
-/** Badge (§6): micro caps in a 20px frame. Inverted is the only emphasis a badge gets. */
+/** Master UI's badge, now a figure in Medium (§14): a Label, no frame. [inverted] is no longer drawn. */
 @Composable
 fun Badge(text: String, modifier: Modifier = Modifier, inverted: Boolean = false) {
-    val c = Mu.colors
-    Box(
-        modifier
-            .height(20.dp)
-            .background(if (inverted) c.ink else Color.Transparent)
-            .border(1.dp, if (inverted) c.ink else c.ink25)
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Micro(text, color = if (inverted) c.paper else c.ink70)
-    }
-}
-
-/** Tag (§6): a selectable square chip, inverted when on. */
-@Composable
-fun Tag(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, count: String? = null, caption: String? = null) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
-    // A chip is 32dp to a finger, whatever height its row asked for (touch swarm, rec 18).
-    val touch = LocalTouchFirst.current
-    Row(
-        modifier
-            .let { if (touch) it.height(TouchMetrics.CHIP.dp) else it.height(28.dp) }
-            .background(animatedColor(if (selected) c.ink else Color.Transparent))
-            .border(1.dp, animatedColor(if (selected || hovered) c.ink else c.ink25))
-            .hoverable(source)
-            .cursorPointer(caption = caption, showsWords = true)
-            .muClickable(interactionSource = source, onClick = onClick)
-            .padding(horizontal = if (touch) TouchMetrics.CHIP_PAD.dp else 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Small(text, color = if (selected) c.paper else if (hovered) c.ink else c.ink70, maxLines = 1)
-        if (count != null) Mono(count, color = if (selected) c.paper.copy(alpha = 0.6f) else c.ink45)
-    }
-}
-
-/** Kbd (§6): `Ctrl K` in mono 10 inside a hairline frame. */
-@Composable
-fun Kbd(text: String, modifier: Modifier = Modifier, always: Boolean = false) {
-    // A key hint is a promise a keyboard keeps: on a tablet with none attached it is
-    // noise, so it is drawn only when one is (touch swarm, rec 16). A gesture's name
-    // in the same box ([always]) is a finger's, and is always drawn.
-    if (!always && !LocalHardwareKeyboard.current) return
-    val c = Mu.colors
-    Box(modifier.border(1.dp, c.ink25).padding(horizontal = 6.dp, vertical = 2.dp)) {
-        Mono(text, color = c.ink70, size = 10.sp)
-    }
-}
-
-@Composable
-fun HRule(modifier: Modifier = Modifier, strong: Boolean = false, color: Color = if (strong) Mu.colors.ink else Mu.colors.ink12) {
-    Box(modifier.fillMaxWidth().height(if (strong) 2.dp else 1.dp).background(color))
-}
-
-@Composable
-fun VRule(modifier: Modifier = Modifier, color: Color = Mu.colors.ink) {
-    Box(modifier.fillMaxHeight().width(1.dp).background(color))
-}
-
-/** Progress (§6): a 3px track, ink fill; indeterminate is the live hatch. */
-@Composable
-fun Progress(fraction: Float?, modifier: Modifier = Modifier) {
-    val c = Mu.colors
-    Box(modifier.fillMaxWidth().height(3.dp).background(c.ink12).clipToBounds()) {
-        if (fraction == null) {
-            Hatch(Modifier.fillMaxSize(), live = true)
-        } else {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(c.ink))
-        }
-    }
-}
-
-/** Meter (§6): discrete cells, on = ink. */
-@Composable
-fun Meter(on: Int, cells: Int, modifier: Modifier = Modifier) {
-    val c = Mu.colors
-    Row(modifier.height(8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        repeat(cells) { i ->
-            Box(Modifier.weight(1f).fillMaxHeight().background(if (i < on) c.ink else Color.Transparent).border(1.dp, c.ink))
-        }
-    }
+    Label(text, modifier)
 }
 
 /**
- * The 45° hatch (§5): 1px ink lines on an 8px period. Static means placeholder
- * or missing; live drifts 16px every 0.6s and means pending.
+ * Master UI's tag, now a word that is chosen or not (§6.5): Medium ink when [selected], Regular quiet when not, keeping
+ * its Medium width; its [count] after it in Label quiet. No chip.
  */
 @Composable
-fun Hatch(modifier: Modifier = Modifier, live: Boolean = false, color: Color = Mu.colors.ink) {
-    // The drift is read in the draw, so a live hatch redraws without recomposing.
-    val shift = if (live) {
-        val t = rememberInfiniteTransition(label = "hatch")
-        t.animateFloat(0f, 16f, infiniteRepeatable(tween(600, easing = LinearEasing)), label = "drift")
-    } else {
-        null
+fun Tag(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, count: String? = null, caption: String? = null) {
+    val c = Nu.colors
+    val f = LocalMuFonts.current
+    val medium = NuType.textMedium(f)
+    Row(
+        modifier
+            .heightIn(min = lineHeight())
+            .cursorPointer(caption = caption, showsWords = true)
+            .muClickable(role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = WORD_PAD),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.unit),
+    ) {
+        MuText(text, Modifier.widthIn(min = NuType.widthOf(text, medium)), if (selected) medium else NuType.text(f), if (selected) c.ink else c.quiet, maxLines = 1)
+        if (count != null) Label(count, quiet = true)
     }
-    Canvas(modifier.clipToBounds()) { drawHatch(color, (shift?.value ?: 0f).dp.toPx()) }
 }
 
+/** Master UI's key in a frame, now [Keys] (§6.18): its name in Label quiet, drawn only while a keyboard is there. */
+@Composable
+fun Kbd(text: String, modifier: Modifier = Modifier, always: Boolean = false) = Keys(text, modifier, always)
+
+/** Master UI's rule, now space (§6.13): where a rule was drawn, the space doubles — half a line. [color] is not read. */
+@Composable
+fun HRule(modifier: Modifier = Modifier, strong: Boolean = false, color: Color = Color.Unspecified) {
+    Spacer(modifier.fillMaxWidth().height(if (strong) NuGrid.line else NuGrid.line / 2))
+}
+
+/** Master UI's vertical rule, now a gutter of space (§6.13). [color] is not read. */
+@Composable
+fun VRule(modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    Spacer(modifier.width(NuGrid.gutter))
+}
+
+/** Master UI's progress bar, now [Working] (§6.15): its percentage in words, or `Working` while it is not known. */
+@Composable
+fun Progress(fraction: Float?, modifier: Modifier = Modifier) {
+    if (fraction == null) {
+        Label("Working", modifier)
+    } else {
+        Label(percent(fraction.coerceIn(0f, 1f).toDouble()), modifier)
+    }
+}
+
+/** Master UI's meter, now its figure (§6.15): `3 of 5`. */
+@Composable
+fun Meter(on: Int, cells: Int, modifier: Modifier = Modifier) {
+    Label("$on of $cells", modifier)
+}
+
+/**
+ * Master UI's hatch, which meant placeholder (static) or pending (live): Neue UI says it in words where it matters
+ * (§6.15), so the hatch draws nothing and asks for no frames. Its old area stays as space.
+ */
+@Composable
+fun Hatch(modifier: Modifier = Modifier, live: Boolean = false, color: Color = Color.Unspecified) {
+    Spacer(modifier)
+}
+
+/** The 45° hatch as a drawing, for content that draws one (a missing picture on a card's place). */
 fun DrawScope.drawHatch(color: Color, shift: Float = 0f, period: Float = 8.dp.toPx(), stroke: Float = 1.dp.toPx()) {
     clipRect {
         val h = size.height
@@ -205,8 +182,8 @@ fun Breathe(modifier: Modifier = Modifier, running: Boolean = true, color: Color
 }
 
 /**
- * Empty state (§6): a display sentence with a full stop, one line under it, an optional action. [inset] is its
- * left and right margin, so it can line up with what stands above it (a drawer's 24).
+ * Empty state: a sentence in Title, one line in Text under it, an optional action. [inset] is its left and right margin,
+ * so it can line up with what stands above it (a drawer's 24). [boxed] is no longer drawn.
  */
 @Composable
 fun EmptyState(
@@ -217,61 +194,48 @@ fun EmptyState(
     inset: Dp = 32.dp,
     action: (@Composable () -> Unit)? = null,
 ) {
-    val c = Mu.colors
     Column(
-        modifier
-            .let { if (boxed) it.border(1.dp, c.ink).padding(40.dp) else it.padding(horizontal = inset, vertical = 64.dp) },
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier.padding(horizontal = inset, vertical = NuGrid.line * 2),
+        verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
     ) {
-        MuText(title, Modifier.widthIn(max = 672.dp), MuType.display(LocalMuFonts.current))
-        Body(line, Modifier.widthIn(max = 448.dp), color = c.ink70)
-        if (action != null) Box(Modifier.padding(top = 8.dp)) { action() }
+        Title(title, Modifier.widthIn(max = 672.dp), maxLines = 3)
+        Words(line, Modifier.widthIn(max = 448.dp))
+        if (action != null) Box(Modifier.padding(top = NuGrid.unit * 2)) { action() }
     }
 }
 
-/** A titled section: numeral + h2 over a structural rule, a control on the right. */
+/** A titled section: its numeral in Label quiet before its name in Title, a control on the right. No rule. */
 @Composable
 fun SectionTitle(n: Int?, title: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
-    val c = Mu.colors
     Row(
-        modifier
-            .fillMaxWidth()
-            .drawBehind { drawLine(c.ink, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-            .padding(bottom = 8.dp),
+        modifier.fillMaxWidth().padding(bottom = NuGrid.unit * 2),
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3),
     ) {
-        if (n != null) Numeral(n, Modifier.padding(bottom = 3.dp))
-        H2(title, Modifier.weight(1f))
+        if (n != null) Label(n.toString().padStart(2, '0'), Modifier.padding(bottom = NuGrid.unit), quiet = true)
+        Title(title, Modifier.weight(1f))
         trailing?.invoke()
     }
 }
 
-/** A micro-caps strip heading a list: `Main deck … 40`. [inset] lines it up with the rows under it. */
+/** A list's head: `Main deck … 40` in Label, what follows it on the right. No rule. [inset] lines it up with the rows. */
 @Composable
 fun Strip(label: String, modifier: Modifier = Modifier, dense: Boolean = false, inset: Dp = 16.dp, trailing: (@Composable () -> Unit)? = null) {
-    val c = Mu.colors
     Row(
         modifier
             .fillMaxWidth()
-            .drawBehind { drawLine(c.ink, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-            .padding(horizontal = inset, vertical = if (dense) 0.dp else 10.dp),
+            .padding(horizontal = inset, vertical = if (dense) 0.dp else NuGrid.unit * 2),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3),
     ) {
-        Micro(label, Modifier.weight(1f), color = c.ink70)
+        Label(label, Modifier.weight(1f))
         trailing?.invoke()
     }
 }
 
-/** A stat: micro label over a 14px value. */
+/** A stat, now a [Figure]: its label in Label quiet over its value in Text. */
 @Composable
-fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Micro(label, color = Mu.colors.ink45)
-        Mono(value, color = Mu.colors.ink, size = 14.sp)
-    }
-}
+fun Stat(label: String, value: String, modifier: Modifier = Modifier) = Figure(label, value, modifier)
 
 /** The family scrollbar (§5): 8px, square, ink-25 thumb, ink on hover, no track. Each platform draws its own. */
 @Composable

@@ -43,6 +43,8 @@ fun NeueHolders.onKey(event: KeyEvent): Boolean {
         }
         return false
     }
+    // The keys lead now: the cursor's focus mark shows where they are (NEUE-UI §6.6).
+    cursor.keyed()
     // While a key is held for a held row, what it would type is swallowed too (Alt M in the command line).
     if (event.type != KeyEventType.KeyDown) return holding.isNotEmpty()
     // The first key after deep zen only wakes the builder: nothing should

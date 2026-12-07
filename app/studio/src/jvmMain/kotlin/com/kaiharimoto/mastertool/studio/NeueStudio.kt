@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.neue.builder.legalityRules
+import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.mastertool.core.ai.eval.Grader
 import com.kaiharimoto.mastertool.core.ai.eval.EvalLog
 import com.kaiharimoto.mastertool.core.ai.eval.EvalSets
@@ -196,6 +197,8 @@ fun neueMain(args: Array<String>) {
     val deck = File(map["deck"] ?: "../ydk/lab.ydkx")
     // --chessy[=grin,fangs]: Chessy's sheet through the app's renderer, no app around her (ChessyStudio)
     if (map["chessy"] != null) return chessyShot(map, out, if (map["name"] != null) name else "chessy")
+    // --kit=specimen: the kit on one page, no app around it (Neue UI, slice 2; KitStudio)
+    if (map["kit"] != null) return kitShot(map, out, if (map["name"] != null) name else "kit")
 
     val deps = dependencies(data, deck)
     runBlocking { println("[neue-studio] card pool: ${deps.cardRepository.sync(force = false)}") }
@@ -1440,6 +1443,92 @@ fun neueMain(args: Array<String>) {
                 val file = File(out, "$name-deckshot.png")
                 file.writeBytes(shot)
                 println("[neue-studio] ${file.name}  ${shot.size / 1024} KiB  $missing without a picture")
+            }
+            // --measure-open=settings|dialog|menu (Neue UI, slice 2): the first frame after opening Settings from the builder,
+            // a dialog (the delete confirmation) or a menu (Export's, over Settings), timed 9 times after one to warm; the
+            // first (cold) and the median of the rest, and how many frames it took to fall idle. Written as
+            // <name>-open-<what>.json beside the picture.
+            map["measure-open"]?.split(",")?.filter { it.isNotBlank() }?.forEach { what ->
+                fun close() {
+                    h.neue.menu = null
+                    h.neue.confirmDelete = null
+                    if (what == "settings") h.neue.page = Page.BUILDER
+                }
+                fun open() {
+                    when (what) {
+                        "settings" -> h.neue.page = Page.SETTINGS
+                        "dialog" -> h.neue.confirmDelete = "studio" to "lab"
+                        "menu" -> h.neue.menu = MenuSpec(Offset(width * 0.45f, height * 0.3f), CardActions.exportMenu(h.builder, h.neue))
+                        else -> error("--measure-open=$what: settings, dialog or menu")
+                    }
+                }
+                if (what != "settings") { h.neue.page = Page.SETTINGS; clock.run(30) }
+                val firsts = mutableListOf<Double>()
+                val settles = mutableListOf<Int>()
+                repeat(10) {
+                    close(); clock.run(20)
+                    open()
+                    firsts += clock.timed() / 1e6
+                    var n = 1
+                    while (scene.hasInvalidations() && n < 120) { clock.timed(); n++ }
+                    settles += n
+                }
+                val cold = firsts.first()
+                val warm = firsts.drop(1).sorted()
+                fun ms(x: Double) = "%.1f".format(java.util.Locale.ROOT, x)
+                val json = "{\"name\":\"$name\",\"open\":\"$what\",\"coldMs\":${ms(cold)},\"medianMs\":${ms(warm[warm.size / 2])}," +
+                    "\"worstMs\":${ms(warm.last())},\"framesToIdle\":${settles.drop(1).sorted()[settles.size / 2 - 1]}}"
+                File(out, "$name-open-$what.json").writeText(json + "\n")
+                println("[neue-studio] opened $what: $json")
+                close(); h.neue.page = Page.SETTINGS
+                clock.run(20)
+            }
+            // --sweep=true (Neue UI, slice 2): the pointer swept across the page in 4 px steps, row after row, as a mouse
+            // crosses it; after each move, whether the window asks for a frame (each one is the window repainted) and
+            // whether the cursor's target changed. The cursor's budget (`docs/neue-ui/CURSOR.md`): no frame for a move that
+            // stays on its target, one for a target entered. Written as <name>-sweep.json.
+            if (map["sweep"] == "true") {
+                // --cursor=system: as where the platform shows the triangle as its own pointer (the app draws the caption
+                // alone); --cursor=drawn: as where it cannot (the app draws the pointer too, in its own layer).
+                map["cursor"]?.let { h.cursor.drawsTriangle = it != "system" }
+                var moves = 0
+                var asked = 0
+                var changes = 0
+                var entered = 0
+                var lastTarget: Any? = h.cursor.debugTarget()
+                var last: Any? = h.cursor.debugResolve()
+                clock.run(10)
+                val rows = (map["sweep-rows"] ?: "12").toInt()
+                for (r in 0 until rows) {
+                    val y = height * (0.08f + 0.84f * r / (rows - 1).coerceAtLeast(1))
+                    val xs = generateSequence(8f) { it + 4f }.takeWhile { it < width - 8f }.toList()
+                    for (x in if (r % 2 == 0) xs else xs.reversed()) {
+                        scene.sendPointerEvent(PointerEventType.Move, Offset(x, y))
+                        moves++
+                        val now = h.cursor.debugResolve()
+                        if (now != last) { changes++; last = now }
+                        val target = h.cursor.debugTarget()
+                        if (target !== lastTarget) { entered++; lastTarget = target }
+                        if (scene.hasInvalidations()) { asked++; clock.timed() }
+                    }
+                }
+                val json = "{\"name\":\"$name\",\"cursor\":\"${if (h.cursor.drawsTriangle) "drawn" else "system"}\",\"moves\":$moves,\"framesAsked\":$asked,\"cursorChanges\":$changes,\"targetsEntered\":$entered}"
+                File(out, "$name-sweep.json").writeText(json + "\n")
+                println("[neue-studio] swept: $json")
+                scene.sendPointerEvent(PointerEventType.Exit, Offset(-1f, -1f))
+                clock.run(10)
+            }
+            // --open=menu|dialog (Neue UI, slice 2): Export's menu over the page, or the delete confirmation, left open for the picture.
+            when (map["open"]) {
+                "menu" -> { h.neue.menu = MenuSpec(Offset(width * 0.45f, height * 0.3f), CardActions.exportMenu(h.builder, h.neue)); clock.run(10) }
+                "dialog" -> { h.neue.confirmDelete = "studio" to "lab"; clock.run(20) }
+            }
+            // --point=x,y (fractions): the pointer there at the end, for the cursor and its caption in the picture.
+            map["point"]?.let { spec ->
+                val (fx, fy) = spec.split(",").map { it.toFloat() }
+                scene.sendPointerEvent(PointerEventType.Move, Offset(fx * width, fy * height))
+                clock.run(4)
+                println("[neue-studio] pointer at $spec: ${h.cursor.debugResolve()} ${h.cursor.pointer}")
             }
             // --measure: the page's frame and memory budget (Phase I, I.7; F5). Once settled: whether it still asks for frames
             // with nothing moving, 30 whole repaints timed (each frame asked for is the window repainted), and the heap after a

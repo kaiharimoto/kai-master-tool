@@ -126,6 +126,51 @@ object Icons {
         "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
         "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7", "M7 3v4a1 1 0 0 0 1 1h7",
     )
+
+    /**
+     * The glyph of the family an icon is, where a word would be absurd (NEUE-UI §3.3): direction, close, step. Every
+     * other icon is its words — the label it gives the cursor — and this is null.
+     */
+    fun glyphOf(icon: ImageVector): String? = when (icon) {
+        X -> "×"
+        Plus -> "+"
+        Minus -> "−"
+        ArrowUp -> "↑"
+        ArrowDown -> "↓"
+        ChevronLeft -> "‹"
+        ChevronRight -> "›"
+        else -> null
+    }
+
+    /** An icon's verb, for an icon button that never named itself (none does today: every one has its label). */
+    fun nameOf(icon: ImageVector): String = when (icon) {
+        Search -> "Search"
+        Image -> "Picture"
+        Mic -> "Speak"
+        AudioLines -> "Talk"
+        More -> "More"
+        Undo -> "Undo"
+        Redo -> "Redo"
+        Import -> "Import"
+        Export -> "Export"
+        Filters -> "Filters"
+        Maximize -> "Full screen"
+        Minimize -> "Leave full screen"
+        Camera -> "Camera"
+        Sun -> "Light"
+        Moon -> "Dark"
+        Settings -> "Settings"
+        Brain -> "Memory"
+        History -> "History"
+        Pencil -> "Edit"
+        PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, PanelRightClose, PanelRightOpen, PanelBottom -> "Panel"
+        Trash -> "Delete"
+        Grip -> "Move"
+        Copy -> "Copy"
+        Refresh -> "Refresh"
+        Save -> "Save"
+        else -> glyphOf(icon) ?: "Press"
+    }
 }
 
 /** A lucide icon in [tint]. Its size is set by the slot (§8), not by the icon. */

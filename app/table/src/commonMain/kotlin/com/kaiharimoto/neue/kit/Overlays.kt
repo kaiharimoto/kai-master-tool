@@ -5,11 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +42,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
@@ -56,28 +51,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.input.key.key
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuMotion
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import com.kaiharimoto.neue.cursor.LocalCursor
+import com.kaiharimoto.neue.cursor.cursorTip
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuMotion
 
 /**
- * Tooltip (§6): an ink box, 12px paper text, no arrow, 300 ms. Copy is a short
- * sentence or a shortcut, and tooltips are how a disabled control explains
- * itself.
+ * A tip (§6.9): words about what is under the pointer. On the desk it is **the cursor's caption** — one place beside the
+ * pointer for words about what is under it, `Export the deck · Ctrl E` — so it draws nothing of its own. Where there is no
+ * cursor (the Lounge's page), it stands on a ground of paper, no edge, opening [above] near the window's foot. On a touch
+ * screen nothing: a control's words are its label.
  */
 @Composable
 fun Tip(text: String, modifier: Modifier = Modifier, kbd: String? = null, above: Boolean = false, content: @Composable () -> Unit) {
+    if (LocalCursor.current != null) {
+        val keys = kbd?.takeIf { LocalHardwareKeyboard.current }
+        Box(modifier.cursorTip(text, keys)) { content() }
+        return
+    }
     PlatformTip(
         tooltip = {
-            Inverted {
-                Row(
-                    Modifier.widthIn(max = 320.dp).background(Mu.colors.paper).padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Small(text, color = Mu.colors.ink)
-                    if (kbd != null && LocalHardwareKeyboard.current) Mono(kbd, color = Mu.colors.ink70)
-                }
+            Row(
+                Modifier.widthIn(max = 320.dp).hold().padding(horizontal = MENU_INSET, vertical = NuGrid.unit * 2),
+                horizontalArrangement = Arrangement.spacedBy(WORD_PAD),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Words(text)
+                if (kbd != null) Keys(kbd)
             }
         },
         modifier = modifier,
@@ -98,7 +100,10 @@ internal expect fun PlatformTip(tooltip: @Composable () -> Unit, modifier: Modif
 @Composable
 expect fun ProvideTextMenus(content: @Composable () -> Unit)
 
-/** One entry in a context menu. A null [onClick] is a group label. [reason] says why a disabled one is. */
+/**
+ * One entry in a context menu. A null [onClick] is a group label. [reason] says why a disabled one is. [chosen] is the
+ * option in force, set in Medium (a select's list). [separatorBefore] is half a line of space before it (§6.9).
+ */
 data class MenuEntry(
     val label: String,
     val hint: String? = null,
@@ -106,6 +111,7 @@ data class MenuEntry(
     val enabled: Boolean = true,
     val separatorBefore: Boolean = false,
     val reason: String? = null,
+    val chosen: Boolean = false,
     val onClick: (() -> Unit)? = null,
 )
 
@@ -199,25 +205,35 @@ fun AnchoredBox(at: Offset, onDismiss: () -> Unit, content: @Composable () -> Un
     }
 }
 
-/** Menu (§6): 1px ink frame, min 208, rows invert when highlighted, `✕` for destruction. */
+/** The window's menu (§6.9): on a ground, in its own layer, one at a time. */
 @Composable
 fun MenuLayer(spec: MenuSpec?, onDismiss: () -> Unit) {
     if (spec == null) return
-    // In the window's own layer rather than a Popup, so the family cursor is drawn over it.
+    // In the window's own layer rather than a Popup, so the cursor is drawn over it.
     // Esc reaches it through the window's key handler (NeueState.dismissTop).
     // Taller than the window (a phone lying down, v1.3.5), the menu scrolls inside it.
-    AnchoredBox(spec.at, onDismiss) { Box(Modifier.verticalScroll(rememberScrollState())) { MenuColumn(spec.entries, onDismiss) } }
+    AnchoredBox(spec.at, onDismiss) { Box(Modifier.verticalScroll(rememberScrollState())) { Menu(spec.entries, onDismiss) } }
 }
 
+/** Master UI's menu column, now [Menu]: kept for source compatibility (PLAN slice 8 deletes it). */
 @Composable
-fun MenuColumn(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = Modifier.widthIn(min = 208.dp, max = 320.dp)) {
-    val c = Mu.colors
-    Column(modifier.background(c.paper).border(1.dp, c.ink)) {
+fun MenuColumn(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = Modifier.widthIn(min = 208.dp, max = 320.dp)) =
+    Menu(entries, onDismiss, modifier)
+
+/**
+ * A menu (§6.9): entries as lines of words on a ground of paper that reaches a gutter past them, with **no edge**. The
+ * entry under the pointer is the one the cursor's caption names; nothing on the entry changes. Groups are half a line
+ * apart ([MenuEntry.separatorBefore]); a group's name and an entry's key or hint stand in Label quiet; the chosen entry is
+ * in Medium. A disabled entry is quiet and the cursor says why.
+ */
+@Composable
+fun Menu(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = Modifier.widthIn(min = MENU_MIN, max = 320.dp)) {
+    Column(Modifier.hold().padding(horizontal = MENU_INSET - WORD_PAD, vertical = NuGrid.unit * 2).then(modifier)) {
         entries.forEachIndexed { i, entry ->
-            if (entry.separatorBefore && i > 0) HRule()
+            if (entry.separatorBefore && i > 0) Spacer(Modifier.height(NuGrid.line / 2))
             val click = entry.onClick
             if (click == null) {
-                Micro(entry.label, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), color = c.ink45)
+                Label(entry.label, Modifier.padding(start = WORD_PAD, end = WORD_PAD, top = if (i > 0) NuGrid.unit * 2 else 0.dp), quiet = true)
             } else {
                 MenuRow(
                     text = entry.label,
@@ -225,6 +241,7 @@ fun MenuColumn(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifi
                     danger = entry.danger,
                     enabled = entry.enabled,
                     reason = entry.reason,
+                    selected = entry.chosen,
                     last = true,
                     onClick = { onDismiss(); click() },
                 )
@@ -239,16 +256,14 @@ private fun Modifier.blockClicks() = pointerInput(Unit) {
 }
 
 /**
- * Dialog (§6): paper at 85% behind, never blurred; a 1px ink frame, 24 in. Only
- * destruction asks for confirmation.
+ * A dialog (§6.10): **words on the veil**. The page recedes behind it to an eighth of itself and the dialog is the only ink
+ * left — no frame, no box, no close button (Esc, Back and a press on the veil close it, as before). Its title in Title, its
+ * words in Text, its actions at the foot on the right, the one to press last and in Medium. Five modules wide by default.
  *
- * It fits any window (the phone, v1.3.5): never wider than the window less a
- * 16dp margin each side, never taller than it; the body scrolls between the
- * title and the footer, which always stay on screen, and the footer's buttons
- * wrap onto a second line rather than run off the edge. On a phone the update's
- * Install button was off the screen, so the app could not update itself.
- * [scrolls] is false for a body that scrolls itself (a lazy grid) at a height
- * it sets; that height is capped by the window all the same.
+ * It fits any window (the phone, v1.3.5): never wider than the window less a margin each side, never taller than it; the
+ * body scrolls between the title and the footer, which always stay on screen, and the footer's actions wrap onto a second
+ * line rather than run off the edge. [scrolls] is false for a body that scrolls itself (a lazy grid) at a height it sets;
+ * that height is capped by the window all the same.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -256,13 +271,12 @@ fun MuDialog(
     title: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = 512.dp,
+    width: Dp = NuGrid.span(5),
     description: String? = null,
     footer: (@Composable RowScope.() -> Unit)? = null,
     scrolls: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val c = Mu.colors
     val overlays = LocalOverlays.current
     val dismissNow by rememberUpdatedState(onDismiss)
     DisposableEffect(overlays) {
@@ -270,52 +284,57 @@ fun MuDialog(
         overlays?.dialogs?.add(open)
         onDispose { overlays?.dialogs?.remove(open) }
     }
-    val touch = LocalTouchFirst.current
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(c.overlay)
+        Modifier.fillMaxSize().recede()
             .muClickable(onClick = onDismiss)
             // A dialog's field stays above the soft keyboard (touch swarm, rec 10).
             .imePadding(),
         contentAlignment = Alignment.Center,
     ) {
-        val margin = if (maxWidth < 600.dp) 12.dp else 16.dp
+        val phone = maxWidth < 600.dp
+        val margin = if (phone) NuGrid.phoneMargin else NuGrid.margin
         val fitted = minOf(width, maxWidth - margin * 2)
-        val pad = if (maxWidth < 600.dp) 16.dp else 24.dp
         Column(
             modifier
                 .width(fitted)
                 .heightIn(max = (maxHeight - margin * 2).coerceAtLeast(120.dp))
-                .background(c.paper)
-                .border(1.dp, c.ink)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .padding(pad),
+                // A press on the dialog's own words is the dialog's, never the veil's.
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         ) {
-            Row(verticalAlignment = Alignment.Top) {
-                H2(title, Modifier.weight(1f).padding(end = if (touch) 16.dp else 32.dp), maxLines = 2)
-                // A finger's close is an icon's target, 40 dp, not the desk's 24 (TouchMetrics.ICON).
-                IconButton(Icons.X, onDismiss, size = if (touch) TouchMetrics.ICON.dp else 24.dp, label = "Close")
-            }
+            Title(title, maxLines = 2)
             Column(
                 Modifier.weight(1f, fill = false).let { if (scrolls) it.verticalScroll(rememberScrollState()) else it },
             ) {
-                if (description != null) RowText(description, Modifier.padding(top = 4.dp), color = c.ink70, maxLines = 6)
-                Column(Modifier.padding(top = 20.dp), content = content)
+                if (description != null) Words(description, Modifier.padding(top = NuGrid.unit * 2), maxLines = 6)
+                Column(Modifier.padding(top = NuGrid.line), content = content)
             }
             if (footer != null) {
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(top = pad),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.fillMaxWidth().padding(top = NuGrid.line),
+                    horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
                 ) { footer() }
             }
         }
     }
 }
 
+/** Neue UI's name for the dialog (§14): [MuDialog] is the same one under its old name until slice 8. */
+@Composable
+fun NuDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    width: Dp = NuGrid.span(5),
+    description: String? = null,
+    footer: (@Composable RowScope.() -> Unit)? = null,
+    scrolls: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) = MuDialog(title, onDismiss, modifier, width, description, footer, scrolls, content)
+
 /**
- * Drawer (§6): anchored right, `min(800, 85%)` wide, enters from x+24 with a
- * fade over 180 ms; the backdrop fades in 120 ms. Esc closes it (the window's
- * key handler does that, through `DISMISS`).
+ * A drawer (§6.10): the same as a dialog, its words from the window's right edge, a pane wide, over the veil. It appears
+ * as the veil fades in (chrome never moves, §5), and Esc closes it (the window's key handler, through `DISMISS`).
  */
 @Composable
 fun BoxScope.MuDrawer(
@@ -324,61 +343,38 @@ fun BoxScope.MuDrawer(
     header: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val c = Mu.colors
-    AnimatedVisibility(visible, enter = fadeIn(tween(MuMotion.FAST)), exit = fadeOut(tween(MuMotion.FAST))) {
-        Box(
-            Modifier.fillMaxSize().background(c.overlay)
-                .muClickable(onClick = onDismiss),
-        )
-    }
-    AnimatedVisibility(
-        visible,
-        modifier = Modifier.align(Alignment.CenterEnd),
-        enter = fadeIn(tween(MuMotion.BASE, easing = MuMotion.ease)) +
-            slideInHorizontally(tween(MuMotion.BASE, easing = MuMotion.ease)) { 24 },
-        exit = fadeOut(tween(MuMotion.FAST)) + slideOutHorizontally(tween(MuMotion.FAST)) { 24 },
-    ) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(0.85f).widthIn(max = 800.dp), contentAlignment = Alignment.CenterEnd) {
-            Column(
-                Modifier
-                    .fillMaxHeight()
-                    .widthIn(max = 800.dp)
-                    .fillMaxWidth()
-                    .background(c.paper)
-                    .drawBehind { drawLine(c.ink, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
-                    .blockClicks(),
-            ) {
+    AnimatedVisibility(visible, enter = fadeIn(tween(NuMotion.FAST)), exit = fadeOut(tween(NuMotion.FAST))) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().recede().muClickable(onClick = onDismiss))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(0.85f).widthIn(max = 800.dp).align(Alignment.CenterEnd), contentAlignment = Alignment.CenterEnd) {
                 Column(
                     Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = 800.dp)
                         .fillMaxWidth()
-                        .drawBehind { drawLine(c.ink, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-                        .padding(24.dp),
+                        .blockClicks(),
                 ) {
-                    Row(verticalAlignment = Alignment.Top) {
+                    Row(Modifier.fillMaxWidth().padding(start = NuGrid.margin, end = NuGrid.unit * 2, top = NuGrid.margin, bottom = NuGrid.line), verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) { header() }
-                        IconButton(Icons.X, onDismiss, size = 24.dp, label = "Close")
+                        Glyph("×", onDismiss, label = "Close")
                     }
+                    content()
                 }
-                content()
             }
         }
     }
 }
 
-/** A toast (§6): an ink box, 13px, bottom-right; success and failure look the same. */
+/** Neue UI's name for the drawer (§14). */
 @Composable
-fun ToastBox(message: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
-    Inverted {
-        val c = Mu.colors
-        Row(
-            modifier.widthIn(max = 480.dp).background(c.paper).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            RowText(message, Modifier.weight(1f, fill = false), color = c.ink, maxLines = 3)
-            if (action != null) {
-                Inverted { MuButton(action, onAction, size = BtnSize.SM, variant = BtnVariant.SECONDARY) }
-            }
-        }
-    }
-}
+fun BoxScope.NuDrawer(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    header: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) = MuDrawer(visible, onDismiss, header, content)
+
+/** Master UI's toast, now a [Notice] on a ground (§6.9). */
+@Composable
+fun ToastBox(message: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier) =
+    Notice(message, action, onAction, modifier)

@@ -50,7 +50,7 @@ import com.kaiharimoto.mastertool.core.present.play.StageTween
 import com.kaiharimoto.mastertool.core.present.stage.DeckStage
 import com.kaiharimoto.mastertool.core.present.stage.StageFrame
 import com.kaiharimoto.mastertool.core.present.stage.WebcamLayout
-import com.kaiharimoto.neue.cursor.FamilyCursor
+import com.kaiharimoto.neue.cursor.NeueCursor
 import com.kaiharimoto.neue.cursor.LocalCursor
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.platform.Platform
@@ -128,7 +128,7 @@ fun PresentStage(present: Presentations, ctx: SlideContext, modifier: Modifier =
         modifier.fillMaxSize().background(Color.Black)
             .cursor(if (pl.laser || pl.pen) CursorMode.NATIVE else CursorMode.DEFAULT)
             // Where the window's own pointer is the system's (a second window), hidden as the family cursor is.
-            .pointerHoverIcon(if (idle) FamilyCursor.BLANK else PointerIcon.Default)
+            .pointerHoverIcon(if (idle) NeueCursor.BLANK else PointerIcon.Default)
             .pointerInput(pl) {
                 // Clicks and taps move on; a held finger points; the pen draws.
                 awaitPointerEventScope {

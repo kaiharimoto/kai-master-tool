@@ -48,7 +48,7 @@ import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.builder.NeueDrag
 import com.kaiharimoto.neue.site.SitePublisher
 import com.kaiharimoto.neue.cards.Foils
-import com.kaiharimoto.neue.cursor.FamilyCursor
+import com.kaiharimoto.neue.cursor.NeueCursor
 import com.kaiharimoto.neue.mapper.dismissMapper
 import com.kaiharimoto.neue.duel.DuelVoice
 import com.kaiharimoto.neue.duel.Ladders
@@ -388,7 +388,7 @@ class NeueHolders(
     val ai: AiState by lazy { AiState(this) }
 
     /** The family pointer, Crop caption: one per window. */
-    val cursor = FamilyCursor()
+    val cursor = NeueCursor()
 
     /** Anchored surfaces in the window's own layer (a select's list), under the cursor. */
     val overlays = Overlays()

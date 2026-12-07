@@ -1,0 +1,194 @@
+package com.kaiharimoto.neue
+
+import androidx.compose.ui.graphics.Color
+import com.kaiharimoto.neue.theme.NuColors
+import com.kaiharimoto.neue.theme.NuLook
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * Neue UI's law (`docs/neue-ui/NEUE-UI.md` §13), in **counting mode** until slice 8 (`docs/neue-ui/PLAN.md` §1): it reads
+ * every source file of `neue/`, `table/` and `guest/` as `MasterUiLawTest` does, counts each law's breaches by file, and
+ * fails when any count **rises** above the one committed in `tools/neue-ui/ratchet.json`. A slice that removes breaches
+ * lowers the file (run with `-Dneue.ratchet.write=true`, or edit it); a count that falls is reported, never a failure, so
+ * a branch that lands first never breaks another. Slice 8 sets every count to zero and this test refuses for good.
+ *
+ * Content keeps its look (§11, §12): the files named for content — cards, foil, group markers, Ai's face, Chessy, slides,
+ * the World's paint, zen, the dice, the cursor's own drawing — are outside the chrome laws, as `MasterUiLawTest`'s
+ * allow-lists are; the play marks' files may draw their lines; the kit's grounds are the only fills.
+ */
+class NeueUiLawTest {
+
+    private val roots = listOf(File("src"), File("../table/src"), File("../guest/src"))
+    private val ratchet = File("../../tools/neue-ui/ratchet.json")
+
+    private val sources: List<File> =
+        roots.flatMap { r -> r.listFiles().orEmpty().filter { it.isDirectory && it.name.endsWith("Main") } }
+            .flatMap { File(it, "kotlin").walkTopDown().filter { f -> f.isFile && f.extension == "kt" }.toList() }
+
+    /** Content (§11): what Neue UI does not touch. The inventory's list (`tools/neue-ui/inventory.py`), and the cursor's drawing. */
+    private val content = Regex("""(/cards/|Foil|Holo|GroupMarkers|AiAvatar|/chessy/|Chessy|Takeover|Gift|SlidePaint|SlideColors|WorldPaint|GuideInk|/zen/|PetToys|/dice/|Dice|CardBack|IconPaint|DeskAvatar|/cursor/)""")
+
+    /** The marks on cards and play surfaces (§12): lines allowed, in these files alone. */
+    private val playMarks = setOf("Pieces.kt", "GroupMarkers.kt", "DuelTable.kt", "WindowFrame.kt", "WorldPaint.kt")
+
+    /** The kit's grounds (§6.9, §6.10): the only `.background(` chrome has. */
+    private val grounds = setOf("Grounds.kt")
+
+    /** The theme, where the one family, its weights and its sizes are defined. */
+    private val theme = setOf("MuType.kt", "Nu.kt", "NuWidths.kt", "Mu.kt")
+
+    private val File.unit: String get() = name.substringBefore('.') + ".kt"
+    private val File.isContent: Boolean get() = content.containsMatchIn(invariantSeparatorsPath)
+    /** A file's name in the ratchet: its path from `app/`, `neue/src/…`, `table/src/…`, `guest/src/…`. */
+    private val File.key: String get() = canonicalFile.invariantSeparatorsPath.substringAfterLast("/app/")
+
+    private class Law(val name: String, val pattern: Regex, val allowed: (File) -> Boolean = { false })
+
+    private val laws: List<Law> = listOf(
+        Law("boxes and lines", Regex("""\.border\(|\bBorderStroke\(|\bdrawRect\(|\bdrawLine\(|\bdrawOutline\(|\bdrawPath\(|\bdrawRoundRect\(|\bdrawCircle\(|\bdrawArc\(|\bHRule\(|\bVRule\(""")) { it.unit in playMarks },
+        Law("fills", Regex("""\.background\(""")) { it.unit in grounds },
+        Law("icons", Regex("""\bImageVector\b|\bIcons\.[A-Z]|\bMuIcon\(|\bpainterResource\(|\bIcon\(|\bIconButton\(""")),
+        Law("one family", Regex("""FontFamily\.Monospace|\bjetbrainsmono_|\bMuType\.mono\(|\bMono\(|\.mono\b""")) { it.unit in theme },
+        Law("two weights", Regex("""FontWeight\.(Bold|SemiBold|ExtraBold|Black|Thin|ExtraLight|Light|W[0-9]00)\b""")) { it.unit in theme },
+        Law("three sizes", Regex("""\b(?!(?:12|14|20)\.sp\b)\d+(?:\.\d+)?f?\.sp\b|\bTextStyle\(""")) { it.unit in theme },
+        Law("two fills, one quiet", Regex("""\.ink(25|12|06)\b|\.copy\(\s*alpha\s*=|\bInverted\(""")) { it.unit in theme || it.unit in grounds },
+        Law("no capitals", Regex("""\.uppercase\(\)|MicroCaps\.of\(""")),
+        Law("Master UI's kit", Regex("""\b(MuButton|MicroLink|MuInput|MuSelect|Segmented|WordToggle|MuSwitch|MuCheckbox|MuSlider|Stepper|MuTabs|MuDialog|MuDrawer|ToastBox|Kbd|Badge|Progress|Meter|Hatch|Breathe|Micro|MenuColumn)\(""")),
+    )
+
+    /** Each law's breaches, by file (chrome only), as the ratchet file keeps them. */
+    private fun counts(): Map<String, Map<String, Int>> = laws.associate { law ->
+        law.name to sources.asSequence()
+            .filter { !it.isContent && !law.allowed(it) }
+            .mapNotNull { file ->
+                val n = file.readLines().sumOf { line -> law.pattern.findAll(line.substringBefore("//")).count() }
+                if (n > 0) file.key to n else null
+            }
+            .toMap(sortedMapOf())
+    } + ("glyphs the family lacks" to lacking())
+
+    /**
+     * Characters chrome's strings use that Instrument Sans has not got (§3.3, §3.4): `✕ ✓ ▾ ⌘` and their kind are words now,
+     * and a glyph the family lacks is an empty box on the Lounge's page. Counted, so they only go.
+     */
+    private fun lacking(): Map<String, Int> {
+        val font = com.kaiharimoto.mastertool.core.pdf.TrueType(File("../table/src/commonMain/composeResources/font/guide_instrumentsans_regular.ttf").readBytes())
+        val literal = Regex(""""((?:[^"\\]|\\.)*)"""")
+        return sources.asSequence().filter { !it.isContent }.mapNotNull { file ->
+            val n = file.readLines().sumOf { line ->
+                literal.findAll(line.substringBefore("//")).sumOf { m ->
+                    com.kaiharimoto.mastertool.core.pdf.TrueType.codePoints(m.groupValues[1]).count { it > 127 && !Character.isWhitespace(it) && it != 0x200B && font.glyph(it) == 0 }
+                }
+            }
+            if (n > 0) file.key to n else null
+        }.toMap(sortedMapOf())
+    }
+
+    @Test
+    fun theSourcesAreThere() {
+        assertTrue(sources.size > 20, "Read ${sources.size} files; the test is looking in the wrong place")
+        assertTrue(ratchet.isFile, "The ratchet is at ${ratchet.absolutePath}")
+    }
+
+    /** The ratchet (PLAN §1): no law's breaches rise in any file. Lower counts are reported for the file to follow. */
+    @Test
+    fun noLawsBreachesRise() {
+        val now = counts()
+        if (System.getProperty("neue.ratchet.write") == "true") {
+            ratchet.writeText(write(now))
+            return
+        }
+        val kept = read(ratchet.readText())
+        val rises = mutableListOf<String>()
+        val falls = mutableListOf<String>()
+        for ((law, files) in now) {
+            val was = kept[law].orEmpty()
+            for ((file, n) in files) {
+                val allowed = was[file] ?: 0
+                if (n > allowed) rises += "$law · $file: $n, the ratchet allows $allowed"
+                else if (n < allowed) falls += "$law · $file: $n (was $allowed)"
+            }
+            for ((file, allowed) in was) if (file !in files && allowed > 0) falls += "$law · $file: 0 (was $allowed)"
+        }
+        if (falls.isNotEmpty()) println("Neue UI's ratchet can be lowered (-Dneue.ratchet.write=true):\n" + falls.joinToString("\n"))
+        if (rises.isNotEmpty()) fail("Neue UI's law: breaches rose (NEUE-UI §13; tools/neue-ui/ratchet.json):\n" + rises.joinToString("\n"))
+    }
+
+    /**
+     * Contrast (§4, §10): every look's words over its ground, standard and High contrast — ink at 7 : 1 or better, quiet at
+     * 4.5 : 1 or better — worked out as the screen shows them, the word's colour laid over the ground at its alpha.
+     */
+    @Test
+    fun inkAndQuietClearTheirBarsOverEveryGround() {
+        fun channel(v: Float): Double = if (v <= 0.04045f) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+        fun luminance(c: Color): Double = 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
+        fun over(top: Color, under: Color) = Color(
+            red = top.red * top.alpha + under.red * (1 - top.alpha),
+            green = top.green * top.alpha + under.green * (1 - top.alpha),
+            blue = top.blue * top.alpha + under.blue * (1 - top.alpha),
+        )
+        fun contrast(a: Color, b: Color): Double {
+            val (hi, lo) = listOf(luminance(a), luminance(b)).sortedDescending()
+            return (hi + 0.05) / (lo + 0.05)
+        }
+        val misses = buildList {
+            for (look in NuLook.entries) for (high in listOf(false, true)) {
+                val c = NuColors.of(look, high)
+                for ((name, colour, bar) in listOf(Triple("ink", c.ink, 7.0), Triple("quiet", c.quiet, 4.5))) {
+                    val ratio = contrast(over(colour, c.paper), c.paper)
+                    if (ratio < bar) add("$look${if (high) " high" else ""}: $name is ${"%.2f".format(ratio)}:1, under $bar:1")
+                }
+            }
+        }
+        assertTrue(misses.isEmpty(), misses.joinToString("\n"))
+    }
+
+    /** The kit is the one place `.background(` lives, and its two grounds are paper and the veil (§6.9, §13). */
+    @Test
+    fun theGroundsAreTheOnlyFillsTheKitHas() {
+        val kit = sources.filter { it.invariantSeparatorsPath.contains("/neue/kit/") && it.unit !in grounds }
+        assertTrue(kit.isNotEmpty())
+        val fills = kit.flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> if (".background(" in l.substringBefore("//")) "${f.name}:${i + 1}" else null } }
+        assertTrue(fills.isEmpty(), "the kit draws a fill outside its grounds:\n" + fills.joinToString("\n"))
+    }
+
+    // The ratchet file: { "law": { "path": count, … }, … }, sorted, one entry a line, so a merge conflict is a line's.
+    private fun write(all: Map<String, Map<String, Int>>): String = buildString {
+        append("{\n")
+        all.entries.forEachIndexed { i, (law, files) ->
+            append("  \"").append(law).append("\": {")
+            if (files.isEmpty()) append("}") else {
+                append("\n")
+                files.entries.forEachIndexed { j, (file, n) ->
+                    append("    \"").append(file).append("\": ").append(n).append(if (j < files.size - 1) ",\n" else "\n")
+                }
+                append("  }")
+            }
+            append(if (i < all.size - 1) ",\n" else "\n")
+        }
+        append("}\n")
+    }
+
+    private fun read(text: String): Map<String, Map<String, Int>> {
+        val out = linkedMapOf<String, MutableMap<String, Int>>()
+        var law: String? = null
+        val lawLine = Regex("""^\s*"([^"]+)":\s*\{\s*(\})?""")
+        val fileLine = Regex("""^\s*"([^"]+)":\s*(\d+)""")
+        text.lines().forEach { line ->
+            val f = fileLine.find(line)
+            val l = lawLine.find(line)
+            when {
+                f != null && law != null -> out.getValue(law!!)[f.groupValues[1]] = f.groupValues[2].toInt()
+                l != null -> {
+                    law = l.groupValues[1]
+                    out.getOrPut(law!!) { linkedMapOf() }
+                    if (l.groupValues[2].isNotEmpty()) law = null
+                }
+            }
+        }
+        return out
+    }
+}

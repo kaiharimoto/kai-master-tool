@@ -238,8 +238,10 @@ outside its piece.
   Licence: `docs/fonts/OFL-instrumentsans.txt` (no Reserved Font Name).
 - `BookType` takes them: regular and medium, and the bold slot points at Medium (nothing in the guide draws 700). The
   PDF, the slides, the HTML and the reader all set the guide in this family; the rest of the app stays Inter.
-- **Fallback, character by character, to Inter** for what the family lacks — in card names ☆ ★ Ω α, in card text ●,
-  and ≥ ≤ ½ — embedded in a PDF only when a document needs it; ・ (U+30FB) is written as ·. A test holds that no string
+- **Fallback, character by character, to Inter** for what the family lacks — in card text ●, and ½ — embedded in a PDF
+  only when a document needs it; ・ (U+30FB) is written as ·. Since Neue UI's slice 2 (NEUE-UI §3.4) the cuts carry
+  Inter's ☆ ★ Ω α (every character card names use that the family lacks) and ≈ ± ≥ ≤ themselves, borrowed by the script,
+  because the app's screens have no fallback from one bundled family to another. A test holds that no string
   the sample book draws, and no card name in the test fixtures, maps to `.notdef`.
 - If `MasterUiLawTest` refuses a family other than Inter in `neue/`, the guide's face is content, like a slide's: its
   exception names the book's painters alone.

@@ -116,7 +116,7 @@ import com.kaiharimoto.neue.cards.LocalCardFoil
 import com.kaiharimoto.neue.cards.LocalLimitMarks
 import com.kaiharimoto.neue.cards.LocalNameStyle
 import com.kaiharimoto.neue.cursor.CursorLayer
-import com.kaiharimoto.neue.cursor.FamilyCursor
+import com.kaiharimoto.neue.cursor.CursorIconBox
 import com.kaiharimoto.neue.cursor.LocalCursor
 import com.kaiharimoto.neue.duel.DuelBarItems
 import com.kaiharimoto.neue.shootout.ShootoutBarItems
@@ -367,15 +367,14 @@ private fun Shell(h: NeueHolders) {
     ZenClockwork(h)
     AutoSave(h)
     PoolSource(h)
-    Box(
+    // The cursor's triangle is the window's pointer, over every child's own icon (NEUE-UI §8): its own scope, so a new
+    // pointer (a press, a field entered) recomposes the box alone and never the window's content.
+    CursorIconBox(
+        h.cursor,
         Modifier
             .fillMaxSize()
             .background(c.paper)
             .onSizeChanged { h.zen.window = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
-            // The family cursor draws the pointer; the system's is hidden everywhere in the
-            // window, over every child's own icon, unless the cursor has stepped aside.
-            // Read through a derived state, so the shell recomposes when it changes, not on every move.
-            .pointerHoverIcon(if (h.cursor.nativeNow.value) PointerIcon.Default else FamilyCursor.BLANK, overrideDescendants = true)
             .windowPointer(h, neue, state, measured),
     ) {
         // The app drawn as it is, and held while Chessy's takeover plays: the takeover glitches the live app (kai, 2026-10).

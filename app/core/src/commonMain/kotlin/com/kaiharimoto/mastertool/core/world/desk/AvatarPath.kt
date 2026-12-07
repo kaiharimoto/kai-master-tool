@@ -1,6 +1,6 @@
 package com.kaiharimoto.mastertool.core.world.desk
 
-import com.kaiharimoto.mastertool.core.input.CropCaption
+import com.kaiharimoto.mastertool.core.motion.FamilyEase
 import com.kaiharimoto.mastertool.core.motion.DeskLean
 
 /**
@@ -142,7 +142,7 @@ class AvatarPath(start: DeskPoint, var reduced: Boolean = false) {
         return if (l < 1e-9) DeskPoint.ZERO else v * (1 / l)
     }
 
-    private fun eased(now: Long): Float = CropCaption.ease(progress(now).toFloat())
+    private fun eased(now: Long): Float = FamilyEase.ease(progress(now).toFloat())
 
     /** The arc at eased progress [e]. */
     private fun at(e: Float): DeskPoint {

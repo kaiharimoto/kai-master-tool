@@ -160,7 +160,11 @@ fun NuTheme(look: NuLook, high: Boolean = false, content: @Composable () -> Unit
     val nu = NuColors.of(look, high)
     val mu = MuColors.of(ink = look == NuLook.DARK, high = high)
     val fonts = MuType.rememberFamilies()
+    // One measurer for the window's reserved widths (§6.5), kept for the theme's lifetime: its own cache is ours.
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 0)
+    val widths = androidx.compose.runtime.remember(measurer) { NuWidths(measurer) }
     CompositionLocalProvider(
+        LocalNuWidths provides widths,
         LocalNu provides nu,
         LocalMu provides mu,
         LocalMuFonts provides fonts,

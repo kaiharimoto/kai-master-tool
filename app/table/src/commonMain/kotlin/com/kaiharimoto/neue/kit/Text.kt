@@ -9,7 +9,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import com.kaiharimoto.mastertool.core.ai.text.MicroCaps
 import com.kaiharimoto.mastertool.core.text.Words
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.LocalMuText
@@ -60,8 +59,9 @@ fun MuText(
 }
 
 /**
- * Micro caps, the label voice (§3). The source text stays sentence case and
- * is set in capitals here, because micro caps are a treatment, not a spelling.
+ * Master UI's micro caps, now the label voice of Neue UI (NEUE-UI §3, §14): 12 Medium, **as it is written** — never set in
+ * capitals (no capitals for emphasis, §1 law 2). The source text was always sentence case, so nothing changes but the
+ * treatment. Kept under its old name until slice 8 ([Label] is the new one).
  */
 @Composable
 fun Micro(
@@ -72,12 +72,13 @@ fun Micro(
     maxLines: Int = 1,
     align: TextAlign? = null,
 ) {
-    MuText(MicroCaps.of(text, LocalKeepCase.current), modifier, MuType.micro(LocalMuFonts.current, size), color, maxLines, align)
+    MuText(text, modifier, MuType.micro(LocalMuFonts.current, size), color, maxLines, align)
 }
 
 /**
- * Names that keep their own spelling inside micro caps (1.0.45): the assistant's, so
- * "Ai" the name is never set as "AI" the letters (`MicroCaps`).
+ * Names that keep their own spelling inside capitals (1.0.45): the assistant's, so "Ai" the name is never set as "AI" the
+ * letters (`MicroCaps`). The kit no longer sets words in capitals; what still does (the cursor until slice 2's triangle,
+ * a page's own caps) reads it.
  */
 val LocalKeepCase = androidx.compose.runtime.staticCompositionLocalOf<Set<String>> { emptySet() }
 
