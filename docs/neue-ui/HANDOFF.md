@@ -172,11 +172,45 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 - `WindowHandoverTest.aHandoverCalledOffBringsTheTreeBack` is frame-timing and flaky on CI (failed once on `dbf48e2`, passed
   on its re-run and 3 of 3 locally). Re-run, don't chase it.
 
-## 8. CI at writing
+- **Maven Central answered about half of all requests with 429** in this container (2026-12-07), and Gradle stops at the
+  first: a cold cache takes dozens of tries. A loop of `./gradlew …` with a short pause gets there (each try caches
+  more); a local init script pointing at a mirror was refused by the permission system (kai's to approve, on the
+  coordinator's list). **Let CI be the compiler**: push, read the job's log, fix forward with one push per fix.
+- **Every push that touches `app/` cancels the branch's running build-app and android-smoke** (both are
+  `cancel-in-progress`); pushes of `docs/` alone start neither. Batch code into one push and wait for both.
+- **The "before" numbers** came from a git worktree at the slice's base (`git worktree add … 2ee03ec`) with only the
+  studio's new flags copied in. That base still leaked native memory per frame (main's fix came later): its studio was
+  killed (exit 137) after a few thousand frames, so each measure ran in its own process.
+- **`NeueUiLawTest` writes its own ratchet** with `-Dneue.ratchet.write=true`; the first file was seeded by a Python port
+  of its patterns (the build was not there yet). A merge of `main` can raise a count (main's Settings row did): lower or
+  raise the file in the merge commit, never loosen a pattern.
 
-`dbf48e2` (slice 1): build-app 47909918869 — attempt 1 failed Neue Master Tool (the flaky handover test) and Browser (the
-Lounge walk's coordinates); attempt 2 passed Neue and failed Browser again. The fix is `e4fa1a4` (`tools/lounge/smoke.sh`, proved locally end to end). **Run of record for slice 1:
-build-app 47923458998 on `e4fa1a4` (dispatched, since `docs/` and `tools/` are outside the push filter): every job green**
-— Core tests, Neue Master Tool, Android APK, Browser (WebAssembly) with the Lounge walk, Studio shots and budgets, Mapper
-trainer.
-Android smoke 47909918818 and 3DS 47909918940 green on `dbf48e2`. Docs-only commits start no CI.
+## 8. CI and numbers at writing
+
+**Slice 1**: build-app 47923458998 on `e4fa1a4`, every job green; Android smoke 47909918818 and 3DS 47909918940 green on
+`dbf48e2`.
+
+**Slice 2's run of record**: build-app 47940191490 and android-smoke 47940191446 on `4314d99` (the last commit that touches
+`app/`; what follows it is docs and shots, which start no CI). _Results: see the end of this section._ Earlier runs on
+`235ab3d`, `6e4772c`, `ade5b88` and `68c21d9` were cancelled by the next push; `68c21d9`'s finished Core tests, Neue Master Tool
+(411 tests, the ratchet included), Android APK and Studio shots and budgets green first. The `:core` suite here: 4,692 tests,
+0 failed, on the merge with main.
+
+**First frames** (the studio, `--measure-open=`, 1920 × 1080, software Skia on this machine; the first opening cold, then
+the median of five; Settings is opened from the builder, the dialog and the menu over Settings):
+
+| | before (2ee03ec, three runs) | after (slice 2) |
+|---|---|---|
+| Settings | cold 276–306 ms, median 208–248 ms | cold 221 ms, median 208 ms |
+| A dialog (the delete confirmation) | cold 26–29 ms, median 22–23 ms | cold 29 ms, median 21 ms |
+| A menu (Export's) | cold 26 ms, median 13.5 ms | cold 28 ms, median 7.7 ms |
+
+No opening got slower; Settings' cold opening and the menu got faster. (Neither page falls idle within 40 frames in either
+tree while input is fresh: Ai's face in the bar animates while `Ambient` is awake. At rest, after it settles, slice 2's
+Settings asks for nothing: `restFps` 0.)
+
+**The cursor's frames**: `CURSOR.md` §3 — 952 for 952 moves before, 26 after (100 over a denser sweep of 5,712 moves
+crossing 31 targets).
+
+**Settings at rest** (`--measure=true`): median repaint 7.1 ms before, 6.2 ms after; the builder, duel and phone numbers
+are the `*.measure.json` beside the shots.

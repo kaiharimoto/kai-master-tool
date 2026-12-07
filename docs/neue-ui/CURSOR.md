@@ -62,15 +62,27 @@ How it is met:
   scaled in the draw, in a second layer of its own that alone reads `position`. That costs a frame per move, as Crop
   caption did for every move everywhere; it is the fallback, not the desk.
 
-**Measured** in the studio (`tools/shoot.sh --page=settings --sweep=true [--cursor=system|drawn]`): the pointer swept
-across Settings in 4 px steps over twelve rows, each move followed by whether the window asks for a frame. Before (Crop
-caption, 2ee03ec) and after (slice 2):
+**Measured** in the studio (`tools/shoot.sh --page=settings --sweep=true [--sweep-rows=N] [--cursor=system|drawn]`): the
+pointer swept across Settings at 1920 × 1080 in 8 px steps, row after row; after each move, whether the window would draw
+(`FrameAskers.wantsFrame`), who waited for it (`FrameAskers.of`), and how many frames the cursor itself asked for
+(`NeueCursor.framesAsked`: each write of a state its layer or the shell reads). Before is Crop caption at 2ee03ec, whose
+layer read the pointer in its draw: one frame a move by construction, and the window's count agrees.
 
-| | moves | frames asked | targets entered |
-|---|---|---|---|
-| Crop caption (before) | _to fill_ | _to fill_ | _to fill_ |
-| The triangle, the platform's pointer (`--cursor=system`) | _to fill_ | _to fill_ | _to fill_ |
-| The triangle drawn by the app (`--cursor=drawn`, the headless fallback) | _to fill_ | _to fill_ | _to fill_ |
+| | rows | moves | targets entered | **the cursor's frames** | the window's frames |
+|---|---|---|---|---|---|
+| Crop caption (before, 2ee03ec) | 4 | 952 | — | **952** (one a move) | 952 |
+| The triangle as the platform's pointer (`--cursor=system`) | 4 | 952 | 4 | **26** | 952 |
+| The same, a denser sweep | 24 | 5,712 | 31 | **100** | 5,712 |
+| The triangle drawn by the app (`--cursor=drawn`, the headless fallback) | 4 | 952 | 4 | **978** (one a move) | 952 |
+
+- **A move within a target, or over nothing, costs the cursor nothing.** Its frames are about three a target: one to
+  place the caption on entering, one to take it away on leaving (moving straight from one target to the next is one), and
+  one a step on a wide target whose caption follows the pointer a line at a time.
+- **The window still draws on every move**, and the cursor is not why: every one of those frames was waited for by Ai's
+  face in the bar (`AiAvatar.kt:120`), whose eyes follow the pointer while input keeps ambient motion awake
+  (`docs/PERFORMANCE.md` §1), and a few hundred by page code's own `animate*AsState` (hover colours not yet moved to the
+  kit). That is the next cost of a moving mouse, and it is not the cursor's.
+- At rest the page asks for nothing (`restFps` 0 in `settings-paper.measure.json`, the studio's rest budget).
 
 ## 4. Each platform, honestly
 
