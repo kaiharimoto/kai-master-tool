@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
@@ -149,7 +150,10 @@ fun Action(
     /** What a press does, when the words do not say it all: the cursor's caption. */
     caption: String? = null,
 ) {
-    val words = actionWords(label, opens, goes)
+    // The words, and what follows them (`…` when it asks first, ` →` when it goes) drawn apart and kept out of the
+    // control's name: a screen reader and the emulator's walk hear "Download", never "Download right arrow".
+    val words = label
+    val tail = actionWords(label, opens, goes).removePrefix(label)
     val f = LocalMuFonts.current
     val c = Nu.colors
     val medium = primary || toggled == true
@@ -171,7 +175,10 @@ fun Action(
             .padding(horizontal = WORD_PAD),
         contentAlignment = Alignment.Center,
     ) {
-        MuText(words, Modifier.widthIn(min = reserve), style, tone, maxLines = 1, align = TextAlign.Center)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MuText(words, Modifier.widthIn(min = reserve), style, tone, maxLines = 1, align = TextAlign.Center)
+            if (tail.isNotEmpty()) MuText(tail, Modifier.clearAndSetSemantics {}, style, tone, maxLines = 1)
+        }
     }
 }
 
