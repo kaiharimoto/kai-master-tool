@@ -2,7 +2,8 @@
 
 The order Master UI is replaced in, what each slice proves, and what ships when. `NEUE-UI.md` is the system;
 `INVENTORY.md` what is being replaced (1,441 marks of chrome in 148 files). **Master UI is replaced, not kept as an
-option**: at the end there is one look, in Light and Dark (and Material when kai has said what it is).
+option**: at the end there is one look, in Light and Dark, and Material — the in-between, designed in its own round
+(`claude/neue-ui-material`, ending in `docs/neue-ui/material/MATERIAL.md`) — built from its spec.
 
 ## 1. How each slice is proved
 
@@ -13,6 +14,10 @@ option**: at the end there is one look, in Light and Dark (and Material when kai
   and against the boards in `docs/neue-ui/boards/` by eye. The `studio` job's frame and memory budgets
   (`tools/budgets.json`) must hold: **nothing in the kit requests frames at rest** (state changes are instant, §5) and a
   modifier on every card stays a `Modifier.Node`.
+- **No page gets slower** (kai, 2026-12-07: cards stutter today and opening things is slow). Each restyled page is
+  measured against the same page on `main` with the studio's frame budget (`--measure=true`, the `studio` job's
+  `*.measure.json`): frame time and memory at rest and while the deck moves, and the time to open the page and its
+  heaviest dialog. A slice that moves any of them the wrong way is not done.
 - **`:table` stays portable**: nothing in the kit leans on the JVM (`SharedPortabilityTest`; the `web` job compiles it for
   wasmJs). The Lounge's page draws the same kit.
 - **A ratchet** from slice 2: `NeueUiLawTest` runs from the start in *counting* mode — it reports each law's breaches by
@@ -24,13 +29,17 @@ option**: at the end there is one look, in Light and Dark (and Material when kai
 | # | Slice | What changes | Done when |
 |---|---|---|---|
 | 1 | **Tokens and fonts** | `NuColors`, `NuType`, `NuGrid`, `NuMotion`, `NuTheme` in `:table`'s `theme/`. Instrument Sans moves from `neue`'s resources to `:table`'s (`guide_instrumentsans_*.ttf`, so the kit and `BookType` read one copy; `tools/fonts/instrument_sans.py --check` follows the path), with the Inter fallback. `MuColors`/`MuType`/`MuTheme` become views of the new tokens (`ink70` → ink, `ink45` → quiet, `ink25`/`ink12`/`ink06` → their nearest until their users go). The preference `look` (§3). | The app runs in Instrument Sans at three sizes with today's components; every old name compiles; shots of all pages in both looks |
-| 2 | **The kit** | `Action`, `Glyph`, `Field`, `Choice.row`/`.menu`, `Toggle`, `Amount`, `Menu` on a ground, `NuDialog`, `NuDrawer`, `Note`, `Keys`, `Working`, `Label`/`Words`/`Title`/`Figure`; the cursor's caption in Label and tooltips into the caption (§8, per kai's answer); focus as the marks (§6.6). The `Mu*` components become forwarders onto them (deprecated, same signatures). `ScreenReaderTest` on the new kit. The ratchet starts. | Every screen already looks Neue wherever it used kit components; `ScreenReaderTest`, `KeepsPressesTest` green; a kit board shot against `00-specimen` |
+| 2 | **The kit** | `Action`, `Glyph`, `Field`, `Choice.row`/`.menu`, `Toggle`, `Amount`, `Menu` on a ground, `NuDialog`, `NuDrawer`, `Note`, `Keys`, `Working`, `Label`/`Words`/`Title`/`Figure`; **the triangle cursor** (§8: `NeueCursor` in `neue/cursor/`, its placement arithmetic in core with tests, its spec
+`docs/neue-ui/CURSOR.md`; Crop caption, `FamilyCursor` and `CropCaption`'s frame deleted, the hooks kept), tooltips into
+its caption, and focus as the small triangle (§6.6). The kit draws on a `Ground` (§9.2) with Light and Dark as flat
+grounds. The `Mu*` components become forwarders onto them (deprecated, same signatures). `ScreenReaderTest` on the new kit. The ratchet starts. | Every screen already looks Neue wherever it used kit components; `ScreenReaderTest`, `KeepsPressesTest` green; a kit board shot against `00-specimen` |
 | 3 | **The shell and bars** | `Shell`, `PhoneShell`, the rail, `TitleBar`, `PageHeader`, `TabBar`, `PhoneBar`, `Drawers`, the palette (`Palette`, `NeuePalette`), zen's corner; icons out of the bars (words, §3.3), `MacChrome`'s menu unchanged | `01-builder`'s bar and the phone's bars match the boards; immersive and the handover still pass `WindowHandoverTest` |
 | 4 | **The pages** | Builder (`PoolPane`, `DeckLens`, `GroupsPanel`, `Inspector`, `CardViewer`, the slides box → numbers), Decks, Siding, Format, Prep, Settings, Start, Shootout, Mapper (busiest), the Ai panel and chat (`AiChat`, `FaceStrip`, `ContextPanel`), the reader's controls | Each page against its board, desk and phone, both looks |
 | 5 | **Dialogs, menus and drawers** | the 72 `MuDialog` sites (one look already from slice 2; this slice redoes their bodies: fields, choices, footers on the grid), the 32 menu files, `SearchStudio`, the art crop, the update dialog | `04-dialog`, `05-menu` match; Back closes every one (`Overlays.dialogs`) |
-| 6 | **The chrome of Duel, World and Present** | Duel: the bar items, score column, phases, log, keys, `VerbStrip`, `Spotlight`, `ShortcutWindow` (the most-boxed file, 55 marks), the chooser, the LP pad; zones per kai (§12). World: taskbar, launcher, `TabStripView`, the system apps' chrome; windows per kai. Present: the editor's toolbars and `PropsPanel` (the slides are content) | `07-duel` matches; `DuelFeedbackTest`, typed duel, the Lounge smoke walk green |
+| 6 | **The chrome of Duel, World and Present** | Duel: the bar items, score column, phases, log, keys, `VerbStrip`, `Spotlight`, `ShortcutWindow` (the most-boxed file, 55 marks), the chooser, the LP pad; the zones redrawn (§12: quiet 1 dp outlines, names in Label). World: taskbar, launcher, `TabStripView`, the system apps' chrome; windows redrawn (§12: title in Label, 1 dp edge). Present: the editor's toolbars and `PropsPanel` (the slides are content). The builder's piece outlines, tabs and selected card are redrawn in slice 4 (§12) | `07-duel` matches; `DuelFeedbackTest`, typed duel, the Lounge smoke walk green |
 | 7 | **The Lounge's page** | `:guest`'s own screens (`DecksPage`, lobby, rooms) onto the kit; the table is already done in slice 6 | `tools/lounge/smoke.sh` green; a web shot |
 | 8 | **The law switched over** | `NeueUiLawTest` refuses (ratchet at zero); `MasterUiLawTest` deleted; the `Mu*` forwarders and `Icons.kt`, `HRule`, `Progress`, `Hatch`, `Breathe`, `Micro`, `Mono`, JetBrains Mono and Inter-as-the-face deleted (Inter stays as fallback only) | no `Mu` name left in `neue/`, `table/`, `guest/`; the test green |
+| 8½ | **Material** | from `MATERIAL.md` once kai has chosen: its ground (`MaterialGround`, a shader or tile), its `ink`/`quiet`, `recede`, `hold`, `still`; the `look` value `material`; its two exceptions in the law; its frame budget in `tools/budgets.json` | the ground's contrast measured over its band in a test; still under reduced motion; stops unfocused |
 | 9 | **Docs** | `NEUE.md` §2 rewritten for Neue UI, §3's budget re-measured; `CLAUDE.md`'s Neue section; `docs/master-ui/` marked history; `README` pictures re-shot (`shots.yml` on the branch before the fast-forward) | — |
 
 Slices 4, 5 and 6 can run in parallel once 3 is green; each is a set of independent files.
@@ -63,13 +72,13 @@ move, and the coordinator hears of it first.
   and dialog done, the Lounge page and the law still to come). That is the coordinator's and kai's call.
 - Slice 9's docs ride the release; `NEUE.md` and `CLAUDE.md` change only in their Neue UI sections.
 
-## 5. Open, and what each answer changes
+## 5. kai's answers (2026-12-07), and what they changed
 
-| Decision (kai's) | If kai says… | The plan changes… |
+| Decision | kai said | The plan |
 |---|---|---|
-| **Material** (NEUE-UI §9) | a system material / a drawn surface / dynamic colours | a slice 2b after the kit: a third `NuColors` constructor and, for a system material, per-OS work in `neue/jvmMain` and `androidMain` (none on the web) |
-| **The four lines and frames** (§12) | rule applied to any of them | that item moves into the slice that owns it (the builder's deck in 4, the duel's zones in 6, World's windows in 6); the boards' B or C becomes the spec |
-| **The cursor** (§8) | simplify / drop | slice 2 draws the caption bare, or removes `FamilyCursor` and puts hover and focus on words (§6.6 2); `CropCaption` and its tests stay or go with it |
+| **Material** | an in-between version: a subtle, coloured, animated pixel matrix; its own design round | the system gives it slots (`NEUE-UI` §9.2); slice 8½ builds it from `MATERIAL.md`; no token here assumes a flat ground |
+| **The rule's reach** | chrome only; marks on cards and play surfaces stay, redrawn quietly | `NEUE-UI` §12; board `22-play-marks`; slices 4 and 6 redraw them |
+| **The cursor** | a new one, a triangle, captions kept with no box | `NEUE-UI` §8; board `21-cursor`; slice 2 builds it and deletes Crop caption |
 
 ## 6. Risks
 
@@ -77,7 +86,8 @@ move, and the coordinator hears of it first.
   the test, and kai's eye on them. If a page proves ambiguous, the answer is placement and `…`/`→`, never a box.
 - **Width.** Words are wider than icons. The builder bar on the board uses about 1,100 px of 1,920 for its actions; slice 3 measures it at 1366 and 1280, and under what fits groups
   move into `More…` as the phone's do (the rule in §3.3), and the bar's shortest form is a studio shot at 1280.
-- **Hover without the cursor** (if kai drops it): needs a hover state on every action — the one place Neue UI would have
-  to recolour words.
+- **Hover is the caption alone.** With no frame round a target, a word that is pressable says so only through the
+  caption beside the triangle; if kai finds a row of verbs too quiet under the pointer, the answer is a fuller caption,
+  never a box.
 - **Ratchet churn with two other branches** landing kit changes: the ratchet file is merged like code, and a rise from a
   merge is fixed in the merge commit.

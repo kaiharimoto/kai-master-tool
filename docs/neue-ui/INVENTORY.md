@@ -320,5 +320,5 @@ Every mark above does one or more of these. This is the list `NEUE-UI.md` answer
 
 Two kinds of mark are **content**, not chrome, and stay: the cards (art, foil, the face, the back, group markers on the
 deck) and the pictures the app makes for the person (Ai's face, Chessy, slides, the World's windows' content, dice,
-charts of data). Where a mark sits on the line between the two — the frame round a selected card, group outlines and
-name tabs, the duel's zones, World's windows — `NEUE-UI.md` §12 boards both ways and the decision is kai's.
+charts of data). The marks on cards and play surfaces — the frame round a selected card, group outlines and name
+tabs, the duel's zones, World's windows — stay on kai's word (2026-12-07), redrawn to sit quietly: `NEUE-UI.md` §12.

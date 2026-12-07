@@ -14,7 +14,7 @@ BOARDS = os.path.join(HERE, '..')
 FONT = os.path.join(HERE, '..', '..', '..', '..', 'app/neue/src/commonMain/composeResources/font/guide_instrumentsans_medium.ttf')
 PAIRS = {  # board -> Master UI shot
     '01-builder': ('builder.png', ''), '02-decks': ('decks.png', ''), '03-settings': ('settings.png', ''),
-    '04-dialog': ('opponent.png', ''), '05-menu': ('none.png', ''), '11-palette': ('palette.png', ''),
+    '04-dialog': ('quick.png', ' (another dialog: Ai · settings)'), '05-menu': ('none.png', ''), '11-palette': ('palette.png', ''),
     '06-ai': ('ai.png', ''), '07-duel': ('duel.png', ''), '08-prep': ('prep-demo.png', ''),
     '09-phone-builder': ('phone-builder.png', ''), '10-phone-decks': ('phone-decks.png', ''),
 }

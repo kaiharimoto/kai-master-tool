@@ -18,8 +18,8 @@ and beside it the same screen in Master UI as the app draws it today.
 | `10-phone-decks` | the phone's library |
 | `11-palette` | the command palette over the veil, the keys' place framed by the cursor's marks |
 | `20-selection-light` | two honest ways to say which option is chosen |
-| `21-focus-cursor-light` | the family cursor kept, simplified or dropped; focus as the marks or an arrow |
-| `22-kai-choices-light` | the four things kai chose by name that are lines or frames, as they are and with the rule applied |
+| `21-cursor` | the new cursor (kai's triangle, its caption bare type) in every state, and focus as a small triangle |
+| `22-play-marks` | the marks on cards and play surfaces, Master UI today beside their quiet Neue redraw (kai: chrome only) |
 | `23-menu-veil-light` | the other way to put a menu over the page |
 
 `NN-name.png` (no suffix) is the comparison: Master UI, Neue Light and Neue Dark side by side at 1×. Master UI's

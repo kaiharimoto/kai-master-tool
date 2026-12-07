@@ -153,7 +153,7 @@ def pool(theme, x=POOL_X, w=POOL_W, top=48, cols=5, rows=12):
     return ''.join(out)
 
 
-def deck_area(theme, selected=None, outlines='kept', x0=DECK_X, top=48, cw=72, extra_side=True, width=DECK_W):
+def deck_area(theme, selected=None, outlines='neue', x0=DECK_X, top=48, cw=72, extra_side=True, width=DECK_W, lens_row=True):
     """Fitted: each group a block, a whole gap (24) apart. outlines: 'kept' (kai's 5 px outline and name tab),
     'marker' (the name over the piece in ink, its colour as a marker before it), 'names' (the name alone)."""
     ch = round(cw * 1185 / 813, 1)
@@ -163,8 +163,9 @@ def deck_area(theme, selected=None, outlines='kept', x0=DECK_X, top=48, cw=72, e
     lens = (f'<span class="grow">{words(("Groups", "m"), "Set 1…", ("Foil", "m"), ("Extra", "m"), ("Side", "m"))}</span>'
             f'<span class="label" style="margin-right:32px">40 cards · opens 99%</span>'
             f'{words(("As is", "q"), ("Fitted", "m"), ("Separate", "q"))}')
-    out.append(line(x0, top, width, lens))
-    y = top + 24 + tab + 8
+    if lens_row:
+        out.append(line(x0, top, width, lens))
+    y = top + (24 if lens_row else 0) + tab + 8
     blocks = [  # (group index, x, y, columns)
         (0, x0 + 8, y, 6),
         (1, x0 + 8 + 6 * cw + G, y, 3),
@@ -177,17 +178,22 @@ def deck_area(theme, selected=None, outlines='kept', x0=DECK_X, top=48, cw=72, e
         col = PRISM[colour]
         rows = (len(ids) + cols - 1) // cols
         bw, bh = cols * cw, rows * ch
-        if outlines == 'kept':
-            # The outline stands in the gap round the piece (5 px), the tab rises from its top edge: kai's, NEUE.md §3.
+        if outlines in ('master', 'neue'):
+            # The outline in the gap round the piece and the tab rising from its top edge: kai's (NEUE.md §3). Master UI
+            # draws 5 px and a micro-caps tab; Neue UI redraws it quietly (NEUE-UI §12): 3 px hugging the piece, the tab
+            # its words' height in Label, sentence case.
+            t = 5 if outlines == 'master' else 3
             lum = 0.2126 * int(col[1:3], 16) + 0.7152 * int(col[3:5], 16) + 0.0722 * int(col[5:7], 16)
             fg = '#000' if lum > 140 else '#fff'
             last = len(ids) - (rows - 1) * cols
-            # A piece whose last row is short is an L: draw it as two rectangles' union by outlines on each.
-            out.append(f'<div class="abs" style="left:{bx-5}px;top:{by-5}px;width:{bw+10}px;height:{(rows-1)*ch+10 if last<cols else bh+10}px;outline:5px solid {col};outline-offset:-5px"></div>')
+            out.append(f'<div class="abs" style="left:{bx-t}px;top:{by-t}px;width:{bw+2*t}px;height:{(rows-1)*ch+2*t if last<cols else bh+2*t}px;outline:{t}px solid {col};outline-offset:-{t}px"></div>')
             if last < cols:
-                out.append(f'<div class="abs" style="left:{bx-5}px;top:{by+(rows-1)*ch-5}px;width:{last*cw+10}px;height:{ch+10}px;outline:5px solid {col};outline-offset:-5px;clip-path:inset(5px -5px -5px -5px)"></div>')
-                out.append(f'<div class="abs" style="left:{bx}px;top:{by+(rows-1)*ch-5}px;width:{last*cw}px;height:6px;background:{col};opacity:0"></div>')
-            out.append(at(bx - 5, by - 5 - tab, f'<span class="label" style="padding:0 6px;line-height:16px;display:inline-block;background:{col};color:{fg}">{esc(name)}</span>'))
+                out.append(f'<div class="abs" style="left:{bx-t}px;top:{by+(rows-1)*ch-t}px;width:{last*cw+2*t}px;height:{ch+2*t}px;outline:{t}px solid {col};outline-offset:-{t}px;clip-path:inset({t}px -{t}px -{t}px -{t}px)"></div>')
+            if outlines == 'master':
+                tabtext = f'<span style="font-family:Inter;font-size:10px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;padding:0 6px;line-height:16px;display:inline-block;background:{col};color:{fg}">{esc(name)}</span>'
+            else:
+                tabtext = f'<span class="label" style="padding:0 6px;line-height:16px;display:inline-block;background:{col};color:{fg}">{esc(name)}</span>'
+            out.append(at(bx - t, by - t - tab, tabtext))
         elif outlines == 'marker':
             out.append(at(bx, by - tab - 4, f'<span class="row gap8"><span class="swatch" style="background:{col}"></span><span class="label">{esc(name)}</span></span>'))
         else:
@@ -215,13 +221,14 @@ def deck_area(theme, selected=None, outlines='kept', x0=DECK_X, top=48, cw=72, e
     return ''.join(out)
 
 
-selected_mode = 'frame'
+selected_mode = 'line'
 
 
 def selected_style(mode):
-    if mode == 'frame':   # kai's: framed outside its edge in paper and ink, standing up out of the page
+    if mode == 'frame':   # Master UI: framed outside its edge in paper and ink, standing up out of the page
         return 'transform:scale(1.06);z-index:5;box-shadow:0 0 0 3px var(--paper),0 0 0 4px var(--ink);'
-    return 'transform:scale(1.06) translateY(-4px);z-index:5;'  # 'lift': the card stands up; its name is said in the row
+    # Neue UI (§12): standing up as now, one 2 px ink line 4 px outside its edge
+    return 'transform:scale(1.06);z-index:5;outline:2px solid var(--ink);outline-offset:4px;'
 
 
 def groups_panel(theme, x=GROUPS_X, w=GROUPS_W, top=48, hovered=0):
@@ -279,7 +286,7 @@ def inspector(theme, cid=LADY, x=INSP_X, w=INSP_W, top=48):
 
 def builder(theme, name='01-builder'):
     global selected_mode
-    selected_mode = 'frame'
+    selected_mode = 'line'
     body = (builder_bar(theme) + pool(theme) + deck_area(theme, selected=(0, 12)) + groups_panel(theme)
             + inspector(theme))
     page(name, theme, W, H, body)
@@ -344,7 +351,7 @@ def settings(theme, name='03-settings'):
     dark = theme == 'dark'
     left = [
         ('01', 'Appearance', [
-            ('Theme', choice(['Light', 'Dark', 'Material'], 'Dark' if dark else 'Light'), 'Dark is Light’s exact inversion. Material waits for kai’s word.'),
+            ('Theme', choice(['Light', 'Dark', 'Material'], 'Dark' if dark else 'Light'), 'Dark is Light’s exact inversion. Material, the in-between, comes from its own design round.'),
             ('Screen', words('−', ('100%', 'm'), '+', gap=16), 'Everything, text and cards alike. Ctrl = and Ctrl − from anywhere.'),
             ('Contrast', choice(['Standard', 'High'], 'Standard'), 'High darkens the quiet words, in both themes.'),
             ('Text size', choice(['100%', '115%', '130%'], '100%'), 'The type alone; the panes and the cards keep their size.'),
@@ -462,11 +469,8 @@ def palette(theme, name='11-palette'):
             continue
         rows.append(line(x, y, w, f'<span class="label" style="width:120px">{k}</span><span class="grow{" m" if t == "Builder" else ""}">{t}</span><span class="label q">{key}</span>'))
         y += 24
-    # The keys' place: the cursor's marks round the entry Enter would run (NEUE-UI §6.6).
-    bx, by, bw, bh, arm = x + 120 - 6, 168 + 48 - 2, 70, 28, 6
-    st = f'position:absolute;width:{arm}px;height:{arm}px;border-color:var(--ink);border-style:solid;'
-    rows.append(f'<div style="{st}left:{bx}px;top:{by}px;border-width:2px 0 0 2px"></div><div style="{st}left:{bx+bw-arm}px;top:{by}px;border-width:2px 2px 0 0"></div>'
-                f'<div style="{st}left:{bx}px;top:{by+bh-arm}px;border-width:0 0 2px 2px"></div><div style="{st}left:{bx+bw-arm}px;top:{by+bh-arm}px;border-width:0 2px 2px 0"></div>')
+    # The keys' place: the focus triangle in the margin, pointing at the entry Enter would run (NEUE-UI §6.6).
+    rows.append(tri(x + 104, 168 + 48 + 12, size=8, rotate=90, theme=theme))
     page(name, theme, W, H, under + '<div class="veil"></div>' + ''.join(rows))
 
 
@@ -628,68 +632,65 @@ def duel(theme, name='07-duel', zones='kept'):
 
 # -------------------------------------------------------------------------------------------------------------- Prep
 def prep(theme, name='08-prep'):
-    middle = '<span class="title">Regional, Long Beach</span><span style="width:24px"></span>' + words(('Event', 'm'), ('Practice', 'q'), ('Drills', 'q'), ('Decklist', 'q'), ('The day', 'q'), gap=24)
-    out = [bar(theme, '05', 'Prep', middle, words('Change the event…'))]
-    # Column 1-3: the event and the countdown. Columns 4-8: readiness. Columns 9-15: practice.
-    x1, x2, x3 = COL(1), COL(4) + 8, COL(9) + 8
-    y = 96
-    out.append(at(x1, y, f'<div class="label">In</div><div class="title" style="font-size:20px">12 days</div>'
-                         f'<div class="q">Saturday 19 December, 09:00</div>', 344))
-    y += 96
-    rows = [('Tier', '2 · Regional, Competitive'), ('Players', 'About 220'), ('Rounds', '8 Swiss, then top 32'), ('Field', 'Long Beach, December web'), ('Your deck', 'lab')]
-    for k, v in rows:
-        out.append(line(x1, y, 344, f'<span class="label" style="width:104px">{k}</span><span>{esc(v)}</span>'))
-        y += 24
-    y += 24
-    out.append(at(x1, y, '<div class="label">What the policy means for it</div>', 344))
-    y += 24
-    for t in ('Decklists are written before the event, and checked (KDE-US §4.2).', 'No notes at the table: your siding is in your head (§5.1).', 'Rounds are 40 minutes, with 3 turns after time (§6.4).', 'A game loss for an illegal deck found after round 1 (§9.3).'):
-        out.append(at(x1, y, f'<div>{esc(t)}</div>', 344))
-        y += 48
-    # Ready?
-    y = 96
-    out.append(at(x2, y, '<div class="label">Is the deck ready?</div>', 464))
-    y += 16
-    checks = [('Done', 'Legal in TCG on 19 December, on the list that day'), ('Done', 'Siding written for every deck in the field'),
-              ('Done', '40 cards, 15 and 15'), ('3', 'Drills to finish: Snake-Eye going second'), ('4', 'Practice Maliss: 2 games logged of 6')]
-    for n, t in checks:
-        out.append(line(x2, y, 464, f'<span class="label" style="width:56px">{n}</span><span class="{"q" if n == "Done" else ""}">{esc(t)}</span>'))
-        y += 24
-    y += 48
-    out.append(at(x2, y, '<div class="label">The match win to expect</div><div class="title">58%</div><div class="label">62% going first · 54% second · range 51–65%</div>', 464))
-    y += 96
-    out.append(at(x2, y, '<div class="label">At risk of time</div>', 464))
-    y += 16
-    for n, t in (('Tearlaments', '41 min a match · 3 of 7 went to time'), ('Kashtira', '38 min · 2 of 6')):
-        out.append(line(x2, y, 464, f'<span style="width:160px">{n}</span><span class="q">{t}</span>'))
-        y += 24
-    # Practice against the field: a table with no rules.
-    y = 96
-    w3 = W - M - x3
-    heads = [('Their deck', 0, 'l'), ('Share', 240, 'r'), ('Games', 320, 'r'), ('Won', 400, 'r'), ('Going first', 500, 'r'), ('Second', 600, 'r'), ('Match', 700, 'r')]
+    middle = ('<span class="title">Regional Qualifier</span><span style="width:24px"></span>'
+              + words(('Plan', 'm'), ('Practice', 'q'), ('Drills', 'q'), ('Decklist', 'q'), ('The day', 'q'), gap=24))
+    out = [bar(theme, '05', 'Prep', middle, words('New event…'))]
+    # Module 1-2: the events. Modules 4-8: the event, as fields with labels above. Modules 9-15: what it means.
+    out.append(at(COL(1), 72, '<div class="label">Events</div><div class="row" style="justify-content:space-between;width:224px"><span class="m">Regional Qualifier</span><span class="label">12 days</span></div>', 224))
+    x2, w2 = COL(3) + 8, 584
+    y = 72
+    out.append(at(x2, y, '<div class="label">2026-12-19 · in 12 days · Tier 2 · 96 players · field: Studio Regional · deck: lab</div>', 700))
+    y += 40
 
-    def trow(cells, cls=''):
-        s = ''
-        for (h, x, al), c in zip(heads, cells):
-            if al == 'l':
-                s += f'<span class="abs {cls}" style="left:{x}px">{c}</span>'
-            else:
-                s += f'<span class="abs r {cls}" style="left:{x - 80}px;width:80px">{c}</span>'
-        return s
-    out.append(at(x3, y, f'<div class="label" style="position:relative;height:24px">{trow([h for h, _, _ in heads])}</div>', w3))
+    def field(label, value, right=None, quiet=False):
+        nonlocal y
+        r = f'<span class="label q">{esc(right)}</span>' if right else ''
+        out.append(line(x2, y, w2, f'<span class="label grow">{esc(label)}</span>{r}'))
+        out.append(line(x2, y + 20, w2, value if not isinstance(value, str) or value.startswith('<') else f'<span class="{"q" if quiet else ""}">{esc(value)}</span>'))
+        y += 56
+
+    field('Event', 'Regional Qualifier')
+    field('Date', '2026-12-19', 'in 12 days')
+    field('Tier', words(('1 · Locals', 'q'), ('2 · Regional', 'm'), ('3 · YCS', 'q'), ('4 · Worlds', 'q')), 'Konami’s')
+    field('Players', '96', 'expected')
+    field('The field', 'Studio Regional…', 'a web on Format')
+    field('The rest of the room', '<span>10% of the room, at 45% match win</span>', 'the share no deck of the web stands for')
+    field('The clock', words(('Leave the clock out', 'm'), ('Count long matches as losses', 'q')), '§V.B: an unfinished match is a loss for both')
+    field('Your deck', 'lab…')
+    field('Decklist', words(('Paper', 'm'), ('Neuron', 'q'), ('Online', 'q')), 'required')
+    field('Decklist due', '2026-12-17', 'as the organiser wrote it')
+    field('Check-in', 'Saturday 9:00, closes 9:45')
+    field('Notes', 'The venue, the prize support, who you are going with.', quiet=True)
+    out.append(line(x2, y + 8, w2, '<span>Remove this event…</span><span style="width:16px"></span><span class="q">Its games stay in the log.</span>'))
+    # What it means.
+    x3, w3 = COL(9) - 8, W - M - (COL(9) - 8)
+    y = 112
+    out.append(at(x3, y, '<div class="label">Your odds at this event</div>', w3))
+    out.append(at(x3, y + 16, '<span class="title">49%</span><span style="width:12px;display:inline-block"></span><span>30–67% · 11 games</span>', w3))
+    y += 56
+    for t, q in (('Top 8: 5% at this rate. 6–1 or better makes Top 8; some 5–2s make it on tie-breakers.', ''),
+                 ('Practise next: 5 sided games going first against K9 Vanquish Soul.', ''),
+                 ('10% of the room is decks the web does not hold, at 45%.', 'q'),
+                 ('Rounds are read as independent at one rate: a planning number. Estimate', 'q')):
+        out.append(at(x3, y, f'<div class="{q}">{esc(t)}</div>', w3)); y += 24
     y += 24
-    field = [('Snake-Eye Fire King', '18%', '9', '6', '71%', '58%', '64%'), ('Maliss', '15%', '2', '1', '—', '—', '—'),
-             ('Ryzeal Mitsurugi', '14%', '7', '4', '62%', '49%', '57%'), ('Dracotail', '11%', '5', '3', '66%', '52%', '60%'),
-             ('Fiendsmith', '10%', '8', '3', '51%', '40%', '43%'), ('Tearlaments', '8%', '7', '4', '60%', '55%', '58%'),
-             ('Kashtira', '6%', '6', '4', '70%', '61%', '66%'), ('The rest', '18%', '11', '7', '64%', '57%', '61%')]
-    for r in field:
-        out.append(at(x3, y, f'<div style="position:relative;height:24px;line-height:24px">{trow(list(r))}</div>', w3))
-        y += 24
-    out.append(at(x3, y + 8, '<div class="label" style="text-align:right;width:700px">Weighted by share · Computed</div>', w3))
-    y += 72
-    out.append(at(x3, y, '<div class="label">Practise next</div><div>Maliss, going second: the least known and the third largest share.</div>', 700))
-    y += 64
-    out.append(line(x3, y, 700, words(('Log a game…', 'm'), 'Drill now', 'Print the decklist…', gap=24)))
+    out.append(at(x3, y, '<div class="label">Countdown</div>', w3)); y += 16
+    for t, d, n in (('Settle the Main Deck', '2026-12-12', 'in 5 days'), ('Settle the Side Deck and its plans', '2026-12-16', 'in 9 days'),
+                    ('Decklist due', '2026-12-17', 'in 10 days'), ('Print the decklist', '2026-12-17', 'in 10 days'), ('Regional Qualifier', '2026-12-19', 'in 12 days')):
+        out.append(line(x3, y, w3, f'<span class="grow">{t}</span><span class="q" style="width:120px">{d}</span><span class="r" style="width:96px">{n}</span>')); y += 24
+    y += 24
+    out.append(at(x3, y, '<div class="label">What the policy means for it</div><div class="m">7 rounds of Swiss, then Top 8.</div>', w3)); y += 40
+    for t in ('Matches are best of three; the loser of a duel decides who goes first in the next.', 'At 50 minutes the match is over: if no one has won two duels, both take a loss.',
+              'Siding is card for card between duels, in view of your opponent, in under 3 minutes.', 'No notes may be read during a match — not even a siding plan.',
+              'From Tier 2, sleeves are required, identical across Main and Side Deck.'):
+        out.append(at(x3, y, f'<div>{esc(t)}</div>', w3)); y += 24
+    out.append(at(x3, y, '<div class="label q">KDE-US Tournament Policy v2.5. The event’s own documents outrank it.</div>', w3)); y += 40
+    out.append(at(x3, y, '<div class="label">Ready to register</div>', w3)); y += 16
+    for k, t, why in (('Not yet', 'The deck is not legal', 'Number 60: Dugares the Timeless is Forbidden, the deck has 1.'), ('Done', 'Every plan is card for card', None),
+                      ('Done', 'Every plan names cards the deck holds', None), ('To do', 'A decklist is required', 'Tier 2: hand it in before the deadline; it cannot change after.')):
+        out.append(line(x3, y, w3, f'<span class="label" style="width:72px">{k}</span><span class="{"m" if k == "Not yet" else ""}">{t}</span>')); y += 24
+        if why:
+            out.append(line(x3 + 72, y - 4, w3 - 72, f'<span class="q">{esc(why)}</span>')); y += 20
     page(name, theme, W, H, ''.join(out))
 
 
@@ -699,36 +700,31 @@ PM = 16
 
 
 def phone_builder(theme, name='09-phone-builder'):
-    out = [line(PM, 12, PW - 2 * PM, f'<span class="title grow">lab</span>{words("Undo", "More")}'),
-           line(PM, 44, PW - 2 * PM, f'<span class="label grow">Legal in TCG · 40 · 15 · 15</span>{words(("Groups", "m"), "Fitted…", gap=16)}')]
-    # The deck: the decklist's 10 x 4 at full width.
-    cw = (PW - 2 * PM) / 10
-    y0 = 76
-    for i, cid in enumerate(DECK['deck']['main']):
-        out.append(card(round(PM + (i % 10) * cw, 1), round(y0 + (i // 10) * cw * 1185 / 813, 1), round(cw, 1), cid))
-    y = y0 + 4 * cw * 1185 / 813 + 16
-    # The dock: Cards and Groups, the search, the pool.
-    out.append(line(PM, y, PW - 2 * PM, f'{words(("Cards", "m"), ("Groups", "q"), gap=24)}<span class="grow"></span>{words("Filters…")}'))
-    y += 32
-    out.append(line(PM, y, PW - 2 * PM, '<span class="q">Search 14,709 cards</span>'))
-    y += 32
-    out.append(line(PM, y, PW - 2 * PM, '<span class="label">150 of 14,709</span>'))
-    y += 24
-    cols = 5
-    g = 4
-    cw2 = (PW - 2 * PM - g * (cols - 1)) / cols
-    i = 0
-    while y < PH - 56:
-        for c in range(cols):
-            out.append(card(round(PM + c * (cw2 + g), 1), round(y, 1), round(cw2, 1), POOL_IDS[i % len(POOL_IDS)]))
-            i += 1
-        y += cw2 * 1185 / 813 + g
-    # The tab bar: words along the bottom, on paper; the page you are on in Medium.
+    pw = PW - 2 * PM
+    out = [line(PM, 8, pw, f'<span class="title grow">lab</span>{words("Undo", ("Redo", "q"), gap=16)}<span style="width:44px"></span>{words("More")}'),
+           ai_face(PW - PM - 76, 10, 28, theme),
+           line(PM, 36, pw, '<span class="label">1 issue · TCG →</span>'),
+           line(PM, 64, pw, f'<span class="grow">{words(("Groups", "m"), ("Foil", "m"), ("Extra", "m"), ("Side", "m"), gap=16)}</span>{words("Fitted…")}')]
+    # The deck in its groups (Fitted), the marks redrawn quietly (NEUE-UI §12).
+    out.append(deck_area(theme, outlines='neue', x0=PM + 2, top=88, cw=34, extra_side=False, width=pw, lens_row=False))
+    y = 88 + 16 + 8 + 6 * 34 * 1185 / 813 + 24 + 16 + 24
+    sw = pw / 15
+    for row, ids in enumerate((DECK['deck']['extra'], DECK['deck']['side'])):
+        for i, cid in enumerate(ids):
+            out.append(card(round(PM + i * sw, 1), round(y, 1), round(sw, 1), cid))
+        y += sw * 1185 / 813 + 16
+    y += 16
+    # The dock: Cards and Groups, the Groups tab open.
+    out.append(line(PM, y, pw, words(('Cards', 'q'), ('Groups 4', 'm'), gap=24)))
+    y += 40
+    out.append(groups_panel(theme, x=PM, w=pw, top=y, hovered=None))
+    # The tab bar: numerals over words, on a ground of paper; the page you are on in Medium.
     out.append(f'<div class="ground" style="left:0;top:{PH-56}px;width:{PW}px;height:56px"></div>')
-    tabs = [('Builder', 'm'), ('Decks', ''), ('Duel', ''), ('Prep', ''), ('More', '')]
-    tw = (PW - 2 * PM) / len(tabs)
-    for k, (t, c) in enumerate(tabs):
-        out.append(at(PM + k * tw, PH - 56 + 16, f'<div class="{c}" style="width:{tw}px;text-align:center">{t}</div>'))
+    tabs = [('01', 'Builder'), ('02', 'Decks'), ('03', 'Siding'), ('04', 'Format'), ('05', 'Prep'), ('09', 'Shootout'), ('&nbsp;', 'Settings')]
+    tw = pw / len(tabs)
+    for k, (n, t) in enumerate(tabs):
+        c = 'm' if t == 'Builder' else 'q'
+        out.append(at(PM + k * tw, PH - 52, f'<div class="label" style="width:{tw}px;text-align:center">{n}</div><div class="{c}" style="width:{tw}px;text-align:center;font-size:12px;line-height:16px">{t}</div>'))
     page(name, theme, PW, PH, ''.join(out))
 
 
@@ -743,10 +739,11 @@ def phone_decks(theme, name='10-phone-decks'):
         out.append(at(PW - PM - 80, y, f'<div class="r label" style="width:80px;line-height:20px">{when}</div>'))
         y += 72
     out.append(f'<div class="ground" style="left:0;top:{PH-56}px;width:{PW}px;height:56px"></div>')
-    tabs = [('Builder', ''), ('Decks', 'm'), ('Duel', ''), ('Prep', ''), ('More', '')]
+    tabs = [('01', 'Builder'), ('02', 'Decks'), ('03', 'Siding'), ('04', 'Format'), ('05', 'Prep'), ('09', 'Shootout'), ('&nbsp;', 'Settings')]
     tw = (PW - 2 * PM) / len(tabs)
-    for k, (t, c) in enumerate(tabs):
-        out.append(at(PM + k * tw, PH - 56 + 16, f'<div class="{c}" style="width:{tw}px;text-align:center">{t}</div>'))
+    for k, (n, t) in enumerate(tabs):
+        c = 'm' if t == 'Decks' else 'q'
+        out.append(at(PM + k * tw, PH - 52, f'<div class="label" style="width:{tw}px;text-align:center">{n}</div><div class="{c}" style="width:{tw}px;text-align:center;font-size:12px;line-height:16px">{t}</div>'))
     page(name, theme, PW, PH, ''.join(out))
 
 
@@ -771,109 +768,138 @@ def choices_selection(theme='light'):
     page('20-selection', theme, w, h, ''.join(out))
 
 
-def choices_focus_cursor(theme='light'):
-    w, h = 1200, 640
-    out = [at(48, 32, '<div class="label">Focus and the cursor</div><div class="title">Where the keyboard is, and what the pointer is on</div>', 1100)]
-
-    def marks(x, y, ww, hh, arm=8, t=2, colour='var(--ink)'):
-        s = f'position:absolute;width:{arm}px;height:{arm}px;border-color:{colour};border-style:solid;'
-        return (f'<div style="{s}left:{x}px;top:{y}px;border-width:{t}px 0 0 {t}px"></div><div style="{s}left:{x+ww-arm}px;top:{y}px;border-width:{t}px {t}px 0 0"></div>'
-                f'<div style="{s}left:{x}px;top:{y+hh-arm}px;border-width:0 0 {t}px {t}px"></div><div style="{s}left:{x+ww-arm}px;top:{y+hh-arm}px;border-width:0 {t}px {t}px 0"></div>')
-    y = 128
-    cols = [(48, 'A · Crop caption kept (recommended)'), (440, 'B · Kept, its caption as bare words'), (832, 'C · Dropped: the system arrow')]
-    for x, t in cols:
-        out.append(at(x, y - 32, f'<div class="label">{t}</div>', 360))
-    # A: marks frame Export…, an ink caption under it (as today).
-    out.append(line(48, y, 360, words('Import…', 'Export…', 'Picture…')))
-    ex = 48 + 62
-    out.append(marks(ex - 5, y - 3, 62, 30))
-    out.append(at(ex - 5, y + 33, '<span class="label" style="display:inline-block;background:var(--ink);color:var(--paper);padding:2px 7px;letter-spacing:.02em">Export the deck</span>'))
-    # B: the same marks, the caption in words, in difference.
-    out.append(line(440, y, 360, words('Import…', 'Export…', 'Picture…')))
-    out.append(marks(440 + 62 - 5, y - 3, 62, 30))
-    out.append(at(440 + 62 - 5, y + 33, '<span class="label">Export the deck</span>'))
-    # C: the arrow.
-    out.append(line(832, y, 360, words('Import…', 'Export…', 'Picture…')))
-    out.append(at(832 + 80, y + 10, '<svg width="14" height="20" viewBox="0 0 14 20"><path d="M1 1v16l4-4 3 6 2-1-3-6h6z" fill="#000" stroke="#fff" stroke-width="1"/></svg>'))
-    out.append(at(48, y + 72, '<div style="width:360px">The marks are the pointer, not chrome: they frame what a press will hit, and their caption says what it does. Unchanged from Master UI but for the caption’s face.</div>', 360))
-    out.append(at(440, y + 72, '<div style="width:360px">No ink block under the caption: its words are drawn in difference, like the marks. Over card art they are harder to read; over paper they are the page’s own words.</div>', 360))
-    out.append(at(832, y + 72, '<div style="width:360px">Nothing says what a press will do before it is made. Hover has no other carrier in a system with no boxes: every control would need its own hover state.</div>', 360))
-    # Focus: the keyboard's place.
-    y = 380
-    out.append(at(48, y - 32, '<div class="label">Focus · 1 · The marks again (recommended: one vocabulary for pointer and keys)</div>', 560))
-    out.append(at(648, y - 32, '<div class="label">Focus · 2 · An arrow in the margin</div>', 520))
-    items = ['Auto save', 'Groups out', 'Wheel', 'Screenshot']
-    for i, t in enumerate(items):
-        out.append(line(72, y + i * 32, 360, f'<span style="width:160px">{t}</span>' + (words(('On', 'm'), ('Off', 'q')) if i != 1 else words(('As is', 'q'), ('Fitted', 'm'), ('Separate', 'q')))))
-        out.append(line(672, y + i * 32, 360, (('<span style="position:absolute;left:-24px">→</span>') if i == 1 else '') + f'<span style="width:160px">{t}</span>' + (words(('On', 'm'), ('Off', 'q')) if i != 1 else words(('As is', 'q'), ('Fitted', 'm'), ('Separate', 'q')))))
-    out.append(marks(72 + 160 + 48 - 5, y + 32 - 3, 52, 30, arm=6, t=2))
-    out.append(at(48, y + 150, '<div style="width:560px">The keyboard’s focus is drawn as the pointer’s frame is, round the control it is on: one picture for “this is what acts”. It never moves by itself; it steps.</div>', 560))
-    out.append(at(648, y + 150, '<div style="width:520px">A → in the margin before the row in focus. Type, not a mark: it survives the cursor being dropped, and reads on the phone with a keyboard.</div>', 520))
-    page('21-focus-cursor', theme, w, h, ''.join(out))
+def tri(x, y, mode='solid', over_card=False, size=16, rotate=-20, theme='light'):
+    """The cursor's triangle, its tip the hotspot at (x, y): solid in difference, or over a card in paper with an ink edge."""
+    w = size * 11 / 16
+    if over_card:
+        fill, stroke, blend = '#fff', '#000', 'normal'
+    else:
+        fill, stroke, blend = '#fff', 'none', 'difference'
+    if mode == 'hollow':
+        fill, stroke = 'none', ('#fff' if not over_card else '#000')
+    op = '0.5' if mode == 'half' else '1'
+    sw = 1.5 if mode == 'hollow' else 1
+    pad = 4
+    return (f'<svg class="abs" style="left:{x - w / 2 - pad}px;top:{y - pad}px;mix-blend-mode:{blend};opacity:{op};overflow:visible" width="{w + 2 * pad}" height="{size + 2 * pad}">'
+            f'<g transform="translate({pad},{pad}) rotate({rotate} {w / 2} 0)"><polygon points="{w / 2},0 {w},{size} 0,{size}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}" stroke-linejoin="round"/></g></svg>')
 
 
-def choices_kai(theme='light'):
-    """The four things kai chose by name that are lines or frames: as they are, and with the rule applied."""
+def caption(x, y, text, cls='', over_card=False):
+    style = 'color:#fff;text-shadow:1px 0 #000,-1px 0 #000,0 1px #000,0 -1px #000,1px 1px #000,-1px -1px #000,1px -1px #000,-1px 1px #000;' if over_card else ''
+    return at(x, y, f'<span class="label nowrap {cls}" style="{style}">{esc(text)}</span>')
+
+
+def cursor_board(theme):
+    """The new cursor (NEUE-UI §8): a triangle with a bare caption, every state, in Light and Dark."""
+    w, h = 1920, 820
+    out = [at(48, 32, '<div class="label">The cursor</div><div class="title">A triangle, its caption bare type</div>', 1400)]
+    cells = []
+    cw_, ch_ = 352, 300
+
+    def cell(i, title, body):
+        cx = 48 + (i % 5) * (cw_ + 24)
+        cy = 128 + (i // 5) * (ch_ + 40)
+        cells.append(at(cx, cy, f'<div class="label">{esc(title)}</div>', cw_))
+        cells.append(body(cx, cy + 40))
+
+    def rest(x, y):
+        return line(x, y + 40, 330, '<span class="q">Point at a card to read it.</span>') + tri(x + 160, y + 120, theme=theme)
+
+    def over(x, y):
+        return line(x, y + 40, 330, words('Import…', 'Export…', 'Picture…')) + tri(x + 104, y + 54, theme=theme) + caption(x + 116, y + 66, 'Export the deck · Ctrl E')
+
+    def pressed(x, y):
+        return line(x, y + 40, 330, words('Import…', 'Export…', 'Picture…')) + tri(x + 104, y + 54, 'hollow', theme=theme) + caption(x + 116, y + 66, 'Export the deck · Ctrl E')
+
+    def disabled(x, y):
+        return line(x, y + 40, 330, words('Undo', ('Redo', 'q'), 'History')) + tri(x + 70, y + 54, 'half', theme=theme) + caption(x + 82, y + 66, 'Nothing to redo', 'q')
+
+    def carrying(x, y):
+        s_ = ''.join(card(x + i * 52, y + 20, 52, cid) for i, cid in enumerate([ARIAS, ARIAS, CHANDRA, STOVIE, LADY, WELCOME]))
+        s_ += card(x + 120, y + 120, 60, LOVELY, extra='transform:rotate(-6deg) scale(1.07);z-index:3;')
+        return s_ + caption(x + 190, y + 150, 'Into the Side Deck')
+
+    def text(x, y):
+        caret = (f'<div class="abs" style="left:{x + 150}px;top:{y + 42}px;width:1.5px;height:20px;background:#fff;mix-blend-mode:difference"></div>'
+                 + tri(x + 150.75, y + 36, size=7, rotate=0, theme=theme))
+        return line(x, y + 40, 330, '<span class="label">Search</span>') + line(x, y + 58, 330, '<span class="q">Search 14,709 cards</span>') + caret + caption(x + 162, y + 76, 'Edit')
+
+    def resize(x, y):
+        s_ = ''.join(card(x + i * 46, y + 20 + r * 67, 46, cid) for r in range(3) for i, cid in enumerate([ARIAS, BACKJACK, ARIANNA][:3]))
+        s_ += ''.join(card(x + 190 + i * 46, y + 20 + r * 67, 46, cid) for r in range(3) for i, cid in enumerate([CHANDRA, STOVIE, LADY]))
+        s_ += tri(x + 168, y + 120, size=12, rotate=-90, theme=theme) + tri(x + 176, y + 120, size=12, rotate=90, theme=theme)
+        return s_ + caption(x + 128, y + 236, 'Pool · 3 modules')
+
+    def busy(x, y):
+        return line(x, y + 40, 330, '<span class="label">Art</span><span style="width:8px"></span><span>13,880 of 14,709</span>') + tri(x + 160, y + 120, theme=theme) + caption(x + 172, y + 132, 'Working 48%')
+
+    def on_card(x, y):
+        return card(x, y + 10, 180, LADY, kind='full') + tri(x + 90, y + 120, over_card=True) + caption(x + 102, y + 132, 'Open it large · Hold', over_card=True)
+
+    def focus(x, y):
+        rows_ = [('Auto save', words(('On', 'm'), ('Off', 'q'))), ('Groups out', words(('As is', 'q'), ('Fitted', 'm'), ('Separate', 'q'))), ('Screenshot', words(('Picture', 'm'), ('List', 'q')))]
+        s_ = ''.join(line(x + 24, y + 20 + i * 32, 330, f'<span style="width:110px">{t}</span>{v}') for i, (t, v) in enumerate(rows_))
+        # The keys' place: a small triangle in the margin, pointing at the control.
+        return s_ + tri(x + 12, y + 32 + 32, size=8, rotate=90, theme=theme)
+
+    states = [('At rest', rest), ('Over a target', over), ('Pressed', pressed), ('Disabled, and why', disabled), ('Busy', busy),
+              ('Over a card', on_card), ('Carrying a card', carrying), ('Over text', text), ('Resizing a pane', resize), ('Focus: the keys’ place', focus)]
+    for i, (t, f) in enumerate(states):
+        cell(i, t, f)
+    out.extend(cells)
+    page('21-cursor', theme, w, h, ''.join(out))
+
+
+def play_marks(theme):
+    """kai: the rule is for chrome; marks on cards and play surfaces stay, redrawn to sit quietly (NEUE-UI §12)."""
     global selected_mode
-    w, h = 1920, 1800
-    out = [at(48, 32, '<div class="label">kai’s choices that are lines or frames</div><div class="title">As they are, and with the rule applied</div>', 1600)]
-    # 1. Selected card and group outlines: three deck renderings side by side.
-    labels = [('As they are: the 5 px outline, the name tab, the selected card framed in paper and ink', 'kept', 'frame'),
-              ('The name over the piece, its colour as a marker; the selected card stands up, its name in the row', 'marker', 'lift'),
-              ('The name alone over the piece; no colour on the deck at all', 'names', 'lift')]
-    for k, (t, mode, sel) in enumerate(labels):
-        x0 = 48 + k * 624
-        selected_mode = sel
-        out.append(at(x0, 112, f'<div class="label" style="width:580px">{chr(65+k)} · {esc(t)}</div>', 600))
-        out.append(deck_area(theme, selected=(0, 12), outlines=mode, x0=x0, top=152, cw=44, extra_side=False, width=580))
-        if sel == 'lift':
-            out.append(line(x0, 152 + 24 * 0 + 512, 580, '<span class="label">Selected</span><span style="width:12px"></span><span>Lovely Labrynth of the Silver Castle</span>'))
-    out.append(at(48, 720, '<div style="width:1800px">Recommendation: <span class="m">B</span>. The colour is kai’s exception and stays, as a marker the size of a capital before the group’s name; '
-                          'the space between pieces (a whole gap) does what the outline did. kai asked twice for a wider outline (1.0.17, 1.0.18), so A is an honest answer too. '
-                          'The selected card stands up out of the page as it does now, and the row over the deck says its name.</div>', 1800))
-    # 2. The duel's zones.
-    y = 840
-    out.append(at(48, y, '<div class="label">The duel’s zones</div>', 600))
-    cw = 72
-    chh = round(cw * 1185 / 813)
-    variants = [('A · Outlined, as now', 'kept'), ('B · Corners only', 'corners'), ('C · Nothing: an empty zone is space, named only when a card may go there', 'none')]
-    for k, (t, mode) in enumerate(variants):
-        x0 = 48 + k * 624
-        out.append(at(x0, y + 32, f'<div class="label" style="width:580px">{esc(t)}</div>'))
-        for r in range(2):
-            for i in range(5):
-                x, yy = x0 + i * (cw + 12), y + 64 + r * (chh + 12)
-                if mode == 'kept':
-                    out.append(f'<div class="abs" style="left:{x}px;top:{yy}px;width:{cw}px;height:{chh}px;outline:1px solid var(--quiet);outline-offset:-1px"></div>')
-                elif mode == 'corners':
-                    arm = 6
-                    s = f'position:absolute;width:{arm}px;height:{arm}px;border-color:var(--quiet);border-style:solid;'
-                    out.append(f'<div style="{s}left:{x}px;top:{yy}px;border-width:1px 0 0 1px"></div><div style="{s}left:{x+cw-arm}px;top:{yy}px;border-width:1px 1px 0 0"></div>'
-                               f'<div style="{s}left:{x}px;top:{yy+chh-arm}px;border-width:0 0 1px 1px"></div><div style="{s}left:{x+cw-arm}px;top:{yy+chh-arm}px;border-width:0 1px 1px 0"></div>')
-                elif mode == 'none' and r == 1 and i in (1, 3):
-                    out.append(at(x, yy + chh / 2 - 8, f'<div class="label q" style="width:{cw}px;text-align:center">M{i+1}</div>'))
-        out.append(card(x0 + 2 * (cw + 12), y + 64 + chh + 12, cw, CHANDRA, kind='full'))
-        out.append(card(x0 + 2 * (cw + 12), y + 64, cw, ARIAS, kind='full'))
-    out.append(at(48, y + 64 + 2 * chh + 40, '<div style="width:1800px">Recommendation: <span class="m">A, kept</span>. The table is a picture of a mat, which is content; a zone you cannot see is a zone you cannot drop on. '
-                                       'C is honest for a player who knows the mat by heart, and is offered beside it if kai wants the table bare: the zone’s name comes up under a carried card (the drop’s words, DuelDrop).</div>', 1800))
-    # 3. Ai World's windows.
-    y = 1240
-    out.append(at(48, y, '<div class="label">Ai World’s windows</div>', 600))
-    wv = [('A · An ink title bar, a 3 dp keep-out edge, as now', 'kept'), ('B · The title as words; windows tiled, never overlapping', 'tiled')]
-    for k, (t, mode) in enumerate(wv):
+    w, h = 1920, 1500
+    out = [at(48, 32, '<div class="label">Marks on cards and play surfaces</div><div class="title">Master UI today, and redrawn for Neue UI</div>', 1400)]
+    for k, (t, mode, sel) in enumerate((('Master UI: 5 px outline, micro-caps tab, the selected card framed in paper and ink', 'master', 'frame'),
+                                        ('Neue UI: 3 px outline, the tab in Label, the selected card a single 2 px ink line', 'neue', 'line'))):
         x0 = 48 + k * 936
-        out.append(at(x0, y + 32, f'<div class="label">{esc(t)}</div>'))
-        if mode == 'kept':
-            for j, (dx, dy, tt) in enumerate(((0, 0, 'Files'), (220, 80, 'Terminal'))):
-                out.append(f'<div class="abs" style="left:{x0+dx}px;top:{y+64+dy}px;width:420px;height:260px;background:var(--paper);outline:1px solid var(--ink)"></div>')
-                out.append(f'<div class="abs" style="left:{x0+dx}px;top:{y+64+dy}px;width:420px;height:24px;background:var(--ink);color:var(--paper);padding-left:8px;line-height:24px" >{tt}</div>')
-                out.append(at(x0 + dx + 8, y + 64 + dy + 32, '<div>notes.md</div><div>study.js</div><div>field.csv</div>' if tt == 'Files' else '<div>$ run study.js</div><div class="q">Read 1,204 hands</div>', 380))
-        else:
-            for j, (dx, tt) in enumerate(((0, 'Files'), (440, 'Terminal'))):
-                out.append(at(x0 + dx, y + 64, f'<div class="label">{tt}</div>' + ('<div>notes.md</div><div>study.js</div><div>field.csv</div>' if tt == 'Files' else '<div>$ run study.js</div><div class="q">Read 1,204 hands</div>'), 400))
-    out.append(at(48, y + 448, '<div style="width:1800px">Recommendation: <span class="m">A, kept</span>. kai asked for “a simulation of a computer desktop”: windows overlap, and overlapping windows need an edge. '
-                               'The World is Ai’s computer, drawn as content (WorldPaint); its chrome — the taskbar, the launcher — follows Neue UI.</div>', 1800))
-    page('22-kai-choices', theme, w, h, ''.join(out))
+        selected_mode = sel
+        out.append(at(x0, 112, f'<div class="label">{esc(t)}</div>', 900))
+        out.append(deck_area(theme, selected=(0, 12), outlines=mode, x0=x0, top=136, cw=56, extra_side=False, width=880))
+    # The duel's zones.
+    y = 820
+    out.append(at(48, y, '<div class="label">The duel’s zones</div>', 600))
+    cw = 80
+    chh = round(cw * 1185 / 813)
+    for k, mode in enumerate(('master', 'neue')):
+        x0 = 48 + k * 936
+        out.append(at(x0, y + 28, f'<div class="label">{"Master UI: ink outlines, names in micro caps, a mono plate" if mode == "master" else "Neue UI: quiet 1 px outlines, names in Label, the plate in Text Medium"}</div>'))
+        for i in range(5):
+            x = x0 + i * (cw + 12)
+            for r in range(2):
+                yy = y + 60 + r * (chh + 12)
+                col = 'var(--ink)' if mode == 'master' else 'var(--quiet)'
+                op = 'opacity:.45;' if mode == 'master' else ''
+                out.append(f'<div class="abs" style="left:{x}px;top:{yy}px;width:{cw}px;height:{chh}px;outline:1px solid {col};outline-offset:-1px;{op}"></div>')
+        lab = '<span style="font-family:Inter;font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.7">Banished</span>' if mode == 'master' else '<span class="label q">Banished</span>'
+        out.append(at(x0 + 4 * (cw + 12), y + 60 + chh / 2 - 8, f'<div style="width:{cw}px;text-align:center">{lab}</div>'))
+        out.append(card(x0 + 2 * (cw + 12), y + 60, cw, STOVIE, kind='full'))
+        out.append(card(x0 + 2 * (cw + 12), y + 60 + chh + 12, cw, CHANDRA, kind='full'))
+        plate = ('font-family:monospace;font-size:11px;background:#000;color:#fff;line-height:18px' if mode == 'master'
+                 else 'font-size:14px;font-weight:500;background:rgba(0,0,0,.72);color:#fff;line-height:20px')
+        for r, v in ((0, '0 / 2000'), (1, '1500 / 0')):
+            out.append(at(x0 + 2 * (cw + 12), y + 60 + r * (chh + 12) + chh - 20, f'<div style="width:{cw}px;text-align:center;{plate}">{v}</div>'))
+    # Ai World's windows.
+    y = 1150
+    out.append(at(48, y, '<div class="label">Ai World’s windows</div>', 600))
+    for k, mode in enumerate(('master', 'neue')):
+        x0 = 48 + k * 936
+        out.append(at(x0, y + 28, f'<div class="label">{"Master UI: an ink title bar in micro caps, a 3 dp keep-out band" if mode == "master" else "Neue UI: the ink title bar kept, its title in Label, a 1 dp ink edge"}</div>'))
+        for j, (dx, dy, tt) in enumerate(((0, 0, 'Files'), (240, 70, 'Terminal'))):
+            wx, wy = x0 + dx, y + 64 + dy
+            edge = 'box-shadow:0 0 0 3px var(--paper),0 0 0 4px var(--ink);' if mode == 'master' else 'outline:1px solid var(--ink);'
+            out.append(f'<div class="abs" style="left:{wx}px;top:{wy}px;width:400px;height:200px;background:var(--paper);{edge}"></div>')
+            title = (f'<span style="font-family:Inter;font-size:10px;letter-spacing:.08em;text-transform:uppercase">{tt}</span>' if mode == 'master'
+                     else f'<span class="label">{tt}</span>')
+            out.append(f'<div class="abs" style="left:{wx}px;top:{wy}px;width:400px;height:24px;background:var(--ink);color:var(--paper);padding-left:8px;line-height:24px;display:flex;align-items:center">{title}<span class="grow"></span><span class="label" style="padding-right:8px">×</span></div>')
+            body = '<div>notes.md</div><div>study.js</div><div>field.csv</div>' if tt == 'Files' else '<div>$ run study.js</div><div class="q">Read 1,204 hands</div>'
+            out.append(at(wx + 8, wy + 32, body, 380))
+    page('22-play-marks', theme, w, h, ''.join(out))
 
 
 def choices_menu(theme='light'):
@@ -913,11 +939,11 @@ def specimen(theme):
     y += 96
     out.append(at(48, y, '<div class="label">Every purpose without a box or a line</div>', 900))
     y += 32
-    rules = [('Pressable', 'A verb, in words; “…” when it asks before it acts, “→” when it goes somewhere. The cursor frames it.'),
+    rules = [('Pressable', 'A verb, in words; “…” when it asks before it acts, “→” when it goes somewhere. The cursor’s caption says what it does.'),
              ('Primary', 'Medium, last on its line: Cancel   Add the opponent'),
              ('Chosen, on', 'Medium in ink; the rest Regular and quiet: As is  Fitted  Separate'),
              ('Disabled', 'Quiet, and the cursor’s caption says why: Redo'),
-             ('Focus', 'The cursor’s marks, round the control the keys are on'),
+             ('Focus', 'A small triangle in the margin, pointing at the control the keys are on'),
              ('Error', 'The label says it: Name · needed'),
              ('Busy', 'Words and a figure: Art 13,880 of 14,709 · Working 12 s'),
              ('Over the page', 'On paper: a menu on a ground of paper, a dialog over a veil'),
@@ -943,9 +969,9 @@ def main():
         phone_builder(theme)
         phone_decks(theme)
         specimen(theme)
+        cursor_board(theme)
+        play_marks(theme)
     choices_selection()
-    choices_focus_cursor()
-    choices_kai()
     choices_menu()
     print('wrote', len(os.listdir(OUT)), 'pages into', OUT)
 

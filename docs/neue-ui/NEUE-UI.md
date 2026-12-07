@@ -13,8 +13,10 @@ This document is written to be enforced. Every rule in it is either held by `Neu
 will hold it. The pictures in `boards/` are the spec: where these words and a board disagree, the board wins, as in the
 guide. `INVENTORY.md` is what Master UI draws today and what each mark is for; `PLAN.md` is the order it is replaced in.
 
-**Status**: Phase 0, for kai's review. Three decisions are kai's and are open: what *Material* is (§9), whether the rule
-reaches the four things kai chose by name that are lines or frames (§12), and the family cursor (§8).
+**Status**: Phase 0. kai answered the three open questions on 2026-12-07: **Material** is an in-between version, a
+coloured, animated pixel ground, designed in a round of its own (§9 is its brief); **the rule is for chrome only** — the
+marks on cards and play surfaces stay, redrawn to sit quietly (§12); and **a new cursor**, a triangle with a bare
+caption, replaces Crop caption (§8).
 
 ---
 
@@ -134,13 +136,17 @@ Two fills, one quiet step for words, a veil, and the text selection. Nothing els
 | `selection` | ink at 18 % | ink at 24 % | ink at 30 % | selected text in a field (the platform's), never a row |
 | `caret` | ink | ink | ink | the text caret, 1 dp |
 
+- **No token assumes the ground is flat or one of two extremes.** Light and Dark are two *grounds* that happen to be
+  flat; Material (§9) is a third that is not. So every token is defined against the ground's luminance band, not against
+  white or black, and nothing in chrome samples the ground's colour or draws its own behind type. The veil and the
+  menu's ground are the ground's own states (`recede`, `hold`, §9.2), which a flat ground draws as paper.
 - **The ramp is gone.** `ink70`, `ink45`, `ink25`, `ink12` and `ink06` existed to draw secondary words, outlines,
   hairlines and washes; outlines, hairlines and washes are gone, and secondary words are either ink (Regular) or quiet.
   `INVENTORY.md` §1 counts 287 uses of `ink12`/`ink06`: each was a line or a fill.
 - **Why 62 %.** Quiet carries words, so it must clear 4.5 : 1 with margin on both fills (6.2 : 1 on white, 7.8 : 1 on
   black). It is never used below 12 Medium, so the smallest quiet words are 12 Medium at 6.2 : 1.
 - **Disabled is quiet**, as unchosen is. They are told apart by place and by what the cursor says: an unchosen option
-  stands among its siblings and the cursor frames it; a disabled action has no frame, shows the cursor's not-allowed state
+  stands among its siblings and the cursor's caption names it; a disabled action shows the cursor's not-allowed state
   and says why (`reason`). In a set of options a disabled one is rare; it keeps the quiet and says why on hover.
 
 ## 5. Motion
@@ -148,6 +154,8 @@ Two fills, one quiet step for words, a veil, and the text selection. Nothing els
 Unchanged where it matters, simpler where it does not:
 
 - **Cards move** — `DeskLean`, the carried card's tilt and lift, the deck making way, zen — exactly as now.
+- **Material's ground** (§9.2) is kai's one exception beside the cards: slow, at a declared rate, still for reduced
+  motion.
 - **Chrome never moves.** A bar comes out *over* the page (`EdgeReveal`) by appearing, as now.
 - **State changes are instant.** Master UI faded colours over 120 ms (`animatedColor`); a word is Medium or it is not, so
   there is nothing to fade. Instant states request no frames: a hovered row costs one frame, not eight.
@@ -162,7 +170,7 @@ The purposes are `INVENTORY.md` §5's. Each is answered here and drawn on a boar
 
 An action is **a verb in Text**, placed where actions are (the bar's right, a row's end, a dialog's foot), with `…` or
 `→` when it opens or goes (§3.3). Its hit area is its line: at least 24 high and its words plus 8 each side on the desk;
-**48 × 48 to a finger** (`TouchMetrics`, unchanged). The cursor frames it on hover (§8). Nothing else marks it: the page
+**48 × 48 to a finger** (`TouchMetrics`, unchanged). The cursor's caption names it on hover (§8). Nothing else marks it: the page
 has few enough words that a verb at the end of a line reads as a press, as a link does on a page of text.
 
 ### 6.2 Ranking actions
@@ -174,14 +182,14 @@ save: `Save` Medium; `Saved` quiet).
 
 ### 6.3 Hover
 
-**The family cursor frames what a press would hit** and its caption says what it does (§8). The word itself does not
-change: a hover that recolours words makes a row of verbs shimmer as the pointer crosses it. On a touch screen there is no
-hover, as now.
+**The cursor's caption says what a press would do** (§8): over an action it appears beside the triangle, bare type, the
+verb and its key (`Export the deck · Ctrl E`). The word itself does not change: a hover that recolours words makes a row
+of verbs shimmer as the pointer crosses it. On a touch screen there is no hover, as now.
 
 ### 6.4 Pressed
 
-The cursor's marks fill solid while the button is held (Crop caption's pressed state). A finger's press shows nothing
-until it lifts (haptics stay for hand events only, `DeskFeel`).
+The cursor's triangle turns hollow while the button is held. A finger's press shows nothing until it lifts (haptics stay
+for hand events only, `DeskFeel`).
 
 ### 6.5 Chosen, on and off — two honest ways (`20-selection`)
 
@@ -196,21 +204,21 @@ To keep the layout still, each option reserves its **Medium** width, so choosing
 (Settings, dialogs) a switch is its name and two state words: `Auto save   On  Off`. The screen reader hears
 `selected` / `on` (semantics, as now).
 
-### 6.6 Focus — the keyboard's place (`21-focus-cursor`)
+### 6.6 Focus — the keyboard's place (`21-cursor`)
 
-- **1 · The cursor's marks, round the focused control (recommended).** The same four trim marks that frame what the
-  pointer is on frame what the keys are on: one picture for "this is what acts". They step with the focus and never move
-  by themselves. Drawn by the cursor layer, so a control needs nothing of its own.
-- **2 · An arrow in the margin.** A `→` in the gutter before the row in focus. Type, not a mark: it survives the cursor
-  being dropped (§8 C).
+**The cursor's triangle, small, in the margin, pointing at the control the keys are on.** One shape for "this is what
+acts", pointer and keys alike: the pointer's triangle is where the mouse is, the focus triangle stands still before what
+the keys will press, and steps when they move. It is drawn by the cursor layer (one node, not one per control), 8 dp
+wide, ink, in the gutter before the control's words or, in a row of words, under the word's first letter. It never
+moves by itself; it steps. The duel's focus ring (`DuelFocus`) becomes the same mark at the focused card's corner.
 
-Both are seen at 3 : 1 or better against the page (WCAG 2.4.7; the marks are ink, 2 dp). The duel's focus ring
-(`DuelFocus`) becomes the marks as well.
+It is seen at 3 : 1 or better against the page and against a card (WCAG 2.4.7): ink on paper, and over a card paper with
+an ink edge, as the triangle is (§8).
 
 ### 6.7 Disabled, and why
 
-Quiet, no frame on hover, and the cursor's not-allowed state with the `reason` as its caption (unchanged hooks:
-`cursor(reason = …)`, `explainsWhenDisabled`). The screen reader hears "unavailable" and the reason.
+Quiet, and the cursor's not-allowed state: the triangle at half strength with the `reason` as its caption, in quiet
+(unchanged hooks: `cursor(reason = …)`, `explainsWhenDisabled`). The screen reader hears "unavailable" and the reason.
 
 ### 6.8 Choosing one of many: selects and menus
 
@@ -222,20 +230,22 @@ entry in Medium.
 **Paper is the only ground.** A menu, a tooltip, a note (toast) stands on a ground of paper reaching one line's padding
 (16) past its words, with **no edge**: over the page it is invisible, and the menu's words simply appear on a page
 cleared for them; over cards it is the page coming through. Entries are lines of 24 (48 to a finger); groups of entries
-are half a line apart; a key or a hint stands right in Label quiet. The entry under the pointer is framed by the cursor.
+are half a line apart; a key or a hint stands right in Label quiet. The entry under the pointer is the one the cursor's
+caption names; the entry the keys are on has the focus triangle (§6.6).
 
 The alternative, boarded as `23-menu-veil`: a menu over the **veil**, the whole window receding as for a dialog.
-Clearer, heavier, and it hides the card the menu is about. **Recommended: the ground** (`05-menu`).
+Clearer, heavier, and it hides the card the menu is about. **Recommended: the ground** (`05-menu`). On Material the
+ground is the ground's own `hold` (§9.2), never a patch of paper.
 
-**Tooltips** move into the cursor's caption on the desk (§8): one place under the pointer for words about what is under
-it. Where the cursor steps aside (a native field's menu), the tip stands on paper. A tip near the window's foot opens
+**Tooltips** move into the cursor's caption on the desk (§8): one place beside the pointer for words about what is
+under it. Where the cursor steps aside (a native field's menu), the tip stands on paper. A tip near the window's foot opens
 above, as now.
 
 ### 6.10 Interrupting: dialogs and drawers
 
 A dialog is **words on the veil**: its title in Title, its words in Text, its fields with labels above, its actions at
 the foot on the right, the one to press last and in Medium. **No frame**: the veil makes the page recede to 12 %, and
-the dialog is the only ink left. It is laid on the grid — five modules wide (584) by default, centred on the window's
+the dialog is the only ink left. (On Material the veil is the ground's own `recede`, §9.2.) It is laid on the grid — five modules wide (584) by default, centred on the window's
 modules, its top on a line. Esc, Back and a press on the veil close it, as now (`Overlays.dialogs`). A drawer is the same
 over the veil, its words from the window's right edge, a whole pane wide.
 
@@ -313,45 +323,101 @@ The boards are the authority; these are the rules they follow.
   words along the bottom on a ground of paper (`Builder Decks Duel Prep More`, the current page in Medium).
 - **Every page** puts its subject in the bar at the deck's edge and its body on the modules. Boards: `01`–`10`.
 
-## 8. The family cursor — open for kai (`21-focus-cursor`)
+## 8. The cursor: a triangle with a bare caption (`21-cursor`)
 
-Crop caption is four trim marks round a point, framing what is under it, with a caption in an ink block. In a system with
-no boxes it carries more than it did: **it is hover** (§6.3), **it is the tooltip** (§6.9), and it can be **focus**
-(§6.6).
+kai, 2026-12-07: *"We'll make a new cursor, a triangle, that will still have captions but no box around the caption so it
+aligns with our new UI."* It replaces Crop caption (`core/input/CropCaption.kt`, `neue/cursor/FamilyCursor.kt`,
+`docs/master-ui/CURSOR.md`); its own spec, `docs/neue-ui/CURSOR.md`, comes with slice 2. The hooks stay —
+`Modifier.cursor(…)`, `cursorPointer(…)` with `caption`, `label`, `reason`, `value`, `showsWords`, `emphasis` — and their
+labels stay the screen-reader names.
 
-- **A · Kept as it is** (recommended). The marks are the pointer, not chrome. The caption keeps its ink block, the one
-  block in the app, because it must read over card art.
-- **B · Kept, its caption as bare words**, drawn in difference like the marks. Lighter; over card art it reads worse.
-- **C · Dropped**: the system arrow. Nothing then says what a press will do before it is made, and hover has no carrier:
-  every control would need a hover state of its own, which in a system of words means recolouring words (§6.3's
-  shimmer). If kai drops it, focus is §6.6's arrow, and hover recolours an action from ink to Medium.
+**The triangle.** A solid isosceles triangle, 16 dp tall and 11 dp wide, its tip the hotspot, leaning 20° left as a
+pointer does. It is drawn in **difference** on paper and ink (so it reads on any flat ground), and over a card **in paper
+with a 1 dp ink edge** (`emphasis`, as Crop caption's heavier marks were over a card). No trim marks, no frame round the
+target, no box round the caption.
 
-Either way the caption's type becomes Label (12 Medium, no capitals); `CropCaption`'s arithmetic is unchanged.
+**The caption.** Label (12 Medium) beside the triangle, 8 dp right of its tip and on the tip's line, never boxed. On
+paper and ink it is ink; over a card or any picture it is paper with a 1 dp ink edge round each glyph, so it reads on
+art. It flips left of the triangle near the window's right edge and above near the foot, and never leaves the window.
+
+| State | Triangle | Caption |
+|---|---|---|
+| **At rest** (nothing to press) | solid | none |
+| **Over a target** | solid | what a press will do, and its key: `Export the deck · Ctrl E`; over words that already say it, the key alone, or a fuller sentence |
+| **Pressed** | hollow (its 1.5 dp outline) | the caption stays |
+| **Disabled** | at half strength | the `reason`, in quiet: `Nothing to redo` |
+| **Carrying a card** | hidden: the carried card is the pointer | the drop's words (`DuelDrop`, the deck's): `Into the Side Deck` |
+| **Over text** | a caret the height of the type, capped by a small triangle | `Edit` until the field has focus |
+| **Resizing** | two triangles pointing apart along the axis | the name and the live value: `Pool · 3 modules` |
+| **Busy** | solid | `Working 48%` |
+| **Focus** (§6.6) | a small triangle in the margin, pointing at the focused control | none |
+
+**Chessy's paw stays hers** (`CursorMode.PAW` in her room). The crash reporter keeps the system arrow. Where the
+toolkit cannot hide the system pointer, the arrow stays, as now. `CropCaption`'s placement arithmetic (flip near the
+edges, wide targets follow the pointer) carries over to the caption; its frame and arms go.
 
 ## 9. Light, Dark and Material
 
-- **Light** is `paper = #FFF`, `ink = #000`; **Dark** is the exact inversion, as Master UI's Paper and Ink are. High
-  contrast moves `quiet` and `veil` in both (§4). Boards: every screen `-light` and `-dark`.
-- **Material is open until kai says what it means.** The three readings, and what each does to the tokens:
-  1. **A translucent system material** (macOS's vibrancy, Windows' Mica and Acrylic): `paper` becomes the window's
-     blurred backdrop on the desk; `veil` a thicker material. It needs platform work on each OS (Compose cannot blur what
-     is behind the window; a native view under the canvas can), it is not available on Linux or the web page, and words
-     on a moving backdrop need a contrast floor that `quiet` may not meet.
-  2. **A physical surface drawn in the app** (paper with a grain, a mat, card stock): `paper` becomes a texture drawn
-     once and cached; `ink` stays. Portable everywhere, no per-OS work; it bends "no fill" for the page's ground only.
-  3. **The system's dynamic colours** (Android's Material You, the accent of macOS and Windows): `paper` and `ink` take a
-     tinted pair from the system; `quiet` and `veil` derive from them. Cheap on Android, partial on the desk, and it
-     brings colour into chrome, which Neue UI otherwise has none of.
-  The tokens are a struct (`NuColors`) chosen by `look` (§14), so a third look is a third constructor and nothing else in
-  the kit changes, whichever kai picks. The Settings board shows `Material` as the third choice, its words saying it
-  waits for kai.
+### 9.1 Light and Dark
+
+**Light** is paper `#FFF` and ink `#000`; **Dark** is the exact inversion, as Master UI's Paper and Ink are. High
+contrast moves `quiet` and `veil` in both (§4). Every screen is boarded `-light` and `-dark`.
+
+### 9.2 Material — the brief
+
+kai, 2026-12-07: *"A fully digital feeling pixel matrix in color but is subtle and not distracting that feels layered and
+alive/animated, the idea is that users can choose between light dark and something inbetween, so we offer an option for
+all users. We can hold a separate design session that calls for me to provide feedback and directions for proposals."*
+
+Material is **the in-between version**: neither light nor dark, a coloured, digital pixel matrix as the ground, subtle,
+layered, alive. Its proposals are a design round of their own with kai (the session on `claude/neue-ui-material`), which
+ends in `docs/neue-ui/material/MATERIAL.md`; this branch builds it from that spec. **This system's type and grid are its
+authority**: Material changes the ground, never the words, the sizes, the grid or the kit.
+
+**Constraints every proposal meets** (engineering, not taste):
+
+- **Body text keeps at least 4.5 : 1** over every state of the animation, at every point text can stand (and the quiet
+  step its 4.5 : 1 as well).
+- **Card art stays the strongest colour on screen.**
+- **It does not distract**: slow, low-contrast motion, and **a still frame when the system asks for reduced motion**.
+- **It is cheap**: a declared, low frame rate; it stops when the window is hidden, minimised or unfocused; it runs on a
+  phone and in the browser (the Lounge's page). It is something a shader or a small tile can draw, and it states its
+  frame budget, which the studio's `tools/budgets.json` then holds.
+- **It is two new exceptions on kai's word** — motion that is not a card, and colour in the chrome's ground — so it lives
+  in its own file (`neue/theme/MaterialGround.kt`, or a shader beside it) with its own entry in the law (§13), as the foil
+  and zen's shadows have.
+
+**The slots a ground fills.** The kit draws on a *ground*, not on white or black. Light and Dark are two flat grounds;
+Material is a third. A ground provides:
+
+| Slot | What it is | Light / Dark fill it with |
+|---|---|---|
+| `draw` | the ground itself, under everything, at its declared frame rate (0 for a flat ground) | paper, flat |
+| `band` | the luminance range the ground stays within, everywhere and at every moment | 1.0 / 0.0 |
+| `ink`, `quiet` | the two word colours that clear 4.5 : 1 (ink 7 : 1) against every luminance in the band | black and black at 62 % / white and white at 62 % |
+| `selection`, `caret` | the text field's two marks, from `ink` | from ink |
+| `recede` | how the ground settles under a dialog, the palette or a drawer: **the ground's own quieter state** (slower, closer to one end of its band), drawn by the ground | the veil, paper at 88 % |
+| `hold(rect)` | how the ground calms locally under a menu, a tip or a note: the ground's own still, even state inside the rect, with **no edge** | paper inside the rect |
+| `still` | the frame it shows for reduced motion and while the window is hidden or unfocused | itself |
+| `isDarkish` | which way its band leans, for the content that needs to know (the foil's light, Chessy's ink) | false / true |
+
+**What a ground may never do**: put a box, a scrim or a shadow behind type; draw an edge; take a colour from a card;
+move faster than its declared rate; draw anything inside the deck's cards. Chrome never samples the ground: it is
+handed `ink` and `quiet` and sets its words in them.
+
+**What a proposal shows** (for kai): the ground animated, with a real screen of the app laid over it in this system's
+type — the builder at desk size and a list page at phone size — its `recede` under a dialog and its `hold` under a menu,
+its still frame, its frame budget, and the contrast of `ink` and `quiet` measured over its band.
+
+The tokens are a struct chosen by `look` (§14); Material is one more constructor and its ground, and nothing else in the
+kit changes. Settings offers Light, Dark and Material; Material appears there when it is built.
 
 ## 10. Accessibility
 
 - **Contrast**: ink 21 : 1; quiet 6.2 : 1 (light) and 7.8 : 1 (dark); nothing is set fainter than quiet, and nothing in
   quiet below 12 Medium. `NeueUiLawTest` computes each token over its paper as `MasterUiLawTest` does today.
-- **A focus the keys can see**: §6.6, ink at 2 dp, 3 : 1 or better against the page and against a card (the marks are
-  drawn in difference, and over a card in paper with an ink edge, as today's `emphasis`).
+- **A focus the keys can see**: §6.6, the focus triangle in ink, 3 : 1 or better against the page and, in paper with an
+  ink edge, against a card.
 - **Targets**: 24 × 24 minimum on the desk (WCAG 2.5.8), 48 × 48 to a finger (`TouchMetrics`, unchanged); a word's hit
   area is its line, not its letters.
 - **Names**: with icons gone, every control's accessible name is its visible words (WCAG 2.5.3, label in name). The
@@ -372,17 +438,20 @@ These are content, not chrome, and Neue UI does not touch how they look:
   paint** (`WorldPaint`, `IconPaint`: Ai's computer, drawn as a picture of one), **zen's shadows and glow**
   (`ZenShadows`), **charts of data** (§6.19), the QR code.
 
-## 12. The four things kai chose by name that are lines or frames — open for kai (`22-kai-choices`)
+## 12. Marks on cards and play surfaces stay, redrawn to sit quietly (`22-play-marks`)
 
-The coordinator's instruction until kai answers: the rule governs chrome; these stay as they are on the screen boards,
-and the alternatives are boarded beside them.
+kai's answer, 2026-12-07: the rule is for chrome. Bars, panels, buttons, inputs, menus, dialogs and tables obey it. The
+marks on cards and play surfaces stay, redrawn to sit quietly with the new style:
 
-| | As it is (on the screen boards) | With the rule applied | Recommended |
-|---|---|---|---|
-| **The frame round a selected card** | framed outside its edge in paper and ink, standing up | stands up (lifted, `DeskLean`), its name said in the row over the deck: `Selected  Lovely Labrynth…` | the lift with its name (B); the frame is honest too |
-| **Group outlines and name tabs** | a 5 px outline in the group's colour in the gap, the name on a tab in that colour | **B**: the name in Label over the piece with a 12 dp marker of its colour before it; the whole gap separates. **C**: the name alone, no colour on the deck | **B** — the colour is kai's exception and stays as a marker; kai asked twice for a *wider* outline (1.0.17, 1.0.18), so A is an honest answer |
-| **The duel's zones** | 1 dp outlines | **B** corners only; **C** nothing — an empty zone is space, named in quiet only where a carried card may go | **A, kept**: the table is a picture of a mat (content); a zone you cannot see is one you cannot drop on |
-| **Ai World's windows** | an ink title bar, a 3 dp keep-out edge | the title as words, windows tiled, never overlapping | **A, kept**: kai asked for "a simulation of a computer desktop"; windows overlap, and overlapping windows need an edge. Its taskbar and launcher follow Neue UI |
+| | Master UI today | Redrawn for Neue UI |
+|---|---|---|
+| **The selected card** | framed outside its edge in 3 dp of paper and 1 dp of ink, standing up | stands up as now (the lift is `DeskLean`'s); **one 2 dp ink line, 4 dp outside its edge**, no paper ring — a single line, the weight of the triangle's edge |
+| **Group outlines** | 5 dp in the group's colour, in the gap round each piece | **3 dp** in the group's colour, hugging the piece, so the whole gap round it is space again; the colour is the group marker's (kai's exception) |
+| **Group name tabs** | a block of the group's colour rising from the piece's top edge, its name in micro caps | **the name in Label (12 Medium), sentence case, on a tab exactly its words' height (16) and its words plus 6 each side**, standing on the outline; letters black or white by the colour's luminance, as now |
+| **The duel's zones** | 1 dp outlines; names (Banished, Extra) in micro caps | **1 dp outlines in quiet**, their names in Label quiet, sentence case; the chain's well and its words in the Neue type; the ATK/DEF plate in Text Medium on the card's foot (a mark on a card) |
+| **Ai World's windows** | an ink title bar, a 3 dp keep-out edge, micro-caps title | **the ink title bar keeps**, its title in Label, sentence case; **a 1 dp ink edge** in place of the 3 dp keep-out band; the taskbar and launcher are chrome and follow Neue UI |
+
+They are content in the law (§13): drawn in named files with their own allowances.
 
 ## 13. `NeueUiLawTest` — what replaces `MasterUiLawTest`
 
@@ -400,7 +469,10 @@ files named for content (§11; the allow-lists are the content files by name, as
 | two fills, one quiet | any colour but the `NuColors` tokens; `ink.copy(alpha` and `.copy(alpha =` on a token in chrome |
 | no capitals for emphasis | `.uppercase()` on words the kit draws (`Micro` is gone) |
 | the old law, kept | radius, shadow, blur (but `ZenShadows`), gradient, colour literal, Material, `spring(`, animated movement in chrome and in `world/` (but `DeskAvatar`), `Thread(` |
-| contrast | every token over its paper, both looks and High contrast: ink ≥ 7 : 1, quiet ≥ 4.5 : 1; no words in a fainter token |
+| contrast | every token over its ground's band, every look and High contrast: ink ≥ 7 : 1, quiet ≥ 4.5 : 1; no words in a fainter token |
+| Material's two exceptions | motion and colour in the ground only in `MaterialGround` (or its shader); its declared frame rate and its `still` are read by a test |
+| the cursor | the triangle and its caption drawn only in `neue/cursor/`; no `drawRect` or box round a caption there |
+| play marks (§12) | lines only in the named files: the deck's piece outlines and tabs (`builder/Pieces.kt`, `GroupMarkers.kt`), the selected card's line, the duel's zones (`DuelTable.kt`), World's windows (`WindowFrame.kt`, `WorldPaint.kt`) |
 
 `ScreenReaderTest` moves to the new kit unchanged in what it asks. The guide's own laws (`BookFrameATest`,
 `BookLayoutLawTest`) are untouched.
@@ -412,8 +484,8 @@ Lounge's web page takes it too. Names are `Nu*`.
 
 | Master UI | Neue UI | Note |
 |---|---|---|
-| `MuColors(paper, ink, ink70, ink45, ink25, ink12, ink06, overlay, isInk, high)` | `NuColors(paper, ink, quiet, veil, selection, isDark, high)` | `ink70` → `ink`; `ink45` → `quiet`; `ink25`, `ink12`, `ink06` → nothing (their users go); `overlay` → `veil` |
-| `MuColors.of(ink, high)` | `NuColors.of(look, high)` | `look` = Light, Dark (Material later) |
+| `MuColors(paper, ink, ink70, ink45, ink25, ink12, ink06, overlay, isInk, high)` | `NuColors(ink, quiet, selection, high)` over a `Ground(draw, band, recede, hold, still, isDarkish)` | `ink70` → `ink`; `ink45` → `quiet`; `ink25`, `ink12`, `ink06` → nothing (their users go); `overlay` → `veil` |
+| `MuColors.of(ink, high)` | `NuTheme(look, high)` picks the ground and its colours | `look` = Light, Dark, later Material |
 | `MuType` (8 sizes, Inter, Mono, micro caps) | `NuType.label`, `.text`, `.textMedium`, `.title` | Instrument Sans; tabular by default |
 | `MuSpace` | `NuGrid.unit` (4), `.line` (24), `.module` (104), `.gutter` (16), `.margin` (24 / 16), `.pane` (32) | |
 | `MuShell.top`, `.rail` | `NuGrid.bar` (48), the rail = 2 modules (224) | |
@@ -439,7 +511,7 @@ Lounge's web page takes it too. Names are `Nu*`.
 | `SectionTitle`, `Strip`, `Stat`, `FieldLabel` | `Label`, `Title`, `Figure` | |
 | `MuText`, `Micro`, `Mono`, `Numeral`, `H1`, `H2`, `Body`, `RowText`, `Small`, `Help`, `Hint` | `Words(text, medium, quiet)`, `Label`, `Title` | `Micro` and `Mono` go (capitals and monospace) |
 | `Icons`, `MuIcon`, `Mark` | words; the app's mark stays the window's and installer's icon only | |
-| `FamilyCursor`, `CropCaption`, `cursor(…)` | unchanged API; the caption's type becomes Label (§8) | |
+| `FamilyCursor`, `CropCaption`, `docs/master-ui/CURSOR.md` | the triangle cursor (§8): `NeueCursor`, its placement arithmetic in core, `docs/neue-ui/CURSOR.md` | the `cursor(…)` hooks and their labels unchanged |
 | `muClickable`, `onPointer`, `keepsPresses`, `onContextMenu`, `TouchMetrics`, `Overlays`, `AnchoredBox` | unchanged | the grammar is not a look |
 
 **Source compatibility.** The `Mu*` names stay compiling through the migration as forwarders onto the new kit (deprecated),
