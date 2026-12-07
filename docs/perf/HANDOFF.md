@@ -1,4 +1,4 @@
-# Performance work: handoff (2026-12-07)
+# Performance work: handoff (2026-12-07, Part 2 under way)
 
 For the session that takes Part 2. Read `CLAUDE.md` whole and `docs/PERFORMANCE.md` first. Branch `claude/perf`; reports
 go to the coordinating session (`session_01Sk61mSf6aes9jMAkfMz1bN`) with `send_message`. Never push `main`, tag or
@@ -148,3 +148,49 @@ The release was held by the studio's `restFps` check. What was learned, in order
   uptime is the proof the leak is gone. If they still rise, read the live faces and the render API on those lines first,
   then the renderer A/B (`renderer: opengl`).
 
+## 7. Part 2, as it stands (the second session, 2026-12-07)
+
+Reports go to the coordinating session (`@parent`). Item numbers are the coordinator's.
+
+### What is measured (numbers in `PERFORMANCE.md` §2 and `LANGUAGE.md`)
+
+- **Item 1, zen.** It asks for a frame at every vsync from one waiter (`ZenClockwork.kt:118`), at rest, unfocused or
+  minimised, until a key. A zen frame costs about 1.3 × a builder frame in software. A proposal was sent: stop on focus lost
+  or minimised, hold still ten minutes after the last input, resume on input. **Not implemented: it waits for the
+  coordinator's yes.**
+- **Item 2, the pointer.** Every move is a whole-window repaint (Compose Desktop). Compose's own work spikes as the hover
+  crosses a card (the inspector rebuilds: 14 ms median, 53 worst) and as a carried card crosses a cell (the whole deck
+  recomposes: 11 ms, up to 2,628 composables). F1 (the deck) is written; F2 (the inspector) is not.
+- **Item 6, the engine.** Profile of `TurnSearch` on `FxRef.full`: 23,308 moves a second, 44 KB allocated a move, the text
+  key 45 % of time and 56 % of allocation, G1 pauses up to 40 ms (ZGC: 0.05 ms). The Rust port of the physics
+  (`tools/perf/duel-physics`) reproduces all 11,959 of Kotlin's tables.
+
+### The tools this session added (measuring only, nothing shipped)
+
+| what | where | how |
+|---|---|---|
+| Studio `--perf=zen\|pointer\|open` | `studio/…/PerfStudio.kt` (a `CompositionTracer` counting composables; `FrameClock.composeOnly()` times Compose's own work into a picture recorder, no raster) | `tools/shoot.sh --page=builder --perf=pointer …`, writes `<name>-<kind>.perf.txt` and `<name>-pointer.jfr` |
+| The search's profile | `core/src/jvmTest/…/perf/EngineProfileTest.kt` | `NEUE_PERF_ENGINE=30 java -Xmx4g -cp <cp> com.kaiharimoto.mastertool.core.perf.PerfMain profile` |
+| The physics trace and Kotlin's replay | `core/src/jvmTest/…/perf/EngineTraceTest.kt` | `NEUE_PERF_TRACE=<dir> … PerfMain trace` |
+| The Rust port | `tools/perf/duel-physics` | `cargo build --release && ./target/release/duel-physics <dir>/trace.jsonl 20` |
+| Start-up lines in the log | `WindowFrames` ("first frame drawn, N ms after the process began"), `NeueEffects` ("the pool and the deck on screen") | read `logs/neue.log` |
+
+The test classpath for `PerfMain` comes from a Groovy init script, since Gradle's test worker has a 512 MB heap:
+
+```
+allprojects { if (name == "core") { afterEvaluate { tasks.register("printTestClasspath") {
+    def c = kotlin.targets.getByName("jvm").compilations.getByName("test")
+    def files = c.runtimeDependencyFiles + c.output.allOutputs
+    doLast { println("CP=" + files.files.join(":")) } } } } }
+```
+
+### Things the second session learned
+
+- **Local Gradle, faster**: Maven Central's `repo1`/`repo.maven.apache.org` answer 429 to parallel fetches through the
+  proxy; Google's mirror of Central (`maven-central.storage-download.googleapis.com/maven2`) does not. An init script in
+  `~/.gradle/init.d/` that puts it first in `pluginManagement` and `dependencyResolutionManagement` (and drops `MavenRepo`)
+  made a cold build take minutes, not an hour. An Android SDK (`platforms;android-36`) is installed with the command-line
+  tools into `/root/android-sdk` and named in `app/local.properties` (gitignored).
+- **The studio's frames are 98 % raster** (software Skia): JFR on the render thread is almost all `RenderNode_nDrawInto`.
+  Compose's own cost is invisible in whole-frame times; `FrameClock.composeOnly()` measures it apart.
+- **The VM's speed drifts** run to run by up to 40 %: compare languages in alternating rounds and give ranges.

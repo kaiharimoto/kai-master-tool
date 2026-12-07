@@ -158,3 +158,106 @@ Diagnostics › Drawing. From outside the app: `desk_set_prefs {"renderer":"open
   growth in MB/s, the app's minute lines and the render API. `ambient: always` is the app before this fix: the launcher
   gets `-Dneue.ambient=always`.
 - **Linux**: `tools/perf/soak-linux.sh <out> <minutes> <OPENGL|SOFTWARE> <normal|always>` under Xvfb.
+
+## 2. The diagnosis: where time and memory go (Part 2, 2026-12-07)
+
+kai's words: "The whole PC bogs down, Cards stutter, Opening things is slow." Each was measured. How it was measured is
+said with each number; the tools are in `docs/perf/HANDOFF.md` §7.
+
+### 2.1 How a frame is made, and why that matters
+
+Every frame the window draws is the whole window. Compose on the desk has no partial redraw: one blinking caret, one face
+breathing, one pointer move, and Skia paints every card, every word and every line of the window again. On kai's PC Skia
+paints with the graphics card (Direct3D), so a frame is mostly the card's work. In the studio (software Skia, the same picture
+drawn by the processor) a 1920×1080 builder frame takes 140–180 ms, and 98 % of that is Skia painting
+(`RenderNode_nDrawInto` in JFR on the render thread).
+
+So two things decide how heavy Neue is:
+
+1. **How many frames it asks for.** At rest it should ask for none. Part 1 (1.2.19) made faces and breathing squares rest;
+   §2.2 is what still does not.
+2. **How much work comes before Skia paints**: recomposition, layout and recording what changed. This is Compose's own
+   cost, and when it spikes past a frame's budget (6.9 ms at 144 Hz, 16.7 ms at 60 Hz) the motion stutters. It is invisible in
+   software frame times, so the studio measures it apart (`FrameClock.composeOnly`: the frame drawn into a picture
+   recorder, not painted).
+
+### 2.2 At rest: what still asks for frames
+
+**Zen.** Immersive mode on the builder, ten seconds without input, and the deck floats. Its float is a frame loop
+(`ZenClockwork.kt:118`) that asks for a frame at every refresh for as long as deep zen lasts: until a key is pressed. It
+does not read Ambient, focus or minimising. In the studio deep zen asked for frames at the same rate awake, at rest,
+unfocused and minimised. A zen frame costs 1.3 times a builder frame (193 ms against 146 ms in software): sixty shadow
+blurs, the groups' glow and the perspective of every card. Left in immersive mode, the window repaints at 60–144 frames a
+second all night. A fix is proposed (rest when unfocused or minimised, hold still ten minutes after the last input) and
+waits for kai's word, since it changes what kai sees.
+
+**Other loops that ask for frames with nobody there** (found by reading every loop in shipped code that sleeps or waits
+for a frame: 74 of them, most of them work or content that stops by itself):
+
+| Loop | Rate | While |
+|---|---|---|
+| Chessy's room: the aura | a frame every ~33 ms | her room is open |
+| Chessy's room: its clock | 10 a second, a frame each (`toyFrame`) | her room is open |
+| Chessy's gift drawer: the gift turning | a frame every ~33 ms | the drawer is open |
+| World: Ai's waiting ring | 20 a second | Ai waits for kai on the World page |
+| World: a run's timer in tenths | 10 a second | a World script runs |
+
+The first four are ambient motion and do not wait on Ambient. A run's timer is content.
+
+### 2.3 "Cards stutter": the pointer
+
+Measured in the studio in kai's look (Ink, groups Fitted, Chessy, a card selected), 120 real pointer moves a sweep. A
+composition tracer counts every composable run.
+
+| Where the pointer goes | Compose's own work a move (median / worst) | What spikes |
+|---|---|---|
+| Over the paper under the deck | 1.2 / 2.8 ms; nothing recomposes | — |
+| Along the bar | 0.5 / 3 ms | — |
+| Across the deck | 2.0 ms; **14 ms** median and 38–53 ms worst on the 7 moves that reach a new card | the inspector follows the pointer and rebuilds for each new card: ~450 composables (its buttons' animated colours, its texts, the card), then lays out the new card's words |
+| Down the pool | 0.5 ms; 9–12 ms on the moves that reach a new row | the same |
+| Carrying a card (before F1) | 1.6 ms; **10.7 ms** median, 12 ms worst on the 7 moves into a new cell | every card in the deck recomposed: up to 2,628 composables in one move |
+| Carrying a card (F1) | **1.8 ms; 6 ms worst** | only the cards that move to a new cell |
+
+Every move also repaints the whole window, by Compose's frame model. The cursor cannot be taken into a window of its own
+without changing its look: its marks draw in difference blend against what is beneath.
+
+**Fixed, F1 (this release):** a deck card is its own composable scope (`DeckCardSlot`), so a pane recomposed for the drag's
+preview re-runs only the cards whose place changes. What the pane builds afresh on each composition (the piece placer, the
+role pieces) each card reads through a state, at layout and draw, as before. **Proven the same**: 21 studio pictures — three
+drags in Fitted groups and two in a plain deck, each mid-flight and landed, three hovers, four frames of deep zen with groups
+— are identical pixel for pixel before and after, and every drag lands on the same order.
+
+**Remaining, F2:** the inspector's rebuild on hover. Most of its ~450 composables are its own controls (about 23 animated
+colours, 25 texts) re-run because the card they belong to changed. Part of the 14 ms (laying out a new card's words) is
+inherent to showing a new card. The rest can go by making the controls skip, and by keeping each card's text fit.
+
+### 2.4 The engine: searches that bog the PC down
+
+`TurnSearch` on the reference table (`EngineProfileTest`, JIT warmed for 30 s, 24 searches of 50,000 engine moves):
+
+- **23,308 engine moves a second, 44 KB allocated each**, about a gigabyte a second. That is memory bandwidth and the
+  collector's work on every core while the Mapper, a Search seat, Ai vs Ai or a Shootout fit runs.
+- **45 % of the time and 56 % of the allocation is the memo key**: `TableKey` writes each table as a text of every card's
+  name, place and state, sorts the cards' texts and hashes the result. Built from the same fields without any text, the key
+  is many times cheaper (`LANGUAGE.md` §3).
+- **The collector stops every thread, the window's too**: G1's pauses during a search have a median of 22.9 ms and reach
+  39.6 ms. The window drops two or three frames at a time while a search runs. Generational ZGC removes them (worst
+  0.05 ms) for about 5 % of the engine's speed and a larger heap while it runs.
+
+### 2.5 What was fixed in Part 2, and what remains
+
+| | State |
+|---|---|
+| F1: the deck no longer recomposes whole while a card is carried | Fixed; the same pixels (§2.3) |
+| Start-up lines in the log: "first frame drawn, N ms after the process began", "the pool on screen, N ms after the log began" | Added, so kai's own start can be read |
+| Zen's float | Measured; a fix proposed, waiting for kai |
+| Ambient loops in Chessy's room, the gift drawer and World's waiting ring | Measured; fixes proposed (Ambient), waiting |
+| The inspector's rebuild on hover (F2) | Measured; remains |
+| The engine's text key and its allocation | Measured; a structural key proposed (`LANGUAGE.md` §3) |
+| G1's pauses during searches | Measured; ZGC to be tried on kai's PC |
+
+## 3. The language question
+
+Answered in `docs/perf/LANGUAGE.md`: stay with Kotlin and Compose, and fix what was measured. A faithful Rust port of the
+duel's physics is 1.1–2 times as fast and uses a tenth of the memory for the same job. But none of kai's three complaints
+comes from the language, and the engine's biggest cost is an algorithm that would cost the same in Rust.

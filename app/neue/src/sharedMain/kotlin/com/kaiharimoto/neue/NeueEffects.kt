@@ -257,6 +257,11 @@ fun NeueEffects(h: NeueHolders) {
             }
         }
         LaunchedEffect(neue.inspected) { neue.inspected?.let(h.art::want) }
+        // How long opening took (docs/PERFORMANCE.md §2): the settings read and the pool's cards on screen, said once.
+        LaunchedEffect(Unit) {
+            snapshotFlow { neue.ready && h.builder.index.size > 0 }.first { it }
+            DiagnosticLog.event("the pool on screen (${h.builder.index.size} cards, the deck ${h.builder.deck.totalCards}), ${DiagnosticLog.sinceStartedMs()} ms after the log began")
+        }
         // As the app opens (1.0.69): a backup first when this version is new here, then the setup still to do.
         LaunchedEffect(neue.ready) {
             if (!neue.ready) return@LaunchedEffect
