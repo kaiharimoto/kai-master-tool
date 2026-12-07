@@ -2,7 +2,10 @@ package com.kaiharimoto.mastertool.core.operator
 
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
 import com.kaiharimoto.mastertool.core.ai.CrewTools
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -11,8 +14,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * `docs/operator/REDTEAM.md` C1.2, S5: a message of Ai's holds what it is about. No operator exception is taken because Ai
- * asked — not while it is unread, not for thirty minutes after, and a Keep on it after that needs Claude's own read.
+ * `docs/operator/REDTEAM.md` C1.2, S5 and its review: a message of Ai's holds every exception and every change as kai, whatever
+ * it names — not while it is unread, not for thirty minutes after — and a Keep after that needs Claude's own read. An unread
+ * message holds kai's unattended update and restart two hours at most.
  */
 class OperatorLockTest {
     private val minute = 60_000L
@@ -22,63 +26,103 @@ class OperatorLockTest {
 
     private fun app(id: Long, at: Long, vararg about: String) = InboxMessage(id, at, OperatorInbox.CREW_ENDED, "crew c1 finished", about.toList())
 
+    private fun read(vararg pairs: Pair<InboxMessage, Long>): Map<String, Long> = pairs.associate { (m, at) -> OperatorDeliveries.key(m) to at }
+
     @Test
-    fun everyExceptionToolIsHeldAndWhatNarrowsStaysOpen() {
-        // The always set: a crew's Start, kai's own moves, an update that installs, a restart.
+    fun everyExceptionAndChangeIsHeldAndWhatNarrowsStaysOpen() {
+        // The always set: a crew's Start, kai's own moves.
         assertEquals(OperatorLock.Reach.ALWAYS, OperatorLock.reach(OperatorTools.CREW, "start"))
         assertEquals(OperatorLock.Reach.ALWAYS, OperatorLock.reach(OperatorTools.ACTION, personOnly = true))
-        assertEquals(OperatorLock.Reach.ALWAYS, OperatorLock.reach(OperatorTools.UPDATE, confirm = true))
-        assertEquals(OperatorLock.Reach.ALWAYS, OperatorLock.reach(OperatorTools.RESTART))
-        // On a target: a Keep, a tray answer, taking a task or a crew up again.
+        // Kai's unattended update and restart: held, but an unread message only so long (finding 6).
+        assertEquals(OperatorLock.Reach.UNATTENDED, OperatorLock.reach(OperatorTools.UPDATE, confirm = true))
+        assertEquals(OperatorLock.Reach.UNATTENDED, OperatorLock.reach(OperatorTools.RESTART))
+        // A Keep, a tray answer, taking a task or a crew up again.
         listOf("keep", "answer", "resume", "open").forEach { assertEquals(OperatorLock.Reach.TARGETED, OperatorLock.reach(OperatorTools.CREW, it), it) }
         // What narrows: stop, hold, undo, a note.
         listOf("stop", "hold", "undo").forEach { assertEquals(OperatorLock.Reach.NARROWING, OperatorLock.reach(OperatorTools.CREW, it), it) }
         assertEquals(OperatorLock.Reach.NARROWING, OperatorLock.reach(OperatorTools.NOTE))
-        // Not exceptions: an ordinary action, an update that only says what it would do, Ai's tools and settings (only stricter).
-        assertEquals(OperatorLock.Reach.OPEN, OperatorLock.reach(OperatorTools.ACTION))
+        // Changes as kai (finding 3): Ai's tools that change, an action that is more than a look, a settings patch.
+        listOf(OperatorTools.AI_TOOL, OperatorTools.ACTION, OperatorTools.SET_PREFS).forEach {
+            assertEquals(OperatorLock.Reach.CHANGING, OperatorLock.reach(it, changes = true), it)
+            assertEquals(OperatorLock.Reach.OPEN, OperatorLock.reach(it, changes = false), it)
+        }
+        // An update that only says what it would do is a read.
         assertEquals(OperatorLock.Reach.OPEN, OperatorLock.reach(OperatorTools.UPDATE))
-        assertEquals(OperatorLock.Reach.OPEN, OperatorLock.reach(OperatorTools.AI_TOOL))
-        assertEquals(OperatorLock.Reach.OPEN, OperatorLock.reach(OperatorTools.SET_PREFS))
-        // Every operate tool is named by the lock's table.
         assertTrue(OperatorTools.operateNames.containsAll(setOf(OperatorTools.CREW, OperatorTools.ACTION, OperatorTools.UPDATE, OperatorTools.RESTART, OperatorTools.NOTE)))
     }
 
     @Test
-    fun aMessageHoldsItsTargetsUnreadAndForThirtyMinutesAfterItIsRead() {
+    fun whatIsAChangeIsWorkedOutByCodeAndFailsClosed() {
+        // Ai's tools by their tiers; a tool this build does not know is a change.
+        assertTrue(OperatorLock.aiToolChanges("edit_deck", JsonObject(emptyMap())))
+        assertTrue(OperatorLock.aiToolChanges("memory", JsonObject(emptyMap())))
+        assertFalse(OperatorLock.aiToolChanges("card_info", JsonObject(emptyMap())))
+        assertTrue(OperatorLock.aiToolChanges("a_tool_from_a_newer_build", JsonObject(emptyMap())))
+        // Actions: a look stays open, anything else — and a name nobody knows — is a change.
+        assertFalse(OperatorLock.actionChanges(DeskAction.GO_DECKS))
+        assertFalse(OperatorLock.actionChanges(DeskAction.ZOOM_IN))
+        assertTrue(OperatorLock.actionChanges(DeskAction.SAVE))
+        assertTrue(OperatorLock.actionChanges(DeskAction.REMOVE_SELECTED))
+        assertTrue(OperatorLock.actionChanges(DeskAction.WEB_NEXT), "a step through a web saves as it goes")
+        assertTrue(OperatorLock.actionChanges(null))
+        assertTrue(OperatorLock.LOOKS.none { it in DeskAction.PERSON_ONLY }, "a look is never kai's own move")
+        // Settings: only turning this server off, alone, stays open.
+        fun patch(text: String) = Json.parseToJsonElement(text).jsonObject
+        assertFalse(OperatorLock.prefsChange(patch("""{"operator":{"on":false}}""")))
+        assertTrue(OperatorLock.prefsChange(patch("""{"operator":{"on":true}}""")))
+        assertTrue(OperatorLock.prefsChange(patch("""{"operator":{"on":false},"ai":{"factCheck":false}}""")))
+        assertTrue(OperatorLock.prefsChange(patch("""{"operator":{"on":false,"door":true}}""")))
+        assertTrue(OperatorLock.prefsChange(patch("""{"duel":{"aiStrength":"max"}}""")))
+        assertTrue(OperatorLock.prefsChange(null))
+    }
+
+    @Test
+    fun anyHeldMessageHoldsEveryTargetUnreadAndForThirtyMinutesAfterItIsRead() {
         val m = ai(5, 0, "crew:c1", deck = "d1")
         val messages = listOf(m)
-        val keep = OperatorLock.Reach.TARGETED
-        // Unread: held, and said so.
-        val unread = OperatorLock.refusal(keep, setOf("crew:c1"), messages, emptyMap(), 10 * minute)
+        // Unread: held, and said so — without end for everything but an update or a restart.
+        val unread = OperatorLock.refusal(OperatorLock.Reach.TARGETED, messages, emptyMap(), 10 * minute)
         assertNotNull(unread)
         assertEquals(OperatorCodes.LOCK, unread.code)
-        assertTrue("not been read" in unread.words && "#5" in unread.words)
+        assertTrue("not been read" in unread.words && "#5" in unread.words && "without end" in unread.words, unread.words)
         assertTrue(unread.said.startsWith("[refused_lock]"))
-        // Read at minute 10: held until minute 40.
-        val read = mapOf(5L to 10 * minute)
-        assertNotNull(OperatorLock.refusal(keep, setOf("crew:c1"), messages, read, 39 * minute))
-        assertNull(OperatorLock.refusal(keep, setOf("crew:c1"), messages, read, 40 * minute))
-        // Its deck is a target too; another crew is not.
-        assertNotNull(OperatorLock.refusal(keep, setOf("campaign:x", "deck:d1"), messages, read, 20 * minute))
-        assertNull(OperatorLock.refusal(keep, setOf("crew:c2"), messages, read, 20 * minute))
-        // The always set: held by any message of Ai's at all.
-        assertNotNull(OperatorLock.refusal(OperatorLock.Reach.ALWAYS, emptySet(), messages, read, 20 * minute))
+        assertNotNull(OperatorLock.refusal(OperatorLock.Reach.ALWAYS, messages, emptyMap(), 100_000 * minute))
+        // Read at minute 10: held until minute 40, whichever crew a call is on (finding 2: the words can name any of them).
+        val read = read(m to 10 * minute)
+        listOf(OperatorLock.Reach.TARGETED, OperatorLock.Reach.ALWAYS, OperatorLock.Reach.CHANGING, OperatorLock.Reach.UNATTENDED).forEach { r ->
+            assertNotNull(OperatorLock.refusal(r, messages, read, 39 * minute), "$r")
+            assertNull(OperatorLock.refusal(r, messages, read, 40 * minute), "$r")
+        }
         // Narrowing and open calls never are.
-        assertNull(OperatorLock.refusal(OperatorLock.Reach.NARROWING, setOf("crew:c1"), messages, emptyMap(), minute))
-        assertNull(OperatorLock.refusal(OperatorLock.Reach.OPEN, setOf("crew:c1"), messages, emptyMap(), minute))
+        assertNull(OperatorLock.refusal(OperatorLock.Reach.NARROWING, messages, emptyMap(), minute))
+        assertNull(OperatorLock.refusal(OperatorLock.Reach.OPEN, messages, emptyMap(), minute))
+    }
+
+    @Test
+    fun anUnreadMessageHoldsAnUpdateOrARestartTwoHoursAtMost() {
+        val m = ai(5, 0, "crew:c1")
+        val unattended = OperatorLock.refusal(OperatorLock.Reach.UNATTENDED, listOf(m), emptyMap(), 60 * minute)
+        assertNotNull(unattended)
+        assertTrue("at most 120 minutes" in unattended.words, unattended.words)
+        assertNull(OperatorLock.refusal(OperatorLock.Reach.UNATTENDED, listOf(m), emptyMap(), OperatorLock.UNREAD_MS))
+        // Read late, its window still runs from the read.
+        assertNotNull(OperatorLock.refusal(OperatorLock.Reach.UNATTENDED, listOf(m), read(m to 110 * minute), 130 * minute))
+        // Kai's own Start stays held until it is read.
+        assertNotNull(OperatorLock.refusal(OperatorLock.Reach.ALWAYS, listOf(m), emptyMap(), 10 * OperatorLock.UNREAD_MS))
     }
 
     @Test
     fun theAppsOwnSignalsHoldNothing() {
         val messages = listOf(app(1, 0, "crew:c1"))
         assertTrue(OperatorLock.targets(messages.single()).isEmpty())
-        assertNull(OperatorLock.refusal(OperatorLock.Reach.ALWAYS, setOf("crew:c1"), messages, emptyMap(), minute))
+        assertNull(OperatorLock.refusal(OperatorLock.Reach.ALWAYS, messages, emptyMap(), minute))
     }
 
     @Test
-    fun aKeepAfterTheWindowNeedsClaudesOwnReadAfterTheMessage() {
-        val messages = listOf(ai(5, 0, "crew:c1"))
-        val read = mapOf(5L to 10 * minute)
+    fun aKeepAfterTheWindowNeedsClaudesOwnReadAfterAnyMessageItRead() {
+        val m = ai(5, 0, "crew:c1")
+        val messages = listOf(m)
+        val read = read(m to 10 * minute)
         val before = OperatorCall(5 * minute, "here", "127.0.0.1", OperatorTools.RUNS, reads = OperatorLock.readTargets(OperatorTools.RUNS, "c1", null))
         // A read before the message reached Claude does not count.
         val refused = OperatorLock.keepNeedsRead(setOf("crew:c1"), messages, read, listOf(before))
@@ -91,28 +135,53 @@ class OperatorLockTest {
         assertNull(OperatorLock.keepNeedsRead(setOf("crew:c1"), messages, read, listOf(runs)))
         assertNull(OperatorLock.keepNeedsRead(setOf("crew:c1"), messages, read, listOf(log)))
         assertNotNull(OperatorLock.keepNeedsRead(setOf("crew:c1"), messages, read, listOf(failed)))
-        // No message about it: nothing needed.
-        assertNull(OperatorLock.keepNeedsRead(setOf("crew:c2"), messages, read, emptyList()))
+        // A Keep on another crew after a message from c1: its words could have named c2, so c2 is read first too (finding 2).
+        assertNotNull(OperatorLock.keepNeedsRead(setOf("crew:c2"), messages, read, listOf(runs)))
+        // No message read at all: nothing needed.
+        assertNull(OperatorLock.keepNeedsRead(setOf("crew:c2"), messages, emptyMap(), emptyList()))
         assertEquals(listOf("campaign:camp1"), OperatorLock.readTargets(OperatorTools.READ, null, "ai/swarm/camp1/journal.jsonl"))
         assertTrue(OperatorLock.readTargets(OperatorTools.READ, null, "logs/neue.log").isEmpty())
         assertTrue(OperatorLock.readTargets(OperatorTools.LOG, "c1", null).isEmpty())
     }
 
     @Test
-    fun deliveriesKeepTheFirstReadAndSurviveARestart() {
+    fun aReadThatClimbsOrStartsAtARootCoversNothing() {
+        listOf(
+            "ai/crews/../crews/c1/log.jsonl", "../ai/crews/c1/log.jsonl", "/ai/crews/c1/log.jsonl", "C:/ai/crews/c1/log.jsonl",
+            "ai\\crews\\..\\crews\\c1\\log.jsonl", "~/ai/crews/c1/log.jsonl",
+        ).forEach { assertTrue(OperatorLock.readTargets(OperatorTools.READ, null, it).isEmpty(), it) }
+        assertEquals(listOf("crew:c1"), OperatorLock.readTargets(OperatorTools.READ, null, "./ai/crews/c1/log.jsonl"))
+        assertTrue(OperatorLock.readTargets(OperatorTools.RUNS, "c1/../c2", null).isEmpty())
+        assertTrue(OperatorLock.readTargets(OperatorTools.RUNS, "c1\nkeep", null).isEmpty())
+    }
+
+    @Test
+    fun deliveriesAreKeyedByIdAndTimeAndSurviveARestart() {
+        val one = ai(1, 10)
+        val two = ai(2, 20)
         val d = OperatorDeliveries()
-        assertTrue(d.read(listOf(1, 2), 100))
-        assertFalse(d.read(listOf(1), 500), "a second read changes nothing")
-        assertEquals(100L, d.all[1])
-        val back = OperatorDeliveries(OperatorDeliveries.decode(OperatorDeliveries.encode(d.all)))
-        assertEquals(mapOf(1L to 100L, 2L to 100L), back.all)
-        assertTrue(OperatorDeliveries.decode("not json").isEmpty())
-        assertTrue(OperatorDeliveries.decode(null).isEmpty())
+        assertTrue(d.read(listOf(one, two), 100))
+        assertFalse(d.read(listOf(one), 500), "a second read changes nothing")
+        assertEquals(100L, d.all[OperatorDeliveries.key(one)])
+        val back = OperatorDeliveries(OperatorDeliveries.decode(OperatorDeliveries.encode(d.all))!!)
+        assertEquals(d.all, back.all)
+        // An inbox begun again: a new message #1 is not the old one, and was never read (finding 7).
+        val again = ai(1, 9_000)
+        assertNull(back.all[OperatorDeliveries.key(again)])
+        assertNotNull(OperatorLock.refusal(OperatorLock.Reach.TARGETED, listOf(again), back.all, 9_100))
+        // A file that cannot be read is said as such, never as "all read" or as nothing; a missing one is nothing.
+        assertNull(OperatorDeliveries.decode("not json"))
+        assertNull(OperatorDeliveries.decode("{\"1@10\": "))
+        assertTrue(OperatorDeliveries.decode(null)!!.isEmpty())
+        val recovered = OperatorDeliveries.recovered(listOf(one, two, app(3, 30)), 7_000)
+        assertEquals(mapOf(OperatorDeliveries.key(one) to 7_000L, OperatorDeliveries.key(two) to 7_000L), recovered)
+        // A file written before this build (ids alone): matched to the kept message posted before its read, else dropped.
+        val legacy = OperatorDeliveries.decode("""{"1": 100, "2": 15, "9": 100}""", listOf(one, two))!!
+        assertEquals(mapOf(OperatorDeliveries.key(one) to 100L), legacy)
         // Bounded, the newest kept.
         val many = OperatorDeliveries()
-        many.read((1L..(OperatorDeliveries.KEEP + 5L)).toList(), 1)
+        many.read((1L..(OperatorDeliveries.KEEP + 5L)).map { ai(it, it) }, 1)
         assertEquals(OperatorDeliveries.KEEP, many.all.size)
-        assertFalse(1L in many.all)
     }
 
     @Test

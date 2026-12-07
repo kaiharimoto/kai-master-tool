@@ -2299,4 +2299,48 @@ class OldDataTest {
         assertEquals("computed by a World script, not checked by the app", com.kaiharimoto.mastertool.core.ai.evidence.Ledger.mark(old[0]))
         assertEquals("checked by hand_odds; a World script's numbers not checked by the app", com.kaiharimoto.mastertool.core.ai.evidence.Ledger.mark(old[1]))
     }
+
+    /**
+     * G1 (2026-12): a crew's log keeps why its root's run ended (`why`, on `root-idle` and the run's end). A log written before
+     * reads as it did, its end said by nothing; the shape written now reads back its reason.
+     */
+    @Test
+    fun aCrewLogFromBeforeTheEndReasonReadsAsItDidAndTheNewShapeReadsBack() {
+        val before = """
+            {"seq":1,"at":1765000000000,"from":"root","kind":"root-busy"}
+            {"seq":2,"at":1765000001000,"from":"root","kind":"root-idle"}
+            {"seq":3,"at":1765000001000,"from":"supervisor","kind":"budget","text":"The crew's run is over.","state":"over"}
+        """.trimIndent()
+        val old = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(before), live = false)
+        assertTrue(old.over)
+        assertEquals(null, old.overWhy)
+        val now = """
+            {"seq":2,"at":1765000001000,"from":"root","kind":"root-idle","why":"the supervisor stopped cueing: 3 cues in a row changed nothing"}
+            {"seq":3,"at":1765000001000,"from":"supervisor","kind":"budget","text":"The crew's run is over.","state":"over","why":"the supervisor stopped cueing: 3 cues in a row changed nothing"}
+        """.trimIndent()
+        val read = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(now), live = false)
+        assertEquals("the supervisor stopped cueing: 3 cues in a row changed nothing", read.overWhy)
+    }
+
+    /**
+     * The review of S5: Ai's messages moved to `operator/channel.json` and reads to "id@at" keys. An inbox file written before,
+     * with Ai's lines in it and no channel file, keeps them holding; a `delivered.json` of ids alone is matched to them.
+     */
+    @Test
+    fun anInboxAndItsReadsFromBeforeTheChannelFileStillHold() = kotlinx.coroutines.test.runTest {
+        val box = com.kaiharimoto.mastertool.core.operator.OperatorInbox({ 1765000100000L })
+        box.restore(
+            sequenceOf(
+                """{"id":7,"at":1765000000000,"kind":"crew_ended","words":"crew c1 finished","about":["crew:c1"]}""",
+                """{"id":8,"at":1765000050000,"kind":"ai_done","words":"Done.","about":["crew:c1"],"from":"ai:c1/root","thread":"c1@1","hop":1}""",
+            ),
+        )
+        val ai = box.fromAi()
+        assertEquals(listOf(8L), ai.map { it.id })
+        val read = com.kaiharimoto.mastertool.core.operator.OperatorDeliveries.decode("""{"8":1765000060000}""", ai)!!
+        assertEquals(1765000060000L, read[com.kaiharimoto.mastertool.core.operator.OperatorDeliveries.key(ai.single())])
+        val lock = com.kaiharimoto.mastertool.core.operator.OperatorLock
+        assertNotNull(lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.TARGETED, ai, read, 1765000070000L))
+        assertEquals(null, lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.TARGETED, ai, read, 1765000060000L + lock.WINDOW_MS))
+    }
 }

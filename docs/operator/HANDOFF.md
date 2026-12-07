@@ -178,11 +178,47 @@ version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew 
   Claude's lead.
 - `Crews.restore` calls `ai.resumeRoot`. That cues the root when its profile resumes, its last turn is unanswered, and its
   conversation is the panel's and idle; otherwise it posts an inbox notice.
-- **Not built**:
-  - #14's depth (review pass) is left to the root's plan.
-  - The end reason is not written into the crew log: it goes to DiagnosticLog and the inbox, and the fold has no field for
-    it.
+- **Not built**: #14's depth (review pass), left to the root's plan (the coordinator: leave it).
+- The end reason is in the crew log since the S5 review commit: `CrewEntry.why` on `root-idle` and the run's `over` entry,
+  folded as `CrewSnapshot.overWhy`, said by desk_runs (`RunsBrief`). `carryOn` returns null on a cue, else the reason.
 - Tests: core `CrewCarryOnTest`; neue `CrewCarryOnRunTest` (a scripted root cued once, then the run ends).
+
+## 4⅞++. The S5 review, fixed (successor, 2026-12-07)
+
+The independent review of ce14b066..d9d037bf, all eight findings and the low items, in one commit:
+
+1. **One-line headers.** `core/ai/web/OneLine`: controls and separators become a space; format characters, brackets and
+   `·` are dropped; bounded. Applied in `OperatorInbox.postAi` (stamping), `OperatorInbox.words` (reading, so older lines
+   too, the app's own words included), `Taint.source` and `Taint.add`, and the provider-web source in `AiRun`.
+2. **Any held message holds every target.** `OperatorLock.refusal(reach, messages, delivered, now)` no longer takes
+   targets. `keepNeedsRead` asks for a read of the Keep's own target after the latest Ai message Claude read, whatever it
+   named.
+3. **Changes as kai are held.** `Reach.CHANGING`: `aiToolChanges` (tiers; an unknown tool is a change), `actionChanges`
+   (anything not in `LOOKS`, which fails closed), `prefsChange` (anything but `{"operator":{"on":false}}` alone).
+4. **A positive line.** `ClaudeLine(session)` (`neue/ai/AiClaudeTools.kt`) is put in the run's context by `respond` and by
+   the panel's MCP server while `lineRun` names that run. `claudeLine(start)`: on the desk, the operator on,
+   `AiModes.tellsClaude(mode)` (default false; only chat opts in; an unknown mode never), and `ChannelThread.claudeOpened`
+   (the first words are Claude's). The tool is offered only on such a run. A law test holds who makes a `ClaudeLine`.
+5. **The governor.** Ai's messages are kept apart from the ring (`OperatorInbox.ai`, `channel.json`, 30 days, 2,000),
+   read with the inbox's own Ai lines at restore. `changes` = own writes that went through + crew writes not undone.
+   `spendKnown` (`AiTraces.readKnown`) and `DAY_CEILING` (100M tokens) pause. A thread begins only at the person's words or
+   Claude's opening brief. `Schedules.BY` marks a scheduled brief. The duel's cues still carry no `by`; MODE_DUEL never
+   tells Claude, and marking them changes the duel log's rendering and evidence, so it is proposed apart.
+6. **Unread holds an update or a restart two hours at most** (`Reach.UNATTENDED`, `UNREAD_MS`); the rest stays held until
+   read, and the refusal says "without end".
+7. **Whole writes.** `OperatorCenter.writeWhole` (temp + atomic move) for `delivered.json`, `channel.json` and the inbox's
+   roll. `outside.json` already went through `AiFiles.write`, which does the same. `OperatorDeliveries` keys reads
+   `"id@at"`. An unreadable file counts every kept Ai message read at that launch: a 30-minute window, never all read and
+   never all unread. Keys of ids alone (S5's shape) are matched to the kept message.
+8. **`because` is taken only by a call that succeeded.**
+
+Low items: `Taint.providerReads` fails closed (`PROVIDER_LOCAL` lists the few local tools). `ToolTiers` says why
+`tell_claude` is CONVERSATION and never OUTWARD without the governor. `readTargets` refuses `..`, a root, `~`, and an id
+with a slash or a newline. `rootRead` skips calls under `OperatorRun`.
+
+Root-taint laundering is proposed, not built: never within the same conversation. A compaction or a new topic leaves the
+taint. Start fresh (`carriedFrom`) carries it when it carries a summary. Only the person's Keep of a tainted write clears
+what that write carried, and the root's own mark stays.
 
 ## 5. S5 as it was planned
 

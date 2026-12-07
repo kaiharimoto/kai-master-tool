@@ -49,6 +49,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
 
 /**
@@ -105,16 +108,29 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
      */
     override val inbox: OperatorInbox by lazy {
         val file = File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorInbox.FILE)
-        OperatorInbox({ System.currentTimeMillis() }) { line ->
-            synchronized(writeLock) {
-                file.parentFile.mkdirs()
-                if (file.length() > OperatorInbox.FILE_LIMIT) {
-                    val tail = file.readLines().takeLast(OperatorInbox.KEEP)
-                    file.writeText(tail.joinToString("\n", postfix = "\n"))
+        // Ai's messages apart from the ring (the review of S5, finding 5), written whole and moved into place (finding 7).
+        val channel = File(file.parentFile, OperatorInbox.AI_FILE)
+        OperatorInbox(
+            { System.currentTimeMillis() },
+            append = { line ->
+                synchronized(writeLock) {
+                    file.parentFile.mkdirs()
+                    if (file.length() > OperatorInbox.FILE_LIMIT) {
+                        val tail = file.readLines().takeLast(OperatorInbox.KEEP)
+                        writeWhole(file, tail.joinToString("\n", postfix = "\n"))
+                    }
+                    file.appendText(line + "\n")
                 }
-                file.appendText(line + "\n")
+            },
+            saveAi = { text -> synchronized(writeLock) { writeWhole(channel, text) } },
+        ).also { box ->
+            runBlocking {
+                box.restore(
+                    runCatching { file.readLines() }.getOrDefault(emptyList()).asSequence(),
+                    runCatching { channel.takeIf { it.isFile }?.readText() }.getOrNull(),
+                )
             }
-        }.also { box -> runBlocking { box.restore(runCatching { file.readLines() }.getOrDefault(emptyList()).asSequence()) } }
+        }
     }
 
     /** Says [words] to Claude, while the operator is on (off, nothing is kept: nobody would read it). Any thread. */
@@ -127,9 +143,18 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     private val deliveredFile: File get() = File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorDeliveries.FILE)
 
-    /** When each of Ai's messages was first read (the lock's window runs from it), kept across a restart. */
+    /**
+     * When each of Ai's messages was first read (the lock's window runs from it), kept across a restart, by id and time. A file
+     * that is there and cannot be read counts every message of Ai's read at this launch (finding 7): a window from now, never
+     * "read long ago" and never "unread for ever", and it says so.
+     */
     private val deliveries: OperatorDeliveries by lazy {
-        OperatorDeliveries(OperatorDeliveries.decode(runCatching { deliveredFile.takeIf { it.isFile }?.readText() }.getOrNull()))
+        val ai = runBlocking { inbox.fromAi() }
+        val text = runCatching { deliveredFile.takeIf { it.isFile }?.readText() }
+        val read = text.getOrNull()?.let { OperatorDeliveries.decode(it, ai) } ?: if (text.isSuccess && text.getOrNull() == null) emptyMap() else null
+        OperatorDeliveries(read ?: OperatorDeliveries.recovered(ai, System.currentTimeMillis()).also {
+            DiagnosticLog.event("Claude at your desk: delivered.json could not be read; Ai's ${it.size} kept messages count as read at this launch")
+        })
     }
 
     /** The messages read since the last operate call: that call's `because` (E5). */
@@ -139,9 +164,21 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         val now = System.currentTimeMillis()
         synchronized(deliveries) {
             because.read(messages.map { it.id })
-            if (deliveries.read(messages.filter { it.isAi }.map { it.id }, now)) {
-                runCatching { deliveredFile.parentFile.mkdirs(); deliveredFile.writeText(OperatorDeliveries.encode(deliveries.all)) }
+            if (deliveries.read(messages.filter { it.isAi }, now)) {
+                runCatching { writeWhole(deliveredFile, OperatorDeliveries.encode(deliveries.all)) }
             }
+        }
+    }
+
+    /** [text] into [f] whole: written beside it and moved into place, so a crash leaves the old file or the new, never half (finding 7). */
+    private fun writeWhole(f: File, text: String) {
+        f.parentFile?.mkdirs()
+        val temp = File(f.parentFile, "." + f.name + ".tmp")
+        temp.writeText(text)
+        try {
+            Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: IOException) {
+            Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
     }
 
@@ -176,11 +213,13 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         }
     }
 
-    /** Why an operate call of [reach] on [targets] waits under the target lock (REDTEAM C1.2), or null. */
-    suspend fun lockRefusal(reach: OperatorLock.Reach, targets: Set<String>): OperatorLock.Refusal? {
+    /**
+     * Why an operate call of [reach] waits under the target lock (REDTEAM C1.2), or null: any message of Ai's that holds it,
+     * whatever it is about (the review of S5, finding 2), read from Ai's own store, which the app's messages never flush.
+     */
+    suspend fun lockRefusal(reach: OperatorLock.Reach): OperatorLock.Refusal? {
         if (reach == OperatorLock.Reach.OPEN || reach == OperatorLock.Reach.NARROWING) return null
-        val messages = inbox.after(0, OperatorInbox.KEEP)
-        return OperatorLock.refusal(reach, targets, messages, synchronized(deliveries) { deliveries.all }, System.currentTimeMillis())
+        return OperatorLock.refusal(reach, inbox.fromAi(), synchronized(deliveries) { deliveries.all }, System.currentTimeMillis())
     }
 
     /** Every call kept in the operator's log, oldest first: what Claude has read, for the rules that ask (C1.2, K6). */
@@ -188,7 +227,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     /** A Keep on [targets]: Claude's own read of them after Ai's message about them, from the log (REDTEAM C1.2), or why not. */
     suspend fun keepNeedsRead(targets: Set<String>): OperatorLock.Refusal? {
-        val messages = inbox.after(0, OperatorInbox.KEEP)
+        val messages = inbox.fromAi()
         val calls = withContext(Dispatchers.IO) { runCatching { OperatorLog.read(logFile.readText()) }.getOrDefault(emptyList()) }
         return OperatorLock.keepNeedsRead(targets, messages, synchronized(deliveries) { deliveries.all }, calls)
     }
@@ -386,8 +425,9 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     override suspend fun prefsJson(): String = OperatorPrefsView.redact(prefsJson.encodeToString(NeuePreferences.serializer(), h.neue.prefs))
 
     override fun called(call: OperatorCall) {
-        // An operate call carries what Claude had read since the last one (E5): written by code, never by Claude.
-        val line = if (call.tool in OperatorTools.operateNames) call.copy(because = synchronized(deliveries) { because.take() }) else call
+        // An operate call carries what Claude had read since the last one that did something (E5): written by code, never by
+        // Claude. A refused call takes nothing (the review of S5, finding 8): what was read stays for the call that acts.
+        val line = if (call.tool in OperatorTools.operateNames && call.ok) call.copy(because = synchronized(deliveries) { because.take() }) else call
         synchronized(writeLock) {
             runCatching {
                 val f = logFile

@@ -21,12 +21,21 @@ object CrewCarryOn {
     const val NO_CHANGE = 3
     const val CUES_MAX = 40
 
+    // Why a root's run ended, as its crew's log keeps it (the coordinator, G1): each a sentence, read by kai and by Claude.
+    const val DONE = "its work is done: every part and item of its plan is marked done"
+    const val STOPPED = "the person stopped it"
+    const val FAILED = "its answer ended in an error"
+    const val SPENT = "its budget is spent"
+
     /** What the supervisor remembers of a run's cues: how many, and the work counted at the last one. */
     data class Memo(val cues: Int = 0, val unchanged: Int = 0, val changes: Long = -1)
 
     sealed interface Next {
-        /** Let the run end; [why] says why it ended short when it did (a crew end's reason), null when its work is done. */
-        data class End(val why: String? = null) : Next
+        /**
+         * Let the run end; [why] says why it ended short when it did (said to Claude as a notice), null when it did not;
+         * [reason] is why it ended, always, as the crew's log keeps it ([CrewEntry.why]).
+         */
+        data class End(val why: String? = null, val reason: String = DONE) : Next
 
         /** Cue the root again with [words]. */
         data class Cue(val words: String, val memo: Memo) : Next
@@ -46,14 +55,17 @@ object CrewCarryOn {
         changes: Long,
         memo: Memo,
     ): Next {
-        if (stopped || failed || !budgetLeft) return Next.End()
+        if (stopped) return Next.End(reason = STOPPED)
+        if (failed) return Next.End(reason = FAILED)
+        if (!budgetLeft) return Next.End(reason = SPENT)
         val open = open(parts, plan)
         if (!outOfSteps && open.isEmpty()) return Next.End()
         val unchanged = if (changes == memo.changes) memo.unchanged + 1 else 0
         if (unchanged >= NO_CHANGE) {
-            return Next.End("the supervisor stopped cueing: $NO_CHANGE cues in a row changed nothing" + if (outOfSteps) " (out of rounds)" else "")
+            val why = "the supervisor stopped cueing: $NO_CHANGE cues in a row changed nothing" + if (outOfSteps) " (out of rounds)" else ""
+            return Next.End(why, why)
         }
-        if (memo.cues >= CUES_MAX) return Next.End("the supervisor stopped cueing after $CUES_MAX cues")
+        if (memo.cues >= CUES_MAX) "the supervisor stopped cueing after $CUES_MAX cues".let { return Next.End(it, it) }
         val next = Memo(memo.cues + 1, unchanged, changes)
         val todo = open.take(3).joinToString("; ")
         val words = when {

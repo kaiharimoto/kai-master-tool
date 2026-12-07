@@ -1158,7 +1158,7 @@ object AiTools {
             if (!m.opensOtherDecks) addAll(SWITCHING_DECKS)
             if (!m.takesAdvice) add("consult")
             if (m.blind) addAll(SeminarTools.names)
-            if (!m.tellsClaude || m.blind) addAll(ClaudeTools.names)
+            if (!AiModes.tellsClaude(mode) || m.blind) addAll(ClaudeTools.names)
         }
     }
 

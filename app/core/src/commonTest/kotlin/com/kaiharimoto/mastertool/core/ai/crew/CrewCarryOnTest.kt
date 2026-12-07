@@ -55,9 +55,10 @@ class CrewCarryOnTest {
     @Test
     fun neverAfterAStopAnErrorOrTheBudget() {
         val open = CrewCarryOn.seed(parts)
-        assertEquals(CrewCarryOn.Next.End(), next(plan = open, stopped = true))
-        assertEquals(CrewCarryOn.Next.End(), next(plan = open, failed = true))
-        assertEquals(CrewCarryOn.Next.End(), next(plan = open, budgetLeft = false))
+        // Each said in the crew's log as why the run ended (G1), never put up to Claude as cut short.
+        assertEquals(CrewCarryOn.Next.End(reason = CrewCarryOn.STOPPED), next(plan = open, stopped = true))
+        assertEquals(CrewCarryOn.Next.End(reason = CrewCarryOn.FAILED), next(plan = open, failed = true))
+        assertEquals(CrewCarryOn.Next.End(reason = CrewCarryOn.SPENT), next(plan = open, budgetLeft = false))
     }
 
     @Test
@@ -70,6 +71,7 @@ class CrewCarryOnTest {
         }
         val end = assertIs<CrewCarryOn.Next.End>(next(plan = open, changes = 5, memo = memo))
         assertTrue("changed nothing" in end.why!!, end.why)
+        assertEquals(end.why, end.reason, "the log keeps the same words")
         // Something written since: it goes on.
         assertIs<CrewCarryOn.Next.Cue>(next(plan = open, changes = 6, memo = memo))
         // And never past the cap, however much changes.
@@ -87,5 +89,17 @@ class CrewCarryOnTest {
         // More rounds is never a narrowing.
         assertTrue(!RunProfile.preset(RunProfile.OVERNIGHT).narrows(RunProfile.preset(RunProfile.OVERNIGHT).copy(rootSteps = 24)))
         assertNull(RunProfile.preset(RunProfile.LOOK_ONLY).parts.firstOrNull())
+    }
+
+    @Test
+    fun whyARunEndedIsKeptInTheCrewsLogAndReadBack() {
+        // The new field is left out when empty, so an older build reads the line as it did; a line written before reads as none.
+        val old = """{"seq":4,"at":10,"from":"root","kind":"root-idle"}"""
+        assertNull(CrewLog.read(old).single().why)
+        val said = CrewEntry(5, 20, CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The crew's run is over.", state = CrewEntry.OVER, why = CrewCarryOn.DONE)
+        val back = CrewLog.read(CrewLog.line(said)).single()
+        assertEquals(CrewCarryOn.DONE, back.why)
+        assertEquals(CrewCarryOn.DONE, CrewFold.fold(listOf(back)).overWhy)
+        assertTrue("why" !in CrewLog.line(said.copy(why = null)))
     }
 }

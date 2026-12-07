@@ -31,15 +31,11 @@ class AiModesTest {
             AiSession.MODE_DUEL to setOf("consult"), AiSession.MODE_WORLD to emptySet(), AiSession.MODE_MATCH to setOf("consult"),
             "a newer build's mode" to emptySet(),
         )
-        // S5 (2026-12, `docs/operator/REDTEAM.md`): Ai's word to Claude is closed where only the panel and a crew's root may
-        // not speak — an agent, a study, a seat, Heavy Swarm's machinery and blind work ([AiModes.Mode.tellsClaude]).
-        val quiet = setOf(
-            AiSession.MODE_SHOOTOUT, AiSession.MODE_COURSE, AiSession.MODE_MATCH, AiSession.MODE_AGENT, AiSession.MODE_SLEEP,
-            AiSession.MODE_SWARM, AiSession.MODE_KEEPER, AiSession.MODE_PLANNER,
-        )
+        // S5 and its review (finding 4): Ai's word to Claude is opted into — a chat alone, which is what a conversation Claude
+        // opens is — and closed everywhere else, a mode this build does not know included ([AiModes.Mode.tellsClaude]).
         before.forEach { (mode, closed) ->
             val course = if (mode == AiSession.MODE_COURSE) emptySet() else CourseTools.names
-            val claude = if (mode in quiet) ClaudeTools.names else emptySet()
+            val claude = if (mode == AiSession.MODE_CHAT) emptySet() else ClaudeTools.names
             assertEquals(closed + course + claude, AiTools.barredIn(mode), mode)
         }
         assertEquals(AiModes.ALL.map { it.id }.toSet(), before.keys - "a newer build's mode", "every mode in the table, once")

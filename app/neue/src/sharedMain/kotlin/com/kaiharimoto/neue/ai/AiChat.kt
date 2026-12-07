@@ -103,6 +103,7 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.text.Block
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
@@ -172,6 +173,8 @@ private fun rows(
             turn.role == Role.USER && turn.hasQueued -> Unit
             // The crew's supervisor's cue (G1): the app's line, never the person's words.
             turn.role == Role.USER && turn.by == CrewCarryOn.BY -> add(Entry.Line(turn.text.removePrefix(CrewCarryOn.LEAD).let { "The app: $it" }, false))
+            // A scheduled run's brief: put in by the app's clock, never the person's words.
+            turn.role == Role.USER && turn.by == Schedules.BY -> add(Entry.Line("Scheduled: ${turn.text}", false))
             // Claude's turns (S6) on the person's side of the page, under Claude's name and without the lead the model reads.
             turn.role == Role.USER && turn.by == OperatorWords.BY -> if (turn.text.isNotBlank()) add(Entry.Person(turn.text.removePrefix(OperatorWords.LEAD), claude = true))
             turn.role == Role.USER -> if (turn.text.isNotBlank() || turn.images.isNotEmpty()) add(Entry.Person(turn.text, turn.images))

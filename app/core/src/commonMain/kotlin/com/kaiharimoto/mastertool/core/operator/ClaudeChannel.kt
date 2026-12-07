@@ -18,11 +18,16 @@ data class ChannelAsk(
     val thread: String,
     /** Claude's turns in that thread since it began (S6's `desk_ai_say`): hops too. */
     val claudeTurns: Int = 0,
-    /** Writes, agents started and agents ended in the conversation now ([ChannelThread.writes] and the crew's). */
+    /**
+     * The changes that landed in the conversation now: its own writes that went through ([ChannelThread.writes]) and its
+     * crew's writes not undone. Never agents started or ended (the review of S5, finding 5): a look-only spawn changes nothing.
+     */
     val changes: Long = 0,
     /** Tokens Ai's runs read and wrote in the last day, and in the six days before it, all told (the traces'). */
     val spentToday: Long = 0,
     val spentBefore: Long = 0,
+    /** Whether the traces could be read: spend that cannot be measured pauses the channel (finding 5), never opens it. */
+    val spendKnown: Boolean = true,
 )
 
 /** The governor's answer: let through at [hop], or refused with [code] and [why]; [notify] puts the refusal up once. */
@@ -41,12 +46,13 @@ data class ChannelVerdict(
 
 /**
  * The channel's governor (REDTEAM C1.4, C3, C4; AUTONOMY A6), pure: judged against the messages the inbox keeps, so a restart
- * reads the same counts. In order:
- * - a spend spike — the last day over [SPIKE] times the six days before it, a day's worth, and at least [SPIKE_FLOOR]
- *   tokens — pauses the channel until it passes;
+ * reads the same counts — Ai's messages are kept apart from the app's ring, so its own messages never reset them. In order:
+ * - spend that cannot be measured, a day over [DAY_CEILING] tokens whatever came before, or a spike — the last day over
+ *   [SPIKE] times the six days before it, a day's worth, and at least [SPIKE_FLOOR] tokens — pauses the channel until it passes;
  * - at most [PER_DAY] messages a day from all of Ai, and [PER_SOURCE_HOUR] an hour from one conversation;
  * - a thread closes at [HOPS] hops (Ai's messages and Claude's turns) until the person speaks there again;
- * - a thread stops after [NO_CHANGE] messages in a row with nothing written, started or ended between them.
+ * - a thread stops after [NO_CHANGE] messages in a row with no change landed between them (a write that went through and was
+ *   not undone: agents started or ended are not a change).
  *
  * Every refusal names why with [OperatorCodes.GOVERNOR] and is put up as a notice once an hour of its kind; Ai's words are never
  * in it. A message's words never raise anything: only its kind and its numbers are read.
@@ -58,6 +64,12 @@ object ChannelGovernor {
     const val NO_CHANGE = 3
     const val SPIKE = 2.0
     const val SPIKE_FLOOR = 100_000L
+
+    /**
+     * The most a day's use (tokens read and written, cache included) may be before Ai's messages pause, whatever the six days
+     * before it were (the review of S5, finding 5): about twice what a large overnight crew of a root and its agents reads.
+     */
+    const val DAY_CEILING = 100_000_000L
     const val HOUR_MS = 3_600_000L
     const val DAY_MS = 24 * HOUR_MS
 
@@ -71,6 +83,20 @@ object ChannelGovernor {
             ChannelVerdict(false, code = OperatorCodes.GOVERNOR, why = OperatorCodes.say(OperatorCodes.GOVERNOR, why), notify = !said(about), about = about, pause = pause)
         val from = "conversation:${ask.source}"
 
+        if (!ask.spendKnown) {
+            return no(
+                "Ai's messages to Claude are paused: what Ai's runs spent today could not be read, and an unmeasured day is " +
+                    "never let through. They open again by themselves once it can be read.",
+                listOf(PAUSED), pause = true,
+            )
+        }
+        if (ask.spentToday >= DAY_CEILING) {
+            return no(
+                "Ai's messages to Claude are paused: the last day's use (${ask.spentToday} tokens) is past the most a day " +
+                    "($DAY_CEILING), whatever the days before were. They open again by themselves as it passes.",
+                listOf(PAUSED), pause = true,
+            )
+        }
         if (spike(ask.spentToday, ask.spentBefore)) {
             return no(
                 "Ai's messages to Claude are paused: the last day's use (${ask.spentToday} tokens) is over $SPIKE times the daily " +
@@ -96,8 +122,8 @@ object ChannelGovernor {
         val last = thread.takeLast(NO_CHANGE)
         if (last.size == NO_CHANGE && last.all { it.changes == ask.changes }) {
             return no(
-                "A message from $from was not sent: its last $NO_CHANGE messages came with nothing written, started or ended " +
-                    "between them. The next goes once something changes.",
+                "A message from $from was not sent: its last $NO_CHANGE messages came with no change landed between them " +
+                    "(a write that went through). The next goes once something changes.",
                 listOf("channel:no-change", from),
             )
         }
@@ -112,7 +138,10 @@ object ChannelGovernor {
     fun mayTurn(ask: ChannelAsk, kept: List<InboxMessage>, now: Long): ChannelVerdict =
         judge(ask.copy(claudeTurns = ask.claudeTurns + 1), kept, now).let { v -> if (v.ok) v else v.copy(notify = false) }
 
-    /** Whether [today]'s use is a spike over the [before] six days' average (AUTONOMY A6). */
+    /**
+     * Whether [today]'s use is a spike over the [before] six days' average (AUTONOMY A6). With no days before it there is no
+     * average to be over: [DAY_CEILING] alone bounds such a day.
+     */
     fun spike(today: Long, before: Long): Boolean {
         if (today < SPIKE_FLOOR || before <= 0) return false
         return today > SPIKE * (before / 6.0)
@@ -123,17 +152,27 @@ object ChannelGovernor {
 object ChannelThread {
     /**
      * The thread a message from [conversation] belongs to, and Claude's turns in it: it begins at the person's latest words, or
-     * at the conversation's first words when the person has said none there (a crew's brief, whoever wrote it). Named by that
-     * turn's time, so a summary that folds older turns away never moves it.
+     * at Claude's opening brief when the person has said none there ([claudeOpened]) — never at a turn of the app's, an
+     * agent's or a schedule's ([ChatTurn.by]), so no turn but the person's resets the hops (the review of S5, finding 5). With
+     * neither, the whole conversation is one thread. Named by that turn's time, so a summary that folds older turns away never
+     * moves it.
      */
     fun of(conversation: String, turns: List<ChatTurn>): Pair<String, Int> {
         val person = turns.indexOfLast { it.personWords.isNotEmpty() }
-        val start = if (person >= 0) person else turns.indexOfFirst { it.role == Role.USER && !it.isToolResults }
-        if (start < 0) return "$conversation@0" to 0
+        val start = if (person >= 0) person else turns.indexOfFirst { it.role == Role.USER && !it.isToolResults }.takeIf { claudeOpened(turns) } ?: -1
+        if (start < 0) return "$conversation@0" to turns.count { it.by == OperatorWords.BY }
         val mark = turns[start].at.takeIf { it > 0 } ?: start.toLong()
         val claude = turns.drop(start + 1).count { it.by == OperatorWords.BY }
         return "$conversation@$mark" to claude
     }
+
+    /**
+     * Whether Claude opened the conversation (the review of S5, finding 4): its first words are Claude's — a brief Claude sent
+     * as kai's operator (`desk_crew` start, `desk_ai_say` new), [ChatTurn.by] [OperatorWords.BY]. Only such a conversation, in
+     * the panel's own run, may send Claude a word.
+     */
+    fun claudeOpened(turns: List<ChatTurn>): Boolean =
+        turns.firstOrNull { it.role == Role.USER && !it.isToolResults }?.by == OperatorWords.BY
 
     /** The writes [turns] made that went through: a tool of Changes or Deleting whose result was not an error. */
     fun writes(turns: List<ChatTurn>): Int {

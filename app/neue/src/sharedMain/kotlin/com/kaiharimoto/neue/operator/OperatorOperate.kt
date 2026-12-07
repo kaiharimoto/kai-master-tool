@@ -110,22 +110,32 @@ class OperatorOperate(private val h: NeueHolders) {
     }
 
     /**
-     * The target lock (REDTEAM C1.2, S5): an exception call — a crew's Start or Keep, a tray answer, kai's own moves, an update,
-     * a restart — waits while a message of Ai's about what it touches holds, and a Keep after that needs Claude's own read of
-     * it. What a call touches is worked out here from its arguments and the app's state, never from any message's words.
+     * The target lock (REDTEAM C1.2, S5, and its review): while any message of Ai's holds — unread, or within the window after
+     * Claude read it — an exception call (a crew's Start, Keep, answer, resume or open; kai's own moves), a change as kai (Ai's
+     * tools of Changes or Deleting, an action that is more than a look, a settings patch but turning this server off) and an
+     * update or a restart wait, whatever the message names; a Keep after that needs Claude's own read of what it keeps. What a
+     * call is is worked out here from its arguments, never from any message's words.
      */
     private suspend fun locked(name: String, input: JsonObject): Operated? {
         val op = ToolArgs.string(input, "op")?.trim()
-        val action = if (name == OperatorTools.ACTION) ToolArgs.string(input, "action")?.trim()?.uppercase()?.let { a -> DeskAction.entries.firstOrNull { it.name == a } } else null
+        val actionName = if (name == OperatorTools.ACTION) ToolArgs.string(input, "action")?.trim()?.uppercase() else null
+        val action = actionName?.let { a -> DeskAction.entries.firstOrNull { it.name == a } }
+        val changes = when (name) {
+            OperatorTools.ACTION -> OperatorLock.actionChanges(action)
+            OperatorTools.AI_TOOL -> ToolArgs.string(input, "page_of") == null &&
+                OperatorLock.aiToolChanges(ToolArgs.string(input, "tool")?.trim().orEmpty(), (input["input"] as? JsonObject) ?: JsonObject(emptyMap()))
+            OperatorTools.SET_PREFS -> OperatorLock.prefsChange(input["patch"] as? JsonObject)
+            else -> false
+        }
         val reach = OperatorLock.reach(
             name, op,
             personOnly = action != null && action in DeskAction.PERSON_ONLY,
             confirm = name == OperatorTools.UPDATE && ToolArgs.bool(input, "confirm") == true,
+            changes = changes,
         )
         if (reach == OperatorLock.Reach.OPEN || reach == OperatorLock.Reach.NARROWING) return null
-        val targets = targetsOf(op, input)
-        h.operator.lockRefusal(reach, targets)?.let { return Operated(it.said, true) }
-        if (name == OperatorTools.CREW && op == "keep") h.operator.keepNeedsRead(targets)?.let { return Operated(it.said, true) }
+        h.operator.lockRefusal(reach)?.let { return Operated(it.said, true) }
+        if (name == OperatorTools.CREW && op == "keep") h.operator.keepNeedsRead(targetsOf(op, input))?.let { return Operated(it.said, true) }
         return null
     }
 

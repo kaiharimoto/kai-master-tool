@@ -219,6 +219,13 @@ class AiState(internal val h: NeueHolders) {
     /** The crew supervisor's cues so far, by conversation (G1): how many, and whether they changed anything. */
     internal val carryMemos = ConcurrentHashMap<String, CrewCarryOn.Memo>()
 
+    /**
+     * The panel's run that carries [ClaudeLine] now, and its token: what the panel's MCP server puts in each call's context
+     * while it serves that run (a plan's command-line app reaches tools there, outside the run's coroutine). Set by [respond]
+     * at the run's start and let go at its end, never from what the screen shows (the review of S5, finding 4).
+     */
+    @Volatile internal var lineRun: Pair<Int, String>? = null
+
     /** A line that outlives the answer (a limit reached), until the next message (1.0.46). */
     var notice by mutableStateOf<String?>(null)
 

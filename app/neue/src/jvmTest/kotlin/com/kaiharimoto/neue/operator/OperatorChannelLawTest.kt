@@ -56,7 +56,7 @@ class OperatorChannelLawTest {
     @Test
     fun everyOperateToolHasItsPlaceUnderTheLock() {
         val reach = OperatorTools.operate.associate { it.name to OperatorLock.reach(it.name) }
-        assertEquals(OperatorLock.Reach.ALWAYS, reach[OperatorTools.RESTART])
+        assertEquals(OperatorLock.Reach.UNATTENDED, reach[OperatorTools.RESTART])
         assertEquals(OperatorLock.Reach.NARROWING, reach[OperatorTools.NOTE])
         // The operate path asks the lock first, before any tool runs.
         val operate = File("src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorOperate.kt").readText()
@@ -64,10 +64,17 @@ class OperatorChannelLawTest {
     }
 
     @Test
-    fun onlyThePanelAndACrewsRootTellClaude() {
-        listOf(AiSession.MODE_AGENT, AiSession.MODE_COURSE, AiSession.MODE_MATCH, AiSession.MODE_SHOOTOUT, AiSession.MODE_SLEEP, AiSession.MODE_SWARM)
-            .forEach { assertTrue(ClaudeTools.TELL in AiTools.barredIn(it), it) }
-        AiModes.ALL.filter { it.blind }.forEach { assertTrue(ClaudeTools.TELL in AiTools.barredIn(it.id), it.id) }
-        listOf(AiSession.MODE_CHAT, AiSession.MODE_TUNE, AiSession.MODE_STUDY).forEach { assertTrue(ClaudeTools.TELL !in AiTools.barredIn(it), it) }
+    fun onlyAChatTellsClaudeAndOnlyTheRunsStarterSaysSo() {
+        // Opted into (the review of S5, finding 4): a chat alone — what a conversation Claude opens is — and no mode added later.
+        AiModes.ALL.filter { it.id != AiSession.MODE_CHAT }.forEach { assertTrue(ClaudeTools.TELL in AiTools.barredIn(it.id), it.id) }
+        assertTrue(ClaudeTools.TELL !in AiTools.barredIn(AiSession.MODE_CHAT))
+        assertTrue(ClaudeTools.TELL in AiTools.barredIn("a mode of a newer build"))
+        // The line is put in a run's context only where the panel's run starts and where its MCP server serves that run.
+        val ai = sources("src/sharedMain/kotlin/com/kaiharimoto/neue")
+        val makers = ai.filter { f -> Regex("""\bClaudeLine\(""").containsMatchIn(f.readText().replace(Regex("""class ClaudeLine\("""), "")) }
+        assertEquals(setOf("AiRun.kt", "AiConnections.kt"), makers.map { it.name }.toSet(), "who makes a ClaudeLine")
+        // And the handler refuses without it.
+        val handler = File("src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiClaudeTools.kt").readText()
+        assertTrue("ctx[ClaudeLine] ?: return fail(" in handler, "no line, no word")
     }
 }

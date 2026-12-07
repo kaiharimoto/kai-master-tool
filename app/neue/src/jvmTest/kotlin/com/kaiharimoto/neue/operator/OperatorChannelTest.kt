@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.operator
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
+import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.web.Untrusted
@@ -14,6 +15,8 @@ import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.ai.ClaudeLine
+import com.kaiharimoto.neue.ai.claudeLine
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,11 +52,15 @@ class OperatorChannelTest {
         withContext(Dispatchers.Main) {
             neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id), operator = it.operator.copy(on = operatorOn)) }
         }
-        ai.session = AiSession(conversation, turns = listOf(ChatTurn.user("Study Ash and tell Claude when you are done.")))
+        // A conversation Claude opened (the review of S5, finding 4): its first words are Claude's.
+        ai.session = AiSession(conversation, turns = listOf(ChatTurn.user(OperatorWords.led("Study Ash and tell me when you are done.")).copy(by = OperatorWords.BY)))
     }
 
-    private suspend fun NeueHolders.tell(kind: String, words: String): Part.ToolResult =
-        ai.host.run(Part.ToolUse("tell-" + System.nanoTime(), ClaudeTools.TELL, JsonObject(mapOf("kind" to JsonPrimitive(kind), "words" to JsonPrimitive(words)))))
+    /** Ai's word as the panel's own run sends it: the run carries [ClaudeLine] for its conversation, put there by `respond`. */
+    private suspend fun NeueHolders.tell(kind: String, words: String, line: ClaudeLine? = ClaudeLine(ai.session!!.id)): Part.ToolResult {
+        val use = Part.ToolUse("tell-" + System.nanoTime(), ClaudeTools.TELL, JsonObject(mapOf("kind" to JsonPrimitive(kind), "words" to JsonPrimitive(words))))
+        return if (line == null) ai.host.run(use) else withContext(line) { ai.host.run(use) }
+    }
 
     @Test
     fun nobodyListeningMeansItIsNeverOffered() = runBlocking {
@@ -63,6 +70,26 @@ class OperatorChannelTest {
         val r = h.tell("done", "Finished.")
         assertTrue(r.isError, r.content)
         assertTrue(h.operator.inbox.after(0).none { it.isAi })
+    }
+
+    @Test
+    fun onlyTheRunThatCarriesTheLineSpeaks() = runBlocking {
+        val h = fresh()
+        val conversation = "s-line-" + System.nanoTime()
+        h.ready(conversation)
+        assertTrue(h.ai.claudeLine(h.ai.session!!), "a chat Claude opened, the operator on: its run carries the line")
+        // No line in the context — a helper, a crew's agent, the Lounge, a screen showing the conversation: never sent.
+        val bare = h.tell("done", "Finished.", line = null)
+        assertTrue(bare.isError && "Claude opened" in bare.content, bare.content)
+        // A line for another conversation than the one open: never sent from this one.
+        assertTrue(h.tell("done", "Finished.", line = ClaudeLine("someone-else")).isError)
+        assertTrue(h.operator.inbox.after(0).none { it.isAi })
+        // A conversation the person opened carries no line, nor does one in another mode, nor one with the operator off.
+        val person = AiSession("s-person", turns = listOf(ChatTurn.user("Study Ash.")))
+        assertFalse(h.ai.claudeLine(person))
+        assertFalse(h.ai.claudeLine(h.ai.session!!.copy(mode = AiSession.MODE_TUNE)))
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(operator = it.operator.copy(on = false)) } }
+        assertFalse(h.ai.claudeLine(h.ai.session!!))
     }
 
     @Test
@@ -97,7 +124,7 @@ class OperatorChannelTest {
     }
 
     @Test
-    fun theLockHoldsEveryExceptionOnWhatAMessageIsAbout() = runBlocking {
+    fun theLockHoldsEveryExceptionAndChangeWhateverAMessageIsAbout() = runBlocking {
         val h = fresh()
         val conversation = "s-lock-" + System.nanoTime()
         h.ready(conversation)
@@ -112,6 +139,12 @@ class OperatorChannelTest {
             OperatorTools.UPDATE to """{"confirm":true}""",
             OperatorTools.RESTART to """{}""",
             OperatorTools.ACTION to """{"action":"DUEL_NEXT_PHASE"}""",
+            // Whatever crew the call is on (finding 2): the words could name any of them.
+            OperatorTools.CREW to """{"op":"keep","conversation":"another","n":1}""",
+            // Changes as kai (finding 3): Ai's tools that change, an action more than a look, a settings patch.
+            OperatorTools.AI_TOOL to """{"tool":"edit_deck","input":{"add":["Ash Blossom"]}}""",
+            OperatorTools.ACTION to """{"action":"SAVE"}""",
+            OperatorTools.SET_PREFS to """{"patch":{"duel":{"aiStrength":"max"}}}""",
         ).forEach { (name, input) ->
             val r = call(name, input)
             assertTrue(r.error && r.text.startsWith("[${OperatorCodes.LOCK}]") && "not been read" in r.text, "$name $input: ${r.text}")
@@ -120,12 +153,15 @@ class OperatorChannelTest {
         h.operator.delivered(h.operator.inbox.after(0))
         val held = call(OperatorTools.CREW, """{"op":"keep","conversation":"$conversation","n":1}""")
         assertTrue(held.error && "opens" in held.text, held.text)
-        // What narrows stays open (its own answer, never the lock's); another crew is not held by it.
+        assertTrue(call(OperatorTools.CREW, """{"op":"keep","conversation":"another","n":1}""").text.startsWith("[${OperatorCodes.LOCK}]"))
+        // What narrows and what only reads stay open (its own answer, never the lock's).
         listOf(
             call(OperatorTools.CREW, """{"op":"stop","conversation":"$conversation"}"""),
             call(OperatorTools.CREW, """{"op":"undo","conversation":"$conversation","n":1}"""),
             call(OperatorTools.NOTE, """{"text":"Read it."}"""),
-            call(OperatorTools.CREW, """{"op":"keep","conversation":"another","n":1}"""),
+            call(OperatorTools.AI_TOOL, """{"tool":"card_info","input":{"cards":["Ash Blossom"]}}"""),
+            call(OperatorTools.ACTION, """{"action":"GO_DECKS"}"""),
+            call(OperatorTools.UPDATE, """{}"""),
         ).forEach { r -> assertFalse(r.text.startsWith("[${OperatorCodes.LOCK}]"), r.text) }
     }
 
@@ -137,10 +173,13 @@ class OperatorChannelTest {
         assertFalse(h.tell("stuck", "Stuck on the second chapter.").isError)
         val m = h.operator.inbox.after(0).single { it.isAi }
         h.operator.delivered(listOf(m))
+        // A refused call takes nothing (finding 8): what was read stays for the call that acts.
+        h.operator.called(OperatorCall(0, "here", "127.0.0.1", OperatorTools.CREW, "op: keep", ok = false, code = OperatorCodes.LOCK))
         h.operator.called(OperatorCall(1, "here", "127.0.0.1", OperatorTools.NOTE, "text: hi"))
         h.operator.called(OperatorCall(2, "here", "127.0.0.1", OperatorTools.STATUS))
         h.operator.called(OperatorCall(3, "here", "127.0.0.1", OperatorTools.NOTE, "text: again"))
         val lines = OperatorLog.read(h.operator.logFile.readText())
+        assertTrue(lines.first { it.at == 0L }.because.isEmpty(), "a refused call carries none")
         assertEquals(listOf(m.id), lines.first { it.at == 1L }.because, "the message read before it")
         assertTrue(lines.first { it.at == 2L }.because.isEmpty(), "a read carries none")
         assertTrue(lines.first { it.at == 3L }.because.isEmpty(), "taken once")

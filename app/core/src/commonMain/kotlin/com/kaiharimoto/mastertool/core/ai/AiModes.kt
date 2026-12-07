@@ -27,14 +27,16 @@ object AiModes {
          */
         val blind: Boolean = false,
         /**
-         * It may send Claude a message (`tell_claude`, S5): the panel's conversations and a crew's root — never an agent, a
-         * study's step, an Ai vs Ai seat, Heavy Swarm's machinery, or blind work, where a word out is a word that could come back.
+         * It may send Claude a message (`tell_claude`, S5): opted into, never by default (the review of S5, finding 4) — a
+         * chat, which is what a conversation Claude opens is (the panel's, a crew's root). Never an agent, a study's step, a
+         * seat at a table, Heavy Swarm's machinery, blind work, or a mode added later until it says so: a word out is a word
+         * that could come back.
          */
-        val tellsClaude: Boolean = true,
+        val tellsClaude: Boolean = false,
     )
 
     val ALL: List<Mode> = listOf(
-        Mode(AiSession.MODE_CHAT),
+        Mode(AiSession.MODE_CHAT, tellsClaude = true),
         // Fine Tuning, its own study, from first principles, rewriting the guide and writing the book: the deck stays as it is.
         Mode(AiSession.MODE_TUNE, changesDecks = false, opensOtherDecks = false),
         Mode(AiSession.MODE_STUDY, changesDecks = false, opensOtherDecks = false),
@@ -50,26 +52,29 @@ object AiModes {
         Mode(AiSession.MODE_DUEL, heading = "At the duel table", takesAdvice = false),
         Mode(AiSession.MODE_WORLD, heading = "In Ai World"),
         // Shootout (Phase S stage 3): a hand judged and the rubric's interview change no deck and stay on the matchup.
-        Mode(AiSession.MODE_SHOOTOUT, changesDecks = false, opensOtherDecks = false, blind = true, tellsClaude = false),
+        Mode(AiSession.MODE_SHOOTOUT, changesDecks = false, opensOtherDecks = false, blind = true),
         Mode(AiSession.MODE_RUBRIC, heading = "Shootout interview", changesDecks = false, opensOtherDecks = false),
         // Writing effects (Phase D step 2): the asked cards' scripts and nothing else.
         Mode(AiSession.MODE_EFFECTS, heading = "Writing effects", changesDecks = false, opensOtherDecks = false),
         // A course study reads a guide and writes the deck's: it changes no deck and opens no other.
-        Mode(AiSession.MODE_COURSE, changesDecks = false, opensOtherDecks = false, tellsClaude = false),
-        Mode(AiSession.MODE_MATCH, takesAdvice = false, tellsClaude = false),
+        Mode(AiSession.MODE_COURSE, changesDecks = false, opensOtherDecks = false),
+        Mode(AiSession.MODE_MATCH, takesAdvice = false),
         // An agent of a crew (Phase O): its role's tools alone; a scout changes no deck and opens none on the screen.
-        Mode(AiSession.MODE_AGENT, heading = "An agent", changesDecks = false, opensOtherDecks = false, tellsClaude = false),
+        Mode(AiSession.MODE_AGENT, heading = "An agent", changesDecks = false, opensOtherDecks = false),
         // Sleep's Ai part (W.3c): proposes changes to one deck's brain for the person's Keep; no deck, no other deck, no advisor.
-        Mode(AiSession.MODE_SLEEP, heading = "Sleep", changesDecks = false, opensOtherDecks = false, takesAdvice = false, blind = true, tellsClaude = false),
+        Mode(AiSession.MODE_SLEEP, heading = "Sleep", changesDecks = false, opensOtherDecks = false, takesAdvice = false, blind = true),
         // Heavy Swarm (Phase X): a unit drafts for the advisor's Keep and the advisor judges one draft — no deck, no other deck,
         // and no advisor of their own (a draft is judged by the app's keeper alone). A unit reads the person's seminars (§16).
-        Mode(AiSession.MODE_SWARM, heading = "Heavy Swarm", changesDecks = false, opensOtherDecks = false, takesAdvice = false, tellsClaude = false),
-        Mode(AiSession.MODE_KEEPER, heading = "The advisor", changesDecks = false, opensOtherDecks = false, takesAdvice = false, tellsClaude = false),
-        Mode(AiSession.MODE_PLANNER, heading = "The planner", changesDecks = false, opensOtherDecks = false, takesAdvice = false, tellsClaude = false),
+        Mode(AiSession.MODE_SWARM, heading = "Heavy Swarm", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
+        Mode(AiSession.MODE_KEEPER, heading = "The advisor", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
+        Mode(AiSession.MODE_PLANNER, heading = "The planner", changesDecks = false, opensOtherDecks = false, takesAdvice = false),
     )
 
     private val byId: Map<String, Mode> = ALL.associateBy { it.id }
 
     /** [id]'s mode; a mode this build does not know (a newer one's session) is read as a chat, as it always was. */
     fun of(id: String): Mode = byId[id] ?: byId.getValue(AiSession.MODE_CHAT)
+
+    /** Whether a conversation in [id] may send Claude a word: only a mode that says so; a mode this build does not know never. */
+    fun tellsClaude(id: String): Boolean = byId[id]?.tellsClaude == true
 }

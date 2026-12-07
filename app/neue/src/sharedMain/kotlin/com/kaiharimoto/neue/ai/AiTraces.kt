@@ -50,6 +50,17 @@ class AiTraces internal constructor(private val dir: () -> File) {
             .flatMap { f -> runCatching { TraceBook.read(f.readText()) }.getOrDefault(emptyList()) }
     }
 
+    /**
+     * The last [days] of traces, or a failure when a day's file is there and cannot be read: what the channel's governor reads
+     * (the review of S5, finding 5), where spend that cannot be measured must never read as none. No files yet is none spent.
+     */
+    suspend fun readKnown(days: Int): Result<List<RunTrace>> = withContext(Dispatchers.IO) {
+        runCatching {
+            dir().listFiles().orEmpty().filter { it.name.endsWith(".jsonl") }.sortedBy { it.name }.takeLast(days)
+                .flatMap { f -> TraceBook.read(f.readText()) }
+        }
+    }
+
     /** The day files, for the diagnostics file to carry whole. */
     fun files(): List<File> = dir().listFiles().orEmpty().filter { it.name.endsWith(".jsonl") }.sortedBy { it.name }
 

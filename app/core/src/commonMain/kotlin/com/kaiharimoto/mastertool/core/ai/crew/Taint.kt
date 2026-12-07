@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.ai.crew
 
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -26,17 +27,20 @@ object Taint {
     const val PROVIDER_WEB = "the provider's own web search"
 
     /**
-     * Whether a tool the provider ran on its own side ([name] as the run saw it, `ToolSeen`) read outside the app: its web
-     * search or fetch, or a command-line app's own web or shell. The app's own tools (`mcp__…`) are judged where they run.
+     * Whether a tool the provider ran on its own side ([name] as the run saw it, `ToolSeen`) read outside the app. Fails closed
+     * (the review of S5): every such tool is a read from outside — its web search or fetch, a command-line app's shell, another
+     * MCP server's tool, one a newer provider adds — but the few that only keep the model's own notes ([PROVIDER_LOCAL]). The
+     * app's own tools (`mcp__…`) are judged where they run.
      */
-    fun providerReads(name: String): Boolean = !name.startsWith("mcp__") && name.lowercase() in PROVIDER_READS
+    fun providerReads(name: String): Boolean = !name.startsWith("mcp__") && name.trim().lowercase() !in PROVIDER_LOCAL
 
-    private val PROVIDER_READS = setOf("web_search", "web_fetch", "websearch", "webfetch", "command", "bash")
+    /** The provider's tools that reach nothing outside: a command-line app's own plan list, and Anthropic's advisor line. */
+    val PROVIDER_LOCAL: Set<String> = setOf("todowrite", "todo_write", "todoread", "exitplanmode", "consulted its advisor")
 
-    /** The source as the review says it: the tool and what it was asked. */
+    /** The source as the review says it: the tool and what it was asked, one line ([OneLine]: it is shown beside Ai's words). */
     fun source(tool: String, input: JsonObject): String {
         val what = listOf("url", "query", "q", "name", "player", "card", "course_id", "id").firstNotNullOfOrNull { ToolArgs.string(input, it)?.trim()?.takeIf { s -> s.isNotEmpty() } }
-        return if (what == null) tool else "$tool ${what.take(120)}"
+        return OneLine.of(if (what == null) tool else "$tool ${OneLine.of(what, 120)}")
     }
 
     /** [sources] joined, at most [MAX] kept, the rest counted. */
@@ -45,8 +49,8 @@ object Taint {
         return "read from outside: " + d.take(MAX).joinToString("; ") + if (d.size > MAX) "; and ${d.size - MAX} more" else ""
     }
 
-    /** [now] with [more] added, distinct, bounded. */
-    fun add(now: List<String>, more: List<String>): List<String> = (now + more).distinct().take(KEEP)
+    /** [now] with [more] added, each one line ([OneLine]), distinct, bounded. */
+    fun add(now: List<String>, more: List<String>): List<String> = (now + more.map { OneLine.of(it) }.filter { it.isNotEmpty() }).distinct().take(KEEP)
 
     private const val MAX = 4
     private const val KEEP = 40

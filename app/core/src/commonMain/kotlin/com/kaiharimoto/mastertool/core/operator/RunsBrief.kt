@@ -20,6 +20,7 @@ object RunsBrief {
         append(" · ${s.tasks.size} tasks").append(if (counts.isNotEmpty()) " ($counts)" else "")
         append(" · ").append(spend(s.spent.input + s.spent.output, s.spent.costUsd))
         s.limit?.let { append(" · ").append(it) }
+        s.overWhy?.let { append(" · ended: ").append(one(it, WHY)) }
         s.asking?.let { append(" · budget asks: ").append(it.take(WHY)) }
         s.tasks.filter { it.state.ended && it.state != TaskState.DONE && it.why.isNotBlank() }.maxByOrNull { it.endedAt ?: 0 }
             ?.let { append(" · last error: ${it.id}: ").append(one(it.why, WHY)) }

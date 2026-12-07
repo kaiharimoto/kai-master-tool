@@ -264,7 +264,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // Something found: the face lights up for a moment.
         if (!answer.isError && spec.name in MoodTracker.finding && !answer.summary.startsWith("No ")) ai.mood.found(ai.clock())
         ai.activity(Part.Activity(spec.name, answer.summary, answer.isError))
-        if (!answer.isError) ai.session?.id?.let { rootRead(it, spec.name, call.input) }
+        // What a call the operator made reads (inside desk_ai_tool, a helper it ran) goes to Claude, never into the panel's
+        // conversation: it taints nothing there (the review of S5).
+        if (!answer.isError && currentCoroutineContext()[OperatorRun] == null) ai.session?.id?.let { rootRead(it, spec.name, call.input) }
         return result(call, answer)
     }
 

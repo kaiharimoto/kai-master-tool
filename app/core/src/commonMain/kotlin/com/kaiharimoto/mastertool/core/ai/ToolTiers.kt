@@ -42,7 +42,10 @@ object ToolTiers {
         // A crew of agents that only look (Phase O, O.1): starting, waiting for and talking with them changes nothing; what
         // each agent then does is judged call by call, by its own tools' tiers.
         CrewTools.names +
-        // A word to Claude at the desk (S5): words only, never a step taken; the governor bounds it, not a tier.
+        // A word to Claude at the desk (S5): words only, never a step taken; the governor bounds it, not a tier. It is not
+        // Outward (the review of S5): it reaches only Claude at this desk, never a host, so turning the outside Off does not
+        // close it. It must never join OUTWARD unless the governor (`ChannelGovernor`) bounds what that would open: an Outward
+        // word goes out through the provider's web, where nothing counts it.
         ClaudeTools.names
 
     /**

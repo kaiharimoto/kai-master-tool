@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
+import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.operator.ChannelThread
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.neue.platform.DiagnosticLog
@@ -16,11 +17,14 @@ import kotlinx.coroutines.launch
  * is the app's turn ([CrewCarryOn.BY]), never the person's words.
  */
 
-/** Whether the supervisor cued [runSession]'s root to carry on (its run then goes on); false lets the crew's run end. */
-internal fun AiState.carryOn(runSession: String): Boolean {
-    val engine = crews.budgeted(runSession) ?: return false
-    val s = session?.takeIf { it.id == runSession } ?: return false
-    val profile = crews.profileOf(runSession)?.sanitised() ?: return false
+/**
+ * Null when the supervisor cued [runSession]'s root to carry on (its run then goes on); else why the crew's run ends, which
+ * its log keeps ([com.kaiharimoto.mastertool.core.ai.crew.CrewEntry.why]).
+ */
+internal fun AiState.carryOn(runSession: String): String? {
+    val engine = crews.budgeted(runSession) ?: return CrewCarryOn.DONE
+    val s = session?.takeIf { it.id == runSession } ?: return "its conversation was no longer the one in the panel"
+    val profile = crews.profileOf(runSession)?.sanitised() ?: return CrewCarryOn.DONE
     val next = CrewCarryOn.next(
         parts = profile.parts,
         plan = todos,
@@ -38,7 +42,8 @@ internal fun AiState.carryOn(runSession: String): Boolean {
                 DiagnosticLog.event("crew $runSession: $why")
                 h.operator.tell(OperatorInbox.NOTICE, "crew $runSession: $why", listOf("crew:$runSession"))
             }
-            false
+            // Why it ended, kept in the crew's log (G1): its caller lets the run end with it.
+            next.reason
         }
         is CrewCarryOn.Next.Cue -> {
             carryMemos[runSession] = next.memo
@@ -47,21 +52,22 @@ internal fun AiState.carryOn(runSession: String): Boolean {
                 // A moment after the answer lands, so it is read before the next turn; nothing is cued past a Stop meanwhile.
                 delay(CUE_DELAY_MS)
                 val still = !running && session?.id == runSession && crews.budgeted(runSession) != null
-                if (!still || sendTurn(next.words, CrewCarryOn.BY) == null) crews.rootDone(runSession)
+                if (!still) crews.rootDone(runSession, "the supervisor's cue found the crew stopped or another conversation open")
+                else if (sendTurn(next.words, CrewCarryOn.BY) == null) crews.rootDone(runSession, "the supervisor's cue could not be sent")
             }
-            true
+            null
         }
     }
 }
 
 /**
- * The work a conversation has done so far, counted by code (S5, G1): its own writes that went through, its crew's agents
- * started and ended, and their writes. What the governor's and the supervisor's no-change stops compare.
+ * The changes that landed in a conversation so far, counted by code (S5, G1): its own writes that went through, and its
+ * crew's writes not undone. What the governor's and the supervisor's no-change stops compare. Never agents started or ended
+ * (the review of S5, finding 5): a spawn that only looks would otherwise count as progress for ever.
  */
 internal fun AiState.workDone(s: AiSession): Long {
-    val crew = if (crews.has(s.id)) crews.of(s.id).snapshot() else null
-    val writes = runCatching { crews.reviews.of(s.id).size }.getOrDefault(0)
-    return ChannelThread.writes(s.turns).toLong() + (crew?.tasks?.size ?: 0) + (crew?.tasks?.count { it.state.ended } ?: 0) + writes
+    val writes = runCatching { crews.reviews.of(s.id).count { it.state != CrewWrite.UNDONE } }.getOrDefault(0)
+    return ChannelThread.writes(s.turns).toLong() + writes
 }
 
 /**

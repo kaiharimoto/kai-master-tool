@@ -281,9 +281,10 @@ class Crews(private val ai: AiState) {
     }
 
     /** The root's answer is done: the crew's run ends once no agent works. */
-    fun rootDone(conversation: String?) {
+    /** [conversation]'s root answered and nothing cues it again; [why] is why its run ended (G1), kept in the crew's log. */
+    fun rootDone(conversation: String?, why: String? = null) {
         val engine = conversation?.let { budgeted(it) } ?: return
-        work.launch { engine.rootDone() }
+        work.launch { engine.rootDone(why) }
     }
 
     private fun engine(conversation: String, profile: RunProfile?, history: List<CrewEntry> = emptyList(), into: File? = null): CrewEngine {

@@ -26,6 +26,9 @@ import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.launch
+import com.kaiharimoto.mastertool.core.ai.ClaudeTools
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
+import kotlin.coroutines.EmptyCoroutineContext
 
 // Ai's run, from a message sent to the answer's end (H.3, moved out of `AiState.kt` unchanged): the loop started on the
 // conversation and its connection, and everything settled once it ends or is stopped. The state stays in `AiState`.
@@ -90,6 +93,9 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     // late end can then touch neither a newer run nor a newer conversation.
     val token = ++runToken
     val runSession = start.id
+    // A word to Claude only from the run of a conversation Claude opened, carried in its context (the review of S5, finding 4).
+    val line = claudeLine(start)
+    lineRun = if (line) token to start.id else null
     ranResults = emptyMap()
     runningCall = null
     // A self-study run as a crew (h2c, behind `studyAsCrew`): its conversation's crew holds it to Study's profile for its deck,
@@ -97,7 +103,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     // A holder of this run's own (the review of 46658159): Stop and a quick resend overlap, and the old run's cleanup must
     // let go of its claims only, never the new run's.
     val studyHolder = tuneCrew(start)?.let { "$it#$token" }
-    job = scope.launch {
+    job = scope.launch(if (line) ClaudeLine(start.id) else EmptyCoroutineContext) {
         try {
             if (studyHolder != null) {
                 crews.jobsAlive += studyHolder
@@ -119,7 +125,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                     // At the table, the table's tools only (1.0.85): the rest cost every round thousands of tokens.
                     AiSession.MODE_DUEL -> tools.filter { it.name in (if (wordsOnly) AiTools.DUEL_WORDS else AiTools.DUEL) }
                     else -> AiTools.barredIn(start.mode).let { barred -> tools.filter { it.name !in barred } }
-                },
+                }.filter { line || it.name !in ClaudeTools.names },
                 prefs,
                 connection,
             )
@@ -153,7 +159,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                         // The provider's own web or a command-line app's own reach never passes through the app: the root that
                         // ran it is tainted by it (REDTEAM X2, S5), as an agent offered the provider's web is from its start.
                         if (crews.here && Taint.providerReads(event.name)) {
-                            val source = "${Taint.PROVIDER_WEB}: ${event.name} ${event.summary}".trim().take(160)
+                            val source = OneLine.of("${Taint.PROVIDER_WEB}: ${event.name} ${event.summary}")
                             withContext(Dispatchers.IO) { crews.reviews.taint(start.id, CrewEntry.ROOT, listOf(source)) }
                         }
                     }
@@ -203,6 +209,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                 }
             }
         } finally {
+            if (lineRun?.first == token) lineRun = null
             if (studyHolder != null) withContext(NonCancellable) {
                 crews.board.release(studyHolder)
                 crews.jobsAlive -= studyHolder
@@ -260,7 +267,7 @@ internal fun AiState.finish(token: Int, runSession: String) {
     running = false
     // A crew's root has answered: the supervisor cues it on while its work and budget remain (G1); else, with no agent
     // working, the crew's run is over (O.2a's review, 3).
-    if (!carryOn(runSession)) crews.rootDone(runSession)
+    carryOn(runSession)?.let { why -> crews.rootDone(runSession, why) }
     // An answer to Claude's turn goes back to Claude (S6), in the envelope and under the governor.
     replyToClaude(runSession, stopping, problem?.first)
     // The run is over before anything below starts another (completeTuning stops, then begins).

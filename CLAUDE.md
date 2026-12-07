@@ -1317,10 +1317,19 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       (`tell_claude`, S5) gives only a kind and words; its envelope (`from`, `about`, `taint`, `thread`, `hop`, `deck`,
       `print`) is stamped by `AiClaudeTools`, judged by `ChannelGovernor` (rates, hops, no-change stop, spend spike) and
       delivered inside `Untrusted.wrap`. A new field of the envelope is stamped by code, never read from Ai's input
-      (`OperatorChannelLawTest`).
-    - **The target lock** (`OperatorLock`): no exception call (a crew's Start, Keep, a tray answer, `PERSON_ONLY`, update,
-      restart) on what an Ai message is about, from its posting until 30 minutes after Claude first read it; a Keep after that
-      needs Claude's own read logged after it (`OperatorCall.reads`). A new operate tool takes its place in `OperatorLock.reach`.
+      (`OperatorChannelLawTest`), and **every header field is one line** (`OneLine`, at stamping and at reading): a field a
+      model or a provider chose (a taint's query, the served model) can never start a line that reads as the app's. Only
+      **the panel's own run of a conversation Claude opened** speaks: it carries `ClaudeLine`, put in its context by `respond`
+      (and the panel's MCP server while it serves that run) and nowhere else; `AiModes.tellsClaude` is opted into, by a chat
+      alone. Ai's messages are kept apart from the app's ring (`channel.json`), so the governor's counts and the lock never
+      reset; unmeasured spend pauses the channel, and so does a day past `DAY_CEILING`; only kept changes count as change.
+    - **The target lock** (`OperatorLock`): while any Ai message holds — from its posting until 30 minutes after Claude first
+      read it, whatever it names — no exception call (a crew's Start, Keep, answer, resume or open, `PERSON_ONLY`) and no
+      change as kai (`Reach.CHANGING`: Ai's tools of Changes or Deleting, an action not in `OperatorLock.LOOKS`, a settings
+      patch but turning the operator off); an unread one holds kai's unattended update and restart two hours at most
+      (`UNREAD_MS`). A Keep after that needs Claude's own read logged after it (`OperatorCall.reads`). Reads are keyed by id
+      and time (`OperatorDeliveries`), and the operator's files are written whole and moved into place. A new operate tool
+      takes its place in `OperatorLock.reach`; a new action that only looks joins `LOOKS`, or it is held as a change.
     - **The crew's root is a task in the taint** (`outside.json` under `root`): its outside reads, the reports it reads and
       the provider's own web it ran; a spawn and a note carry the sender's taint to the receiver.
     - **Turns between them** (S6, `desk_ai_say`): Claude's turn goes in only through `claudeSays` → `sendTurn(…, BY)`, which
@@ -1332,7 +1341,10 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       its plan (`todo_write`) or the profile's `parts` are open, or when it ran out of rounds (`RunProfile.rootSteps`,
       overnight 200) — never after a Stop or an error, never past the budget, a stop after 3 unchanged cues, at most 40. The
       cue is a turn by `CrewCarryOn.BY` ("app:crew"), never the person's words; a part is done only when the plan marks it
-      `[x]`. A root cut off by a restart is cued again when its conversation is the panel's and idle (`resumeRoot`).
+      `[x]`. A root cut off by a restart is cued again when its conversation is the panel's and idle (`resumeRoot`). Why a
+      root's run ended is kept in its crew's log (`CrewEntry.why`, `CrewSnapshot.overWhy`, said by desk_runs).
+    - **Every turn that is not the person's says who wrote it** (`ChatTurn.by`): Claude's, the supervisor's, an agent's brief,
+      a schedule's (`Schedules.BY`). A thread begins only at the person's words or Claude's opening brief.
     - **Seeing the window** (S7): `desk_tree` is the window's accessibility tree through Java's own API (`WindowSight`, on
       the window's thread), and `desk_screenshot` crops and compares (`ShotCompare`) in the window's pixels. Never a second
       tree or an offscreen render over the live holders.
