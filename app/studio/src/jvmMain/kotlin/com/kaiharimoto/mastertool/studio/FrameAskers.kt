@@ -32,14 +32,29 @@ internal object FrameAskers {
                 while (c != null) {
                     c.declaredFields.filter { it.name.contains("Invalidation") || it.name.contains("AwaitingApply") }.forEach { f ->
                         val v = runCatching { f.isAccessible = true; f.get(o) }.getOrNull()
-                        val text = v?.toString()?.take(400).orEmpty()
-                        if (text.isNotBlank() && text != "[]" && !text.endsWith("[]")) out += "${f.name}: $text"
+                        val items = contents(v)
+                        if (items.isNotEmpty()) out += "${f.name}: " + items.joinToString(" | ") { describe(it) }
                     }
                     c = c.superclass
                 }
             }
         }
         return out
+    }
+
+    /** The elements of a Compose collection (MutableVector, ScatterSet…) or a java one, by its backing array. */
+    private fun contents(v: Any?): List<Any> = when (v) {
+        null -> emptyList()
+        is Collection<*> -> v.filterNotNull()
+        else -> fields(v).filterIsInstance<Array<*>>().flatMap { it.filterNotNull() }.filter { !it.javaClass.name.startsWith("java.") }
+    }
+
+    /** A composition in a few words: its class, and its parent context's, and the first source info it holds. */
+    private fun describe(o: Any): String {
+        val f = fields(o)
+        val parent = f.firstOrNull { it.javaClass.name.contains("CompositionContext") || it.javaClass.name.contains("Recomposer") }
+        val info = Regex("""C\(([A-Za-z0-9_]+)\)""").findAll(runCatching { o.toString() + f.joinToString { it.toString().take(2000) } }.getOrDefault("")).map { it.groupValues[1] }.distinct().take(8).toList()
+        return "${o.javaClass.simpleName}(parent ${parent?.javaClass?.name ?: "?"}${if (info.isNotEmpty()) ", " + info.joinToString(",") else ""})"
     }
 
     /**
