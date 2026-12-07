@@ -1303,6 +1303,14 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     `instructions` tell Claude to look for what would make the workflow better, more robust or cheaper, and write each
     one in `docs/IMPROVEMENTS.md` (else a desk_note "Improvement: …"). `OperatorServerTest` holds the instruction.
   - `McpServerCore(pictures = true)` and `ToolSpec.readOnly` are the operator's: the CLIs' servers leave both off.
+  - **The loop's connection** (`docs/operator/REDTEAM.md`, `K.md` §8):
+    - **Words Claude sends Ai are Claude's.** They go in as `ChatTurn.by` plus `OperatorWords.LEAD`, never `personWords`,
+      and so never evidence or memory of the person. A new place that puts Claude's or an agent's words into a conversation
+      marks them so.
+    - **An operator write is proved only by its own scope** (`OperatorEvidence` through `OperatorRun.evidence`; read
+      through `ownProofTurns`), never by the panel's conversation.
+    - **The inbox is written by code** (`OperatorInbox`, `h.operator.tell`), never by a model's words.
+    - **Operate tools take `request_id`.** A new operate tool gets it from `OperatorTools.operate`.
   - **Where the operator is the exception** (K.2, on kai's word of 2026-12-04; never "fix" these back). Claude at your desk
     operates *as kai*, so it may do what this file elsewhere reserves for the person's own hand:
     - **`DeskAction.PERSON_ONLY`**: `desk_action` runs any action, these included (they stay out of `run_action`: Ai is not kai);

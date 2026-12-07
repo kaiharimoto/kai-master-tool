@@ -260,3 +260,38 @@ Android: the section is not shown, and there is no server.
 4. kai adds the connector at claude.ai › Customize › Connectors.
 5. kai starts a **new** session. Connectors are read when a session starts, so a session that is already running never
    sees one. Whether a session made by `create_session` inherits a claude.ai connector is to be tried, not assumed.
+
+## 8. The loop's connection (`docs/operator/REDTEAM.md`, 2026-12-07)
+
+kai: "Claude should be able to also let Ai message Claude back autonomously … proper turns between them." The red team is
+`docs/operator/REDTEAM.md`. What it has built so far:
+
+- **Claude's words are Claude's (S1).** A turn Claude sends into one of Ai's conversations is marked:
+  - `ChatTurn.by = OperatorWords.BY`, and its words are led by `OperatorWords.LEAD`.
+  - It is never `personWords`, so it is never evidence, never reflected into memory, and never "Person:" in a summary.
+  - An agent's brief is marked `agent:<parent>` the same way.
+  - A slash command in Claude's words is never run.
+- **An operator write is judged on its own evidence (S1).** `desk_ai_tool`'s `scope` names a scope. Ai's tools answered
+  under that scope in the last six hours prove its numbers (`OperatorEvidence`, `OperatorRun.evidence`), and nothing else
+  does. One reader, `ownProofTurns`, serves every caller.
+- **Cheap reads (S2, S3).**
+  - `desk_runs brief:true` gives one line per task.
+  - `desk_guide` reads the guide as words, a page of whole blocks at a time.
+  - `reader_guide read_chapter` pages too. A written chapter is rewritten whole only with the `base` its read's last page
+    gave. `replace_block` changes one block.
+  - A long `desk_ai_tool` answer is paged (`page_of`), never cut in the middle.
+- **The inbox (S4a).**
+  - The app's own code says what Claude must hear: a crew's end, a task ended short of done, a tray question, a crash or
+    an update found at launch.
+  - It is kept in `operator/inbox.jsonl` (`OperatorInbox`).
+  - `desk_inbox` reads it after a cursor. `desk_wait` is the long poll: 240 s here, 50 s through the tunnel, under
+    Cloudflare's 100 s.
+  - `desk_hello` names the contract's version (`OperatorTools.CONTRACT`) and the limits.
+- **Retries and hangs (S4b).**
+  - Every operate tool takes `request_id`, and the same id within a day runs nothing again (`OperatorRequests`).
+  - `desk_update confirm` is a job, one at a time, that checks again before installing.
+  - Operate calls wait at most 20 s for the window.
+  - `desk_crew start` is refused while a crew works.
+
+Not built until the coordinator and kai have read the report: Ai's own messages (`tell_claude`), Claude ↔ Ai turns, and the
+target lock and governor that must come with them (§3b of the report).
