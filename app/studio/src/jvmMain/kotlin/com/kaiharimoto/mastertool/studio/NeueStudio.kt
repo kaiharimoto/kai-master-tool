@@ -1472,13 +1472,21 @@ fun neueMain(args: Array<String>) {
                 Ambient.restNow()
                 asked(300) // what was asked for before rest drains
                 val restFps = asked(restMs)
+                // Who still waits for a frame at rest, by the line it waits on: the law's failure names its cause.
+                val askers = if (restFps > 0) {
+                    repeat(40) { if (!scene.hasInvalidations()) delay(5) }
+                    FrameAskers.of(scene)
+                } else {
+                    emptyList()
+                }
+                askers.forEach { println("[neue-studio] $name asks for frames at rest: $it") }
                 val rt = Runtime.getRuntime()
                 repeat(2) { System.gc(); Thread.sleep(150) }
                 val heap = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
                 fun ms(x: Double) = "%.1f".format(java.util.Locale.ROOT, x)
                 val json = "{\"name\":\"$name\",\"width\":$width,\"height\":$height,\"frames\":${times.size}," +
                     "\"medianMs\":${ms(times[times.size / 2])},\"p95Ms\":${ms(times[(times.size * 95) / 100])},\"worstMs\":${ms(times.last())}," +
-                    "\"heapMb\":$heap,\"idle\":$idle,\"awakeFps\":${ms(awakeFps)},\"restFps\":${ms(restFps)}}"
+                    "\"heapMb\":$heap,\"idle\":$idle,\"awakeFps\":${ms(awakeFps)},\"restFps\":${ms(restFps)},\"askers\":[${askers.joinToString(",") { "\"" + it.replace("\\", "/").replace("\"", "'") + "\"" }}]}"
                 File(out, "$name.measure.json").writeText(json + "\n")
                 println("[neue-studio] $name measured: $json")
             }

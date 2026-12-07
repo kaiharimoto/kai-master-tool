@@ -39,6 +39,8 @@ def main(argv):
                 over.append(f"{word} {m[key]} {unit} over {budget[key]}")
         if budget.get("idle") and not m.get("idle", False):
             over.append("asks for frames with nothing moving")
+        if m.get("askers"):
+            over = [o + (" (waiting: " + "; ".join(m["askers"]) + ")" if o.startswith("frames at rest") else "") for o in over]
         breaches += [f"{name}: {o}" for o in over]
         cells = [f"{m.get(k, '—')} / {budget.get(k, '—')}" for k, _, _ in CHECKS]
         idle = "quiet" if m.get("idle") else "asks for frames"

@@ -312,6 +312,8 @@ jobs:
           # The Ai panel docked, as Ai and as Chessy: their faces must rest too (docs/PERFORMANCE.md §1).
           shoot --page=builder --name=builder-ai --groups=true --ai=panel
           shoot --page=builder --name=builder-chessy --groups=true --ai=panel --persona=chessy
+          # kai's own window as it rests (2026-12-07): Ink, Chessy in the bar, groups Fitted, a card selected and inspected.
+          shoot --page=builder --name=builder-kai --theme=ink --groups=true --arrange=fitted --persona=chessy --select=main:3 --questions=demo
           ls -l "$out"
 
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.

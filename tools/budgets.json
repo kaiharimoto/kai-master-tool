@@ -36,6 +36,12 @@
       "p95Ms": 600,
       "heapMb": 120,
       "restFps": 0
+    },
+    "builder-kai": {
+      "medianMs": 530,
+      "p95Ms": 600,
+      "heapMb": 120,
+      "restFps": 0
     }
   }
 }
