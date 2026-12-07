@@ -154,8 +154,13 @@ Two fills, one quiet step for words, a veil, and the text selection. Nothing els
 Unchanged where it matters, simpler where it does not:
 
 - **Cards move** — `DeskLean`, the carried card's tilt and lift, the deck making way, zen — exactly as now.
-- **Material's ground** (§9.2) is kai's one exception beside the cards: slow, at a declared rate, still for reduced
-  motion.
+- **Material's ground** (§9.2) is kai's one exception beside the cards. It keeps to the budget for motion that is meant
+  to be there, `docs/PERFORMANCE.md` §1 ("The budget for motion that is meant to be there"): it waits on
+  `Ambient.awaitAwake()`, steps at most 15 times a second, costs at most 2 ms a step, draws in its own `graphicsLayer`,
+  allocates nothing native per step, yields to card work, and can be turned off. That document is the authority; this one
+  does not restate its numbers.
+- **Nothing in the kit asks for a frame at rest** (`restFps: 0`, `tools/budgets.json`), and the cursor asks for none
+  while the pointer crosses a page whose cards are still (§8).
 - **Chrome never moves.** A bar comes out *over* the page (`EdgeReveal`) by appearing, as now.
 - **State changes are instant.** Master UI faded colours over 120 ms (`animatedColor`); a word is Medium or it is not, so
   there is nothing to fade. Instant states request no frames: a hovered row costs one frame, not eight.
@@ -200,7 +205,10 @@ for hand events only, `DeskFeel`).
   others as a menu. Costs a press, saves width. **Right for six or more** (the lens's tabs, palettes) **and for the
   phone's rows.** This is today's `MuSelect`, without its box.
 
-To keep the layout still, each option reserves its **Medium** width, so choosing never shifts its neighbours. In forms
+To keep the layout still, each option reserves its **Medium** width, so choosing never shifts its neighbours. The
+width comes from **one measurer with a cache keyed by word, size and weight** (`NuType.widthOf`), filled once per word
+and read on every composition after; no option is laid out twice. Opening a page, a dialog or a menu is measured before
+and after the kit (PLAN slice 2) and must not get slower. In forms
 (Settings, dialogs) a switch is its name and two state words: `Auto save   On  Off`. The screen reader hears
 `selected` / `on` (semantics, as now).
 
@@ -219,6 +227,13 @@ an ink edge, as the triangle is (§8).
 
 Quiet, and the cursor's not-allowed state: the triangle at half strength with the `reason` as its caption, in quiet
 (unchanged hooks: `cursor(reason = …)`, `explainsWhenDisabled`). The screen reader hears "unavailable" and the reason.
+
+**To a finger**, with no cursor, a disabled action and an unchosen option look alike (both quiet). So a **tap on a
+disabled action says its reason** as a note (`LocalReasonNote`, which `explainsWhenDisabled` already raises), and nothing
+else happens; a tap on an unchosen option chooses it. Every disabled control that a finger can reach carries a `reason`
+(the law test checks `enabled =` without `reason` in touch-reachable kit calls). Where the two could stand side by side
+— a row of options with one unavailable — the unavailable one is written out of the row and its reason said under it
+("Genesys · needs a Genesys list"), never left quiet among quiet siblings. The phone boards hold no such row.
 
 ### 6.8 Choosing one of many: selects and menus
 
@@ -331,14 +346,30 @@ aligns with our new UI."* It replaces Crop caption (`core/input/CropCaption.kt`,
 `Modifier.cursor(…)`, `cursorPointer(…)` with `caption`, `label`, `reason`, `value`, `showsWords`, `emphasis` — and their
 labels stay the screen-reader names.
 
-**The triangle.** A solid isosceles triangle, 16 dp tall and 11 dp wide, its tip the hotspot, leaning 20° left as a
-pointer does. It is drawn in **difference** on paper and ink (so it reads on any flat ground), and over a card **in paper
-with a 1 dp ink edge** (`emphasis`, as Crop caption's heavier marks were over a card). No trim marks, no frame round the
-target, no box round the caption.
+**The triangle is the system's own cursor where that is clean** (the coordinator's ask, 2026-12-07): a custom cursor
+image per state — solid, hollow, half strength, the caret, the two triangles — set on the window by the platform, so a
+pointer moving over a page whose cards are still asks the app for **no frames at all**; the app draws only the caption.
+Today the family cursor is drawn by the app and every pointer move repaints the whole window (`docs/PERFORMANCE.md`).
+Slice 2 checks each platform honestly — Windows, macOS and Linux (alpha at the edges, HiDPI scale, the size limit), Android
+with a mouse, the browser (a CSS cursor image) — and records the pictures in `CURSOR.md`. Where a platform's cursor is not
+clean, the triangle is drawn by the app in the cheapest way (one cached path, in an overlay layer of its own that
+re-records alone), and `CURSOR.md` says so.
 
-**The caption.** Label (12 Medium) beside the triangle, 8 dp right of its tip and on the tip's line, never boxed. On
-paper and ink it is ink; over a card or any picture it is paper with a 1 dp ink edge round each glyph, so it reads on
-art. It flips left of the triangle near the window's right edge and above near the foot, and never leaves the window.
+**One drawing for every ground**: a solid isosceles triangle, 16 dp tall and 11 dp wide, its tip the hotspot, leaning 20°
+left as a pointer does, **in paper with a 1 dp ink edge** — legible on paper, on ink, on card art and on Material's
+mid-tones, where `difference` would not be (and a system cursor cannot blend in difference). No trim marks, no frame
+round the target, no box round the caption.
+
+**The caption.** Label (12 Medium), never boxed, in ink on a flat ground and in paper with a 1 dp ink edge round each
+glyph over a card, a picture or a ground that is not flat. **It stands by the target, not by the pointer**: placed at the
+target's foot when the pointer enters it, and moved only when the target changes, so a pointer crossing a word redraws
+nothing. A wide target (a card, a pane, a list row) places its caption by the pointer **in steps** — redrawn only when
+the pointer has moved a whole line (24 dp) from where it was placed — never tracking it frame by frame. It flips left near
+the window's right edge and above near the foot, and never leaves the window.
+
+**The measure**, written into `CURSOR.md` and proved in the studio: the frames asked for while the pointer crosses
+Settings (a scripted sweep, `FrameAskers` naming who asks), before and after. The target is **zero frames** for a sweep
+that crosses no target, and **one frame per target entered** for one that does.
 
 | State | Triangle | Caption |
 |---|---|---|
@@ -380,9 +411,9 @@ authority**: Material changes the ground, never the words, the sizes, the grid o
   step its 4.5 : 1 as well).
 - **Card art stays the strongest colour on screen.**
 - **It does not distract**: slow, low-contrast motion, and **a still frame when the system asks for reduced motion**.
-- **It is cheap**: a declared, low frame rate; it stops when the window is hidden, minimised or unfocused; it runs on a
-  phone and in the browser (the Lounge's page). It is something a shader or a small tile can draw, and it states its
-  frame budget, which the studio's `tools/budgets.json` then holds.
+- **It is cheap**: it keeps to `docs/PERFORMANCE.md` §1's budget for motion that is meant to be there (cited in the
+  never-do list below); it runs on a phone and in the browser (the Lounge's page); it is something a shader or a small
+  tile can draw, and it states its frame budget, which the studio's `tools/budgets.json` then holds.
 - **It is two new exceptions on kai's word** — motion that is not a card, and colour in the chrome's ground — so it lives
   in its own file (`neue/theme/MaterialGround.kt`, or a shader beside it) with its own entry in the law (§13), as the foil
   and zen's shadows have.
@@ -398,12 +429,18 @@ Material is a third. A ground provides:
 | `selection`, `caret` | the text field's two marks, from `ink` | from ink |
 | `recede` | how the ground settles under a dialog, the palette or a drawer: **the ground's own quieter state** (slower, closer to one end of its band), drawn by the ground | the veil, paper at 88 % |
 | `hold(rect)` | how the ground calms locally under a menu, a tip or a note: the ground's own still, even state inside the rect, with **no edge** | paper inside the rect |
-| `still` | the frame it shows for reduced motion and while the window is hidden or unfocused | itself |
+| `still` | the frame it shows at rest (`Ambient`: unfocused, hidden or idle), for reduced motion, and while it yields to card work | itself |
+| `budget` | its declared step rate (≤ 15 a second) and its measured cost a step (≤ 2 ms), held in `tools/budgets.json` | 0 and 0 |
 | `isDarkish` | which way its band leans, for the content that needs to know (the foil's light, Chessy's ink) | false / true |
 
-**What a ground may never do**: put a box, a scrim or a shadow behind type; draw an edge; take a colour from a card;
-move faster than its declared rate; draw anything inside the deck's cards. Chrome never samples the ground: it is
-handed `ink` and `quiet` and sets its words in them.
+**What a ground may never do**: put a box, a scrim or a shadow behind type; draw an edge; break the budget for motion
+(`docs/PERFORMANCE.md` §1: `Ambient.awaitAwake()`, at most 15 steps a second, at most 2 ms a step at 1920 × 1080 in
+software, its own `graphicsLayer`, nothing native allocated per step, still while a card is carried, a list scrolls or
+the deck re-fits, and a setting that turns it off besides reduced motion); draw anything inside the deck's cards.
+**Chrome never samples the ground**: it is handed `ink` and `quiet` and sets its words in them. Whether a ground takes
+its hue from the cards near it is a matter of taste for kai's Material round, not a rule here; if it does, it is
+**handed a small cached texture** (for example the cards' light) that is rebuilt only when the layout settles — never
+per frame, never during a scroll, a drag or the wheel's re-fit.
 
 **What a proposal shows** (for kai): the ground animated, with a real screen of the app laid over it in this system's
 type — the builder at desk size and a list page at phone size — its `recede` under a dialog and its `hold` under a menu,

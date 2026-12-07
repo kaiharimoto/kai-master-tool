@@ -32,7 +32,7 @@ option**: at the end there is one look, in Light and Dark, and Material — the 
 | 2 | **The kit** | `Action`, `Glyph`, `Field`, `Choice.row`/`.menu`, `Toggle`, `Amount`, `Menu` on a ground, `NuDialog`, `NuDrawer`, `Note`, `Keys`, `Working`, `Label`/`Words`/`Title`/`Figure`; **the triangle cursor** (§8: `NeueCursor` in `neue/cursor/`, its placement arithmetic in core with tests, its spec
 `docs/neue-ui/CURSOR.md`; Crop caption, `FamilyCursor` and `CropCaption`'s frame deleted, the hooks kept), tooltips into
 its caption, and focus as the small triangle (§6.6). The kit draws on a `Ground` (§9.2) with Light and Dark as flat
-grounds. The `Mu*` components become forwarders onto them (deprecated, same signatures). `ScreenReaderTest` on the new kit. The ratchet starts. | Every screen already looks Neue wherever it used kit components; `ScreenReaderTest`, `KeepsPressesTest` green; a kit board shot against `00-specimen` |
+grounds. The `Mu*` components become forwarders onto them (deprecated, same signatures). `ScreenReaderTest` on the new kit. The ratchet starts. | Every screen already looks Neue wherever it used kit components; `ScreenReaderTest`, `KeepsPressesTest` green; a kit board shot against `00-specimen`; **first-frame time** for opening Settings, a dialog and a menu, before and after, from the studio (the numbers handed to the performance session's budget file); **the cursor's frames** across a Settings sweep, before and after (`CURSOR.md`); a menu opened over Settings or Prep, where an edgeless ground is hardest to read (if it fails: more padding or the local `hold`, never an edge) |
 | 3 | **The shell and bars** | `Shell`, `PhoneShell`, the rail, `TitleBar`, `PageHeader`, `TabBar`, `PhoneBar`, `Drawers`, the palette (`Palette`, `NeuePalette`), zen's corner; icons out of the bars (words, §3.3), `MacChrome`'s menu unchanged | `01-builder`'s bar and the phone's bars match the boards; immersive and the handover still pass `WindowHandoverTest` |
 | 4 | **The pages** | Builder (`PoolPane`, `DeckLens`, `GroupsPanel`, `Inspector`, `CardViewer`, the slides box → numbers), Decks, Siding, Format, Prep, Settings, Start, Shootout, Mapper (busiest), the Ai panel and chat (`AiChat`, `FaceStrip`, `ContextPanel`), the reader's controls | Each page against its board, desk and phone, both looks |
 | 5 | **Dialogs, menus and drawers** | the 72 `MuDialog` sites (one look already from slice 2; this slice redoes their bodies: fields, choices, footers on the grid), the 32 menu files, `SearchStudio`, the art crop, the update dialog | `04-dialog`, `05-menu` match; Back closes every one (`Overlays.dialogs`) |
@@ -42,7 +42,8 @@ grounds. The `Mu*` components become forwarders onto them (deprecated, same sign
 | 8½ | **Material** | from `MATERIAL.md` once kai has chosen: its ground (`MaterialGround`, a shader or tile), its `ink`/`quiet`, `recede`, `hold`, `still`; the `look` value `material`; its two exceptions in the law; its frame budget in `tools/budgets.json` | the ground's contrast measured over its band in a test; still under reduced motion; stops unfocused |
 | 9 | **Docs** | `NEUE.md` §2 rewritten for Neue UI, §3's budget re-measured; `CLAUDE.md`'s Neue section; `docs/master-ui/` marked history; `README` pictures re-shot (`shots.yml` on the branch before the fast-forward) | — |
 
-Slices 4, 5 and 6 can run in parallel once 3 is green; each is a set of independent files.
+Slices 4, 5 and 6 can run in parallel once 3 is green (subagents allowed), each a set of independent files; one finished
+CI run per SHA reported.
 
 **Merging.** The performance and operator branches land on `main` first; this branch merges `main` when told (never a
 rebase). They touch the kit: the forwarders keep the `Mu*` API source-compatible through slice 7, so their code compiles
@@ -66,10 +67,9 @@ move, and the coordinator hears of it first.
 
 - **No release until slice 6 is green.** A release between slices would put half the app in each look — the "style
   whiplash" kai named for the guide. The branch carries the work; the coordinator sees each slice by its shots.
-- **One release on both tracks after slice 8** (neue-v and v, next patches; the APK because `:table`, `:builder` and
+- **One release on both tracks after slice 8** (the coordinator's call, 2026-12-07: no early desktop pre-release unless kai
+  asks; kai's PC updates from the neue track) (neue-v and v, next patches; the APK because `:table`, `:builder` and
   `sharedMain` change), its notes saying the stored-preference change (`look`) and that Master UI is gone.
-- If kai wants to live in it sooner, a **desktop pre-release after slice 6** is the one honest early point (every page
-  and dialog done, the Lounge page and the law still to come). That is the coordinator's and kai's call.
 - Slice 9's docs ride the release; `NEUE.md` and `CLAUDE.md` change only in their Neue UI sections.
 
 ## 5. kai's answers (2026-12-07), and what they changed
