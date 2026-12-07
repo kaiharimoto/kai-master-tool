@@ -17,6 +17,7 @@ object OperatorTools {
     const val SCREENSHOT = "desk_screenshot"
     const val PREFS = "desk_prefs"
     const val CRASHES = "desk_crashes"
+    const val GUIDE = "desk_guide"
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -30,6 +31,19 @@ object OperatorTools {
     private const val PAGE = "Pages at 15,000 characters: the end of a page says what is left and the offset that continues it."
 
     val all: List<ToolSpec> = listOf(
+        ToolSpec(
+            GUIDE,
+            "A deck's guide book (ai/guides/<deck>.book.json) read as words, never raw JSON. No deck: the decks that have a book. " +
+                "A deck: its chapters with each one's size. A deck and a chapter (id or title): that chapter a page at a time, whole " +
+                "blocks, each with its kind and id; the last page gives the chapter's base. To change it, use desk_ai_tool " +
+                "reader_guide (replace_block for one block, or write_chapter with that base) with the deck open.",
+            schema {
+                string("deck", "The deck's id (desk_guide with none lists them).")
+                string("chapter", "A chapter's id or title.")
+                integer("from", "The block to start at: the last page's footer says it.", min = 0)
+            },
+            ToolGroup.APP, readOnly = true,
+        ),
         ToolSpec(
             CRASHES,
             "The crash journal (<data>/crashes/): every crash the app caught, every launch that ended without \"closed\" " +
@@ -143,8 +157,10 @@ object OperatorTools {
                 "you under the same scope in the last six hours — hand_odds, calculate, the deck's facts — never by your words " +
                 "and never by Ai's open conversation. Compute it under the scope first, then write it.",
             schema {
-                string("tool", "The tool's name, e.g. card_info, edit_deck, prep_state.", required = true)
+                string("tool", "The tool's name, e.g. card_info, edit_deck, prep_state. Not needed with page_of.")
                 any("input", "The tool's input, an object.")
+                string("page_of", "The next page of a long answer: the id its footer gives (kept ten minutes); with offset.")
+                integer("offset", "With page_of: where to continue.", min = 0)
                 string("scope", "Your evidence scope's name (default \"desk\"): one piece of work, e.g. \"guide-odds\". Results under it prove numbers written under it.")
             },
             ToolGroup.APP, destructive = true,

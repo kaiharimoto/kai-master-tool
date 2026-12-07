@@ -10,6 +10,8 @@ import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
 import com.kaiharimoto.mastertool.core.ai.web.Untrusted
 import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import com.kaiharimoto.mastertool.core.crash.CrashStatus
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
 import com.kaiharimoto.mastertool.core.operator.OperatorFiles
 import com.kaiharimoto.mastertool.core.update.AppVersion
 import com.kaiharimoto.neue.platform.CrashJournalWriter
@@ -53,6 +55,7 @@ class OperatorHost(private val desk: OperatorDesk) {
                 OperatorTools.SCREENSHOT -> screenshot()
                 OperatorTools.PREFS -> Answer(page(desk.prefsJson(), input))
                 OperatorTools.CRASHES -> crashes(input)
+                OperatorTools.GUIDE -> Answer(scrub(guide(input)))
                 else -> Answer("No tool named ${use.name}", error = true)
             }
         }.getOrElse { Answer("${it::class.simpleName}: ${it.message}", error = true) }
@@ -213,6 +216,27 @@ class OperatorHost(private val desk: OperatorDesk) {
     }
 
     private fun stampOf(f: File): Long = f.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: f.lastModified()
+
+    /** desk_guide (REDTEAM S3, IMPROVEMENTS #10): the guide read as words, a chapter a page of whole blocks at a time. */
+    private fun guide(input: JsonObject): String {
+        val deck = ToolArgs.string(input, "deck")?.trim()?.takeIf { it.isNotEmpty() }
+        if (deck == null) {
+            val books = File(ai(), "guides").listFiles().orEmpty().filter { it.name.endsWith(".book.json") && inside(it) }.sortedByDescending { it.lastModified() }
+            if (books.isEmpty()) return "No deck has a guide book yet."
+            return "Guide books, newest first:\n" + books.joinToString("\n") { f ->
+                val title = GuideBook.read(runCatching { f.readText() }.getOrNull())?.title ?: "(unreadable)"
+                "- ${f.name.removeSuffix(".book.json")} · $title · ${size(f.length())} · changed ${when0(f.lastModified())}"
+            }
+        }
+        if (!safeId(deck)) throw Refused("A deck id is letters, digits, '.', '_' and '-' only")
+        val file = File(ai(), GuideBook.path(deck))
+        if (!file.isFile || !inside(file)) return "Deck $deck has no guide book."
+        val book = GuideBook.read(file.readText()) ?: return "Deck $deck's guide book cannot be read by this version: it is left as it is."
+        val chapter = ToolArgs.string(input, "chapter")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return GuidePages.outline(book) + "\n\nChanged ${when0(file.lastModified())}."
+        val c = GuidePages.find(book, chapter) ?: return "No chapter $chapter.\n\n" + GuidePages.outline(book)
+        return GuidePages.text(c, ToolArgs.int(input, "from") ?: 0).text
+    }
 
     private fun runs(input: JsonObject): String {
         val id = ToolArgs.string(input, "id")

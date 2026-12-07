@@ -1011,17 +1011,23 @@ object AiTools {
             "each a title and a summary. set_front: the title, subtitle, big_idea and roles (the deck by job, every card with copies). " +
             "write_chapter: one whole chapter as JSON {title, summary, sections: [{title, blocks: [...]}]}, each block with a \"type\" " +
             "(text, lesson, odds, cells, engine, line, lanes, board, ledger, hands, checklist, table, cards, callout; the write-guide skill " +
-            "has their fields). read_chapter / remove_chapter by id. facts: the odds and counts worked out from the deck — quote these, never " +
+            "has their fields). read_chapter by id reads a page of whole blocks from `from`; its last page gives `base`: a written chapter " +
+            "is rewritten whole only with that base, so read it to its end first. replace_block fixes one block (chapter id, block id, " +
+            "with: the new block) and needs no base. remove_chapter by id. facts: the odds and counts worked out from the deck — quote these, never " +
             "your own sums. Every card is checked; a chapter with a name that is not a card is not kept.",
         schema {
-            enum("action", "What to do", listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "remove_chapter", "facts"), required = true)
+            enum("action", "What to do", listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "remove_chapter", "facts"), required = true)
             objects("chapters", "set_outline: the chapters in order") {
                 string("title", "The chapter's title", required = true)
                 string("summary", "What it will hold, in a sentence")
                 string("id", "Keep an existing chapter's id")
             }
             any("chapter", "write_chapter: the whole chapter, as an object")
-            string("id", "read_chapter, remove_chapter: the chapter's id or title")
+            string("id", "read_chapter, replace_block, remove_chapter: the chapter's id or title")
+            integer("from", "read_chapter: the block to start the page at (the last page's next_from)", min = 0)
+            string("base", "write_chapter over a written chapter: the base its read's last page gave")
+            string("block", "replace_block: the block's id")
+            any("with", "replace_block: the new block, as an object with its \"type\"")
             string("title", "set_front: the book's title, usually the deck's name")
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
             string("big_idea", "set_front: the one sentence to remember, under twenty words")

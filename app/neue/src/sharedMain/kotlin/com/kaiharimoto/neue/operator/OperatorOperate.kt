@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.operator.OperatorPaging
 import com.kaiharimoto.mastertool.core.operator.OperatorPatch
 import com.kaiharimoto.mastertool.core.operator.OperatorReach
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
@@ -35,6 +36,9 @@ class Operated(val text: String, val error: Boolean = false)
  */
 class OperatorOperate(private val h: NeueHolders) {
     private val unattended = OperatorUnattended(h)
+
+    /** Long answers kept ten minutes for their next pages (REDTEAM R12), by call id: when, and the whole answer. */
+    private val pages = LinkedHashMap<String, Pair<Long, String>>()
 
     /** The operator's evidence scopes (REDTEAM S1): kept for the app's lifetime, on the main thread. */
     private val evidence = OperatorEvidence { System.currentTimeMillis() }
@@ -72,6 +76,11 @@ class OperatorOperate(private val h: NeueHolders) {
     }
 
     private suspend fun aiTool(input: JsonObject, who: String): Operated {
+        // A long answer is paged, never cut in its middle (REDTEAM R12): the rest of an earlier answer, by its id.
+        ToolArgs.string(input, "page_of")?.let { id ->
+            val text = synchronized(pages) { pages[id]?.second } ?: return Operated("No kept answer $id: it is kept ten minutes. Run the tool again.", true)
+            return Operated(OperatorPaging.page(text, ToolArgs.int(input, "offset") ?: 0, more = "page_of=$id and offset"))
+        }
         val tool = ToolArgs.string(input, "tool")?.trim() ?: return Operated("Which tool? tool is required.", true)
         val args = (input["input"] as? JsonObject) ?: JsonObject(emptyMap())
         if (!h.neue.prefs.ai.enabled) return Operated("Ai is off in this app: its tools do not run.", true)
@@ -87,7 +96,14 @@ class OperatorOperate(private val h: NeueHolders) {
             val turns = evidence.turns(scope)
             withContext(OperatorRun(who, id) { turns }) { h.ai.host.run(use) }.also { evidence.kept(scope, use, it) }
         }
-        return Operated(r.content, r.isError)
+        if (r.content.length <= OperatorPaging.SIZE) return Operated(r.content, r.isError)
+        val now = System.currentTimeMillis()
+        synchronized(pages) {
+            pages.entries.removeAll { now - it.value.first > PAGES_KEPT_MS }
+            while (pages.size >= PAGES_MAX) pages.remove(pages.keys.first())
+            pages[id] = now to r.content
+        }
+        return Operated(OperatorPaging.page(r.content, 0, more = "page_of=$id and offset"), r.isError)
     }
 
     private suspend fun setPrefs(input: JsonObject): Operated {
@@ -183,5 +199,7 @@ class OperatorOperate(private val h: NeueHolders) {
         /** Who asked, where the app keeps an asker (law 7). */
         const val ASKER = "operator:claude"
         const val NOTE_CAP = 600
+        const val PAGES_MAX = 20
+        const val PAGES_KEPT_MS = 10 * 60_000L
     }
 }
