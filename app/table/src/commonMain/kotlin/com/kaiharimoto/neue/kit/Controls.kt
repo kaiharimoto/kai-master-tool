@@ -246,9 +246,10 @@ fun Field(
     val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(value)
+    val lineHeight = if (dense) NuGrid.line else if (LocalTouchFirst.current) 48.dp else 28.dp
     Box(
         modifier
-            .heightIn(min = if (dense) NuGrid.line else if (LocalTouchFirst.current) 48.dp else 28.dp)
+            .heightIn(min = lineHeight)
             // Three clicks select everything (kai, 1.0.14: "so I can delete it and search
             // for the next card"). Counted on the way down and never consumed, so the
             // field's own click and double-click are untouched; the whole line is selected
@@ -303,6 +304,8 @@ fun Field(
                 focusManager.clearFocus()
                 keyboard?.hide()
             }),
+            // The whole line is the field (§6.11): a press anywhere on it, not only on its words, puts the caret there.
+            decorationBox = { inner -> Box(Modifier.fillMaxWidth().heightIn(min = lineHeight), contentAlignment = Alignment.CenterStart) { inner() } },
             modifier = Modifier
                 .fillMaxWidth()
                 .onPreviewKeyEvent { e ->
