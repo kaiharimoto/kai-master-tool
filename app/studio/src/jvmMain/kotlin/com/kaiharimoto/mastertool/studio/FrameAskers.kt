@@ -16,7 +16,26 @@ internal object FrameAskers {
     fun of(root: Any): List<String> {
         val clocks = ArrayList<Any>()
         walk(root, IdentityHashMap(), 0) { if (it.javaClass.name.endsWith("BroadcastFrameClock")) clocks += it }
-        return clocks.flatMap { clock -> waiters(clock) }.map(::where).distinct()
+        // The recomposer idling in awaitWorkAvailable holds a continuation too, at every reading: it waits for work, not a frame.
+        return clocks.flatMap { clock -> waiters(clock) }.map(::where).filterNot { "Recomposer\$runRecomposeAndApplyChanges" in it }.distinct()
+    }
+
+    /** The scene's and its owners' flags that are set now (needs layout, a draw pending…): why it has invalidations. */
+    fun sceneFlags(root: Any): List<String> {
+        val out = ArrayList<String>()
+        walk(root, IdentityHashMap(), 0) { o ->
+            val n = o.javaClass.name
+            if (n.startsWith("androidx.compose.ui.scene.") || n.contains("RootNodeOwner") || n.contains("MeasureAndLayoutDelegate")) {
+                var c: Class<*>? = o.javaClass
+                while (c != null) {
+                    c.declaredFields.filter { (it.type == java.lang.Boolean.TYPE) && !java.lang.reflect.Modifier.isStatic(it.modifiers) }.forEach { f ->
+                        if (runCatching { f.isAccessible = true; f.getBoolean(o) }.getOrDefault(false)) out += "${o.javaClass.simpleName}.${f.name}"
+                    }
+                    c = c.superclass
+                }
+            }
+        }
+        return out.distinct()
     }
 
     /**

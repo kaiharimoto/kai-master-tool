@@ -1465,6 +1465,7 @@ fun neueMain(args: Array<String>) {
                             if (noting) {
                                 FrameAskers.of(scene).ifEmpty { listOf("no frame waiter") }.forEach { waitedAtRest.merge(it, 1, Int::plus) }
                                 FrameAskers.recomposerWork(scene).forEach { waitedAtRest.merge("recomposer: $it", 1, Int::plus) }
+                                waitedAtRest.merge("flags: " + FrameAskers.sceneFlags(scene).sorted().joinToString(","), 1, Int::plus)
                             }
                             clock.timed()
                             frames++
@@ -1491,6 +1492,7 @@ fun neueMain(args: Array<String>) {
                     changed.forEach { o -> writers.merge("applied ${o.toString().take(140)}", 1, Int::plus) }
                 }
                 val restStarted = System.nanoTime()
+                println("[neue-studio] $name flags while idle: " + FrameAskers.sceneFlags(scene).sorted().joinToString(","))
                 noting = true
                 val restFps = try { asked(restMs) } finally { watch.dispose(); applied.dispose(); noting = false }
                 println("[neue-studio] $name rest window ${(System.nanoTime() - restStarted) / 1_000_000} ms")
