@@ -360,6 +360,42 @@ word on why, never deleted.
   cursor nodes (label and bounds) instead.
 - **Size**: M. **Release**: with the operator workflow release.
 
+### 36. The Windows update script runs on a real Windows machine in CI
+- **What happened** (2026-12-07): on kai's PC the script 1.2.18 wrote installed 1.2.19 and put 1.2.18 back ten seconds
+  later. It waited with `timeout`, which ends at once when there is no console, so the 120 s check waited no time. Every
+  test read the script as text; none ran it.
+- **Change**: a `windows-latest` job that runs the generated script with no console against a stand-in program that
+  writes `alive.json`, once alive and once silent, and reads `update.log` for "alive" and "rolled back".
+- **Size**: M. **Release**: with the operator workflow release.
+
+### 37. Claude can start the app's own update
+- **What happened** (2026-12-07): an update by Claude runs the installed version's script, so a fault in that script
+  cannot be fixed by Claude: kai had to press Update. The in-app updater has no action Claude can run.
+- **Change**: `desk_update` takes `via: "app"`, which runs the updater kai's button runs (no check, no rollback),
+  said in its preview.
+- **Size**: S. **Release**: with the operator workflow release.
+
+### 38. The emulator walk tries again when Android never started the app
+- **What happened** (2026-12-07): the tablet walk failed with "Process crashed" and no tests run. The device log said
+  "timeout publishing content providers": the emulator was too slow to start the process. The crash log was empty.
+- **Change**: when no test started and the crash log is empty, the workflow runs the walk once more and says so in its
+  summary. A crash with a trace still fails at once.
+- **Size**: S. **Release**: none (CI).
+
+### 39. Sources carry no invisible characters
+- **What happened** (2026-12-07): the review of Claude's line with Ai found that a line or paragraph separator, or an
+  invisible format character, in a string can change what a reader sees against what runs.
+- **Change**: a law test refuses U+2028, U+2029 and format characters written raw in a `.kt` source; an escape is fine.
+- **Size**: S. **Release**: none (tests).
+
+### 40. The duel's automatic cues say who made them
+- **What happened** (2026-12-07): a crew carried on by the app is marked `by` "app:crew". The duel table's own cues to
+  Ai (a watch that fired, a turn's start) reach the log with no such mark, so a reader cannot tell them from kai's.
+- **Change**: those cues carry `by` "app:duel", and the misplay finder and the records read it.
+- **Size**: S. **Release**: any.
+
 ## Done
 
-(none yet)
+- **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
+  draws nothing with the studio holding it to 0. Not yet confirmed on kai's PC: private bytes flat for five hours is
+  still owed.
