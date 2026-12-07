@@ -17,11 +17,14 @@ import com.kaiharimoto.mastertool.core.ai.Role
 class OperatorEvidence(private val now: () -> Long) {
     private class Kept(val at: Long, val use: Part.ToolUse, val result: Part.ToolResult)
 
-    private val scopes = LinkedHashMap<String, ArrayDeque<Kept>>(16, 0.75f, true)
+    /** In the order last used, oldest first (moved to the end by hand: the access-ordered map is the JVM's alone). */
+    private val scopes = LinkedHashMap<String, ArrayDeque<Kept>>()
+
+    private fun used(name: String): ArrayDeque<Kept>? = scopes.remove(name)?.also { scopes[name] = it }
 
     /** The turns a write under [scope] is judged on: each kept call, then its answer, oldest first. */
     fun turns(scope: String): List<ChatTurn> {
-        val list = scopes[name(scope)] ?: return emptyList()
+        val list = used(name(scope)) ?: return emptyList()
         val cut = now() - TTL_MS
         while (list.isNotEmpty() && list.first().at < cut) list.removeFirst()
         return list.flatMap { k ->
@@ -32,7 +35,7 @@ class OperatorEvidence(private val now: () -> Long) {
     /** [result] of [use], kept under [scope] when it answered (an error proves nothing). */
     fun kept(scope: String, use: Part.ToolUse, result: Part.ToolResult) {
         if (result.isError) return
-        val list = scopes.getOrPut(name(scope)) { ArrayDeque() }
+        val list = used(name(scope)) ?: ArrayDeque<Kept>().also { scopes[name(scope)] = it }
         list.addLast(Kept(now(), use, result.copy(queued = emptyList())))
         while (list.size > PER_SCOPE) list.removeFirst()
         while (scopes.size > SCOPES) scopes.remove(scopes.keys.first())
