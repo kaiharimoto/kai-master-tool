@@ -148,6 +148,8 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 ## 8. CI at writing
 
 `dbf48e2` (slice 1): build-app 47909918869 — attempt 1 failed Neue Master Tool (the flaky handover test) and Browser (the
-Lounge walk's coordinates); attempt 2 passed Neue and failed Browser again. The fix is the commit after this file's
-first version (`tools/lounge/smoke.sh`, proved locally end to end); its own CI run is the run of record for slice 1.
+Lounge walk's coordinates); attempt 2 passed Neue and failed Browser again. The fix is `e4fa1a4` (`tools/lounge/smoke.sh`, proved locally end to end). **Run of record for slice 1:
+build-app 47923458998 on `e4fa1a4` (dispatched, since `docs/` and `tools/` are outside the push filter): every job green**
+— Core tests, Neue Master Tool, Android APK, Browser (WebAssembly) with the Lounge walk, Studio shots and budgets, Mapper
+trainer.
 Android smoke 47909918818 and 3DS 47909918940 green on `dbf48e2`. Docs-only commits start no CI.
