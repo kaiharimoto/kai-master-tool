@@ -4,7 +4,7 @@ For the session that takes Part 2. Read `CLAUDE.md` whole and `docs/PERFORMANCE.
 go to the coordinating session (`session_01Sk61mSf6aes9jMAkfMz1bN`) with `send_message`. Never push `main`, tag or
 dispatch a release. `docs/IMPROVEMENTS.md` is the coordinator's: send entries in reports.
 
-## 1. What is done (checkpoint 1, candidate 45c5a574)
+## 1. What is done (checkpoint 1; candidate 354a811e, see §5)
 
 | what | where | held by |
 |---|---|---|
@@ -110,3 +110,31 @@ Debug switch, measuring only: `-Dneue.ambient=always` (old behaviour). The soak 
   1.2.19.
 - **kai's PC**: Windows 11, i7-12700F, an AMD GPU, 16 GB RAM, commit limit 65 GB. The persona is Chessy, the theme Ink, a
   40-card Labrynth deck with groups Fitted, Ai's panel often docked, and crews run overnight through the operator.
+
+## 5. The studio rest law, as it stands (2026-12-07, after 45c5a574)
+
+The release was held by the studio's `restFps` check. What was learned, in order:
+
+- **`FrameAskers` was blind until c43a4540.** Compose 1.11 keeps a frame clock's waiters in an `AwaiterQueue` of
+  androidx.collection lists, so the old walk found none. A probe with a 500 ms `withFrameNanos` loop proved it. The walk
+  now goes to any `CancellableContinuation` near the clock. The Recomposer idling in `awaitWorkAvailable`
+  (Recomposer.kt:615) holds one at every reading and is filtered out: it waits for work, not a frame.
+- **`ImageComposeScene.hasInvalidations()` over-counts.** It is `hasPendingDraws || ComposeSceneRecomposer.hasPendingWork`.
+  The second includes `effectDispatcher.hasImmediateTasks()`, i.e. any `LaunchedEffect` resuming from a `delay`. A window
+  never draws for that: frames are scheduled through `updateInvalidations`. The studio now counts a frame only when
+  `BaseComposeScene.hasPendingDraws || Recomposer.hasPendingWork` (`FrameAskers.wantsFrame`). `RestMeasureEdgeTest` holds
+  that an empty scene asks for none.
+- **World's taskbar clock** ticks once a minute: content, budgeted by name (`restFramesPerMinute: 1`, `restWhy`).
+- **The pages with Ai's panel docked** (builder-ai, builder-kai, builder-chessy) had real frames in CI (run 47917966886):
+  - Ai's face clock (`AiFaceClock`, every 120 ms) changed the mood at rest. The face falls asleep at `SLEEP_AFTER` = 60 s,
+    the same minute as Ambient's rest. That crossfaded the face strip's kaomoji and status (`Transition.animateTo`).
+  - Fixed in 354a811e: at rest the face is put to sleep at once and the clock waits for input. The faces finish settling
+    (at most `REST_SETTLE_NS`, 3 s) before holding still. The studio's rest window opens once a whole second has passed
+    with no frame (at most 5 s in).
+  - The `SnapshotStateList | SnapshotStateList` that CI saw is not yet named. It is likely written by the same face
+    change, but this is not proven.
+  - Local on 354a811e: builder-chessy 0.0 and builder-kai 0.0. builder-ai's first run died before measuring; it was
+    re-run.
+- **Pushes**: the coordinator asked for one push per candidate. The stop hook asks to push everything, so diagnostic
+  commits were held locally until a fix.
+
