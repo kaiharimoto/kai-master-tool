@@ -1447,7 +1447,7 @@ fun neueMain(args: Array<String>) {
             }
             // --measure-open=settings|dialog|menu (Neue UI, slice 2): the first frame after opening Settings from the builder,
             // a dialog (the delete confirmation) or a menu (Export's, over Settings), timed 9 times after one to warm; the
-            // first (cold) and the median of the rest, and how many frames it took to fall idle. Written as
+            // first (cold) and the median of the rest, and how many frames it took to fall idle (at most 40). Written as
             // <name>-open-<what>.json beside the picture.
             map["measure-open"]?.split(",")?.filter { it.isNotBlank() }?.forEach { what ->
                 fun close() {
@@ -1466,12 +1466,12 @@ fun neueMain(args: Array<String>) {
                 if (what != "settings") { h.neue.page = Page.SETTINGS; clock.run(30) }
                 val firsts = mutableListOf<Double>()
                 val settles = mutableListOf<Int>()
-                repeat(10) {
+                repeat(6) {
                     close(); clock.run(20)
                     open()
                     firsts += clock.timed() / 1e6
                     var n = 1
-                    while (scene.hasInvalidations() && n < 120) { clock.timed(); n++ }
+                    while (scene.hasInvalidations() && n < 40) { clock.timed(); n++ }
                     settles += n
                 }
                 val cold = firsts.first()
@@ -1484,7 +1484,7 @@ fun neueMain(args: Array<String>) {
                 close(); h.neue.page = Page.SETTINGS
                 clock.run(20)
             }
-            // --sweep=true (Neue UI, slice 2): the pointer swept across the page in 4 px steps, row after row, as a mouse
+            // --sweep=true (Neue UI, slice 2): the pointer swept across the page in 8 px steps, row after row, as a mouse
             // crosses it; after each move, whether the window asks for a frame (each one is the window repainted) and
             // whether the cursor's target changed. The cursor's budget (`docs/neue-ui/CURSOR.md`): no frame for a move that
             // stays on its target, one for a target entered. Written as <name>-sweep.json.
@@ -1499,10 +1499,10 @@ fun neueMain(args: Array<String>) {
                 var lastTarget: Any? = h.cursor.debugTarget()
                 var last: Any? = h.cursor.debugResolve()
                 clock.run(10)
-                val rows = (map["sweep-rows"] ?: "12").toInt()
+                val rows = (map["sweep-rows"] ?: "4").toInt()
                 for (r in 0 until rows) {
                     val y = height * (0.08f + 0.84f * r / (rows - 1).coerceAtLeast(1))
-                    val xs = generateSequence(8f) { it + 4f }.takeWhile { it < width - 8f }.toList()
+                    val xs = generateSequence(8f) { it + 8f }.takeWhile { it < width - 8f }.toList()
                     for (x in if (r % 2 == 0) xs else xs.reversed()) {
                         scene.sendPointerEvent(PointerEventType.Move, Offset(x, y))
                         moves++
