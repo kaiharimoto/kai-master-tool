@@ -17,6 +17,10 @@ on all three looks. Everything below is the ground and the two tokens it hands t
 
 The sections below hold for any answer. Where a number depends on one, it says so.
 
+**Decided by the coordinator, 2026-12-07:** the contrast proof assumes no calming under words, which is comfort only
+(§6); a structure that needs a second full-window draw bakes its mask into the tile, and the 2 ms budget is not relaxed
+(§4); the Lounge's page offers Light and Dark only in the first build (§10).
+
 ## 1. The slots, filled (NEUE-UI §9.2)
 
 | Slot | Material fills it with |
@@ -67,8 +71,8 @@ The sections below hold for any answer. Where a number depends on one, it says s
   at 1.8 ms (Mosaic) and 1.9 ms (Dither) in headless Chromium's software canvas. The studio measures the real figure:
   the page's median repaint with Material on minus off, held at 2 ms in `tools/budgets.json` (a `groundMs` per page).
 - **A structure that needs a second full-window draw does not fit in software.** Round two measured Drift, Grain, Loom
-  and round one's lattice at 2.7–3.7 ms. If kai chooses one, its mask is baked into the tile instead (§3), or the budget
-  is kai's to change.
+  and round one's lattice at 2.7–3.7 ms. If kai chooses one, its mask is baked into the tile (§3), a tile fine enough to
+  carry the marks' shapes. The budget is not relaxed.
 
 ## 5. It yields
 
@@ -85,7 +89,7 @@ One flag, `GroundRest`, is raised by those places. The loop reads it with Ambien
 - **The proof is in core**: `MaterialContrastTest` sweeps the field over moments of the animation and every cell of the
   structure, takes the band's luminance extremes, and holds ink at 7 : 1 (or the rule kai chose) and quiet at 4.5 : 1
   over them, for every tuning. `NeueUiLawTest`'s contrast law reads the same band from `Ground`.
-- **The proof assumes no quieting under words.** The page quiets the ground under words (the fine octave goes, the wash
+- **The proof assumes no quieting under words** (decided). The page quiets the ground under words (the fine octave goes, the wash
   and band halve), and in the app that needs the words' places. The kit can report them: `Words`, `Label`, `Title`,
   `Action` and `Field` register their bounds into a cell mask rebuilt when layout settles, never per frame. But a list
   scrolls words over unquieted ground before the mask catches up. So the quieting is comfort, never the guarantee.
@@ -121,4 +125,5 @@ colour"). Nothing is drawn inside a card. Material takes no colour from cards; t
 ## 10. Open
 
 - kai's three answers (§0), then §3's constants copied from the page and §6's grounds from the core proof.
-- Whether the Lounge's page offers Material to guests, or only kai's own app does.
+- **The Lounge, a follow-up.** The first build offers guests Light and Dark only. The ground stays in `:table`, which the
+  Lounge's page already compiles, so offering Material there later is a choice, not a port.
