@@ -11,6 +11,8 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
 import com.kaiharimoto.mastertool.core.operator.OperatorLock
+import com.kaiharimoto.mastertool.core.operator.OperatorKeep
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.operator.ChannelAsk
 import com.kaiharimoto.mastertool.core.operator.ChannelGovernor
 import com.kaiharimoto.mastertool.core.operator.ChannelThread
@@ -276,32 +278,65 @@ class OperatorOperate(private val h: NeueHolders) {
                 val conversation = ToolArgs.string(input, "conversation")
                 when {
                     campaign != null -> {
-                        // Taint means Keep (K6): a draft that read from outside the app is kai's own Keep, never Claude's.
+                        var why = ToolArgs.string(input, "why").orEmpty()
+                        // K6 (kai, 2026-12-07): a draft that read from outside the app is Claude's to keep only when the app
+                        // has verified it, and Claude has read it; else it is kai's own Keep. Its proofs go in the journal.
                         if (op == "keep") {
-                            val outside = withContext(Dispatchers.IO) { runCatching { h.swarm.journal(campaign).firstOrNull { it.n == n }?.outside }.getOrNull() }.orEmpty()
-                            OperatorLock.taintedKeep(outside)?.let { return Operated(it.said, true) }
+                            val e = withContext(Dispatchers.IO) { runCatching { h.swarm.journal(campaign).firstOrNull { it.n == n } }.getOrNull() }
+                            val d = e?.let { withContext(Dispatchers.IO) { runCatching { h.swarm.draft(campaign, it.draft) }.getOrNull() } }
+                            if (d != null && d.outsideSourced) {
+                                val verdict = OperatorKeep.draft(d, printsOf(d.deck))
+                                if (!verdict.ok) return Operated(verdict.said, true)
+                                OperatorKeep.readFirst(setOf("campaign:$campaign"), e.at, h.operator.calls())?.let { return Operated(OperatorCodes.say(OperatorCodes.LAW, it), true) }
+                                why = listOf(why, verdict.journal).filter { it.isNotBlank() }.joinToString(" — ")
+                            }
                         }
                         val to = when (op) { "keep" -> JournalOutcome.KEPT; "hold" -> JournalOutcome.HELD; else -> JournalOutcome.UNDONE }
                         // A swarm decision by kai's hand, said as Claude's (law 7): its gates run as they do for kai.
-                        Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, ToolArgs.string(input, "why").orEmpty()))
+                        Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, why))
                     }
                     op == "hold" -> Operated("hold is for a Heavy Swarm draft: it needs a campaign.", true)
-                    conversation != null -> onMain {
+                    conversation != null -> {
+                        // K6 (kai, 2026-12-07): a write that read from outside the app is Claude's to keep only when the app has
+                        // verified it, and Claude has read it; else it is kai's own Keep. What it rested on is kept with it.
+                        var why = "Claude, for you at the desk"
                         if (op == "keep") {
-                            // Taint means Keep (K6): a write that read from outside the app is kai's own Keep, never Claude's.
-                            val write = ai.crews.reviews.of(conversation).firstOrNull { it.n == n }
-                            OperatorLock.taintedKeep(write?.outside.orEmpty())?.let { return@onMain Operated(it.said, true) }
-                            ai.crews.reviews.keep(conversation, n)
-                            Operated("Kept write $n of $conversation.")
-                        } else {
-                            ai.crews.reviews.undo(conversation, n)?.let { Operated(it, true) } ?: Operated("Undid write $n of $conversation.")
+                            val write = withContext(Dispatchers.IO) { ai.crews.reviews.of(conversation).firstOrNull { it.n == n } }
+                            if (write != null && write.tainted) {
+                                val deck = write.resource.substringAfter(':')
+                                val ledger = withContext(Dispatchers.IO) { Ledger.read(ai.files.read(Ledger.path(deck))) }
+                                val verdict = OperatorKeep.crewWrite(write, ledger, printsOf(deck))
+                                if (!verdict.ok) return Operated(verdict.said, true)
+                                OperatorKeep.readFirst(setOf("crew:$conversation"), write.at, h.operator.calls())?.let { return Operated(OperatorCodes.say(OperatorCodes.LAW, it), true) }
+                                why = verdict.journal
+                            }
                         }
+                        onMain { crewDecide(op, conversation, n, why) }
                     }
                     else -> Operated("$op needs a campaign (Heavy Swarm) or a conversation (a crew's write).", true)
                 }
             }
             else -> Operated("No op $op.", true)
         }
+    }
+
+    /** A crew's write kept or undone on the window's thread, through the person's own review. */
+    private fun crewDecide(op: String, conversation: String, n: Int, why: String): Operated {
+        val reviews = h.ai.crews.reviews
+        return if (op == "keep") {
+            reviews.keep(conversation, n, why)
+            Operated("Kept write $n of $conversation.")
+        } else {
+            reviews.undo(conversation, n)?.let { Operated(it, true) } ?: Operated("Undid write $n of $conversation.")
+        }
+    }
+
+    /** The deck's prints as it is saved now (`Ledger.fingerprint`, and the older print): empty when it cannot be read. */
+    private suspend fun printsOf(deck: String): Set<String> {
+        val d = withContext(Dispatchers.IO) { runCatching { h.deps.deckRepository.byId(deck)?.entry?.deck }.getOrNull() } ?: return emptySet()
+        if (d.main.isEmpty()) return emptySet()
+        val index = h.builder.index
+        return setOf(Ledger.fingerprint(d, index::byId), Ledger.fingerprintV1(d))
     }
 
     /**

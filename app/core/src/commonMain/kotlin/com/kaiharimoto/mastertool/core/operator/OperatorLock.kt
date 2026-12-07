@@ -1,6 +1,5 @@
 package com.kaiharimoto.mastertool.core.operator
 
-import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -119,20 +118,6 @@ object OperatorLock {
         }
         else -> emptyList()
     }
-
-    /**
-     * Taint means Keep, for the operator (REDTEAM C1.3, K6): a write that read from outside the app ([sources] its taint) is
-     * kai's own Keep, never the operator's. Its one switch is [TAINT_MEANS_KEEP], kai's.
-     */
-    fun taintedKeep(sources: List<String>): Refusal? =
-        if (!TAINT_MEANS_KEEP || sources.isEmpty()) null
-        else Refusal(
-            OperatorCodes.LAW,
-            "This write read from outside the app (${Taint.words(sources)}): it is kai's own Keep, never Claude's. Undo stays open.",
-        )
-
-    /** K6: kai's (REDTEAM §7). On while the coordinator's word stands: tainted writes stay kai's own Keep. */
-    const val TAINT_MEANS_KEEP = true
 }
 
 /**

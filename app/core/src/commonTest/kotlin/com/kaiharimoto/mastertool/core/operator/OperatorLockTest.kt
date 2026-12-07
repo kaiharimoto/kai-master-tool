@@ -99,20 +99,6 @@ class OperatorLockTest {
     }
 
     @Test
-    fun aTaintedWriteIsKaisOwnKeep() {
-        assertNull(OperatorLock.taintedKeep(emptyList()))
-        val r = OperatorLock.taintedKeep(listOf("web_fetch https://example.com"))
-        // K6: one switch, kai's. While it is on, a tainted write is refused to the operator by law.
-        if (OperatorLock.TAINT_MEANS_KEEP) {
-            assertNotNull(r)
-            assertEquals(OperatorCodes.LAW, r.code)
-            assertTrue("kai's own Keep" in r.words)
-        } else {
-            assertNull(r)
-        }
-    }
-
-    @Test
     fun deliveriesKeepTheFirstReadAndSurviveARestart() {
         val d = OperatorDeliveries()
         assertTrue(d.read(listOf(1, 2), 100))

@@ -112,8 +112,17 @@ version, keep one list, and do not fork it. `Crews.working` (used by `desk_crew 
   settings included. A crew keep after the window needs a read of Claude's own, logged after the first read
   (`OperatorCall.reads`, from `desk_runs id` or `desk_read ai/crews/<c>/…` / `ai/swarm/<id>/…`). `OperatorOperate.once` asks
   `locked()` first.
-- **K6** (`OperatorLock.taintedKeep`, `TAINT_MEANS_KEEP = true`): on by the coordinator's brief ("tainted writes stay kai's own
-  Keep"), asked back to confirm, since today's operator could keep them. One constant either way.
+- **K6, decided by kai (2026-12-07): "have claude be the judge on keeping even for outside sources, but they must be
+  verified".** The blanket refusal is gone; `OperatorKeep` (core, pure) judges a tainted write.
+  - `crewWrite(w, ledger, prints)`: a guide memory write needs every added entry's numbers backed by a ledger record that
+    is CHECKED, on app tools (no code or `world_run`), on the deck's current print. A playbook write needs each `after`
+    entry `checked`, current after `unproveStale`, with trust VERIFIED. A removal, notes or web memory, or a FILE write
+    is refused.
+  - `draft(d, prints)`: every op has a passing `DraftRun` whose check is on a current print, or a current play check.
+    `keepByHand` still runs every KeepGate.
+  - `readFirst`: a read of the crew or campaign logged after the write.
+  - The operator passes the verdict's `journal` into `CrewReviews.keep(…, why)` or the swarm reversal's `why`.
+  - Tests: `OperatorKeepTest`.
 - **Root taint**: `AiHost.rootRead` (outside reads, agent_wait/inbox/consult inherit, knowledge reads launder), `AiRun`'s
   `ToolSeen` via `Taint.providerReads`, spawn copies its starter's taint (`Crews.spawn`), and `agent_send` carries taint
   to and from the root.

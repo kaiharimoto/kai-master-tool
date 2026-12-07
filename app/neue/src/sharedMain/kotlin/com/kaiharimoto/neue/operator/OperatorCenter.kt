@@ -183,6 +183,9 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         return OperatorLock.refusal(reach, targets, messages, synchronized(deliveries) { deliveries.all }, System.currentTimeMillis())
     }
 
+    /** Every call kept in the operator's log, oldest first: what Claude has read, for the rules that ask (C1.2, K6). */
+    suspend fun calls(): List<OperatorCall> = withContext(Dispatchers.IO) { runCatching { OperatorLog.read(logFile.readText()) }.getOrDefault(emptyList()) }
+
     /** A Keep on [targets]: Claude's own read of them after Ai's message about them, from the log (REDTEAM C1.2), or why not. */
     suspend fun keepNeedsRead(targets: Set<String>): OperatorLock.Refusal? {
         val messages = inbox.after(0, OperatorInbox.KEEP)

@@ -309,8 +309,16 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   Start, kai's own moves (`PERSON_ONLY`), an update that installs and a restart are refused while any holds. Stop, hold, undo
   and notes stay open. After the window, a Keep on what a message was about needs Claude's own read of it (`desk_runs` with
   its id, or `desk_read` of its log) logged after the message. A refusal says `[refused_lock]`, and the log keeps the code.
-- **Taint means Keep, for the operator (K6).** A write that read from outside the app is kai's own Keep, never the
-  operator's: `OperatorLock.taintedKeep`, one constant, on by the coordinator's word pending kai's.
+- **A write from outside the app is Claude's to keep only when verified (K6, kai, 2026-12-07).** `OperatorKeep` judges a
+  tainted crew write or Heavy Swarm draft by code:
+  - a guide entry needs every number backed by a CHECKED ledger proof from the app's own tools, on the deck as it is;
+  - a playbook entry needs a current check (`Play.trust`), or for a draft, an engine run that passed on this version of
+    the deck;
+  - prose, a removal, notes, a web's memory or a code file is never verified;
+  - Claude must have read the crew or campaign after the write.
+
+  Otherwise the write is kai's own Keep, and the refusal (`[refused_law]`) says what would verify it. The Keep keeps its
+  proofs in the write's `why` or the journal's.
 - **`because` (E5).** Each operate call's log line names the inbox messages read since the operate call before it.
 - **Root taint (X2).** The crew's root is a task in the taint, and a spawn or a note carries its sender's taint.
 

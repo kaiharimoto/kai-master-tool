@@ -1337,9 +1337,12 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     - **`DeskAction.PERSON_ONLY`**: `desk_action` runs any action, these included (they stay out of `run_action`: Ai is not kai);
     - **a crew's Start** (`desk_crew` `start`, recorded as asker `operator:claude`) and **Keep / Undo / Hold** of a crew's
       writes and Heavy Swarm's drafts (journalled `DecidedBy.OPERATOR`, said "Claude, for you at the desk"), through the
-      person's own functions, past every gate the person passes and no other — **but a write that read from outside the app
-      is kai's own Keep** (K6, `OperatorLock.taintedKeep`, one constant, set by the coordinator's word of 2026-12-07 pending
-      kai's), and none of these while the target lock holds;
+      person's own functions, past every gate the person passes and no other — **and a write that read from outside the app
+      only when it is verified** (K6, kai, 2026-12-07: "have claude be the judge on keeping even for outside sources, but they
+      must be verified"): `OperatorKeep` judges it by code alone — every number a CHECKED ledger proof of the app's own tools
+      on the deck as it is, every playbook entry a current check (`Play.trust`) or, for a swarm draft, a passing run on this
+      version of the deck — and Claude must have read it first; anything else is kai's own Keep. The Keep is journalled with
+      the proofs it rested on. Ai itself never keeps a tainted write. None of these while the target lock holds;
     - **Ai's tools as the person** (`desk_ai_tool`, under `OperatorRun`: tiers read as Allow, no ask-first) — for **the one
       call its `callId` names**, never a loop a handler runs inside it — and only `neue/operator/` makes an `OperatorRun`
       (`OperatorLawTest`);

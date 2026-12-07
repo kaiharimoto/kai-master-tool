@@ -119,7 +119,8 @@ class CrewReviews(private val ai: AiState) {
 
     fun waiting(conversation: String): Int = of(conversation).count { it.pending }
 
-    fun keep(conversation: String, n: Int) = decide(conversation, n, CrewWrite.KEPT, "")
+    /** Write [n] kept; [why] is who kept it and on what, when it was not the person's own hand (K6: Claude's, with its proofs). */
+    fun keep(conversation: String, n: Int, why: String = "") = decide(conversation, n, CrewWrite.KEPT, why)
 
     /** Undoes write [n]: its own change taken back, or why not (what changed since is never written over). */
     fun undo(conversation: String, n: Int): String? = synchronized(lock) {
