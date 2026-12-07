@@ -17,7 +17,7 @@ from fontTools.varLib import instancer
 
 SOURCE = "https://raw.githubusercontent.com/google/fonts/main/ofl/instrumentsans/InstrumentSans%5Bwdth%2Cwght%5D.ttf"
 SOURCE_SHA256 = "b24f1812584816958afcf22e22d08e44318c5e51651e25d2438efdde389b33b1"
-OUT = Path(__file__).resolve().parents[2] / "app/neue/src/commonMain/composeResources/font"
+OUT = Path(__file__).resolve().parents[2] / "app/table/src/commonMain/composeResources/font"
 CUTS = {"guide_instrumentsans_regular.ttf": 400, "guide_instrumentsans_medium.ttf": 500}
 
 

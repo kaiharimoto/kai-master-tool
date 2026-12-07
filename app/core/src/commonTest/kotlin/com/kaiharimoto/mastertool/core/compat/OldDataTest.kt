@@ -137,6 +137,25 @@ class OldDataTest {
     }
 
     @Test
+    fun settingsFromBeforeNeueUiReadTheirLookFromTheTheme() {
+        // Every document before Neue UI (2026-12) has a theme and no look: the look in force is the theme's.
+        val ink = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"INK","contrast":"high"}""").sanitised()
+        assertEquals(null, ink.look)
+        assertEquals(NeuePreferences.LOOK_DARK, ink.lookInForce())
+        val paper = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"PAPER"}""").sanitised()
+        assertEquals(NeuePreferences.LOOK_LIGHT, paper.lookInForce())
+        // A look written by a later build (Material) that this one has not got reads as the theme it was written beside,
+        // and is kept as written, so the later build finds it again after a sync through this one.
+        val later = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"PAPER","look":"material"}""").sanitised()
+        assertEquals(NeuePreferences.LOOK_LIGHT, later.lookInForce())
+        assertEquals(NeuePreferences.LOOK_MATERIAL, later.look)
+        assertEquals(NeuePreferences.LOOK_MATERIAL, later.lookInForce { it == NeuePreferences.LOOK_MATERIAL })
+        // And a build from before Neue UI reads the new document: its theme is still the enum it knows.
+        val written = prefs.encodeToString(NeuePreferences.serializer(), later)
+        assertTrue("\"theme\":\"PAPER\"" in written)
+    }
+
+    @Test
     fun aiSettingsFromBeforeTheTiersReadAsTheyBehaved() {
         // 1.1.83 and before: deleting asked or not by alwaysAllow alone, and every other tool ran. Read with no tiers, the
         // same: changes and outside allowed, deleting asked unless never asked (H.4).

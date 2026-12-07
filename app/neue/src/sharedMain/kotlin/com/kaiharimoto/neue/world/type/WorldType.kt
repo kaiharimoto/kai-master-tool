@@ -30,6 +30,7 @@ import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuFonts
 import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuType
 
 /**
  * Ai World's type scale (`docs/world/READABILITY.md` §1; kai: "set visual guidelines and rules on text sizes and layouts to
@@ -91,10 +92,10 @@ object WorldType {
     fun data(f: MuFonts): TextStyle = MuType.mono(f, DATA.sp)
 
     /** The Editor's lines: code is read closely, so a step over mono (13 / 22, the mockup's), 14 on a phone. */
-    fun code(f: MuFonts, phone: Boolean): TextStyle = sized(MuType.mono(f), if (phone) BODY_PHONE else BODY_DESK, 1.7f)
+    fun code(f: MuFonts, phone: Boolean): TextStyle = sized(NuType.code(f), if (phone) BODY_PHONE else BODY_DESK, 1.7f)
 
     /** The Terminal's lines: the mono tier with room between them (12 / 20, the mockup's). */
-    fun terminal(f: MuFonts, phone: Boolean): TextStyle = sized(MuType.mono(f), if (phone) MONO_PHONE else MONO_DESK, 1.67f)
+    fun terminal(f: MuFonts, phone: Boolean): TextStyle = sized(NuType.code(f), if (phone) MONO_PHONE else MONO_DESK, 1.67f)
 
     private fun sized(s: TextStyle, size: Int, leading: Float) = s.copy(fontSize = size.sp, lineHeight = (size * leading).sp)
 }

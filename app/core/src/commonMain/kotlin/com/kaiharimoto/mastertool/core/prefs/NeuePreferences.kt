@@ -415,6 +415,12 @@ data class NeuePreferences(
      * darkens the grey text, the field borders and the hairlines, in both themes.
      */
     val contrast: String = CONTRAST_STANDARD,
+    /**
+     * Neue UI's look beyond light and dark (`docs/neue-ui/NEUE-UI.md` §9, §14): null, or "material" — the in-between,
+     * designed in its own round. Light and dark stay in [theme], which every build since 1.0 reads, so a build from
+     * before Neue UI still reads a theme; a look this build does not know is kept as written and read as [theme]'s.
+     */
+    val look: String? = null,
     val window: WindowBounds? = null,
     /**
      * The deck the builder opens with, by its id (1.0.14). Null, or a deck since
@@ -579,6 +585,10 @@ data class NeuePreferences(
      */
     fun textScaleOn(touch: Boolean, phone: Boolean = false): Float = textScale ?: if (touch && !phone) TABLET_TEXT_SCALE else 1f
 
+    /** The look in force, as a word: "light" or "dark" from [theme], or [look] where this build has it ([lookBuilt]). */
+    fun lookInForce(lookBuilt: (String) -> Boolean = { false }): String =
+        look?.takeIf(lookBuilt) ?: if (theme == NeueTheme.INK) LOOK_DARK else LOOK_LIGHT
+
     fun sanitised(): NeuePreferences = copy(
         legalAsOf = legalAsOf.trim().takeIf { Legality.isDate(it) }.orEmpty(),
         genesysCap = genesysCap.coerceIn(MIN_GENESYS_CAP, MAX_GENESYS_CAP),
@@ -593,6 +603,7 @@ data class NeuePreferences(
         foil = foil.ifBlank { DEFAULT_FOIL },
         foilNames = foilNames.ifBlank { DEFAULT_FOIL_NAMES },
         contrast = if (contrast == CONTRAST_HIGH) CONTRAST_HIGH else CONTRAST_STANDARD,
+        look = look?.trim()?.ifBlank { null },
         groupPalette = groupPalette.ifBlank { DEFAULT_PALETTE },
         shotStyle = if (shotStyle == SHOT_LIST) SHOT_LIST else SHOT_PICTURE,
         sidingView = if (sidingView == SIDING_LIST) SIDING_LIST else SIDING_ART,
@@ -656,6 +667,9 @@ data class NeuePreferences(
         const val DEFAULT_FOIL_NAMES = "foil"
         const val CONTRAST_STANDARD = "standard"
         const val CONTRAST_HIGH = "high"
+        const val LOOK_LIGHT = "light"
+        const val LOOK_DARK = "dark"
+        const val LOOK_MATERIAL = "material"
         const val COVERS = 3
         const val DEFAULT_PALETTE = "prism"
         const val SHOT_PICTURE = "picture"

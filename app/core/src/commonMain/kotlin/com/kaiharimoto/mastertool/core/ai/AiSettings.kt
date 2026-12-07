@@ -30,6 +30,7 @@ object AiSettings {
         "scale" to "Interface scale: 0.875, 1, 1.125, 1.25, 1.5, 1.75 or 2.",
         "textScale" to "Text size apart from the interface: 1, 1.15 or 1.3; null is the device's default.",
         "contrast" to "\"standard\" or \"high\" (darker greys and lines).",
+        "look" to "Neue UI's look beyond light and dark: null, or \"material\" once that look is built; light and dark are theme.",
         "poolVisible" to "The card pool beside the deck is shown.",
         "inspectorVisible" to "The inspector (the card read large) is shown.",
         "poolWidth" to "The pool's width in dp (280–960).",

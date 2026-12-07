@@ -2,9 +2,6 @@ package com.kaiharimoto.neue.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.text.selection.LocalTextSelectionColors
-import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -63,18 +60,24 @@ data class MuColors(
     val high: Boolean = false,
 ) {
     companion object {
+        /**
+         * Master UI's names, as views of Neue UI's tokens while the kit moves over (`docs/neue-ui/NEUE-UI.md` §14):
+         * `ink70` is ink and `ink45` is quiet (the words' two colours); `ink25`, `ink12` and `ink06` keep their values
+         * for the outlines, hairlines and washes that remain until their components go (PLAN slice 2), and nothing new
+         * may use them.
+         */
         fun of(ink: Boolean, high: Boolean = false): MuColors {
-            val p = if (ink) Color.Black else Color.White
-            val i = if (ink) Color.White else Color.Black
+            val nu = NuColors.of(if (ink) NuLook.DARK else NuLook.LIGHT, high)
+            val i = nu.ink
             return MuColors(
-                paper = p,
+                paper = nu.paper,
                 ink = i,
-                ink70 = i.copy(alpha = if (high) 0.92f else 0.80f),
-                ink45 = i.copy(alpha = if (high) 0.82f else if (ink) 0.62f else 0.66f),
+                ink70 = i,
+                ink45 = nu.quiet,
                 ink25 = i.copy(alpha = if (high) 0.65f else 0.45f),
                 ink12 = i.copy(alpha = if (high) 0.32f else 0.16f),
                 ink06 = i.copy(alpha = if (high) 0.12f else 0.07f),
-                overlay = p.copy(alpha = if (high) 0.96f else 0.90f),
+                overlay = nu.veil,
                 isInk = ink,
                 high = high,
             )
@@ -129,24 +132,10 @@ object Mu {
         @Composable get() = LocalMu.current
 }
 
+/** Master UI's theme, now Neue UI's ([NuTheme]) under its old name until every caller moves (PLAN slice 8). */
 @Composable
-fun MuTheme(ink: Boolean, high: Boolean = false, content: @Composable () -> Unit) {
-    val colors = MuColors.of(ink, high)
-    val type = MuType.rememberFamilies()
-    CompositionLocalProvider(
-        LocalMu provides colors,
-        LocalMuFonts provides type,
-        LocalMuText provides MuType.body(type).copy(color = colors.ink),
-        // Selection is inversion (§5): ink on paper, whichever way round.
-        LocalTextSelectionColors provides TextSelectionColors(
-            handleColor = colors.ink,
-            backgroundColor = colors.ink.copy(alpha = 0.25f),
-        ),
-        // No ripple, no press state that is not a colour change (§7).
-        LocalIndication provides NoIndication,
-        content = content,
-    )
-}
+fun MuTheme(ink: Boolean, high: Boolean = false, content: @Composable () -> Unit) =
+    NuTheme(if (ink) NuLook.DARK else NuLook.LIGHT, high, content)
 
 /**
  * The surface a component sits on, turned over: ink block, paper text.
@@ -162,6 +151,7 @@ fun Inverted(on: Boolean = true, content: @Composable () -> Unit) {
     val flipped = MuColors.of(!base.isInk, base.high)
     CompositionLocalProvider(
         LocalMu provides flipped,
+        LocalNu provides NuColors.of(if (base.isInk) NuLook.LIGHT else NuLook.DARK, base.high),
         LocalMuText provides LocalMuText.current.copy(color = flipped.ink),
         content = content,
     )

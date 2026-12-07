@@ -12,9 +12,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.kaiharimoto.table.res.Res
-import com.kaiharimoto.table.res.inter_bold
-import com.kaiharimoto.table.res.inter_medium
-import com.kaiharimoto.table.res.inter_regular
+import com.kaiharimoto.table.res.guide_instrumentsans_medium
+import com.kaiharimoto.table.res.guide_instrumentsans_regular
 import com.kaiharimoto.table.res.jetbrainsmono_medium
 import com.kaiharimoto.table.res.jetbrainsmono_regular
 import org.jetbrains.compose.resources.Font
@@ -29,72 +28,95 @@ data class MuFonts(val sans: FontFamily, val mono: FontFamily, val sansName: Str
 val LocalMuFonts = staticCompositionLocalOf { MuFonts(FontFamily.SansSerif, FontFamily.Monospace, "sans-serif") }
 
 /**
- * The type scale of §3: 96 / 56 / 32 / 20 / 14 / 12 / 11, tight tracking on
- * everything 20 and up, positive tracking only on micro caps, weights 400, 500
- * and 700 and nothing else. Mono is for data and never for prose.
+ * Neue UI's type (`docs/neue-ui/NEUE-UI.md` §3): Instrument Sans, Regular 400 and Medium 500, in three sizes —
+ * **label** 12/16 Medium, **text** 14/20 (Medium for "this one"), **title** 20/28 at −0.01 em. Figures are tabular by
+ * default in the shipped cuts, so there is no monospace face and no font feature to ask for.
  */
-object MuType {
-    /** `ss01` single-storey a, `cv11`, tabular numbers everywhere (§3). */
-    private const val FEATURES = "ss01, cv11, tnum"
+object NuType {
+    const val LABEL = 12
+    const val TEXT = 14
+    const val TITLE = 20
 
-    /**
-     * Inter, the family's shipped face. Neue Haas Grotesk Display Pro comes
-     * first in the web stack when a machine has it installed, but it is licensed
-     * from Monotype, never bundled, and Skia can only hand one of its weights to
-     * Compose as a single typeface — which would fake the 500 and the 700 the
-     * scale is built on. Inter at its real weights is the better of the two.
-     *
-     * Compose resources rather than the JVM classpath (1.0.20), so the desktop and
-     * Android read the same five files the same way.
-     */
-    @Composable
-    fun rememberFamilies(): MuFonts {
-        val inter = FontFamily(
-            Font(Res.font.inter_regular, FontWeight.Normal),
-            Font(Res.font.inter_medium, FontWeight.Medium),
-            Font(Res.font.inter_bold, FontWeight.Bold),
-        )
-        val mono = FontFamily(
-            Font(Res.font.jetbrainsmono_regular, FontWeight.Normal),
-            Font(Res.font.jetbrainsmono_medium, FontWeight.Medium),
-        )
-        return remember(inter, mono) { MuFonts(sans = inter, mono = mono, sansName = "Inter") }
-    }
-
-    private fun style(
-        fonts: MuFonts,
-        size: TextUnit,
-        weight: FontWeight,
-        tracking: TextUnit = 0.sp,
-        leading: Float,
-        mono: Boolean = false,
-    ) = TextStyle(
-        fontFamily = if (mono) fonts.mono else fonts.sans,
-        fontSize = size,
+    private fun style(fonts: MuFonts, size: Int, weight: FontWeight, leading: Int, tracking: TextUnit = 0.sp) = TextStyle(
+        fontFamily = fonts.sans,
+        fontSize = size.sp,
         fontWeight = weight,
         letterSpacing = tracking,
-        lineHeight = (size.value * leading).sp,
-        fontFeatureSettings = if (mono) "tnum" else FEATURES,
+        lineHeight = leading.sp,
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
 
-    fun displayXl(f: MuFonts) = style(f, 96.sp, FontWeight.Bold, (-0.035).em, 0.88f)
-    fun display(f: MuFonts) = style(f, 56.sp, FontWeight.Bold, (-0.03).em, 0.92f)
-    fun h1(f: MuFonts) = style(f, 32.sp, FontWeight.Medium, (-0.02).em, 1.05f)
-    fun h2(f: MuFonts) = style(f, 20.sp, FontWeight.Medium, (-0.01).em, 1.15f)
-    fun body(f: MuFonts) = style(f, 14.sp, FontWeight.Normal, leading = 1.45f)
-    fun row(f: MuFonts) = style(f, 13.sp, FontWeight.Normal, leading = 1.4f)
-    fun small(f: MuFonts) = style(f, 12.sp, FontWeight.Normal, leading = 1.4f)
-    fun help(f: MuFonts) = style(f, 11.sp, FontWeight.Normal, leading = 1.35f)
+    /** What names: a field, a column's head, a section, a key, a count over a list. Always Medium. */
+    fun label(f: MuFonts) = style(f, LABEL, FontWeight.Medium, 16)
 
-    /** Label voice: 11px, 500, +0.08em. The caller uppercases the text (see `Micro`). */
-    fun micro(f: MuFonts, size: TextUnit = 11.sp) = style(f, size, FontWeight.Medium, 0.08.em, 1.2f)
+    /** Everything read, every action, every option. */
+    fun text(f: MuFonts) = style(f, TEXT, FontWeight.Normal, 20)
 
-    /** Every number, index, count, percentage, key. */
-    fun mono(f: MuFonts, size: TextUnit = 11.sp) = style(f, size, FontWeight.Normal, leading = 1.3f, mono = true)
+    /** Code, which is content: JetBrains Mono at [size] (Ai's code blocks, the World's editor and terminal). */
+    fun code(f: MuFonts, size: TextUnit = TEXT.sp, leading: Float = 1.43f) = TextStyle(
+        fontFamily = f.mono,
+        fontSize = size,
+        fontWeight = FontWeight.Normal,
+        lineHeight = (size.value * leading).sp,
+        fontFeatureSettings = "tnum",
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    )
 
-    /** The wordmark: 13px bold uppercase, −0.02em. */
-    fun wordmark(f: MuFonts) = style(f, 13.sp, FontWeight.Bold, (-0.02).em, 1f)
+    /** "This one": the action to press, the option chosen, the switch that is on. */
+    fun textMedium(f: MuFonts) = style(f, TEXT, FontWeight.Medium, 20)
+
+    /** A page's subject, a dialog's title, one figure. */
+    fun title(f: MuFonts) = style(f, TITLE, FontWeight.Normal, 28, (-0.01).em)
+
+    /** The nearest of the three sizes for a size asked for in Master UI's scale (11 to 96). */
+    fun nearest(f: MuFonts, size: TextUnit, medium: Boolean): TextStyle = when {
+        size.value < 13.5f -> label(f)
+        size.value < 17f -> if (medium) textMedium(f) else text(f)
+        else -> title(f)
+    }
+}
+
+/**
+ * Master UI's type scale, now Neue UI's three sizes under its old names until every caller moves (PLAN slice 8): the
+ * displays and headings are the title; body, row, small and help are text; micro is the label (its callers still set it
+ * in capitals until the kit moves, slice 2); mono is the label or text by the size asked, in Instrument Sans's tabular
+ * figures; the wordmark is text in Medium.
+ */
+object MuType {
+    /**
+     * Instrument Sans, Regular and Medium (`tools/fonts/instrument_sans.py`, the reader's guide's cuts), for words and
+     * numbers alike; JetBrains Mono for code alone. Inter stays in the resources for the documents the app writes (the PDFs), which are content.
+     */
+    @Composable
+    fun rememberFamilies(): MuFonts {
+        val sans = FontFamily(
+            Font(Res.font.guide_instrumentsans_regular, FontWeight.Normal),
+            Font(Res.font.guide_instrumentsans_medium, FontWeight.Medium),
+        )
+        // Code is content (NEUE-UI §3.2): Ai's code blocks, the World's editor and terminal keep a monospace face.
+        val code = FontFamily(
+            Font(Res.font.jetbrainsmono_regular, FontWeight.Normal),
+            Font(Res.font.jetbrainsmono_medium, FontWeight.Medium),
+        )
+        return remember(sans, code) { MuFonts(sans = sans, mono = code, sansName = "Instrument Sans") }
+    }
+
+    fun displayXl(f: MuFonts) = NuType.title(f)
+    fun display(f: MuFonts) = NuType.title(f)
+    fun h1(f: MuFonts) = NuType.title(f)
+    fun h2(f: MuFonts) = NuType.title(f)
+    fun body(f: MuFonts) = NuType.text(f)
+    fun row(f: MuFonts) = NuType.text(f)
+    fun small(f: MuFonts) = NuType.text(f)
+    fun help(f: MuFonts) = NuType.text(f)
+
+    /** The label voice: 12 Medium. */
+    fun micro(f: MuFonts, size: TextUnit = 11.sp) = NuType.nearest(f, size, medium = true)
+
+    /** Numbers: the label at 12 and under, text or title above, in tabular figures. */
+    fun mono(f: MuFonts, size: TextUnit = 11.sp) = NuType.nearest(f, size, medium = true)
+
+    fun wordmark(f: MuFonts) = NuType.textMedium(f)
 }
 
 /** No ripple and no press overlay: state changes are colour changes (§7). */

@@ -78,7 +78,6 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.motion.Tilt
 import com.kaiharimoto.mastertool.core.offline.Offline
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
-import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.neue.ai.AiPanel
 import com.kaiharimoto.neue.ai.AiSetupScreen
@@ -174,7 +173,8 @@ import com.kaiharimoto.neue.start.StartScreen
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
 import com.kaiharimoto.neue.theme.MuShell
-import com.kaiharimoto.neue.theme.MuTheme
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.update.NeueUpdates
 import com.kaiharimoto.neue.world.WorldBarItems
 import com.kaiharimoto.neue.world.WorldPage
@@ -241,7 +241,7 @@ private fun NeueWindowContent(h: NeueHolders) {
         // A finger stepping a card's art feels it turn over (touch swarm, rec 13).
         neue.actingBy(finger = neue.touchFirst) { neue.felt(DeskEvent.ART_STEPPED) }
     }, LocalCustomArt provides h.customArt, LocalCustomPictures provides h.customArt, LocalEffectsHolders provides h) {
-        MuTheme(ink = neue.prefs.theme == NeueTheme.INK, high = neue.prefs.contrast == NeuePreferences.CONTRAST_HIGH) {
+        NuTheme(NuLook.of(neue.prefs.lookInForce()), high = neue.prefs.contrast == NeuePreferences.CONTRAST_HIGH) {
             ProvideTextMenus {
                 Shell(h)
             }

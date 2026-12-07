@@ -9,7 +9,6 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
 import com.kaiharimoto.table.res.Res
-import com.kaiharimoto.neue.res.Res as NeueRes
 import com.kaiharimoto.mastertool.core.ai.report.book.BookType
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -57,12 +56,12 @@ object AiDocs {
     )
 
     /**
-     * The reader's guide's one family (FORMAT.md §10): Instrument Sans Regular and Medium from Neue's resources, Inter's
+     * The reader's guide's one family (FORMAT.md §10): Instrument Sans Regular and Medium from the kit's resources (`:table`), Inter's
      * for the characters it lacks (☆ ★ ● ≥ …), embedded in a document only when it needs one.
      */
     suspend fun bookType() = BookType(
-        TrueType(NeueRes.readBytes(BookType.REGULAR_FILE)),
-        TrueType(NeueRes.readBytes(BookType.MEDIUM_FILE)),
+        TrueType(Res.readBytes(BookType.REGULAR_FILE)),
+        TrueType(Res.readBytes(BookType.MEDIUM_FILE)),
         fallbackRegular = TrueType(Res.readBytes("font/inter_regular.ttf")),
         fallbackMedium = TrueType(Res.readBytes("font/inter_medium.ttf")),
     )
