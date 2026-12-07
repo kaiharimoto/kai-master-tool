@@ -134,6 +134,9 @@ class NeueHolders(
     private val presentHolder = lazy { Presentations(java.io.File(Platform.dataDir, "present")) }
     val present: Presentations by presentHolder
 
+    /** Whether Present's holder exists this run (`perf/AppWork`: a take recording keeps the app from restarting). */
+    val presentStarted: Boolean get() = presentHolder.isInitialized()
+
     /** The presentation being made written now, when Present was opened: the app closing (the editor's audit, B12). */
     fun flushPresent() {
         if (presentHolder.isInitialized()) present.flushNow()

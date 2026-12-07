@@ -100,6 +100,7 @@ import com.kaiharimoto.neue.kit.RowText
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.SectionTitle
 import com.kaiharimoto.neue.kit.Segmented
+import com.kaiharimoto.mastertool.core.prefs.Renderer
 import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.lounge.LoungeCenter
@@ -383,6 +384,12 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                             helpLines = 4,
                         ) {
                             MuButton(d.working ?: "Save the file", d::save, variant = BtnVariant.SUBTLE, size = BtnSize.SM, icon = Icons.Export, enabled = d.working == null, reason = "Working")
+                        }
+                    }
+                    // What draws the window (docs/PERFORMANCE.md §1): read once, before the first window, so it takes effect at the next start.
+                    if (Platform.os != DesktopOs.ANDROID) {
+                        SettingRow("Drawing", "What draws the window. Automatic is the system's best; change it only to compare. Takes effect the next time the app starts.") {
+                            Segmented(prefs.renderer, Renderer.offered(Platform.os), Renderer::label, { r -> neue.update { it.copy(renderer = r) } }, small = true)
                         }
                     }
                     // On a tablet or phone the folder is lent to the Files app, read only, without its keys (I.2).

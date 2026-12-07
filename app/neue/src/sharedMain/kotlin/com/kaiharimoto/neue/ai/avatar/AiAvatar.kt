@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
+import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.perf.LiveFaces
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -78,6 +80,7 @@ fun AiAvatar(
     val glyph = size.value < AvatarRig.GLYPH_BELOW_DP
     val rig = remember(glyph) { AvatarRig(glyph = glyph, seed = (System.nanoTime() % 100_000).toInt()) }
     val tick = remember { mutableIntStateOf(0) }
+    LiveFaces.Showing("ai", size.value.toInt())
     val wearing by rememberUpdatedState(expression)
     val look by rememberUpdatedState(pointer)
     // The avatar's middle in window pixels, and its width: plain, read by the loop alone.
@@ -85,12 +88,27 @@ fun AiAvatar(
     LaunchedEffect(rig) {
         var last = 0L
         var owed = 0f
+        var restAt = 0L
         // The glyph is small: thirty frames a second are all it can show.
         val frame = if (glyph) 1f / 30f else 1f / 60f
         while (true) {
             // Calm (only a slow breath moving), a step every ~65 ms instead of every frame (the red team, 2026-10, as
             // Chessy's): it asked for a frame for ever, asleep too, and each one repaints the whole window.
             val every = if (rig.lively) frame else CALM_STEP
+            // At rest (`Ambient`: no input for a minute, or the window unfocused, and Ai not working) the face holds
+            // the frame it last drew and asks for nothing until it wakes (docs/PERFORMANCE.md §1).
+            // It finishes settling first (falling asleep as rest begins), for at most REST_SETTLE_NS.
+            if (!Ambient.awake) {
+                if (restAt == 0L) restAt = System.nanoTime()
+                if (!rig.lively || System.nanoTime() - restAt > REST_SETTLE_NS) {
+                    Ambient.awaitAwake()
+                    last = 0L
+                    owed = 0f
+                    restAt = 0L
+                }
+            } else {
+                restAt = 0L
+            }
             // Asleep until the next step is nearly due (1.0.92): a frame asked for that steps nothing
             // still redraws the window, and the bar's glyph asked for one every vsync. It wakes early
             // enough to ask for the same vsync the step fell on before, so the face moves as it did.
@@ -302,3 +320,6 @@ object AvatarSizes {
     val composerPhone = 40.dp
     val greeting = 120.dp
 }
+
+/** At rest a face finishes settling (falling asleep) for at most this long, then holds still (docs/PERFORMANCE.md §1). */
+internal const val REST_SETTLE_NS = 3_000_000_000L

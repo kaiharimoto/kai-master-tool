@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.shell
 
+import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -55,6 +56,8 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
             var tapTravel = 0f
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
+                // Input: ambient motion wakes, and its idle clock starts again (docs/PERFORMANCE.md §1).
+                Ambient.input()
                 val at = event.changes.firstOrNull()?.position
                 val gone = event.type == PointerEventType.Exit
                 // The family cursor is a mouse's: a finger (or a tablet, where the system

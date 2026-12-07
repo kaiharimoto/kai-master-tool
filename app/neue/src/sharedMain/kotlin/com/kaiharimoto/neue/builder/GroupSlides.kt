@@ -45,6 +45,7 @@ import com.kaiharimoto.neue.kit.percent
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
 import kotlinx.coroutines.delay
+import com.kaiharimoto.neue.kit.Ambient
 
 /** One slide: a title, and a bar per group with the number it stands for. */
 private class Slide(val title: String, val note: String, val rows: (GroupReport) -> List<Bar>)
@@ -74,6 +75,9 @@ fun GroupSlides(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
     LaunchedEffect(auto, at, resting) {
         if (!auto || resting) return@LaunchedEffect
         delay(TURN_MS)
+        // At rest the slides hold the one shown and turn again once someone is back (docs/PERFORMANCE.md §1): each turn
+        // is a crossfade, frames for the whole window, and kai's Groups panel turned them all night.
+        Ambient.awaitAwake()
         at = (at + 1) % slides.size
     }
     Column(

@@ -186,8 +186,14 @@ fun Breathe(modifier: Modifier = Modifier, running: Boolean = true, color: Color
     val alpha = remember { mutableFloatStateOf(1f) }
     if (running) {
         LaunchedEffect(Unit) {
-            val start = withFrameMillis { it }
+            var start = withFrameMillis { it }
             while (true) {
+                // At rest (`Ambient`) it holds full and asks for nothing, and breathes in again from full on waking.
+                if (!Ambient.awake) {
+                    alpha.floatValue = 1f
+                    Ambient.awaitAwake()
+                    start = withFrameMillis { it }
+                }
                 val t = (withFrameMillis { it } - start) % (BREATH_MS * 2)
                 val u = (t % BREATH_MS) / BREATH_MS.toFloat()
                 alpha.floatValue = if (t < BREATH_MS) 1f + (0.35f - 1f) * MuMotion.ease.transform(u) else 0.35f + (1f - 0.35f) * MuMotion.ease.transform(u)

@@ -109,6 +109,7 @@ import com.kaiharimoto.neue.duel.Replay
 import com.kaiharimoto.neue.duel.dice.DiceCarry
 import com.kaiharimoto.neue.duel.dice.RESTING
 import com.kaiharimoto.neue.duel.dice.DIE_HOME
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.pages.GuideExport
 import com.kaiharimoto.neue.phoneMenu
@@ -1448,13 +1449,86 @@ fun neueMain(args: Array<String>) {
                 val idle = !scene.hasInvalidations()
                 repeat(5) { clock.timed() }
                 val times = List(30) { clock.timed() / 1e6 }.sorted()
+                // Frames asked for over real seconds, drawn only when the scene asks (docs/PERFORMANCE.md §1): awake, as a
+                // person at the window sees it, and at rest (`Ambient`: no input for its minute). A loop that sleeps
+                // between frames (a face's calm step) is caught here, where the snapshot above misses it.
+                // Who waited for each frame asked for at rest, read before it is drawn (a loop that asks once in a while is gone
+                // by the window's end).
+                val waitedAtRest = java.util.concurrent.ConcurrentHashMap<String, Int>()
+                var noting = false
+                suspend fun asked(ms: Long): Double {
+                    var frames = 0
+                    val started = System.nanoTime()
+                    val until = started + ms * 1_000_000
+                    while (System.nanoTime() < until) {
+                        // A frame, as a window would draw one: not a coroutine of the app resuming from a delay, which
+                        // hasInvalidations() also counts and which a window only runs (FrameAskers.wantsFrame).
+                        val frame = scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)
+                        if (!frame && scene.hasInvalidations()) {
+                            delay(2) // the resumed coroutine runs on the scene's dispatcher; nothing is drawn for it
+                        } else if (frame) {
+                            if (noting) {
+                                FrameAskers.of(scene).ifEmpty { listOf("no frame waiter") }.forEach { waitedAtRest.merge(it, 1, Int::plus) }
+                                FrameAskers.recomposerWork(scene).forEach { waitedAtRest.merge("recomposer: $it", 1, Int::plus) }
+                                waitedAtRest.merge("flags: " + FrameAskers.sceneFlags(scene).sorted().joinToString(","), 1, Int::plus)
+                            }
+                            clock.timed()
+                            frames++
+                        } else {
+                            delay(2)
+                        }
+                    }
+                    return frames * 1e9 / (System.nanoTime() - started)
+                }
+                val restMs = (map["rest-ms"] ?: "3000").toLong()
+                Ambient.input()
+                val awakeFps = asked(restMs)
+                Ambient.restNow()
+                // Rest begins with a settle: faces fall asleep and finish their entrance (at most 3 s, REST_SETTLE_NS). The law is
+                // about what follows, so the window opens once a whole second has passed without a frame (at most 5 s in).
+                run {
+                    val until = System.nanoTime() + 5_000_000_000L
+                    var quietSince = System.nanoTime()
+                    while (System.nanoTime() < until && System.nanoTime() - quietSince < 1_000_000_000L) {
+                        if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) {
+                            clock.timed()
+                            quietSince = System.nanoTime()
+                        } else {
+                            delay(2)
+                        }
+                    }
+                }
+                // Every write to snapshot state during the rest window, by the first frame of ours that made it: a loop that
+                // sleeps with `delay` and writes state asks for frames with no waiter for FrameAskers to see.
+                val writers = java.util.concurrent.ConcurrentHashMap<String, Int>()
+                val watch = androidx.compose.runtime.snapshots.Snapshot.registerGlobalWriteObserver { _ ->
+                    val ours = Throwable().stackTrace.firstOrNull { it.className.startsWith("com.kaiharimoto.") && !it.className.contains(".studio.") }
+                    writers.merge(ours?.let { "${it.className.substringAfterLast('.')}.${it.methodName}(${it.fileName}:${it.lineNumber})" } ?: "outside the app", 1, Int::plus)
+                }
+                // And what a nested snapshot applied (a write made inside `withMutableSnapshot`, which the write observer cannot see).
+                val applied = androidx.compose.runtime.snapshots.Snapshot.registerApplyObserver { changed, _ ->
+                    changed.forEach { o -> writers.merge("applied ${o.toString().take(140)}", 1, Int::plus) }
+                }
+                val restStarted = System.nanoTime()
+                println("[neue-studio] $name flags while idle: " + FrameAskers.sceneFlags(scene).sorted().joinToString(","))
+                noting = true
+                val restFps = try { asked(restMs) } finally { watch.dispose(); applied.dispose(); noting = false }
+                println("[neue-studio] $name rest window ${(System.nanoTime() - restStarted) / 1_000_000} ms")
+                // Who still waits for a frame at rest, by the line it waits on: the law's failure names its cause.
+                val askers = if (restFps > 0) {
+                    waitedAtRest.entries.sortedByDescending { it.value }.map { (w, n) -> "×$n waited at $w" } +
+                        writers.entries.sortedByDescending { it.value }.map { (w, n) -> "wrote state ×$n at $w" }
+                } else {
+                    emptyList()
+                }
+                askers.forEach { println("[neue-studio] $name asks for frames at rest: $it") }
                 val rt = Runtime.getRuntime()
                 repeat(2) { System.gc(); Thread.sleep(150) }
                 val heap = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
                 fun ms(x: Double) = "%.1f".format(java.util.Locale.ROOT, x)
                 val json = "{\"name\":\"$name\",\"width\":$width,\"height\":$height,\"frames\":${times.size}," +
                     "\"medianMs\":${ms(times[times.size / 2])},\"p95Ms\":${ms(times[(times.size * 95) / 100])},\"worstMs\":${ms(times.last())}," +
-                    "\"heapMb\":$heap,\"idle\":$idle}"
+                    "\"heapMb\":$heap,\"idle\":$idle,\"awakeFps\":${ms(awakeFps)},\"restFps\":${ms(restFps)},\"restMs\":$restMs,\"askers\":[${askers.joinToString(",") { "\"" + it.replace("\\", "/").replace("\"", "'") + "\"" }}]}"
                 File(out, "$name.measure.json").writeText(json + "\n")
                 println("[neue-studio] $name measured: $json")
             }
