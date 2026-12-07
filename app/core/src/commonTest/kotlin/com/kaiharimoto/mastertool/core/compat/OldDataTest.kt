@@ -1899,6 +1899,21 @@ class OldDataTest {
      * its advisor's blocks in a part every build already reads (`opaque`, its provider "anthropic-beta"), which the plain
      * wire never sends back, and its advisor in a key an older build ignores.
      */
+    /**
+     * `docs/operator/REDTEAM.md` S1: a turn from before `ChatTurn.by` has no mark, and its words stay the person's — every
+     * conversation already kept reads as it did.
+     */
+    @Test
+    fun aTurnFromBeforeItsSpeakerWasMarkedIsThePersons() {
+        val json = Json { ignoreUnknownKeys = true }
+        val old = json.decodeFromString(
+            com.kaiharimoto.mastertool.core.ai.AiSession.serializer(),
+            """{"id":"s1","connection":"c1","system":"s","mode":"chat","turns":[{"role":"USER","parts":[{"type":"text","text":"Ash is 33.8%."}],"at":0}]}""",
+        )
+        assertEquals("", old.turns.single().by)
+        assertEquals(listOf("Ash is 33.8%."), old.turns.single().personWords)
+    }
+
     @Test
     fun aConversationFromBeforeTheAdvisorHasNoneAndOneThatUsedItStillReads() {
         val json = Json { ignoreUnknownKeys = true }

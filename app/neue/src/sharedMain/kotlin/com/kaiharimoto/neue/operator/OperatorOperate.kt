@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.ai.operator.OperatorEvidence
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
@@ -34,6 +35,9 @@ class Operated(val text: String, val error: Boolean = false)
  */
 class OperatorOperate(private val h: NeueHolders) {
     private val unattended = OperatorUnattended(h)
+
+    /** The operator's evidence scopes (REDTEAM S1): kept for the app's lifetime, on the main thread. */
+    private val evidence = OperatorEvidence { System.currentTimeMillis() }
 
     suspend fun run(name: String, input: JsonObject, who: String): Operated = when (name) {
         OperatorTools.ACTION -> action(input)
@@ -76,8 +80,12 @@ class OperatorOperate(private val h: NeueHolders) {
         // Ai's own host, as the person: OperatorRun in the context is how it knows (only this package makes one).
         // The id first, so the marker answers for this one call and no call a handler makes inside it (the review).
         val id = "operator-${System.nanoTime()}"
-        val r: Part.ToolResult = withContext(Dispatchers.Main + OperatorRun(who, id)) {
-            h.ai.host.run(Part.ToolUse(id, tool, args))
+        // The operator's own evidence (REDTEAM S1): what Ai's tools answered Claude under this scope, never the panel's.
+        val scope = OperatorEvidence.name(ToolArgs.string(input, "scope"))
+        val use = Part.ToolUse(id, tool, args)
+        val r: Part.ToolResult = withContext(Dispatchers.Main) {
+            val turns = evidence.turns(scope)
+            withContext(OperatorRun(who, id) { turns }) { h.ai.host.run(use) }.also { evidence.kept(scope, use, it) }
         }
         return Operated(r.content, r.isError)
     }

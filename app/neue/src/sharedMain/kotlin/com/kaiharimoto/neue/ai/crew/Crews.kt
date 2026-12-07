@@ -737,7 +737,8 @@ class Crews(private val ai: AiState) {
         val start = if (resumed) {
             interrupted(withContext(files) { readTranscript(transcript) } ?: error("Its transcript could not be read."))
         } else {
-            listOf(ChatTurn.user(w.brief))
+            // Its brief is the agent that started it speaking, never the person (REDTEAM X2): never evidence of a number.
+            listOf(ChatTurn.user(w.brief).copy(by = "agent:${w.parent}"))
         }
         val turns = start.toMutableList()
         heard.addAll(start)

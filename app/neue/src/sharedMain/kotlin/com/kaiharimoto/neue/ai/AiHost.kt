@@ -365,7 +365,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             { n, i, _ -> deckTools.run(n, i) },
             { n, i, s ->
                 // An agent's sources are its own transcript (the review of 7e31419e), never the panel's conversation.
-                val agent = currentCoroutineContext()[CrewRun]?.evidence?.invoke()
+                val agent = ownProofTurns()
                 learn.run(n, i, learningDeck(s), { Evidence.sources(s?.evidence() ?: agent ?: ai.session?.turns.orEmpty()) })
             },
             { n, i, s -> ai.courses.tool(n, i, s) },

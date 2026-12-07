@@ -19,6 +19,7 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.LatestWrites
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
@@ -546,12 +547,13 @@ class AiState(internal val h: NeueHolders) {
     }
 
     /** The person's message, sent; Ai answers, acting through its tools. */
-    fun send(text: String) {
+    fun send(text: String, by: String = "") {
         val words = text.trim()
         val pictures = attached
         if ((words.isEmpty() && pictures.isEmpty()) || running) return
-        // A whole message that is a command is the app's, never the model's (/chessy, /catmode, /ai).
-        if (pictures.isEmpty()) SlashCommand.parse(words)?.let { command(it); return }
+        // A whole message that is a command is the app's, never the model's (/chessy, /catmode, /ai) — and only the person's:
+        // words Claude sent are never run as one (REDTEAM S1).
+        if (pictures.isEmpty() && by.isEmpty()) SlashCommand.parse(words)?.let { command(it); return }
         val connection = prefs.connection ?: run {
             openWizard()
             return
@@ -584,7 +586,9 @@ class AiState(internal val h: NeueHolders) {
             emptyList()
         }
         val context = PromptBuilder.context(revoiced + renamed + host.situation() + guide, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
-        val turn = ChatTurn.user(words, context, System.currentTimeMillis(), images)
+        // Words Claude sent from outside the app are Claude's (REDTEAM S1): marked, and led so the model sees who spoke.
+        val turn = if (by.isEmpty()) ChatTurn.user(words, context, System.currentTimeMillis(), images)
+        else ChatTurn.user(OperatorWords.led(words), context, System.currentTimeMillis(), images).copy(by = by)
         val next = current.copy(
             turns = current.turns + turn,
             updatedAt = System.currentTimeMillis(),
@@ -678,6 +682,8 @@ class AiState(internal val h: NeueHolders) {
         send(
             brief.trim() + "\n\n(A crew run $asker, under '${profile.name}' with a budget of ${profile.budget.words}: " +
                 "split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.)",
+            // Claude's brief is Claude's words, never the person's (REDTEAM X1): never evidence, never learned as theirs.
+            by = if (by == null) "" else OperatorWords.BY,
         )
     }
     /** The sets opened out to their details and misses in the Test scores table (the design review, finding 12); none at first. */

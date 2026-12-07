@@ -16,6 +16,7 @@ import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import com.kaiharimoto.mastertool.core.operator.RunsBrief
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -218,11 +219,23 @@ class OperatorHost(private val desk: OperatorDesk) {
         val kind = ToolArgs.string(input, "kind")
         if (id != null && !safeId(id)) throw Refused("An id is letters, digits, '.', '_' and '-' only")
         val out = StringBuilder()
+        val brief = ToolArgs.bool(input, "brief") == true
         if (id != null) {
-            if (kind == null || kind == "crew") crewRuns(id).takeIf { it.isNotEmpty() }?.let { runs -> runs.forEach { out.append(crewInFull(it)).append('\n') } }
+            if (kind == null || kind == "crew") crewRuns(id).takeIf { it.isNotEmpty() }?.let { runs ->
+                // brief (REDTEAM S2, IMPROVEMENTS #9): the newest run alone, a line a task.
+                if (brief) out.append(RunsBrief.crew(id, runs.first().snapshot, System.currentTimeMillis())).append('\n')
+                else runs.forEach { out.append(crewInFull(it)).append('\n') }
+            }
             if (kind == null || kind == "campaign") campaign(id)?.let { out.append(it).append('\n') }
             if (kind == null || kind == "study") study(id)?.let { out.append(it).append('\n') }
             return out.toString().ifBlank { "Nothing with the id $id: desk_runs with no id lists them." }
+        }
+        if (brief && (kind == null || kind == "crew")) {
+            // brief with no id: the crews that are working, a block each; then the last five ends.
+            val live = crewRuns().distinctBy { it.conversation }.filter { r -> r.snapshot.tasks.any { !it.state.ended } }
+            out.append(if (live.isEmpty()) "No crew is working.\n" else live.joinToString("\n") { RunsBrief.crew(it.conversation, it.snapshot, System.currentTimeMillis()) } + "\n")
+            out.append("Ends lately:\n").append(lastEnds(5))
+            return out.toString()
         }
         if (kind == null || kind == "crew") {
             val runs = crewRuns().take(20)

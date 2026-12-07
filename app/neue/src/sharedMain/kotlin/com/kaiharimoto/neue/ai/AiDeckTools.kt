@@ -677,7 +677,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         // Every number a tool's or the person's, else marked (estimate); a change with none says whose judgment it is.
         // The conversation's numbers — a course study's own when one runs, as the guide's are read (proveGuide).
         // An agent's proposal is judged on its own transcript (the review of 7e31419e), never the panel's.
-        val turns = currentCoroutineContext()[StudyRun]?.evidence() ?: currentCoroutineContext()[CrewRun]?.evidence?.invoke() ?: ai.session?.turns.orEmpty()
+        val turns = currentCoroutineContext()[StudyRun]?.evidence() ?: ownProofTurns() ?: ai.session?.turns.orEmpty()
         when (val v = Evidence.judge(Proposals.claims(p), Evidence.sources(turns) + measured, "", System.currentTimeMillis())) {
             is Evidence.Verdict.Refused -> return fail("Not proposed: ${v.message}")
             is Evidence.Verdict.Words -> if (!p.why.contains("(judgment)", ignoreCase = true)) {

@@ -97,9 +97,12 @@ object OperatorTools {
             "Crews (ai/crews/<conversation>/log-<started>.jsonl folded as the app folds them), Heavy Swarm campaigns (ai/swarm/) " +
                 "and course studies (ai/courses/): with an `id`, that one in full — each task's role, lane (connection), model, " +
                 "state, spend and its end's reason (\"Stalled: …\", \"Stopped: …\", \"The connection refused its key: …\"), " +
-                "the budget's words, the transcript's path, a campaign's journal; with none, the last twenty of each. $PAGE",
+                "the budget's words, the transcript's path, a campaign's journal; with none, the last twenty of each. " +
+                "brief: true gives a crew one line, and each task one line (role, model served, state, minutes, spend, part, last " +
+                "progress or end) — no briefs or reports: the cheap read to check on a run. $PAGE",
             schema {
                 string("id", "A crew's conversation id, a campaign's id or a course's id. Empty lists them.")
+                boolean("brief", "One line a task, no briefs or reports (default false).")
                 enum("kind", "Only this kind.", listOf("crew", "campaign", "study"))
                 integer("offset", "Where to continue, from the last page's footer.", min = 0)
             },
@@ -135,10 +138,14 @@ object OperatorTools {
             AI_TOOL,
             "Runs one of Ai's tools by name with its input, as kai: no ask-first card, kai's tiers read as Allow for this " +
                 "call. The engine's own refusals hold (budgets, the Keep gates, blind work). Refused: a World's Python, and " +
-                "anything while a connection it would use is Codex. Ai's tools and their inputs are Ai's catalogue.",
+                "anything while a connection it would use is Codex. Ai's tools and their inputs are Ai's catalogue. " +
+                "A number written by a call (a guide entry, a chapter, a proposal) is proved only by what Ai's tools answered " +
+                "you under the same scope in the last six hours — hand_odds, calculate, the deck's facts — never by your words " +
+                "and never by Ai's open conversation. Compute it under the scope first, then write it.",
             schema {
                 string("tool", "The tool's name, e.g. card_info, edit_deck, prep_state.", required = true)
                 any("input", "The tool's input, an object.")
+                string("scope", "Your evidence scope's name (default \"desk\"): one piece of work, e.g. \"guide-odds\". Results under it prove numbers written under it.")
             },
             ToolGroup.APP, destructive = true,
         ),

@@ -63,7 +63,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 
     private suspend fun stored(id: String): StoredDeck? = h.deps.deckRepository.byId(id)
 
-    suspend fun run(name: String, i: JsonObject, study: StudyRun? = null): MetaAnswer? = runWith(name, i, study, currentCoroutineContext()[CrewRun]?.evidence?.invoke())
+    suspend fun run(name: String, i: JsonObject, study: StudyRun? = null): MetaAnswer? = runWith(name, i, study, ownProofTurns())
 
     /** [agent]: an agent's own transcript, whose numbers are its own — never the panel's conversation (the review of 7e31419e). */
     private fun said(study: StudyRun?, agent: List<ChatTurn>?): List<ChatTurn> = study?.evidence() ?: agent ?: ai.session?.turns.orEmpty()
@@ -368,7 +368,14 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         if (ToolArgs.string(i, "action") == "write_chapter") {
             val facts = w.facts(book, ctx)
             val said = Evidence.sources(said(null, agent))
-            val sources = said.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + facts + ai.files.entries(MemoryKind.GUIDE, deckId)
+            // The chapter it replaces, as stored: a number it already held was judged when it was written, and passes again
+            // unchanged (IMPROVEMENTS #23) — the same rule as a guide entry's carried numbers ([proveGuide]).
+            val wrote = ToolArgs.element(i, "chapter") as? JsonObject
+            val wroteId = (wrote?.get("id") as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+            val wroteTitle = (wrote?.get("title") as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+            val replaced = book.chapters.firstOrNull { (wroteId.isNotBlank() && it.id == wroteId) || (wroteTitle.isNotBlank() && it.title.equals(wroteTitle, ignoreCase = true)) }
+            val carried = replaced?.let { textsOf(GuideBook.json.encodeToJsonElement(GuideBook.Chapter.serializer(), it)) }.orEmpty()
+            val sources = said.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + facts + ai.files.entries(MemoryKind.GUIDE, deckId) + carried
             val calculated = said.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content }
             val unsourced = textsOf(ToolArgs.element(i, "chapter")).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, sources, calculated) }
             if (unsourced.isNotEmpty()) {

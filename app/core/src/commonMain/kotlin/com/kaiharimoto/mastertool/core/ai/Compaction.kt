@@ -126,6 +126,8 @@ object Compaction {
             when {
                 t.isToolResults -> t.toolResults.joinToString("\n") { r -> "  (${r.name}: ${cut(r.content.ifBlank { r.summary }, TRANSCRIPT_RESULT)})" } +
                     t.personWords.joinToString("") { "\nPerson (while it worked): $it" }
+                // Claude's or an agent's words to Ai, said as theirs (REDTEAM S1): never "Person".
+                t.role == Role.USER && t.by.isNotEmpty() -> "${if (t.by == OperatorWords.BY) "Claude" else "Its starter"}: " + t.text
                 t.role == Role.USER -> "Person: " + t.personText
                 else -> buildString {
                     append("Assistant: ").append(t.text)
