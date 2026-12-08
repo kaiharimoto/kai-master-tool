@@ -155,3 +155,10 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08 17:55Z. Transaction Rollback in the Graveyard cannot copy The Bright Lights of Raise Moon (kai).
 - 2026-12-08 18:12Z. A dialog's ground over a busy page (Neue UI 04 board, §6.10, §9.2) is kai's decision: the session
   renders three ways (12 % as specced, 94 % veil, a paper field) as pictures only; no code until kai picks.
+- 2026-12-08 18:40Z. kai: "I want it all to be autonomous." Crews' writes are no longer left waiting for kai: the
+  lead reads each one and keeps or undoes it as the operator (K6: an outside-sourced write only when verified by
+  code), and tells kai what was kept. Improvement 71 is built so a root's writes are in the review too (an Undo row,
+  the same K6 judgment), not as a new wait on kai. kai is asked only for decisions that are kai's by standing rule
+  (design choices, releases that change stored data, the site, anything irreversible).
+- 2026-12-08 18:40Z. Cannons: the Fusion and the two Xyz are picked at resolution from the count then (kai). Labrynth
+  Labyrinth is not a lever (a new chain after Cannons). "Cielo" in kai's notes is the Xyz, No More Bets!.
