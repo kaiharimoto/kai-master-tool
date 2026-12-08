@@ -1411,6 +1411,13 @@ class OldDataTest {
         assertEquals(false, old.claims.single().opinion)
         val now = json.decodeFromString(com.kaiharimoto.mastertool.core.ai.check.FactCheck.Check.serializer(), """{"turn":3,"claims":[{"claim":"They hold Ash","verdict":"UNSURE","kind":"opinion","later":1}],"more":2}""")
         assertEquals(true, now.claims.single().opinion)
+        // H14 (2026-12-08): a check written before it carries neither `complete` nor `checked`: whole, and every claim checked.
+        assertEquals(true, old.complete)
+        assertEquals(true, old.claims.single().checked)
+        assertTrue(old.unchecked.isEmpty())
+        val partial = json.decodeFromString(com.kaiharimoto.mastertool.core.ai.check.FactCheck.Check.serializer(), """{"turn":3,"complete":false,"claims":[{"claim":"34% to open it","verdict":"UNSURE","checked":false,"source":"not checked"}]}""")
+        assertEquals(false, partial.complete)
+        assertEquals(1, partial.unchecked.size)
     }
 
     @Test

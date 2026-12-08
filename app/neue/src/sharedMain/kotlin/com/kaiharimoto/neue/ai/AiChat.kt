@@ -396,7 +396,8 @@ internal fun CheckLine(check: FactCheck.Check, against: String = "the card text"
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Mono(if (wrong) "✕" else if (check.unsure.isNotEmpty()) "?" else "✓", color = if (wrong) c.ink else c.ink70)
+            // A pass that ran out of steps (H14) is never a ✓: part of the answer went unchecked.
+            Mono(if (wrong) "✕" else if (check.unsure.isNotEmpty() || !check.complete) "?" else "✓", color = if (wrong) c.ink else c.ink70)
             Mono(FactCheck.summary(check, against), color = animatedColor(if (hovered || wrong) c.ink else c.ink45))
         }
         if (open) {

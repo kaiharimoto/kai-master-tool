@@ -30,6 +30,11 @@ object FactCheck {
          * Kept as its own field so a build before F.2 reads an opinion as an "unsure" claim, never a document it cannot read.
          */
         val kind: String = FACT,
+        /**
+         * False when the check ran out of steps before it reached this claim (H14, 2026-12-08): never "ok", always [Verdict.UNSURE],
+         * so a build before it reads it as a claim that could not be confirmed, which it was not.
+         */
+        val checked: Boolean = true,
     ) {
         val opinion: Boolean get() = kind == OPINION
     }
@@ -42,11 +47,57 @@ object FactCheck {
      * turns, so the chat draws the line under it.
      */
     @Serializable
-    data class Check(val turn: Int, val claims: List<Claim>) {
+    data class Check(
+        val turn: Int,
+        val claims: List<Claim>,
+        /** False when the pass ran out of steps (H14): its verdict is partial, and the line under the answer says so. */
+        val complete: Boolean = true,
+    ) {
         val wrong: List<Claim> get() = claims.filter { it.verdict == Verdict.WRONG }
-        val unsure: List<Claim> get() = claims.filter { it.verdict == Verdict.UNSURE && !it.opinion }
+        val unsure: List<Claim> get() = claims.filter { it.verdict == Verdict.UNSURE && !it.opinion && it.checked }
         val opinions: List<Claim> get() = claims.filter { it.opinion }
+        val unchecked: List<Claim> get() = claims.filter { !it.checked }
     }
+
+    /** What an unchecked claim says it is (H14). */
+    const val UNCHECKED = "not checked: the check ran out of steps first"
+
+    /** The most unchecked claims listed from one answer; the rest are counted in the last. */
+    const val UNCHECKED_MAX = 12
+
+    /**
+     * A pass that ran out of steps (H14, 2026-12-08): what it had finished stands — held to what it looked up, as ever — except
+     * that nothing it left is "ok"; and each sentence of [reply] that makes a claim (a number, a `[[Card]]`) and that no checked
+     * claim covers is listed as unchecked. With none found, the rest of the answer is one unchecked claim: never silence.
+     */
+    fun unfinished(reply: String, checked: List<Claim>): List<Claim> {
+        val covered = { sentence: String ->
+            val numbers = Numbers.claimed(sentence).map { it.written }
+            val cards = CARD.findAll(sentence).map { it.groupValues[1].trim().lowercase() }.toList()
+            checked.any { c ->
+                val text = c.claim.lowercase()
+                (numbers.isNotEmpty() && numbers.all { it.lowercase() in text }) || (numbers.isEmpty() && cards.isNotEmpty() && cards.all { it in text })
+            }
+        }
+        val candidates = reply.lines()
+            .flatMap { it.split(SENTENCE_END) }
+            .map { it.trim().trimStart('-', '*', '#', '>', '|', ' ').trim().trimEnd('|').trim() }
+            .filter { it.length >= 12 && !it.all { ch -> ch == '-' || ch == '|' || ch == ':' || ch == ' ' } }
+            .filter { Numbers.claimed(it).isNotEmpty() || CARD.containsMatchIn(it) }
+            .filterNot(covered)
+            .distinct()
+        val listed = candidates.take(UNCHECKED_MAX).map { Claim(it.take(240), Verdict.UNSURE, source = UNCHECKED, checked = false) }
+        val more = candidates.size - listed.size
+        val unchecked = when {
+            listed.isEmpty() -> listOf(Claim("The rest of the answer", Verdict.UNSURE, source = UNCHECKED, checked = false))
+            more > 0 -> listed + Claim("$more more ${if (more == 1) "sentence" else "sentences"} of the answer", Verdict.UNSURE, source = UNCHECKED, checked = false)
+            else -> listed
+        }
+        return checked.map { if (it.checked) it else it.copy(verdict = Verdict.UNSURE) } + unchecked
+    }
+
+    private val CARD = Regex("""\[\[([^\]]+)\]\]""")
+    private val SENTENCE_END = Regex("""(?<=[.!?])\s+(?=[A-Z\[])""")
 
     private val rulingsWords = listOf(
         "chain", "negate", "once per turn", "respond", "activate", "special summon", "tribute", "target",
@@ -168,8 +219,17 @@ Answer with JSON alone, no other words: {"claims": [{"claim": "...", "verdict": 
 
     /** The line under a checked answer, in words; [against] what it was checked against. */
     fun summary(check: Check, against: String = "the card text"): String {
+        val line = checkedSummary(check, against)
+        if (check.complete) return line
+        val u = check.unchecked.size
+        val rest = if (u == 1 && check.unchecked.single().claim == "The rest of the answer") "the rest unchecked" else "$u unchecked"
+        return if (check.claims.none { it.checked && !it.opinion }) "The check ran out of steps before it checked anything · $rest"
+        else "$line · the check ran out of steps: $rest"
+    }
+
+    private fun checkedSummary(check: Check, against: String): String {
         val opinions = check.opinions.size
-        val n = check.claims.size - opinions
+        val n = check.claims.count { it.checked } - opinions
         val wrong = check.wrong.size
         val unsure = check.unsure.size
         val opinion = if (opinions > 0) " · $opinions ${if (opinions == 1) "is opinion" else "are opinion"}, unchecked" else ""

@@ -60,9 +60,10 @@ internal fun AiState.checkLastAnswer() {
     backgroundJobs.removeAll { it.isCompleted }
     backgroundJobs += scope.launch {
         try {
-            val (claims, spent) = runChecker(model, connection, reply, table)
+            val (claims, spent, complete) = runChecker(model, connection, reply, table)
             if (claims.isEmpty()) return@launch
-            val check = FactCheck.Check(at, claims)
+            // A pass that ran out of steps says so (H14): its line under the answer, and the check kept with it.
+            val check = FactCheck.Check(at, claims, complete = complete)
             val now = session?.takeIf { it.id == s.id } ?: return@launch
             val next = now.copy(checks = now.checks + check, usage = now.usage + spent)
             commit(next)
@@ -91,7 +92,7 @@ internal suspend fun AiState.runChecker(
     reply: String,
     /** Coaching at the duel table (F.2): checked against the table, its rules and the app's own search too, and opinions said. */
     table: Boolean = false,
-): Pair<List<FactCheck.Claim>, Usage> {
+): CheckerResult {
     val index = h.builder.index
     val cards = ChatMarkdown.cards(reply).mapNotNull { name ->
         (index.byName(name) ?: (CardWords.resolve(name, index) as? Resolved.Found)?.card)
@@ -112,7 +113,8 @@ internal suspend fun AiState.runChecker(
     }
     var said = ""
     var spent = Usage()
-    AgentLoop(model, runner, maxSteps = 8, now = System::currentTimeMillis, budget = budgetFor(connection))
+    var outOfSteps = false
+    AgentLoop(model, runner, maxSteps = CHECKER_STEPS, now = System::currentTimeMillis, budget = budgetFor(connection))
         .run(
             TurnRequest(
                 if (table) FactCheck.DUEL_CHECKER else FactCheck.CHECKER,
@@ -125,13 +127,24 @@ internal suspend fun AiState.runChecker(
         .tracedFor(this, "fact-check", session?.id.orEmpty(), connection).collect { e ->
             when (e) {
                 is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) said = e.turn.text
-                is AgentEvent.Done -> spent = e.usage
+                is AgentEvent.Done -> {
+                    spent = e.usage
+                    outOfSteps = e.outOfSteps
+                }
                 else -> Unit
             }
         }
-    val claims = FactCheck.ground(FactCheck.parse(said), looked, cards.map { it.second }, calculated).ifEmpty { FactCheck.unreadable(said) }
-    return claims to spent
+    val grounded = FactCheck.ground(FactCheck.parse(said), looked, cards.map { it.second }, calculated)
+    // Out of steps (H14): what it finished stands, what it did not reach is listed as unchecked, never as ok, never dropped.
+    if (outOfSteps) return CheckerResult(FactCheck.unfinished(reply, grounded), spent, complete = false)
+    return CheckerResult(grounded.ifEmpty { FactCheck.unreadable(said) }, spent, complete = true)
 }
+
+/** The checker's claims, what it spent, and whether it finished within its steps (H14). */
+internal data class CheckerResult(val claims: List<FactCheck.Claim>, val spent: Usage, val complete: Boolean)
+
+/** The checker's rounds: unchanged by H14 (a larger cap is a lab question, the orchestrator, 2026-12-08). */
+internal const val CHECKER_STEPS = 8
 
 // ---- a helper with a fresh mind (1.0.47) --------------------------------------
 
