@@ -86,3 +86,30 @@ Red commits: 3dd8f95b, 069ae000, b6cc8145, 4314d994, 235ab3d1, 439a7b0f, e89dd4a
 Release notes that say a version was put back: neue-v1.2.20.
 
 </details>
+
+## Lessons
+
+### 2026-12-08: a check that lived on one branch never met the code it checks on another
+
+**What happened.** The Windows scripts job (build-app.yml, *Windows scripts*) was written on `claude/harness` against
+main's scripts, which have no hold, no ceiling and wait by pid alone; there it said "not in this build" for those
+scenarios, which was true. The scripts that have them were on `claude/operator-loop` (25a0314 and after), whose CI never
+had the job (`claude/operator-loop` never contained f9ab0e02). They first met on the orchestrator's checkpoint 2 merge:
+run 47983668939, 5 of 9 wrong. The scripts were right; the job was wrong, because the operator's review of G2 had
+changed the wait to pid and image together, and the job's stand-in old build was another program. Neither branch could
+have seen it alone.
+
+**Fixed in** 0fdf7e77: the stand-in has the scripts' image, and a reused pid is held to the rule.
+
+**The rule this asks for.** A check that guards another session's code reaches that code before it is reviewed, by one
+of these, in this order of preference:
+
+1. **CI before code.** A new CI job reaches `main` as its own slice (CI, tools and tests only: no release), and every
+   build branch merges main. The operator branch would have run the job on its next merge of main, against its own
+   scripts, an hour before checkpoint 2.
+2. **Dispatch against a ref.** Until it is on main, the job can be run on the guarded branch's code by dispatch: a
+   `windows-scripts.yml` with a `ref` input that exports the scripts from that ref's `:core` and runs this branch's
+   harness. The orchestrator dispatches it on the guarded branch's head at each review.
+3. **A floor, once the code lands.** "Not in this build" is honest only before the feature reaches main. After it does,
+   the job's floor lists it (the hold, the ceiling, the wait by image, the manual script), and a build without it reads
+   **wrong**, not "not in this build".
