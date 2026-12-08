@@ -30,7 +30,7 @@ class NeueUiLawTest {
 
     /** Content (§11): what Neue UI does not touch. The inventory's list (`tools/neue-ui/inventory.py`), and the cursor's drawing. */
     /** Material's ground (MATERIAL.md §2) is drawn there alone, its two exceptions, colour and motion: the ground, never chrome. */
-    private val content = Regex("""(/cards/|Foil|Holo|GroupMarkers|AiAvatar|/chessy/|Chessy|Takeover|Gift|SlidePaint|SlideColors|WorldPaint|GuideInk|/zen/|PetToys|/dice/|Dice|CardBack|IconPaint|DeskAvatar|/cursor/|MaterialGround|GroundPixels)""")
+    private val content = Regex("""(/cards/|Foil|Holo|GroupMarkers|AiAvatar|/chessy/|Chessy|Takeover|Gift|SlidePaint|SlideColors|WorldPaint|GuideInk|/zen/|PetToys|/dice/|Dice|CardBack|IconPaint|DeskAvatar|/cursor/|MaterialGround|GroundPixels|MaterialSksl)""")
 
     /** The marks on cards and play surfaces (§12): lines allowed, in these files alone. */
     private val playMarks = setOf("Pieces.kt", "GroupMarkers.kt", "DuelTable.kt", "WindowFrame.kt", "WorldPaint.kt")

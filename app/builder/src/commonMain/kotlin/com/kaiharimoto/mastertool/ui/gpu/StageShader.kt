@@ -104,13 +104,15 @@ private class UniformRecord : ShaderUniforms {
     private val kinds = ArrayList<Int>(16)
     private var values = FloatArray(32)
     private var used = 0
-    private val images = ArrayList<Pair<ImageBitmap, Boolean>>(0)
+    private val images = ArrayList<Triple<ImageBitmap, Boolean, Boolean>>(0)
+    private val lengths = ArrayList<Int>(16)
 
     val hasImages: Boolean get() = images.isNotEmpty()
 
     fun clear() {
         names.clear()
         kinds.clear()
+        lengths.clear()
         used = 0
         images.clear()
     }
@@ -119,9 +121,10 @@ private class UniformRecord : ShaderUniforms {
         if (used + n > values.size) values = values.copyOf(maxOf(values.size * 2, used + n))
     }
 
-    private fun put(name: String, kind: Int) {
+    private fun put(name: String, kind: Int, length: Int = 0) {
         names.add(name)
         kinds.add(kind)
+        lengths.add(length)
     }
 
     override fun float(name: String, value: Float) {
@@ -151,15 +154,22 @@ private class UniformRecord : ShaderUniforms {
         put(name, MATRIX3)
     }
 
-    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean) {
-        images.add(bitmap to repeat)
+    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean, nearest: Boolean) {
+        images.add(Triple(bitmap, repeat, nearest))
         put(name, IMAGE)
+    }
+
+    override fun floats(name: String, values: FloatArray) {
+        room(values.size)
+        values.copyInto(this.values, used)
+        used += values.size
+        put(name, FLOATS, values.size)
     }
 
     /** The same uniforms in the same order, the floats bit for bit. */
     fun sameAs(other: UniformRecord): Boolean {
         if (used != other.used || names.size != other.names.size) return false
-        for (i in names.indices) if (kinds[i] != other.kinds[i] || names[i] != other.names[i]) return false
+        for (i in names.indices) if (kinds[i] != other.kinds[i] || names[i] != other.names[i] || lengths[i] != other.lengths[i]) return false
         for (i in 0 until used) if (values[i].toRawBits() != other.values[i].toRawBits()) return false
         return true
     }
@@ -177,7 +187,8 @@ private class UniformRecord : ShaderUniforms {
                 FLOAT4 -> target.float4(name, v[at], v[at + 1], v[at + 2], v[at + 3])
                 COLOUR -> target.colour(name, v[at], v[at + 1], v[at + 2], v[at + 3])
                 MATRIX3 -> target.matrix3(name, v.copyOfRange(at, at + 9))
-                IMAGE -> images[image++].let { (bitmap, repeat) -> target.image(name, bitmap, repeat) }
+                IMAGE -> images[image++].let { (bitmap, repeat, nearest) -> target.image(name, bitmap, repeat, nearest) }
+                FLOATS -> target.floats(name, v.copyOfRange(at, at + lengths[i]))
             }
             at += when (kinds[i]) {
                 FLOAT -> 1
@@ -185,6 +196,7 @@ private class UniformRecord : ShaderUniforms {
                 FLOAT3 -> 3
                 FLOAT4, COLOUR -> 4
                 MATRIX3 -> 9
+                FLOATS -> lengths[i]
                 else -> 0
             }
         }
@@ -198,6 +210,7 @@ private class UniformRecord : ShaderUniforms {
         const val COLOUR = 5
         const val MATRIX3 = 6
         const val IMAGE = 7
+        const val FLOATS = 8
     }
 }
 
@@ -319,5 +332,11 @@ interface ShaderUniforms {
      * filter mode on an input shader is NEAREST and ignores `Paint`'s own
      * filtering flag. Miss that and every tap is blocky, with no error.
      */
-    fun image(name: String, bitmap: ImageBitmap, repeat: Boolean = false)
+    fun image(name: String, bitmap: ImageBitmap, repeat: Boolean = false, nearest: Boolean = false)
+
+    /**
+     * A uniform array's floats, all of them in one call (`float3 uTrail[40]` is 120: Material's wake, MATERIAL.md §2). Both
+     * platforms take the flat array: Skia's `uniform(name, FloatArray)`, Android's `setFloatUniform(name, float[])`.
+     */
+    fun floats(name: String, values: FloatArray)
 }

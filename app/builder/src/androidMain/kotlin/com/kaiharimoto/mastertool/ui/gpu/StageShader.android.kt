@@ -101,7 +101,9 @@ private class AndroidUniforms(private val shader: RuntimeShader) : ShaderUniform
         shader.setFloatUniform(name, columnMajor)
     }
 
-    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean) {
+    override fun floats(name: String, values: FloatArray) = shader.setFloatUniform(name, values)
+
+    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean, nearest: Boolean) {
         val tile = if (repeat) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP
         shader.setInputShader(
             name,
@@ -110,7 +112,8 @@ private class AndroidUniforms(private val shader: RuntimeShader) : ShaderUniform
                 // default filter is NEAREST and it does not consult the Paint's
                 // own filtering flag, so a probe sampled at a computed
                 // coordinate comes back blocky with no error anywhere.
-                setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+                // Nearest for numbers packed into bytes (Material's inputs), read exactly at texel centres.
+                setFilterMode(if (nearest) BitmapShader.FILTER_MODE_NEAREST else BitmapShader.FILTER_MODE_LINEAR)
             },
         )
     }

@@ -107,12 +107,15 @@ private class DesktopUniforms(private val builder: RuntimeShaderBuilder) : Shade
         builder.uniform(name, columnMajor)
     }
 
-    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean) {
+    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean, nearest: Boolean) {
         val tile = if (repeat) FilterTileMode.REPEAT else FilterTileMode.CLAMP
         builder.child(
             name,
             Image.makeFromBitmap(bitmap.asSkiaBitmap())
-                .makeShader(tile, tile, SamplingMode.LINEAR, null),
+                // Nearest for numbers packed into bytes (Material's field, colour table and hashes), read exactly at texel centres.
+                .makeShader(tile, tile, if (nearest) SamplingMode.DEFAULT else SamplingMode.LINEAR, null),
         )
     }
+
+    override fun floats(name: String, values: FloatArray) = builder.uniform(name, values)
 }
