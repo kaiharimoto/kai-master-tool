@@ -140,4 +140,28 @@ class LabBehavioursTest {
         )
         assertTrue("Written so far: 0 of 1 chapters" in WriteBrief.of("Deck", TuneIntensity.DEEP, GuideBook("x", chapters = listOf(GuideBook.Chapter("a", "A")))))
     }
+
+    @Test
+    fun aRunFromTheDecksBookIsReadOnWhatItWrote() {
+        val words = listOf(GuideBook.Section("s", "S", listOf(Block.Text("Words."))))
+        val kept = GuideBook.Chapter("c1", "The deck on one page", summary = "kai's own", sections = words)
+        val planned = GuideBook.Chapter("c2", "Lines")
+        val start = GuideBook("Deck", chapters = listOf(kept, planned))
+        val wrote = GuideBook.Chapter("c3", "Why the deck is good", sections = words)
+        val lines = planned.copy(sections = words, summary = "written in the run")
+        val end = start.copy(chapters = listOf(kept, lines, wrote))
+        // What it was handed is not its own; what it added or changed is.
+        assertEquals(listOf("c2", "c3"), LabStart.own(start, end).chapters.map { it.id })
+        assertEquals(listOf("c2", "c3"), LabStart.added(start, end).map { it.id })
+        // From an empty book, everything is the run's.
+        assertEquals(end, LabStart.own(null, end))
+        assertEquals(end, LabStart.own(GuideBook("Deck"), end))
+        // The textbook brief on a book with chapters: add, never rewrite.
+        val brief = LabBriefs.textbook("Deck", TuneIntensity.QUICK, start)
+        assertTrue("“The deck on one page”" in brief && "leave the written chapters as they are" in brief, brief)
+        assertTrue("Nothing is written yet." in LabBriefs.textbook("Deck", TuneIntensity.QUICK, null))
+        // A trial starts from the deck's book unless it says otherwise.
+        assertEquals(LabStart.BOOK, TrialPlan("t", deckId = "d", connection = "c", arms = listOf("a", "b")).startFrom)
+        assertTrue(TrialPlan("t", deckId = "d", connection = "c", arms = listOf("a", "b"), startFrom = "kais-real-book").problems().any { it.startsWith("startFrom") })
+    }
 }

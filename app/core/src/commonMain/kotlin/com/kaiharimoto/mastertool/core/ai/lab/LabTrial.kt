@@ -40,6 +40,8 @@ data class TrialPlan(
     val deckPrint: String = "",
     /** Why this trial: the gap it tests (AUTONOMY A8). */
     val why: String = "",
+    /** Where its runs start: [LabStart.BOOK], a read-only copy of the deck's own book (kai: trials write what the guide can use), or [LabStart.EMPTY]. */
+    val startFrom: String = LabStart.BOOK,
 ) {
     /** The runs in the order they are made: (pair, arm), A B, B A, A B, … */
     fun order(): List<Pair<Int, String>> = (0 until repeats).flatMap { k ->
@@ -56,6 +58,7 @@ data class TrialPlan(
         if (repeats !in 1..MAX_REPEATS) add("repeats: 1 to $MAX_REPEATS.")
         if (TuneIntensity.entries.none { it.id == intensity }) add("intensity: one of ${TuneIntensity.entries.joinToString { it.id }}.")
         if (deckId.isBlank()) add("deckId: the deck the guide is written for.")
+        if (startFrom !in LabStart.ALL) add("startFrom: ${LabStart.ALL.joinToString(" or ")}.")
         if (connection.isBlank()) add("connection: the connection the runs use.")
         if (brief !in LabBriefs.ALL) add("brief: one of ${LabBriefs.ALL.joinToString()}.")
     }

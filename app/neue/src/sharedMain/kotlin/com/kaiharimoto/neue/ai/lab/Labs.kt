@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.ai.lab.LabDesk
 import com.kaiharimoto.mastertool.core.ai.lab.LabEvent
 import com.kaiharimoto.mastertool.core.ai.lab.LabJudge
 import com.kaiharimoto.mastertool.core.ai.lab.LabPaths
+import com.kaiharimoto.mastertool.core.ai.lab.LabStart
 import com.kaiharimoto.mastertool.core.ai.lab.LabPickPage
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrefs
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrompt
@@ -182,7 +183,7 @@ class Labs(
             val p = v.problems(sections, skills, tools)
             require(p.isEmpty()) { "${v.id}: ${p.joinToString(" ")}" }
         }
-        val snap = take(plan.deckId, conn!!)
+        val snap = take(plan.deckId, conn!!, plan.startFrom)
         val made = plan.copy(
             deckName = snap.deckName, model = conn.model, deckPrint = snap.deckPrint,
             created = System.currentTimeMillis(), seed = if (plan.seed != 0L) plan.seed else System.nanoTime(),
@@ -206,7 +207,11 @@ class Labs(
     )
 
     /** The deck and Ai's stores read once, into a snapshot. Read only: nothing here writes. */
-    private suspend fun take(deckId: String, connection: AiConnection): LabSnapshot {
+    private suspend fun take(deckId: String, connection: AiConnection, startFrom: String = LabStart.EMPTY): LabSnapshot {
+        // The deck's own book, read once, read-only (kai: trials write what the guide can use); never written from here.
+        val book = if (startFrom != LabStart.BOOK) null else withContext(Dispatchers.IO) { ai.files.read(GuideBook.path(deckId)) }?.also { text ->
+            require(GuideBook.read(text) != null) { "This deck's guide book cannot be read by this version, so a trial cannot start from it: start from an empty book, or update." }
+        }
         val stored = withContext(Dispatchers.IO) { h.deps.deckRepository.byId(deckId) } ?: throw IllegalArgumentException("No deck $deckId.")
         val index = h.builder.index
         val deck = stored.entry.deck
@@ -234,7 +239,7 @@ class Labs(
             tools = shippedTools(connection),
             window = ai.windowOf(connection),
             format = h.builder.format.name,
-            book = null,
+            book = book,
             takenAt = System.currentTimeMillis(),
             day = "$today (${today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)})",
         )
@@ -346,7 +351,7 @@ class Labs(
         write("$dir/transcript.json", json.encodeToString(ListSerializer(ChatTurn.serializer()), run.turns.toList()))
         val book = runCatching { run.host.book }.getOrNull() ?: GuideBook(snap.deckName)
         if (!file("$dir/book.json").isFile) write("$dir/book.json", GuideBook.write(book))
-        val m = measures(plan, snap, record, book, run.turns.toList(), runCatching { run.host.notes }.getOrDefault(snap.notes))
+        val m = measures(plan, snap, record, LabStart.own(startOf(snap), book), run.turns.toList(), runCatching { run.host.notes }.getOrDefault(snap.notes))
         write("$dir/measures.json", json.encodeToString(GuideMeasures.serializer(), m))
         write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), record.usage, record.cents)))
     }
@@ -426,8 +431,9 @@ class Labs(
         val b = runs.firstOrNull { it.first.arm == plan.arms[1] }?.first ?: return
         if (judged(plan.id).any { it.pair == pair }) return
         val judge = ai.prefs.connections.firstOrNull { it.id == plan.judge } ?: return
-        val bookA = book(plan.id, a.seq, a.arm) ?: return
-        val bookB = book(plan.id, b.seq, b.arm) ?: return
+        // What each run wrote, not the chapters it was handed (LabStart.own).
+        val bookA = book(plan.id, a.seq, a.arm)?.let { LabStart.own(startOf(snap), it) } ?: return
+        val bookB = book(plan.id, b.seq, b.arm)?.let { LabStart.own(startOf(snap), it) } ?: return
         val firstArm = LabJudge.firstOf(plan.seed, pair, plan.arms)
         val one = if (firstArm == a.arm) (a.arm to bookA) to (b.arm to bookB) else (b.arm to bookB) to (a.arm to bookA)
         val session = "lab-${plan.id}-judge-$pair"
@@ -474,8 +480,8 @@ class Labs(
             for (ask in 1..2) {
                 if ((k to ask) in done) continue
                 val (left, right) = LabJudge.operatorSides(plan.seed, k, ask, runName(a), runName(b))
-                val l = GuideBook.read(read("${LabPaths.trial(trialId)}/runs/$left/book.json")) ?: continue
-                val r = GuideBook.read(read("${LabPaths.trial(trialId)}/runs/$right/book.json")) ?: continue
+                val l = GuideBook.read(read("${LabPaths.trial(trialId)}/runs/$left/book.json"))?.let { LabStart.own(startOf(snap), it) } ?: continue
+                val r = GuideBook.read(read("${LabPaths.trial(trialId)}/runs/$right/book.json"))?.let { LabStart.own(startOf(snap), it) } ?: continue
                 return OperatorAsk(k, ask, LabJudge.text(l), LabJudge.text(r), snap.deck)
             }
         }
@@ -503,6 +509,9 @@ class Labs(
         writeReading(plan)
         return null
     }
+
+    /** The book a trial's runs started from: the deck's own, as read when the trial was made, or none. */
+    private fun startOf(snap: LabSnapshot): GuideBook? = snap.book?.let(GuideBook::read)
 
     private fun runName(r: RunRecord) = "${r.seq.toString().padStart(2, '0')}-${r.arm}"
 
@@ -536,7 +545,8 @@ class Labs(
      */
     internal suspend fun openPair(trialId: String, p: LabJudge.Pick): String? {
         val snap = snapshot(trialId) ?: return "No snapshot for $trialId."
-        fun runBook(run: String) = GuideBook.read(read("${LabPaths.trial(trialId)}/runs/$run/book.json"))
+        // kai compares what each run wrote, not the chapters both were handed.
+        fun runBook(run: String) = GuideBook.read(read("${LabPaths.trial(trialId)}/runs/$run/book.json"))?.let { LabStart.own(startOf(snap), it) }
         val left = runBook(p.left) ?: return "The left book is missing."
         val right = runBook(p.right) ?: return "The right book is missing."
         val dir = "pick/$trialId-${p.pair}"

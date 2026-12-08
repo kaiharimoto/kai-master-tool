@@ -21,8 +21,15 @@ object LabBriefs {
 
     /** The textbook brief, in the app's own words. */
     fun textbook(deck: String, intensity: TuneIntensity, book: GuideBook?, focusCard: String = ""): String {
-        val sofar = if (book == null || book.chapters.isEmpty()) "Nothing is written yet." else
-            "Written so far: ${book.chapters.count { it.written }} of ${book.chapters.size} chapters; continue from the outline."
+        val written = book?.chapters?.filter { it.written }.orEmpty()
+        // A book with chapters already (a trial started from the deck's own): the textbook's parts are added as new chapters,
+        // and what is written stays as it is, so every chapter a run writes is one the guide does not have yet.
+        val sofar = when {
+            book == null || book.chapters.isEmpty() -> "Nothing is written yet."
+            written.isEmpty() -> "The outline is set and nothing is written yet; continue from it."
+            else -> "The book already has these chapters, written: ${written.joinToString { "“${it.title}”" }}. Add the parts above as " +
+                "chapters it does not have yet (set_outline keeps the written ones), and leave the written chapters as they are."
+        }
         val focus = focusCard.trim().ifEmpty { "the card in this deck that is hardest to use well (choose it, and say why)" }
         return "Write the reader's guide for “$deck” as a textbook a player studies to master the deck. Intensity: ${intensity.label}. It teaches, with the deck's own numbers:\n" +
             "1. The thesis: why the deck is good, in a paragraph, and what it gives up for it.\n" +
