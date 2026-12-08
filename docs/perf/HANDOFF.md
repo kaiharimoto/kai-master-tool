@@ -322,6 +322,11 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
 - The renderer A/B on kai's desk (software for one restart, two minute lines, then back) splits the ~450 MB. The orchestrator
   holds it until the five-hour flat run is done.
 - Settings builds 6,748 composables at once; F2's composition and text fit; the Compose and Skiko upgrade (§3 item 6).
+- The harness's crew soak (48063425900, `PERFORMANCE.md` §2.2j): its eight crews were two, each carried on three times by the
+  supervisor; minimised a crew's growth is the Java heap G1 committed, and drawn it adds about as much native, flat at rest.
+  G1 gives committed heap back only past `MaxHeapFreeRatio` (70 %), so a periodic collection alone returns nothing (measured
+  here). What the soak should add: a crew counted as a crew, the live set after a forced collection, NMT read from inside,
+  and a give-back variant.
 
 ### Things learned in this round
 
