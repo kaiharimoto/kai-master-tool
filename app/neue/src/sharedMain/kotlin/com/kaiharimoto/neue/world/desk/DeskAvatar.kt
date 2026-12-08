@@ -222,6 +222,7 @@ class DeskAvatarState {
      * has nothing more — the next [signal] starts it again.
      */
     internal suspend fun travel() {
+        // not ambient: the avatar's hops follow Ai's work, frames only while one is unsettled, then it ends
         while (!frozen) {
             var rest = 0L
             withFrameNanos { n -> rest = frame(n / 1_000_000L) }

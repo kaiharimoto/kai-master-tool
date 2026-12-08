@@ -125,6 +125,7 @@ class BanlistCenter(
         val titles = mutableListOf<String>()
         var from: String? = null
         var asked = 0
+        // not ambient: Yugipedia's category read a page at a time, the pause between requests
         do {
             val url = YugipediaLists.categoryUrl(region, from)
             if (asked++ > 0) delay(pause)
@@ -140,6 +141,7 @@ class BanlistCenter(
         val read = mutableListOf<LimitationList>()
         val failed = LinkedHashMap<String, String>()
         var problem: String? = null
+        // not ambient: Yugipedia's banlist pages read a batch at a time, the pause between requests
         for (batch in due.chunked(YugipediaLists.BATCH)) {
             delay(pause)
             val url = YugipediaLists.pagesUrl(batch)
@@ -221,6 +223,7 @@ class BanlistCenter(
     private suspend fun category(name: String): List<String>? {
         val titles = mutableListOf<String>()
         var from: String? = null
+        // not ambient: Yugipedia's region category read a page at a time, the pause between requests
         repeat(RegionDoc.MAX_PAGES) { page ->
             if (page > 0) delay(pause)
             val body = get(RegionNames.categoryUrl(name, from)).getOrNull() ?: return null

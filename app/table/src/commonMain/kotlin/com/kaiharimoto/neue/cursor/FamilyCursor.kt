@@ -404,6 +404,7 @@ fun CursorLayer(cursor: FamilyCursor, modifier: Modifier = Modifier) {
     var now by remember { mutableLongStateOf(0L) }
     LaunchedEffect(cursor) {
         snapshotFlow { motion.animating || cursor.busy != null }.collect { running ->
+            // not ambient: frames only while the cursor snaps, a caption fades, or an update or export runs
             while (running && (motion.animating || cursor.busy != null)) {
                 withFrameNanos { now = it / 1_000_000 }
             }

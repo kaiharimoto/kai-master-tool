@@ -288,6 +288,7 @@ private data class Quad(val a: Float, val b: Float, val c: Float, val d: Float)
 internal suspend fun crewClock(crew: ChessyCrew, tick: (Long) -> Unit) {
     // The time last given to the copies: drawn with it until it is given again.
     var drawn = Long.MIN_VALUE
+    // not ambient: rests on Ambient.awake itself: frames only while a copy blinks (AmbientLoopsTest)
     while (true) {
         val now = crew.clock()
         if (!crew.sweep(now)) return

@@ -137,6 +137,7 @@ private fun TakeLibrary.begin(h: NeueHolders, pl: Playing) {
         }
         val mic = if (prefs.muted) null else Capture.openMic(prefs.microphone)
         rec.mic = mic
+        // not ambient: a take's count-in, a step a second, once
         for (i in prefs.countIn downTo 1) {
             rec.countdown = i
             delay(1_000)
@@ -159,6 +160,7 @@ private fun TakeLibrary.begin(h: NeueHolders, pl: Playing) {
             snapshotFlow { pl.view() }.collect { v -> rec.log.observe(rec.clock.elapsed, v) }
         }
         var ticks = 0
+        // not ambient: a take's clock while it records, real content, and its five-second save
         while (true) {
             rec.shownMs = rec.clock.elapsed
             delay(200)

@@ -97,6 +97,7 @@ class DeckMotion(private val drag: NeueDrag, private val zen: ZenLayer) {
 
     internal suspend fun run() {
         var last = 0L
+        // not ambient: the deck's lean, frames only while unsettled; it sleeps until the pointer moves
         while (kotlin.coroutines.coroutineContext.isActive) {
             val aim = aim()
             val dreamAim = dreamAim()
@@ -154,12 +155,14 @@ class CarryMotion(private val drag: NeueDrag) {
     }
 
     internal suspend fun run() {
+        // not ambient: a carried card's tilt and lift: it sleeps until a card is held
         while (kotlin.coroutines.coroutineContext.isActive) {
             snapshotFlow { drag.held }.first { it != null }
             tx = drag.pointer.x
             ty = drag.pointer.y
             raise = 0f
             var last = 0L
+            // not ambient: a carried card's tilt and lift, frames only while a card is held
             while (drag.held != null) {
                 withFrameNanos { now ->
                     val dt = if (last == 0L) 1f / 60f else ((now - last) / 1e9f).coerceIn(0f, 0.1f)

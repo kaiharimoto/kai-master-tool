@@ -312,12 +312,14 @@ internal object PhoneTakeRenderer {
         val slides = (listOf(0) + take.events.filter { it.kind == TakeEvent.GO }.map { it.slide }).distinct()
             .filter { it in show.slides.indices }
         var t = 0L
+        // not ambient: a take rendered on the phone, slide by slide, once
         for ((i, index) in slides.withIndex()) {
             progress(RenderProgress(0, total, null, "Getting the art ready · slide ${i + 1} of ${slides.size}"))
             val last = (show.builds.getOrNull(index)?.count ?: 1) - 1
             val pictures = picturesOf(show.slides[index])
             val start = SystemClock.uptimeMillis()
             var ready = 0
+            // not ambient: a slide's art awaited for at most PER_SLIDE_MS as a take renders
             while (SystemClock.uptimeMillis() - start < PER_SLIDE_MS) {
                 currentCoroutineContext().ensureActive()
                 val asked = frame.asked + 1

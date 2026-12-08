@@ -35,6 +35,7 @@ class OperatorUnattended(private val h: NeueHolders) {
         val minutes = (ToolArgs.int(input, "wait_minutes") ?: 0).coerceIn(0, MAX_WAIT_MINUTES)
         val until = System.currentTimeMillis() + minutes * 60_000L
         var now = busy()
+        // not ambient: desk_update waits for the app's work to end, at most the minutes Claude asked for
         while (now.isNotEmpty() && System.currentTimeMillis() < until) {
             delay(POLL_MS)
             now = busy()

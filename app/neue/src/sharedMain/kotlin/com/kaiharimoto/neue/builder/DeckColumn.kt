@@ -271,6 +271,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
     val zoomTarget = neue.prefs.deckZoom
     LaunchedEffect(zoomTarget) {
         if (glide.shown.isNaN()) return@LaunchedEffect
+        // not ambient: the wheel's zoom glide, frames until it reaches the size asked for
         while (true) {
             val now = withFrameNanos { it }
             // A notch mid-glide restarts this with the frame before it still in hand, so the
@@ -576,6 +577,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
             val edge = with(density) { AUTOSCROLL_EDGE.toPx() }
             val most = with(density) { AUTOSCROLL_STEP.toPx() }
             var last = 0L
+            // not ambient: autoscroll while a card is carried
             while (drag.held != null) {
                 val now = withFrameNanos { it }
                 val dt = if (last == 0L) 16f else ((now - last) / 1_000_000f).coerceAtMost(64f)

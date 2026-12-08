@@ -179,6 +179,7 @@ class Swarms(private val h: NeueHolders) {
     fun judgeHandWaiting() {
         if (handLoop?.isActive == true) return
         handLoop = work.launch {
+            // not ambient: off the frame thread: the hand's judgment retried while a draft waits, ending when none does
             while (on()) {
                 if (judgeHandOnce() == 0) break
                 delay(WaitFor.RETRY_MS)

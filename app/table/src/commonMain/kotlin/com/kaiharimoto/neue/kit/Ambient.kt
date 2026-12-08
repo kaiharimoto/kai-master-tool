@@ -113,6 +113,7 @@ object Ambient {
     /** Keeps the clock: launched once for the app's lifetime. Never asks for a frame. */
     suspend fun watch() {
         lastInput = now()
+        // not ambient: Ambient's own clock: it sleeps to the next deadline and asks for no frame
         while (true) {
             val since = now() - lastInput
             when {

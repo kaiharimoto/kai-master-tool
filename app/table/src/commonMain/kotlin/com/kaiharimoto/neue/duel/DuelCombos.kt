@@ -68,6 +68,7 @@ class DuelCombos(private val d: Duels) {
         val said = mutableListOf<String>()
         fun report(head: String) = Duels.PlayReport((listOf(head) + said).joinToString("\n"), done, done > 0)
         try {
+            // not ambient: a combo played out step by step, once
             for ((text, actions) in plan.steps) {
                 if (stopRequested) return report("Stopped by the person after $done of ${plan.steps.size} steps:")
                 val before = d.game?.cursor ?: 0

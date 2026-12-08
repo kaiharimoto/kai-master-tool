@@ -120,6 +120,7 @@ class Effects(val dir: File, val cacheDir: File) {
         reloadNow()
         // A pool still downloading: check again once it is there, so the card's layer and the lints run (ten minutes at most).
         var waited = 0
+        // not ambient: off the frame thread: waits for the card pool's download, at most ten minutes, writing nothing meanwhile
         while (pool().size == 0 && waited < 300) {
             delay(2_000)
             waited++

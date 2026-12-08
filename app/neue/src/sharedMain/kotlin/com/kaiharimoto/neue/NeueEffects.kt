@@ -272,6 +272,7 @@ fun NeueEffects(h: NeueHolders) {
         LaunchedEffect(neue.ready, neue.prefs.sync.service, neue.prefs.sync.auto) {
             if (!neue.ready || !neue.prefs.sync.auto) return@LaunchedEffect
             snapshotFlow { h.webs.loaded && h.prep.loaded }.first { it }
+            // not ambient: work, not motion: a sync every SyncCenter.EVERY_MS while sync is on; it writes only what came in
             while (true) {
                 h.sync.syncNow(quiet = true)
                 kotlinx.coroutines.delay(SyncCenter.EVERY_MS)

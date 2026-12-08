@@ -43,6 +43,7 @@ internal fun ZenClockwork(h: NeueHolders) {
         // The bar's Zen switch (1.0.16): off, zen comes only when asked for (Z).
         if (!h.zenAuto || !neue.prefs.autoZen) return@LaunchedEffect
         h.lastInput = System.nanoTime()
+        // not ambient: zen's idle clock sleeps to its next phase, waits once deep, writes only a deeper phase
         while (true) {
             // A menu, a dialog or a card in the hand is someone doing something.
             if (h.drag.held != null || neue.overlayOpen || h.updates.dialogOpen) h.lastInput = System.nanoTime()
@@ -132,6 +133,7 @@ internal fun ZenClockwork(h: NeueHolders) {
  */
 internal suspend fun zenFloat(floating: () -> Boolean, mayFloat: () -> Boolean, advance: (Float) -> Unit) {
     var last = 0L
+    // not ambient: holds by its own rule, zenMayFloat (unfocused, or Ambient away); ZenFloatTest
     while (floating()) {
         if (!mayFloat()) {
             snapshotFlow { mayFloat() }.first { it }

@@ -331,6 +331,7 @@ fun ChessyAmieLayer(ai: AiState) {
     LaunchedEffect(line, lineAt) {
         val units = ChessyType.layout(line).units
         typedUnits = 0
+        // not ambient: her line typed once to its end, 26 units a second
         while (typedUnits < units) {
             withFrameNanos { }
             typedUnits = ((now() - lineAt) * 26).toInt().coerceIn(0, units)
@@ -343,6 +344,7 @@ fun ChessyAmieLayer(ai: AiState) {
     }
     // left alone she wonders where you went, then dozes; catnip has its own beats; a worn face goes back to listening
     LaunchedEffect(amie) {
+        // not ambient: her mind's half-second beat writes only on a change: lonely, asleep, catnip, a gift due
         while (true) {
             delay(500)
             amie.idle(now())?.let { react(it, head(), voice = if (amie.high(now()) > 0f) (if (kotlin.random.Random.nextBoolean()) PetSound.NYAA else PetSound.GIGGLE) else null) }
@@ -413,6 +415,7 @@ fun ChessyAmieLayer(ai: AiState) {
     // the particles' clock, asleep when none are out
     LaunchedEffect(bursts) {
         var last = 0L
+        // not ambient: frames only while a burst's particles are out; they fade and the loop ends
         while (particles.live.isNotEmpty()) {
             withFrameNanos { t ->
                 val dt = if (last == 0L) 1f / 60f else (t - last) / 1e9f

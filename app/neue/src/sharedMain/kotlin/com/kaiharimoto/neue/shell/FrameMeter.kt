@@ -29,6 +29,7 @@ fun FrameMeter(modifier: Modifier = Modifier) {
     var line by remember { mutableStateOf("—") }
     LaunchedEffect(stats) {
         var written = 0L
+        // not ambient: Show frame times, the person's own switch, must see every frame while it shows
         while (true) {
             withFrameNanos { now ->
                 stats.feed(now)
