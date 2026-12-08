@@ -39,7 +39,16 @@ import kotlin.coroutines.EmptyCoroutineContext
  * [AiTools.DUEL_WORDS] (the red team's R11): it moves, peeks and watches nothing.
  */
 internal fun AiState.respond(start: AiSession, connection: AiConnection, correction: Boolean = false): Boolean {
-    val model = runCatching { backendFor(connection) }.getOrElse {
+    // A word to Claude only from the run of a conversation Claude opened, carried in its context (the review of S5, finding 4).
+    val line = claudeLine(start)
+    // On a plan's command-line app, that run reaches the app's tools through an MCP server of its own (the second review,
+    // L6): the line is granted by which server a call came in on, never by a global the panel's shared server reads — a CLI
+    // process outliving a stopped run, or its own helpers, can never speak as the conversation.
+    val lineTools = if (line && runsAsCli(connection)) {
+        ownMcp(ToolTiers.offered(tools, prefs, connection)) { call -> withContext(Dispatchers.Main + ClaudeLine(start.id)) { host.run(call) } }
+    } else null
+    val model = runCatching { if (lineTools != null) newBackend(connection, lineTools) else backendFor(connection) }.getOrElse {
+        lineTools?.stop()
         problem = (it.message ?: "Could not connect.") to true
         return false
     }
@@ -93,9 +102,6 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     // late end can then touch neither a newer run nor a newer conversation.
     val token = ++runToken
     val runSession = start.id
-    // A word to Claude only from the run of a conversation Claude opened, carried in its context (the review of S5, finding 4).
-    val line = claudeLine(start)
-    lineRun = if (line) token to start.id else null
     ranResults = emptyMap()
     runningCall = null
     // A self-study run as a crew (h2c, behind `studyAsCrew`): its conversation's crew holds it to Study's profile for its deck,
@@ -209,7 +215,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                 }
             }
         } finally {
-            if (lineRun?.first == token) lineRun = null
+            // The run's own MCP server and backend end with it.
+            lineTools?.let { tools -> runCatching { tools.stop() }; closeBackend(model) }
             if (studyHolder != null) withContext(NonCancellable) {
                 crews.board.release(studyHolder)
                 crews.jobsAlive -= studyHolder

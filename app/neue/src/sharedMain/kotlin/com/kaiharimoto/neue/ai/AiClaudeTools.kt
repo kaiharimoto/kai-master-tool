@@ -60,8 +60,9 @@ internal class AiClaudeTools(private val ai: AiState) {
 
 /**
  * The panel's own run for a conversation Claude opened (the review of S5, finding 4): put in that run's context by the code
- * that starts it ([respond], and the panel's MCP server while that run is the one it serves), and by nothing else. Ai's word
- * to Claude is offered and answered only where it is: its absence means not offered and not answered.
+ * that starts it ([respond]: its launch, and on a plan's command-line app the MCP server of that run's own), and by nothing
+ * else (the second review, L6). Ai's word to Claude is offered and answered only where it is: its absence means not offered
+ * and not answered.
  */
 class ClaudeLine(val session: String) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<ClaudeLine>
@@ -91,8 +92,8 @@ internal suspend fun AiState.claudeEnvelope(session: AiSession, kind: String, wo
     return withContext(Dispatchers.IO) {
         // What the conversation had read from outside: its own reads, the reports it read, the provider's web it ran.
         val taint = crews.reviews.outsideOf(conversation, CrewEntry.ROOT)
-        // What changed: its own writes, and its crew's agents started and ended and their writes (the no-change stop).
-        val changes = workDone(session)
+        // What changed: its crew's writes kept (the no-change stop asks it to rise; the second review, L9).
+        val changes = keptWork(session)
         val message = InboxMessage(
             0, 0, kind, words, listOf("crew:$conversation"), from = "${OperatorInbox.AI_FROM}$conversation/${CrewEntry.ROOT}",
             taint = taint, thread = thread, deck = deck.orEmpty(), print = print, model = model, changes = changes, replyTo = replyTo,

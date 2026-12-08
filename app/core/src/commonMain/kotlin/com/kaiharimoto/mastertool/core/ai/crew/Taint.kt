@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.ai.crew
 
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.cli.CliNames
 import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import kotlinx.serialization.json.JsonObject
 
@@ -30,9 +31,9 @@ object Taint {
      * Whether a tool the provider ran on its own side ([name] as the run saw it, `ToolSeen`) read outside the app. Fails closed
      * (the review of S5): every such tool is a read from outside — its web search or fetch, a command-line app's shell, another
      * MCP server's tool, one a newer provider adds — but the few that only keep the model's own notes ([PROVIDER_LOCAL]). The
-     * app's own tools (`mcp__…`) are judged where they run.
+     * app's own tools (`mcp__neue__…`, [CliNames.CLAUDE_PREFIX]) are judged where they run; another server's never are.
      */
-    fun providerReads(name: String): Boolean = !name.startsWith("mcp__") && name.trim().lowercase() !in PROVIDER_LOCAL
+    fun providerReads(name: String): Boolean = !name.startsWith(CliNames.CLAUDE_PREFIX) && name.trim().lowercase() !in PROVIDER_LOCAL
 
     /** The provider's tools that reach nothing outside: a command-line app's own plan list, and Anthropic's advisor line. */
     val PROVIDER_LOCAL: Set<String> = setOf("todowrite", "todo_write", "todoread", "exitplanmode", "consulted its advisor")

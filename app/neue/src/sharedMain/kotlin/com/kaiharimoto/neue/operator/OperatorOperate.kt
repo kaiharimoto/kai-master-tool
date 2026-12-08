@@ -22,12 +22,11 @@ import com.kaiharimoto.mastertool.core.operator.OperatorPaging
 import com.kaiharimoto.mastertool.core.operator.OperatorLock
 import com.kaiharimoto.mastertool.core.operator.OperatorKeep
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
-import com.kaiharimoto.mastertool.core.operator.ChannelAsk
 import com.kaiharimoto.mastertool.core.operator.ChannelGovernor
-import com.kaiharimoto.mastertool.core.operator.ChannelThread
 import com.kaiharimoto.mastertool.core.operator.OperatorCodes
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.neue.ai.claudeSays
+import com.kaiharimoto.neue.ai.claudeEnvelope
 import com.kaiharimoto.mastertool.core.operator.OperatorPatch
 import com.kaiharimoto.mastertool.core.operator.OperatorReach
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
@@ -127,22 +126,9 @@ class OperatorOperate(private val h: NeueHolders) {
      */
     private suspend fun locked(name: String, input: JsonObject): Operated? {
         val op = ToolArgs.string(input, "op")?.trim()
-        val actionName = if (name == OperatorTools.ACTION) ToolArgs.string(input, "action")?.trim()?.uppercase() else null
-        val action = actionName?.let { a -> DeskAction.entries.firstOrNull { it.name == a } }
-        val changes = when (name) {
-            OperatorTools.ACTION -> OperatorLock.actionChanges(action)
-            OperatorTools.AI_TOOL -> ToolArgs.string(input, "page_of") == null &&
-                OperatorLock.aiToolChanges(ToolArgs.string(input, "tool")?.trim().orEmpty(), (input["input"] as? JsonObject) ?: JsonObject(emptyMap()))
-            OperatorTools.SET_PREFS -> OperatorLock.prefsChange(input["patch"] as? JsonObject)
-            else -> false
-        }
-        val reach = OperatorLock.reach(
-            name, op,
-            personOnly = action != null && action in DeskAction.PERSON_ONLY,
-            confirm = name == OperatorTools.UPDATE && ToolArgs.bool(input, "confirm") == true,
-            changes = changes,
-        )
-        if (reach == OperatorLock.Reach.OPEN || reach == OperatorLock.Reach.NARROWING) return null
+        // One reading of what a call is, shared with the log line (`OperatorCall.reach`).
+        val reach = OperatorLock.reachOf(name, input)
+        if (!OperatorLock.acts(reach)) return null
         h.operator.lockRefusal(reach)?.let { return Operated(it.said, true) }
         if (name == OperatorTools.CREW && op == "keep") h.operator.keepNeedsRead(targetsOf(op, input))?.let { return Operated(it.said, true) }
         return null
@@ -418,10 +404,10 @@ class OperatorOperate(private val h: NeueHolders) {
             if (!fresh) {
                 if (open == null) return@onMain Operated("No conversation is open in the panel: send new: true.", true)
                 if (asked != null && asked != open.id) return@onMain Operated("Conversation $asked is not the one open in the panel (${open.id}): kai's panel is never switched under them. Send new: true, or speak in ${open.id}.", true)
-                // Only when Ai's answer could still reach you: the thread's hops, the day's and the hour's messages.
-                val (thread, claude) = ChannelThread.of(open.id, open.turns)
-                val kept = h.operator.inbox.after(0, OperatorInbox.KEEP)
-                val v = ChannelGovernor.mayTurn(ChannelAsk(open.id, thread, claude, ChannelThread.writes(open.turns).toLong()), kept, System.currentTimeMillis())
+                // Only when Ai's answer could still reach you: judged as that answer will be (the second review, M2) — on every
+                // message kept, with the envelope's own numbers (its thread, its kept changes, today's spend).
+                val ask = withContext(Dispatchers.IO) { ai.claudeEnvelope(open, OperatorInbox.AI_REPLY, "").second }
+                val v = ChannelGovernor.mayTurn(ask, h.operator.inbox.everything(), System.currentTimeMillis())
                 if (!v.ok) return@onMain Operated(v.why, true)
             }
             val turn = ai.claudeSays(words, fresh) ?: return@onMain Operated("Not said: Ai has no connection in the panel, or it began to answer.", true)

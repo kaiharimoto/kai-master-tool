@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.operator
 
 import com.kaiharimoto.mastertool.core.ai.AiTools
+import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.web.OneLine
@@ -59,14 +60,34 @@ object OperatorLock {
     fun targets(m: InboxMessage): Set<String> =
         if (!m.isAi) emptySet() else (m.about + listOfNotNull(m.deck.takeIf { it.isNotEmpty() }?.let { "deck:$it" })).toSet()
 
+    /** How long a light message ([light]) holds the exceptions after it is read (the second review's L5, its decision). */
+    const val LIGHT_MS = 5 * 60_000L
+
+    /**
+     * A light message (the second review, L5): Ai's answer to a turn Claude itself took ([OperatorInbox.AI_REPLY] with its
+     * `replyTo`), from a conversation whose root read nothing from outside. It holds only the exceptions — a Keep, a tray
+     * answer, a resume or open, a crew's Start, kai's own moves — and only until [LIGHT_MS] after it is read; changes as kai
+     * and an update or a restart only while it is unread. Anything Ai sent of its own accord, or any message from a tainted
+     * root, holds everything for the full window.
+     */
+    fun light(m: InboxMessage): Boolean = m.kind == OperatorInbox.AI_REPLY && m.replyTo > 0 && m.taint.isEmpty()
+
     /**
      * Whether [m] holds a call of [reach] at [now]: from its posting until [WINDOW_MS] after it was first read ([deliveredAt]);
-     * unread, without end — but an update or a restart at most [UNREAD_MS] from its posting.
+     * unread, without end — but an update or a restart at most [UNREAD_MS] from its posting. A [light] message holds less.
      */
-    fun holds(m: InboxMessage, deliveredAt: Long?, now: Long, reach: Reach = Reach.ALWAYS): Boolean = m.isAi && when {
-        deliveredAt != null -> now - deliveredAt < WINDOW_MS
-        reach == Reach.UNATTENDED -> now - m.at < UNREAD_MS
-        else -> true
+    fun holds(m: InboxMessage, deliveredAt: Long?, now: Long, reach: Reach = Reach.ALWAYS): Boolean {
+        if (!m.isAi || reach == Reach.OPEN || reach == Reach.NARROWING) return false
+        if (light(m)) return when (reach) {
+            Reach.TARGETED, Reach.ALWAYS -> deliveredAt == null || now - deliveredAt < LIGHT_MS
+            Reach.UNATTENDED -> deliveredAt == null && now - m.at < UNREAD_MS
+            else -> deliveredAt == null
+        }
+        return when {
+            deliveredAt != null -> now - deliveredAt < WINDOW_MS
+            reach == Reach.UNATTENDED -> now - m.at < UNREAD_MS
+            else -> true
+        }
     }
 
     /**
@@ -88,16 +109,49 @@ object OperatorLock {
         else -> Reach.OPEN
     }
 
-    /** Whether Ai's [tool] called with [input] changes or deletes something (its tiers); a tool this build does not know does. */
+    /**
+     * Whether Ai's [tool] called with [input] is held as a change (the second review, M1): everything but a plain read — one of
+     * the look-only tools ([AiTools.readOnly]), not one that talks with the person or keeps state ([ToolTiers.CONVERSATION]:
+     * `predict`, `todo_write`…), whose tiers are Reading alone. So the web, the community's lists, a video, a change or a
+     * delete are held, and a tool this build does not know is.
+     */
     fun aiToolChanges(tool: String, input: JsonObject): Boolean {
         val spec = AiTools.named(tool) ?: return true
-        return ToolTiers.tiersOf(spec, input).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }
+        if (tool !in AiTools.readOnly || tool in ToolTiers.CONVERSATION) return true
+        return ToolTiers.tiersOf(spec, input) != setOf(ToolTier.READ)
     }
+
+    /**
+     * How an operate call stands, from its tool and its arguments alone: what the lock judges and what the operator's log keeps
+     * (`OperatorCall.reach`), worked out once for both.
+     */
+    fun reachOf(tool: String, input: JsonObject): Reach {
+        val op = ToolArgs.string(input, "op")?.trim()
+        val action = if (tool == OperatorTools.ACTION) ToolArgs.string(input, "action")?.trim()?.uppercase()?.let { a -> DeskAction.entries.firstOrNull { it.name == a } } else null
+        val changes = when (tool) {
+            OperatorTools.ACTION -> actionChanges(action)
+            OperatorTools.AI_TOOL -> ToolArgs.string(input, "page_of") == null &&
+                aiToolChanges(ToolArgs.string(input, "tool")?.trim().orEmpty(), (input["input"] as? JsonObject) ?: JsonObject(emptyMap()))
+            OperatorTools.SET_PREFS -> prefsChange(input["patch"] as? JsonObject)
+            else -> false
+        }
+        return reach(
+            tool, op,
+            personOnly = action != null && action in DeskAction.PERSON_ONLY,
+            confirm = tool == OperatorTools.UPDATE && ToolArgs.bool(input, "confirm") == true,
+            changes = changes,
+        )
+    }
+
+    /** Whether a call of [reach] is one the lock can hold: what `because` is written on (the second review, L10). */
+    fun acts(reach: Reach): Boolean = reach != Reach.OPEN && reach != Reach.NARROWING
 
     /**
      * The actions that only look or move the view: a page, a panel shown or hidden, the zoom, the selection, the focus, a
      * replay stepped through. Every other action — a deck's or a presentation's edit, an import, a run, a step through a web
-     * that saves — is a change (fails closed: an action added later is a change until it is listed here).
+     * that saves — is a change (fails closed: an action added later is a change until it is listed here). Held to it by a test
+     * that runs each one and finds nothing stored changed (the second review, L8): Show list (it makes a list when none is),
+     * the Groups key (it drops a group being drawn), the World's window steps (its desk is kept) and the Mapper's steps are not.
      */
     val LOOKS: Set<DeskAction> = setOf(
         DeskAction.PALETTE, DeskAction.HELP, DeskAction.DISMISS,
@@ -105,16 +159,15 @@ object OperatorLock {
         DeskAction.GO_SETTINGS, DeskAction.GO_PRESENT, DeskAction.GO_DUEL, DeskAction.GO_WORLD, DeskAction.GO_SHOOTOUT,
         DeskAction.GO_MAPPER,
         DeskAction.FOCUS_SEARCH, DeskAction.POOL_PREVIOUS, DeskAction.POOL_NEXT, DeskAction.VIEW_SELECTED,
-        DeskAction.TOGGLE_INSPECTOR, DeskAction.TOGGLE_POOL, DeskAction.TOGGLE_FILTERS, DeskAction.TOGGLE_KEYS, DeskAction.ISSUES,
+        DeskAction.TOGGLE_INSPECTOR, DeskAction.TOGGLE_POOL, DeskAction.TOGGLE_FILTERS, DeskAction.ISSUES,
         DeskAction.ZOOM_IN, DeskAction.ZOOM_OUT, DeskAction.ZOOM_RESET, DeskAction.ZEN, DeskAction.IMMERSIVE,
-        DeskAction.SELECT_LEFT, DeskAction.SELECT_RIGHT, DeskAction.ADVANCED_SEARCH, DeskAction.SHOW_LIST, DeskAction.AI_PANEL,
+        DeskAction.SELECT_LEFT, DeskAction.SELECT_RIGHT, DeskAction.ADVANCED_SEARCH, DeskAction.AI_PANEL,
         DeskAction.PRESENT_ZOOM_IN, DeskAction.PRESENT_ZOOM_OUT, DeskAction.PRESENT_ZOOM_FIT,
         DeskAction.DUEL_FOCUS_UP, DeskAction.DUEL_FOCUS_DOWN, DeskAction.DUEL_FOCUS_LEFT, DeskAction.DUEL_FOCUS_RIGHT,
         DeskAction.DUEL_FOCUS_ROW_START, DeskAction.DUEL_FOCUS_ROW_END, DeskAction.DUEL_COORDINATES,
         DeskAction.REPLAY_BACK, DeskAction.REPLAY_FORWARD, DeskAction.REPLAY_BACK_PHASE, DeskAction.REPLAY_FORWARD_PHASE,
         DeskAction.REPLAY_BACK_TURN, DeskAction.REPLAY_FORWARD_TURN, DeskAction.REPLAY_START, DeskAction.REPLAY_END,
-        DeskAction.WORLD_NEXT_WINDOW, DeskAction.WORLD_PREVIOUS_WINDOW,
-        DeskAction.SHOOTOUT_RESULTS, DeskAction.MAPPER_LIBRARY, DeskAction.MAPPER_STARTERS, DeskAction.MAPPER_PREV, DeskAction.MAPPER_NEXT,
+        DeskAction.SHOOTOUT_RESULTS, DeskAction.MAPPER_LIBRARY, DeskAction.MAPPER_STARTERS,
     )
 
     /** Whether [action] changes something: anything not in [LOOKS], and any name this build does not know. */
@@ -149,12 +202,16 @@ object OperatorLock {
         val tail = "What Ai asks is never done because Ai asked. Reads, stop, hold, undo, notes and turning this server off stay open."
         val words = when {
             read != null -> "$what: Ai's message #${hit.id} (from ${hit.source}, about $about) was read ${(now - read) / 60_000} " +
-                "minutes ago, and this opens ${(read + WINDOW_MS - now + 59_999) / 60_000} minutes from now. $tail"
+                "minutes ago, and this opens ${(read + (if (light(hit)) LIGHT_MS else WINDOW_MS) - now + 59_999) / 60_000} minutes from now. $tail"
             reach == Reach.UNATTENDED -> "$what: Ai's message #${hit.id} (from ${hit.source}, about $about) has not been read. Read " +
-                "it first (desk_inbox); unread, it holds an update or a restart for at most ${UNREAD_MS / 60_000} minutes from " +
+                "it first (desk_inbox with after: ${hit.id - 1}); unread, it holds an update or a restart for at most ${UNREAD_MS / 60_000} minutes from " +
                 "its posting, ${(hit.at + UNREAD_MS - now + 59_999) / 60_000} minutes from now. $tail"
             else -> "$what: Ai's message #${hit.id} (from ${hit.source}, about $about) has not been read. Read it first " +
-                "(desk_inbox): unread, it holds this without end, and once read, for ${WINDOW_MS / 60_000} minutes after. $tail"
+                "(desk_inbox with after: ${hit.id - 1}): unread, it holds this without end; " + when {
+                    light(hit) && reach == Reach.CHANGING -> "once read, it opens (an answer to your own turn). "
+                    light(hit) -> "once read, for ${LIGHT_MS / 60_000} minutes after (an answer to your own turn). "
+                    else -> "once read, for ${WINDOW_MS / 60_000} minutes after. "
+                } + tail
         }
         return Refusal(OperatorCodes.LOCK, words)
     }
@@ -204,10 +261,10 @@ object OperatorLock {
 
 /**
  * When each message of Ai's was first read by any reader (S5): what the lock's window runs from. Keyed by the message's id
- * and time ([key], the review's finding 7), so an inbox begun again — ids from 1 — can never find an old message's read and
- * open a window early. Kept in `operator/delivered.json`, written whole and moved into place, so a restart keeps it; a file
- * that cannot be read is [decode]d as null and its caller counts every held message read at launch — a bounded window, never
- * "all read long ago" and never "all unread for ever". Bounded at [KEEP], the newest kept. Pure; its caller holds a lock.
+ * and time ([key]), so an inbox begun again — ids from 1 — can never find an old message's read and open a window early. Kept
+ * in `operator/delivered.json`, written whole and moved into place, and pruned only with its messages ([retain]). A file that
+ * cannot be read is [decode]d as null, and its caller reads every message as unread (the second review, L12): held until
+ * read again — `after:` in the refusal shows it — and an update or a restart at most two hours. Pure; its caller holds a lock.
  */
 class OperatorDeliveries(initial: Map<String, Long> = emptyMap()) {
     private val first = HashMap(initial)
@@ -218,14 +275,23 @@ class OperatorDeliveries(initial: Map<String, Long> = emptyMap()) {
     fun read(messages: List<InboxMessage>, now: Long): Boolean {
         var changed = false
         messages.forEach { m -> key(m).let { k -> if (k !in first) { first[k] = now; changed = true } } }
-        // The keys first, then the removals: an entry read after its map changed is refused on some platforms (wasm).
-        if (first.size > KEEP) first.entries.sortedBy { it.value }.take(first.size - KEEP).map { it.key }.forEach { first.remove(it) }
         return changed
+    }
+
+    /**
+     * Only the reads of [kept] messages stay (the second review, M4): a record goes with its message, never before it — a
+     * message whose read was let go would hold again as unread while the reader's cursor is past it. True when any went.
+     */
+    fun retain(kept: List<InboxMessage>): Boolean {
+        val keys = kept.mapTo(HashSet()) { key(it) }
+        // The keys first, then the removals: an entry read after its map changed is refused on some platforms (wasm).
+        val gone = first.keys.filter { it !in keys }
+        gone.forEach { first.remove(it) }
+        return gone.isNotEmpty()
     }
 
     companion object {
         const val FILE = "delivered.json"
-        const val KEEP = 1_000
         private val json = Json { ignoreUnknownKeys = true }
         private val map = MapSerializer(String.serializer(), Long.serializer())
 
@@ -246,8 +312,7 @@ class OperatorDeliveries(initial: Map<String, Long> = emptyMap()) {
 
         fun encode(d: Map<String, Long>): String = json.encodeToString(map, d)
 
-        /** What a file that could not be read leaves: every message of Ai's kept, read at [now] — a window from the launch. */
-        fun recovered(messages: List<InboxMessage>, now: Long): Map<String, Long> = messages.filter { it.isAi }.associate { key(it) to now }
+
     }
 }
 

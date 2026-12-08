@@ -74,6 +74,11 @@ class CrewCarryOnTest {
         assertEquals(end.why, end.reason, "the log keeps the same words")
         // Something written since: it goes on.
         assertIs<CrewCarryOn.Next.Cue>(next(plan = open, changes = 6, memo = memo))
+        // An undo and the same write again are no rise (the second review, L9): the memo keeps the most it has been.
+        var m = assertIs<CrewCarryOn.Next.Cue>(next(plan = open, changes = 6)).memo
+        m = assertIs<CrewCarryOn.Next.Cue>(next(plan = open, changes = 5, memo = m)).memo
+        m = assertIs<CrewCarryOn.Next.Cue>(next(plan = open, changes = 6, memo = m)).memo
+        assertIs<CrewCarryOn.Next.End>(next(plan = open, changes = 5, memo = m))
         // And never past the cap, however much changes.
         val capped = assertIs<CrewCarryOn.Next.End>(next(plan = open, changes = 99, memo = CrewCarryOn.Memo(cues = CrewCarryOn.CUES_MAX)))
         assertTrue("${CrewCarryOn.CUES_MAX} cues" in capped.why!!)

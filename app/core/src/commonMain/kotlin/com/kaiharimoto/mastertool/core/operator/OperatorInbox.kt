@@ -208,6 +208,15 @@ class OperatorInbox(
     /** Up to [limit] messages after [cursor], oldest first: the app's and Ai's. */
     suspend fun after(cursor: Long, limit: Int = 50): List<InboxMessage> = lock.withLock { all().filter { it.id > cursor }.take(limit) }
 
+    /**
+     * Every message kept, the app's ring and Ai's store, oldest first (the second review, M2): what the governor and the
+     * launch's check judge on — never [after]'s first page, which a long store would cut at its newest.
+     */
+    suspend fun everything(): List<InboxMessage> = lock.withLock {
+        pruneAi(now())
+        all()
+    }
+
     /** Every message of Ai's still kept (the target lock's), oldest first: never let go by the app's own messages. */
     suspend fun fromAi(): List<InboxMessage> = lock.withLock {
         pruneAi(now())
@@ -295,7 +304,7 @@ class OperatorInbox(
             // own words are one line here as well — a task's end or a tray row can quote what a model wrote.
             val about = m.about.map { OneLine.of(it) }.filter { it.isNotEmpty() }
             val head = "#${m.id} ${OneLine.of(m.kind, 32)}" + (if (about.isNotEmpty()) " [${about.joinToString()}]" else "")
-            if (!m.isAi) return "$head: ${OneLine.of(m.words, WORDS)}"
+            if (!m.isAi) return "$head: ${OneLine.flat(m.words, WORDS)}"
             val envelope = buildList {
                 add("from ${OneLine.of(m.from)}")
                 OneLine.of(m.model).takeIf { it.isNotEmpty() }?.let { add(it) }

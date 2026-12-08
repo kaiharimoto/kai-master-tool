@@ -71,6 +71,14 @@ internal fun AiState.workDone(s: AiSession): Long {
 }
 
 /**
+ * The changes kept in a conversation: its crew's writes kept, and nothing else (the second review, L9) — what the channel's
+ * no-change stop asks to rise. A write still waiting overnight for kai's Keep is not one yet, so the supervisor's cues read
+ * [workDone] instead: counting only kept writes would stop every overnight crew after three cues.
+ */
+internal fun AiState.keptWork(s: AiSession): Long =
+    runCatching { crews.reviews.of(s.id).count { it.state == CrewWrite.KEPT }.toLong() }.getOrDefault(0L)
+
+/**
  * A crew taken up again after the app closed under it (G1, REDTEAM R2): its root's own answer was cut off too. When its
  * conversation is the panel's and the panel is idle, and its profile goes on by itself, the supervisor cues the root to carry
  * on; otherwise Claude is told, and the root waits for the conversation to be opened.

@@ -87,7 +87,7 @@ class ChannelGovernorTest {
         }
         val fourth = box.tell(ask)
         assertIs<OperatorInbox.Judged.Refused>(fourth)
-        assertTrue("no change landed" in fourth.verdict.why, fourth.verdict.why)
+        assertTrue("no write was kept" in fourth.verdict.why, fourth.verdict.why)
         // Something written since: it goes.
         assertIs<OperatorInbox.Judged.Sent>(box.tell(ask.copy(changes = 5)))
     }
@@ -188,6 +188,16 @@ class ChannelGovernorTest {
         assertEquals("abc", OneLine.of("a\u202Eb\u200Bc"))
         assertEquals("crew:x", OneLine.of("[crew:x]"))
         assertEquals(OneLine.MAX, OneLine.of("y".repeat(1_000)).length)
+        // By code point (the second review, L7): tag characters, variation selectors and other planes gone whole, never half a
+        // pair; dots that look like the separator, commas and semicolons gone; a bound never splits a character.
+        val tag = "\uDB40\uDC41"  // a tag character, outside the basic plane
+        assertEquals("ab", OneLine.of("a" + tag + "\uFE0Fb"))
+        assertEquals("a b c d", OneLine.of("a\u0387 b\u2022 c\u30FB d"))
+        assertEquals("deck d1 print p", OneLine.of("deck d1, print; p"))
+        assertTrue(OneLine.of("x".repeat(OneLine.MAX - 1) + tag + "z").none { it.isSurrogate() })
+        assertEquals("ab", OneLine.of("a\uE000b"), "private use")
+        // The app's own words keep their punctuation, on one line.
+        assertEquals("t1 failed: Stalled (no progress), again", OneLine.flat("t1 failed: Stalled (no progress),\nagain"))
     }
 
     @Test

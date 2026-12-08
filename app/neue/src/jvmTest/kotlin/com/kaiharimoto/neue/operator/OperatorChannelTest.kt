@@ -7,6 +7,11 @@ import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.web.Untrusted
+import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.trace.RunTracer
+import com.kaiharimoto.mastertool.core.operator.ChannelGovernor
+import com.kaiharimoto.mastertool.core.operator.ChannelVerdict
+import com.kaiharimoto.mastertool.core.operator.InboxMessage
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorCodes
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
@@ -166,6 +171,40 @@ class OperatorChannelTest {
     }
 
     @Test
+    fun claudesTurnIsJudgedOnEveryMessageKeptAsItsAnswerWouldBe() = runBlocking {
+        // The second review, M2: Ai's messages behind a burst of the app's own must still count, or a turn passes whose answer
+        // the governor then refuses — a paid answer nobody receives.
+        val h = fresh()
+        val conversation = "s-m2-" + System.nanoTime()
+        h.ready(conversation)
+        repeat(OperatorInbox.KEEP + 20) { i -> h.operator.inbox.post(OperatorInbox.NOTICE, "notice $i", listOf("n:$i")) }
+        repeat(ChannelGovernor.PER_DAY) { i ->
+            h.operator.inbox.postAi(InboxMessage(0, 0, OperatorInbox.AI_FINDING, "f$i", from = "ai:other-$i/root", thread = "other-$i@1")) { _, _ -> ChannelVerdict(true, hop = 1) }
+        }
+        val r = OperatorOperate(h).run(OperatorTools.AI_SAY, obj("""{"words":"Carry on."}"""), "here 127.0.0.1")
+        assertTrue(r.error && "${ChannelGovernor.PER_DAY}" in r.text, r.text)
+    }
+
+    @Test
+    fun spendThatCannotBeReadPausesAndARunUnderWayCounts() = runBlocking {
+        // The second review, M3.
+        val h = fresh()
+        val dir = File(Platform.dataDir, "ai/traces").apply { mkdirs() }
+        val bad = File(dir, "1999-01-0${(System.nanoTime() % 9) + 1}.jsonl")
+        try {
+            bad.writeText("not a trace\n")
+            assertTrue(h.ai.traces.readKnown(7).isFailure, "a line that does not read is no spend")
+        } finally {
+            bad.delete()
+        }
+        val tracer = RunTracer("live-m3", "s", "chat", "anthropic", "m", System.currentTimeMillis())
+        tracer.round(Usage(input = 1234, output = 5))
+        h.ai.traces.begun("live-m3", tracer)
+        val read = h.ai.traces.readKnown(7).getOrThrow()
+        assertTrue(read.any { it.id == "live-m3" && it.usage.input == 1234L }, "a run under way counts")
+    }
+
+    @Test
     fun anOperateCallSaysWhatItWasReadAfter() = runBlocking {
         val h = fresh()
         val conversation = "s-because-" + System.nanoTime()
@@ -173,15 +212,18 @@ class OperatorChannelTest {
         assertFalse(h.tell("stuck", "Stuck on the second chapter.").isError)
         val m = h.operator.inbox.after(0).single { it.isAi }
         h.operator.delivered(listOf(m))
-        // A refused call takes nothing (finding 8): what was read stays for the call that acts.
-        h.operator.called(OperatorCall(0, "here", "127.0.0.1", OperatorTools.CREW, "op: keep", ok = false, code = OperatorCodes.LOCK))
-        h.operator.called(OperatorCall(1, "here", "127.0.0.1", OperatorTools.NOTE, "text: hi"))
+        // A refused call takes nothing (finding 8), nor a note or a read (the second review, L10): what was read stays for
+        // the call that acts.
+        h.operator.called(OperatorCall(0, "here", "127.0.0.1", OperatorTools.CREW, "op: keep", ok = false, code = OperatorCodes.LOCK, reach = "targeted"))
+        h.operator.called(OperatorCall(1, "here", "127.0.0.1", OperatorTools.NOTE, "text: hi", reach = "narrowing"))
         h.operator.called(OperatorCall(2, "here", "127.0.0.1", OperatorTools.STATUS))
-        h.operator.called(OperatorCall(3, "here", "127.0.0.1", OperatorTools.NOTE, "text: again"))
+        h.operator.called(OperatorCall(3, "here", "127.0.0.1", OperatorTools.CREW, "op: keep", reach = "targeted"))
+        h.operator.called(OperatorCall(4, "here", "127.0.0.1", OperatorTools.ACTION, "action: SAVE", reach = "changing"))
         val lines = OperatorLog.read(h.operator.logFile.readText())
         assertTrue(lines.first { it.at == 0L }.because.isEmpty(), "a refused call carries none")
-        assertEquals(listOf(m.id), lines.first { it.at == 1L }.because, "the message read before it")
+        assertTrue(lines.first { it.at == 1L }.because.isEmpty(), "a note carries none")
         assertTrue(lines.first { it.at == 2L }.because.isEmpty(), "a read carries none")
-        assertTrue(lines.first { it.at == 3L }.because.isEmpty(), "taken once")
+        assertEquals(listOf(m.id), lines.first { it.at == 3L }.because, "the call that acts after the message")
+        assertTrue(lines.first { it.at == 4L }.because.isEmpty(), "taken once")
     }
 }

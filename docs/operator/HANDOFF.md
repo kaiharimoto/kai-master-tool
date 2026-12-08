@@ -221,6 +221,35 @@ taint. Start fresh (`carriedFrom`) carries it when it carries a summary. Only th
 what that write carried, and the root's own mark stays.
 
 
+## 4⅞++½. The second review of the channel, fixed (successor, 2026-12-08)
+
+The independent review of f47d7ded..b6cc8145, M1–M4 and L5–L13, in one commit:
+- M1: `OperatorLock.aiToolChanges` holds everything through desk_ai_tool but a plain read: a tool in `AiTools.readOnly`, not
+  in `ToolTiers.CONVERSATION`, whose tiers are Reading alone. The web, the community, a video, `predict` and `todo_write` wait.
+- M2: desk_ai_say asks `ChannelGovernor.mayTurn` with `claudeEnvelope`'s own ask on `OperatorInbox.everything()`;
+  `tellLaunch` and the digest read `everything()` too.
+- M3: `AiTraces.readKnown` fails on a folder that cannot be listed and on a whole line that does not read
+  (`TraceBook.readStrict`; an unfinished last line is let pass, being a killed write), and counts runs under way
+  (`AiTraces.begun`, `RunTracer.live`).
+- M4: reads are pruned only with their messages (`OperatorDeliveries.retain`, the count cap gone); the read is recorded
+  before the cursor moves; a failed write is logged and tried again; a refusal names `after: <id-1>`.
+- L5 (the coordinator's decision): `OperatorLock.light` — an `ai_reply` to Claude's own turn from an untainted root holds
+  the exceptions (Targeted, Always) until 5 minutes after it is read and changes and the unattended pair only while unread.
+  Undo and hold stay narrowing (open) under every message, as S5 made them: flagged, not changed.
+- L6: a line run on a plan's command-line app gets `ownMcp`, whose calls carry `ClaudeLine`; the panel's shared server never
+  lists or grants it, and `lineRun` is gone.
+- L7: `OneLine` by code point: other planes dropped whole, format, private-use, unassigned and lone surrogates dropped,
+  variation selectors, dot look-alikes, commas and semicolons dropped; `OneLine.flat` keeps punctuation for the app's words.
+- L8: `LOOKS` without Show list, the Groups key, the World's window steps or the Mapper's steps; `OperatorLooksTest` runs every
+  look and finds nothing stored changed (synced settings, the deck, files under ai/, world/, present/, duel/).
+- L9: the channel's changes are crew writes kept (`keptWork`), and the stop asks for a strict rise over the span. The
+  supervisor's cues still count writes landed (`workDone`: an overnight crew's writes wait for kai's Keep) but with a
+  strict rise, the memo keeping the most it has been.
+- L10: `OperatorCall.reach` (code-stamped); `because` only on a call that acts.
+- L11: `Taint.providerReads` exempts `mcp__neue__` alone.
+- L12: an unreadable delivered.json reads every message unread (`after:` shows them again).
+- L13: `OperatorFiles.THROUGH_THE_INBOX`: the inbox's and the channel's files (and their temps) are never read raw.
+
 ## 4⅞+++. G2 as built (successor, 2026-12-07)
 
 - `desk_decisions` (read, `OperatorTools.DECISIONS`, contract 6): `OperatorDecisions` (neue/operator) reads

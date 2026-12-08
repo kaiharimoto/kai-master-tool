@@ -60,13 +60,15 @@ object CrewCarryOn {
         if (!budgetLeft) return Next.End(reason = SPENT)
         val open = open(parts, plan)
         if (!outOfSteps && open.isEmpty()) return Next.End()
-        val unchanged = if (changes == memo.changes) memo.unchanged + 1 else 0
+        // A strict rise over the last cue (the second review, L9): an undo and a write back again are no change.
+        val unchanged = if (changes <= memo.changes) memo.unchanged + 1 else 0
         if (unchanged >= NO_CHANGE) {
             val why = "the supervisor stopped cueing: $NO_CHANGE cues in a row changed nothing" + if (outOfSteps) " (out of rounds)" else ""
             return Next.End(why, why)
         }
         if (memo.cues >= CUES_MAX) "the supervisor stopped cueing after $CUES_MAX cues".let { return Next.End(it, it) }
-        val next = Memo(memo.cues + 1, unchanged, changes)
+        // The most it has been: an undo and the same write again never count as a rise.
+        val next = Memo(memo.cues + 1, unchanged, maxOf(memo.changes, changes))
         val todo = open.take(3).joinToString("; ")
         val words = when {
             outOfSteps -> "You ran out of rounds mid-work and the crew's budget is not spent: carry on where you were." +

@@ -69,10 +69,12 @@ class OperatorChannelLawTest {
         AiModes.ALL.filter { it.id != AiSession.MODE_CHAT }.forEach { assertTrue(ClaudeTools.TELL in AiTools.barredIn(it.id), it.id) }
         assertTrue(ClaudeTools.TELL !in AiTools.barredIn(AiSession.MODE_CHAT))
         assertTrue(ClaudeTools.TELL in AiTools.barredIn("a mode of a newer build"))
-        // The line is put in a run's context only where the panel's run starts and where its MCP server serves that run.
+        // The line is put in a run's context only where the panel's run starts: its own launch, and the MCP server of its own
+        // that a command-line app's run is given (the second review, L6) — never the panel's shared server.
         val ai = sources("src/sharedMain/kotlin/com/kaiharimoto/neue")
         val makers = ai.filter { f -> Regex("""\bClaudeLine\(""").containsMatchIn(f.readText().replace(Regex("""class ClaudeLine\("""), "")) }
-        assertEquals(setOf("AiRun.kt", "AiConnections.kt"), makers.map { it.name }.toSet(), "who makes a ClaudeLine")
+        assertEquals(setOf("AiRun.kt"), makers.map { it.name }.toSet(), "who makes a ClaudeLine")
+        assertTrue("lineRun" !in File("src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiConnections.kt").readText(), "no global line")
         // And the handler refuses without it.
         val handler = File("src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiClaudeTools.kt").readText()
         assertTrue("ctx[ClaudeLine] ?: return fail(" in handler, "no line, no word")

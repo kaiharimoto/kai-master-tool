@@ -326,8 +326,10 @@ class OperatorHost(private val desk: OperatorDesk) {
             try { box.wait(cursor, ms, limit) } finally { waits.decrementAndGet() }
         }
         val next = messages.lastOrNull()?.id ?: cursor
-        keepReader(name, next)
+        // The read is recorded before the cursor moves (the second review, M4): a cursor past a message whose read was never
+        // kept would leave it holding, unread, with nothing to show it again.
         if (messages.isNotEmpty()) desk.delivered(messages)
+        keepReader(name, next)
         return buildString {
             if (box.missed(cursor)) append("Some messages after $cursor were let go before they were read (the inbox keeps ${OperatorInbox.KEEP}).\n")
             if (messages.isEmpty()) append("Nothing new after $cursor.") else messages.forEach { append(OperatorInbox.words(it)).append('\n') }
@@ -408,7 +410,7 @@ class OperatorHost(private val desk: OperatorDesk) {
             from, now,
             crews = crewRuns().map { r -> DigestCrew(r.conversation, r.started, r.file.lastModified(), r.snapshot) },
             calls = calls,
-            inbox = desk.inbox?.after(0, OperatorInbox.AI_KEEP + OperatorInbox.KEEP).orEmpty(),
+            inbox = desk.inbox?.everything().orEmpty(),
             decisions = OperatorDecisions.read(desk.data),
             traces = traces,
             crashes = CrashJournalWriter.entries(desk.data),

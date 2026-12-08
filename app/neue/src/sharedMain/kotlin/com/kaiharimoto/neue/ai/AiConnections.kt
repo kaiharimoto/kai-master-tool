@@ -18,7 +18,6 @@ import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
-import kotlin.coroutines.EmptyCoroutineContext
 
 // Ai's connections and their setup, on [AiState]: the wizard, the backend a connection is spoken to through,
 // the app's MCP server for a plan's command-line app, keys, and the name.
@@ -114,9 +113,10 @@ private fun AiState.mcpServer(): McpHandle? {
     mcp?.let { return it }
     val core = McpServerCore(
         // What the person turned off is not listed to a CLI either (H.4); AiHost refuses it whatever is called.
-        // Ai's word to Claude is listed and answered only while the run this server serves carries the line (finding 4).
-        tools = { ToolTiers.offered(tools, prefs, runConnection ?: prefs.connection).filter { lineRun != null || it.name !in ClaudeTools.names } },
-        call = { call -> withContext(Dispatchers.Main + (lineRun?.let { ClaudeLine(it.second) } ?: EmptyCoroutineContext)) { host.run(call) } },
+        // Ai's word to Claude is never this shared server's (the second review, L6): a run that may speak gets a server of its
+        // own (`respond`), and this one neither lists the word nor carries the line.
+        tools = { ToolTiers.offered(tools, prefs, runConnection ?: prefs.connection).filter { it.name !in ClaudeTools.names } },
+        call = { call -> withContext(Dispatchers.Main) { host.run(call) } },
         serverName = "neue",
         serverVersion = Platform.version,
         instructions = "The tools of Neue Master Tool, a Yu-Gi-Oh! deck builder: read and change its decks, webs, siding plans and settings.",

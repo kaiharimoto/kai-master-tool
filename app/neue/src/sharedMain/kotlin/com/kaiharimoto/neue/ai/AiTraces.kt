@@ -36,9 +36,18 @@ class AiTraces internal constructor(private val dir: () -> File) {
         private set
 
     fun keep(t: RunTrace) {
+        live.remove(t.id)
         // Runs end on several threads at once now (a crew's agents): one at a time, or one would lose another's.
         synchronized(this) { recent = (recent + t).takeLast(MAX) }
         scope.launch { write(t) }
+    }
+
+    /** Runs under way, by id: their spend so far counts before they end (the second review, M3). */
+    private val live = java.util.concurrent.ConcurrentHashMap<String, RunTracer>()
+
+    /** [t] has begun: its spend counts from now ([readKnown]); [keep] lets it go when it ends. */
+    fun begun(id: String, t: RunTracer) {
+        live[id] = t
     }
 
     /** This launch's runs of conversation [session]. */
@@ -56,8 +65,14 @@ class AiTraces internal constructor(private val dir: () -> File) {
      */
     suspend fun readKnown(days: Int): Result<List<RunTrace>> = withContext(Dispatchers.IO) {
         runCatching {
-            dir().listFiles().orEmpty().filter { it.name.endsWith(".jsonl") }.sortedBy { it.name }.takeLast(days)
-                .flatMap { f -> TraceBook.read(f.readText()) }
+            val d = dir()
+            // A folder there that cannot be listed is a failure, never "no runs"; no folder yet is no run yet.
+            val files = if (!d.exists()) emptyArray() else d.listFiles() ?: error("The traces' folder could not be listed")
+            val ended = files.filter { it.name.endsWith(".jsonl") }.sortedBy { it.name }.takeLast(days)
+                .flatMap { f -> TraceBook.readStrict(f.readText()) }
+            // And the runs under way (the second review, M3): a long run's spend counts before it ends.
+            val ids = ended.mapTo(HashSet()) { it.id }
+            ended + live.values.map { it.live() }.filter { it.id !in ids }
         }
     }
 
@@ -91,6 +106,7 @@ internal fun Flow<AgentEvent>.tracedFor(ai: AiState, mode: String, session: Stri
 internal fun Flow<BackendEvent>.turnTracedFor(ai: AiState, mode: String, session: String, connection: AiConnection): Flow<BackendEvent> {
     val now = System.currentTimeMillis()
     val tracer = RunTracer("$session-$now", session, mode, connection.provider, connection.model, now)
+    ai.traces.begun("$session-$now", tracer)
     return tracedTurn(tracer, System::currentTimeMillis) { ai.traces.keep(it) }
 }
 
@@ -101,5 +117,6 @@ internal fun Flow<BackendEvent>.turnTracedFor(ai: AiState, mode: String, session
 internal fun AiState.traced(events: Flow<AgentEvent>, mode: String, session: String, connection: AiConnection): Flow<AgentEvent> {
     val now = System.currentTimeMillis()
     val tracer = RunTracer("$session-$now", session, mode, connection.provider, connection.model, now)
+    traces.begun("$session-$now", tracer)
     return events.traced(tracer, System::currentTimeMillis) { traces.keep(it) }
 }

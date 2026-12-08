@@ -72,6 +72,15 @@ class OperatorDigestTest {
     }
 
     @Test
+    fun spendThatCannotBeReadIsAFailureNeverNone() {
+        // The second review, M3: a whole line that does not read fails; an unfinished last one (a killed write) does not.
+        val good = com.kaiharimoto.mastertool.core.ai.trace.TraceBook.line(RunTrace(id = "r1", started = 1, usage = Usage(input = 5)))
+        assertEquals(1, com.kaiharimoto.mastertool.core.ai.trace.TraceBook.readStrict(good + "\n").size)
+        assertEquals(1, com.kaiharimoto.mastertool.core.ai.trace.TraceBook.readStrict(good + "\n{\"id\":\"r2").size)
+        kotlin.test.assertFailsWith<IllegalStateException> { com.kaiharimoto.mastertool.core.ai.trace.TraceBook.readStrict("garbage\n" + good + "\n") }
+    }
+
+    @Test
     fun aMissedCheckInIsSaidAfterItsGrace() {
         val every = 6 * hour
         val r = mapOf("claude" to OperatorReader(cursor = 3, at = now - every - 30 * 60_000L, every = every))

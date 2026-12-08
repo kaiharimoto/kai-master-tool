@@ -167,6 +167,8 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
                 code = if (result.isError) OperatorCodes.of(result.content) else "",
                 // What a read covered, by code (S5): a Keep after an Ai message is held to a read of Claude's own after it.
                 reads = if (result.isError) emptyList() else OperatorLock.readTargets(use.name, ToolArgs.string(use.input, "id"), ToolArgs.string(use.input, "path")),
+                // What an operate call is, by code (the second review, L10): `because` is written only on one that acts.
+                reach = if (use.name in OperatorTools.operateNames) OperatorLock.reachOf(use.name, use.input).name.lowercase() else "",
             ),
         )
         return result

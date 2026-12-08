@@ -19,8 +19,8 @@ data class ChannelAsk(
     /** Claude's turns in that thread since it began (S6's `desk_ai_say`): hops too. */
     val claudeTurns: Int = 0,
     /**
-     * The changes that landed in the conversation now: its own writes that went through ([ChannelThread.writes]) and its
-     * crew's writes not undone. Never agents started or ended (the review of S5, finding 5): a look-only spawn changes nothing.
+     * The changes kept in the conversation now: its crew's writes kept (the second review, L9) — never a write still waiting,
+     * an undo, a memory line of its own, or an agent started or ended. The no-change stop asks it to rise.
      */
     val changes: Long = 0,
     /** Tokens Ai's runs read and wrote in the last day, and in the six days before it, all told (the traces'). */
@@ -51,8 +51,8 @@ data class ChannelVerdict(
  *   [SPIKE] times the six days before it, a day's worth, and at least [SPIKE_FLOOR] tokens — pauses the channel until it passes;
  * - at most [PER_DAY] messages a day from all of Ai, and [PER_SOURCE_HOUR] an hour from one conversation;
  * - a thread closes at [HOPS] hops (Ai's messages and Claude's turns) until the person speaks there again;
- * - a thread stops after [NO_CHANGE] messages in a row with no change landed between them (a write that went through and was
- *   not undone: agents started or ended are not a change).
+ * - a thread stops after [NO_CHANGE] messages over which the kept changes never rose above where they stood at the first of
+ *   them (a strict increase: an undo and a write back again change nothing).
  *
  * Every refusal names why with [OperatorCodes.GOVERNOR] and is put up as a notice once an hour of its kind; Ai's words are never
  * in it. A message's words never raise anything: only its kind and its numbers are read.
@@ -120,10 +120,10 @@ object ChannelGovernor {
             )
         }
         val last = thread.takeLast(NO_CHANGE)
-        if (last.size == NO_CHANGE && last.all { it.changes == ask.changes }) {
+        if (last.size == NO_CHANGE && ask.changes <= last.first().changes) {
             return no(
-                "A message from $from was not sent: its last $NO_CHANGE messages came with no change landed between them " +
-                    "(a write that went through). The next goes once something changes.",
+                "A message from $from was not sent: over its last $NO_CHANGE messages no write was kept beyond where it stood " +
+                    "at the first. The next goes once one is.",
                 listOf("channel:no-change", from),
             )
         }

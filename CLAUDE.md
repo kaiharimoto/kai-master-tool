@@ -1326,15 +1326,22 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       model or a provider chose (a taint's query, the served model) can never start a line that reads as the app's. Only
       **the panel's own run of a conversation Claude opened** speaks: it carries `ClaudeLine`, put in its context by `respond`
       (and the panel's MCP server while it serves that run) and nowhere else; `AiModes.tellsClaude` is opted into, by a chat
-      alone. Ai's messages are kept apart from the app's ring (`channel.json`), so the governor's counts and the lock never
-      reset; unmeasured spend pauses the channel, and so does a day past `DAY_CEILING`; only kept changes count as change.
+      alone; on a plan's command-line app that run gets an MCP server of its own, never the panel's shared one. Ai's messages
+      are kept apart from the app's ring (`channel.json`, read only through desk_inbox: `OperatorFiles.THROUGH_THE_INBOX`), so
+      the governor's counts and the lock never reset, and desk_ai_say is judged on `everything()` with the envelope's own ask;
+      spend that cannot be read (`AiTraces.readKnown`, strict, runs under way counted) pauses the channel, and so does a day
+      past `DAY_CEILING`; only crew writes kept, rising strictly, count as change.
     - **The target lock** (`OperatorLock`): while any Ai message holds — from its posting until 30 minutes after Claude first
       read it, whatever it names — no exception call (a crew's Start, Keep, answer, resume or open, `PERSON_ONLY`) and no
       change as kai (`Reach.CHANGING`: Ai's tools of Changes or Deleting, an action not in `OperatorLock.LOOKS`, a settings
       patch but turning the operator off); an unread one holds kai's unattended update and restart two hours at most
-      (`UNREAD_MS`). A Keep after that needs Claude's own read logged after it (`OperatorCall.reads`). Reads are keyed by id
-      and time (`OperatorDeliveries`), and the operator's files are written whole and moved into place. A new operate tool
-      takes its place in `OperatorLock.reach`; a new action that only looks joins `LOOKS`, or it is held as a change.
+      (`UNREAD_MS`). A Keep after that needs Claude's own read logged after it (`OperatorCall.reads`). Through desk_ai_tool
+      only a plain read is open (`aiToolChanges`: a look-only tool, Reading alone). Ai's answer to Claude's own turn from an
+      untainted root holds less (`OperatorLock.light`: the exceptions until 5 minutes after it is read, changes until read).
+      Reads are keyed by id and time and pruned only with their messages (`OperatorDeliveries.retain`); an unreadable file
+      reads every message unread, which a refusal's `after:` shows again. A call's reach is worked out once (`reachOf`) and
+      logged (`OperatorCall.reach`); `because` goes only on a call that acts. A new operate tool takes its place in
+      `OperatorLock.reach`; a new action that only looks joins `LOOKS`, held to it by `OperatorLooksTest`.
     - **The crew's root is a task in the taint** (`outside.json` under `root`): its outside reads, the reports it reads and
       the provider's own web it ran; a spawn and a note carry the sender's taint to the receiver.
     - **Turns between them** (S6, `desk_ai_say`): Claude's turn goes in only through `claudeSays` → `sendTurn(…, BY)`, which

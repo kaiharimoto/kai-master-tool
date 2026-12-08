@@ -33,6 +33,11 @@ data class OperatorCall(
     val because: List<Long> = emptyList(),
     /** A read's: the crews, campaigns and studies it read ([OperatorLock.readTargets]), so a Keep can be held to a read after. */
     val reads: List<String> = emptyList(),
+    /**
+     * An operate call's reach ([OperatorLock.reachOf], its word), stamped by code from its tool and arguments: `because` is
+     * written only on one that acts (the second review, L10). Empty on a read, and on every line written before.
+     */
+    val reach: String = "",
 )
 
 object OperatorLog {

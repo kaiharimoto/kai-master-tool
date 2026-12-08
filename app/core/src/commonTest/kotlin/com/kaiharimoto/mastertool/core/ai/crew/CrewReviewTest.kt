@@ -76,5 +76,7 @@ class CrewReviewTest {
             assertTrue(Taint.providerReads(it), it)
         }
         listOf("TodoWrite", "todo_write", "Consulted its advisor", "mcp__neue__card_info").forEach { assertTrue(!Taint.providerReads(it), it) }
+        // Another MCP server's tool is outside (the second review, L11): only the app's own are judged where they run.
+        assertTrue(Taint.providerReads("mcp__someone_else__fetch"))
     }
 }

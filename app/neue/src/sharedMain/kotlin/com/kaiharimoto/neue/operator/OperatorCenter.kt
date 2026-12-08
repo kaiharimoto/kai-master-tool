@@ -155,20 +155,31 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         val ai = runBlocking { inbox.fromAi() }
         val text = runCatching { deliveredFile.takeIf { it.isFile }?.readText() }
         val read = text.getOrNull()?.let { OperatorDeliveries.decode(it, ai) } ?: if (text.isSuccess && text.getOrNull() == null) emptyMap() else null
-        OperatorDeliveries(read ?: OperatorDeliveries.recovered(ai, System.currentTimeMillis()).also {
-            DiagnosticLog.event("Claude at your desk: delivered.json could not be read; Ai's ${it.size} kept messages count as read at this launch")
+        // A file that cannot be read: every message of Ai's is unread (the second review, L12) — held until read again, which
+        // a refusal's `after:` shows, and an update or a restart two hours at most. Never "read at launch".
+        OperatorDeliveries(read ?: emptyMap<String, Long>().also {
+            DiagnosticLog.event("Claude at your desk: delivered.json could not be read; Ai's ${ai.size} kept messages read as unread until read again")
         })
     }
+
+    /** A write of delivered.json that failed, to try again at the next read (the second review, M4: never swallowed). */
+    @Volatile private var deliveredOwed = false
 
     /** The messages read since the last operate call: that call's `because` (E5). */
     private val because = OperatorBecause()
 
     override fun delivered(messages: List<InboxMessage>) {
         val now = System.currentTimeMillis()
+        // Read outside the lock below: the inbox has a lock of its own, never taken inside this one.
+        val kept = runBlocking { inbox.fromAi() }
         synchronized(deliveries) {
             because.read(messages.map { it.id })
-            if (deliveries.read(messages.filter { it.isAi }, now)) {
-                runCatching { writeWhole(deliveredFile, OperatorDeliveries.encode(deliveries.all)) }
+            // Reads go with their messages, never before them (the second review, M4).
+            val changed = deliveries.read(messages.filter { it.isAi }, now) or deliveries.retain(kept)
+            if (changed || deliveredOwed) {
+                deliveredOwed = runCatching { writeWhole(deliveredFile, OperatorDeliveries.encode(deliveries.all)) }
+                    .onFailure { DiagnosticLog.event("Claude at your desk: delivered.json could not be written (${it.message}); tried again at the next read") }
+                    .isFailure
             }
         }
     }
@@ -240,7 +251,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         if (!available || !prefs.on) return
         Background.thread("Claude's inbox at launch") {
             runBlocking {
-                val said = inbox.after(0, OperatorInbox.KEEP).flatMap { it.about }.toSet()
+                val said = inbox.everything().flatMap { it.about }.toSet()
                 val weekAgo = System.currentTimeMillis() - 7 * 24 * 3_600_000L
                 CrashJournalWriter.entries(Platform.dataDir).filter { it.at > weekAgo && "crash:${it.at}" !in said }.takeLast(5).forEach { c ->
                     inbox.post(OperatorInbox.CRASH, "${c.kind} on ${c.version}: ${c.headline.ifBlank { "(no headline)" }}. desk_crashes has it.", listOf("crash:${c.at}"))
@@ -501,8 +512,10 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     override fun called(call: OperatorCall) {
         // An operate call carries what Claude had read since the last one that did something (E5): written by code, never by
-        // Claude. A refused call takes nothing (the review of S5, finding 8): what was read stays for the call that acts.
-        val line = if (call.tool in OperatorTools.operateNames && call.ok) call.copy(because = synchronized(deliveries) { because.take() }) else call
+        // Claude. A refused call takes nothing (the review of S5, finding 8), nor one that only reads, notes or narrows (the
+        // second review, L10): what was read stays for the call that acts.
+        val acts = runCatching { OperatorLock.Reach.valueOf(call.reach.uppercase()) }.getOrNull()?.let(OperatorLock::acts) == true
+        val line = if (call.tool in OperatorTools.operateNames && call.ok && acts) call.copy(because = synchronized(deliveries) { because.take() }) else call
         if (call.door == OperatorDoor.Way.TUNNEL.word) tunnelKnock = maxOf(tunnelKnock, call.at)
         synchronized(writeLock) {
             runCatching {

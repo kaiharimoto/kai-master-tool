@@ -18,6 +18,12 @@ object OperatorFiles {
     /** Single files refused wherever they are: a keys file, its half-written temp, the Lounge's members (tokens' hashes). */
     private val REFUSED_NAMES = setOf("credentials.json", ".credentials.tmp", "members.json")
 
+    /**
+     * Files the operator reads only through their own door (the second review, L13): Ai's messages, raw, would reach Claude
+     * without the envelope and without starting the lock's window. desk_inbox and desk_wait read them.
+     */
+    val THROUGH_THE_INBOX = listOf(OperatorInbox.FILE, OperatorInbox.AI_FILE).flatMap { f -> listOf(f, ".$f.tmp") }.map { "${OperatorLog.FOLDER}/$it" }.toSet()
+
     /** Kinds of file that only ever hold keys. */
     private val REFUSED_EXTENSIONS = setOf("jks", "p12", "pfx", "pem", "key", "keystore")
 
@@ -47,6 +53,7 @@ object OperatorFiles {
             val inside = segments.drop(1).joinToString("/")
             if (REFUSED_AI.any { inside.startsWith(it) }) return "ai/$inside is never opened: keys and pins live there"
         }
+        if (rel in THROUGH_THE_INBOX || rel.lowercase() in THROUGH_THE_INBOX) return "$rel is read through desk_inbox: Ai's words come in their envelope there"
         val name = segments.last().lowercase()
         if (name in REFUSED_NAMES || name.startsWith("credentials.")) return "$name is never opened: it holds keys or their hashes"
         if (name.substringAfterLast('.', "") in REFUSED_EXTENSIONS) return "A .${name.substringAfterLast('.')} file holds keys: never opened"
