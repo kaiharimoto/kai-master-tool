@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.theme
 
+import androidx.compose.runtime.snapshotFlow
+import com.kaiharimoto.neue.kit.rememberDeviceTilt
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.DisposableEffect
@@ -221,15 +223,37 @@ class MaterialGroundState {
         head += 1
     }
 
-    /** The worker: every pointer sample since the last, into the tile at its own awake time. */
+    // The phone's tilt (§12), written as often as the sensor speaks and read once a step: Part's target in its place.
+    @Volatile private var tilted = false
+    @Volatile private var tiltX = 0.0
+    @Volatile private var tiltY = 0.0
+
+    /** The phone's tilt now, −1…1 each way, or null where there is none (or it is let go at rest). Cheap. */
+    fun tilt(x: Float?, y: Float?) {
+        if (x == null || y == null) {
+            tilted = false
+            return
+        }
+        tiltX = x.toDouble()
+        tiltY = y.toDouble()
+        tilted = true
+    }
+
+    /** The worker: every pointer sample since the last, into the tile at its own awake time; then the tilt, sampled once. */
     internal fun drain(tile: MaterialTile, cadence: MaterialCadence) {
         val h = head
         if (h - tail > RING) tail = h - RING
+        val tilt = tilted
         while (tail < h) {
             val i = tail % RING
-            if (pin[i]) tile.pointer(px[i], py[i], true, pnx[i], pny[i], cadence.nowMsAt(pwall[i])) else tile.leave()
+            if (pin[i]) {
+                tile.pointer(px[i], py[i], true, if (tilt) tiltX else pnx[i], if (tilt) tiltY else pny[i], cadence.nowMsAt(pwall[i]))
+            } else {
+                tile.leave()
+            }
             tail += 1
         }
+        if (tilt) tile.tilt(tiltX, tiltY)
     }
 
     /** Steps the ground for one window size until cancelled (a new size, new settings, the window gone). */
@@ -475,7 +499,15 @@ fun Modifier.materialPointer(state: MaterialGroundState): Modifier = pointerInpu
  * redrawn alone when a step is presented. Where [GroundPixels] does not work, or the ground failed, it is its flat paper.
  */
 @Composable
-fun MaterialGround(state: MaterialGroundState, settings: MaterialSettings, motion: Boolean, modifier: Modifier = Modifier, shaderAllowed: Boolean = false) {
+fun MaterialGround(
+    state: MaterialGroundState,
+    settings: MaterialSettings,
+    motion: Boolean,
+    modifier: Modifier = Modifier,
+    shaderAllowed: Boolean = false,
+    tilt: Boolean = false,
+) {
+    if (tilt && motion && settings.react.part.on) GroundTilt(state)
     val density = LocalDensity.current.density
     var size by remember { mutableStateOf(IntSize.Zero) }
     val paper = MaterialLook.paper
@@ -511,6 +543,28 @@ fun MaterialGround(state: MaterialGroundState, settings: MaterialSettings, motio
 }
 
 private const val SETTLE_MS = 200L
+
+/**
+ * Part on a phone follows the tilt (§12): the sensor listened to only while the ground may move — registered on waking,
+ * let go at rest or while it yields — and handed to the worker, which reads it once a step. Its own scope, so waking and
+ * resting recompose nothing else.
+ */
+@Composable
+private fun GroundTilt(state: MaterialGroundState) {
+    val on = Ambient.awake && !GroundRest.still
+    val tilt = rememberDeviceTilt(on)
+    LaunchedEffect(tilt, on) {
+        if (!on) {
+            state.tilt(null, null)
+            return@LaunchedEffect
+        }
+        try {
+            snapshotFlow { tilt.value }.collect { t -> state.tilt(t?.x, t?.y) }
+        } finally {
+            state.tilt(null, null)
+        }
+    }
+}
 
 /**
  * The ground as it stands, at its own place in the window (the caller translated there): the shader's brush, made once a step

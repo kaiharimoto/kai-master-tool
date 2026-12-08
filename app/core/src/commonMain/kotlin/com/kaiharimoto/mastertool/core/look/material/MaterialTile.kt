@@ -295,6 +295,15 @@ class MaterialTile(
         pointer.inside = false
     }
 
+    /**
+     * Part follows the phone's tilt (MATERIAL.md §12), −1…1 each way, in place of the pointer's place across the window:
+     * the parallax's target, eased as the pointer's is. Light and Wake still follow the finger.
+     */
+    fun tilt(nx: Double, ny: Double) {
+        pointer.nx = nx
+        pointer.ny = ny
+    }
+
     /** Each step: the envelope and the parallax ease, the trail ages. */
     fun ease(dt: Double, now: Double) {
         val p = pointer
