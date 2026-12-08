@@ -1065,7 +1065,8 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     claim is let go; a worker writes only inside its claims and a claim only inside the profile's scope (`ClaimScope`);
     `ui` is never a task's; under a crew, a deck's cards, undo and `run_action` are the person's.
   - **Taint means Keep**: a task that read outside the app (`Taint`) has every write wait for the person's own Keep,
-    never kept by a next run or any automatic path. Synced crew history is shown, never read by Ai (`CrewHistoryLawTest`).
+    never kept by a next run or any automatic path. A profiled crew's root is such a task: its writes go into the crew's
+    review as the task `root` (`CrewReviews.wroteRoot`), through the path an agent's take. Synced crew history is shown, never read by Ai (`CrewHistoryLawTest`).
   - **The remote** (O.3e): mutual TLS with pinned certificates both ways, every grant signed over the desk's nonce, the
     desk's server bound to the LAN alone; a phone signs only after its owner's own yes (`ApprovalPrompt`).
 - **One release at the end for W and O** (kai, 2026-12): their work rides `claude/deck-brain-design` and ships as one

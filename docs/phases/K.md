@@ -370,8 +370,12 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   - `desk_crew start` reads its profile as kai's Start reads the dialog (`CrewForm.read`, 2026-12-08): Study is the deck open
     in the builder and its web's notes, and with no saved deck open it is refused in the dialog's words. A study crew on
     kai's PC had been given Study with no deck, a scope naming nothing, so every write and even `reader_guide`'s outline were
-    refused. The answer and the root's brief say what it may change (`RunProfile.mayChange`), and that an agent's writes are
-    kept for kai's review while the root's own are not (only an agent's writes reach `CrewReviews.wrote`).
+    refused. The answer and the root's brief say what it may change (`RunProfile.mayChange`), and that its writes and its
+    agents' are kept for kai's review.
+  - A profiled crew's root writes into the crew's review as the task `root` (kai, 2026-12-08: "I want it all to be
+    autonomous"; `CrewReviews.wroteRoot`, AiHost's root path, the snapshot before and the undo after as an agent's): a Keep or
+    Undo row, and a write after the root read outside waits for a Keep, which Claude's Keep takes only when verified (K6).
+    Never Claude's own call through desk_ai_tool, and a conversation with no crew is as it was.
   - A crew taken up after a restart has its root cued again when its conversation is the panel's and idle. Otherwise
     Claude is told.
 - **Seeing the window (S7).**

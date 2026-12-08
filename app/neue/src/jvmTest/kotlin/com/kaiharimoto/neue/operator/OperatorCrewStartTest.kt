@@ -106,7 +106,7 @@ class OperatorCrewStartTest {
         assertEquals(listOf("deck:$deck"), profile.scope)
         assertEquals(25, profile.budget.minutes)
         val brief = withContext(Dispatchers.Main) { h.ai.session!!.turns.first().text }
-        assertTrue("It may change the deck Study deck" in brief && "an agent's writes are kept for the person's review" in brief, brief)
+        assertTrue("It may change the deck Study deck" in brief && "your writes and your agents' are kept for the person's review" in brief, brief)
         // Its root writes the guide itself: inside its scope, no worker needed.
         withTimeout(30_000) { while (h.ai.crews.budgeted(id) != null || h.ai.running) delay(50) }
         val guide = h.ai.files.read(AiMemory.path(MemoryKind.GUIDE, deck)).orEmpty()
