@@ -153,6 +153,7 @@ import com.kaiharimoto.mastertool.ui.update.AppUpdater
 import com.kaiharimoto.mastertool.ui.update.InstallOutcome
 import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.theme.MaterialGroundState
 import com.kaiharimoto.neue.NeueRoot
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.Selection
@@ -201,6 +202,10 @@ fun neueMain(args: Array<String>) {
     if (map["chessy"] != null) return chessyShot(map, out, if (map["name"] != null) name else "chessy")
     // --kit=specimen: the kit on one page, no app around it (Neue UI, slice 2; KitStudio)
     if (map["kit"] != null) return kitShot(map, out, if (map["name"] != null) name else "kit")
+
+    // --material-shader=true: Material's ground by its shader (MATERIAL.md §4.3), run by Skia in software here, pixel by pixel,
+    // to photograph the path a GPU desk draws; without it the studio draws the CPU path, as a software desk does.
+    if (map["material-shader"] == "true") System.setProperty("neue.groundShader", "true")
 
     val deps = dependencies(data, deck)
     runBlocking { println("[neue-studio] card pool: ${deps.cardRepository.sync(force = false)}") }
@@ -1645,6 +1650,7 @@ fun neueMain(args: Array<String>) {
             val file = File(out, "$name.png")
             file.writeBytes(png.bytes)
             println("[neue-studio] ${file.name}  ${png.size / 1024} KiB  ${width}x$height @${density}x")
+            MaterialGroundState.lastPath?.let { println("[neue-studio] material ground: the $it path") }
             // --carry-measure=true: F1's guard (tools/budgets.json's carryMost), the most composables one move of a carried card
             // runs. After the picture, so the carry's undo never reaches it; added to the measure the rest wrote.
             if (map["measure"] == "true" && map["carry-measure"] == "true") {

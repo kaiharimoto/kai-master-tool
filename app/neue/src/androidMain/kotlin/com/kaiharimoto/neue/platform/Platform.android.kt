@@ -221,6 +221,8 @@ actual object Platform {
     actual val picksDays: Boolean
         get() = dayPicker != null
 
+    actual val groundShader: Boolean = true
+
     actual suspend fun pickDay(initial: String?, dark: Boolean): String? = dayPicker?.invoke(initial, dark)
 
     actual suspend fun scanQr(from: QrSource): QrScan = when (from) {

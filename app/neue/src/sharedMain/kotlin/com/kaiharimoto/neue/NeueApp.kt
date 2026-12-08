@@ -406,7 +406,7 @@ private fun ShellIn(h: NeueHolders) {
             .onSizeChanged { h.zen.window = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
             .windowPointer(h, neue, state, measured),
     ) {
-        if (material) MaterialGround(ground, neue.prefs.material, neue.prefs.materialMotion, Modifier.fillMaxSize())
+        if (material) MaterialGround(ground, neue.prefs.material, neue.prefs.materialMotion, Modifier.fillMaxSize(), shaderAllowed = Platform.groundShader)
         // The app drawn as it is, and held while Chessy's takeover plays: the takeover glitches the live app (kai, 2026-10).
         val takeoverLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
         Box(

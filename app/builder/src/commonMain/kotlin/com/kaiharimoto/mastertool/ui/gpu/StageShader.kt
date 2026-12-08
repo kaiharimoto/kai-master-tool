@@ -331,6 +331,10 @@ interface ShaderUniforms {
      * **Linear sampling is asked for explicitly**, because Android's default
      * filter mode on an input shader is NEAREST and ignores `Paint`'s own
      * filtering flag. Miss that and every tap is blocky, with no error.
+     *
+     * [nearest] is for numbers packed into bytes (Material's field, colour table and hashes): read at texel centres with no
+     * filtering and **no colour management** — on Android a buffer (`setInputBuffer`); on Skia an untagged image, which
+     * Skiko's sRGB surfaces read as their own space, so no conversion runs (Skiko has no raw image shader).
      */
     fun image(name: String, bitmap: ImageBitmap, repeat: Boolean = false, nearest: Boolean = false)
 

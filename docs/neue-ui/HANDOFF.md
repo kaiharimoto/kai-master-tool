@@ -295,8 +295,38 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   run-to-run noise of about 16 ms, so the ground's frame cost is under what the studio can tell apart here (§4.4's 2 ms is
   for the next measure, in CI's studio); 0 frames a second at rest on both; the heap 11–14 MB more (the tile's arrays).
   Shots: `docs/neue-ui/shots/material-1/`.
-- Not yet (parts two and three): the shader path (the primary on a GPU), `hold` and `recede` live over the page (today
-  they are its flat paper and veil), the yields (`GroundRest`), rung four, Part on a phone's tilt, `MaterialAllocTest`.
+
+**Material, part two** (the shader path, `MATERIAL.md` §4.3; the CPU path stays, as the fallback rung with its own ladder):
+- **The inputs** are core's `MaterialShaderInputs` (the uniforms; the field as 24-bit fixed point; kai's colour table; a
+  window of the near layer's hashes) after `MaterialTile.stepForShader` (the clock, the field and the pointer, no tile
+  pixels), held to `material.js` by `MaterialShaderInputsTest` against `docs/neue-ui/material/golden/shader-inputs.json`
+  (26 steps, written by `tools/neue-ui-material/shader-golden.js`).
+- **The shader** is `tools/neue-ui-material/material.sksl`, carried in `:table` as `MaterialSksl.SOURCE` (generated;
+  `MaterialShaderParityTest` holds it to the file and draws it in Skia's 32-bit floats against the port's tile: 99.9926 to
+  99.9997 % of pixels identical, at most 10 of 255 apart, over the cases).
+- **The seam** gained `ShaderUniforms.floats` (`uTrail[40]`) and `image(…, nearest = true)` for numbers in bytes: on Android
+  a buffer (`setInputBuffer`, never colour-managed), on Skia an untagged image read at texel centres (Skiko 0.144.6 has no
+  raw image shader; its window surfaces are sRGB and an untagged image is read as sRGB, so nothing is converted).
+- **In the app** `MaterialGround` compiles it once; the worker steps by `stepForShader` and writes the field into one of two
+  small images, and the hash window (the cells in view and 64 more each way) only when the near layer passes its margin,
+  each buffer only as it is about to be shown; the window's thread makes the brush once a step and fills one rectangle. A
+  brush that cannot be made (a driver's refusal) sets `shaderBroke`, and the ground starts again by the CPU path.
+- **Each platform's path** (`Platform.groundShader`, read where the window's root composes):
+  - Windows, macOS and Linux on a GPU renderer (Direct3D, Metal, OpenGL): the shader.
+  - The desk in software (Settings' renderer Software, or Skiko falling back at start; `skiko.renderApi`,
+    `WindowFrames.api()`): the CPU path, ladder rungs 1–3 at 10 % of a core. Skia would run the shader there too, pixel by
+    pixel on the CPU, which costs more than the tile. A fallback to software after the first window is counted keeps the
+    shader (drawn in software, right but dearer) until the next start.
+  - Android 13 (API 33) and up: the shader. Android 12 and below: the CPU path (`compileStageShader` is null there).
+  - The studio: the CPU path (Skia in software); `--material-shader=true` draws the shader in software to photograph it,
+    and the studio prints which path drew (`material ground: the shader path`).
+  - The Lounge's page (wasm): Light and Dark only, as before.
+- **Held by** `MaterialGroundPathTest` (`:neue`): both paths, through the composable, draw the port's first step, 100.0000 %
+  identical each, the hash window at its margin.
+- Not measured: the shader path's cost on a GPU. Nothing here has one (CI's studio is software too); the first number is kai's
+  desk's, or the soak's.
+- Not yet (part three): `hold` and `recede` live over the page (today they are its flat paper and veil), the yields
+  (`GroundRest`), rung four, Part on a phone's tilt, `MaterialAllocTest`, the `groundMs` and `groundShaderCpuPct` budgets.
 
 ## 3. What is decided, and why
 
@@ -402,9 +432,9 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
   in a column its words stand 8 dp in from the Label above them (Prep's plan, Settings), where the boards align them.
   Moving the words back by an offset would also move their hit area and close up the bar's gaps; the fix wants the hit
   area grown outside the layout bounds instead. Slice 5's, with the dialogs' fields.
-- **A group's name field keeps a horizontal scroll** from an earlier, narrower frame: at 900 dp the column read
-  "abrynth engine" (`shots/material-1/layer-pool-900.png`). A `MuInput` scrolled to its end while the column was being
-  laid out stays there. Found in Material part one, not fixed; slice 5 has the fields.
+- **A field at rest shows its start** (`FieldStartTest`, fixed on `da7ccbf`): a group's name field had kept a horizontal
+  scroll from an earlier, narrower frame ("abrynth engine" at 900 dp). The kit's `Field` puts its caret at the start while
+  unfocused, and at the end when focus arrives by keys, never by a press, which places it where it lands.
 - `WindowHandoverTest.aHandoverCalledOffBringsTheTreeBack` is frame-timing and flaky on CI (failed once on `dbf48e2`, passed
   on its re-run and 3 of 3 locally). Re-run, don't chase it.
 
