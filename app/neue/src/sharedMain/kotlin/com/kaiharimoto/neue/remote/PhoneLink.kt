@@ -74,6 +74,7 @@ class PhoneLink private constructor(
                 is RemoteMessage.Answer -> m.copy(approval = a)
                 is RemoteMessage.Start -> m.copy(approval = a)
                 is RemoteMessage.Review -> m.copy(approval = a)
+                is RemoteMessage.Feedback -> m.copy(approval = a)
                 is RemoteMessage.Schedule -> m.copy(approval = a)
                 is RemoteMessage.Stop -> m
                 is RemoteMessage.SwarmReverse -> m.copy(approval = a)

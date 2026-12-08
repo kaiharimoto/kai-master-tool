@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.remote
 
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback as FeedbackTaps
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +145,9 @@ private fun Reviews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Strin
                 val asked = "${r.on}, ${r.summary}"
                 MuButton("Keep", { send(RemoteMessage.Review(r.conversation, r.n, keep = true, print = RemoteMessages.print(r)), asked) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
                 MuButton("Undo", { send(RemoteMessage.Review(r.conversation, r.n, keep = false, print = RemoteMessages.print(r)), asked) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+                // One-tap feedback (AUTONOMY §3), signed like a Review: the person's word on the change, never a decision.
+                MuButton("Good", { send(RemoteMessage.Feedback(r.conversation, r.n, FeedbackTaps.GOOD, print = RemoteMessages.print(r)), asked) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+                MuButton("Not good", { send(RemoteMessage.Feedback(r.conversation, r.n, FeedbackTaps.NOT_GOOD, print = RemoteMessages.print(r)), asked) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
             }
         }
     }

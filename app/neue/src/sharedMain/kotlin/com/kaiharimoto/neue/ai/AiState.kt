@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.ai.feedback.FeedbackStore
 import com.kaiharimoto.neue.remote.PhoneRemote
 import com.kaiharimoto.neue.remote.remoteKeys
 import com.kaiharimoto.neue.remote.RemoteDesk
@@ -886,6 +887,9 @@ class AiState(internal val h: NeueHolders) {
 
     /** Ai's crews of agents (Phase O, O.1): one a conversation, the desk's alone. */
     val crews by lazy { com.kaiharimoto.neue.ai.crew.Crews(this) }
+
+    /** The person's one-tap feedback (AUTONOMY §3): the desk's own controls and the phone's signed tap write it, nothing else. */
+    val feedback by lazy { FeedbackStore(files) }
 
     /** The exam on a course's held-out replays (mastery's measure): sat on the person's word, its results kept per deck. */
     val exams by lazy { com.kaiharimoto.neue.ai.course.CourseExams(this) }
