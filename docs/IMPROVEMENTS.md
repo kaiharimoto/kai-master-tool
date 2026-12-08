@@ -640,6 +640,24 @@ word on why, never deleted.
   crew, held in code, so such a write is reviewable as an inside one.
 - **Size**: M. **Release**: both tracks.
 
+### 75. Twelve full collections while a window draws, none while minimised
+
+- **Seen**: 2026-12-08, the give-back soak (build-app 48167558243): with the window shown, off and on alike, G1 made 12–13
+  full collections (699–740 ms in all) while drawing; minimised it made none. A full collection is a pause the person can
+  see, and G1 should rarely need one.
+- **Change**: find what asks for them (a `System.gc()` somewhere, humongous allocations from frame-sized buffers, or the
+  render API's own calls) from a soak with `-Xlog:gc*`, and stop the cause.
+- **Size**: S to find, then as found. **Release**: desktop.
+
+### 76. Give memory back at rest: on, once it is proven free on waking
+
+- **Seen**: 2026-12-08, the same soak: about 130 MB less private memory at rest in either window state, but the first
+  minute after waking drew its worst frame at 32.5 ms against 17.1 and made 17 collections against 3, in one pair of runs
+  on WARP.
+- **Change**: two more pairs of window runs, then on by default with a preference only if waking costs no frame time.
+  Until then it stays behind `-Dneue.restGiveBack=true`.
+- **Size**: S. **Release**: desktop.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
