@@ -63,7 +63,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 
     private suspend fun stored(id: String): StoredDeck? = h.deps.deckRepository.byId(id)
 
-    suspend fun run(name: String, i: JsonObject, study: StudyRun? = null): MetaAnswer? = runWith(name, i, study, currentCoroutineContext()[CrewRun]?.evidence?.invoke())
+    suspend fun run(name: String, i: JsonObject, study: StudyRun? = null): MetaAnswer? = runWith(name, i, study, ownProofTurns())
 
     /** [agent]: an agent's own transcript, whose numbers are its own — never the panel's conversation (the review of 7e31419e). */
     private fun said(study: StudyRun?, agent: List<ChatTurn>?): List<ChatTurn> = study?.evidence() ?: agent ?: ai.session?.turns.orEmpty()
@@ -365,12 +365,23 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         val ctx = BookWriter.Context({ state.index.byName(it)?.name }, main, System.currentTimeMillis(), Ledger.fingerprint(deck, state.index::byId), notesHash)
         val w = BookWriter
         // A chapter's percentages and odds are the deck's facts or a check's (1.0.98, the evidence ledger), like the guide's.
-        if (ToolArgs.string(i, "action") == "write_chapter") {
+        // A written chapter is rewritten whole only from a read to its end (REDTEAM S3, IMPROVEMENTS #17).
+        if (ToolArgs.string(i, "action") == "write_chapter") w.baseRefusal(book, ToolArgs.element(i, "chapter"), ToolArgs.string(i, "base"))?.let { return fail(it) }
+        if (ToolArgs.string(i, "action") == "write_chapter" || ToolArgs.string(i, "action") == "replace_block") {
             val facts = w.facts(book, ctx)
             val said = Evidence.sources(said(null, agent))
-            val sources = said.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + facts + ai.files.entries(MemoryKind.GUIDE, deckId)
+            // The chapter it replaces, as stored: a number it already held was judged when it was written, and passes again
+            // unchanged (IMPROVEMENTS #23) — the same rule as a guide entry's carried numbers ([proveGuide]).
+            val block = ToolArgs.string(i, "action") == "replace_block"
+            val wrote = if (block) JsonObject(mapOf("id" to kotlinx.serialization.json.JsonPrimitive(ToolArgs.string(i, "id").orEmpty())))
+            else ToolArgs.element(i, "chapter") as? JsonObject
+            val wroteId = (wrote?.get("id") as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+            val wroteTitle = (wrote?.get("title") as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+            val replaced = book.chapters.firstOrNull { (wroteId.isNotBlank() && it.id == wroteId) || (wroteTitle.isNotBlank() && it.title.equals(wroteTitle, ignoreCase = true)) }
+            val carried = replaced?.let { textsOf(GuideBook.json.encodeToJsonElement(GuideBook.Chapter.serializer(), it)) }.orEmpty()
+            val sources = said.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + facts + ai.files.entries(MemoryKind.GUIDE, deckId) + carried
             val calculated = said.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content }
-            val unsourced = textsOf(ToolArgs.element(i, "chapter")).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, sources, calculated) }
+            val unsourced = textsOf(ToolArgs.element(i, if (block) "with" else "chapter")).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, sources, calculated) }
             if (unsourced.isNotEmpty()) {
                 return fail(
                     "Not written: the book's numbers are the deck's facts (the facts action) or a check's, and nothing computed " +
@@ -383,10 +394,11 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             "set_outline" -> w.setOutline(book, ToolArgs.objects(i, "chapters"))
             "set_front" -> w.setFront(book, i, ctx)
             "write_chapter" -> w.writeChapter(book, ToolArgs.element(i, "chapter"), ctx)
-            "read_chapter" -> w.readChapter(book, ToolArgs.string(i, "id").orEmpty())
+            "read_chapter" -> w.readChapter(book, ToolArgs.string(i, "id").orEmpty(), ToolArgs.int(i, "from") ?: 0)
+            "replace_block" -> w.replaceBlock(book, ToolArgs.string(i, "id").orEmpty(), ToolArgs.string(i, "block").orEmpty(), ToolArgs.element(i, "with"), ctx)
             "remove_chapter" -> w.removeChapter(book, ToolArgs.string(i, "id").orEmpty())
             "facts" -> BookWriter.Result(book, w.facts(book, ctx))
-            else -> return fail("Actions: outline, set_outline, set_front, write_chapter, read_chapter, remove_chapter, facts.")
+            else -> return fail("Actions: outline, set_outline, set_front, write_chapter, read_chapter, replace_block, remove_chapter, facts.")
         }
         if (!result.ok) return fail(result.message)
         if (result.book != book) {
@@ -410,6 +422,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         }
         val summary = when (ToolArgs.string(i, "action")) {
             "write_chapter" -> "Wrote a chapter of the guide"
+            "replace_block" -> "Fixed a block of the guide"
             "set_outline" -> "Planned the guide's chapters"
             "set_front" -> "Set the guide's front"
             "facts" -> "Read the deck's numbers"
@@ -471,7 +484,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 }
 
 /** `reader_guide`'s actions that write the book. */
-private val BOOK_WRITES = setOf("set_outline", "set_front", "write_chapter", "remove_chapter")
+private val BOOK_WRITES = setOf("set_outline", "set_front", "write_chapter", "replace_block", "remove_chapter")
 
 /**
  * Whether the desk writes [deckId]'s book now (the X.3 review): on a phone or tablet, the desk's feed — live, or as it last

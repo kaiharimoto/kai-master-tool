@@ -4,6 +4,10 @@ import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.operator.OperatorRefusal
 import kotlinx.serialization.json.JsonObject
+import com.kaiharimoto.mastertool.core.operator.OperatorInbox
+import com.kaiharimoto.mastertool.core.operator.InboxMessage
+import com.kaiharimoto.mastertool.core.operator.ShotBox
+import com.kaiharimoto.mastertool.core.operator.SightNode
 import java.io.File
 
 /**
@@ -12,6 +16,9 @@ import java.io.File
  */
 interface OperatorDesk {
     val data: File
+
+    /** What the app has to say to Claude (REDTEAM S4a), or null where there is none (a test's desk). */
+    val inbox: OperatorInbox? get() = null
     val version: String
     fun token(): String?
     fun prefs(): OperatorPrefs
@@ -23,6 +30,15 @@ interface OperatorDesk {
     suspend fun prefsJson(): String
     /** The window as it is drawn now, a JPEG at most 1280 wide, or null with why. */
     suspend fun screenshot(): Result<ByteArray>
+
+    /**
+     * The window, or the [crop] of it (in the window's pixels), at most 1280 wide, with the pixels sent kept for a comparison
+     * (S7). A desk without the window's pixels answers with the picture alone.
+     */
+    suspend fun shot(crop: ShotBox?): Result<Shot> = screenshot().map { Shot(it, 0, 0, null) }
+
+    /** The window's accessibility tree (S7, desk_tree), or why it cannot be read. */
+    suspend fun tree(): Result<SightNode> = Result.failure(IllegalStateException("This desk has no window to read"))
     /** Every value the app keeps with its secrets: withheld from every result, whatever file it turned up in. */
     fun secrets(): Collection<String>
     /** Settings' Test: the nonce its knock carries, while one is out. */
@@ -35,7 +51,27 @@ interface OperatorDesk {
 
     /** Knocks refused, a line an address a minute: `<data>/operator/refused.jsonl`, apart from the calls. */
     fun refused(rows: List<OperatorRefusal>)
+
+    /**
+     * [messages] were just given to a reader (desk_inbox, desk_wait): the first read of each of Ai's starts the target lock's
+     * window, and each is a reason for the next operate call (REDTEAM S5, E5).
+     */
+    fun delivered(messages: List<InboxMessage>) {}
 }
+
+/**
+ * A picture of the window (S7): the JPEG sent; the window's size in its own pixels; the part sent ([part], the whole window
+ * when no crop was asked); and the pixels sent, ARGB, [pixelsWidth] wide, for a later comparison (null where none are kept).
+ */
+class Shot(
+    val jpeg: ByteArray,
+    val windowWidth: Int,
+    val windowHeight: Int,
+    val part: ShotBox?,
+    val pixels: IntArray? = null,
+    val pixelsWidth: Int = 0,
+    val pixelsHeight: Int = 0,
+)
 
 /**
  * The operator's token (Phase K's review): read once and kept in memory. A fresh one is made only when the keys file was
@@ -73,4 +109,10 @@ expect object OperatorPlatform {
 
     /** The window, drawn as it is now, as a JPEG at most [maxWidth] wide. */
     suspend fun screenshot(maxWidth: Int): Result<ByteArray>
+
+    /** The window or its [crop], at most [maxWidth] wide, with the pixels sent (S7). */
+    suspend fun shot(maxWidth: Int, crop: ShotBox?): Result<Shot>
+
+    /** The window's accessibility tree, read on its own thread (S7). */
+    suspend fun tree(): Result<SightNode>
 }

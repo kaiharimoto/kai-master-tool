@@ -37,17 +37,3 @@ fun NeueHolders.restartBlockers(): List<String> = buildList {
     if (updates.downloading) add("an update downloading")
     if (builder.dirty && !neue.prefs.autoSave) add("unsaved changes to the deck")
 }
-
-/**
- * Something shows work or plays by itself, so ambient motion may keep moving past its minute without input (never past
- * `Ambient.awayAfterMs`): Ai at work anywhere its face could show it, talk mode and speech aloud, the takeover, Chessy's room.
- */
-fun NeueHolders.showsWork(): Boolean {
-    val ai = ai
-    return ai.running || ai.talkMode || ai.aloud || ai.hearing ||
-        runCatching { ai.crews.shown.values.any { it.active.isNotEmpty() } }.getOrDefault(false) ||
-        (swarmStarted && runCatching { swarm.units.isNotEmpty() }.getOrDefault(false)) ||
-        runCatching { ai.courses.running }.getOrDefault(false) ||
-        (duelStarted && runCatching { duel.match.running }.getOrDefault(false)) ||
-        ai.takeovers.run != null || ai.amie != null
-}

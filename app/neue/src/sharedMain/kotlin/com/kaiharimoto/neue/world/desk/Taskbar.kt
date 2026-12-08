@@ -234,6 +234,7 @@ private fun RowScope.RunStatus(h: NeueHolders, label: String) {
     var since by remember(label) { mutableLongStateOf(System.currentTimeMillis()) }
     var now by remember(label) { mutableLongStateOf(since) }
     LaunchedEffect(label) {
+        // not ambient: a World run's time in tenths of a second, real content, while the run is shown
         while (true) {
             delay(100)
             now = System.currentTimeMillis()
@@ -304,6 +305,7 @@ private fun Clock(h: NeueHolders) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val since = desk.turnSince
     LaunchedEffect(since) {
+        // not ambient: the taskbar's clock, real content, a step a minute (budgeted by name in tools/budgets.json)
         while (true) {
             // To the next minute, or the next second while a turn's time is shown.
             val t = System.currentTimeMillis()

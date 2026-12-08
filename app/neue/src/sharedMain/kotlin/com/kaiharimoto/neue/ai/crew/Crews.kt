@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEnds
 import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
 import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
@@ -18,6 +19,7 @@ import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
@@ -54,6 +56,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.ai.AiDesk
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.resumeRoot
 import com.kaiharimoto.neue.ai.listModelsOf
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
@@ -71,6 +74,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -195,12 +199,45 @@ class Crews(private val ai: AiState) {
      * tasks the app closed under, the crew is read back — those tasks stopped, a Go on beside each — and, when its profile
      * says so, they go on by themselves. Its budget and its question, stop or end hold as the log says.
      */
+    private var reopened = false
+
+    /**
+     * At launch (REDTEAM R2): every crew started under a profile whose newest log is not over, begun within
+     * [REOPEN_WINDOW_MS], is restored as [restore] restores it — its stopped tasks going on by themselves when the profile
+     * says so — so an update or a crash in the night never leaves a crew dead until the person opens its conversation. Once
+     * a run of the app; off the frame thread for the reading.
+     */
+    fun reopen(now: Long = System.currentTimeMillis()) {
+        if (!here || reopened) return
+        reopened = true
+        work.launch {
+            val found = File(ai.files.root, CrewLog.FOLDER).listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { d ->
+                val f = d.listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
+                    .maxByOrNull { it.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: -1L } ?: return@mapNotNull null
+                val began = f.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: f.lastModified()
+                if (now - began > REOPEN_WINDOW_MS) return@mapNotNull null
+                val was = runCatching { CrewFold.fold(CrewLog.read(f.readText()), live = true) }.getOrNull() ?: return@mapNotNull null
+                d.name.takeIf { !was.over && was.profile != null && was.tasks.any { !it.state.ended || it.state == TaskState.STOPPED } }
+            }
+            withContext(Dispatchers.Main) {
+                found.forEach { c ->
+                    if (synchronized(engines) { c in engines }) return@forEach
+                    DiagnosticLog.event("crew $c taken up again at launch")
+                    restore(c)
+                    ai.h.operator.tell(OperatorInbox.NOTICE, "crew $c was taken up again at launch (it was working when the app closed)", listOf("crew:$c"))
+                }
+            }
+        }
+    }
+
     fun restore(conversation: String) {
         if (!here) return
         val engine = of(conversation)
         if (profileOf(conversation)?.resume == true) work.launch {
             engine.snapshot().tasks.filter { it.state == TaskState.STOPPED && it.resumable }.forEach { resume(conversation, it.id) }
         }
+        // Its root was cut off too (G1): cued to carry on when it is the panel's and idle, else Claude is told.
+        if (!engine.ended) ai.resumeRoot(conversation)
     }
 
     /**
@@ -245,9 +282,10 @@ class Crews(private val ai: AiState) {
     }
 
     /** The root's answer is done: the crew's run ends once no agent works. */
-    fun rootDone(conversation: String?) {
+    /** [conversation]'s root answered and nothing cues it again; [why] is why its run ended (G1), kept in the crew's log. */
+    fun rootDone(conversation: String?, why: String? = null) {
         val engine = conversation?.let { budgeted(it) } ?: return
-        work.launch { engine.rootDone() }
+        work.launch { engine.rootDone(why) }
     }
 
     private fun engine(conversation: String, profile: RunProfile?, history: List<CrewEntry> = emptyList(), into: File? = null): CrewEngine {
@@ -331,7 +369,11 @@ class Crews(private val ai: AiState) {
         val on = if (to.model == to.connection.model) to.connection else to.connection.copy(model = to.model)
         val lane = (if (runsAsCli(on)) CLI else API) + on.id
         val runMode = mode ?: caller?.mode ?: ai.session?.mode ?: AiSession.MODE_CHAT
-        return of(conversation).spawn(caller?.task ?: CrewEntry.ROOT, caller?.role, role, brief, steps, lane, model = to.model, claims = claims, waitClaims = waitClaims) { w ->
+        val parent = caller?.task ?: CrewEntry.ROOT
+        return of(conversation).spawn(parent, caller?.role, role, brief, steps, lane, model = to.model, claims = claims, waitClaims = waitClaims) { w ->
+            // Its brief is its starter's words: what the starter had read from outside, the root's included, is the agent's too
+            // (REDTEAM X2, S5) — taken as it begins, so it holds everything the starter read before the brief was sent.
+            withContext(Dispatchers.IO) { reviews.inherit(conversation, w.task, listOf(parent)) }
             run(w, conversation, on, runMode, effort = to.effort.ifBlank { null }, judgedOn = on.copy(ceiling = on.ceiling.with(panel.ceiling)))
         }
     }
@@ -535,9 +577,19 @@ class Crews(private val ai: AiState) {
         val row = TrayRow(agent.crew, agent.task, agent.label, title, detail)
         engine.waiting(agent.task, title)
         withContext(Dispatchers.Main) { tray += row }
+        // The question is a model's words: quoted, one line (the review of G2, 15).
+        ai.h.operator.tell(OperatorInbox.QUESTION, "${agent.label} asks: ${OneLine.quoted(title)} (tray row ${row.id})", listOf("crew:${agent.crew}", "task:${agent.crew}/${agent.task}"))
         var yes = false
         try {
-            yes = row.answer.await()
+            // Under a profile a question never waits for ever (REDTEAM R5): unanswered for [TRAY_DEADLINE_MS], it is no — the
+            // safe answer — and said so, in the log and to Claude at the desk. A crew no one watches never hangs on a question.
+            val deadline = if (profileOf(agent.crew) != null) TRAY_DEADLINE_MS else null
+            yes = if (deadline == null) row.answer.await() else withTimeoutOrNull(deadline) { row.answer.await() } ?: run {
+                val words = "No answer in ${deadline / 60_000} minutes to ${agent.label}'s question ${OneLine.quoted(title)}: taken as no."
+                DiagnosticLog.event("crew ${agent.crew}: $words")
+                ai.h.operator.tell(OperatorInbox.NOTICE, words, listOf("crew:${agent.crew}", "task:${agent.crew}/${agent.task}"))
+                false
+            }
         } finally {
             withContext(NonCancellable + Dispatchers.Main) { tray.remove(row) }
             withContext(NonCancellable) { engine.answered(agent.task, yes) }
@@ -593,6 +645,12 @@ class Crews(private val ai: AiState) {
         val engine = conversation?.let { synchronized(engines) { engines[it] } } ?: return
         work.launch { engine.cancelAll() }
     }
+
+    /** Whether [conversation]'s crew is open in the app (its engine built), for a stop or a resume to say so (REDTEAM R6). */
+    fun has(conversation: String): Boolean = synchronized(engines) { conversation in engines }
+
+    /** The conversations whose crews have a task at work now (REDTEAM R1). */
+    val working: Set<String> get() = shown.filterValues { it.active.isNotEmpty() }.keys.toSet()
 
     /** Stops one agent of [conversation]'s crew, and those it started: the person's Stop on its row. */
     fun cancel(conversation: String?, task: String) {
@@ -653,11 +711,15 @@ class Crews(private val ai: AiState) {
     private fun tellEnds(conversation: String, s: CrewSnapshot, told: MutableSet<String>, crewTold: Boolean): Boolean {
         s.tasks.filter { it.state.ended && told.add(it.id) }.forEach { t ->
             val on = laneConnection(t.lane)
-            DiagnosticLog.event(CrewEnds.taskLine(conversation, t, on?.provider ?: t.lane.substringBefore(':'), on?.model.orEmpty()))
+            val line = CrewEnds.taskLine(conversation, t, on?.provider ?: t.lane.substringBefore(':'), on?.model.orEmpty())
+            DiagnosticLog.event(line)
+            // Claude at the desk hears a task that ended short of done (REDTEAM S4a): the typed end, never a model's words.
+            if (t.state != TaskState.DONE) ai.h.operator.tell(OperatorInbox.TASK_ENDED, line, listOf("crew:$conversation", "task:$conversation/${t.id}"))
         }
         val ending = s.over || s.limit != null
         if (!ending || crewTold) return crewTold
         DiagnosticLog.event(CrewEnds.crewLine(conversation, s))
+        ai.h.operator.tell(OperatorInbox.CREW_ENDED, CrewEnds.crewLine(conversation, s), listOf("crew:$conversation"))
         CrewEnds.stopped(s)?.let { why -> ai.h.neue.note = com.kaiharimoto.neue.Note("The crew stopped: $why") }
         return true
     }
@@ -737,7 +799,8 @@ class Crews(private val ai: AiState) {
         val start = if (resumed) {
             interrupted(withContext(files) { readTranscript(transcript) } ?: error("Its transcript could not be read."))
         } else {
-            listOf(ChatTurn.user(w.brief))
+            // Its brief is the agent that started it speaking, never the person (REDTEAM X2): never evidence of a number.
+            listOf(ChatTurn.user(w.brief).copy(by = "agent:${w.parent}"))
         }
         val turns = start.toMutableList()
         heard.addAll(start)
@@ -834,6 +897,12 @@ class Crews(private val ai: AiState) {
         runCatching { TRANSCRIPT_JSON.decodeFromString(ListSerializer(ChatTurn.serializer()), file.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     companion object {
+        /** How long after it began a crew the app closed under is still taken up at launch (REDTEAM R2). */
+        const val REOPEN_WINDOW_MS = 24 * 3_600_000L
+
+        /** How long a question in the tray waits under a profile before it is taken as no (REDTEAM R5). */
+        const val TRAY_DEADLINE_MS = 30 * 60_000L
+
         /** The holders that are the app's own jobs, not a crew's tasks. */
         val JOB_HOLDERS = listOf("sleep/", "study/", "exam/")
 

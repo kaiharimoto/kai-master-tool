@@ -393,6 +393,7 @@ private fun Listening(h: TableHost, st: Spotlight.State) {
     val duels = h.duel
     val levels = remember { mutableStateListOf<Float>() }
     LaunchedEffect(Unit) {
+        // not ambient: the microphone's level, real content, while the Spotlight listens
         while (true) {
             levels.add(voice.level)
             if (levels.size > BARS) levels.removeAt(0)

@@ -48,7 +48,7 @@ class UnattendedTest {
     @Test
     fun theWindowsScriptChecksAndGoesBack() {
         val s = Unattended.windows("C:\\U\\new 100%.msi", "C:\\U\\old.msi", "C:\\Program Files\\Neue Master Tool\\Neue Master Tool.exe",
-            "C:\\D\\operator\\alive.json", "1.2.18", "1.2.17", "C:\\D\\operator\\update.log", 42)
+            "C:\\D\\operator\\alive.json", "1.2.18", "1.2.17", "C:\\D\\operator\\update.log", 42, "C:\\D\\operator\\quit")
         assertTrue("set \"NEW=C:\\U\\new 100%%.msi\"" in s, "a % is never expanded")
         assertTrue("PID eq 42" in s, "waits for the old build to end")
         assertTrue("msiexec /i \"%NEW%\" /passive" in s)
@@ -60,7 +60,7 @@ class UnattendedTest {
         assertTrue("rolled back 1.2.18 to 1.2.17" in s && "alive 1.2.18" in s && "installing 1.2.18 over 1.2.17" in s)
         // Read back as the app reads the log.
         assertEquals(Unattended.ROLLED_BACK, Unattended.last("x rolled back 1.2.18 to 1.2.17: it did not say")!!.word)
-        val none = Unattended.windows("n.msi", null, "N.exe", "a", "1.2.18", "1.2.17", "l", 1)
+        val none = Unattended.windows("n.msi", null, "N.exe", "a", "1.2.18", "1.2.17", "l", 1, "q")
         assertTrue("no installer of 1.2.17 was kept" in none)
     }
 
@@ -71,14 +71,19 @@ class UnattendedTest {
     @Test
     fun noWindowsScriptWaitsWithTimeout() {
         val scripts = listOf(
-            Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 1),
-            Unattended.windowsRollback("n.msi", "o.msi", "N.exe", "1.2.19", "1.2.18", "l", 1, "why"),
-            Unattended.windowsRestart("N.exe", 1),
+            Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 1, "q"),
+            Unattended.windowsRollback("n.msi", "o.msi", "N.exe", "1.2.19", "1.2.18", "l", 1, "why", "q"),
+            Unattended.windowsRestart("N.exe", 1, "l", "q"),
+            Unattended.windowsManual("n.msi", "N.exe", 1, "l", "q"),
         )
         scripts.forEach { assertTrue("timeout" !in it, "timeout ends at once without a console: wait with ping") }
+        // Nothing else that reads the console either: the app starts these with none (Java's CREATE_NO_WINDOW).
+        scripts.flatMap { it.lines() }.map { it.trim().lowercase() }.forEach { line ->
+            assertTrue(line != "pause" && !line.startsWith("choice") && "set /p" !in line && " con" !in line, "reads the console: $line")
+        }
         val s = scripts[0]
         assertTrue("ping -n 6 127.0.0.1 >nul" in s, "each of the 24 steps waits five seconds")
-        assertTrue("ping -n 2 127.0.0.1 >nul & goto wait" in s, "and the wait for the old build is a second a turn")
+        assertTrue("ping -n 2 127.0.0.1 >nul\r\nset /a WAITED+=1\r\ngoto wait".replace("\r\n", "\n") in s.replace("\r\n", "\n"), "and the wait for the old build is a second a turn")
         val installed = s.indexOf("installed 1.2.19, starting it")
         assertTrue(installed in s.indexOf("msiexec /i \"%NEW%\"") until s.indexOf("for /L"), "the log says the installer ended well")
         // The new line is not an outcome: a reader still sees "installing" as the last word until the check ends.
@@ -101,15 +106,17 @@ class UnattendedTest {
     @Test
     fun keepRunningIsPerUserAndQuiet() {
         val v = Unattended.windowsKeeper("C:\\P\\Neue Master Tool\\Neue Master Tool.exe", "C:\\D\\operator\\quit")
-        // A person's quit is respected: the check ends before anything is started while the quit file exists.
-        assertTrue(v.indexOf("FileExists(\"C:\\D\\operator\\quit\") Then WScript.Quit") in 0 until v.indexOf(".Run "), v)
+        // A person's quit is respected: the check ends before anything is started while the quit file exists, unless it is a
+        // script's hold older than its limit.
+        assertTrue(v.indexOf("q = \"C:\\D\\operator\\quit\"") in 0 until v.indexOf("If fso.FileExists(q) Then"), v)
+        assertTrue(v.indexOf("Then WScript.Quit") in v.indexOf("If fso.FileExists(q) Then") until v.indexOf(".Run "), v)
         assertTrue("Name='Neue Master Tool.exe'" in v)
         assertTrue("Run \"\"\"C:\\P\\Neue Master Tool\\Neue Master Tool.exe\"\"\", 1, False" in v, v)
         val t = Unattended.windowsTask("C:\\D\\operator\\keep running.vbs", "2026-12-04T19:00:00")
         assertTrue("<Interval>PT10M</Interval>" in t && "LeastPrivilege" in t && "IgnoreNew" in t)
         assertTrue("//B &quot;C:\\D\\operator\\keep running.vbs&quot;" in t)
         val m = Unattended.macAgent("/Applications/Neue Master Tool.app", "/D/operator/quit")
-        assertTrue("[ -e '/D/operator/quit' ] || pgrep" in m, m)
+        assertTrue("if [ -e '/D/operator/quit' ]; then" in m && m.indexOf("|| exit 0; fi") in 0 until m.indexOf("pgrep"), m)
         assertTrue("<key>RunAtLoad</key><true/>" in m && "<integer>600</integer>" in m)
         assertTrue("open -g '/Applications/Neue Master Tool.app'" in m)
     }
@@ -148,5 +155,132 @@ class UnattendedTest {
         val notes = mapOf("1.2.17" to "No schema change.", "1.2.18" to "The database moves to schema 5.", "1.2.19" to "x", "1.2.20" to "Schema 6, a migration.")
         assertEquals(listOf("1.2.18"), Unattended.schemaChanges(notes, "1.2.17", "1.2.19").map { it.first })
         assertEquals(emptyList(), Unattended.schemaChanges(notes, "1.2.18", "1.2.19"))
+    }
+
+    /**
+     * The review of R9 (2026-12): kai's own Update installed while the app was still closing, and the build it started could
+     * find `neue.lock` held and leave. Its script waits for the old process first, as the operator's do, and only then
+     * installs and starts the new build.
+     */
+    @Test
+    fun kaisOwnUpdateWaitsForTheAppToCloseBeforeItInstalls() {
+        val s = Unattended.windowsManual("C:\\Users\\kai\\Temp\\neue 100%.msi", "C:\\Program Files\\Neue Master Tool\\Neue Master Tool.exe", 4242,
+            "C:\\D\\operator\\update.log", "C:\\D\\operator\\quit")
+        val wait = s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq Neue Master Tool.exe\" /NH | find /I \"Neue Master Tool.exe\" >nul || goto gone")
+        val install = s.indexOf("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
+        val start = s.indexOf("start \"\" \"%EXE%\"")
+        assertTrue(wait in 0 until install && install < start, s)
+        assertTrue("set \"NEW=C:\\Users\\kai\\Temp\\neue 100%%.msi\"" in s, "a percent sign is never expanded")
+        // A launcher that is not known (a development run) is not started; the install still waits.
+        val noExe = Unattended.windowsManual("n.msi", null, 7, "l", "q")
+        assertTrue("%EXE%" !in noExe && "PID eq 7" in noExe)
+    }
+
+    /**
+     * The coordinator's (a), 2026-12-08: Keep Neue running fired while msiexec ran, started the old build, and the 120 s check
+     * rolled a good update back. Every script holds the keeper off through the quit file ([Unattended.HOLD]) from before it
+     * waits to its end, on every way out — written again before a rollback, since the new build deleted it as it started —
+     * and never writes over or takes away the person's own quit.
+     */
+    @Test
+    fun everyScriptHoldsTheKeeperOffAndLetsGoAtItsEnd() {
+        val hold = "if not exist \"%QUIT%\" (>\"%QUIT%\" echo update)"
+        val release = "findstr /X /C:\"update\" \"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\""
+        val scripts = mapOf(
+            "update" to Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 7, "C:\\D\\operator\\quit"),
+            "rollback" to Unattended.windowsRollback("n.msi", "o.msi", "N.exe", "1.2.19", "1.2.18", "l", 7, "why", "C:\\D\\operator\\quit"),
+            "restart" to Unattended.windowsRestart("N.exe", 7, "l", "C:\\D\\operator\\quit"),
+            "kai's own" to Unattended.windowsManual("n.msi", "N.exe", 7, "l", "C:\\D\\operator\\quit"),
+        )
+        scripts.forEach { (name, s) ->
+            assertTrue("set \"QUIT=C:\\D\\operator\\quit\"" in s, name)
+            assertTrue(s.indexOf(hold) in 0 until s.indexOf(":wait"), "$name holds before it waits")
+            assertTrue(s.lastIndexOf(release) > s.lastIndexOf("start \"\" \"%EXE%\""), "$name lets go after its last start")
+            assertTrue(s.lastIndexOf(release) < s.lastIndexOf("endlocal"), name)
+            assertTrue("del /q \"%QUIT%\"" !in s.replace(release, ""), "$name never deletes the person's own quit")
+        }
+        // The update: every way out passes :end, and the rollback holds again before it ends the new build.
+        val u = scripts.getValue("update")
+        assertEquals(1, Regex("(?m)^:end\\s*$").findAll(u).count())
+        assertTrue(u.lastIndexOf(release) > u.indexOf(":end"), "let go at :end")
+        assertTrue(Regex("goto (ok|end)").findAll(u).count() >= 3, "the failed install, the missing kept build and the rollback all go to :end")
+        assertTrue(u.lastIndexOf(hold) in u.indexOf("for /L") until u.indexOf("taskkill /IM"), "held again before the rollback")
+        // The Mac and the restarts on a Mac or Linux: held after the log is opened, let go by a trap on every exit.
+        val mac = MacInstall.script("/tmp/n.dmg", "/Applications/Neue Master Tool.app", 7, "/tmp/l",
+            MacInstall.Check("/D/operator/alive.json", "1.2.18", "1.2.17", "/D/operator/update.log"), quit = "/D/operator/quit")
+        val plain = MacInstall.script("/tmp/n.dmg", "/Applications/Neue Master Tool.app", 7, "/tmp/l", quit = "/D/operator/quit")
+        val restart = Unattended.shRestart(listOf("open", "/Applications/Neue Master Tool.app"), 7, "/D/operator/quit")
+        listOf(mac, plain, restart).forEach { s ->
+            assertTrue("QUIT='/D/operator/quit'" in s, s)
+            assertTrue(s.indexOf("[ -e \"\$QUIT\" ] || printf '%s\\n' update >\"\$QUIT\"") in 0 until s.indexOf("while kill -0"), s)
+            assertTrue("trap '[ \"\$(head -n 1 \"\$QUIT\" 2>/dev/null)\" = update ] && rm -f \"\$QUIT\"' EXIT" in s, s)
+        }
+        assertTrue(mac.lastIndexOf("|| printf '%s\\n' update") in mac.indexOf("done") until mac.indexOf("pkill"), "held again before the Mac's rollback")
+        // Without a quit file, the Mac's scripts are as they were.
+        assertFalse("QUIT" in MacInstall.script("/tmp/n.dmg", "/Applications/Neue Master Tool.app", 7, "/tmp/l"))
+    }
+
+    /** A script killed half-way leaves its hold: the keeper passes it by after [Unattended.HOLD_MINUTES]; a person's quit never. */
+    @Test
+    fun aStaleHoldNeverKeepsTheKeeperOffForGood() {
+        val v = Unattended.windowsKeeper("C:\\P\\Neue Master Tool\\Neue Master Tool.exe", "C:\\D\\operator\\quit")
+        assertTrue("If Not (word = \"update\" And DateDiff(\"n\", f.DateLastModified, Now) > 30) Then WScript.Quit" in v, v)
+        assertTrue("word = Trim(t.ReadLine)" in v && "f.Size > 0 And f.Size < 64" in v, v)
+        assertTrue("On Error Resume Next" !in v, "an error never falls through to starting the app")
+        // The plist carries the check XML-escaped; read as launchd hands it to sh.
+        val m = Unattended.macAgent("/Applications/Neue Master Tool.app", "/D/operator/quit")
+            .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+        assertTrue("[ \"\$(head -n 1 '/D/operator/quit')\" = update ] && [ -n \"\$(find '/D/operator/quit' -mmin +30)\" ] || exit 0" in m, m)
+        assertEquals(30, Unattended.HOLD_MINUTES)
+        assertEquals("update", Unattended.HOLD)
+    }
+
+    /**
+     * The coordinator's ceiling, 2026-12-08: a hung old process never holds an update, a rollback, a restart or kai's own
+     * Update back for ever. A minute of waiting, then it is ended by force, said in the update log, and the script carries on.
+     */
+    @Test
+    fun theWaitForTheOldProcessHasACeiling() {
+        listOf(
+            Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 4242, "q"),
+            Unattended.windowsRollback("n.msi", "o.msi", "N.exe", "1.2.19", "1.2.18", "l", 4242, "why", "q"),
+            Unattended.windowsRestart("N.exe", 4242, "l", "q"),
+            Unattended.windowsManual("n.msi", "N.exe", 4242, "l", "q"),
+        ).forEach { s ->
+            val wait = s.indexOf(":wait"); val force = s.indexOf(":force"); val gone = s.indexOf(":gone")
+            assertTrue("set /a WAITED=0" in s && "if %WAITED% GEQ 60 goto force" in s, s)
+            assertTrue(wait in 0 until force && force < gone, s)
+            assertTrue(s.indexOf(">>\"%LOG%\" echo %DATE% %TIME% waited 60 s for the old process 4242 to end: ended it by force") in force until gone, s)
+            // By its id and its program's name together (G12): an id given again to another program is never ended.
+            assertTrue(s.indexOf("taskkill /F /FI \"PID eq 4242\" /FI \"IMAGENAME eq N.exe\"") in force until gone, s)
+            assertTrue(s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq N.exe\" /NH | find /I \"N.exe\" >nul || goto gone") in wait until force, s)
+            assertTrue(s.indexOf("msiexec").let { it < 0 || it > gone } && s.indexOf("start \"\" \"%EXE%\"") > gone, "it carries on after the wait")
+            assertTrue("set \"LOG=l\"" in s, "the line has a log to go to")
+        }
+        // The line is no outcome: the log's last word stays what the update came to.
+        assertNull(Unattended.last("d t " + Unattended.forcedLine(4242)))
+        assertEquals(Unattended.INSTALLING, Unattended.last("d t installing 1.2.19 over 1.2.18\nd t " + Unattended.forcedLine(4242))!!.word)
+    }
+
+    /** The review of G2, F: when the operator served before the update, the new build must open it too, in a longer window. */
+    @Test
+    fun theCheckAsksForTheServerWhenItServedBefore() {
+        val plain = Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 1, "q")
+        val served = Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 1, "q", server = true)
+        assertTrue("for /L %%i in (1,1,24)" in plain && "serverAt" !in plain, "the version alone, 120 s, as before")
+        assertTrue("for /L %%i in (1,1,36)" in served, "180 s for a slow start")
+        assertTrue("findstr /C:\"\\\"1.2.19\\\"\" \"%ALIVE%\" >nul 2>&1 && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" \"%ALIVE%\" >nul 2>&1 && goto ok" in served, served)
+        assertTrue("rolled back 1.2.19 to 1.2.18: its server did not open within 180 s" in served)
+        val mac = MacInstall.script("/tmp/n.dmg", "/Applications/Neue Master Tool.app", 7, "/tmp/l",
+            MacInstall.Check("/D/operator/alive.json", "1.2.19", "1.2.18", "/D/operator/update.log", Unattended.aliveSeconds(true), server = true))
+        assertTrue("grep -q '\"1.2.19\"' \"\$ALIVE\" 2>/dev/null && grep -q '\"serverAt\":[1-9]' \"\$ALIVE\" 2>/dev/null; then" in mac, mac)
+        assertTrue("while [ \$i -lt 180 ]" in mac)
+        // Decided from the stamp written before the update: the operator on and its server open.
+        val open = OperatorAlive("1.2.18", 1, 47617, 5)
+        assertTrue(Unattended.needsServer(true, open))
+        assertFalse(Unattended.needsServer(true, open.copy(serverAt = 0)), "on, but its server never opened here: the version alone")
+        assertFalse(Unattended.needsServer(false, open))
+        assertFalse(Unattended.needsServer(true, null))
+        assertEquals("{\"version\":\"1.2.19\",\"at\":1,\"port\":47617,\"serverAt\":0}", OperatorAlive.encode(OperatorAlive("1.2.19", 1, 47617)), "a stamp before the server opens says 0")
     }
 }

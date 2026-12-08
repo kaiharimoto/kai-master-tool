@@ -1127,7 +1127,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   `Evidence.judge`), else it is refused unless marked "(estimate)"; its proof is kept in `ai/evidence/<deck>.json`
   (`Ledger`), marked stale when the deck changes and checked again (`recheckGuide`). The fact-check's "ok" is held to what
   it looked up (`FactCheck.ground`). Rulings read Konami's OCG Q&A from YGOrganization first (`YgoOrg`), always with the
-  OCG caveat, then Yugipedia. A new place Ai writes numbers people rely on goes through the same check.
+  OCG caveat, then Yugipedia. A new place Ai writes numbers people rely on goes through the same check. **A free World
+  script is a tier, never a check** (X5, `Evidence.SCRIPT_TOOLS`): a number only `world_run` printed is written "(per a World
+  script)" and kept as QUOTED; the instruments (`world_tool`, `run_instrument`) and admitted packages stay proofs, and an
+  older record proved by a script keeps its status and is said with its kind (`Ledger.mark`). No new `Proven.Status` value:
+  an older build reads an unknown one as CHECKED.
 - **Verification** (Phase I, I.6; `NEUE.md` §4k Test scores):
   - **Every Test scores set is graded in CI on a scripted model** (`EvalOracleTest`): an oracle passes and a guesser
     fails. A new answer set goes in its list.
@@ -1279,7 +1283,13 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   **K.2b is unattended**: `desk_update` (says first; `confirm: true` installs; the kept installer in `<data>/updates/`; the
   script's 120 s `alive.json` check and three crashes within the hour roll back, said in `operator/update.log`), `desk_restart`,
   Keep Neue running (`OperatorPrefs.keepRunning`, off; a per-user scheduled task / LaunchAgent, `DeskLaunch`), and a crash last
-  time shown as a note on the desk. The scripts are core's (`Unattended`, `MacInstall.Check`), tested as text.
+  time shown as a note on the desk. The scripts are core's (`Unattended`, `MacInstall.Check`), tested as text. **Every
+  update, rollback and restart script, and kai's own Update, holds the keeper off** by writing `Unattended.HOLD` in the quit
+  file before it waits and letting it go on every way out (again before a rollback; never the person's own quit), and the
+  keeper passes a hold older than `HOLD_MINUTES` by; **a Windows script waits `WAIT_CEILING` s for the old process** (by its
+  image and pid, never a pid reused), then ends it by force and says so in `operator/update.log`. **An update's check asks for
+  the server** when the operator was on before it (`Unattended.needsServer`: `alive.json`'s `serverAt` for the new version
+  within `SERVER_SECONDS`), the version alone when it was off.
   - `core/operator/` (door, lockout, refused paths, paging, specs) and `neue/operator/` (`OperatorCenter` = `h.operator`, the
     jvm `OperatorServer`/`OperatorHost`/`WindowGrab`). 127.0.0.1:`OperatorPrefs.port` `/mcp`, a bearer token `operator:token`.
   - **Off by default and the person's alone**: `OperatorPrefs` is `SyncedPrefs.DEVICE` and `AiSettings.INTERNAL`; only
@@ -1292,7 +1302,14 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     disk outside `secrets/` joins `OperatorFiles`.
   - **It comes back by itself** (`OperatorLife`): started from `NeueEffects` at every launch while on, the tunnel with
     it when the door is on, an ended tunnel claimed again with backoff (5 s, 30 s, 2 min, 5 min); `<data>/operator/alive.json`
-    at each start is K.2's post-install health check. Never start it from a window or Settings.
+    at each start is K.2's post-install health check. Never start it from a window or Settings. A port in use is tried again with the same backoff (R9);
+    the tunnel is connected only while one of `cloudflared`'s connections is up (`TunnelHealth`, R13), and with the door on
+    and no knock through it for 30 minutes it is tested from outside and the result logged. `alive.json` is written at
+    launch and again when the server opens (`serverAt`, R10). A restart or an update closes through the app's own close
+    path (`DeskLaunch.closeApp`, R8), and **one app runs on one data folder** (`InstanceLock`, `<data>/neue.lock`, R9): a
+    second start leaves before it touches a file, after waiting `InstanceLock.WAIT_MS` for the app before it — an update's
+    new build starts while the old one lets go — and kai's own Update waits for the old process before it installs
+    (`Unattended.windowsManual`), as the operator's scripts do.
   - **Crashes are kept and answered** (K.1b, `K.md` §3½): every caught crash, an unclean end, and the runtime's native
     reports go to `<data>/crashes/` (`CrashJournalWriter`, fingerprint `CrashFingerprint`: class + our first frames, no line
     numbers); `desk_crashes` lists them with a computed status ("fixed in vX" when release X's notes say `Fixes crash
@@ -1302,12 +1319,91 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     `instructions` tell Claude to look for what would make the workflow better, more robust or cheaper, and write each
     one in `docs/IMPROVEMENTS.md` (else a desk_note "Improvement: …"). `OperatorServerTest` holds the instruction.
   - `McpServerCore(pictures = true)` and `ToolSpec.readOnly` are the operator's: the CLIs' servers leave both off.
+  - **The loop's connection** (`docs/operator/REDTEAM.md`, `K.md` §8):
+    - **Words Claude sends Ai are Claude's.** They go in as `ChatTurn.by` plus `OperatorWords.LEAD`, never `personWords`,
+      and so never evidence or memory of the person. A new place that puts Claude's or an agent's words into a conversation
+      marks them so.
+    - **An operator write is proved only by its own scope** (`OperatorEvidence` through `OperatorRun.evidence`; read
+      through `ownProofTurns`), never by the panel's conversation.
+    - **The inbox is written by code** (`OperatorInbox`, `h.operator.tell`), never by a model's words. **Ai's own word**
+      (`tell_claude`, S5) gives only a kind and words; its envelope (`from`, `about`, `taint`, `thread`, `hop`, `deck`,
+      `print`) is stamped by `AiClaudeTools`, judged by `ChannelGovernor` (rates, hops, no-change stop, spend spike) and
+      delivered inside `Untrusted.wrap`. A new field of the envelope is stamped by code, never read from Ai's input
+      (`OperatorChannelLawTest`), and **every header field is one line** (`OneLine`, at stamping and at reading): a field a
+      model or a provider chose (a taint's query, the served model) can never start a line that reads as the app's. Only
+      **the panel's own run of a conversation Claude opened** speaks: it carries `ClaudeLine`, put in its context by `respond`
+      (and the panel's MCP server while it serves that run) and nowhere else; `AiModes.tellsClaude` is opted into, by a chat
+      alone; on a plan's command-line app that run gets an MCP server of its own, never the panel's shared one. Ai's messages
+      are kept apart from the app's ring (`channel.json`, read only through desk_inbox: `OperatorFiles.THROUGH_THE_INBOX`), so
+      the governor's counts and the lock never reset, and desk_ai_say is judged on `everything()` with the envelope's own ask;
+      spend that cannot be read (`AiTraces.readKnown`, strict, runs under way counted) pauses the channel, and so does a day
+      past `DAY_CEILING`; only crew writes kept, rising strictly, count as change.
+    - **The target lock** (`OperatorLock`): while any Ai message holds — from its posting until 30 minutes after Claude first
+      read it, whatever it names — no exception call (a crew's Start, Keep, answer, resume or open, `PERSON_ONLY`) and no
+      change as kai (`Reach.CHANGING`: Ai's tools of Changes or Deleting, an action not in `OperatorLock.LOOKS`, a settings
+      patch but turning the operator off); an unread one holds kai's unattended update and restart two hours at most
+      (`UNREAD_MS`). A Keep after that needs Claude's own read logged after it (`OperatorCall.reads`). Through desk_ai_tool
+      only a plain read is open (`aiToolChanges`: a look-only tool, Reading alone). Ai's answer to Claude's own turn from an
+      untainted root in a thread Claude opened (`InboxMessage.opened`, stamped by code) holds less (`OperatorLock.light`: the
+      exceptions until 5 minutes after it is read, changes until read). **Claude's turn holds from its acceptance**: a wordless
+      `ai_turn` written by code (`OperatorInbox.holdTurn`) until its answer is read, or the code's `ai_turn_end` (`endTurn`:
+      refused, failed, the person spoke, the app closed), kept in Ai's store where the lock looks; neither is ever counted as
+      Ai's (`OperatorInbox.CODE_KINDS`).
+      Reads are keyed by id and time and pruned only with their messages (`OperatorDeliveries.retain`); an unreadable file
+      reads every message unread, which a refusal's `after:` shows again. A call's reach is worked out once (`reachOf`) and
+      logged (`OperatorCall.reach`); `because` goes only on a call that acts. A new operate tool takes its place in
+      `OperatorLock.reach`; a new action that only looks joins `LOOKS`, held to it by `OperatorLooksTest`.
+    - **The crew's root is a task in the taint** (`outside.json` under `root`): its outside reads, the reports it reads and
+      the provider's own web it ran; a spawn and a note carry the sender's taint to the receiver. **What the desk does not
+      know is Claude's alone** (`Unwatched`, decided as (b), 2026-12-08): a conversation not begun here (`@desk`,
+      `markHere`/`begunHere`) or arrived by sync (`arrived`) is a value of its own, never a taint source, read only through
+      `CrewReviews.forClaude` and `OperatorKeep.crewWrite`'s `unknown` (the envelope, a turn's hold, the operator's Keep);
+      crew review and Heavy Swarm read real reads alone, as on 1.2.20, and an unreadable record is tainted for every reader.
+      A new place that makes a conversation on this desk marks it before anything in it can spawn.
+    - **Turns between them** (S6, `desk_ai_say`): Claude's turn goes in only through `claudeSays` → `sendTurn(…, BY)`, which
+      never takes the person's draft or pictures; Ai answers under the person's own tiers (never an `OperatorRun`), and its
+      answer goes to the inbox as `ai_reply` (`replyToClaude`), governed like any message of Ai's. One speaker at a time
+      (`[busy]`), the panel is never switched under kai, a turn is taken only when its answer could arrive
+      (`ChannelGovernor.mayTurn`), and the person speaking there closes Claude's thread.
+    - **Crews that keep going** (G1, `CrewCarryOn`): at a profiled crew root's answer, the supervisor (code) cues it on while
+      its plan (`todo_write`) or the profile's `parts` are open, or when it ran out of rounds (`RunProfile.rootSteps`,
+      overnight 200) — never after a Stop or an error, never past the budget, a stop after 3 unchanged cues, at most 40. The
+      cue is a turn by `CrewCarryOn.BY` ("app:crew"), never the person's words; a part is done only when the plan marks it
+      `[x]`. A root cut off by a restart is cued again when its conversation is the panel's and idle (`resumeRoot`). Why a
+      root's run ended is kept in its crew's log (`CrewEntry.why`, `CrewSnapshot.overWhy`, said by desk_runs).
+    - **Every turn that is not the person's says who wrote it** (`ChatTurn.by`): Claude's, the supervisor's, an agent's brief,
+      a schedule's (`Schedules.BY`). A thread begins only at the person's words or Claude's opening brief.
+    - **The decision log** (G2, `desk_decisions`, `core/operator/DecisionLog`): read off the stores that keep each decision,
+      never a second copy — proposals, Heavy Swarm's journal, crews' writes, the operator's own settings changes — each row
+      with its file and id and who its record says decided. **The 30-day law** (`DecisionLaw`): the operator never reverses a
+      decision of kai's within 30 days (a draft's, an edit or an undo against a proposal, a setting changed since Claude set
+      it); kai's are read only from records with a person's provenance or none, never one Claude or Ai wrote. **A deck's cards
+      are read by card** (`DecisionLaw.deckChange`, the deck before and after, `CardIdentity`), in one place for every path
+      Claude's hand changes a deck (`OperatorDeckLaw`: Ai's deck tools under an `OperatorRun`, desk_action UNDO/REDO,
+      delete_deck); **Claude's settings changes are kept as applied** (`ClaudeSettings`, `operator/settings.json`, device
+      only), and `set_setting` under an `OperatorRun` asks the same. A new store of decisions joins `DecisionLog`, and a new
+      operate path that can reverse one asks `DecisionLaw`. A model's words in a computed answer are `OneLine.quoted`.
+    - **The digest** (G4, `desk_digest`, `core/operator/OperatorDigest`): what ran, ended, was decided, refused, spent, the
+      channel's volume apart, health and contact, since the last digest read — computed from the logs, never by a model, each
+      line naming its files. **Missed check-ins** (G3, `CheckIns`): a reader declares its cadence in `desk_hello`
+      (`check_in_hours`, kept as `OperatorReader.every`); past it and its grace, the app tells kai once a spell (at opening
+      and hourly) and the digest says it; any call stamps the reader it names, and a missed check-in's note stays until
+      dismissed, said once a miss across restarts (`operator/checkins.json`). A new log the loop writes joins the digest.
+    - **Seeing the window** (S7): `desk_tree` is the window's accessibility tree through Java's own API (`WindowSight`, on
+      the window's thread), and `desk_screenshot` crops and compares (`ShotCompare`) in the window's pixels. Never a second
+      tree or an offscreen render over the live holders.
+    - **Operate tools take `request_id`.** A new operate tool gets it from `OperatorTools.operate`.
   - **Where the operator is the exception** (K.2, on kai's word of 2026-12-04; never "fix" these back). Claude at your desk
     operates *as kai*, so it may do what this file elsewhere reserves for the person's own hand:
     - **`DeskAction.PERSON_ONLY`**: `desk_action` runs any action, these included (they stay out of `run_action`: Ai is not kai);
     - **a crew's Start** (`desk_crew` `start`, recorded as asker `operator:claude`) and **Keep / Undo / Hold** of a crew's
       writes and Heavy Swarm's drafts (journalled `DecidedBy.OPERATOR`, said "Claude, for you at the desk"), through the
-      person's own functions, past every gate the person passes and no other;
+      person's own functions, past every gate the person passes and no other — **and a write that read from outside the app
+      only when it is verified** (K6, kai, 2026-12-07: "have claude be the judge on keeping even for outside sources, but they
+      must be verified"): `OperatorKeep` judges it by code alone — every number a CHECKED ledger proof of the app's own tools
+      on the deck as it is, every playbook entry a current check (`Play.trust`) or, for a swarm draft, a passing run on this
+      version of the deck — and Claude must have read it first; anything else is kai's own Keep. The Keep is journalled with
+      the proofs it rested on. Ai itself never keeps a tainted write. None of these while the target lock holds;
     - **Ai's tools as the person** (`desk_ai_tool`, under `OperatorRun`: tiers read as Allow, no ask-first) — for **the one
       call its `callId` names**, never a loop a handler runs inside it — and only `neue/operator/` makes an `OperatorRun`
       (`OperatorLawTest`);

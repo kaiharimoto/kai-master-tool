@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue.operator
 
 import com.kaiharimoto.neue.ai.SecretStore
+import com.kaiharimoto.mastertool.core.operator.ShotBox
+import com.kaiharimoto.mastertool.core.operator.SightNode
 
 /** The desk's operator: [OperatorServer] on 127.0.0.1, [WindowGrab] for its picture. */
 actual object OperatorPlatform {
@@ -22,4 +24,8 @@ actual object OperatorPlatform {
     actual fun keep(key: String, value: String): Result<Unit> = SecretStore.putChecked(key, value)
 
     actual suspend fun screenshot(maxWidth: Int): Result<ByteArray> = WindowGrab.grab(maxWidth)
+
+    actual suspend fun shot(maxWidth: Int, crop: ShotBox?): Result<Shot> = WindowGrab.shot(maxWidth, crop)
+
+    actual suspend fun tree(): Result<SightNode> = WindowSight.tree()
 }

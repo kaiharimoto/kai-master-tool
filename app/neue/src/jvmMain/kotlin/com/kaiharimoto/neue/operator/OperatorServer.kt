@@ -8,6 +8,9 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.threads
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAddress
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
+import com.kaiharimoto.mastertool.core.operator.OperatorCodes
+import com.kaiharimoto.mastertool.core.operator.OperatorLock
+import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.operator.OperatorDoor
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.OperatorProbe
@@ -51,6 +54,7 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
         serverVersion = desk.version,
         instructions = OperatorTools.INSTRUCTIONS,
         pictures = true,
+        icons = OperatorIcons.all,
     )
 
     val port: Int get() = server?.address?.port ?: 0
@@ -160,6 +164,11 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
             OperatorCall(
                 t0, k?.way?.word ?: "?", k?.address ?: "?", use.name, OperatorLog.inputFor(use.name, use.input), ok = !result.isError,
                 ms = System.currentTimeMillis() - t0, client = k?.client.orEmpty(), why = if (result.isError) result.content.take(200) else "",
+                code = if (result.isError) OperatorCodes.of(result.content) else "",
+                // What a read covered, by code (S5): a Keep after an Ai message is held to a read of Claude's own after it.
+                reads = if (result.isError) emptyList() else OperatorLock.readTargets(use.name, ToolArgs.string(use.input, "id"), ToolArgs.string(use.input, "path")),
+                // What an operate call is, by code (the second review, L10): `because` is written only on one that acts.
+                reach = if (use.name in OperatorTools.operateNames) OperatorLock.reachOf(use.name, use.input).name.lowercase() else "",
             ),
         )
         return result

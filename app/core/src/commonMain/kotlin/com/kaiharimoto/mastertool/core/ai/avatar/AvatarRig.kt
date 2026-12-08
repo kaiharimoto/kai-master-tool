@@ -108,15 +108,20 @@ class AvatarRig(val glyph: Boolean = false, seed: Int = 7, var still: Boolean = 
     private var pointerY = Float.NaN
     private var pointerAt = -99f
 
-    /** When the eyes last had somewhere new to go: the pointer moved, or the drift picked a new spot. */
+    /**
+     * When the eyes last had somewhere new to go by the face's own clock: the drift picked a new spot. A pointer move is not
+     * one (IMPROVEMENTS #41): the eyes read the pointer at each step the face's clock makes, and a move never asks for more.
+     */
     private var turned = -99f
 
     val frame = AvatarFrame()
 
     /**
      * Whether the next frame is wanted soon (the performance pass, 2026-10): a face changing or a brisk one, eyes
-     * still on their way somewhere, a blink under way or due. Otherwise only a slow breath moves, and the face's
-     * loop may step it less often — the same motion, read off the same clock, drawn fewer times a second.
+     * still on their way somewhere of the face's own choosing (a drift), a blink under way or due. Otherwise only a slow
+     * breath moves, and the face's loop may step it less often — the same motion, read off the same clock, drawn fewer
+     * times a second. The pointer never makes it lively (IMPROVEMENTS #41): the window repainted on most pointer moves
+     * because the face, turning to the pointer, asked for every frame.
      */
     var lively = true
         private set
@@ -185,7 +190,7 @@ class AvatarRig(val glyph: Boolean = false, seed: Int = 7, var still: Boolean = 
     }
 
     /** A blink under way, or due before a calm step would come round. */
-    private fun blinkNear(): Boolean {
+    internal fun blinkNear(): Boolean {
         if (nextBlink - clock < BLINK_LEAD) return true
         for (b in blinks) if (clock - b > -BLINK_LEAD && clock - b < BLINK_DURATION) return true
         return false
@@ -198,7 +203,6 @@ class AvatarRig(val glyph: Boolean = false, seed: Int = 7, var still: Boolean = 
             pointerX = px
             pointerY = py
             pointerAt = clock
-            turned = clock
         }
         if (!px.isNaN() && clock - pointerAt < GAZE_STALE) {
             val dist = hypot(px, py) + 140f + size * .4f

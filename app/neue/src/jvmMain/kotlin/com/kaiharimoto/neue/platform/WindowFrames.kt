@@ -4,6 +4,7 @@ import org.jetbrains.skiko.SkiaLayer
 import org.jetbrains.skiko.SkikoRenderDelegate
 import java.awt.Component
 import java.awt.Container
+import java.lang.management.ManagementFactory
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -34,7 +35,14 @@ object WindowFrames {
         }
     }
 
+    @Volatile private var drawn = false
+
     private fun tick() {
+        // The first frame any window draws, in the log with how long the start took (docs/PERFORMANCE.md §2, opening things).
+        if (!drawn) {
+            drawn = true
+            DiagnosticLog.event("first frame drawn, ${sinceStartMs()} ms after the process began, ${DiagnosticLog.sinceStartedMs()} ms after its log")
+        }
         val second = System.nanoTime() / 1_000_000_000L
         val i = (second % SLOTS).toInt()
         synchronized(counts) {
@@ -55,6 +63,9 @@ object WindowFrames {
             return sum
         }
     }
+
+    /** Milliseconds since this process began: the JVM's own start time, which the launcher's process shares. */
+    fun sinceStartMs(): Long = System.currentTimeMillis() - ManagementFactory.getRuntimeMXBean().startTime
 
     /** The render API the last window counted draws with (DIRECT3D, OPENGL, SOFTWARE_FAST…), null before one is. */
     fun api(): String? = runCatching { lastLayer?.renderApi?.name }.getOrNull()

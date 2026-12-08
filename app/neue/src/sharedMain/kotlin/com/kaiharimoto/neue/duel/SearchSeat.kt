@@ -152,6 +152,7 @@ internal class TableDoor(
     /** [move] made on the table, asking the person each choice of theirs it reaches; null when made, else why not. */
     private suspend fun make(move: FxMove, choose: SeatDoor.Choose): String? {
         val given = ArrayList<List<Int>>()
+        // not ambient: a search seat's move made again with each choice the person gives, then its pace once made
         while (true) {
             val g = duels.game ?: return "There is no duel on the table."
             val s = g.state

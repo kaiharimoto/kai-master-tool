@@ -31,9 +31,12 @@ class AiModesTest {
             AiSession.MODE_DUEL to setOf("consult"), AiSession.MODE_WORLD to emptySet(), AiSession.MODE_MATCH to setOf("consult"),
             "a newer build's mode" to emptySet(),
         )
+        // S5 and its review (finding 4): Ai's word to Claude is opted into — a chat alone, which is what a conversation Claude
+        // opens is — and closed everywhere else, a mode this build does not know included ([AiModes.Mode.tellsClaude]).
         before.forEach { (mode, closed) ->
             val course = if (mode == AiSession.MODE_COURSE) emptySet() else CourseTools.names
-            assertEquals(closed + course, AiTools.barredIn(mode), mode)
+            val claude = if (mode == AiSession.MODE_CHAT) emptySet() else ClaudeTools.names
+            assertEquals(closed + course + claude, AiTools.barredIn(mode), mode)
         }
         assertEquals(AiModes.ALL.map { it.id }.toSet(), before.keys - "a newer build's mode", "every mode in the table, once")
         assertEquals(AiModes.ALL.size, AiModes.ALL.map { it.id }.toSet().size)

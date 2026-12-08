@@ -854,6 +854,21 @@ class DeckBuilderState(
         if (steps > 0) repeat(steps) { undo() } else repeat(-steps) { redo() }
     }
 
+    /**
+     * The decks [steps] undos (or redos, [redo]) would leave open, one after each step, each with its deck's id — without
+     * taking them: what a check made before the steps reads (the operator's 30-day law, the review of G2). Empty when there
+     * is nothing to undo or redo.
+     */
+    fun peekHistory(redo: Boolean, steps: Int = 1): List<Pair<Deck, String?>> {
+        val stack = if (redo) redoStack else undoStack
+        var id = deckId
+        return (0 until steps.coerceIn(0, stack.size)).map { i ->
+            val e = stack[stack.size - 1 - i]
+            e.identity?.let { id = it.id }
+            e.deck to id
+        }
+    }
+
     fun undo() {
         val entry = undoStack.removeLastOrNull() ?: return
         // Symmetric: only an entry that restores identity or groups captures

@@ -26,10 +26,17 @@ object AiModes {
          * tested. The person's seminars are closed there ([SeminarTools]): what they said about a hand is their answer.
          */
         val blind: Boolean = false,
+        /**
+         * It may send Claude a message (`tell_claude`, S5): opted into, never by default (the review of S5, finding 4) — a
+         * chat, which is what a conversation Claude opens is (the panel's, a crew's root). Never an agent, a study's step, a
+         * seat at a table, Heavy Swarm's machinery, blind work, or a mode added later until it says so: a word out is a word
+         * that could come back.
+         */
+        val tellsClaude: Boolean = false,
     )
 
     val ALL: List<Mode> = listOf(
-        Mode(AiSession.MODE_CHAT),
+        Mode(AiSession.MODE_CHAT, tellsClaude = true),
         // Fine Tuning, its own study, from first principles, rewriting the guide and writing the book: the deck stays as it is.
         Mode(AiSession.MODE_TUNE, changesDecks = false, opensOtherDecks = false),
         Mode(AiSession.MODE_STUDY, changesDecks = false, opensOtherDecks = false),
@@ -67,4 +74,7 @@ object AiModes {
 
     /** [id]'s mode; a mode this build does not know (a newer one's session) is read as a chat, as it always was. */
     fun of(id: String): Mode = byId[id] ?: byId.getValue(AiSession.MODE_CHAT)
+
+    /** Whether a conversation in [id] may send Claude a word: only a mode that says so; a mode this build does not know never. */
+    fun tellsClaude(id: String): Boolean = byId[id]?.tellsClaude == true
 }

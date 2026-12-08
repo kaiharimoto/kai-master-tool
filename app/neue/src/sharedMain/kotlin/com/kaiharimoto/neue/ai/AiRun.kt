@@ -1,6 +1,9 @@
 package com.kaiharimoto.neue.ai
 
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.kaiharimoto.mastertool.core.ai.crew.Taint
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import kotlinx.coroutines.NonCancellable
 import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
@@ -23,6 +26,9 @@ import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.launch
+import com.kaiharimoto.mastertool.core.ai.ClaudeTools
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
+import kotlin.coroutines.EmptyCoroutineContext
 
 // Ai's run, from a message sent to the answer's end (H.3, moved out of `AiState.kt` unchanged): the loop started on the
 // conversation and its connection, and everything settled once it ends or is stopped. The state stays in `AiState`.
@@ -33,11 +39,21 @@ import kotlinx.coroutines.launch
  * [AiTools.DUEL_WORDS] (the red team's R11): it moves, peeks and watches nothing.
  */
 internal fun AiState.respond(start: AiSession, connection: AiConnection, correction: Boolean = false): Boolean {
-    val model = runCatching { backendFor(connection) }.getOrElse {
+    // A word to Claude only from the run of a conversation Claude opened, carried in its context (the review of S5, finding 4).
+    val line = claudeLine(start)
+    // On a plan's command-line app, that run reaches the app's tools through an MCP server of its own (the second review,
+    // L6): the line is granted by which server a call came in on, never by a global the panel's shared server reads — a CLI
+    // process outliving a stopped run, or its own helpers, can never speak as the conversation.
+    val lineTools = if (line && runsAsCli(connection)) {
+        ownMcp(ToolTiers.offered(tools, prefs, connection)) { call -> withContext(Dispatchers.Main + ClaudeLine(start.id)) { host.run(call) } }
+    } else null
+    val model = runCatching { if (lineTools != null) newBackend(connection, lineTools) else backendFor(connection) }.getOrElse {
+        lineTools?.stop()
         problem = (it.message ?: "Could not connect.") to true
         return false
     }
     running = true
+    cutShort = false
     queueMidRun = model.takesQueueMidRun
     runConnection = connection
     consultsInRun = 0
@@ -67,7 +83,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
         AiSession.MODE_EFFECTS -> AgentLoop.MAX_STEPS * 3
         // Thinking hard at the table is reading more before moving: the playbook, the course, the cards.
         AiSession.MODE_DUEL -> DuelPrefs.steps(h.neue.prefs.duel.aiStrength, AgentLoop.MAX_STEPS)
-        else -> AgentLoop.MAX_STEPS
+        // A crew's root takes its rounds from its profile (G1, IMPROVEMENTS #12): an overnight answer is not 24 rounds long.
+        else -> crews.profileOf(start.id)?.sanitised()?.rootRounds ?: AgentLoop.MAX_STEPS
     }
     // A matchup learned with the deck (wave 1) is a second study in the same run: half as many rounds again.
     val matchupRounds = if (start.againstId != null && start.mode in AiSession.DECK_MODES) (if (start.mode == AiSession.MODE_TUNE) intensity.questions * 2 else intensity.steps / 2) else 0
@@ -92,7 +109,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     // A holder of this run's own (the review of 46658159): Stop and a quick resend overlap, and the old run's cleanup must
     // let go of its claims only, never the new run's.
     val studyHolder = tuneCrew(start)?.let { "$it#$token" }
-    job = scope.launch {
+    job = scope.launch(if (line) ClaudeLine(start.id) else EmptyCoroutineContext) {
         try {
             if (studyHolder != null) {
                 crews.jobsAlive += studyHolder
@@ -114,7 +131,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                     // At the table, the table's tools only (1.0.85): the rest cost every round thousands of tokens.
                     AiSession.MODE_DUEL -> tools.filter { it.name in (if (wordsOnly) AiTools.DUEL_WORDS else AiTools.DUEL) }
                     else -> AiTools.barredIn(start.mode).let { barred -> tools.filter { it.name !in barred } }
-                },
+                }.filter { line || it.name !in ClaudeTools.names },
                 prefs,
                 connection,
             )
@@ -143,7 +160,15 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                         ranResults = ranResults + (event.result.id to event.result)
                         runningCall = null
                     }
-                    is AgentEvent.ToolSeen -> activity = activity + Part.Activity(event.name, event.summary)
+                    is AgentEvent.ToolSeen -> {
+                        activity = activity + Part.Activity(event.name, event.summary)
+                        // The provider's own web or a command-line app's own reach never passes through the app: the root that
+                        // ran it is tainted by it (REDTEAM X2, S5), as an agent offered the provider's web is from its start.
+                        if (crews.here && Taint.providerReads(event.name)) {
+                            val source = OneLine.of("${Taint.PROVIDER_WEB}: ${event.name} ${event.summary}")
+                            withContext(Dispatchers.IO) { crews.reviews.taint(start.id, CrewEntry.ROOT, listOf(source)) }
+                        }
+                    }
                     is AgentEvent.Appended -> {
                         // What it thought, kept in front of what it said, for the chat alone (1.0.47).
                         val thought = reasoning.trim().takeIf { it.isNotEmpty() && event.turn.role == Role.ASSISTANT }?.let { listOf(Part.Reasoning(it)) }.orEmpty()
@@ -177,6 +202,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                     is AgentEvent.Done -> {
                         if (event.served.isNotBlank()) served = Triple(connection.id, connection.model, event.served)
                         session?.let { commit(it.copy(usage = it.usage + event.usage)) }
+                        cutShort = event.outOfSteps
                     }
                     is AgentEvent.Failed -> problem = (
                         // A model that cannot see, sent a picture, says so in its own words; say it plainly.
@@ -189,6 +215,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                 }
             }
         } finally {
+            // The run's own MCP server and backend end with it.
+            lineTools?.let { tools -> runCatching { tools.stop() }; closeBackend(model) }
             if (studyHolder != null) withContext(NonCancellable) {
                 crews.board.release(studyHolder)
                 crews.jobsAlive -= studyHolder
@@ -244,8 +272,11 @@ internal fun AiState.finish(token: Int, runSession: String) {
     working = null
     tool = null
     running = false
-    // A crew's root has answered: with no agent working, the crew's run is over (O.2a's review, 3).
-    crews.rootDone(runSession)
+    // A crew's root has answered: the supervisor cues it on while its work and budget remain (G1); else, with no agent
+    // working, the crew's run is over (O.2a's review, 3).
+    carryOn(runSession)?.let { why -> crews.rootDone(runSession, why) }
+    // An answer to Claude's turn goes back to Claude (S6), in the envelope and under the governor.
+    replyToClaude(runSession, stopping, problem?.first)
     // The run is over before anything below starts another (completeTuning stops, then begins).
     job = null
     // Finish asked Ai for its report first (1.0.54): now the session ends for real.

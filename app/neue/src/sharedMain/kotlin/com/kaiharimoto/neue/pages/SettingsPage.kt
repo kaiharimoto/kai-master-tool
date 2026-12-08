@@ -436,6 +436,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
         var left by remember { mutableStateOf(0L) }
         var devices by remember { mutableStateOf(RemoteDoor.devices(ai)) }
         LaunchedEffect(code) {
+            // not ambient: the remote pairing code's countdown, a second a step, while a code is shown
             while (code != null) {
                 left = RemoteDoor.windowLeft()
                 devices = RemoteDoor.devices(ai)

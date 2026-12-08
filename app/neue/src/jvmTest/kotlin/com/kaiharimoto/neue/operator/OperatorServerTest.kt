@@ -109,6 +109,10 @@ class OperatorServerTest {
     fun initializeListsTheToolsWithTheirHints() {
         val init = result(post(rpc("initialize", """{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}""")))
         assertEquals("neue-desk", init["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        // Its own icons, inside the answer (MCP 2025-11-25): Ai's mark in four sizes, PNGs as data, nothing fetched.
+        val icons = init["serverInfo"]!!.jsonObject["icons"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("48x48", "96x96", "192x192", "512x512"), icons.map { it["sizes"]!!.jsonArray.single().jsonPrimitive.content })
+        icons.forEach { assertTrue(it["src"]!!.jsonPrimitive.content.startsWith("data:image/png;base64,iVBORw0KGgo"), it.toString().take(80)) }
         assertTrue("ai/crews/<conversation>/log" in init["instructions"]!!.jsonPrimitive.content)
         // kai, 2026-12: every connection looks for improvements and writes them down.
         assertTrue("docs/IMPROVEMENTS.md" in init["instructions"]!!.jsonPrimitive.content)

@@ -536,7 +536,8 @@ internal fun AiState.reflect(finished: AiSession) {
     // Read once: a conversation reopened and left again is reflected on for what is new.
     save(finished.copy(reflected = finished.turns.size))
     // The person's words wherever they are, queued ones in a results turn too (2026-12, `ChatTurn.personWords`).
-    val transcript = finished.turns.drop(finished.reflected).filter { !it.isToolResults || it.hasQueued }.joinToString("\n") { t ->
+    // Claude's words to Ai are never learned as the person's (REDTEAM S1): left out of what the reflection reads.
+    val transcript = finished.turns.drop(finished.reflected).filter { (!it.isToolResults || it.hasQueued) && it.by.isEmpty() }.joinToString("\n") { t ->
         (if (t.role == Role.USER) "Person: " + t.personText else "$name: " + t.text).take(1200 + 8)
     }.takeLast(16_000)
     val allowed = tools.filter { it.name == "memory" || it.name == "memory_read" }

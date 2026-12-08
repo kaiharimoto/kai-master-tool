@@ -200,6 +200,7 @@ class CourseExams(private val ai: AiState) {
         )
         var k = 0
         var tries = 0
+        // not ambient: an exam sitting, a held-out position at a time, until every one is answered
         while (k < points.size) {
             val p = points[k]
             if (answers.any { it.id == p.id }) {
