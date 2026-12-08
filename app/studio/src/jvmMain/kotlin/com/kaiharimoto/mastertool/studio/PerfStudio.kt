@@ -21,7 +21,7 @@ import java.util.Locale
 
 /**
  * The studio's performance measures for Part 2 of the performance work (`docs/PERFORMANCE.md` §2): `--perf=zen`, `--perf=pointer`,
- * `--perf=open`. Each writes `<name>.perf.txt` (and a JFR recording where it says so) beside the picture. Measuring only: in
+ * `--perf=open`, `--perf=inspector`. Each writes `<name>.perf.txt` (and a JFR recording where it says so) beside the picture. Measuring only: in
  * nothing shipped, and a run's numbers are software Skia's on the machine it ran on.
  */
 internal object PerfStudio {
@@ -92,13 +92,14 @@ internal object PerfStudio {
         close()
     }
 
-    suspend fun run(kind: String, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders, width: Int, height: Int, out: File, name: String) {
+    suspend fun run(kind: String, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders, width: Int, height: Int, out: File, name: String, rounds: Int = 20) {
         Recompositions.install()
         val l = Lines("$name-$kind", out)
         when (kind) {
             "zen" -> zen(l, scene, clock, h)
             "pointer" -> pointer(l, scene, clock, h, width, height, out, name)
             "open" -> open(l, scene, clock, h)
+            "inspector" -> inspector(l, scene, clock, h, out, name, rounds)
             else -> l.add("unknown --perf=$kind")
         }
         l.write()
@@ -266,6 +267,48 @@ internal object PerfStudio {
                 "composition ${stats(heavy.map { composing[it] })}; the other ${light.size}: ${stats(light.map { whole[it] })}")
             heavyNames.entries.sortedByDescending { it.value }.take(25).forEach { (nm, c) -> l.add("  $label heavy: $nm ×${c / heavy.size} a move") }
         }
+    }
+
+    // ---- 2b. the inspector (F2) --------------------------------------------------------------------------------------------
+
+    /**
+     * The inspector shown a new card again and again, as a hover across the deck shows one (`neue.hovered`): Compose's own work
+     * for each new card (composition, layout, the draw recorded; no raster), the composables it ran and what by name, the same
+     * card again for the floor, and a JFR recording of the whole for where the time goes.
+     */
+    private suspend fun inspector(l: Lines, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders, out: File, name: String, rounds: Int) {
+        val byId = h.builder.index
+        val cards = h.builder.deck.main.distinct().mapNotNull { byId.byId(it) }.take(12)
+        l.add("inspector: ${cards.size} cards of the deck, shown in turn")
+        repeat(3) { cards.forEach { c -> h.neue.hovered = c; clock.composeOnly() } } // warm: every card's text laid out once
+        val whole = ArrayList<Double>()
+        val composing = ArrayList<Double>()
+        val runs = ArrayList<Int>()
+        val names = HashMap<String, Int>()
+        val rec = recording()
+        Recompositions.reset(); Recompositions.on = true
+        repeat(rounds) {
+            for (c in cards) {
+                val c0 = Recompositions.composingNanos
+                val r0 = Recompositions.total
+                val before = HashMap(Recompositions.byName)
+                h.neue.hovered = c
+                whole += clock.composeOnly() / 1e6
+                composing += (Recompositions.composingNanos - c0) / 1e6
+                runs += Recompositions.total - r0
+                Recompositions.byName.forEach { (nm, k) -> val d = k - (before[nm] ?: 0); if (d > 0) names.merge(nm, d, Int::plus) }
+            }
+        }
+        Recompositions.on = false
+        rec.save(File(out, "$name-inspector.jfr"))
+        l.add("a new card in the inspector, Compose only: ${stats(whole)}; composition alone ${stats(composing)}; composables a card: mean ${runs.average().toInt()}, most ${runs.max()}")
+        names.entries.sortedByDescending { it.value }.take(30).forEach { (nm, k) -> l.add("  a new card: $nm ×${k / runs.size} a card") }
+        // The floor: the same card again changes nothing.
+        val same = ArrayList<Double>()
+        repeat(60) { h.neue.hovered = cards.first(); same += clock.composeOnly() / 1e6 }
+        l.add("the same card again, Compose only: ${stats(same)}")
+        h.neue.hovered = null
+        clock.composeOnly()
     }
 
     // ---- 4. opening things ------------------------------------------------------------------------------------------------

@@ -1443,7 +1443,7 @@ fun neueMain(args: Array<String>) {
                 println("[neue-studio] ${file.name}  ${shot.size / 1024} KiB  $missing without a picture")
             }
             // --perf=zen|pointer|open: the performance work's measures (PerfStudio), written to <name>-<kind>.perf.txt.
-            map["perf"]?.let { PerfStudio.run(it, scene, clock, h, width, height, out, name) }
+            map["perf"]?.let { PerfStudio.run(it, scene, clock, h, width, height, out, name, rounds = map["perf-rounds"]?.toIntOrNull() ?: 20) }
             // --measure: the page's frame and memory budget (Phase I, I.7; F5). Once settled: whether it still asks for frames
             // with nothing moving, 30 whole repaints timed (each frame asked for is the window repainted), and the heap after a
             // collection — written beside the picture as <name>.measure.json, for tools/budgets.py.
