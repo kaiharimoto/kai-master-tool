@@ -12,9 +12,9 @@ import kotlin.test.fail
  * (`tools/harness/WinScripts.java`; IMPROVEMENTS #36). Every other test reads these scripts as text; 1.2.19's update
  * waited no time because `timeout` needs a console, and text cannot show that.
  *
- * Paths are `@DIR@\…` and the process to wait for is [PID], replaced by the runner with each scenario's own. The
- * scripts are called by their parameter count, not their signature: the update scripts gain parameters (the quit file,
- * 2026-12-08) and this test must not be the thing that stops them; a count it does not know fails here, by name.
+ * Paths are `@DIR@\…`, the program's name `@IMAGE@` and the process to wait for [PID], replaced by the runner with each
+ * scenario's own. The scripts are called by their parameter count, not their signature: the update scripts gain parameters
+ * (the quit file, 2026-12-08) and this test must not be the thing that stops them; a count it does not know fails here.
  */
 class WindowsScriptsExportTest {
     private val dir = File("build/windows-scripts")
@@ -79,7 +79,10 @@ class WindowsScriptsExportTest {
         const val DIR = "@DIR@"
         const val NEW = "$DIR\\new.msi"
         const val KEPT = "$DIR\\kept.msi"
-        const val EXE = "$DIR\\neue.cmd"
+        // The program's name is a placeholder too: the scripts wait on the old process by its pid and this name together, and
+        // end the new build by it, so the runner gives each scenario's stand-in program its own (run 47983668939: with
+        // neue.cmd here, no stand-in ever had the scripts' image, and no wait waited).
+        const val EXE = "$DIR\\@IMAGE@.exe"
         const val ALIVE = "$DIR\\alive.json"
         const val LOG = "$DIR\\update.log"
         const val QUIT = "$DIR\\quit"
