@@ -1,0 +1,62 @@
+# Decisions in force
+
+Written only by the orchestrating session, on `claude/lucid-franklin-yc4auk`. Every build session reads the newest copy
+before each push:
+
+    git fetch origin claude/lucid-franklin-yc4auk && git show FETCH_HEAD:docs/harness/DECISIONS.md
+
+A message can arrive hours late; this file cannot. Where a message and this file disagree, this file wins. Newest
+decisions are at the top of each section, each with its date (UTC).
+
+## Everyone
+
+- 2026-12-08 · A claim names its evidence: a CI run id, a line of kai's log, a test's name, or "my word only". A claim
+  about speed or memory is unproven until kai's PC's log shows it.
+- 2026-12-08 · kai's PC is the configuration of record: Windows 11, Direct3D, a 240 Hz display, Chessy as the persona,
+  docked on the Builder, left overnight while Ai works, often minimized. A rest or speed rule is tested in that state.
+- 2026-12-08 · `main` is 28651ae3 or later; merge it, never rebase.
+- 2026-12-07 · Only the orchestrating session edits `docs/IMPROVEMENTS.md`. Put candidates in your report.
+- 2026-12-07 · Never re-run CI to get green on a test that touches memory, rest or timing of your own change. Say so.
+- 2026-12-07 · The app never updates itself. Claude installs a checked release through `desk_update`, by hand.
+
+## Releases
+
+- Checkpoint 2 (neue-v1.2.21 / v1.4.96): the operator branch after its second review's fixes, and the performance
+  round. It waits on: Chessy resting (frames 0 at rest, minimized 0), the overnight rule (Ai working keeps only the
+  work's own drawing awake), the mesh leak test's numbers, the review's findings A to H.
+- Neue UI ships whole, on both tracks, at the end. No slice is released alone.
+
+## Operator (`claude/operator-loop`)
+
+- 2026-12-08 · Fix the second review's findings A to H, a test each, on top of 25a0314. No new features before that.
+- 2026-12-08 · The update health check requires the operator's server up when it was on before the update.
+- 2026-12-08 · L5 as built: tray answer, resume and open are held with Keep, Start and PERSON_ONLY for five minutes.
+- After checkpoint 2: AUTONOMY step 3 (paired measures, one-tap feedback), R14. The Windows runner job (#36) is the
+  harness session's.
+
+## Performance (`claude/perf`)
+
+- 2026-12-08 · Top: why Chessy never rests on 1.2.20 (235 frames a second visible, 63 minimized, on kai's PC), with
+  file and line before the fix. Then rest shots with persona = chessy at 60, 144 and 240 Hz, and minimized.
+- 2026-12-08 · Faces rest after a minute without input or when unfocused, whether or not Ai works. Same pixels while
+  a person is present.
+- 2026-12-08 · `ChessyMeshLeakTest`: isolate it, keep its limit, ten runs on main and ten on the branch, numbers.
+- Then: F2, the structural table key, Settings by section, the class archive (with its proofs), `LANGUAGE.md` final.
+
+## Neue UI (`claude/neue-ui`)
+
+- 2026-12-08 · Order: the other pages (4b) with the merges and the touch-target test in one push; then read
+  `docs/neue-ui/LAYOUT.md` (claude/neue-ui-material 6c42621) whole; then the builder's panes; then Material
+  (`docs/neue-ui/MATERIAL.md`, c0dc268) as its own slice.
+- 2026-12-08 · The builder is kai's layout 2, One side column. Say before building if a rule cannot be met.
+- 2026-12-08 · Android's launcher icon is Ai's, one icon, no alias; the Logo setting changes the in-app logo only.
+- 2026-12-08 · Site publishing is this branch's, under five conditions: a closed file list held by `SiteLawTest`;
+  take-down leaves the icons and says so; a file the app did not write is named in the confirm; only kai's click;
+  og and icon links point only at the site's own address.
+- 2026-12-07 · Chessy's name is `chessy` in lower case with a Japanese emoticon, terminal style. No logo for her.
+- 2026-12-07 · Captions sit on a paper halo shaped by the glyphs, never a rectangle.
+- 2026-12-07 · Material rests with `Ambient`. The shader path is primary.
+
+## Harness (`claude/harness`)
+
+- 2026-12-08 · Scope and order: `docs/harness/PLAN.md`. Nothing here widens a permission (AUTONOMY A5).
