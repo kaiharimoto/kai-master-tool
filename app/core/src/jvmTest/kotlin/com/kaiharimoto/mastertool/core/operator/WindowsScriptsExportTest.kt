@@ -42,6 +42,8 @@ class WindowsScriptsExportTest {
             "windows",
             8 to arrayOf<Any?>(NEW, KEPT, EXE, ALIVE, VERSION, FROM, LOG, PID),
             9 to arrayOf<Any?>(NEW, KEPT, EXE, ALIVE, VERSION, FROM, LOG, PID, QUIT),
+            // The tenth is whether the check asks for the server too (Unattended.needsServer); off, as a desk with the operator off.
+            10 to arrayOf<Any?>(NEW, KEPT, EXE, ALIVE, VERSION, FROM, LOG, PID, QUIT, false),
         )?.let { written["update.cmd"] = it }
         call(
             "windowsRollback",

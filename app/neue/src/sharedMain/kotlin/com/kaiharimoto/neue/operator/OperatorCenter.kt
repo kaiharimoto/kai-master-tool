@@ -476,6 +476,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         if (watchingCheckIns) return
         watchingCheckIns = true
         scope.launch {
+            // not ambient: an hourly look at a file; it draws nothing but a note when a check-in was missed
             while (true) {
                 if (prefs.on) {
                     val readers = withContext(Dispatchers.IO) {
@@ -516,6 +517,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         if (watching) return
         watching = true
         scope.launch {
+            // not ambient: a half-hourly test of the tunnel off the frame thread; it writes a log line and draws nothing
             while (true) {
                 delay(QUIET_MS)
                 val p = prefs
