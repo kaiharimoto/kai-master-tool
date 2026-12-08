@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.SeminarTools
+import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.ai.report.book.SuggestionsTool
 
 /**
  * Whether what Ai is about to write into a deck's guide has its numbers' proof in the conversation (1.0.98, the
@@ -182,6 +184,10 @@ object Evidence {
                     // A seminar's answer proves nothing as a tool's (the review, 2026-12: its actions and notes are not checks); what
                     // the person said in it is their own words, as a word in the chat is — only its lines of speech, nothing else.
                     if (name in SeminarTools.names) spoken(r.content).takeIf { it.isNotBlank() }?.let { listOf(Source(PERSON, input, it)) }.orEmpty()
+                    // Editor Suggestions (2026-12-08): the person's lines in them are their own words; the writer's answers, the
+                    // book's titles and passages, and the app's words around them prove nothing, as no tool's.
+                    else if (name == "reader_guide" && call?.input?.let { ToolArgs.string(it, "action") } == SuggestionsTool.READ)
+                        SuggestionsTool.personLines(r.content).takeIf { it.isNotBlank() }?.let { listOf(Source(PERSON, input, it)) }.orEmpty()
                     else listOf(Source(name, input, r.content))
                 } + t.personWords.map { Source(PERSON, "", it) }
                 t.role == Role.USER && t.personText.isNotBlank() -> listOf(Source(PERSON, "", t.personText))

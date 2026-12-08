@@ -65,7 +65,7 @@ object ToolTiers {
      * guide's outline, a chapter's page and the deck's numbers change nothing ([readsOnly]), so a look-only crew, or one whose
      * scope names another deck, reads them as it reads any other look. Every other action of these tools stays a change.
      */
-    val READING_ACTIONS: Map<String, Set<String>> = mapOf("reader_guide" to setOf("outline", "read_chapter", "facts"))
+    val READING_ACTIONS: Map<String, Set<String>> = mapOf("reader_guide" to setOf("outline", "read_chapter", "facts", "suggestions"))
 
     /**
      * Whether this call of [spec] only reads ([READING_ACTIONS]): its `action` is one of the tool's reading ones. A call with no
