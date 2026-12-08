@@ -26,16 +26,60 @@ function Listing([string]$what) {
 }
 function Crashes { @(Get-ChildItem (Join-Path $data 'crashes') -Filter '*.json' -ErrorAction SilentlyContinue).Count }
 
+# The app's own process, by the pid its log names for this start. The launcher jpackage installs runs the app as a second
+# process: on 47994252740 the launcher read 1 MB private and had no window, the app's log named another pid, and every close,
+# measure and wait went to the launcher, so no app was ever closed and 27 ran side by side. Everything here is the app's, as
+# kai's own Update waits for the app's own pid.
+$script:pids = @()
+$script:notes = @()
+function AppProcess([int]$before, [int]$seconds = 150) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        $m = @(Lines | Select-Object -Skip $before) | Select-String 'started · .* · process (\d+)' | Select-Object -First 1
+        if ($m) {
+            $q = Get-Process -Id ([int]$m.Matches[0].Groups[1].Value) -ErrorAction SilentlyContinue
+            if ($q) { $null = $q.Handle } # kept, or the exit code is lost once it ends
+            return $q
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    return $null
+}
+# Nothing of an earlier start left running: a start measured beside another is no measurement. Said when it happens.
+function Leftovers([string]$label) {
+    $left = @($script:pids | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } | Where-Object { $_ -and -not $_.HasExited })
+    $left += @(Get-Process -Name 'NeueMasterTool' -ErrorAction SilentlyContinue | Where-Object { $script:pids -notcontains $_.Id })
+    if ($left.Count) {
+        $script:notes += "before '$label': $($left.Count) process(es) still running (pids $(($left | ForEach-Object { $_.Id }) -join ', ')), ended by force"
+        $left | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    }
+}
+
 # A start: the app run until its first frame and $Hold seconds more (or until $Until is in its log), its private bytes
 # read, then its window asked to close; how long it lived after that. $Kill: killed that many ms after "closed" is written.
+# An app still alive 180 s after it was asked to close is ended by force, and its code says so.
 $script:rows = @()
 function Run([string]$Label, [string]$Options = '', [int]$Hold = 30, [string]$Until = '', [int]$Kill = -1, [scriptblock]$WhileOpen = $null) {
+    Leftovers $Label
     $before = (Lines).Count
     $crashesBefore = Crashes
     if ($Options) { $env:JAVA_TOOL_OPTIONS = $Options } else { Remove-Item Env:JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue }
-    $p = Start-Process -FilePath (Exe) -PassThru
-    $null = $p.Handle # kept, or the exit code is lost once it ends
+    $launcher = Start-Process -FilePath (Exe) -PassThru
+    $null = $launcher.Handle
     Remove-Item Env:JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue
+    $script:pids += $launcher.Id
+    $p = AppProcess $before
+    if ($p) {
+        $script:pids += $p.Id
+        if (-not $script:saidLauncher) {
+            $script:notes += "the launcher (pid $($launcher.Id)) runs the app as pid $($p.Id)$(if ($launcher.Id -eq $p.Id) { ', one process' } else { ', a second process' })"
+            $script:saidLauncher = $true
+        }
+    } else {
+        $script:notes += "'$Label': no start line in the log within 150 s; the launcher measured instead"
+        $p = $launcher
+    }
     $deadline = (Get-Date).AddSeconds(150)
     while ((Get-Date) -lt $deadline -and -not $p.HasExited) {
         if (@(Lines | Select-Object -Skip $before) -match 'first frame drawn') { break }
@@ -50,16 +94,15 @@ function Run([string]$Label, [string]$Options = '', [int]$Hold = 30, [string]$Un
     }
     Start-Sleep -Seconds $Hold
     $private = $null
-    if (-not $p.HasExited) { $q = Get-Process -Id $p.Id -ErrorAction SilentlyContinue; if ($q) { $private = [int]($q.PrivateMemorySize64 / 1MB) } }
+    if (-not $p.HasExited) { $p.Refresh(); $private = [int]($p.PrivateMemorySize64 / 1MB) }
     if ($WhileOpen) { & $WhileOpen $p }
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $closed = $false
     if (-not $p.HasExited) {
         $p.Refresh()
         $closed = $p.CloseMainWindow()
-        # No main window found for it (the launcher's): taskkill without /F asks the process's windows to close, as a person's
-        # close does; never a kill.
-        if (-not $closed) { & taskkill /PID $p.Id | Out-Null; $closed = 'taskkill' }
+        # No main window found: taskkill without /F asks the process's windows to close, as a person's close does; never a kill.
+        if (-not $closed) { & taskkill /PID $p.Id 2>&1 | Out-Null; $closed = 'taskkill' }
     }
     $killedAlive = $null
     if ($Kill -ge 0 -and -not $p.HasExited) {
@@ -71,15 +114,18 @@ function Run([string]$Label, [string]$Options = '', [int]$Hold = 30, [string]$Un
     }
     $null = $p.WaitForExit(180000)
     $watch.Stop()
+    $forced = $false
+    if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; $forced = $true; $null = $p.WaitForExit(10000) }
+    $null = $launcher.WaitForExit(30000)
     $new = @(Lines | Select-Object -Skip $before)
     $frame = ($new | Select-String 'first frame drawn, (\d+) ms after the process began' | Select-Object -First 1)
     $frameMs = if ($frame) { [int]$frame.Matches[0].Groups[1].Value } else { $null }
     $archive = ($new | Select-String 'class archive: .*' | Select-Object -First 1)
     $archiveLine = if ($archive) { $archive.Matches[0].Value } else { '(no class archive line)' }
     $hasClosed = [bool]($new -match ' closed · ')
-    $code = try { $p.ExitCode } catch { '?' }
+    $code = if ($forced) { 'forced after 180 s' } else { try { $p.ExitCode } catch { '?' } }
     $row = [pscustomobject]@{
-        start = $Label; firstFrameMs = $frameMs; privateMb = $private; exitMs = [int]$watch.ElapsedMilliseconds; code = $code
+        start = $Label; pid = $p.Id; firstFrameMs = $frameMs; privateMb = $private; exitMs = [int]$watch.ElapsedMilliseconds; code = $code
         closedLine = $hasClosed; asked = $closed; killedWhileAlive = $killedAlive; newCrashEntries = (Crashes) - $crashesBefore; line = $archiveLine
     }
     $script:rows += $row
@@ -167,27 +213,46 @@ $update = {
 $before = (Lines).Count
 Run "A ($VersionA), absent, updated as it closes" -WhileOpen $update | Out-Null
 # The script waits for A to end (its archive written), installs B and starts it.
+$started = "started · Neue Master Tool $([regex]::Escape($VersionB))"
 $deadline = (Get-Date).AddMinutes(6)
 while ((Get-Date) -lt $deadline) {
-    if (@(Lines | Select-Object -Skip $before) -match "started · Neue Master Tool $([regex]::Escape($VersionB))") { break }
+    if (@(Lines | Select-Object -Skip $before) -match $started) { break }
     Start-Sleep -Seconds 1
 }
 Start-Sleep -Seconds 40
 Say "- the update's own log: $((Get-Content $updateLog -ErrorAction SilentlyContinue) -join ' / ')"
-$b = Get-Process -Name 'NeueMasterTool' -ErrorAction SilentlyContinue | Select-Object -First 1
-Say "- B's start: $((@(Lines | Select-Object -Skip $before) | Select-String "started · Neue Master Tool $([regex]::Escape($VersionB))|class archive:|first frame") -join ' / ')"
-if ($b) { $b.Refresh(); if (-not $b.CloseMainWindow()) { & taskkill /PID $b.Id | Out-Null }; $null = $b.WaitForExit(120000) }
+# B's own lines only: from its start line on (A's start and first frame came before it)
+$afterUpdate = @(Lines | Select-Object -Skip $before)
+$at = [array]::FindIndex([string[]]$afterUpdate, [Predicate[string]] { param($l) $l -match $started })
+if ($at -ge 0) {
+    $mine = @($afterUpdate | Select-Object -Skip $at)
+    Say "- B's start: $(($mine | Select-String "$started|class archive:|first frame drawn" | ForEach-Object { $_.Line }) -join ' / ')"
+    $bid = ($mine[0] | Select-String 'process (\d+)').Matches[0].Groups[1].Value
+    $b = Get-Process -Id $bid -ErrorAction SilentlyContinue
+    if ($b) {
+        $null = $b.Handle
+        $script:pids += $b.Id
+        $b.Refresh(); if (-not $b.CloseMainWindow()) { & taskkill /PID $b.Id 2>&1 | Out-Null }
+        if (-not $b.WaitForExit(120000)) { Stop-Process -Id $b.Id -Force; $script:notes += "B's first run was alive 120 s after it was asked to close, ended by force" }
+    }
+} else {
+    Say "- B's start: none within six minutes"
+}
 Listing "after B's first run"
 Run "B ($VersionB) again" | Out-Null
 Listing 'after it'
 
 # ---- uninstall ----------------------------------------------------------------------------------------------------------------
 $appRoot = Split-Path (Exe)
+Leftovers 'uninstall'
 $code = (Start-Process msiexec -ArgumentList @('/x', "`"$Proof\B.msi`"", '/qn', '/norestart') -Wait -PassThru).ExitCode
+# 1605: B is not installed (the update did not reach it): A is what is there to take away
+if ($code -eq 1605) { $code = "B 1605 (not installed); A $((Start-Process msiexec -ArgumentList @('/x', "`"$Proof\A.msi`"", '/qn', '/norestart') -Wait -PassThru).ExitCode)" }
 Say "`nUninstalled B: code $code. Left in $appRoot`: $((Get-ChildItem $appRoot -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName.Substring($appRoot.Length + 1)) $([math]::Round($_.Length / 1MB)) MB" }) -join ', ')"
 
 if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
 $script:rows | ConvertTo-Json | Set-Content (Join-Path $Proof 'rows.json')
 Copy-Item (Join-Path $data 'logs\*') $Proof -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $data 'crashes') (Join-Path $Proof 'crashes') -Recurse -ErrorAction SilentlyContinue
+if ($script:notes.Count) { Say "`n### Notes`n"; $script:notes | ForEach-Object { Say "- $_" } }
 Say "`nA hosted runner has no GPU: Direct3D there is Microsoft's WARP adapter, so a first frame includes WARP's own start; class loading is the CPU's and the disk's either way."

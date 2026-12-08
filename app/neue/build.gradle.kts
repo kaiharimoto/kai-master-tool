@@ -282,12 +282,28 @@ compose.desktop {
 // installer puts the app in the person's own folder, so the archive can be written there; the app keeps it healthy at every
 // start (`ClassArchiveCare`) and `<data>/class-archive-off` turns it off without a new build. Mac and Linux are left as they
 // were: their launchers name no folder the app may write (`/Applications`, `/opt`).
-// The options go on the packaged launcher alone (the package tasks), never on `run`, where `$APPDIR` is no folder.
+// The options go on the packaged launcher alone (the package tasks), never on `run`, where `$APPDIR` is no folder (Compose
+// expands it only in the launcher's .cfg). Compose sets the package tasks' `launcherJvmArgs` with `set(…)` in each task's own
+// configuration, which runs after any `configureEach`: an `addAll` there was replaced, and the first proof's installers
+// carried no options at all (47994252740). So they are added once the task graph is ready, after every configuration, and
+// each package task refuses to run without them. `-Pneue.classArchive.launcher` puts them on any system's package too, to see
+// the launcher's .cfg on Linux (the base archive's dump below is Windows's alone).
 val windowsBuild = System.getProperty("os.name").orEmpty().startsWith("Windows")
-if (windowsBuild) {
-    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
-        launcherJvmArgs.addAll("-XX:SharedArchiveFile=\$APPDIR/neue-$neueVersion.jsa", "-XX:+AutoCreateSharedArchive")
+val classArchiveOptions = listOf("-XX:SharedArchiveFile=\$APPDIR/neue-$neueVersion.jsa", "-XX:+AutoCreateSharedArchive")
+if (windowsBuild || providers.gradleProperty("neue.classArchive.launcher").isPresent) {
+    gradle.taskGraph.whenReady {
+        allTasks.filterIsInstance<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>()
+            .forEach { it.launcherJvmArgs.addAll(classArchiveOptions) }
     }
+    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+        val options = launcherJvmArgs
+        doFirst {
+            val missing = classArchiveOptions - options.get().toSet()
+            if (missing.isNotEmpty()) throw GradleException("The class archive's options did not reach the launcher: $missing")
+        }
+    }
+}
+if (windowsBuild) {
     // The runtime's base archive, dumped into the image the installer carries. jlink's own --generate-cds-archive needs the
     // `java` launcher the image is stripped of, so the build JDK's launcher (the JDK the image was linked from) goes in for
     // the dump and comes out again. Without the base the app's archive is neither used nor written: the build stops.

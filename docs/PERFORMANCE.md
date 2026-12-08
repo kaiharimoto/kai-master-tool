@@ -645,8 +645,24 @@ Measured on Linux (the packaged app under Xvfb, 4 cores, software drawing; the b
 | the app's archive mapped, three starts | **1.74–2.07 s** | 425–431 MB |
 
 The proof on Windows is `class-archive.yml` (dispatch `build-app.yml` with `soak: class-archive`): installers A and B, about
-twenty starts, the writing exit after a crew, the update A→B through `Unattended.windows` with A's exit a writing one, a
-garbage archive, a writing exit killed part-way, the folder denied, and what the upgrade and the uninstall leave.
+twenty starts, the writing exit after a crew, the update A→B through kai's own Update script (`Unattended.windowsManual`) with
+A's exit a writing one, a garbage archive, a writing exit killed part-way, the folder denied, and what the upgrade and the
+uninstall leave.
+
+**The first proof proved nothing, and said why** (47994252740, on 5ede062f, green as a job; read 2026-12-08):
+
+- **The installers carried no options.** Compose sets the package tasks' `launcherJvmArgs` with `set(…)` in each task's own
+  configuration, which runs after any `configureEach`, so the `addAll` there was replaced: no `-XX` line in the installed
+  `.cfg`, no archive written, no "class archive:" line (the care says nothing with none configured). The base archive was
+  dumped (11 MB). Fixed: the options are added once the task graph is ready, and each package task refuses to run without
+  them. Shown on Linux with `-Pneue.classArchive.launcher` (`createDistributable`: both `java-options` lines in the `.cfg`).
+- **The proof acted on the launcher, not the app.** jpackage's launcher runs the app as a second process: the launcher read
+  1 MB private and had no window; the app's log named another pid (A's update start: the script waited on 17204, the app was
+  18032). No close reached an app, each was left after 180 s, and 27 ran side by side writing one log; their timings and
+  memory are not measurements, and the "unclean end" entries were written while they still ran. The update script waited
+  for the launcher, which never ended, so B was never installed (the uninstall's 1605). The proof now finds the app by the pid
+  its log names, closes, measures, kills and waits on it, ends anything left from a start before the next (said in its
+  notes), and hands kai's own Update the app's pid, as the app does.
 
 ### 2.6 What was fixed in Part 2, and what remains
 
