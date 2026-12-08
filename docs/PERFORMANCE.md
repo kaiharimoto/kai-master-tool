@@ -183,13 +183,17 @@ So two things decide how heavy Neue is:
 
 ### 2.2 At rest: what still asks for frames
 
-**Zen.** Immersive mode on the builder, ten seconds without input, and the deck floats. Its float is a frame loop
-(`ZenClockwork.kt:118`) that asks for a frame at every refresh for as long as deep zen lasts: until a key is pressed. It
-does not read Ambient, focus or minimising. In the studio deep zen asked for frames at the same rate awake, at rest,
-unfocused and minimised. A zen frame costs 1.3 times a builder frame (193 ms against 146 ms in software): sixty shadow
-blurs, the groups' glow and the perspective of every card. Left in immersive mode, the window repaints at 60–144 frames a
-second all night. A fix is proposed (rest when unfocused or minimised, hold still ten minutes after the last input) and
-waits for kai's word, since it changes what kai sees.
+**Zen.** Immersive mode on the builder, ten seconds without input, and the deck floats. Its float was a frame loop that
+asked for a frame at every refresh for as long as deep zen lasted: until a key was pressed. It did not read Ambient, focus
+or minimising. In the studio deep zen asked for frames at the same rate awake, at rest, unfocused and minimised. A zen frame
+costs 1.3 times a builder frame (193 ms against 146 ms in software): sixty shadow blurs, the groups' glow and the
+perspective of every card. Left in immersive mode, the window repainted at 60–144 frames a second all night.
+
+**Fixed (f1ddc82):** the float holds where it last drew when the window loses focus or `Ambient.isAway` (minimised, the
+session locked, ten minutes without input), and floats on from where it stopped on any input: the time held is not the
+float's (`zenFloat`, `zenMayFloat`, `ZenFloatTest`). Ambient's minute of rest does not hold it, on purpose: zen is what
+that minute shows. Proof: the studio's zen shots (deep, groups, four float frames) are identical pixel for pixel; zen deep
+away asks 0 frames a second (`zen-away`, held at 0 in `tools/budgets.json`, shot with `--rest=away`).
 
 **Other loops that ask for frames with nobody there** (found by reading every loop in shipped code that sleeps or waits
 for a frame: 74 of them, most of them work or content that stops by itself):
@@ -202,7 +206,12 @@ for a frame: 74 of them, most of them work or content that stops by itself):
 | World: Ai's waiting ring | 20 a second | Ai waits for kai on the World page |
 | World: a run's timer in tenths | 10 a second | a World script runs |
 
-The first four are ambient motion and do not wait on Ambient. A run's timer is content.
+The first four were ambient motion and did not wait on Ambient; a run's timer is content. **Fixed (e388d22):** each waits
+on `Ambient.restUntilAwake()` and takes up where it stopped (`AmbientLoopsTest`). Reading every loop also found **Chessy's
+copies**: the layer that draws her copies beside Ai's work asked for every frame while any copy was out, for the whole of
+each tool's run, through a crew's night. A standing copy is drawn the same whatever the time, so the clock now runs only
+while one blinks in or out, and rests with Ambient. Every loop that sleeps now either waits on Ambient or says on the line
+above it why it is not ambient (`// not ambient: …`, 68 of them), and `AmbientLoopLawTest` holds every new loop to that.
 
 **Wake-ups at rest, the whole process** (the packaged app under Xvfb on Linux, a settled install, the builder open, past
 Ambient's minute; every thread's voluntary context switches over 60 s, read from `/proc`):
@@ -246,6 +255,13 @@ role pieces) each card reads through a state, at layout and draw, as before. **P
 drags in Fitted groups and two in a plain deck, each mid-flight and landed, three hovers, four frames of deep zen with groups
 — are identical pixel for pixel before and after, and every drag lands on the same order.
 
+**Fixed, IMPROVEMENTS #41 (069ae00):** a pointer move made Ai's face lively for 0.7 s (the rig's turn), so it stepped,
+and the window repainted, at every frame between the cursor's moves and after the last. Only the face's own turns are
+lively now, and the eyes read the pointer at each of its own steps. On a 60 Hz grid with the pointer swept for 2 s
+(`FacePointerTest`): the panel's face asked 120 frames and 42 in the 0.7 s after; now 41 and 10. The bar's glyph 59 and
+21; now 31 and 14. Chessy's rig does the same and is not changed yet. Note that *Show frame times* (`FrameMeter`) asks for
+every frame itself while it shows: its fps is the display's. How often the app asks is the minute line's frames.
+
 **Remaining, F2:** the inspector's rebuild on hover. Most of its ~450 composables are its own controls (about 23 animated
 colours, 25 texts) re-run because the card they belong to changed. Part of the 14 ms (laying out a new card's words) is
 inherent to showing a new card. The rest can go by making the controls skip, and by keeping each card's text fit.
@@ -261,7 +277,29 @@ inherent to showing a new card. The rest can go by making the controls skip, and
   is many times cheaper (`LANGUAGE.md` §3).
 - **The collector stops every thread, the window's too**: G1's pauses during a search have a median of 22.9 ms and reach
   39.6 ms. The window drops two or three frames at a time while a search runs. Generational ZGC removes them (worst
-  0.05 ms) for about 5 % of the engine's speed and a larger heap while it runs.
+  0.05 ms) for about 5 % of the engine's speed and a larger heap while it runs (§2.4a).
+
+#### 2.4a Generational ZGC: a measured option, not a default
+
+The same 51 s of `TurnSearch` (`EngineProfileTest`, JDK 21, `-Xmx4g`) on each collector (`LANGUAGE.md` §4):
+
+| | G1 (shipped) | Generational ZGC (`-XX:+UseZGC -XX:+ZGenerational`) |
+|---|---|---|
+| Pauses (every thread stopped, the window's too) | 67: median 22.9 ms, worst 39.6 ms | 153: median 0.02 ms, worst 0.05 ms |
+| Engine moves a second | 23,308 | 22,031 (−5.5 %) |
+| Heap committed at the end | 1,375 MB | **4,127 MB** (three times) |
+
+The memory is the cost. ZGC keeps the window smooth during a search by collecting concurrently, and to stay ahead of a
+gigabyte a second of garbage it takes heap: here all of the 4 GB it was allowed. The packaged app sets no `-Xmx`, so its
+limit is a quarter of the computer's memory, and it hands memory back only after five idle minutes (`ZUncommitDelay`).
+On kai's PC, where 1.2.18 died of native memory at 52 GB, that is the wrong thing to try until the leak is confirmed gone.
+Allocating less first (the structural key, `LANGUAGE.md` §3) lowers both collectors' work and ZGC's appetite.
+
+**How it would be tried, once the leak is confirmed gone:** a device-only preference (`SyncedPrefs.DEVICE`, described in
+`AiSettings`), off by default. A collector is chosen when the JVM starts, so the preference cannot act on the running
+process: the launcher would read it (a line the app writes into the jpackage `.cfg`'s `java-options`, or a relaunch with
+the flag), and the minute line already says the process's private bytes, so its cost is read on kai's own machine before
+anyone decides. Never a default before that reading.
 
 ### 2.5 "Opening things is slow"
 
@@ -321,11 +359,14 @@ Settings page building everything at once, and the first opening of each page pa
 | The screen count for Present polled every 5 s on every page; the desk's Wi-Fi check every 30 s | Fixed: counted only while Present is open or slides are up; the desk's network looked at once. Measured again at rest: the UI thread wakes 6 times a minute (was 18), Swing's timer thread 4 (was 24); no change on screen |
 | A class-data archive for starts (halves a start in a measured run) | Proposed (§2.5) |
 | Settings builds 6,748 composables at once | Remains |
-| Zen's float | Measured; a fix proposed, waiting for kai |
-| Ambient loops in Chessy's room, the gift drawer and World's waiting ring | Measured; fixes proposed (Ambient), waiting |
+| Zen's float | Fixed (f1ddc82): holds unfocused or away, floats on with no jump; the same pixels |
+| Ambient loops in Chessy's room, the gift drawer and World's waiting ring | Fixed (e388d22): they rest with Ambient |
+| Chessy's copies asked for every frame while a tool ran | Fixed (e388d22): frames only while one blinks |
+| A rule for every loop that sleeps | `AmbientLoopLawTest` (999ba1e), the 68 reasons in cdfdae6 |
+| Ai's face asked for frames as the pointer moved (IMPROVEMENTS #41) | Fixed (069ae00) |
 | The inspector's rebuild on hover (F2) | Measured; remains |
 | The engine's text key and its allocation | Measured; a structural key proposed (`LANGUAGE.md` §3) |
-| G1's pauses during searches | Measured; ZGC to be tried on kai's PC |
+| G1's pauses during searches | Measured; ZGC is an option with a memory cost, not a default (§2.4a) |
 
 ## 3. The language question
 

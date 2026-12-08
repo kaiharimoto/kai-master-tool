@@ -1,4 +1,4 @@
-# Performance work: handoff (2026-12-07, Part 2 under way)
+# Performance work: handoff (2026-12-08, Part 2 under way)
 
 For the session that takes Part 2. Read `CLAUDE.md` whole and `docs/PERFORMANCE.md` first. Branch `claude/perf`; reports
 go to the coordinating session (`session_01Sk61mSf6aes9jMAkfMz1bN`) with `send_message`. Never push `main`, tag or
@@ -154,10 +154,8 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
 
 ### What is measured (numbers in `PERFORMANCE.md` §2 and `LANGUAGE.md`)
 
-- **Item 1, zen.** It asks for a frame at every vsync from one waiter (`ZenClockwork.kt:118`), at rest, unfocused or
-  minimised, until a key. A zen frame costs about 1.3 × a builder frame in software. A proposal was sent: stop on focus lost
-  or minimised, hold still ten minutes after the last input, resume on input. **Not implemented: it waits for the
-  coordinator's yes.**
+- **Item 1, zen.** It asked for a frame at every vsync from one waiter, at rest, unfocused or minimised, until a key. A
+  zen frame costs about 1.3 × a builder frame in software. **Done** (f1ddc82, below).
 - **Item 2, the pointer.** Every move is a whole-window repaint (Compose Desktop). Compose's own work spikes as the hover
   crosses a card (the inspector rebuilds: 14 ms median, 53 worst) and as a carried card crosses a cell (the whole deck
   recomposes: 11 ms, up to 2,628 composables). F1 (the deck) is written; F2 (the inspector) is not.
@@ -167,10 +165,9 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
 
 - **Item 3, sleeping loops.** 74 loops in shipped code sleep or wait for a frame. At rest the packaged app woke about 3,000
   times a minute, almost all the JVM's own housekeeping, for 190 ms of processor time and 0 frames. Neue's own code woke the
-  UI thread 18 times a minute; the screen-count poll (12) and the desk's Wi-Fi check (2) are fixed. Ambient loops that still
-  draw at rest: Chessy's room (aura, clock), the gift drawer, World's waiting ring. Fixes and a law test
-  (`AmbientLoopLawTest`, kept out of the tree until agreed, with its 74 loops each needing a `// not ambient: <why>` or an
-  Ambient wait) are proposed.
+  UI thread 18 times a minute; the screen-count poll (12) and the desk's Wi-Fi check (2) are fixed. Ambient loops that drew at
+  rest: Chessy's room (aura, clock), the gift drawer, World's waiting ring, and (found by the audit) Chessy's copies.
+  **Done** (e388d22, cdfdae6, 999ba1e, below).
 - **Item 4, opening.** 3.3–3.5 s to the first frame (packaged, Xvfb), 1.5 s with an AppCDS archive on a full JDK; the
   packaged runtime has no base CDS archive, so shipping one needs a build step (proposed). Settings builds 6,748 composables
   at once. Pages' first openings cost 50–125 ms more than later ones.
@@ -178,9 +175,22 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
 ### Pushed, and waiting
 
 - 55244d4: F1 and the start-up log lines (CI green: build-app 47947942220, android-smoke 47947942217).
-- ccef977: the screen-count and Wi-Fi wake-ups (CI 47951417888, 47951417899).
-- Waiting for the coordinator: zen, the four ambient loops, the loop law (`tools/perf/proposals/`), AppCDS (blocked by
-  Compose stripping `bin/java`; `PERFORMANCE.md` §2.5), F2, the structural `TableKey`, ZGC.
+- ccef977: the screen-count and Wi-Fi wake-ups (CI green: build-app 47951417888 on its second attempt — the first failed
+  only `DuelScaleTest`'s wall-clock menu assertion in the browser job — and android-smoke 47951417899).
+- 069ae00 (CI build-app 47961027302, android-smoke 47961027164), the coordinator's decisions of 2026-12-08:
+  - f1ddc82 **zen holds** while the window is unfocused or `Ambient.isAway` (minimised, locked, ten minutes idle), and floats
+    on from where it stopped (`zenFloat`, `zenMayFloat`; `ZenFloatTest`). Studio: `--rest=away`, the `zen-away` page at 0 in
+    `tools/budgets.json`; zen's shots pixel-identical.
+  - e388d22 **the four ambient loops** on `Ambient.restUntilAwake()` (`auraClock`, `roomClock`, `giftTurn`, `waitingBreath`),
+    and **Chessy's copies** (`crewClock`: frames only while a copy blinks) — found by the loop audit; `AmbientLoopsTest`.
+  - cdfdae6 the 68 `// not ambient:` markers (comments only); 999ba1e `AmbientLoopLawTest`.
+  - 069ae00 **IMPROVEMENTS #41**: a pointer move no longer makes Ai's face lively (`AvatarRig`; `FacePointerTest` on a 60 Hz
+    grid, `SceneFrames` = the studio's `FrameAskers.wantsFrame` for tests). AiAvatar.kt untouched.
+- Proposed, not pushed: the glyph's step rounding (2 ms slack; it changes the lively glyph's cadence, 20 → 30 steps a
+  second, so it waits for a yes). Chessy's rig turns to the pointer as Ai's did (left to the coordinator).
+- Next, in the coordinator's order: the studio pages for her room, the drawer and World's ring at restFps 0; F2 (the
+  inspector); the structural `TableKey`; Settings built a section at a time; AppCDS on Windows behind its proofs; ZGC
+  written up only; `LANGUAGE.md` (a)–(d).
 
 ### The tools this session added (measuring only, nothing shipped)
 
@@ -207,7 +217,10 @@ allprojects { if (name == "core") { afterEvaluate { tasks.register("printTestCla
 - **Local Gradle, faster**: Maven Central's `repo1`/`repo.maven.apache.org` answer 429 to parallel fetches through the
   proxy; Google's mirror of Central (`maven-central.storage-download.googleapis.com/maven2`) does not. An init script in
   `~/.gradle/init.d/` that puts it first in `pluginManagement` and `dependencyResolutionManagement` (and drops `MavenRepo`)
-  made a cold build take minutes, not an hour. An Android SDK (`platforms;android-36`) is installed with the command-line
+  made a cold build take minutes, not an hour. **It was never refused by the session's permission check, and it stays
+  outside the repository** (`~/.gradle/init.d/mirror.gradle.kts` on this machine only): it names only that one mirror
+  host, which this environment's network already reaches; nothing in the repository depends on it, and CI does not use it.
+  A session refused it must not work around the refusal. An Android SDK (`platforms;android-36`) is installed with the command-line
   tools into `/root/android-sdk` and named in `app/local.properties` (gitignored).
 - **The studio's frames are 98 % raster** (software Skia): JFR on the render thread is almost all `RenderNode_nDrawInto`.
   Compose's own cost is invisible in whole-frame times; `FrameClock.composeOnly()` measures it apart.
