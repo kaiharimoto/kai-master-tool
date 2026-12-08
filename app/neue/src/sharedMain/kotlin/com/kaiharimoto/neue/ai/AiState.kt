@@ -6,6 +6,9 @@ import com.kaiharimoto.neue.remote.RemoteDesk
 import com.kaiharimoto.neue.ai.crew.CrewProposal
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
+import com.kaiharimoto.mastertool.core.ai.ClaudeTools
+import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
+import java.util.concurrent.ConcurrentHashMap
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
 
 import com.kaiharimoto.mastertool.core.ai.chessy.SlashCommand
@@ -19,6 +22,7 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.LatestWrites
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
@@ -209,6 +213,13 @@ class AiState(internal val h: NeueHolders) {
     /** Ai's plan for the job in hand ([x] done, [>] doing, [ ] to do), from `todo_write` (1.0.47). */
     var todos by mutableStateOf<List<String>>(emptyList())
 
+    /** The panel's last run ended out of rounds with its work unfinished (G1, IMPROVEMENTS #12): the supervisor reads it. */
+    internal var cutShort = false
+
+    /** The crew supervisor's cues so far, by conversation (G1): how many, and whether they changed anything. */
+    internal val carryMemos = ConcurrentHashMap<String, CrewCarryOn.Memo>()
+
+
     /** A line that outlives the answer (a limit reached), until the next message (1.0.46). */
     var notice by mutableStateOf<String?>(null)
 
@@ -287,6 +298,9 @@ class AiState(internal val h: NeueHolders) {
     val tools: List<ToolSpec> get() = AiTools.offered(PHASE).let { all ->
         // Agents run on the desk alone (kai, 2026-11-30): a phone or tablet is never offered the crew's tools.
         if (AiDesk.canRunCli) all else all.filter { it.name !in CrewTools.names && it.name !in ScheduleTools.names }
+    }.let { all ->
+        // A word to Claude only while Claude at your desk is on, on the desk (S5): with nobody listening, it is never offered.
+        if (AiDesk.canRunCli && h.neue.prefs.operator.on) all else all.filter { it.name !in ClaudeTools.names }
     }
 
     internal var job: Job? = null
@@ -550,24 +564,38 @@ class AiState(internal val h: NeueHolders) {
     }
 
     /** The person's message, sent; Ai answers, acting through its tools. */
-    fun send(text: String) {
+    fun send(text: String, by: String = "") {
+        sendTurn(text, by)
+    }
+
+    /**
+     * [send], returning the turn it put in the conversation, or null when nothing was sent. Words of someone else's ([by]:
+     * Claude's, S1/S6) never take the person's box: their draft and the pictures they attached stay where they were.
+     */
+    /** [start] false writes the turn and starts no answer yet: Claude's turn takes its hold first ([answerClaude]). */
+    internal fun sendTurn(text: String, by: String = "", start: Boolean = true): ChatTurn? {
         val words = text.trim()
-        val pictures = attached
-        if ((words.isEmpty() && pictures.isEmpty()) || running) return
-        // A whole message that is a command is the app's, never the model's (/chessy, /catmode, /ai).
-        if (pictures.isEmpty()) SlashCommand.parse(words)?.let { command(it); return }
+        val pictures = if (by.isEmpty()) attached else emptyList()
+        if ((words.isEmpty() && pictures.isEmpty()) || running) return null
+        // A whole message that is a command is the app's, never the model's (/chessy, /catmode, /ai) — and only the person's:
+        // words Claude sent are never run as one (REDTEAM S1).
+        if (pictures.isEmpty() && by.isEmpty()) SlashCommand.parse(words)?.let { command(it); return null }
         val connection = prefs.connection ?: run {
-            openWizard()
-            return
+            if (by.isEmpty()) openWizard()
+            return null
         }
         problem = null
         status = null
         notice = null
-        draft = ""
-        attached = emptyList()
-        if (MoodTracker.isThanks(words)) mood.thanked(clock())
+        if (by.isEmpty()) {
+            draft = ""
+            attached = emptyList()
+            if (MoodTracker.isThanks(words)) mood.thanked(clock())
+        }
         // A seat's conversation of an Ai vs Ai match is read, never carried on: a message starts a new one.
         val current = session?.takeIf { it.connection == connection.id && it.mode != AiSession.MODE_MATCH } ?: begin(connection, query = words)
+        // The person speaking where Claude has been talking closes Claude's thread there (S6): said to Claude by code.
+        if (by.isEmpty()) personSpoke(current)
         val images = pictures.map { files.putImage(current.id, it.bytes, it.mime, it.width, it.height) }
         val scope = host.scope()
         val scopeChanged = scope?.path != current.scopeShown
@@ -588,7 +616,10 @@ class AiState(internal val h: NeueHolders) {
             emptyList()
         }
         val context = PromptBuilder.context(revoiced + renamed + host.situation() + guide, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
-        val turn = ChatTurn.user(words, context, System.currentTimeMillis(), images)
+        // Words Claude sent from outside the app are Claude's (REDTEAM S1): marked, and led so the model sees who spoke.
+        // Claude's are led by Claude's lead; any other speaker's words (the crew's supervisor, G1) come led by their caller.
+        val turn = if (by.isEmpty()) ChatTurn.user(words, context, System.currentTimeMillis(), images)
+        else ChatTurn.user(if (by == OperatorWords.BY) OperatorWords.led(words) else words, context, System.currentTimeMillis(), images).copy(by = by)
         val next = current.copy(
             turns = current.turns + turn,
             updatedAt = System.currentTimeMillis(),
@@ -597,7 +628,8 @@ class AiState(internal val h: NeueHolders) {
             voiceShown = voice,
         ).titled()
         commit(next)
-        respond(next, connection)
+        if (start) respond(next, connection)
+        return turn
     }
 
     /**
@@ -670,19 +702,27 @@ class AiState(internal val h: NeueHolders) {
      * Starts a crew the person set up (O.2): a new conversation whose agents run under [profile], held by the engine, and
      * [brief] sent as its first message. Only the start dialog calls it.
      */
-    fun startCrew(brief: String, profile: RunProfile, by: String? = null) {
-        if (!crews.here || running) return
+    fun startCrew(brief: String, profile: RunProfile, by: String? = null): String? {
+        if (!crews.here || running) return null
         newChat()
-        val id = session?.id ?: return
+        val id = session?.id ?: return null
         crews.begin(id, profile)
         // The phone's next default for this preset (O.3e): the minutes the person just chose.
         RemoteDesk.remember(this, profile)
         // Who asked (Phase K, law 7): the person's own Start, or Claude at their desk acting for them ("operator:claude").
         val asker = if (by == null) "the person started" else "Claude started for the person ($by)"
+        // Its parts (G1): the root's plan begins with them, and the supervisor holds the run to them.
+        val parts = profile.sanitised().parts
+        if (parts.isNotEmpty()) todos = CrewCarryOn.seed(parts)
+        val plan = if (parts.isEmpty()) "" else " Its parts: " + parts.mapIndexed { i, p -> "${i + 1}. $p" }.joinToString(" ") +
+            " Keep your plan with todo_write and mark each part [x] once it is done: the run goes on while one is open."
         send(
             brief.trim() + "\n\n(A crew run $asker, under '${profile.name}' with a budget of ${profile.budget.words}: " +
-                "split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.)",
+                "split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.$plan)",
+            // Claude's brief is Claude's words, never the person's (REDTEAM X1): never evidence, never learned as theirs.
+            by = if (by == null) "" else OperatorWords.BY,
         )
+        return id
     }
     /** The sets opened out to their details and misses in the Test scores table (the design review, finding 12); none at first. */
     var trustExpanded by mutableStateOf<Set<String>>(emptySet())
@@ -716,9 +756,11 @@ class AiState(internal val h: NeueHolders) {
      * Stops the answer under way and ends its run now (1.0.98, the red team): what follows a Stop — a new conversation,
      * Fine Tuning's first message — finds Ai idle, instead of racing the cancelled run's end.
      */
-    fun stop() {
+    fun stop(keepProfiledCrew: Boolean = false) {
         // The person's Stop stops the conversation's agents too (O.1): nothing works on for an answer no one waits for.
-        crews.stop(session?.id)
+        // A new conversation leaves a crew started under a profile working (REDTEAM R1): an overnight run is never cut by a
+        // New chat. Its agents are headless (O.4b), reading the library, never the screen.
+        if (!keepProfiledCrew || crews.profileOf(session?.id) == null) crews.stop(session?.id)
         // What was queued, and what a run took and never showed, goes back to the box first (2026-12): whatever the job is —
         // an answer, or a summary whose end would otherwise send it on.
         queueToBox()
@@ -736,7 +778,7 @@ class AiState(internal val h: NeueHolders) {
 
     /** A new conversation, with the memory as it stands now. */
     fun newChat(mode: String = AiSession.MODE_CHAT) {
-        stop()
+        stop(keepProfiledCrew = true)
         settleTuning()
         todos = emptyList()
         session?.let(::reflect)
@@ -856,7 +898,8 @@ class AiState(internal val h: NeueHolders) {
     fun open(id: String) {
         if (running) return
         // Another conversation opened: the agents of the one left stop (O.1's review: they read the new one's scope).
-        if (session?.id != id) crews.stop(session?.id)
+        // A crew under a profile works on (REDTEAM R1): its agents are headless (O.4b) and its end is said in the tray.
+        if (session?.id != id && crews.profileOf(session?.id) == null) crews.stop(session?.id)
         if (session?.id != id) settleTuning()
         session?.takeIf { it.id != id }?.let(::reflect)
         stored(id)?.let {
@@ -890,6 +933,8 @@ class AiState(internal val h: NeueHolders) {
             voiceShown = voiceNow,
         )
         session = s
+        // Begun on this desk: its root's outside reads are all written here from now (the review of G2, C).
+        if (crews.here) scope.launch(Dispatchers.IO) { runCatching { crews.reviews.begunHere(s.id) } }
         return s
     }
 

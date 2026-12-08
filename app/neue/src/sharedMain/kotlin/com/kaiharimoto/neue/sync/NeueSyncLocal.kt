@@ -145,6 +145,11 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
                 write(File(ai, path.removePrefix("ai/")), bytes)
                 seen.forget(path)
                 changed += "ai"
+                // A conversation that arrived from another device: what it read there is not known here (the review of G2, C).
+                val rel = path.removePrefix("ai/")
+                if (bytes != null && rel.startsWith("sessions/") && rel.endsWith(".json") && '/' !in rel.removePrefix("sessions/") && h.ai.crews.here) {
+                    runCatching { h.ai.crews.reviews.arrived(rel.removePrefix("sessions/").removeSuffix(".json")) }
+                }
             }
             path.startsWith("art/") -> {
                 write(File(art, path.removePrefix("art/")), bytes)

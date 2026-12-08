@@ -93,6 +93,9 @@ class RunTracer(
     private var served = ""
 
     /** The model the provider says answered; the latest said wins. */
+    /** The run so far, for a reader while it runs (the second review, M3): its spend before it ends. */
+    fun live(): RunTrace = RunTrace(id = id, session = session, mode = mode, provider = provider, model = model, started = started, usage = usage)
+
     fun served(model: String) {
         if (model.isNotBlank()) served = model
     }
@@ -185,6 +188,20 @@ object TraceBook {
     fun read(text: String): List<RunTrace> = text.lineSequence().filter { it.isNotBlank() }.mapNotNull { l ->
         runCatching { JSON.decodeFromString(RunTrace.serializer(), l) }.getOrNull()
     }.toList()
+
+    /**
+     * [text]'s runs, or a failure when a whole line does not read (the second review, M3): spend that cannot be counted is never
+     * counted as none. The one line let pass is an unfinished last one, with no line end, which a write the app was killed in
+     * leaves behind.
+     */
+    fun readStrict(text: String): List<RunTrace> {
+        val lines = text.split('\n')
+        return lines.mapIndexedNotNull { i, l ->
+            if (l.isBlank()) return@mapIndexedNotNull null
+            val unfinished = i == lines.lastIndex && !text.endsWith('\n')
+            runCatching { JSON.decodeFromString(RunTrace.serializer(), l) }.getOrElse { if (unfinished) null else throw IllegalStateException("A trace line does not read: ${it.message}") }
+        }
+    }
 
     /** Of [files] (day file names), the ones older than [KEEP_DAYS] days before [today] (`yyyy-mm-dd`): to delete. */
     fun stale(files: List<String>, today: String): List<String> {

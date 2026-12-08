@@ -29,6 +29,12 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiSettings
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.CardWords
+import kotlinx.serialization.json.jsonObject
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.operator.OperatorPatch
+import com.kaiharimoto.mastertool.core.operator.SettingChange
+import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
+import com.kaiharimoto.mastertool.core.operator.DecisionLaw
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Resolved
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
@@ -619,6 +625,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         if (ops.isEmpty()) return fail("No ops given.")
         val before = state.deck
         val a = applyOps(before, ops)
+        // Claude at the desk (the review of G2, A1): a change that takes back or does again what kai decided is kai's.
+        if (OperatorDeckLaw.operating()) OperatorDeckLaw.change(h, state.deckId, before, a.deck)?.let { return fail(it) }
         val done = a.done
         val deck = a.deck
         state.setCards(deck, if (done.isNotEmpty()) "${ai.name}: ${done.take(3).joinToString(", ")}${if (done.size > 3) "…" else ""}" else null)
@@ -677,7 +685,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         // Every number a tool's or the person's, else marked (estimate); a change with none says whose judgment it is.
         // The conversation's numbers — a course study's own when one runs, as the guide's are read (proveGuide).
         // An agent's proposal is judged on its own transcript (the review of 7e31419e), never the panel's.
-        val turns = currentCoroutineContext()[StudyRun]?.evidence() ?: currentCoroutineContext()[CrewRun]?.evidence?.invoke() ?: ai.session?.turns.orEmpty()
+        val turns = currentCoroutineContext()[StudyRun]?.evidence() ?: ownProofTurns() ?: ai.session?.turns.orEmpty()
         when (val v = Evidence.judge(Proposals.claims(p), Evidence.sources(turns) + measured, "", System.currentTimeMillis())) {
             is Evidence.Verdict.Refused -> return fail("Not proposed: ${v.message}")
             is Evidence.Verdict.Words -> if (!p.why.contains("(judgment)", ignoreCase = true)) {
@@ -785,7 +793,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         return ok("Set $made groups." + (if (notes.isNotEmpty()) "\n" + notes.joinToString("\n") else ""), "Grouped the deck: ${groups.mapNotNull { ToolArgs.string(it, "name") }.joinToString(", ").take(120)}")
     }
 
-    private fun undo(steps: Int, redo: Boolean): MetaAnswer {
+    private suspend fun undo(steps: Int, redo: Boolean): MetaAnswer {
+        if (OperatorDeckLaw.operating()) OperatorDeckLaw.steps(h, redo, steps.coerceIn(1, 50))?.let { return fail(it) }
         var n = 0
         repeat(steps.coerceIn(1, 50)) {
             if (redo && state.canRedo) { state.redo(); n++ } else if (!redo && state.canUndo) { state.undo(); n++ }
@@ -834,6 +843,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
 
     private suspend fun deleteDeck(id: String): MetaAnswer {
         val s = stored(id) ?: return fail("No deck $id.")
+        if (OperatorDeckLaw.operating()) OperatorDeckLaw.deleting(h, id)?.let { return fail(it) }
         h.deps.deckRepository.delete(id)
         if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
             neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }
@@ -862,7 +872,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         return ok("On ${p.title}.", "Went to ${p.title}")
     }
 
-    private fun runAction(name: String): MetaAnswer {
+    private suspend fun runAction(name: String): MetaAnswer {
         val found = runCatching { DeskAction.valueOf(name.uppercase()) }.getOrNull()
         // What only the person does (the red team, 2026-10): Shootout's answers would be kept as theirs, and a move at the
         // duel table would be logged as theirs.
@@ -879,8 +889,27 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         if ((action == DeskAction.UNDO || action == DeskAction.REDO) && h.neue.page == Page.DUEL) {
             return fail("$name on the Duel page would take back a move at the table, maybe the person's: ask them for a take-back instead.")
         }
+        // Claude at the desk (the review of G2, A1): the builder's undo or redo held to the 30-day law, step by step.
+        if ((action == DeskAction.UNDO || action == DeskAction.REDO) && h.neue.page != Page.PRESENT && OperatorDeckLaw.operating()) {
+            OperatorDeckLaw.steps(h, action == DeskAction.REDO)?.let { return fail(it) }
+        }
         h.run(action)
         return ok("Done: $name.", name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() })
+    }
+
+    /**
+     * Claude's set_setting at the desk (the review of G2, A3): [changes] (path → value before, value after, as JSON) held to
+     * the settings law as desk_set_prefs is, a refusal in words; null to go on. Kept as Claude's by [kept] once applied.
+     */
+    private suspend fun operatorSetting(changes: Map<String, Pair<String?, String>>): String? {
+        if (changes.isEmpty() || !OperatorDeckLaw.operating()) return null
+        return DecisionLaw.settings(changes.keys, { changes[it]?.first }, h.operator.settingDecisions(), System.currentTimeMillis())?.said
+    }
+
+    private suspend fun kept(changes: Map<String, Pair<String?, String>>) {
+        if (changes.isEmpty() || !OperatorDeckLaw.operating()) return
+        val now = System.currentTimeMillis()
+        h.operator.keepSettings(changes.map { (path, v) -> SettingChange(now, path, v.first, v.second) })
     }
 
     private suspend fun setSetting(key: String, value: JsonElement): MetaAnswer {
@@ -888,21 +917,35 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             AiSettings.FORMAT -> {
                 // What is played (1.1.8): the bar's three choices, Genesys among them.
                 val play = (value as? JsonPrimitive)?.content?.let(PlayChoice::parse) ?: return fail("format is TCG, OCG or Genesys.")
+                val change = mapOf(key to (JsonPrimitive(h.play.label).toString() to JsonPrimitive(play.label).toString()))
+                operatorSetting(change)?.let { return fail(it) }
                 h.setPlay(play)
+                kept(change)
                 return ok("Playing ${play.label}.", "Set to ${play.label}")
             }
             AiSettings.SEARCH_EFFECTS -> {
                 val on = (value as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: return fail("searchEffects is true or false.")
+                val change = mapOf(key to (JsonPrimitive(state.searchEffects).toString() to JsonPrimitive(on).toString()))
+                operatorSetting(change)?.let { return fail(it) }
                 h.setSearchEffects(on)
+                kept(change)
                 return ok("Searching card text: $on.", "Card text search ${if (on) "on" else "off"}")
             }
         }
         val next = AiSettings.set(neue.prefs, key, value).getOrElse { return fail(it.message ?: "That does not fit $key.") }
+        // Claude at the desk: the settings law over every value the key moves, as desk_set_prefs's patch is read.
+        val changed = if (OperatorDeckLaw.operating()) {
+            val was = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), neue.prefs).jsonObject
+            val will = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), next).jsonObject
+            ClaudeSettings.changes(was, will, 0).associate { it.path to (it.before to it.after) }
+        } else emptyMap()
+        operatorSetting(changed)?.let { return fail(it) }
         // Never onto a connection that may do more than the one this run is on (H.4): only the person lifts a ceiling.
         if (key == "ai.active") next.ai.connection?.let { to -> ToolTiers.switchRefusal(ai.runConnection ?: ai.prefs.connection, to) }?.let { return fail(it) }
         // A new name goes through the rename, so the voice file follows it too (1.0.46).
         if (key == "ai.name") {
             ai.rename(next.ai.name)
+            kept(changed)
             return ok("Your name is now ${next.ai.name}.", "Renamed to ${next.ai.name}")
         }
         if (key == "ai.enabled" && !next.ai.enabled) {
@@ -911,6 +954,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             }
         }
         neue.update { next }
+        kept(changed)
         val shown = AiSettings.flatten(next)[key] ?: value
         return ok("$key is now $shown.", "Set $key to $shown")
     }

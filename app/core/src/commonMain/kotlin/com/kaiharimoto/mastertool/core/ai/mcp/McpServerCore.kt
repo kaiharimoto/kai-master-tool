@@ -19,6 +19,12 @@ import kotlinx.serialization.json.putJsonObject
 data class McpReply(val status: Int, val body: String?)
 
 /**
+ * An icon for the server (MCP 2025-11-25, SEP-973: `Implementation.icons`): [src] a URL or a `data:` URI, its [mimeType],
+ * [sizes] ("48x48", "any" for SVG) and [theme] ("light" or "dark", or none). A client that does not read icons passes it by.
+ */
+data class McpIcon(val src: String, val mimeType: String, val sizes: List<String> = emptyList(), val theme: String? = null)
+
+/**
  * The app's own MCP server, apart from its socket: the Model Context Protocol's
  * JSON-RPC over "streamable HTTP", in the plain form where every POST is answered
  * with one JSON body (no event stream, which the spec lets a server decline). It
@@ -41,6 +47,8 @@ class McpServerCore(
      * the command-line apps' own servers, whose answers stay exactly as they were.
      */
     private val pictures: Boolean = false,
+    /** The server's icons, said in `serverInfo` (the operator's alone; empty for the CLIs' servers). */
+    private val icons: List<McpIcon> = emptyList(),
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private var nextCall = 1L
@@ -71,6 +79,16 @@ class McpServerCore(
                 putJsonObject("serverInfo") {
                     put("name", serverName)
                     put("version", serverVersion)
+                    if (icons.isNotEmpty()) putJsonArray("icons") {
+                        icons.forEach { i ->
+                            add(buildJsonObject {
+                                put("src", i.src)
+                                put("mimeType", i.mimeType)
+                                if (i.sizes.isNotEmpty()) putJsonArray("sizes") { i.sizes.forEach { add(JsonPrimitive(it)) } }
+                                i.theme?.let { put("theme", it) }
+                            })
+                        }
+                    }
                 }
                 instructions?.let { put("instructions", it) }
             })

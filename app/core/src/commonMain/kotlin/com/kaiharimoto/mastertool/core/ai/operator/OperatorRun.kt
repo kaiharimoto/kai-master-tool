@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.operator
 
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -20,6 +21,12 @@ class OperatorRun(
      * reach into every call of it; with the id bound, those calls take the tiers and ask-first as any of Ai's do.
      */
     val callId: String,
+    /**
+     * What proves a number in a write this call makes (`docs/operator/REDTEAM.md` S1, IMPROVEMENTS #20, #23): the operator's
+     * own evidence scope — Ai's tools Claude ran under the same scope, their calls and results ([OperatorEvidence]) — and
+     * never the panel's conversation, whichever crew ran last. Claude's own words are never in it.
+     */
+    val evidence: () -> List<ChatTurn> = { emptyList() },
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<OperatorRun>
 }

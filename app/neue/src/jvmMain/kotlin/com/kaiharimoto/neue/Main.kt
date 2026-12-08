@@ -72,6 +72,7 @@ import com.kaiharimoto.mastertool.ui.update.InstallOutcome
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.InstanceLock
 import com.kaiharimoto.neue.platform.WindowFrames
 import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.CrashJournalWriter
@@ -104,6 +105,13 @@ import kotlin.system.exitProcess
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    // One app on one data folder (REDTEAM R9): a second start — the keeper's, a script's, a double-click — leaves before it
+    // touches a file, so the log, the crash journal and the operator stay the first one's. It waits for the app before it
+    // first (InstanceLock.WAIT_MS): an update's new build starts while the one it replaced may still be letting go.
+    if (!InstanceLock.take(Platform.dataDir)) {
+        System.err.println("Neue Master Tool is still open on ${Platform.dataDir} after ${InstanceLock.WAIT_MS / 1000} s: this start leaves.")
+        exitProcess(0)
+    }
     if (Platform.os == DesktopOs.MAC) MacChrome.prepare()
     // What the app does, written down as it goes: the record of an end the app could not catch (1.1.60).
     DiagnosticLog.started()
@@ -147,6 +155,8 @@ fun main() {
     if (System.getProperty("neue.ambient") == "always") Ambient.alwaysAwake = true
 
     application {
+        // A restart or an update closes through here, flushing what waits to be saved (REDTEAM R8), never a bare exit.
+        DeskLaunch.closeApp = { exitApplication() }
         var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
         // A person's quit (the window's close, the menu's Quit, ⌘Q): Keep Neue running leaves the app closed (K.2b).
         val quit = {

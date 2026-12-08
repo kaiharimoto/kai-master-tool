@@ -99,11 +99,11 @@ class ServedModelTest {
     fun aCrewsEndsAreSaidWithReasonsAndNamesOnly() {
         val stalled = TaskView("t2", "root", "worker", "secret brief", 12, TaskState.FAILED, why = "Stalled: nothing for 10 minutes.", lane = "cli:c1", served = "claude-opus-5-5", report = "secret report")
         val line = CrewEnds.taskLine("crew1", stalled, "claude-code", "opus")
-        assertEquals("crew crew1 · task t2 (worker) on claude-code · claude-opus-5-5 · failed: Stalled: nothing for 10 minutes.", line)
+        assertEquals("crew crew1 · task t2 (worker) on claude-code · claude-opus-5-5 · failed: “Stalled: nothing for 10 minutes.”", line)
         assertTrue("secret" !in line, "never the brief or the report")
         val done = TaskView("t1", "root", "scout", "b", 12, TaskState.DONE)
         assertNull(CrewEnds.stopped(CrewSnapshot(tasks = listOf(done), over = true)), "finished: no note")
-        assertEquals("worker t2 failed: Stalled: nothing for 10 minutes.", CrewEnds.stopped(CrewSnapshot(tasks = listOf(done, stalled), over = true)))
+        assertEquals("worker t2 failed: “Stalled: nothing for 10 minutes.”", CrewEnds.stopped(CrewSnapshot(tasks = listOf(done, stalled), over = true)))
         assertEquals("Its budget of 30 minutes is spent.", CrewEnds.stopped(CrewSnapshot(tasks = listOf(done), limit = "Its budget of 30 minutes is spent.")))
         assertTrue(CrewEnds.crewLine("crew1", CrewSnapshot(tasks = listOf(done, stalled), over = true)).startsWith("crew crew1 stopped: worker t2 failed"))
     }

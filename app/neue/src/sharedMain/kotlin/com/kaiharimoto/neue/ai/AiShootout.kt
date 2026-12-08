@@ -271,7 +271,7 @@ internal class AiShootoutTools(private val h: NeueHolders, private val ai: AiSta
         else -> null
     }
 
-    private fun rubric(i: JsonObject): MetaAnswer {
+    private suspend fun rubric(i: JsonObject): MetaAnswer {
         val target = h.shootout.rubricTarget() ?: return fail("Shootout has no saved deck chosen, so there is no rubric to write.")
         val path = Shootouts.reviewPath(target)
         val doc = Rubric.read(ai.files.read(path), target.deckName, target.opponentName)
@@ -281,7 +281,7 @@ internal class AiShootoutTools(private val h: NeueHolders, private val ai: AiSta
         if (action == "read") return ok(doc.render().ifBlank { "(empty)" }, "Read the Shootout rubric")
         // Numbers carry their proof (the evidence ledger): one nobody computed or said is refused.
         if (text != null && action in setOf("add", "replace")) {
-            val v = Evidence.judge(text, Evidence.sources(ai.session?.turns.orEmpty()), "", System.currentTimeMillis())
+            val v = Evidence.judge(text, Evidence.sources(ownProofTurns() ?: ai.session?.turns.orEmpty()), "", System.currentTimeMillis())
             if (v is Evidence.Verdict.Refused) return fail(v.message)
         }
         val write = when (action) {

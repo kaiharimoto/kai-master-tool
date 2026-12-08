@@ -177,17 +177,22 @@ class CrewEngine(
      * The root's answer is done (O.2a's review, 3): when no task is working, the crew's run is over — said in the log, its
      * clock stopped. A task still working ends it when it ends; the root asking again takes it back.
      */
-    suspend fun rootDone() {
-        if (!rootIdle) append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_IDLE))
+    /** The root's answer is in and nothing cues it again; [why] is why its run ended (G1), kept in the log. */
+    suspend fun rootDone(why: String? = null) {
+        if (!rootIdle) append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_IDLE, why = why))
         rootIdle = true
+        if (why != null) endedWhy = why
         endIfIdle()
     }
+
+    /** Why the root's run last ended, for the run's end entry. */
+    private var endedWhy: String? = null
 
     private suspend fun endIfIdle() {
         if (over || budget == null || !rootIdle || snapshot().active.isNotEmpty()) return
         over = true
         ticker?.cancel()
-        append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The crew's run is over.", state = CrewEntry.OVER))
+        append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The crew's run is over.", state = CrewEntry.OVER, why = endedWhy))
     }
 
     /** The log so far, in order; every view is a fold or a filter of it. */

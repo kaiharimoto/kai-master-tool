@@ -44,6 +44,12 @@ data class CrewEntry(
      * when it never said, and on every entry written before this build.
      */
     val served: String? = null,
+    /**
+     * On [ROOT_IDLE] and the run's [BUDGET] end (G1, 2026-12): why the root's run ended — its work done, the person's Stop, an
+     * error, the budget, or the supervisor's no-change stop or cap ([CrewCarryOn]). Null when nothing said, and on every entry
+     * written before this build.
+     */
+    val why: String? = null,
 ) {
     companion object {
         const val ROOT = "root"

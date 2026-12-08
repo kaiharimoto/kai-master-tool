@@ -444,7 +444,7 @@ The person will read this in the app and share it as a PDF. It is a book, not no
 Intensity: **Quick** — chapters 1 to 4 and 7, the main lines only. **Standard** — all but 9 to 11, every line you know. **Deep** — all eleven, every line, every matchup in the field, every card. A later session adds and deepens chapters from the outline.
 
 ## Writing a chapter
-- One `reader_guide` write_chapter per chapter, the whole chapter as one object. A section's title is a claim ("Every line runs through Lady Labrynth"), not a label ("The engine").
+- One `reader_guide` write_chapter per chapter, the whole chapter as one object. To rewrite a chapter already written, read_chapter it to its end first (each page gives next_from; the last gives base) and write it with that base; to fix a few words, replace_block that one block. A section's title is a claim ("Every line runs through Lady Labrynth"), not a label ("The engine").
 - Lead with what to do; explain after. Short paragraphs; one idea a section.
 - Card names exactly as printed; in words, write them as [[Card Name]]. Use `resolve_cards` when unsure.
 - Every number from `reader_guide` facts, `hand_odds` or `calculate` — never your own arithmetic.

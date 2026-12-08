@@ -41,6 +41,13 @@ data class Schedule(
 }
 
 object Schedules {
+    /**
+     * [com.kaiharimoto.mastertool.core.ai.ChatTurn.by] of a scheduled run's brief (the review of S5, finding 5): written when
+     * the schedule was made — by Ai's tool as often as the person — and put in by the app's clock, so never the person's words
+     * there, never evidence, and never the start of a thread to Claude.
+     */
+    const val BY = "app:schedule"
+
     /** Under `<data>/ai/`: synced, so every device lists them; a bare array, a shape kept for good. */
     const val PATH = "schedules.json"
 
