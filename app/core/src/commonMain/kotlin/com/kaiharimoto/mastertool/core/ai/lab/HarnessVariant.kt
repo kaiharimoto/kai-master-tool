@@ -119,7 +119,7 @@ data class LoopOptions(
     val pruneKeep: Int? = null,
     /** The characters an old tool result is cut to (shipped `Compaction.PRUNED`). */
     val pruneTo: Int? = null,
-    /** The model's effort; null is the intensity's. */
+    /** The model's effort; null is the intensity's. On a DeepSeek connection a lab run sends it ([LabWire]); the shipped wire never does. */
     val effort: String? = null,
     /** The intensity the run is told and sized by (`TuneIntensity` id); null is the trial's. */
     val intensity: String? = null,
@@ -182,5 +182,5 @@ fun HarnessVariant.problems(sections: List<String>, skills: Set<String>, shipped
     loop.pruneTo?.let { if (it !in 200..8_000) add("loop.pruneTo: 200 to 8,000 characters.") }
     loop.notesShare?.let { if (it <= 0.0 || it > 0.5) add("loop.notesShare: above 0 and at most 0.5.") }
     loop.intensity?.let { id -> if (TuneIntensity.entries.none { it.id == id }) add("loop.intensity: one of ${TuneIntensity.entries.joinToString { it.id }}.") }
-    loop.effort?.let { if (it !in LabTools.EFFORTS) add("loop.effort: one of ${LabTools.EFFORTS.joinToString()}.") }
+    loop.effort?.let { if (it !in LabTools.EFFORTS && it !in LabWire.DEEPSEEK_EFFORTS) add("loop.effort: one of ${(LabTools.EFFORTS + LabWire.DEEPSEEK_EFFORTS).joinToString()}.") }
 }

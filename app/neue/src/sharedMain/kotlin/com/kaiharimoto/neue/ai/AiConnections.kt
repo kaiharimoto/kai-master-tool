@@ -51,14 +51,19 @@ internal fun AiState.backendFor(connection: AiConnection): ModelBackend = synchr
  * A backend of [connection]'s own, never the panel's kept one (an Ai vs Ai match's seats, `docs/phases/C.md` §6): two
  * seats on two connections would otherwise close each other's. The caller closes it when done ([closeBackend]).
  */
-internal fun AiState.newBackend(connection: AiConnection, tools: McpHandle? = null): ModelBackend {
+internal fun AiState.newBackend(
+    connection: AiConnection,
+    tools: McpHandle? = null,
+    /** Send the run's effort although the provider's wire does not (the harness lab's DeepSeek arms alone, `LabWire`). */
+    sendEffort: Boolean = false,
+): ModelBackend {
     val provider = Providers.byId(connection.provider) ?: error("Unknown provider ${connection.provider}")
     return when (provider.wire) {
         Wire.ANTHROPIC -> AnthropicBackend(secret(connection) ?: error("No key saved for ${provider.label}."), connection.baseUrl)
         Wire.OPENAI_COMPAT -> {
             val base = connection.baseUrl?.takeIf { it.isNotBlank() } ?: provider.baseUrl ?: error("No server address.")
             if (!Providers.plainHttpAllowed(base)) error("$base is not encrypted; use https, or a server on this machine or network.")
-            OpenAiChatBackend(http, OpenAiEndpoint(base, secret(connection), provider.headers, provider.sendsEffort), System::currentTimeMillis)
+            OpenAiChatBackend(http, OpenAiEndpoint(base, secret(connection), provider.headers, provider.sendsEffort || sendEffort), System::currentTimeMillis)
         }
         Wire.CLAUDE_CLI, Wire.CODEX_CLI -> {
             if (!AiDesk.canRunCli) error("${provider.label} runs on the desktop app only.")

@@ -284,4 +284,7 @@ tasks.withType<Test>().configureEach {
     environment("XDG_DATA_HOME", File(home, "data").path)
     environment("APPDATA", File(home, "appdata").path)
     systemProperty("user.home", home.path)
+    // A failure says what failed, with its message and stack (2026-12-08: the short form named only a test's first line,
+    // and CI keeps no report of this module's tests).
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

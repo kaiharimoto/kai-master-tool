@@ -31,6 +31,10 @@ loop's numbers (rounds, result cap, pruning), words added after the brief, and f
 baseline arm's system prompt equal to `AiState.systemPrompt(connection, MODE_WRITE)` and its tools to the shipped write
 mode's, in order. A variant is checked before a trial is made (`HarnessVariant.problems`) and never names a budget.
 
+On a DeepSeek connection a lab arm's `loop.effort` (`none`, `low`, `high`, `max`, DeepSeek's own values) is sent as
+`reasoning_effort` (`LabWire`), in a lab run only; the baseline sends what a shipped run sends, nothing, so DeepSeek thinks at
+its default, high (`AI-HARNESS.md` H10). Variants `effort-low` and `effort-high`.
+
 A trial also names its **brief**, the first message both arms are given (`LabBriefs`): `baseline-brief`, the shipped one
 (`WriteBrief`, the very text `AiTuning` sends), or `textbook`, kai's ask that the guide read like a textbook or a paper (why
 the deck is good, its strengths and weaknesses, the theory of each card choice and count, the math, a card taught from zero).

@@ -122,7 +122,7 @@ class LabTrialTest {
     }
 
     private fun labs(h: NeueHolders, writer: Writer): Labs =
-        Labs(h, Files.createTempDirectory("lab").toFile(), make = { writer }, close = {})
+        Labs(h, Files.createTempDirectory("lab").toFile(), make = { _, _ -> writer }, close = {})
 
     @Test
     fun aTrialRunsOnCopiesAndLeavesEveryRealStoreAsItWas() = runBlocking {
@@ -130,7 +130,7 @@ class LabTrialTest {
         val deckId = "lab-" + UUID.randomUUID().toString().take(8)
         withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) } }
         val before = seeded(h, deckId)
-        assertTrue(before.values.all { it != null })
+        assertTrue(before.values.all { it != null }, before.toString())
         val writer = Writer()
         val labs = labs(h, writer)
         val same = labs.saveVariant("""{"id":"same","note":"The baseline again under another name: the noise every reading is read against."}""")
@@ -142,8 +142,9 @@ class LabTrialTest {
         assertNull(withContext(Dispatchers.Main) { labs.start(plan.id) })
         withTimeout(60_000) { while (labs.busyRunning) delay(50) }
 
-        // Every real store byte for byte, kai's book on the site among them.
-        assertEquals(before, stores(h, deckId))
+        // Every real store byte for byte, kai's book on the site among them; a store that moved is named.
+        val after = stores(h, deckId)
+        assertEquals(before, after, "moved: " + (before.keys + after.keys).filter { before[it] != after[it] })
         // The panel's plan is the panel's: the run's todo_write never touched it (and it never called it here).
         assertTrue(h.ai.todos.isEmpty())
 

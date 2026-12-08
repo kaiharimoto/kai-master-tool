@@ -4,6 +4,9 @@ import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.TuneIntensity
+import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.wire.OpenAiEndpoint
+import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
@@ -12,6 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -51,6 +55,27 @@ class LabBehavioursTest {
         // A provider's own blocks are never edited.
         val opaque = turns.toMutableList().also { it[1] = it[1].copy(parts = it[1].parts + Part.Opaque("anthropic", "{}")) }
         assertEquals(opaque[1], LabHistory.clearWritten(opaque, after = 4)[1])
+    }
+
+    @Test
+    fun anArmsEffortReachesDeepSeekAloneAndTheBaselineSendsNone() {
+        val deepseek = "https://api.deepseek.com/v1"
+        // DeepSeek's own values (its Thinking Mode page): none turns thinking off; low, high and max set it.
+        LabWire.DEEPSEEK_EFFORTS.forEach { assertTrue(LabWire.sendsEffort(deepseek, it), it) }
+        // The baseline arm names no effort: it sends what a shipped run sends, nothing.
+        assertFalse(LabWire.sendsEffort(deepseek, null))
+        assertFalse(LabWire.sendsEffort(deepseek, "medium"))
+        // Another provider is left to its own wire; so is a connection with no address of its own.
+        assertFalse(LabWire.sendsEffort("https://api.mistral.ai/v1", "low"))
+        assertFalse(LabWire.sendsEffort(null, "low"))
+        // Sent, it is the request's `reasoning_effort`.
+        val request = TurnRequest("system", listOf(ChatTurn.user("Write.")), emptyList(), "m", "low")
+        val sent = OpenAiWire.body(request, OpenAiEndpoint(deepseek, sendsEffort = true))
+        assertEquals("low", (sent["reasoning_effort"] as JsonPrimitive).content)
+        assertNull(OpenAiWire.body(request, OpenAiEndpoint(deepseek))["reasoning_effort"])
+        // A variant may name DeepSeek's values, and nothing else.
+        assertTrue(HarnessVariant("effort-none", "n", loop = LoopOptions(effort = "none")).problems(emptyList(), emptySet(), emptySet()).isEmpty())
+        assertTrue(HarnessVariant("effort-odd", "n", loop = LoopOptions(effort = "ultra-max")).problems(emptyList(), emptySet(), emptySet()).any { it.startsWith("loop.effort") })
     }
 
     @Test

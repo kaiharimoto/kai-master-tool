@@ -1,0 +1,6 @@
+{
+  "id": "effort-low",
+  "gap": "H10",
+  "note": "On kai's DeepSeek connection every run thinks at the API's default effort, high, because the shipped wire sends effort to OpenAI alone. Send low, in a lab run only.",
+  "loop": { "effort": "low" }
+}

@@ -70,7 +70,8 @@ class Labs(
     /** The lab's folder: `<data>/lab` in the app, a test's own folder in a test. */
     internal val root: File = File(Platform.dataDir, LabPaths.FOLDER),
     /** A model for a connection: `newBackend` in the app, a scripted one in a test. */
-    internal val make: (AiConnection) -> ModelBackend = { h.ai.newBackend(it) },
+    /** A backend of the connection's own; the flag sends an arm's effort on a DeepSeek connection (`LabWire`). */
+    internal val make: (AiConnection, Boolean) -> ModelBackend = { c, effort -> h.ai.newBackend(c, sendEffort = effort) },
     internal val close: (ModelBackend) -> Unit = { closeBackend(it) },
 ) {
     private val scope = Background.scope("the harness lab", Dispatchers.Main)

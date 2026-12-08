@@ -1,0 +1,6 @@
+{
+  "id": "effort-high",
+  "gap": "H10",
+  "note": "The other side of the effort trial: high, sent explicitly in a lab run, so both arms name their effort and differ in it alone.",
+  "loop": { "effort": "high" }
+}

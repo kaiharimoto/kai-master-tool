@@ -17,7 +17,7 @@ class LabVariantsTest {
     @Test
     fun theDocumentedVariantsFitTheShippedHarness() {
         val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
-        val labs = Labs(h, Files.createTempDirectory("lab").toFile(), make = { error("no runs here") }, close = {})
+        val labs = Labs(h, Files.createTempDirectory("lab").toFile(), make = { _, _ -> error("no runs here") }, close = {})
         val files = File("../../docs/harness/variants").listFiles { f -> f.extension == "json" }.orEmpty()
         assertTrue(files.size >= 5, "the first trials' variants are there")
         files.forEach { f ->

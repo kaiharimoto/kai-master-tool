@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.ai.lab.LabBriefs
 import com.kaiharimoto.mastertool.core.ai.lab.LabBudget
 import com.kaiharimoto.mastertool.core.ai.lab.LabFacts
 import com.kaiharimoto.mastertool.core.ai.lab.LabHistory
+import com.kaiharimoto.mastertool.core.ai.lab.LabWire
 import com.kaiharimoto.mastertool.core.ai.lab.LabJudge
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrefs
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrompt
@@ -54,7 +55,7 @@ internal class LabRun(
     /** Why the run must stop now because something else of Ai's started, or null. */
     private val stillAlone: () -> String?,
     /** A backend for the connection: `newBackend` in the app, a scripted model in a test. */
-    private val make: (AiConnection) -> ModelBackend,
+    private val make: (AiConnection, Boolean) -> ModelBackend,
     private val close: (ModelBackend) -> Unit,
 ) {
     /** The run's own turns, for its record and its transcript. */
@@ -87,7 +88,8 @@ internal class LabRun(
         var why = ""
         var verified = false
         var firstChapter = 0
-        val model = make(connection)
+        // H10: an arm's own effort reaches DeepSeek in a lab run; the baseline sends what a shipped run sends.
+        val model = make(connection, LabWire.sendsEffort(connection.baseUrl, variant.loop.effort))
         try {
             suspend fun loop(history: List<ChatTurn>, used: Int) {
                 // Called once at the top of each round: H3's clearing, then H13's count of the rounds left.
@@ -185,10 +187,10 @@ internal class LabRun(
             first: Pair<String, GuideBook>,
             second: Pair<String, GuideBook>,
             session: String,
-            make: (AiConnection) -> ModelBackend,
+            make: (AiConnection, Boolean) -> ModelBackend,
             close: (ModelBackend) -> Unit,
         ): JudgeAnswer {
-            val model = make(judge)
+            val model = make(judge, false)
             var said = ""
             var spent = Usage()
             try {
