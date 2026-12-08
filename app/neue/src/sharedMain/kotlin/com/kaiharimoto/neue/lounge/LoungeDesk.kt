@@ -27,7 +27,7 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.Platform
@@ -44,7 +44,7 @@ internal fun LoungeDialog(h: NeueHolders) {
     val close = { lounge.dialogOpen = false }
     val client = lounge.client
     if (!lounge.open || client == null) {
-        MuDialog(
+        NuDialog(
             "The Lounge",
             close,
             description = "Friends duel at your tables from a browser, with a passcode you give them: rooms to sit or watch in, " +
@@ -70,7 +70,7 @@ internal fun LoungeDialog(h: NeueHolders) {
     LaunchedEffect(client.seated?.room, client.room?.playing) {
         if (client.seated?.room != null && client.room?.playing == true) close()
     }
-    MuDialog(
+    NuDialog(
         "The Lounge",
         close,
         width = 760.dp,

@@ -40,7 +40,6 @@ import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.MuShell
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.widthOf
@@ -74,7 +73,7 @@ fun PhoneBar(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = MuShell.top)
+            .heightIn(min = NuGrid.bar)
             .hold()
             .padding(start = NuGrid.phoneMargin, end = NuGrid.phoneMargin - NuGrid.unit * 2, top = NuGrid.unit, bottom = NuGrid.unit),
         verticalAlignment = Alignment.CenterVertically,
@@ -133,7 +132,7 @@ fun TabBar(neue: NeueState, modifier: Modifier = Modifier, vertical: Boolean = f
     if (vertical) {
         Column(
             modifier
-                .width(MuShell.strip)
+                .width(NuGrid.strip)
                 .fillMaxHeight()
                 .hold(),
         ) {

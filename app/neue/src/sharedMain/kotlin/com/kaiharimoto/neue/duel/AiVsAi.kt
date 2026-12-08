@@ -40,12 +40,11 @@ import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.Label
 
@@ -83,7 +82,6 @@ internal fun tokens(n: Long): String = when {
  */
 @Composable
 internal fun AiVsAiDialog(h: NeueHolders) {
-    val c = Mu.colors
     val phone = LocalPhone.current
     val duels = h.duel
     val ai = h.neue.prefs.ai
@@ -139,7 +137,7 @@ internal fun AiVsAiDialog(h: NeueHolders) {
         rules = rules,
     )
     val problems = matchProblems(h, choice)
-    MuDialog(
+    NuDialog(
         "Ai vs Ai",
         { duels.matches.dialogOpen = false },
         width = 600.dp,

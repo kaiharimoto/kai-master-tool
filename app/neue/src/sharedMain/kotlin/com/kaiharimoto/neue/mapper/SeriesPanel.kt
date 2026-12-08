@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.mapper
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,15 +22,12 @@ import com.kaiharimoto.mastertool.core.duel.match.series.SeriesReading
 import com.kaiharimoto.mastertool.core.duel.match.series.SeriesWords
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.duel.Series
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
 
 /** How a comparison is measured (G2.1): on the same hands by the goldfish, or by simulated matches against the field. */
 internal enum class MeasuredBy(val words: String) { HANDS("Same hands"), MATCHES("Simulated matches") }
@@ -52,47 +48,51 @@ internal fun SeriesSetupPanel(
     unwritten: String?,
     started: (String) -> Unit,
 ) {
-    val c = Mu.colors
     val series = h.series
     LaunchedEffect(Unit) { series.load() }
     val field by produceState<Series.Field?>(null, a, b, kit) { value = b?.let { series.field(a.id, a.name, a, it, bDeckId, kit) } }
     var pairs by remember { mutableStateOf(PAIRS.first()) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Help(
+        Words(
             "Both versions play the same best-of-three matches against each deck of the field — the same seeds, each deck going " +
                 "first in game 1 once a pair, the loser choosing after, each side's plan put in before games 2 and 3 — by the " +
                 "app's own search at Fast. The difference is read match by match.",
+            quiet = true,
         )
         val f = field
         when {
-            b == null -> Small("Choose the change, or the deck.", color = c.ink70)
-            f == null -> Small("Reading the field…", color = c.ink45)
+            b == null -> Words("Choose the change, or the deck.")
+            f == null -> Working("Reading the field")
             else -> {
-                Micro("The field${f.web?.let { " · $it" } ?: ""}", color = c.ink45)
+                Label("The field${f.web?.let { " · $it" } ?: ""}")
                 val total = f.opponents.sumOf { it.share }.takeIf { it > 0 } ?: 1.0
                 f.opponents.forEach { o ->
                     val cov = f.coverage.firstOrNull { it.deck == o.deck.id }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Small(o.deck.name, Modifier.weight(1f), color = c.ink, maxLines = 1)
-                        Mono("${SeriesWords.pct(o.share / total)} of the field", color = c.ink70)
-                        cov?.let { Mono("plays ${SeriesWords.pct(it.share)}${if (it.share < SeriesCoverage.FLOOR) " · mostly blanks" else ""}", color = if (it.share < SeriesCoverage.FLOOR) c.ink else c.ink45) }
+                        Words(o.deck.name, Modifier.weight(1f), maxLines = 1)
+                        Words("${SeriesWords.pct(o.share / total)} of the field", maxLines = 1)
+                        // Mostly blanks is what to notice: in Medium, the rest quiet.
+                        cov?.let {
+                            val thin = it.share < SeriesCoverage.FLOOR
+                            Words("plays ${SeriesWords.pct(it.share)}${if (thin) " · mostly blanks" else ""}", medium = thin, quiet = !thin, maxLines = 1)
+                        }
                     }
                 }
-                f.coverage.take(2).forEach { cov -> Small("${cov.name}: the engine plays ${SeriesWords.pct(cov.share)} of its Main Deck.", color = c.ink70) }
+                f.coverage.take(2).forEach { cov -> Words("${cov.name}: the engine plays ${SeriesWords.pct(cov.share)} of its Main Deck.") }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Micro("Seed pairs", color = c.ink45)
-                    Segmented(pairs, PAIRS, { it.toString() }, { pairs = it }, small = true)
+                    Label("Seed pairs")
+                    Choice.row(pairs, PAIRS, { it.toString() }, { pairs = it })
                 }
                 val matches = f.opponents.size * pairs * 2 * 2
-                Small("$matches matches, ${matches / 2} each version: about a minute a match on a desk, a few at a time. Stop keeps what is played.", color = c.ink70)
+                Words("$matches matches, ${matches / 2} each version: about a minute a match on a desk, a few at a time. Stop keeps what is played.")
                 val why = unwritten ?: series.refusal(f)
-                if (why != null) {
-                    Column(Modifier.fillMaxWidth().border(1.dp, c.ink).padding(10.dp)) { Small(why, color = c.ink) }
-                }
-                MuButton(
+                // What stands in the way, in Medium: no box round it.
+                if (why != null) Words(why, medium = true)
+                Action(
                     "Play the matches",
                     { series.start(a.id, a, b, label, f, pairs, kit)?.let(started) },
-                    variant = BtnVariant.PRIMARY,
+                    Modifier.flushStart(),
+                    primary = true,
                     enabled = why == null && series.running == null,
                     reason = why ?: "A series is playing",
                 )
@@ -104,30 +104,31 @@ internal fun SeriesSetupPanel(
 /** A comparison by simulated matches as far as it has gone: the headline, each opponent, coverage, and Stop. */
 @Composable
 internal fun SeriesResultPanel(h: NeueHolders, id: String) {
-    val c = Mu.colors
     val series = h.series
     val run = series.runs[id] ?: return
     val reading = remember(run) { SeriesReading.of(run) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Small(run.label.ifBlank { "${run.nameA} against ${run.nameB}" }, color = c.ink)
-        Small(SeriesWords.headline(reading, playing = series.running == id), color = c.ink)
+        Words(run.label.ifBlank { "${run.nameA} against ${run.nameB}" })
+        Words(SeriesWords.headline(reading, playing = series.running == id), medium = true)
         reading.opponents.forEach { o ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Small(o.name, Modifier.weight(1f), color = c.ink, maxLines = 1)
-                Mono(
+                Words(o.name, Modifier.weight(1f), maxLines = 1)
+                Words(
                     if (o.paired.hands == 0) "nothing paired yet"
                     else "A ${SeriesWords.pct(o.a)} · B ${SeriesWords.pct(o.b)} · ${SeriesWords.points(o.paired.difference)} (${SeriesWords.points(o.paired.interval.first)} to ${SeriesWords.points(o.paired.interval.second)}) · ${o.paired.hands}",
-                    color = c.ink70,
+                    quiet = o.paired.hands == 0,
+                    maxLines = 1,
                 )
             }
         }
-        Help(
+        Words(
             "${run.played} of ${run.total} matches, search ${run.version} at ${run.strength}. What the engine plays: " +
                 run.coverage.joinToString(", ") { "${it.name} ${SeriesWords.pct(it.share)}" } +
                 ". Unwritten cards are blanks and battle effects inert: the app's measurement under those limits.",
+            quiet = true,
         )
-        series.problem?.let { Small(it, color = c.ink) }
-        if (series.running == id) MuButton("Stop", { series.stop() }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
+        series.problem?.let { Words(it, medium = true) }
+        if (series.running == id) Action("Stop", { series.stop() }, Modifier.flushStart())
     }
 }
 

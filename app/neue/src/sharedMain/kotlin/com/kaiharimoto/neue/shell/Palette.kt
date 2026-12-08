@@ -88,12 +88,10 @@ import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.widthOf
-import com.kaiharimoto.neue.kit.Kbd
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.SectionTitle
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.Nu
 
 /** One row of the palette: its group, its label, a hint (usually a shortcut), and what it does. */
 data class Command(
@@ -115,7 +113,7 @@ data class Command(
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
-    val c = Mu.colors
+    val c = Nu.colors
     var query by remember { mutableStateOf("") }
     var highlighted by remember { mutableStateOf(0) }
     val focus = remember { FocusRequester() }
@@ -279,7 +277,7 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
 /** The keyboard, rendered from the table — so it cannot list a key that does nothing. */
 @Composable
 fun HelpDialog(onDismiss: () -> Unit) {
-    val c = Mu.colors
+    val c = Nu.colors
     val touch = LocalTouchFirst.current
     val keyboard = LocalHardwareKeyboard.current
     // On a tablet (touch swarm, rec 20) the finger's table leads, and the keyboard's is
@@ -290,7 +288,7 @@ fun HelpDialog(onDismiss: () -> Unit) {
     } else {
         "Every shortcut in Neue Master Tool, and what the mouse does to a card. The palette, ${DeskShortcuts.chordFor(DeskAction.PALETTE)?.let(DeskShortcuts::kbd)}, reaches every shortcut by name."
     }
-    MuDialog(title, onDismiss, width = 896.dp, description = description, scrolls = false) {
+    NuDialog(title, onDismiss, width = 896.dp, description = description, scrolls = false) {
         val scroll = androidx.compose.foundation.rememberScrollState()
         Box(Modifier.heightIn(max = 520.dp)) {
         Column(Modifier.padding(end = 12.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -325,7 +323,7 @@ private fun KeyTable() {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 pair.forEach { scope ->
                     Column {
-                        SectionTitle(null, scope.heading)
+                        Label(scope.heading, Modifier.padding(bottom = NuGrid.unit * 2))
                         DeskShortcuts.all.filter { it.scope == scope && (it.action !in DeskAction.AI || DeskMenuBar.aiShown) }.distinctBy { it.action to it.description }.forEach { row ->
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -333,7 +331,7 @@ private fun KeyTable() {
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Words(if (row.action == DeskAction.AI_PANEL) "${com.kaiharimoto.mastertool.core.input.DeskMenuBar.aiName}: open or close" else Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
-                                Kbd(DeskShortcuts.kbd(row.chord))
+                                Keys(DeskShortcuts.kbd(row.chord))
                             }
                         }
                     }
@@ -348,7 +346,7 @@ private fun KeyTable() {
 private fun DuelGestureTable(touch: Boolean) {
     val rows = if (touch) DuelTouch.all else DuelMouse.all
     Column {
-        SectionTitle(null, "Duel: the table")
+        Label("Duel: the table", Modifier.padding(bottom = NuGrid.unit * 2))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             DuelTarget.entries.chunked(3).forEach { targets ->
                 Column(Modifier.weight(1f)) {
@@ -361,7 +359,7 @@ private fun DuelGestureTable(touch: Boolean) {
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
-                                Kbd(row.gesture, always = true)
+                                Keys(row.gesture, always = true)
                             }
                         }
                     }
@@ -393,7 +391,7 @@ private fun CommandModeTable() {
         }
     }
     Column {
-        SectionTitle(null, "Duel: command mode")
+        Label("Duel: command mode", Modifier.padding(bottom = NuGrid.unit * 2))
         Words("Type a move, or hold M and say it: the Spotlight shows what it will do, and Enter makes it. Places are coordinates from your side of the table, as a chessboard's squares are.", quiet = true)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             Column(Modifier.weight(1f)) {
@@ -415,7 +413,7 @@ private fun CommandModeTable() {
 private fun ShootoutGestureTable(touch: Boolean) {
     val rows = if (touch) ShootoutTouch.all else ShootoutMouse.all
     Column {
-        SectionTitle(null, "Shootout: judging hands")
+        Label("Shootout: judging hands", Modifier.padding(bottom = NuGrid.unit * 2))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             ShootoutTarget.entries.chunked(3).forEach { targets ->
                 Column(Modifier.weight(1f)) {
@@ -430,7 +428,7 @@ private fun ShootoutGestureTable(touch: Boolean) {
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
-                                    Kbd(row.gesture, always = true)
+                                    Keys(row.gesture, always = true)
                                 }
                             }
                         }
@@ -446,7 +444,7 @@ private fun ShootoutGestureTable(touch: Boolean) {
 private fun MapperGestureTable(touch: Boolean) {
     val rows = if (touch) MapperTouch.all else MapperMouse.all
     Column {
-        SectionTitle(null, "Gameplay Mapper: the board library")
+        Label("Gameplay Mapper: the board library", Modifier.padding(bottom = NuGrid.unit * 2))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             MapperTarget.entries.chunked(3).forEach { targets ->
                 Column(Modifier.weight(1f)) {
@@ -461,7 +459,7 @@ private fun MapperGestureTable(touch: Boolean) {
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Words(row.description, Modifier.weight(1f), maxLines = 2)
-                                    Kbd(row.gesture, always = true)
+                                    Keys(row.gesture, always = true)
                                 }
                             }
                         }
@@ -477,7 +475,7 @@ private fun MapperGestureTable(touch: Boolean) {
 private fun PresentGestureTable(touch: Boolean) {
     val rows = if (touch) PresentTouch.all else PresentMouse.all
     Column {
-        SectionTitle(null, "Present: making and showing slides")
+        Label("Present: making and showing slides", Modifier.padding(bottom = NuGrid.unit * 2))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             PresentTarget.entries.chunked(3).forEach { targets ->
                 Column(Modifier.weight(1f)) {
@@ -490,7 +488,7 @@ private fun PresentGestureTable(touch: Boolean) {
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
-                                Kbd(row.gesture, always = true)
+                                Keys(row.gesture, always = true)
                             }
                         }
                     }
@@ -507,7 +505,7 @@ private fun GestureTable(touch: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
         MouseTarget.entries.forEach { target ->
             Column(Modifier.weight(1f)) {
-                SectionTitle(null, target.heading)
+                Label(target.heading, Modifier.padding(bottom = NuGrid.unit * 2))
                 val rows = if (touch) {
                     // Upright on a phone the deck is above the pool, and the pool's drag is a hold then up (the red team, 2026-10).
                     DeskTouch.all.filter { it.target == target }.map { b ->
@@ -524,7 +522,7 @@ private fun GestureTable(touch: Boolean) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Words(Words.named(description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
-                        Kbd(gesture, always = true)
+                        Keys(gesture, always = true)
                     }
                 }
             }
@@ -532,7 +530,7 @@ private fun GestureTable(touch: Boolean) {
         // The window's own: two fingers undo, three redo (touch swarm, rec 22).
         if (touch) {
             Column(Modifier.weight(1f)) {
-                SectionTitle(null, "Anywhere")
+                Label("Anywhere", Modifier.padding(bottom = NuGrid.unit * 2))
                 DeskTouch.window.forEach { row ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -540,7 +538,7 @@ private fun GestureTable(touch: Boolean) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
-                        Kbd(row.gesture.label, always = true)
+                        Keys(row.gesture.label, always = true)
                     }
                 }
             }

@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.seminar
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.TuneIntensity
 import com.kaiharimoto.neue.ai.startTuning
@@ -32,28 +28,24 @@ import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskScope
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.platform.SeminarSpeech
 import com.kaiharimoto.neue.present.record.keyFor
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.zen.zenQuiet
 import kotlinx.coroutines.delay
 
 /**
- * The seminar's bar, on every page while one records (kai, 2026-12): `REC mm:ss`, Pause or Carry on, Mark and Stop — paper and
- * ink, a filled square for recording, an open one paused. It fades with the chrome in zen ([zenQuiet]).
+ * The seminar's bar, on every page while one records (kai, 2026-12): Recording or Paused and the clock, Pause or Carry on,
+ * Mark and Stop, on a ground over the page. It fades with the chrome in zen ([zenQuiet]).
  */
 @Composable
 fun SeminarBar(h: NeueHolders, modifier: Modifier = Modifier) {
@@ -62,7 +54,6 @@ fun SeminarBar(h: NeueHolders, modifier: Modifier = Modifier) {
         s.listening?.let { ListeningBar(s, it, modifier) }
         return
     }
-    val c = Mu.colors
     // The clock, read once a second while it records: nothing asks for frames otherwise.
     var shown by remember { mutableLongStateOf(s.elapsed) }
     LaunchedEffect(s.recorder) {
@@ -74,29 +65,23 @@ fun SeminarBar(h: NeueHolders, modifier: Modifier = Modifier) {
     }
     fun kbd(a: DeskAction) = keyFor(a, DeskScope.APP)
     Row(
-        modifier.zenQuiet().background(c.paper).border(1.dp, c.ink).padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier.zenQuiet().holdOver().padding(horizontal = NuGrid.gutter, vertical = NuGrid.unit),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(12.dp).background(if (s.paused) c.paper else c.ink).border(2.dp, c.ink))
-        Mono("REC ${Seminars.clock(shown)}", color = c.ink, size = 13.sp)
+        // Recording in Medium, Paused quiet: what the filled and the open square said.
+        Words(if (s.paused) "Paused" else "Recording", medium = !s.paused, quiet = s.paused, maxLines = 1)
+        Words(Seminars.clock(shown), maxLines = 1)
         val trouble = s.soundTrouble
-        Micro(
-            when {
-                s.paused -> "Paused"
-                trouble != null -> "Without your voice"
-                else -> "Seminar"
-            },
-            color = if (trouble != null) c.ink else c.ink70,
-        )
+        if (trouble != null) Words("Without your voice", medium = true, maxLines = 1) else Label("Seminar", quiet = true)
         Tip(if (s.paused) "Carry on recording" else "Pause: nothing is recorded until you carry on") {
-            MuButton(if (s.paused) "Carry on" else "Pause", { if (s.paused) s.resume() else s.pause() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+            Action(if (s.paused) "Carry on" else "Pause", { if (s.paused) s.resume() else s.pause() })
         }
         Tip("Mark this moment: it matters", kbd = kbd(DeskAction.SEMINAR_MARK)) {
-            MuButton("Mark", { s.mark() }, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = !s.paused, reason = "Paused: nothing is stamped until you carry on")
+            Action("Mark", { s.mark() }, enabled = !s.paused, reason = "Paused: nothing is stamped until you carry on")
         }
         Tip("Stop and keep the seminar", kbd = kbd(DeskAction.SEMINAR_RECORD)) {
-            MuButton("Stop", { s.stop() }, size = BtnSize.SM, variant = BtnVariant.SECONDARY)
+            Action("Stop", { s.stop() })
         }
     }
 }
@@ -104,16 +89,14 @@ fun SeminarBar(h: NeueHolders, modifier: Modifier = Modifier) {
 /** A seminar being written out: how far, and Stop (what it read is kept; it goes on from there next time). */
 @Composable
 private fun ListeningBar(s: Seminars, l: Seminars.Listening, modifier: Modifier) {
-    val c = Mu.colors
     Row(
-        modifier.zenQuiet().background(c.paper).border(1.dp, c.ink).padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier.zenQuiet().holdOver().padding(horizontal = NuGrid.gutter, vertical = NuGrid.unit),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Micro("Writing the seminar out", color = c.ink70)
-        Mono("${Seminars.clock(l.doneMs)} of ${Seminars.clock(l.totalMs)}", color = c.ink, size = 13.sp)
+        Working("Writing the seminar out", "${Seminars.clock(l.doneMs)} of ${Seminars.clock(l.totalMs)}")
         Tip("Stop: what is written out is kept, and it goes on from there next time") {
-            MuButton("Stop", { s.stopTranscribing() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+            Action("Stop", { s.stopTranscribing() })
         }
     }
 }
@@ -124,7 +107,7 @@ fun SeminarStartDialog(h: NeueHolders) {
     if (!h.seminarRecording && h.seminars.asking) {
         val s = h.seminars
         val deck = h.builder.deckName
-        MuDialog(
+        NuDialog(
             title = "Record a seminar",
             onDismiss = { s.asking = false },
             description = "Teach Ai this deck the way you would teach a friend: talk through your card choices in the builder, " +
@@ -171,8 +154,7 @@ fun SeminarsDialog(h: NeueHolders) {
         SeminarReader(h, reading)
         return
     }
-    val c = Mu.colors
-    MuDialog(
+    NuDialog(
         title = "Seminars",
         onDismiss = { s.listOpen = false },
         width = 720.dp,
@@ -194,7 +176,6 @@ fun SeminarsDialog(h: NeueHolders) {
 @Composable
 private fun SeminarRow(h: NeueHolders, e: Seminars.Entry) {
     val s = h.seminars
-    val c = Mu.colors
     val sem = e.seminar
     var confirming by remember(sem.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
@@ -247,10 +228,9 @@ private fun SeminarRow(h: NeueHolders, e: Seminars.Entry) {
 @Composable
 private fun SeminarReader(h: NeueHolders, sem: Seminar) {
     val s = h.seminars
-    val c = Mu.colors
     val lines = remember(sem) { SeminarTimeline.lines(sem) }
     val duels = s.entries.firstOrNull { it.seminar.id == sem.id }?.duels.orEmpty()
-    MuDialog(
+    NuDialog(
         title = sem.title.ifBlank { sem.deckName.ifBlank { "A seminar" } },
         onDismiss = { s.reading = null },
         width = 760.dp,

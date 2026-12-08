@@ -180,7 +180,7 @@ class Mappers(private val effectsDir: File) {
     var running by mutableStateOf<Running?>(null)
         private set
 
-    var progress by mutableStateOf<Progress?>(null)
+    var progress by mutableStateOf<RunProgress?>(null)
         private set
 
     /** A line to the person about the last run or file: finished, stopped, failed, unreadable. */
@@ -444,7 +444,8 @@ class Mappers(private val effectsDir: File) {
         searchingRatios = false
     }
 
-    data class Progress(val done: Int, val total: Int, val ms: Long)
+    /** How far a run is: named as core names its own (`MapperProgress`), and apart from the old kit's bar. */
+    data class RunProgress(val done: Int, val total: Int, val ms: Long)
 
     /** The side on screen. */
     val side: MapperSide get() = sides[first] ?: MapperSide()
@@ -718,14 +719,14 @@ class Mappers(private val effectsDir: File) {
         said = null
         stopping = false
         running = r
-        progress = Progress(0, r.total, 0)
+        progress = RunProgress(0, r.total, 0)
         val last = AtomicLong(0L)
         val posted: (Int, Int, Long) -> Unit = { done, total, t0 ->
             val t = System.nanoTime() / 1_000_000
             val was = last.get()
             if (done == total || (t - was >= POST_MS && last.compareAndSet(was, t))) {
                 val ms = (System.nanoTime() - t0) / 1_000_000
-                scope.launch { if (running === r && done >= (progress?.done ?: 0)) progress = Progress(done, total, ms) }
+                scope.launch { if (running === r && done >= (progress?.done ?: 0)) progress = RunProgress(done, total, ms) }
             }
         }
         val j = scope.launch {

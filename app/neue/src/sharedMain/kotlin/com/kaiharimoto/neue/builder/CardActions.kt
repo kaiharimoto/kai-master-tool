@@ -357,7 +357,7 @@ object CardActions {
             })
             add(MenuEntry("Group", separatorBefore = true))
             groups.forEach { group ->
-                add(MenuEntry(group.name, hint = if (group.id == current) "✓" else null) { state.assignCardToGroup(card.id, group.id) })
+                add(MenuEntry(group.name, chosen = group.id == current) { state.assignCardToGroup(card.id, group.id) })
             }
             if (current != null) add(MenuEntry("No group") { state.assignCardToGroup(card.id, null) })
             add(MenuEntry("New group from this card") {

@@ -3,11 +3,13 @@ package com.kaiharimoto.neue.pages
 import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.NeueHolders
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,11 +46,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.kaiharimoto.neue.ai.playbook
@@ -80,35 +79,18 @@ import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.art.LocalArt
 import com.kaiharimoto.neue.art.LocalCustomArt
 import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.IconButton
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.WordToggle
-import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.web.Webs
 import kotlin.random.Random
 import kotlinx.coroutines.launch
@@ -151,7 +133,6 @@ internal fun SidingEditor(
     /** The app's holders, for choosing a side deck for the field (G2.2); null where the page is drawn without them. */
     holders: NeueHolders? = null,
 ) {
-    val c = Mu.colors
     val phone = LocalPhone.current
     val myDeck = webs.deckOf(me, state)
     var choosing by remember { mutableStateOf(holders != null && webs.chooseSide) }
@@ -265,7 +246,7 @@ internal fun SidingEditor(
         neue.menu = MenuSpec(at, if (choices.isEmpty()) {
             listOf(MenuEntry("No other decks in the library", enabled = false) {})
         } else {
-            choices.map { d -> MenuEntry(d.entry.name, hint = if (d.entry.id == m.deckId) "✓" else null) { save(siding.put(m.copy(deckId = d.entry.id))) } }
+            choices.map { d -> MenuEntry(d.entry.name, chosen = d.entry.id == m.deckId) { save(siding.put(m.copy(deckId = d.entry.id))) } }
         })
     }
     val art = neue.prefs.sidingView != NeuePreferences.SIDING_LIST
@@ -311,7 +292,7 @@ internal fun SidingEditor(
                 } else {
                     "Add the decks you expect to face to ${web.name}, or add one here by its name and three cards."
                 },
-            ) { MuButton("New opponent", { creating = true }, variant = BtnVariant.PRIMARY, icon = com.kaiharimoto.neue.kit.Icons.Plus) }
+            ) { Action("New opponent", { creating = true }, primary = true) }
             return@Column
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -370,7 +351,7 @@ internal fun SidingEditor(
                 )
                 PlanNote(matchup?.note.orEmpty(), { note -> edit { it.copy(note = note) } }, "The matchup: how it plays, what matters, what to hold.")
                 if (narrow) {
-                    Segmented(turn, Turn.entries, { it.title }, { turn = it })
+                    Choice.row(turn, Turn.entries, { it.title }, { turn = it })
                     TurnColumn(turn, plan(turn), true, state, myDeck, art, { setPlan(turn, it) }, {}, effect = effect(turn))
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -474,13 +455,22 @@ internal fun SidingEditor(
     if (choosing && holders != null) SideChoiceDialog(holders, me) { choosing = false }
 }
 
-/** A matchup's two marks, going first then second. */
-private fun marks(m: Matchup?): String = if (m == null) "· ·" else "${m.mark(Turn.FIRST)} ${m.mark(Turn.SECOND)}"
+/** A matchup's two marks, going first then second, in the family's own glyphs: • sided with a reason, · sided, – not yet. */
+private fun marks(m: Matchup?): String = if (m == null) "– –" else "${markOf(m, Turn.FIRST)} ${markOf(m, Turn.SECOND)}"
+
+/** A turn's mark as [Matchup.mark] reads it, in a glyph the family has: its squares are not in Instrument Sans. */
+private fun markOf(m: Matchup, turn: Turn): Char {
+    val p = m.plan(turn)
+    return when {
+        p.sided && p.note.isNotBlank() -> '•'
+        p.sided -> '·'
+        else -> '–'
+    }
+}
 
 /** Back to the web, and which deck is being sided — or, for a deck sided on its own, its name. */
 @Composable
 private fun SidingBar(webs: Webs, web: DeckWeb?, decks: List<StoredDeck>, me: StoredDeck, onBack: (() -> Unit)?, neue: NeueState, making: Boolean, onGuide: () -> Unit) {
-    val c = Mu.colors
     val phone = LocalPhone.current
     var asAt by remember { mutableStateOf(Offset.Zero) }
     FlowRow(
@@ -489,47 +479,43 @@ private fun SidingBar(webs: Webs, web: DeckWeb?, decks: List<StoredDeck>, me: St
         verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        if (web != null && onBack != null) MuButton("← ${web.name.ifBlank { "The web" }}", onBack, variant = BtnVariant.GHOST, size = BtnSize.SM)
-        Micro("Siding as", color = c.ink70)
+        if (web != null && onBack != null) Action("← ${web.name.ifBlank { "The web" }}", onBack)
+        Label("Siding as")
         if (web != null) {
             val mine = web.entry(me.entry.id)?.mine == true
-            MuButton(
-                "${if (mine) "★ " else ""}${me.entry.name} ▾",
+            Action(
+                "${if (mine) "★ " else ""}${me.entry.name}",
                 {
                     // Yours first: the decks you side as.
                     val ordered = decks.sortedByDescending { web.entry(it.entry.id)?.mine == true }
                     neue.menu = MenuSpec(asAt, ordered.map { d ->
                         val star = web.entry(d.entry.id)?.mine == true
-                        MenuEntry("${if (star) "★ " else ""}${d.entry.name}", hint = if (d.entry.id == me.entry.id) "✓" else null) { webs.side(d.entry.id) }
+                        MenuEntry("${if (star) "★ " else ""}${d.entry.name}", chosen = d.entry.id == me.entry.id) { webs.side(d.entry.id) }
                     })
                 },
                 Modifier.onGloballyPositioned { asAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) },
-                variant = BtnVariant.SECONDARY,
-                size = BtnSize.SM,
+                // The other decks of the web are a press away (NEUE-UI §6.5 B).
+                opens = true,
             )
         } else {
-            // A deck on its own (1.0.42): the one in the builder, by name.
-            MuText(me.entry.name, style = MuType.body(LocalMuFonts.current).copy(fontWeight = FontWeight.Bold), color = c.ink, maxLines = 1)
+            // A deck on its own (1.0.42): the one in the builder, by name, in Medium ("this one").
+            Words(me.entry.name, medium = true, maxLines = 1)
         }
-        Segmented(
+        Choice.row(
             neue.prefs.sidingView,
             listOf(NeuePreferences.SIDING_ART, NeuePreferences.SIDING_LIST),
             { if (it == NeuePreferences.SIDING_LIST) "List" else "Art" },
             { v -> neue.update { it.copy(sidingView = v) } },
-            small = true,
         )
         GuideButton(making, onGuide)
         // Their plan against you, on its own switch (2026-10, kai: "a toggled feature so we have
         // more space"): off, the deck to side from has its column.
         Tip(if (neue.prefs.sidingTheirs) "Hide their plan: more room for the deck" else "Show how the opponent sides against you, beside the deck") {
-            WordToggle("How they side", neue.prefs.sidingTheirs) { neue.update { it.copy(sidingTheirs = !it.sidingTheirs) } }
+            Toggle(neue.prefs.sidingTheirs, { neue.update { it.copy(sidingTheirs = !it.sidingTheirs) } }, name = "How they side", bar = true)
         }
         if (!phone) {
-            Small(
-                if (LocalTouchFirst.current) "Tap a card in the deck to side it; tap it again to take it back."
-                else "Pick a turn, then click a card in the deck below to side it out or in. Click it again to take it back.",
-                color = c.ink45,
-            )
+            Words(if (LocalTouchFirst.current) "Tap a card in the deck to side it; tap it again to take it back."
+                else "Pick a turn, then click a card in the deck below to side it out or in. Click it again to take it back.", quiet = true)
         }
     }
 }
@@ -537,12 +523,10 @@ private fun SidingBar(webs: Webs, web: DeckWeb?, decks: List<StoredDeck>, me: St
 /** The guide as a PDF: every matchup, both turns and their plans, to print or send. */
 @Composable
 internal fun GuideButton(making: Boolean, onGuide: () -> Unit) {
-    MuButton(
+    Action(
         if (making) "Making the guide…" else "Siding guide · PDF",
         onGuide,
-        variant = BtnVariant.PRIMARY,
-        size = BtnSize.SM,
-        icon = com.kaiharimoto.neue.kit.Icons.Export,
+        primary = true,
         enabled = !making,
         reason = "The guide is being made",
     )
@@ -561,22 +545,21 @@ private fun MatchupList(
     modifier: Modifier,
     deadCopies: Int = 0,
 ) {
-    val c = Mu.colors
     val scroll = rememberScrollState()
     Box(modifier) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             // The Side Deck across them all (Phase G, G.6).
             MatchupRow("Side Deck coverage", if (deadCopies > 0) "$deadCopies dead" else "", selected == COVERAGE) { onSelect(COVERAGE) }
-            Micro("Matchups", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp), color = c.ink70)
+            Label("Matchups", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp))
             opponents.forEach { o ->
                 MatchupRow(o.entry.name, marks(siding.against(o.entry.id, o.entry.name)), selected == o.entry.id) { onSelect(o.entry.id) }
             }
             if (loose.isNotEmpty()) {
-                if (inWeb) Micro("Not in this web", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp), color = c.ink45)
+                if (inWeb) Label("Not in this web", Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp), quiet = true)
                 loose.forEach { m -> MatchupRow(m.name, marks(m), selected == "m:${m.id}") { onSelect("m:${m.id}") } }
             }
-            MuButton("New opponent", onNew, Modifier.padding(top = 8.dp), variant = BtnVariant.GHOST, size = BtnSize.SM, icon = com.kaiharimoto.neue.kit.Icons.Plus)
-            Help("The marks: going first, then second. ■ sided with a reason, □ sided, · not yet.", Modifier.padding(start = 8.dp, top = 12.dp, end = 8.dp))
+            Action("New opponent", onNew, Modifier.padding(top = 8.dp))
+            Words("The marks: going first, then second. • sided with a reason, · sided, – not yet.", Modifier.padding(start = 8.dp, top = 12.dp, end = 8.dp), quiet = true)
         }
         ScrollbarFor(scroll)
     }
@@ -584,7 +567,6 @@ private fun MatchupList(
 
 @Composable
 private fun MatchupRow(name: String, marks: String, on: Boolean, onClick: () -> Unit) {
-    val c = Mu.colors
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHotAsState()
     Row(
@@ -618,7 +600,6 @@ private class OpponentActions(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OpponentHeader(opponent: StoredDeck?, covers: List<CardId>, name: String, state: DeckBuilderState, neue: NeueState, actions: OpponentActions?) {
-    val c = Mu.colors
     var at by remember { mutableStateOf(Offset.Zero) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -629,22 +610,21 @@ private fun OpponentHeader(opponent: StoredDeck?, covers: List<CardId>, name: St
                 }
             }
             Column(Modifier.weight(1f, fill = false)) {
-                MuText("vs $name", style = MuType.h2(LocalMuFonts.current), color = c.ink, maxLines = 2)
-                if (actions != null) Small(actions.decklist?.let { "Decklist: $it" } ?: "No decklist linked", color = c.ink45)
+                Title("vs $name", maxLines = 2)
+                if (actions != null) Words(actions.decklist?.let { "Decklist: $it" } ?: "No decklist linked", quiet = true)
             }
         }
         if (actions != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Name and cards", actions.onEdit, variant = BtnVariant.SECONDARY, size = BtnSize.SM, icon = com.kaiharimoto.neue.kit.Icons.Pencil)
-                MuButton(
-                    if (actions.decklist == null) "Link a decklist ▾" else "Change decklist ▾",
+                Action("Name and cards", actions.onEdit, opens = true)
+                Action(
+                    if (actions.decklist == null) "Link a decklist" else "Change decklist",
                     { actions.onLink(at) },
                     Modifier.onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) },
-                    variant = BtnVariant.SECONDARY,
-                    size = BtnSize.SM,
+                    opens = true,
                 )
-                if (actions.decklist != null) MuButton("Unlink", actions.onUnlink, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                MuButton("Remove", actions.onRemove, variant = BtnVariant.GHOST, size = BtnSize.SM, icon = com.kaiharimoto.neue.kit.Icons.Trash)
+                if (actions.decklist != null) Action("Unlink", actions.onUnlink)
+                Action("Remove", actions.onRemove)
             }
         }
     }
@@ -677,7 +657,6 @@ private fun TurnColumn(
     /** What the plan does to the deck's questions this turn: "Opens 57 → 64" (Phase G, G.6). */
     effect: String? = null,
 ) {
-    val c = Mu.colors
     Column(modifier) {
         Row(
             Modifier
@@ -718,10 +697,9 @@ private fun PlanList(
     modifier: Modifier,
     onTakeBack: (CardId) -> Unit,
 ) {
-    val c = Mu.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro(title, color = c.ink70)
-        if (counted.isEmpty()) Small("Nothing yet", color = c.ink45)
+        Label(title)
+        if (counted.isEmpty()) Words("Nothing yet", quiet = true)
         counted.forEach { (id, n) ->
             val card = state.index.byId(id)
             // A copy the deck no longer holds: the plan is older than the deck.
@@ -739,14 +717,14 @@ private fun PlanList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                MuText(
-                    card?.name ?: "#${id.value}",
+                // A copy the deck no longer holds is said, quiet, never struck through (NEUE-UI §1: no lines).
+                Words(
+                    (card?.name ?: "#${id.value}") + if (gone) " · no longer in the deck" else "",
                     Modifier.weight(1f),
-                    style = MuType.body(LocalMuFonts.current).copy(fontSize = 13.sp, textDecoration = if (gone) TextDecoration.LineThrough else null),
-                    color = if (gone) c.ink45 else c.ink,
+                    quiet = gone,
                     maxLines = 2,
                 )
-                Mono("×$n", color = c.ink)
+                Label("×$n")
             }
         }
     }
@@ -755,7 +733,7 @@ private fun PlanList(
 /**
  * The same list as pictures (1.0.49, kai: "Art mode would only display cards per copy, not
  * using a quantity tag"): a card for every copy, five to a row, a click taking that copy back.
- * A copy the deck no longer holds is dimmed and struck through with a rule.
+ * A copy the deck no longer holds is dimmed, and the head says how many.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -768,17 +746,16 @@ private fun PlanArt(
     modifier: Modifier,
     onTakeBack: (CardId) -> Unit,
 ) {
-    val c = Mu.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Copies the deck no longer holds: said in the head, in words, where a struck rule marked each one.
+        val goneCopies = counted.sumOf { (id, n) -> (n - if (strong) SidingMath.inOf(deck, id) else SidingMath.outOf(deck, id)).coerceAtLeast(0) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Micro(title, color = c.ink70)
-            Mono(counted.sumOf { it.second }.toString(), color = c.ink45)
+            Label(title)
+            Label(counted.sumOf { it.second }.toString(), quiet = true)
+            if (goneCopies > 0) Label("$goneCopies no longer in the deck", quiet = true)
         }
-        if (counted.isEmpty()) {
-            Small("Nothing yet", color = c.ink45)
-            return@Column
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (counted.isEmpty()) Words("Nothing yet", quiet = true)
+        else BoxWithConstraints(Modifier.fillMaxWidth()) {
             val gap = 4.dp
             val width = ((maxWidth - gap * 4) / 5).coerceAtMost(72.dp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -787,20 +764,19 @@ private fun PlanArt(
                     val card = state.index.byId(id)
                     repeat(n) { k ->
                         val gone = k >= held
+                        // No frame: what comes in is the card as it is, what goes out and what is gone dimmed.
                         Box(
                             Modifier
                                 .width(width)
                                 .aspectRatio(CARD_RATIO)
-                                .border(if (strong) 2.dp else 1.dp, if (gone) c.ink25 else if (strong) c.ink else c.ink45)
-                                .cursorPointer(caption = "Take back")
+                                .cursorPointer(caption = if (gone) "Take back · no longer in the deck" else "Take back")
                                 .muClickable { onTakeBack(id) },
                         ) {
                             if (card != null) {
-                                NeueCard(card, Modifier.fillMaxSize().padding(if (strong) 2.dp else 1.dp), format = state.format, limits = state.limits, foil = "off", dimmed = gone || !strong)
+                                NeueCard(card, Modifier.fillMaxSize(), format = state.format, limits = state.limits, foil = "off", dimmed = gone || !strong)
                             } else {
-                                Mono("#${id.value}", Modifier.align(Alignment.Center), color = c.ink45, size = 9.sp)
+                                Label("#${id.value}", Modifier.align(Alignment.Center), quiet = true)
                             }
-                            if (gone) Box(Modifier.align(Alignment.Center).fillMaxWidth().height(2.dp).background(c.ink))
                         }
                     }
                 }
@@ -837,15 +813,11 @@ private fun TheirPlan(
     unlinked: String? = null,
     onSideAs: (String) -> Unit,
 ) {
-    val c = Mu.colors
     Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (opponent == null) {
-            Micro("How they side against you", color = c.ink70)
-            Small(
-                if (inWeb) "Only a deck of this web, or a matchup linked to a decklist, can show its own plan against you."
-                else "Link this matchup to a decklist (Link a decklist, beside its name) to see how it sides against you.",
-                color = c.ink45,
-            )
+            Label("How they side against you")
+            Words(if (inWeb) "Only a deck of this web, or a matchup linked to a decklist, can show its own plan against you."
+                else "Link this matchup to a decklist (Link a decklist, beside its name) to see how it sides against you.", quiet = true)
             // A draft from the field last read: what lists of that strategy keep in their Side Decks — not a plan against you.
             val field = LocalEffectsHolders.current?.field?.read
             val strategy = unlinked?.trim()?.takeIf { it.length >= 3 }?.let { n ->
@@ -855,24 +827,24 @@ private fun TheirPlan(
             if (strategy != null && strategy.side.isNotEmpty()) {
                 val drafted = strategy.side.take(6).map { it.card to kotlin.math.round(it.mean).toInt().coerceAtLeast(1) }
                 CardGrid("They may bring in", "drafted from ${strategy.lists} ${strategy.name} lists' Side Decks", drafted, state, columns = 3, struck = false, art = art)
-                Help(strategy.side.take(6).joinToString(" · ") { "${state.index.byId(it.card)?.name ?: "#${it.card.value}"} ${FieldWords.pct(it.share)}" } + ". A draft: what those lists side, not how they side against you.")
+                Words(strategy.side.take(6).joinToString(" · ") { "${state.index.byId(it.card)?.name ?: "#${it.card.value}"} ${FieldWords.pct(it.share)}" } + ". A draft: what those lists side, not how they side against you.", quiet = true)
             }
         } else {
             val name = opponent.entry.name
             val theirs = webs.sidingOf(opponent, state)
             val plan = theirs.against(me.entry.id, me.entry.name)?.plan(turn.theirs)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Micro("How $name sides against you", color = c.ink70)
+                Label("How $name sides against you")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Words(if (turn == Turn.FIRST) "You go first" else "You go second", medium = true)
                     Words("→")
                     Words(if (turn.theirs == Turn.FIRST) "They go first" else "They go second")
                 }
-                Help("Follows the turn you are siding.")
+                Words("Follows the turn you are siding.", quiet = true)
             }
             if (plan == null || !plan.sided && plan.note.isBlank()) {
-                Small("$name has no plan against you for this turn yet.", color = c.ink45)
-                MicroLink("Side as $name", { onSideAs(opponent.entry.id) }, color = c.ink)
+                Words("$name has no plan against you for this turn yet.", quiet = true)
+                Action("Side as $name", { onSideAs(opponent.entry.id) })
             } else {
                 CardGrid("They bring in", "what you will face", SidingMath.counted(plan.into), state, columns = 3, struck = false, art = art)
                 CardGrid("They take out", "less to play around", SidingMath.counted(plan.out), state, columns = 4, struck = true, art = art)
@@ -884,20 +856,14 @@ private fun TheirPlan(
             val groups = remember(opponent, state.deckId) { DeckGroupsCodec.read(webs.extendedOf(opponent, state)).groups }
             if (groups.groups.isNotEmpty()) {
                 Space(height = NuGrid.unit * 3)
-                Micro("$name, by its groups", color = c.ink70)
+                Label("$name, by its groups")
                 val deck = webs.deckOf(opponent, state)
                 groups.ordered().forEach { g ->
                     // By card, whatever printing their list holds (Phase B).
                     val names = (deck.main + deck.extra).filter { (groups.groupOf(it) ?: groups.groupOf(CardIdentity.canonical(it, state.index::byId))) == g.id }
                         .mapNotNull { state.index.byId(it)?.name }.distinct()
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.padding(top = 4.dp).size(10.dp).background(GroupMarkers.hue(g.color)))
-                        MuText(
-                            "${g.name} · ${names.joinToString(" · ").ifEmpty { "no cards" }}",
-                            style = MuType.small(LocalMuFonts.current),
-                            color = c.ink,
-                        )
-                    }
+                    // The group by its name: a list of names in words, no swatch (their colours are their builder's).
+                    Words("${g.name} · ${names.joinToString(" · ").ifEmpty { "no cards" }}")
                 }
             }
         }
@@ -913,38 +879,23 @@ private fun TheirPlan(
 @Composable
 private fun CardGrid(title: String, caption: String, grouped: List<Pair<CardId, Int>>, state: DeckBuilderState, columns: Int, struck: Boolean, art: Boolean) {
     val counted = if (art) grouped.flatMap { (id, n) -> List(n) { id to 1 } } else grouped
-    val c = Mu.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            MuText(title, Modifier.weight(1f), style = MuType.small(LocalMuFonts.current).copy(fontWeight = FontWeight.Bold), color = if (struck) c.ink70 else c.ink)
-            Small(caption, color = c.ink45)
+        // Its label above what it names, the caption under it (NEUE-UI §6.11).
+        Column {
+            Label(title)
+            Words(caption, quiet = true)
         }
-        if (counted.isEmpty()) {
-            Small("Nothing", color = c.ink45)
-            return@Column
-        }
+        if (counted.isEmpty()) Words("Nothing", quiet = true)
         counted.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (id, n) ->
                     val card = state.index.byId(id)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(CARD_RATIO).border(if (struck) 1.dp else 2.dp, if (struck) c.ink45 else c.ink)) {
-                            if (card != null) NeueCard(card, Modifier.fillMaxSize().padding(if (struck) 1.dp else 2.dp), foil = "off", dimmed = struck)
-                            if (!art) {
-                                Box(Modifier.align(Alignment.BottomEnd).background(if (struck) c.paper else c.ink).padding(horizontal = 4.dp)) {
-                                    Mono("×$n", color = if (struck) c.ink else c.paper, size = if (struck) 10.sp else 12.sp)
-                                }
-                            }
+                        // No frame and no badge: what they take out is dimmed and its words quiet; the count is words under it.
+                        Box(Modifier.fillMaxWidth().aspectRatio(CARD_RATIO)) {
+                            if (card != null) NeueCard(card, Modifier.fillMaxSize(), foil = "off", dimmed = struck)
                         }
-                        if (!art) MuText(
-                            card?.name ?: "#${id.value}",
-                            style = MuType.small(LocalMuFonts.current).copy(
-                                fontSize = if (struck) 10.sp else 11.sp,
-                                textDecoration = if (struck) TextDecoration.LineThrough else null,
-                            ),
-                            color = if (struck) c.ink70 else c.ink,
-                            maxLines = 2,
-                        )
+                        if (!art) Label("×$n ${card?.name ?: "#${id.value}"}", quiet = struck, maxLines = 3)
                     }
                 }
                 repeat(columns - row.size) { Box(Modifier.weight(1f)) }

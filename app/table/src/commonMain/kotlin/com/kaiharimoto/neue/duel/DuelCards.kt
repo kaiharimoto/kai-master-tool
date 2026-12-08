@@ -39,7 +39,7 @@ import com.kaiharimoto.neue.cards.ClassicCardBack
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.theme.MuMotion
+import com.kaiharimoto.neue.theme.NuMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.LaunchedEffect
@@ -94,15 +94,15 @@ fun TableCard(
         }
     }
     val starCache = remember { HoloCache() }
-    val small by animateFloatAsState(if (overDeck != null) 1f else 0f, tween(MuMotion.FAST, easing = MuMotion.ease), label = "deck")
+    val small by animateFloatAsState(if (overDeck != null) 1f else 0f, tween(NuMotion.FAST, easing = NuMotion.ease), label = "deck")
     val pivot = overDeck ?: TransformOrigin.Center
-    val spec = if (carried) snap<Float>() else tween(MuMotion.BASE, easing = MuMotion.ease)
+    val spec = if (carried) snap<Float>() else tween(NuMotion.BASE, easing = NuMotion.ease)
     val x by animateFloatAsState(frame.x, spec, label = "x")
     val y by animateFloatAsState(frame.y, spec, label = "y")
     // The width as it glides is read where it is used — the card's size at layout, the plate in its own scope — so a
     // glide re-lays the card each frame and never composes it again (1.0.92).
     val width = animateFloatAsState(frame.w, spec, label = "w")
-    val rot by animateFloatAsState(frame.rotation, tween(MuMotion.BASE, easing = MuMotion.ease), label = "r")
+    val rot by animateFloatAsState(frame.rotation, tween(NuMotion.BASE, easing = NuMotion.ease), label = "r")
     // Whether the plate fits: composed again only when that changes, never on each frame of a glide.
     val wide by remember { derivedStateOf { width.value >= 40f } }
     Box(

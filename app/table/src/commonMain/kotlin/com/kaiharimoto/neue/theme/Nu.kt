@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -139,14 +141,35 @@ object NuGrid {
     val phoneGutter: Dp = 8.dp
     const val PHONE_COLUMNS = 6
 
+    /** The index rail's width, and on a tablet the strip of numerals in its place, each of its cells a row this tall. */
+    val rail: Dp = 232.dp
+    val strip: Dp = 56.dp
+    val railRow: Dp = 56.dp
+
     /** The width of [n] whole modules and the gutters between them: 2 → 224, 3 → 344, 5 → 584. */
     fun span(n: Int): Dp = module * n + gutter * (n - 1).coerceAtLeast(0)
 }
 
-/** Chrome changes state at once (§5); only the veil fades, so a dialog's arrival is seen. Cards move by `DeskLean`. */
+/**
+ * Chrome changes state at once (§5); only the veil fades, over [FAST], so a dialog's arrival is seen. The rest is content's
+ * motion (§11): cards settling, zen's fades, the duel's cards, the World's windows and Ai's plate, on [ease] over [BASE] or
+ * [SLOW]. Cards lean by `DeskLean`.
+ */
 object NuMotion {
     const val FAST = 120
+    const val BASE = 180
+    const val SLOW = 320
+    val ease: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 }
+
+/**
+ * Content's lines and washes (§11): a card's face, the dice, the World's paint, Chessy's toys and a slide's swatches draw
+ * in these, Master UI's values kept so their pixels hold. Chrome never does: the law refuses `.ink25`, `.ink12` and `.ink06`
+ * outside content.
+ */
+val NuColors.ink25: Color get() = ink.copy(alpha = if (high) 0.65f else 0.45f)
+val NuColors.ink12: Color get() = ink.copy(alpha = if (high) 0.32f else 0.16f)
+val NuColors.ink06: Color get() = ink.copy(alpha = if (high) 0.12f else 0.07f)
 
 val LocalNu = staticCompositionLocalOf { NuColors.Light }
 

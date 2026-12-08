@@ -1,5 +1,15 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Menu
+import com.kaiharimoto.neue.kit.recede
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -9,8 +19,6 @@ import com.kaiharimoto.neue.effects.CardEffects
 import com.kaiharimoto.neue.effects.LocalEffectsHolders
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.kaiharimoto.neue.kit.muClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,24 +44,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Viewing
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.MenuColumn
-import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuMotion
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuMotion
 import com.kaiharimoto.neue.kit.hold
 
 /**
@@ -62,15 +62,16 @@ import com.kaiharimoto.neue.kit.hold
  * everything the inspector says, in larger type, with everything that can be
  * done to the card where the menu used to be.
  *
- * It leaves the way every overlay does: a click outside it, Esc, or the ✕.
+ * It leaves the way every overlay does: a click outside it, Esc, or the ×.
  */
 @Composable
 fun CardViewer(state: DeckBuilderState, neue: NeueState) {
     val viewing = neue.viewing ?: return
-    val c = Mu.colors
+    val c = Nu.colors
     val close = { neue.viewing = null }
     val shown = remember(viewing) { Animatable(0f) }
-    LaunchedEffect(viewing) { shown.animateTo(1f, tween(MuMotion.FAST, easing = MuMotion.ease)) }
+    // The veil fades in, as a dialog's does (NEUE-UI §5); nothing else moves.
+    LaunchedEffect(viewing) { shown.animateTo(1f, tween(NuMotion.FAST)) }
 
     BoxWithConstraints(
         Modifier
@@ -91,7 +92,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                     run()
                 }
             }
-            .background(c.overlay)
+            .recede()
             // A resting thumb closes nothing (the red team, 2026-10): the kit's click spends a held lift.
             .muClickable(interactionSource = remember { MutableInteractionSource() }, onClick = close),
         contentAlignment = Alignment.Center,
@@ -109,7 +110,6 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                     .padding(12.dp)
                     .fillMaxWidth()
                     .hold()
-                    .border(1.dp, c.ink)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(pad), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -119,7 +119,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                     TextFirstCard(
                         room = sheet,
                         text = text,
-                        style = MuType.body(LocalMuFonts.current).copy(fontSize = 15.sp, lineHeight = 23.sp),
+                        style = NuType.text(LocalMuFonts.current),
                         artGap = 16.dp,
                         headGap = 16.dp,
                         headFirst = true,
@@ -128,20 +128,21 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                             Row(verticalAlignment = Alignment.Top) {
                                 Box(Modifier.weight(1f).padding(end = 12.dp)) { CardHeading(card, standing = state.standingOf(card)) }
                                 // Full screen, turning with the phone (v1.3.6).
-                                IconButton(Icons.Maximize, { neue.showcase = card }, size = 40.dp, label = "Full screen")
-                                IconButton(Icons.X, close, size = 40.dp, label = "Close")
+                                Action("Full screen", { neue.showcase = card })
+                                Glyph("×", close, label = "Close")
                             }
                         },
                         art = { NeueCard(card = card, modifier = Modifier.fillMaxSize(), format = state.format, foil = neue.prefs.foil, marks = state.marks) },
                         body = { style -> SelectionContainer { MuText(text, style = style, color = c.ink) } },
                     )
-                    HRule(color = c.ink)
-                    Micro("Do", color = c.ink70)
-                    MenuColumn(entriesFor(viewing, state, neue), onDismiss = close, modifier = Modifier.fillMaxWidth())
-                    HRule()
+                    // Where a rule stood, the space doubles (NEUE-UI §6.13): an empty item takes a second gap.
+                    Space()
+                    Label("Do")
+                    Menu(entriesFor(viewing, state, neue), onDismiss = close, modifier = Modifier.fillMaxWidth())
+                    Space()
                     ArtSwitch(card, neue)
                     CardTags(card, state)
-                    HRule()
+                    Space()
                     Copies(card, state)
                     ViewerEffects(card, neue)
                 }
@@ -157,7 +158,6 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
         Row(
             Modifier
                 .hold()
-                .border(1.dp, c.ink)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(pad),
             horizontalArrangement = Arrangement.spacedBy(pad),
@@ -175,26 +175,22 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                     Row(verticalAlignment = Alignment.Top) {
                         Box(Modifier.weight(1f).padding(end = 16.dp)) { CardHeading(card, large = true, standing = state.standingOf(card)) }
                         Tip("Full screen: the card as large as it goes, turning with the pointer or the tablet") {
-                            IconButton(Icons.Maximize, { neue.showcase = card }, size = 32.dp, label = "Full screen")
+                            Action("Full screen", { neue.showcase = card })
                         }
-                        IconButton(Icons.X, close, size = 32.dp, label = "Close")
+                        Glyph("×", close, label = "Close")
                     }
                     SelectionContainer {
-                        MuText(
-                            card.description.ifBlank { "No card text." },
-                            style = MuType.body(LocalMuFonts.current).copy(fontSize = 16.sp, lineHeight = 25.sp),
-                            color = c.ink,
-                        )
+                        Words(card.description.ifBlank { "No card text." })
                     }
-                    HRule(color = c.ink)
+                    Space()
                     ArtSwitch(card, neue)
                     CardTags(card, state)
-                    HRule()
+                    Space()
                     Copies(card, state)
                     ViewerEffects(card, neue)
-                    HRule()
-                    Micro("Do", color = c.ink70)
-                    MenuColumn(entriesFor(viewing, state, neue), onDismiss = close, modifier = Modifier.fillMaxWidth())
+                    Space()
+                    Label("Do")
+                    Menu(entriesFor(viewing, state, neue), onDismiss = close, modifier = Modifier.fillMaxWidth())
                 }
                 ScrollbarFor(scroll)
             }
@@ -208,8 +204,8 @@ private fun ViewerEffects(card: com.kaiharimoto.mastertool.core.model.Card, neue
     val h = LocalEffectsHolders.current ?: return
     if (!neue.prefs.ai.enabled) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HRule()
-        Micro("Effect as code", color = Mu.colors.ink70)
+        Space(height = NuGrid.unit * 3)
+        Label("Effect as code")
         CardEffects(h, card, FxFrom.VIEWER)
     }
 }

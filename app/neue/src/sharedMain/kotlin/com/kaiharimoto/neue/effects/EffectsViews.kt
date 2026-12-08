@@ -20,15 +20,11 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxStatus
 import com.kaiharimoto.mastertool.core.duel.effects.FxSuggest
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.neue.NeueHolders
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -46,7 +42,6 @@ val LocalEffectsHolders = staticCompositionLocalOf<NeueHolders?> { null }
 @Composable
 fun CardEffects(h: NeueHolders, card: Card, from: String, modifier: Modifier = Modifier) {
     if (!h.neue.prefs.ai.enabled) return
-    val c = Mu.colors
     val fx = h.effects
     val code = card.id.value
     // Read again whenever the library or the asked list moves.
@@ -55,20 +50,21 @@ fun CardEffects(h: NeueHolders, card: Card, from: String, modifier: Modifier = M
     val ask = fx.asked.of(code)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Mono(status.words.replaceFirstChar { it.uppercase() }, color = if (status == FxStatus.BROKEN || status == FxStatus.WARNED) c.ink else c.ink70)
+            // Broken or warned in Medium; the status after a name, so its words keep their case.
+            Words("Effect · ${status.words}", medium = status == FxStatus.BROKEN || status == FxStatus.WARNED)
         }
-        words.forEach { line -> Small("${line.head} — ${line.text}", color = c.ink) }
-        if (status.usable && words.isNotEmpty()) Help("Written as code, in our own words above; unverified until it has been tested against your duels.")
-        ask?.let { a -> Help(FxCost.askedWords(a), color = c.ink45) }
+        words.forEach { line -> Words("${line.head} — ${line.text}") }
+        if (status.usable && words.isNotEmpty()) Words("Written as code, in our own words above; unverified until it has been tested against your duels.", quiet = true)
+        ask?.let { a -> Words(FxCost.askedWords(a), quiet = true) }
         val writing = fx.authoring?.request?.cards?.contains(code) == true && h.ai.running
         when {
             status == FxStatus.NONE -> Unit
-            writing -> Help("${h.ai.name} is writing it now.", color = c.ink70)
+            writing -> Words("${h.ai.name} is writing it now.")
             status == FxStatus.MISSING || status == FxStatus.BROKEN || status == FxStatus.WARNED -> {
                 val offer = remember(fx.revision, fx.asked, code, h.ai.prefs.connection) { h.offerFor(listOf(code), "${card.name}'s effect", h.builder.deckId) }
                 val label = if (status == FxStatus.MISSING) "Write its effect" else "Repair its effect"
-                MuButton(label, { h.go(offer, from) }, size = BtnSize.SM, variant = BtnVariant.SECONDARY, enabled = !h.ai.running, reason = "${h.ai.name} is answering: wait, or Stop it first")
-                Help(FxCost.words(offer.estimate), color = c.ink45)
+                Action(label, { h.go(offer, from) }, Modifier.flushStart(), enabled = !h.ai.running, reason = "${h.ai.name} is answering: wait, or Stop it first")
+                Words(FxCost.words(offer.estimate), quiet = true)
             }
             else -> Unit
         }
@@ -81,7 +77,7 @@ fun DuelCardEffects(card: Card) {
     val h = LocalEffectsHolders.current ?: return
     if (!h.neue.prefs.ai.enabled) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro("Effect as code", color = Mu.colors.ink45)
+        Label("Effect as code")
         CardEffects(h, card, FxFrom.DUEL)
     }
 }
@@ -103,11 +99,9 @@ fun ComboWriteButton(h: NeueHolders, combo: Combo, deckId: String, onGo: () -> U
         h.offerFor(cards, "the cards of the combo “${combo.name}”", deckId)
     }
     Tip(if (cards.isEmpty()) "No card of the deck is named in this combo" else FxCost.words(offer.estimate)) {
-        MuButton(
+        Action(
             "Write its cards",
             { if (h.go(offer, FxFrom.COMBO)) onGo() },
-            size = BtnSize.SM,
-            variant = BtnVariant.GHOST,
             enabled = offer.toWrite.isNotEmpty() && !h.ai.running,
             reason = if (cards.isEmpty()) "No card of the deck is named in it" else h.goBlocked(offer) ?: "${h.ai.name} is answering",
         )

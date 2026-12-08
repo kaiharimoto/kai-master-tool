@@ -5,23 +5,25 @@ import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import com.kaiharimoto.mastertool.core.input.DeskTouch
-import com.kaiharimoto.neue.cursor.cursorPointer
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
-import com.kaiharimoto.mastertool.core.model.CardArt
-import com.kaiharimoto.mastertool.core.model.CardId
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -32,49 +34,50 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
-import com.kaiharimoto.neue.kit.LocalTilt
-import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.onPointer
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.rememberUpdatedState
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.size.Precision
-import com.kaiharimoto.mastertool.core.layout.DecodeSize
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import com.kaiharimoto.mastertool.core.motion.DeskLean
-import com.kaiharimoto.mastertool.core.motion.LeanPose
-import coil3.compose.AsyncImagePainter
-import com.kaiharimoto.mastertool.core.layout.ArtFrame
 import com.kaiharimoto.mastertool.core.deck.BanSource
 import com.kaiharimoto.mastertool.core.deck.CardMarks
 import com.kaiharimoto.mastertool.core.deck.CornerMark
 import com.kaiharimoto.mastertool.core.deck.DeckRules
-import com.kaiharimoto.mastertool.core.model.DeckSection
-import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.mastertool.core.input.DeskTouch
+import com.kaiharimoto.mastertool.core.layout.ArtFrame
+import com.kaiharimoto.mastertool.core.layout.DecodeSize
 import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardArt
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
-import com.kaiharimoto.neue.kit.Hatch
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.theme.Inverted
+import com.kaiharimoto.mastertool.core.motion.DeskLean
+import com.kaiharimoto.mastertool.core.motion.LeanPose
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.LocalTilt
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.onPointer
+import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuMotion
+import com.kaiharimoto.neue.theme.NuMotion
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.ink06
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A Yu-Gi-Oh! card is 59 × 86. */
 const val CARD_RATIO = 59f / 86f
@@ -344,12 +347,12 @@ private fun NeueCardFace(
     ) {
         val shown = art == ArtState.READY || original == ArtState.READY
         if (!shown) {
-            Hatch(Modifier.fillMaxSize(), live = art == ArtState.LOADING, color = c.ink25)
+            Spacer(Modifier.fillMaxSize())
         }
         if (art == ArtState.FAILED && !shown) {
             Box(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.background(c.paper).padding(horizontal = 4.dp, vertical = 2.dp)) {
-                    Help(card.name, color = c.ink, maxLines = 4)
+                    NuText(card.name, style = NuType.text(LocalMuFonts.current), color = c.ink, maxLines = 4)
                 }
             }
         }
@@ -439,25 +442,22 @@ private fun NeueCardFace(
         // in Genesys the card's points instead, in a paper block like the copy count; a card failing the rules in force
         // an inverted ✕, its tip the issue's words (1.1.8).
         when (corner) {
-            is CornerMark.Limit -> Inverted {
-                Box(
-                    Modifier.align(Alignment.TopStart).padding(3.dp).size(16.dp).background(Mu.colors.paper),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Mono(corner.copies.toString(), color = Mu.colors.ink, size = 10.sp, align = TextAlign.Center)
-                }
+            // An ink square with the count in paper: the card's limit, turned over (Master UI's Inverted, the same pixels).
+            is CornerMark.Limit -> Box(
+                Modifier.align(Alignment.TopStart).padding(3.dp).size(16.dp).background(c.ink),
+                contentAlignment = Alignment.Center,
+            ) {
+                CornerText(corner.copies.toString(), c.paper, TextAlign.Center)
             }
             is CornerMark.Points -> Box(
                 Modifier.align(Alignment.TopStart).padding(3.dp).heightIn(min = 16.dp).background(c.paper).border(1.dp, c.ink).padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Mono(corner.points.toString(), color = c.ink, size = 10.sp, align = TextAlign.Center)
+                CornerText(corner.points.toString(), c.ink, TextAlign.Center)
             }
             is CornerMark.Fails -> Tip(corner.why, Modifier.align(Alignment.TopStart).padding(3.dp)) {
-                Inverted {
-                    Box(Modifier.size(16.dp).background(Mu.colors.paper), contentAlignment = Alignment.Center) {
-                        Mono("✕", color = Mu.colors.ink, size = 10.sp, align = TextAlign.Center)
-                    }
+                Box(Modifier.size(16.dp).background(c.ink), contentAlignment = Alignment.Center) {
+                    CornerText("✕", c.paper, TextAlign.Center)
                 }
             }
             null -> Unit
@@ -466,7 +466,7 @@ private fun NeueCardFace(
             Box(
                 Modifier.align(Alignment.BottomEnd).padding(3.dp).background(c.paper).border(1.dp, c.ink).padding(horizontal = 3.dp),
             ) {
-                Mono("×$copies", color = c.ink, size = 10.sp)
+                CornerText("×$copies", c.ink)
             }
         }
         if (marker != null) {
@@ -478,34 +478,33 @@ private fun NeueCardFace(
         // On a touch screen, where nothing hovers, the chip is on the selected card.
         val fingerChip = touch && selected && chipReady && widthDp >= DeskTouch.CHIP_MIN_CARD_DP
         if (artChip != null && (hovered || fingerChip)) {
-            Inverted {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(3.dp)
-                        .background(Mu.colors.paper)
-                        .cursorPointer(caption = "Next art")
-                        .pointerInput(artChip.at, artChip.of) {
-                            awaitEachGesture {
-                                // A press, not any event: a hover over the chip is a stream of
-                                // moves, and 1.0.16 stepped the artwork on every one of them.
-                                var down: androidx.compose.ui.input.pointer.PointerEvent
-                                do {
-                                    down = awaitPointerEvent()
-                                } while (down.type != androidx.compose.ui.input.pointer.PointerEventType.Press || down.changes.none { it.pressed })
-                                val back = down.buttons.isSecondaryPressed
-                                down.changes.forEach { it.consume() }
-                                do {
-                                    val e = awaitPointerEvent()
-                                    e.changes.forEach { it.consume() }
-                                } while (e.changes.any { it.pressed })
-                                artChip.onStep(if (back) -1 else 1)
-                            }
+            // The chip turned over (Master UI's Inverted, the same pixels): an ink block, the artwork's place in paper.
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(3.dp)
+                    .background(c.ink)
+                    .cursorPointer(caption = "Next art")
+                    .pointerInput(artChip.at, artChip.of) {
+                        awaitEachGesture {
+                            // A press, not any event: a hover over the chip is a stream of
+                            // moves, and 1.0.16 stepped the artwork on every one of them.
+                            var down: androidx.compose.ui.input.pointer.PointerEvent
+                            do {
+                                down = awaitPointerEvent()
+                            } while (down.type != androidx.compose.ui.input.pointer.PointerEventType.Press || down.changes.none { it.pressed })
+                            val back = down.buttons.isSecondaryPressed
+                            down.changes.forEach { it.consume() }
+                            do {
+                                val e = awaitPointerEvent()
+                                e.changes.forEach { it.consume() }
+                            } while (e.changes.any { it.pressed })
+                            artChip.onStep(if (back) -1 else 1)
                         }
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                ) {
-                    Mono("${artChip.at}/${artChip.of}", color = Mu.colors.ink, size = 10.sp)
-                }
+                    }
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            ) {
+                CornerText("${artChip.at}/${artChip.of}", c.paper)
             }
         }
 
@@ -537,13 +536,13 @@ private class Animated {
  */
 @Composable
 private fun FollowLight(feel: State<Offset?>, into: Animated) {
-    into.light = animateOffsetAsState(feel.value ?: Offset.Zero, tween(MuMotion.BASE, easing = MuMotion.ease), label = "light")
+    into.light = animateOffsetAsState(feel.value ?: Offset.Zero, tween(NuMotion.BASE, easing = NuMotion.ease), label = "light")
 }
 
 /** The selected card standing up out of the page, as it rises and settles: a scope of its own. */
 @Composable
 private fun FollowRaise(selected: Boolean, into: Animated) {
-    into.raise = animateFloatAsState(if (selected) SELECT_RAISE else 0f, tween(MuMotion.BASE, easing = MuMotion.ease), label = "raise")
+    into.raise = animateFloatAsState(if (selected) SELECT_RAISE else 0f, tween(NuMotion.BASE, easing = NuMotion.ease), label = "raise")
 }
 
 /** The memory-cache keys of the decodes a card last showed: the placeholders for its next, sharper ones. */
@@ -585,7 +584,7 @@ data class Marker(val mark: String, val color: Color)
 fun MarkerChip(marker: Marker, modifier: Modifier = Modifier) {
     val light = marker.color.luminanceApprox() > 0.5f
     Box(modifier.background(marker.color).padding(horizontal = 3.dp)) {
-        Mono(marker.mark, color = if (light) Color.Black else Color.White, size = 10.sp)
+        CornerText(marker.mark, if (light) Color.Black else Color.White)
     }
 }
 
@@ -593,3 +592,8 @@ private fun Color.luminanceApprox(): Float = 0.2126f * red + 0.7152f * green + 0
 
 /** How much larger a selected card stands than its neighbours: the hover's lift, and a little more. */
 private const val SELECT_RAISE = 0.05f
+
+/** A mark's words on the card's face (a count, points, a marker): the label's type in the colour the mark is drawn in. */
+@Composable
+private fun CornerText(text: String, color: Color, align: TextAlign? = null) =
+    NuText(text, style = NuType.label(LocalMuFonts.current), color = color, maxLines = 1, align = align)

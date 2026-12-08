@@ -18,7 +18,7 @@ import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
@@ -58,7 +58,7 @@ internal fun BuildWithAiDialog(h: NeueHolders) {
         )
     }
 
-    MuDialog(
+    NuDialog(
         "Build with ${ai.name}",
         { present.briefing = false },
         width = 620.dp,

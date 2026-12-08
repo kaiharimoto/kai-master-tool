@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.kit.Figure
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Amount
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.mastertool.core.model.Attribute
 import androidx.compose.foundation.layout.width
 import com.kaiharimoto.neue.kit.Action
@@ -21,12 +26,8 @@ import com.kaiharimoto.neue.art.LocalCustomArt
 import com.kaiharimoto.neue.kit.MuText
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.pointer.PointerIcon
 import com.kaiharimoto.neue.cursor.cursorPointer
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,30 +67,15 @@ import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.zen.zenDeep
 import com.kaiharimoto.neue.zen.zenQuiet
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
 import com.kaiharimoto.mastertool.core.model.CardArt
 import com.kaiharimoto.mastertool.core.model.CardId
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.H2
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.RowText
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Stat
-import com.kaiharimoto.neue.kit.Stepper
 import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.percent
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 
 /**
  * The card under the pointer, or the one last clicked — the desktop's answer
@@ -106,7 +91,6 @@ import com.kaiharimoto.neue.theme.MuType
  */
 @Composable
 fun Inspector(state: DeckBuilderState, neue: NeueState, modifier: Modifier = Modifier) {
-    val c = Mu.colors
     val card = neue.inspected
     Box(modifier.zenDeep().chessySpot(ChessyPoint.INSPECTOR)) {
         // Hidden from where it stands (kai, 1.0.19), rather than from the window's bar.
@@ -141,7 +125,7 @@ fun Inspector(state: DeckBuilderState, neue: NeueState, modifier: Modifier = Mod
  */
 @Composable
 private fun InspectedCard(card: Card, state: DeckBuilderState, neue: NeueState) {
-    val c = Mu.colors
+    val c = Nu.colors
     val scroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // What is seen without scrolling: the column less its top padding and a margin at its foot —
@@ -155,7 +139,7 @@ private fun InspectedCard(card: Card, state: DeckBuilderState, neue: NeueState) 
             TextFirstCard(
                 room = room,
                 text = card.description.ifBlank { "No card text." },
-                style = MuType.body(LocalMuFonts.current),
+                style = NuType.text(LocalMuFonts.current),
                 artGap = 20.dp,
                 headGap = 16.dp,
                 head = { Box(Modifier.zenQuiet()) { CardHeading(card, standing = state.standingOf(card)) } },
@@ -324,7 +308,6 @@ internal val CARD_PART_CARD = 140.dp
  */
 @Composable
 internal fun ArtSwitch(card: Card, neue: NeueState, modifier: Modifier = Modifier) {
-    val c = Mu.colors
     val custom = LocalCustomArt.current
     // Read, so adding or removing a picture redraws the count.
     val own = custom?.version
@@ -359,7 +342,6 @@ internal fun ArtSwitch(card: Card, neue: NeueState, modifier: Modifier = Modifie
  */
 @Composable
 private fun Fold(title: String, key: String, neue: NeueState, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val c = Mu.colors
     val open = key !in neue.prefs.inspectorFolded
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHotAsState()
@@ -390,23 +372,19 @@ private fun Fold(title: String, key: String, neue: NeueState, modifier: Modifier
  */
 @Composable
 internal fun CardHeading(card: Card, large: Boolean = false, standing: DeckRules.Standing? = null) {
-    val c = Mu.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (large) {
-            MuText(card.name, style = MuType.h1(LocalMuFonts.current).copy(lineHeight = 38.sp), maxLines = 3)
-        } else {
-            H2(card.name, maxLines = 3)
-        }
+        // The card's name is the pane's subject: Title, large or not (NEUE-UI §3: nothing over 20).
+        Title(card.name, maxLines = 3)
         Label(card.type, quiet = true, maxLines = 2)
         // In words, ink when it keeps the card out and quiet when not (no ✕, NEUE-UI §3.3).
         if (standing != null) Label(standing.words, quiet = !standing.blocked, maxLines = 2)
         if (card.category == CardCategory.MONSTER) {
             Row(horizontalArrangement = Arrangement.spacedBy(if (large) 40.dp else 28.dp), modifier = Modifier.padding(top = 4.dp)) {
-                card.level?.let { Stat(if (card.frameType.contains("xyz")) "Rank" else "Level", it.toString()) }
-                card.linkValue?.let { Stat("Link", it.toString()) }
-                Stat("ATK", card.atk?.toString() ?: "?")
-                if (card.linkValue == null) Stat("DEF", card.def?.toString() ?: "?")
-                card.pendulumScale?.let { Stat("Scale", it.toString()) }
+                card.level?.let { Figure(if (card.frameType.contains("xyz")) "Rank" else "Level", it.toString()) }
+                card.linkValue?.let { Figure("Link", it.toString()) }
+                Figure("ATK", card.atk?.toString() ?: "?")
+                if (card.linkValue == null) Figure("DEF", card.def?.toString() ?: "?")
+                card.pendulumScale?.let { Figure("Scale", it.toString()) }
             }
         }
     }
@@ -424,7 +402,7 @@ internal fun CardTags(card: Card, state: DeckBuilderState) {
             card.race?.let { race -> Tag(race, false, { state.onFilterChange(CardFilter(races = setOf(race), format = state.format)) }, caption = "Search") }
             if (card.category == CardCategory.MONSTER) {
                 val attribute = card.attribute
-                Tag(attribute.name.lowercase().replaceFirstChar { it.titlecase() }, false, {
+                Tag(attributeWords(attribute), false, {
                     state.onFilterChange(CardFilter(attributes = setOf(attribute), format = state.format))
                 }, caption = "Search")
             }
@@ -436,7 +414,6 @@ internal fun CardTags(card: Card, state: DeckBuilderState) {
 /** Copies in each section it can go in, and what they buy: the chance of opening one. */
 @Composable
 internal fun Copies(card: Card, state: DeckBuilderState) {
-    val c = Mu.colors
     val home = card.requiredSection()
     // In the rules chosen (finding 1): three of anything in Genesys, the day's status on a dated list.
     val limit = DeckEditor.copyLimit(card, state.format, state.limits)
@@ -449,11 +426,12 @@ internal fun Copies(card: Card, state: DeckBuilderState) {
         listOf(home, DeckSection.SIDE).forEach { section ->
             val count = state.copiesIn(card.id, section)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RowText("${section.displayName} deck", Modifier.weight(1f))
-                Stepper(
+                Words("${section.displayName} deck", Modifier.weight(1f))
+                Amount(
                     count = count,
                     onChange = { state.setCount(card, section, it) },
                     max = (count + (limit - total)).coerceAtLeast(count).coerceAtMost(3),
+                    name = "Copies in the ${section.displayName.lowercase()} deck",
                 )
             }
         }
@@ -462,27 +440,22 @@ internal fun Copies(card: Card, state: DeckBuilderState) {
         val inMain = state.deck.main.count { it in printings }
         val size = state.deck.main.size
         if (home == DeckSection.MAIN && inMain > 0 && size > 0) {
-            Help(
-                "Opening hand in $size cards · ${percent(state.mainStatistics.openingHandOdds(inMain, 5))} going first · " +
-                    "${percent(state.mainStatistics.openingHandOdds(inMain, 6))} going second",
-                color = c.ink70,
-            )
+            Words("Opening hand in $size cards · ${percent(state.mainStatistics.openingHandOdds(inMain, 5))} going first · " +
+                    "${percent(state.mainStatistics.openingHandOdds(inMain, 6))} going second")
         }
         val groups = state.groups.ordered()
         if (groups.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Label("Group", Modifier.weight(1f))
                 val current = state.groups.groupOf(card.id)
-                Box(Modifier.background(current?.let { id -> state.groups.byId(id) }?.let { GroupMarkers.hue(it.color) } ?: c.paper).padding(start = 4.dp)) {
-                    MuSelect(
-                        value = current,
-                        options = listOf<String?>(null) + groups.map { it.id },
-                        label = { id -> id?.let { state.groups.byId(it)?.name } ?: "No group" },
-                        onSelect = { state.assignCardToGroup(card.id, it) },
-                        small = true,
-                        modifier = Modifier.padding(0.dp),
-                    )
-                }
+                // The group by its name; its colour is on the deck (no tinted box in chrome, NEUE-UI §1).
+                Choice.menu(
+                    value = current,
+                    options = listOf<String?>(null) + groups.map { it.id },
+                    label = { id -> id?.let { state.groups.byId(it)?.name } ?: "No group" },
+                    onSelect = { state.assignCardToGroup(card.id, it) },
+                    name = "group",
+                )
             }
         }
     }

@@ -11,7 +11,6 @@ import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.update.CpuArch
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -206,32 +205,37 @@ private fun crashLoopTrace(): String? = runCatching {
     entries.maxByOrNull { it.at }?.let { e -> e.trace.ifBlank { e.headline } }
 }.getOrNull()
 
+/**
+ * Drawn before and without the theme, so it renders when the theme cannot: plain Compose, black on white, the trace in the
+ * platform's monospace (it is code). In Neue UI's sizes and with no frames, but never through the kit.
+ */
 @Composable
 private fun CrashReport(trace: String, onContinue: () -> Unit) {
     val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color.Black)
     val sans = TextStyle(fontSize = 14.sp, color = Color.Black)
     Column(Modifier.fillMaxSize().background(Color.White).padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        BasicText("Neue Master Tool closed unexpectedly last time.", style = sans.copy(fontSize = 24.sp))
+        BasicText("Neue Master Tool closed unexpectedly last time.", style = sans.copy(fontSize = 20.sp))
         BasicText("This is what it was doing. Copy it, or report it with the version already filled in.", style = sans)
-        Box(Modifier.weight(1f).fillMaxWidth().border(1.dp, Color.Black).padding(12.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
             SelectionContainer {
                 BasicText(trace, Modifier.verticalScroll(rememberScrollState()), style = mono)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PlainButton("Copy") {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            PlainButton("Copy", sans) {
                 runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(trace), null) }
             }
-            PlainButton("Report →") { Platform.reportIssue("Neue crash", trace) }
-            PlainButton("Continue →", onContinue)
+            PlainButton("Report →", sans) { Platform.reportIssue("Neue crash", trace) }
+            PlainButton("Continue →", sans, onContinue)
         }
     }
 }
 
+/** A verb in words, as the kit's actions are, with no frame. */
 @Composable
-private fun PlainButton(label: String, onClick: () -> Unit) {
-    Box(Modifier.border(1.dp, Color.Black).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        BasicText(label.uppercase(), style = TextStyle(fontSize = 12.sp, color = Color.Black))
+private fun PlainButton(label: String, style: TextStyle, onClick: () -> Unit) {
+    Box(Modifier.clickable(onClick = onClick).padding(vertical = 10.dp)) {
+        BasicText(label, style = style)
     }
 }
 

@@ -1,8 +1,9 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.NeueHolders
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.siding.SidePlan
 import com.kaiharimoto.mastertool.core.siding.Turn
@@ -37,20 +36,10 @@ import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.art.LocalArt
 import com.kaiharimoto.neue.art.LocalCustomArt
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Tag
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.web.Webs
 import kotlinx.coroutines.launch
 
@@ -77,7 +66,6 @@ internal fun SidingHost(webs: Webs, web: DeckWeb, deckId: String, state: DeckBui
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilderState, neue: NeueState, modifier: Modifier) {
-    val c = Mu.colors
     val phone = LocalPhone.current
     val mine = decks.filter { web.entry(it.entry.id)?.mine == true }
     if (mine.isEmpty()) {
@@ -97,8 +85,8 @@ internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, sta
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 if (mine.size > 1) mine.forEach { d -> Tag("★ ${d.entry.name}", d.entry.id == me.entry.id, { asId = d.entry.id }, caption = "Side as") }
-                else Micro("★ ${me.entry.name}", color = c.ink)
-                Small("$written of ${opponents.size * 2} plans written", Modifier.padding(start = 8.dp, end = 8.dp), color = c.ink70)
+                else Label("★ ${me.entry.name}")
+                Words("$written of ${opponents.size * 2} plans written", Modifier.padding(start = 8.dp, end = 8.dp))
                 val library = LocalArt.current
                 val custom = LocalCustomArt.current
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -115,16 +103,15 @@ internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, sta
                 }
             }
             if (opponents.isEmpty()) {
-                Small("There is nobody else in this web to side against yet.", color = c.ink45)
+                Words("There is nobody else in this web to side against yet.", quiet = true)
             }
             if (!phone && opponents.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Micro("Against", Modifier.weight(1.3f), color = c.ink70)
-                    Micro("When you go first", Modifier.weight(1f).padding(horizontal = 12.dp), color = c.ink70)
-                    Micro("When you go second", Modifier.weight(1f).padding(horizontal = 12.dp), color = c.ink70)
+                    Label("Against", Modifier.weight(1.3f))
+                    Label("When you go first", Modifier.weight(1f).padding(horizontal = 12.dp))
+                    Label("When you go second", Modifier.weight(1f).padding(horizontal = 12.dp))
                     Box(Modifier.width(96.dp))
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink))
             }
             opponents.forEach { o ->
                 val m = siding.against(o.entry.id, o.entry.name)
@@ -137,8 +124,8 @@ internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, sta
                             faces(o, neue, state).forEach { NeueCard(it, Modifier.size(22.dp, 32.dp), foil = "off") }
                         }
                         Column {
-                            MuText(o.entry.name, style = MuType.body(LocalMuFonts.current).copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = c.ink, maxLines = 2)
-                            share?.let { Small(it, color = c.ink45) }
+                            Words(o.entry.name, medium = true, maxLines = 2)
+                            share?.let { Words(it, quiet = true) }
                         }
                     }
                 }
@@ -147,7 +134,7 @@ internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, sta
                         who(Modifier.fillMaxWidth())
                         Summary("Going first", m?.first)
                         Summary("Going second", m?.second)
-                        MuButton(if (started) "Open" else "Start", open, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        Action(if (started) "Open" else "Start", open)
                     }
                 } else {
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -155,10 +142,9 @@ internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, sta
                         Box(Modifier.weight(1f).padding(horizontal = 12.dp)) { Summary(null, m?.first) }
                         Box(Modifier.weight(1f).padding(horizontal = 12.dp)) { Summary(null, m?.second) }
                         Box(Modifier.width(96.dp), contentAlignment = Alignment.CenterEnd) {
-                            MuButton(if (started) "Open" else "Start", open, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                            Action(if (started) "Open" else "Start", open)
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink12))
                 }
             }
         }
@@ -166,23 +152,18 @@ internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, sta
     }
 }
 
-/** A turn's plan in a line: `3 out · 3 in · “why”`, or a dashed box when there is none. */
+/** A turn's plan in a line: `3 out · 3 in · “why”`, or "Not sided yet" when there is none. */
 @Composable
 private fun Summary(turn: String?, plan: SidePlan?) {
-    val c = Mu.colors
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        turn?.let { Mono(it, color = c.ink70) }
+        turn?.let { Label(it) }
         if (plan == null || !plan.sided && plan.note.isBlank()) {
-            Box(Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) { Small("Not sided yet", color = c.ink45) }
+            Box(Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) { Words("Not sided yet", quiet = true) }
         } else {
-            Small(
-                buildString {
+            Words(buildString {
                     append("${plan.out.size} out · ${plan.into.size} in")
                     if (plan.note.isNotBlank()) append(" · “${plan.note.lines().first().take(60)}${if (plan.note.length > 60) "…" else ""}”")
-                },
-                color = c.ink,
-                maxLines = 2,
-            )
+                }, maxLines = 2)
         }
     }
 }

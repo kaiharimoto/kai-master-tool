@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
@@ -40,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
-import com.kaiharimoto.neue.kit.MuDialog
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
@@ -68,12 +69,8 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.theme.Mu
 
 /**
  * `02 Decks`: every saved deck as a ruled list, newest first. The deck on the
@@ -97,7 +94,6 @@ fun DecksPage(
     hidden: Set<String> = emptySet(),
     onDuplicated: (String, String) -> Unit = { _, _ -> },
 ) {
-    val c = Mu.colors
     val scope = rememberCoroutineScope()
     var decks by remember { mutableStateOf<List<StoredDeck>?>(null) }
     var filter by remember { mutableStateOf("") }
@@ -224,7 +220,7 @@ fun DecksPage(
                 },
                 MenuEntry("Choose covers…") { neue.coverPicking = stored },
                 MenuEntry("Export…") { exportMenu(stored, at) },
-                MenuEntry("✕ Delete", danger = true, separatorBefore = true) { neue.confirmDelete = stored.entry.id to stored.entry.name },
+                MenuEntry("Delete…", danger = true, separatorBefore = true) { neue.confirmDelete = stored.entry.id to stored.entry.name },
             ),
         )
     }
@@ -254,7 +250,7 @@ fun DecksPage(
             )
         }
         // The page's first line: finding a deck (board `02-decks`), under the bar rather than in it.
-        MuInput(
+        Field(
             filter,
             { filter = it },
             Modifier.fillMaxWidth().padding(horizontal = if (LocalPhone.current) NuGrid.phoneMargin else NuGrid.margin).padding(top = NuGrid.unit * 2),
@@ -289,7 +285,7 @@ fun DecksPage(
             decks?.isEmpty() == true -> EmptyState(
                 "Nothing yet.",
                 "Build a deck and save it, or import a .ydk file, and it is kept here.",
-            ) { MuButton("New deck", { state.newDeck(); neue.go(Page.BUILDER) }, variant = BtnVariant.PRIMARY, arrow = true) }
+            ) { Action("New deck", { state.newDeck(); neue.go(Page.BUILDER) }, primary = true, goes = true) }
             shown.isEmpty() -> EmptyState("No matches.", "No saved deck has that in its name, in its cards or in its tags.")
             else -> Box(Modifier.fillMaxSize()) {
                 val list = rememberLazyListState()
@@ -333,7 +329,7 @@ fun DecksPage(
     }
     neue.coverPicking?.let { stored -> CoverPicker(stored, state, neue) { neue.coverPicking = null } }
     unsavedBeforeOpen?.let { id ->
-        MuDialog(
+        NuDialog(
             title = "Keep the unsaved deck?",
             onDismiss = { unsavedBeforeOpen = null },
             description = "“${state.deckName.ifBlank { "Untitled Deck" }}” has never been saved. Opening another deck replaces it on the builder.",
@@ -363,12 +359,11 @@ fun DecksPage(
  */
 @Composable
 private fun CoverPicker(stored: StoredDeck, state: DeckBuilderState, neue: NeueState, onDismiss: () -> Unit) {
-    val c = Mu.colors
     val id = stored.entry.id
     val deck = stored.entry.deck
     val cards = remember(deck) { (deck.main + deck.extra + deck.side).distinct() }
     val chosen = neue.prefs.covers[id].orEmpty()
-    MuDialog(
+    NuDialog(
         title = "Covers for “${stored.entry.name}”",
         onDismiss = onDismiss,
         width = 880.dp,
@@ -434,7 +429,6 @@ private fun DeckRow(
     onExport: (Offset) -> Unit,
     onMenu: (Offset) -> Unit,
 ) {
-    val c = Mu.colors
     val touch = LocalTouchFirst.current
     // A phone's row (v1.3.5): one cover, the name and its line, and More — no numeral, no gaps to spare.
     val phone = LocalPhone.current

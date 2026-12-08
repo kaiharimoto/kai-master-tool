@@ -1,8 +1,10 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Choice
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import com.kaiharimoto.neue.kit.muClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -39,14 +41,9 @@ import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
 import com.kaiharimoto.neue.kit.LocalDeviceTilt
 import com.kaiharimoto.neue.kit.LocalTilt
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
 import com.kaiharimoto.mastertool.core.layout.Showcase as ShowcaseFit
 import com.kaiharimoto.neue.kit.hold
@@ -154,13 +151,13 @@ fun Showcase(state: DeckBuilderState, neue: NeueState) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (frame != null) {
-                    Segmented(artOnly, listOf(false, true), { if (it) "Art" else "Card" }, { artOnly = it }, small = true)
+                    Choice.row(artOnly, listOf(false, true), { if (it) "Art" else "Card" }, { artOnly = it })
                 }
-                IconButton(Icons.X, { neue.showcase = null }, size = 40.dp, label = "Close")
+                Glyph("×", { neue.showcase = null }, label = "Close")
             }
             if (phoneTilt?.value == null && neue.touchFirst) {
                 Box(Modifier.align(Alignment.BottomCenter).padding(24.dp)) {
-                    Micro("No tilt sensor, or it is off in Settings", color = Mu.colors.ink45)
+                    Label("No tilt sensor, or it is off in Settings", quiet = true)
                 }
             }
         }

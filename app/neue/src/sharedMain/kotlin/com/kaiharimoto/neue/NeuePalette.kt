@@ -64,8 +64,15 @@ fun NeueHolders.phoneMenu(at: Offset): List<MenuEntry> {
                 neue.menu = MenuSpec(at, playMenu())
             })
             // Always there (1.1.1): what the deck is checked against is chosen in the drawer.
-            val count = state.validation.errors.size + state.validation.warnings.size
-            add(MenuEntry("Legality", hint = if (count > 0) "✕ $count" else state.rulesInForce.short()) { neue.drawer = Drawer.ISSUES })
+            // In words, as the bar says it (NEUE-UI §3.3): the family has no cross.
+            val errors = state.validation.errors.size
+            val notes = state.validation.warnings.size
+            val hint = when {
+                errors > 0 -> if (errors == 1) "1 issue" else "$errors issues"
+                notes > 0 -> if (notes == 1) "1 note" else "$notes notes"
+                else -> state.rulesInForce.short()
+            }
+            add(MenuEntry("Legality", hint = hint) { neue.drawer = Drawer.ISSUES })
         }
         add(MenuEntry(if (state.dirty) "Save" else "Saved", separatorBefore = true, enabled = state.dirty || !neue.prefs.autoSave) { run(DeskAction.SAVE) })
         add(MenuEntry("Auto save: ${if (neue.prefs.autoSave) "on" else "off"}", hint = "Turn ${if (neue.prefs.autoSave) "off" else "on"}") {
@@ -307,15 +314,12 @@ private fun playWords(choice: PlayChoice): List<String> = when (choice) {
     else -> listOf("format", "region", choice.label, "play")
 }
 
-/** The phone's second menu for what is played: the three choices, the one in force ticked. */
+/** The phone's second menu for what is played: the three choices, the one in force in Medium. */
 fun NeueHolders.playMenu(): List<MenuEntry> = PlayChoice.entries.map { choice ->
     MenuEntry(
         choice.label,
-        hint = when {
-            choice == play -> "✓"
-            choice == PlayChoice.GENESYS -> "Points, no list"
-            else -> null
-        },
+        hint = if (choice == PlayChoice.GENESYS) "Points, no list" else null,
+        chosen = choice == play,
     ) { setPlay(choice) }
 }
 

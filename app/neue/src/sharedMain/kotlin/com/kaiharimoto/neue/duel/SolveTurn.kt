@@ -24,8 +24,7 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.Numeral
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Words
 import kotlinx.coroutines.Dispatchers
@@ -131,7 +130,7 @@ class TurnSolver(private val h: NeueHolders) {
 internal fun SolveTurnDialog(h: NeueHolders) {
     val solver = h.solver
     val s = solver.solved
-    MuDialog(
+    NuDialog(
         "Solve this turn",
         { solver.close() },
         width = 560.dp,
@@ -169,7 +168,7 @@ private fun SolvedLine(solver: TurnSolver, s: TurnSolve.Solved) {
         } else {
             words.forEachIndexed { i, w ->
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Numeral(i + 1, Modifier.width(20.dp))
+                    Label((i + 1).toString().padStart(2, '0'), Modifier.width(20.dp), quiet = true)
                     Words(w)
                 }
             }

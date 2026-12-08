@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.duel.effects.FxAsks
@@ -20,18 +18,13 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxCost
 import com.kaiharimoto.mastertool.core.duel.effects.FxFrom
 import com.kaiharimoto.mastertool.core.duel.effects.FxOffer
 import com.kaiharimoto.neue.effects.go
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.theme.NuGrid
 
 /**
  * Ai's `fx_request` in the chat (Phase D step 2, D.md §3.1): the cards offered as their art — to write, to repair, and
@@ -42,18 +35,17 @@ import com.kaiharimoto.neue.theme.MuType
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FxRequestCard(ai: AiState, offer: FxOffer) {
-    val c = Mu.colors
     val h = ai.h
     val fx = h.effects
     // Answered: Write (its request is on the list), or Not now.
     val written = fx.asked.requests.any { it.id == offer.id }
     val declined = offer.id in fx.declined
-    Column(Modifier.fillMaxWidth().border(1.dp, if (written || declined) c.ink25 else c.ink).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Micro("Effects to write", color = c.ink45)
-        MuText(
-            offer.what.ifBlank { "Cards to write" }.let { w -> if (w.startsWith("the ") || w.startsWith("what ")) w.replaceFirstChar { it.uppercase() } else w },
-            style = MuType.row(LocalMuFonts.current).copy(fontWeight = FontWeight.Medium),
-            color = c.ink,
+    // An ask set apart by space, no box: answered, it says how at its foot.
+    Column(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit * 2), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Label("Effects to write")
+        Words(
+            offer.what.ifBlank { "Cards to write" }.let { w -> if (w.startsWith("the ") || w.startsWith("what ")) w.replaceFirstChar(Char::titlecase) else w },
+            medium = true,
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val phone = LocalPhone.current
@@ -66,8 +58,8 @@ internal fun FxRequestCard(ai: AiState, offer: FxOffer) {
                     "Already done · reused at no cost" to offer.reused,
                 ).filter { it.second.isNotEmpty() }.forEach { (label, cards) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Micro(label, color = c.ink70)
-                        Mono(cards.size.toString(), color = c.ink45)
+                        Label(label)
+                        Label(cards.size.toString(), quiet = true)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         cards.forEach { code -> ChatCard(ai, code.toString(), w, dimmed = label.startsWith("Already")) }
@@ -75,26 +67,25 @@ internal fun FxRequestCard(ai: AiState, offer: FxOffer) {
                 }
             }
         }
-        if (offer.nothing.isNotEmpty()) Help("${offer.nothing.size} Normal Monster${if (offer.nothing.size == 1) " has" else "s have"} no effect to write.")
-        Small(FxCost.words(offer.estimate), color = c.ink70)
+        if (offer.nothing.isNotEmpty()) Words("${offer.nothing.size} Normal Monster${if (offer.nothing.size == 1) " has" else "s have"} no effect to write.", quiet = true)
+        Words(FxCost.words(offer.estimate))
         when {
             written -> {
                 val asked = offer.toWrite.mapNotNull { fx.asked.of(it) }
                 val done = asked.count { it.state == FxAsks.WRITTEN }
-                Help("Asked · $done of ${offer.toWrite.size} written" + (asked.sumOf { it.tokens }.takeIf { it > 0 }?.let { " · ${FxCost.tokens(it)} tokens so far" } ?: ""), color = c.ink70)
+                Words("Asked · $done of ${offer.toWrite.size} written" + (asked.sumOf { it.tokens }.takeIf { it > 0 }?.let { " · ${FxCost.tokens(it)} tokens so far" } ?: ""))
             }
-            declined -> Help("Not now: nothing was asked.", color = c.ink70)
-            offer.toWrite.isEmpty() -> Help("Nothing to write: every card here is already done.", color = c.ink70)
-            else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton(
+            declined -> Words("Not now: nothing was asked.")
+            offer.toWrite.isEmpty() -> Words("Nothing to write: every card here is already done.")
+            else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Action("Not now", { fx.declined = fx.declined + offer.id }, Modifier.flushStart())
+                Action(
                     if (offer.toWrite.size == 1) "Write it" else "Write these ${offer.toWrite.size}",
                     { h.go(offer, FxFrom.CHAT) },
-                    variant = BtnVariant.PRIMARY,
-                    size = BtnSize.SM,
+                    primary = true,
                     enabled = !ai.running,
                     reason = "${ai.name} is still answering: Stop it first, or wait",
                 )
-                MuButton("Not now", { fx.declined = fx.declined + offer.id }, variant = BtnVariant.GHOST, size = BtnSize.SM)
             }
         }
     }

@@ -1,10 +1,10 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Words
 import androidx.compose.runtime.SideEffect
 import com.kaiharimoto.neue.kit.Label
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -29,7 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -43,11 +44,7 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.neue.kit.hold
@@ -132,7 +129,6 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
         val deckHeight = with(density) { PoolDock.deckHeight(settled, metrics).toDp() }
 
         DeckColumn(state, neue, drag, Modifier.fillMaxWidth().height(deckHeight))
-        val c = Mu.colors
 
         Column(
             Modifier
@@ -146,8 +142,8 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                     val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
                     layout(placeable.width, h) { placeable.place(0, 0) }
                 }
-                .hold()
-                .drawBehind { drawLine(c.ink, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) },
+                // The dock's paper over the deck, no rule along its top (board `09-phone-builder`).
+                .hold(),
         ) {
             val grab = rememberDraggableState { delta ->
                 val from = live()
@@ -186,7 +182,7 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.width(40.dp).height(3.dp).background(c.ink45))
+                // No grabber bar (NEUE-UI §1): the strip itself drags and steps the dock, and the cursor names it.
             }
             PhonePool(state, neue, drag, onSearchEffects, Modifier.fillMaxWidth().weight(1f), onHeader = { header = it })
         }
@@ -232,20 +228,19 @@ fun PhonePool(
 
 @Composable
 private fun DockTab(label: String, active: Boolean, modifier: Modifier, count: Int? = null, onClick: () -> Unit) {
-    val c = Mu.colors
-    // The tab in use is Medium ink over a 2 dp rule; the other quiet over none (Neue UI: no inverted tab).
+    // The tab in use in Medium ink, the others Regular quiet (NEUE-UI §6.5; board `09-phone-builder`): no rule under it.
     Row(
         modifier
             .fillMaxHeight()
             .padding(vertical = 4.dp)
-            .drawBehind { if (active) drawLine(c.ink, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 2.dp.toPx()) }
+            .semantics { selected = active }
             .cursorPointer(caption = label)
             .muClickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Label(label, quiet = !active)
-        if (count != null) Label("  $count", quiet = true)
+        Words(label, medium = active, quiet = !active, maxLines = 1)
+        if (count != null) Words(" $count", medium = active, quiet = !active, maxLines = 1)
     }
 }
 

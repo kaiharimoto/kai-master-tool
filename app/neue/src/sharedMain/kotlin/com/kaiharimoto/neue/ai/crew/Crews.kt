@@ -768,7 +768,7 @@ class Crews(private val ai: AiState) {
                 circled = true
                 return Part.ToolResult(call.id, call.name, CIRCLING, isError = true)
             }
-            w.progress(name.replace('_', ' ').replaceFirstChar { it.uppercase() })
+            w.progress(name.replace('_', ' ').replaceFirstChar(Char::titlecase))
             beforeTool?.invoke(conversation, w.task, call)
             // The study's browser is one thing, driven by one task at a time (O.2c, D): a second waits its turn.
             if (drivesBrowser(name)) claims.take(Claims.BROWSER, claimant(conversation, w.task))

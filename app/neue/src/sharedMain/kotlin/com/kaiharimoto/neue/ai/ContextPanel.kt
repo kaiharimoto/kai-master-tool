@@ -28,7 +28,7 @@ import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.trace.TraceWords
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
@@ -81,7 +81,7 @@ fun ContextPanel(ai: AiState) {
     if (!ai.contextOpen) return
     val s = ai.session
     var focus by remember { mutableStateOf("") }
-    MuDialog(
+    NuDialog(
         title = "${ai.name}'s context",
         onDismiss = { ai.contextOpen = false },
         width = 620.dp,
@@ -93,7 +93,7 @@ fun ContextPanel(ai: AiState) {
     ) {
         if (s == null) {
             Words("No conversation yet.")
-            return@MuDialog
+            return@NuDialog
         }
         val used = ai.contextUsed
         val window = ai.window.coerceAtLeast(1)

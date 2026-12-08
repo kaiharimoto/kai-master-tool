@@ -53,7 +53,7 @@ import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
@@ -93,7 +93,7 @@ fun PresentPage(h: NeueHolders) {
     if (open == null) PresentLibrary(h) else PresentEditor(h, open)
     if (present.creating) NewPresentationDialog(h)
     present.confirmDelete?.let { p ->
-        MuDialog(
+        NuDialog(
             "Delete ${p.name}?",
             { present.confirmDelete = null },
             description = "Its slides, notes and takes go. Its pictures stay until no presentation uses them.",
@@ -248,7 +248,7 @@ private fun NewPresentationDialog(h: NeueHolders) {
         if (withAi) present.briefing = true
     }
 
-    MuDialog(
+    NuDialog(
         "New deck profile",
         { present.creating = false },
         width = 720.dp,

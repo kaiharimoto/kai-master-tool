@@ -19,6 +19,8 @@ import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
 import com.kaiharimoto.mastertool.core.ai.text.Block
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
@@ -65,12 +67,10 @@ import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 
 /**
  * Ai's brain (1.0.54, kai: "I also want to be able to read Ai's brain (the MDs) and edit them in
@@ -83,7 +83,7 @@ import com.kaiharimoto.neue.theme.MuType
 @Composable
 fun MemoryDialog(ai: AiState) {
     val path = ai.memoryOpen ?: return
-    val c = Mu.colors
+    val c = Nu.colors
     val stamp = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val groups = remember(stamp.intValue) { brainGroups(ai) }
     androidx.compose.runtime.LaunchedEffect(Unit) { ai.deckNames = ai.h.webs.libraryDecks().associate { it.entry.id to it.entry.name } }
@@ -111,7 +111,7 @@ fun MemoryDialog(ai: AiState) {
         save()
         ai.memoryOpen = next
     }
-    MuDialog(
+    NuDialog(
         title = "${ai.name}'s brain",
         onDismiss = {
             save()
@@ -185,7 +185,7 @@ fun MemoryDialog(ai: AiState) {
                             }
                             val source = remember { MutableInteractionSource() }
                             val focused by source.collectIsFocusedAsState()
-                            val style = MuType.mono(LocalMuFonts.current).copy(color = c.ink)
+                            val style = NuType.text(LocalMuFonts.current).copy(color = c.ink)
                             // A multi-line field (§6.11): no box; the caret is its one mark, its text flush with the title above.
                             Box(
                                 Modifier
@@ -530,7 +530,7 @@ fun ReviewDialog(ai: AiState) {
     val changes = ai.review
     if (report == null && changes == null) return
     val n = changes?.let { MemoryReview.count(it) } ?: 0
-    MuDialog(
+    NuDialog(
         title = if (report != null) "Fine Tuning · ${report.deckName}" else "What ${ai.name} learned",
         onDismiss = { ai.keepReview() },
         width = if (report != null) 720.dp else 560.dp,

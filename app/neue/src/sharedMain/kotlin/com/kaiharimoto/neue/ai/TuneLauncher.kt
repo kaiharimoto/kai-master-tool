@@ -32,7 +32,7 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.TuneIntensity
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 
 /**
  * Fine Tuning's three ways in (1.0.54 adds the third, kai: "a 'Learn this deck from first
@@ -78,7 +78,7 @@ fun TuneLauncher(ai: AiState) {
             .filter { it.first != ai.h.builder.deckId }
             .sortedBy { it.second.lowercase() }
     }
-    MuDialog(
+    NuDialog(
         title = "Fine Tuning · $deck",
         onDismiss = { ai.tuneAsk = false },
         width = 560.dp,
@@ -266,7 +266,7 @@ fun TuneLauncher(ai: AiState) {
 fun ProfileLauncher(ai: AiState) {
     if (!ai.profileAsk) return
     var intensity by remember { mutableStateOf(TuneIntensity.of(ai.prefs.tuneIntensity)) }
-    MuDialog(
+    NuDialog(
         title = "Learn About You",
         onDismiss = { ai.profileAsk = false },
         width = 520.dp,

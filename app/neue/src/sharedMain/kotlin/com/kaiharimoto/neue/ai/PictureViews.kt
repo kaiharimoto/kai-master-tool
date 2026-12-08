@@ -2,17 +2,14 @@ package com.kaiharimoto.neue.ai
 
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,19 +33,17 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.vision.Vision
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.animatedColor
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.platform.PICTURE_EXTENSIONS
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.decodePicture
 import com.kaiharimoto.neue.platform.droppedPicture
 import com.kaiharimoto.neue.platform.mayBePicture
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -67,19 +63,15 @@ private fun rememberPicture(ai: AiState, image: Part.Image): ImageBitmap? {
     return bitmap
 }
 
-/** One picture as a clickable thumbnail [tall] high; a click opens it large. */
+/** One picture as a clickable thumbnail [tall] high; a click opens it large. The picture is its own edge: no frame. */
 @Composable
 private fun Thumb(bitmap: ImageBitmap?, tall: androidx.compose.ui.unit.Dp, onOpen: () -> Unit) {
-    val c = Mu.colors
     val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
     val ratio = bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }?.coerceIn(0.4f, 2.5f) ?: 1f
     Box(
         Modifier
             .height(tall)
             .width(tall * ratio)
-            .border(1.dp, animatedColor(if (hovered) c.ink else c.ink12))
-            .hoverable(source)
             .cursorPointer(caption = "Open")
             .muClickable(interactionSource = source, onClick = onOpen),
     ) {
@@ -103,31 +95,20 @@ internal fun SentPictures(ai: AiState, images: List<Part.Image>) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AttachedRow(ai: AiState) {
-    val c = Mu.colors
     if (ai.attached.isEmpty() && !ai.attaching) return
     androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ai.attached.forEach { a ->
-                Box {
+                // The way to take it back out stands beside it, a glyph of the family's (no badge over the picture).
+                Row(verticalAlignment = Alignment.Top) {
                     Thumb(a.preview, 56.dp) { ai.pictureOpen = a.preview }
-                    val source = remember { MutableInteractionSource() }
-                    val hovered by source.collectIsHoveredAsState()
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .size(18.dp)
-                            .background(animatedColor(if (hovered) c.ink else c.ink70))
-                            .hoverable(source)
-                            .cursorPointer(caption = "Remove")
-                            .muClickable(interactionSource = source) { ai.detach(a) },
-                        contentAlignment = Alignment.Center,
-                    ) { Mono("×", color = c.paper) }
+                    Glyph("×", { ai.detach(a) }, label = "Remove the picture")
                 }
             }
-            if (ai.attaching) Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { Micro("Reading", color = c.ink45) }
+            if (ai.attaching) Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { Label("Reading", quiet = true) }
         }
         if (ai.attached.isNotEmpty() && ai.sight == Vision.Sight.NO) {
-            Help("This model may not see pictures. Pick one that can in quick settings.", color = c.ink)
+            Words("This model may not see pictures. Pick one that can in quick settings.", medium = true)
         }
     }
 }
@@ -138,14 +119,13 @@ internal suspend fun choosePicture(ai: AiState) {
 }
 
 /**
- * The whole panel takes a dropped picture (1.0.55), as the art crop does; it lights up while one
- * is carried over it.
+ * The whole panel takes a dropped picture (1.0.55), as the art crop does. While one is carried over it, [carried] is on and the
+ * panel says so in its head (NEUE-UI §6.17: a drop target says it in words, never a frame).
  */
 @OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun Modifier.takesPictures(ai: AiState): Modifier {
-    val c = Mu.colors
-    var over by remember { mutableStateOf(false) }
+internal fun Modifier.takesPictures(ai: AiState, carried: MutableState<Boolean>): Modifier {
+    var over by carried
     val fetching = androidx.compose.runtime.rememberCoroutineScope()
     val target = remember(ai) {
         object : DragAndDropTarget {
@@ -175,16 +155,14 @@ internal fun Modifier.takesPictures(ai: AiState): Modifier {
             }
         }
     }
-    return this
-        .dragAndDropTarget(shouldStartDragAndDrop = { mayBePicture(it) }, target = target)
-        .border(2.dp, animatedColor(if (over) c.ink else androidx.compose.ui.graphics.Color.Transparent))
+    return this.dragAndDropTarget(shouldStartDragAndDrop = { mayBePicture(it) }, target = target)
 }
 
 /** A picture of the chat opened large, over the page. */
 @Composable
 fun PictureDialog(ai: AiState) {
     val picture = ai.pictureOpen ?: return
-    MuDialog(
+    NuDialog(
         title = "Picture",
         onDismiss = { ai.pictureOpen = null },
         width = 960.dp,

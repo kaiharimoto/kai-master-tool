@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.GroundRest
 import com.kaiharimoto.neue.theme.HoldGroundWhile
 import com.kaiharimoto.mastertool.core.input.DeskAction
@@ -19,7 +22,6 @@ import com.kaiharimoto.mastertool.core.input.DeskWords
 import com.kaiharimoto.mastertool.core.input.TwoFinger
 import com.kaiharimoto.mastertool.core.haptics.DeskEvent
 import com.kaiharimoto.mastertool.ui.deckbuilder.RevealRequest
-import com.kaiharimoto.neue.kit.HRule
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.collectIsHotAsState
@@ -52,7 +54,6 @@ import com.kaiharimoto.mastertool.core.motion.ZenArrangement
 import com.kaiharimoto.mastertool.core.motion.ZenHome
 import com.kaiharimoto.mastertool.core.motion.ZenMembership
 import com.kaiharimoto.neue.zen.ZenLayer
-import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.zen.zenShadow
 import kotlin.math.round
 import kotlin.math.roundToInt
@@ -117,9 +118,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.MuType
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.kaiharimoto.mastertool.core.deck.Lens
 import com.kaiharimoto.mastertool.core.deck.DeckLenses
@@ -138,17 +137,11 @@ import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.cards.Marker
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cards.selectedLine
+import com.kaiharimoto.neue.arrangementWords
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.FoilGlyph
-import com.kaiharimoto.neue.kit.Hatch
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
 
 /**
@@ -163,10 +156,10 @@ private val FRAME = 5.dp
 /**
  * The tab a group's name is written on, rising from its piece's top edge (1.0.18). Fits
  * inside a gap. Measured off the tab's own type, so a larger text size never clips it
- * (touch swarm, rec 26); 17dp at the desk's text size.
+ * (touch swarm, rec 26); the tab's Label line and a little air (NEUE-UI §12).
  */
 @Composable
-private fun nameTab(): Dp = with(LocalDensity.current) { maxOf(DeckBox.NAME_LINE.dp, 10.sp.toDp() * 1.3f + 4.dp) }
+private fun nameTab(): Dp = with(LocalDensity.current) { maxOf(DeckBox.NAME_LINE.dp, NuType.label(LocalMuFonts.current).lineHeight.toDp() + 4.dp) }
 
 /** The deck's row over it (LAYOUT.md §1): a line and a gap on the desk, a touch row and a gap on a tablet. */
 private fun lensRow(neue: NeueState): Dp = (if (neue.touchFirst) PaneBudget.TOUCH_ROW else PaneBudget.ROW).dp
@@ -756,7 +749,6 @@ private fun standing(fraction: Float): Arrangement.Vertical = when (fraction) {
 /** The main deck's one row: the Groups button in the deck's corner, its name and count, and the lens. */
 @Composable
 private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, outOfRange: Boolean, refused: Boolean, inset: Dp) {
-    val c = Mu.colors
     BoxWithConstraints(Modifier.zenQuiet().fillMaxWidth().height(lensRow(neue)).padding(start = inset, end = inset)) {
     // A narrow deck (the rail pinned, the pool, the inspector and the groups all out)
     // gives up the section's name first, then the tabs' long words, and never a tab.
@@ -844,20 +836,23 @@ internal fun showColumn(neue: NeueState) {
     if (neue.builderPanes?.columnLayer == true && neue.prefs.inspectorVisible) neue.columnOut = !neue.columnOut else neue.update { it.copy(inspectorVisible = true) }
 }
 
-/** The three ways the groups stand, as a switch: faint while the groups are off. */
+/** The three ways the groups stand, as a switch: none chosen while the groups are off, and a press on one brings them out. */
 @Composable
 private fun ArrangementSwitch(state: DeckBuilderState, neue: NeueState) {
     Tip("As is keeps your order; Fitted fits the groups together as blocks; Separate gives each group its own rows", kbd = "Shift K") {
-        Box(Modifier.alpha(if (groupsOn(state)) 1f else 0.45f)) {
-            Segmented(neue.prefs.arrangement, GroupArrangement.entries, { com.kaiharimoto.neue.arrangementWords(it) }, { arrange(state, neue, it) }, small = true, compact = true)
-        }
+        // Off, every option quiet (NEUE-UI §6.5): none is in force until the groups are.
+        Choice.row<GroupArrangement?>(
+            neue.prefs.arrangement.takeIf { groupsOn(state) },
+            GroupArrangement.entries,
+            { it?.let(::arrangementWords).orEmpty() },
+            { a -> a?.let { arrange(state, neue, it) } },
+        )
     }
 }
 
 /** The arrangement on a phone (v1.3.5's lens button, 1.0.42's use): the one in use, and the others a tap away. */
 @Composable
 private fun ArrangementMenu(state: DeckBuilderState, neue: NeueState) {
-    val c = Mu.colors
     var at by remember { mutableStateOf(Offset.Zero) }
     val now = neue.prefs.arrangement
     Box(Modifier.onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
@@ -955,7 +950,7 @@ private fun DeckSectionPane(
     onGrid: (Rect) -> Unit,
 ) {
     val nameTab = nameTab()
-    val c = Mu.colors
+    val c = Nu.colors
     val density = LocalDensity.current
     val zen = LocalZen.current
     val ids = state.deck[section]
@@ -972,9 +967,8 @@ private fun DeckSectionPane(
     val placer = PiecePlacer(fit.columns, fit.cardWidth, fit.cardHeight, gapPx, pieces, crack, rolePieces, zenGapPx, zenAbove, labelRoom, gapY = gapYPx)
     // Room for every group's name twice over: zen measures them on every frame it floats.
     val measurer = rememberTextMeasurer(cacheSize = 48)
-    // A group's name on its tab in Label, as it was written (board `22-play-marks`: never capitals), a size down so it
-    // keeps the tab's height the fitter was told of.
-    val tabStyle = NuType.label(LocalMuFonts.current).copy(fontSize = 11.sp, lineHeight = 14.sp)
+    // A group's name on its tab in Label, as it was written (board `22-play-marks`: never capitals); the tab is its line high.
+    val tabStyle = NuType.label(LocalMuFonts.current)
     // Kept while nothing it is placed from changes (the red team, 2026-10): every recomposition built it afresh.
     val restPlaces = remember(fit.columns, fit.cardWidth, fit.cardHeight, gapPx, gapYPx, pieces, crack, rolePieces, zenGapPx, zenAbove, labelRoom, ids.size) {
         List(ids.size) { placer.rest(it) }
@@ -1099,7 +1093,7 @@ private fun DeckSectionPane(
                         publish()
                     }
                     // The side deck the pool adds to on a tablet is ringed, as its name was inverted (rec 17).
-                    .let { if (hover?.accepted == true) it.border(1.dp, c.ink) else if (aimed) it.border(1.dp, c.ink45) else it },
+                    .let { if (hover?.accepted == true) it.border(1.dp, c.ink) else if (aimed) it.border(1.dp, c.quiet) else it },
             ) {
                 // Zen: every card's shadow on the table, under all of them.
                 Canvas(Modifier.matchParentSize()) {
@@ -1224,8 +1218,9 @@ private fun DeckSectionPane(
 
                 if (ids.isEmpty()) {
                     Box(Modifier.fillMaxSize().zenQuiet(), contentAlignment = Alignment.Center) {
-                        Help(
-                            DeskWords.emptySection(
+                        Words(
+                            quiet = true,
+                            text = DeskWords.emptySection(
                                 touch = LocalTouchFirst.current,
                                 quickAddLandsHere = (section == DeckSection.SIDE) == neue.prefs.poolToSide,
                             ),
@@ -1234,7 +1229,7 @@ private fun DeckSectionPane(
                 }
             }
         }
-        HRule(Modifier.zenQuiet(), color = c.ink)
+        // No rule under a section (RULE is 0): the gap round it sets it apart.
     }
 }
 
@@ -1270,7 +1265,6 @@ private fun DeckCardSlot(
     taps: TapSurface,
     scrolls: Boolean,
 ) {
-    val c = Mu.colors
     val density = LocalDensity.current
     val zen = LocalZen.current
     val card = state.index.byId(id)
@@ -1312,11 +1306,9 @@ private fun DeckCardSlot(
             .alpha(if (held) 0.3f else if (covered) 0.3f else 1f),
     ) {
         if (card == null) {
-            Box(Modifier.fillMaxSize().background(c.ink06)) {
-                Hatch(Modifier.fillMaxSize(), color = c.ink25)
-                Box(Modifier.align(Alignment.Center).background(c.paper).padding(2.dp)) {
-                    Mono(id.value.toString(), color = c.ink, size = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp))
-                }
+            // A card the pool cannot draw keeps its place and its passcode, quiet: no grey box, no hatch (NEUE-UI §1).
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Label(id.value.toString(), quiet = true)
             }
         } else {
             val selected = (neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true
@@ -1367,7 +1359,8 @@ private fun DeckCardSlot(
             // Where a finger's add or drop landed (touch swarm, rec 15): a ring inside the
             // card for a moment, then gone at once — nothing moves, nothing is re-fitted.
             if (ring.value?.let { it.section == section && it.position == position } == true) {
-                Box(Modifier.fillMaxSize().border(2.dp, c.ink))
+                // The selected card's line (NEUE-UI §12, `CardMarks`), where a ring inside the card was.
+                Box(Modifier.fillMaxSize().selectedLine(true))
             }
         }
     }

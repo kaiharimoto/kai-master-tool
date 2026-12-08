@@ -62,8 +62,7 @@ import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.effects.ComboWriteButton
 import com.kaiharimoto.neue.ai.guideForPrompt
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.launch
 
@@ -332,7 +331,6 @@ internal fun cueQueued(h: NeueHolders) {
  */
 @Composable
 internal fun DuelAiDialog(h: NeueHolders) {
-    val c = Mu.colors
     val duels = h.duel
     val neue = h.neue
     val d = neue.prefs.duel
@@ -345,7 +343,7 @@ internal fun DuelAiDialog(h: NeueHolders) {
     LaunchedEffect(deckId) { if (deckId != null) book = duels.combos(deckId) }
     fun update(f: (DuelPrefs) -> DuelPrefs) = neue.update { it.copy(duel = f(it.duel)) }
 
-    MuDialog("Ai and combos", { duels.combosOpen = false }, width = 600.dp) {
+    NuDialog("Ai and combos", { duels.combosOpen = false }, width = 600.dp) {
         Form {
             if (neue.prefs.ai.enabled && g != null) {
                 // Three blocks, two lines apart where the rules stood (§6.13), each led by its name in Medium.

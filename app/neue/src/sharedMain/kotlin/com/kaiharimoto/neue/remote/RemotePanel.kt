@@ -41,8 +41,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.neue.ai.AiState
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.NuDialog
 import kotlinx.coroutines.launch
 
 /**
@@ -56,7 +55,6 @@ import kotlinx.coroutines.launch
 fun RemotePanel(ai: AiState) {
     if (!ai.remoteOpen) return
     val remote = ai.phoneRemote ?: return
-    val c = Mu.colors
     val scope = rememberCoroutineScope()
     // On screen it is watched; closed, the line is kept only while the desk has something going, told by notifications.
     LaunchedEffect(Unit) {
@@ -77,7 +75,7 @@ fun RemotePanel(ai: AiState) {
     val send: (RemoteMessage, String) -> Unit = { m, asked ->
         scope.launch { if (remote.connected) remote.send(m, System.currentTimeMillis(), asked) else remote.sendBySync(m, System.currentTimeMillis(), asked) }
     }
-    MuDialog(
+    NuDialog(
         title = "Your desk",
         onDismiss = { ai.remoteOpen = false },
         width = 560.dp,

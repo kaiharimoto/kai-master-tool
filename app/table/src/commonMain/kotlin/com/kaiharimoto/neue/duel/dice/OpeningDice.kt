@@ -1,8 +1,6 @@
 package com.kaiharimoto.neue.duel.dice
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +27,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.Opening
@@ -48,14 +45,16 @@ import com.kaiharimoto.mastertool.core.layout.DuelSpot
 import com.kaiharimoto.mastertool.core.layout.Slot
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.duel.Duels
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuColors
+import com.kaiharimoto.neue.theme.ink06
+import com.kaiharimoto.neue.theme.ink12
+import com.kaiharimoto.neue.theme.ink25
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -192,7 +191,7 @@ private fun RestMarks(r: Slot, towardMiddle: Side) {
         Modifier.zIndex(DICE_Z).offset((box.centerX - CAPTION_W / 2f).dp, y.dp).size(CAPTION_W.dp, CAPTION_H.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Micro("Drag to throw", Modifier.background(c.paper).padding(horizontal = 4.dp), color = c.ink, size = 10.sp)
+        Label("Drag to throw", Modifier.holdOver().padding(horizontal = 4.dp))
     }
 }
 
@@ -292,38 +291,40 @@ private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, 
     // Under the dice (1.1.9, kai: "let the dice roll over the opening roll window instead of under it"): the dice's canvas
     // takes no press, so the panel's buttons still take every click where no die is.
     Column(
+        // Over the table on held paper, as the table's other windows (NEUE-UI §6.9): no frame.
         Modifier.zIndex(PANEL_Z).offset(left.dp, top.dp).width(w.dp)
-            .background(c.paper).border(1.dp, c.ink).padding(horizontal = 12.dp, vertical = 8.dp),
+            .holdOver().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Micro(if (o.round > 1) "Opening roll · round ${o.round}" else "Opening roll", color = c.ink45, size = 10.sp)
+        Label(if (o.round > 1) "Opening roll · round ${o.round}" else "Opening roll", quiet = true)
         // The far seat above, the near seat below, as they sit.
         listOf(1 - l.bottom, l.bottom).filter { l.twoSided || it == l.bottom }.forEach { seat ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Small(DuelWords.seatName(s, seat), Modifier.width(110.dp), color = c.ink, maxLines = 1)
+                Words(DuelWords.seatName(s, seat), Modifier.width(110.dp), maxLines = 1)
                 val dice = o.dice.getOrNull(seat).orEmpty()
                 val words = when {
                     dice.isEmpty() -> "To throw"
                     !settled[seat] -> "Rolling…"
                     else -> "${dice[0]} + ${dice[1]} = ${dice.sum()}"
                 }
-                Mono(words, color = if (dice.isEmpty() || !settled[seat]) c.ink45 else c.ink, size = 13.sp)
+                Label(words, quiet = dice.isEmpty() || !settled[seat])
             }
         }
         val w0 = o.winner
         when {
             w0 != null && both -> {
-                Small("${DuelWords.seatName(s, w0)} wins the roll: first or second?", color = c.ink, maxLines = 2)
+                Words("${DuelWords.seatName(s, w0)} wins the roll: first or second?", maxLines = 2)
                 if (duels.mayRoll(w0, playsBoth)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MuButton("Go first", { duels.goFirst(w0, true) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
-                        MuButton("Go second", { duels.goFirst(w0, false) }, size = BtnSize.SM)
+                    // The one to press last on its line (§6.1): Go first.
+                    Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Action("Go second", { duels.goFirst(w0, false) })
+                        Action("Go first", { duels.goFirst(w0, true) }, primary = true)
                     }
-                } else Small("${DuelWords.seatName(s, w0)} chooses.", color = c.ink45)
+                } else Words("${DuelWords.seatName(s, w0)} chooses.", quiet = true)
             }
-            o.tied && both -> Small("A tie at ${o.sum(0)}: both throw again.", color = c.ink)
+            o.tied && both -> Words("A tie at ${o.sum(0)}: both throw again.")
             (0..1).any { o.waitsOn(it) && duels.mayRoll(it, playsBoth) } && key != null ->
-                Small("Throw with a drag, a click, or $key", color = c.ink45)
+                Words("Throw with a drag, a click, or $key", quiet = true)
         }
     }
 }

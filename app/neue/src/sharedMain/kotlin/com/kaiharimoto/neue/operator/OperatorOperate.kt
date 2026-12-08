@@ -157,8 +157,8 @@ class OperatorOperate(private val h: NeueHolders) {
     }
 
     private suspend fun action(input: JsonObject): Operated {
-        val name = ToolArgs.string(input, "action")?.trim()?.uppercase() ?: return Operated("Which action? action is required.", true)
-        val action = DeskAction.entries.firstOrNull { it.name == name }
+        val name = ToolArgs.string(input, "action")?.trim() ?: return Operated("Which action? action is required.", true)
+        val action = DeskAction.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
             ?: return Operated("No action named $name. Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL…).", true)
         if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }
         // The 30-day law (G2; the review's A1): the builder's undo or redo read step by step against kai's decided proposals.

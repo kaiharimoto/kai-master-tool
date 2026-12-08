@@ -1,5 +1,11 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import kotlinx.coroutines.launch
@@ -30,18 +36,7 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Selection
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Progress
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
 
 /**
  * The rules the builder checks a deck against (1.1.1, Phase B): the person's choice of day and of Genesys, turned into
@@ -87,9 +82,9 @@ internal fun RulesPicker(state: DeckBuilderState, neue: NeueState, event: PrepEv
     val p = neue.prefs
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FieldLabel("Check against")
-        Segmented(p.genesys, listOf(false, true), { if (it) "Genesys" else "Forbidden & Limited" }, { on ->
+        Choice.row(p.genesys, listOf(false, true), { if (it) "Genesys" else "Forbidden & Limited" }, { on ->
             neue.update { it.copy(genesys = on) }
-        }, small = true)
+        })
         if (p.genesys) {
             GenesysCapField(neue, Modifier.padding(top = 8.dp))
             GenesysPoints(state, neue)
@@ -104,39 +99,35 @@ internal fun GenesysCapField(neue: NeueState, modifier: Modifier = Modifier) {
     val p = neue.prefs
     var cap by remember { mutableStateOf(p.genesysCap.toString()) }
     FieldLabel("Points cap", modifier, hint = "100 unless the event sets another")
-    MuInput(cap, { v ->
+    Field(cap, { v ->
         cap = v.filter(Char::isDigit).take(4)
         cap.toIntOrNull()?.takeIf { it in NeuePreferences.MIN_GENESYS_CAP..NeuePreferences.MAX_GENESYS_CAP }
             ?.let { n -> neue.update(debounce = true) { it.copy(genesysCap = n) } }
-    }, Modifier.width(120.dp), placeholder = "100", mono = true)
+    }, Modifier.width(120.dp), placeholder = "100")
 }
 
-/** The deck's Genesys points against the cap, as the kit's bar, and the five cards that cost the most. */
+/** The deck's Genesys points against the cap, in words (NEUE-UI §6.15: a figure, never a bar), and the five cards that cost the most. */
 @Composable
 private fun GenesysPoints(state: DeckBuilderState, neue: NeueState) {
-    val c = Mu.colors
     val r = remember(state.deck, state.rules, state.index) { state.rulesInForce.points(state.deck, state.index::byId) } ?: return
     Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Micro("Points", Modifier.weight(1f))
-            Mono(
-                "${r.points} / ${r.cap} · " + if (r.over > 0) "${r.over} over" else "${r.cap - r.points} left",
-                color = if (r.over > 0) c.ink else c.ink70,
-            )
+            Label("Points", Modifier.weight(1f))
+            // Over the cap is what needs attention: Medium.
+            Words("${r.points} / ${r.cap} · " + if (r.over > 0) "${r.over} over" else "${r.cap - r.points} left", medium = r.over > 0)
         }
-        Progress(if (r.cap > 0) r.points.toFloat() / r.cap else 1f)
         if (r.unknown.isNotEmpty()) {
-            Small("${r.unknown.size} card${if (r.unknown.size == 1) "" else "s"} with no points known, counted as 0.", color = c.ink45)
+            Words("${r.unknown.size} card${if (r.unknown.size == 1) "" else "s"} with no points known, counted as 0.", quiet = true)
         }
         val dearest = r.costs.take(5)
         if (dearest.isNotEmpty()) {
-            Micro("Costliest", Modifier.padding(top = 6.dp), color = c.ink45)
+            Label("Costliest", Modifier.padding(top = 6.dp), quiet = true)
             dearest.forEach { cost ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RowText(cost.name, Modifier.weight(1f), color = c.ink)
+                    Words(cost.name, Modifier.weight(1f))
                     // "3 × 20 = 60": what each copy costs and what they cost together, never one number for both.
-                    Mono(if (cost.copies > 1) "${cost.copies} × ${cost.each} = ${cost.total}" else "${cost.total}", color = c.ink70)
-                    MuButton("Show", { showInDeck(state, neue, cost.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+                    Words(if (cost.copies > 1) "${cost.copies} × ${cost.each} = ${cost.total}" else "${cost.total}")
+                    Action("Show", { showInDeck(state, neue, cost.id) }, goes = true)
                 }
             }
         }
@@ -149,7 +140,6 @@ private fun GenesysPoints(state: DeckBuilderState, neue: NeueState) {
  */
 @Composable
 private fun DayPicker(state: DeckBuilderState, neue: NeueState, event: PrepEvent?) {
-    val c = Mu.colors
     val p = neue.prefs
     val eventDay = event?.date
     var picking by remember { mutableStateOf(false) }
@@ -171,7 +161,7 @@ private fun DayPicker(state: DeckBuilderState, neue: NeueState, event: PrepEvent
     }
     FieldLabel("Lists and cards as of", Modifier.padding(top = 8.dp))
     val modes = listOfNotNull(DayMode.TODAY, DayMode.DAY, DayMode.EVENT.takeIf { eventDay != null })
-    Segmented(mode, modes, { m ->
+    Choice.row(mode, modes, { m ->
         when (m) {
             DayMode.TODAY -> "Today"
             DayMode.DAY -> "A day"
@@ -193,38 +183,35 @@ private fun DayPicker(state: DeckBuilderState, neue: NeueState, event: PrepEvent
                 neue.update { it.copy(legalAsOf = eventDay.orEmpty()) }
             }
         }
-    }, small = true)
+    })
     if (mode == DayMode.DAY && Platform.picksDays) {
         // The day in words, and the platform's picker to change it: never a field of dashes on a phone's keyboard.
         val read = Dates.parseDay(p.legalAsOf)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Small(read?.let(Dates::day) ?: "No day chosen yet.", color = if (read != null) c.ink else c.ink45)
-            MuButton(if (read != null) "Change" else "Choose a day", { pickDay() }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
+            Words(read?.let(Dates::day) ?: "No day chosen yet.", quiet = read == null)
+            Action(if (read != null) "Change" else "Choose a day", { pickDay() })
         }
     } else if (mode == DayMode.DAY) {
-        MuInput(typed, { v ->
+        Field(typed, { v ->
             typed = v.take(10)
             val day = Dates.parseDay(typed)
             if (day != null) neue.update(debounce = true) { it.copy(legalAsOf = day) }
-        }, Modifier.width(160.dp), placeholder = "yyyy-mm-dd", mono = true)
+        }, Modifier.width(160.dp), placeholder = "yyyy-mm-dd")
         val read = Dates.parseDay(typed)
-        Small(
+        Words(
             when {
                 read != null -> Dates.day(read)
                 typed.isBlank() -> "Type a day: 2025-05-01, or 20250501."
                 else -> "Not a day yet: 2025-05-01, or 20250501."
             },
-            color = if (read != null) c.ink else c.ink45,
+            quiet = read == null,
         )
     }
     val rules = state.rulesInForce
-    Small(
-        when {
+    Words(when {
             rules.genesys -> "No Forbidden & Limited list; TCG cards released by then; no Link or Pendulum monsters."
             rules.listName != null -> "The ${rules.listName}, from Yugipedia (CC BY-SA), and the cards released by then."
             rules.asOf != null -> "The cards released by then."
             else -> "The current Forbidden & Limited List, and the cards released so far."
-        },
-        color = c.ink45,
-    )
+        }, quiet = true)
 }

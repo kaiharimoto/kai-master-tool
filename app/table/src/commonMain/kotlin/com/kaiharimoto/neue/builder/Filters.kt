@@ -2,9 +2,6 @@ package com.kaiharimoto.neue.builder
 
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.BanStatus
@@ -40,14 +36,15 @@ import com.kaiharimoto.mastertool.core.search.LINK_ARROWS
 import com.kaiharimoto.mastertool.core.search.MonsterAbility
 import com.kaiharimoto.mastertool.core.search.MonsterFrame
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Segmented
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import com.kaiharimoto.neue.kit.Tag
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.theme.Mu
 
 /**
  * Every way to narrow the card pool (kai, 1.0.19: "the card database filters need
@@ -119,7 +116,7 @@ fun FilterPanel(filter: CardFilter, onChange: (CardFilter) -> Unit, index: CardI
             }
             Facet("Attribute") {
                 Attribute.entries.filter { it != Attribute.UNKNOWN }.forEach { a ->
-                    Chip(a.name.lowercase().replaceFirstChar { it.uppercase() }, a in f.attributes) { onChange(f.copy(attributes = f.attributes.toggle(a))) }
+                    Chip(attributeWords(a), a in f.attributes) { onChange(f.copy(attributes = f.attributes.toggle(a))) }
                 }
             }
             Facet("Type") {
@@ -156,8 +153,20 @@ fun FilterPanel(filter: CardFilter, onChange: (CardFilter) -> Unit, index: CardI
                 Chip(label, s in f.banStatuses) { onChange(f.copy(banStatuses = f.banStatuses.toggle(s))) }
             }
         }
-        if (f.isActive) MicroLink("Clear ${f.activeFacetCount} filter${if (f.activeFacetCount == 1) "" else "s"}", { onChange(f.cleared()) }, color = Mu.colors.ink)
+        if (f.isActive) Action("Clear ${f.activeFacetCount} filter${if (f.activeFacetCount == 1) "" else "s"}", { onChange(f.cleared()) }, Modifier.flushStart())
     }
+}
+
+/** An attribute as it is printed, in sentence case: `Dark`, `Light`. */
+fun attributeWords(a: Attribute): String = when (a) {
+    Attribute.DARK -> "Dark"
+    Attribute.LIGHT -> "Light"
+    Attribute.EARTH -> "Earth"
+    Attribute.WATER -> "Water"
+    Attribute.FIRE -> "Fire"
+    Attribute.WIND -> "Wind"
+    Attribute.DIVINE -> "Divine"
+    Attribute.UNKNOWN -> "Unknown"
 }
 
 /** [today] (`yyyy-MM-dd`) less [months] months, the day kept (at most the 28th, so every month has it). */
@@ -174,7 +183,7 @@ internal fun monthsBefore(today: String, months: Int): String? {
 @Composable
 private fun Facet(label: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro(label, color = Mu.colors.ink45)
+        Label(label, quiet = true)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(chipGap()), verticalArrangement = Arrangement.spacedBy(chipGap())) { content() }
     }
 }
@@ -191,8 +200,8 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * The link arrows as they stand round a Link card: eight squares round an empty
- * middle, each an arrow glyph, inverted while chosen.
+ * The link arrows as they stand round a Link card: eight arrow glyphs round an empty
+ * middle, each in Medium ink while chosen and quiet while not (NEUE-UI §6.5): no squares.
  */
 @Composable
 private fun ArrowCompass(chosen: Set<String>, onToggle: (String) -> Unit) {
@@ -205,9 +214,9 @@ private fun ArrowCompass(chosen: Set<String>, onToggle: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 row.forEach { arrow ->
                     if (arrow.isEmpty()) {
-                        Box(Modifier.size(26.dp).border(1.dp, Mu.colors.ink12))
+                        Box(Modifier.size(26.dp))
                     } else {
-                        ArrowSquare(glyphs.getValue(arrow), arrow in chosen) { onToggle(arrow) }
+                        ArrowSquare(glyphs.getValue(arrow), arrow, arrow in chosen) { onToggle(arrow) }
                     }
                 }
             }
@@ -216,21 +225,18 @@ private fun ArrowCompass(chosen: Set<String>, onToggle: (String) -> Unit) {
 }
 
 @Composable
-private fun ArrowSquare(glyph: String, on: Boolean, onClick: () -> Unit) {
-    val c = Mu.colors
+private fun ArrowSquare(glyph: String, name: String, on: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
     Box(
         Modifier
             .size(26.dp)
-            .background(animatedColor(if (on) c.ink else if (hovered) c.ink06 else Color.Transparent))
-            .border(1.dp, if (on || hovered) c.ink else c.ink25)
             .hoverable(source)
-            .cursorPointer(caption = if (on) "Clear" else "Filter")
-            .clickable(interactionSource = source, indication = null, onClick = onClick),
+            .cursorPointer(caption = if (on) "Clear" else "Filter", label = name)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .semantics { selected = on },
         contentAlignment = Alignment.Center,
     ) {
-        Mono(glyph, color = if (on) c.paper else c.ink)
+        Words(glyph, medium = on, quiet = !on, maxLines = 1)
     }
 }
 
@@ -255,9 +261,9 @@ private fun Range(range: IntRange?, onChange: (IntRange?) -> Unit) {
         onChange(if (a == null && b == null) null else (a ?: 0)..(b ?: MAX_STAT))
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MuInput(low, { low = it.filter(Char::isDigit).take(5); push() }, Modifier.width(72.dp), placeholder = "From", mono = true, dense = true, keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
-        Mono("–", color = Mu.colors.ink45)
-        MuInput(high, { high = it.filter(Char::isDigit).take(5); push() }, Modifier.width(72.dp), placeholder = "To", mono = true, dense = true, keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+        Field(low, { low = it.filter(Char::isDigit).take(5); push() }, Modifier.width(72.dp), placeholder = "From", dense = true, keyboardType = KeyboardType.Number)
+        Words("–", quiet = true)
+        Field(high, { high = it.filter(Char::isDigit).take(5); push() }, Modifier.width(72.dp), placeholder = "To", dense = true, keyboardType = KeyboardType.Number)
     }
 }
 
@@ -273,7 +279,7 @@ private fun Archetypes(chosen: Set<String>, index: CardIndex, onChange: (Set<Str
         if (q.isEmpty()) emptyList() else index.archetypes.filter { it.contains(q, ignoreCase = true) }.sortedBy { !it.startsWith(q, ignoreCase = true) }.take(12)
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        MuInput(typed, { typed = it }, Modifier.width(220.dp), placeholder = "Type an archetype", dense = true)
+        Field(typed, { typed = it }, Modifier.width(220.dp), placeholder = "Type an archetype", dense = true)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(chipGap()), verticalArrangement = Arrangement.spacedBy(chipGap())) {
             chosen.sorted().forEach { a -> Chip(a, true) { onChange(chosen - a) } }
             matches.filter { it !in chosen }.forEach { a -> Chip(a, false) { onChange(chosen + a) } }

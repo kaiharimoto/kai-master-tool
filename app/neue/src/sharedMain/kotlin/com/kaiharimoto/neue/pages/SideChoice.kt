@@ -27,7 +27,7 @@ import com.kaiharimoto.neue.effects.goldfishKit
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.mapper.SeriesResultPanel
@@ -89,7 +89,7 @@ internal fun SideChoiceDialog(h: NeueHolders, me: StoredDeck, close: () -> Unit)
     var run by remember { mutableStateOf<String?>(null) }
     val kit = remember(h.effects.revision, h.effects.loaded, index) { h.goldfishKit() }
     val scope = rememberCoroutineScope()
-    MuDialog(
+    NuDialog(
         "Choose for the field",
         close,
         width = 720.dp,

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
@@ -34,13 +35,7 @@ import com.kaiharimoto.mastertool.core.world.Goals
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.RowText
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Mu
 import kotlin.math.roundToInt
 
 /*
@@ -88,7 +83,6 @@ private class Since {
 /** The questions over the groups: each going first and second, what the last step did to it, and a new one. */
 @Composable
 internal fun QuestionsStrip(state: DeckBuilderState, neue: NeueState, trailing: (@Composable () -> Unit)? = null) {
-    val c = Mu.colors
     val odds = remember(state.deck, state.groups, state.goals, state.index) { goalOdds(state) }
     val since = remember { Since() }
     if (since.deck !== state.deck) {
@@ -145,7 +139,7 @@ internal fun GoalDialog(state: DeckBuilderState) {
     val stored = state.goals.byId(goal.id) != null
     val problem = remember(goal, state.deck, state.groups) { GoalCount.problem(goal, state.deck.main, state.groups, state::nameOf) }
     val odds = remember(goal, state.deck, state.groups) { if (problem == null) runCatching { GoalCount.odds(goal, state.deck.main, state.groups, state::nameOf) }.getOrNull() else null }
-    MuDialog(
+    NuDialog(
         if (stored) "Edit the question" else "A new question",
         { state.cancelGoal() },
         width = 560.dp,
@@ -206,7 +200,6 @@ private fun pctFull(p: Double): String = "${Math.round(p * 1000) / 10.0} %"
  */
 @Composable
 internal fun InThisDeck(card: Card, state: DeckBuilderState) {
-    val c = Mu.colors
     if (card.requiredSection() != DeckSection.MAIN || state.goals.isEmpty) return
     // The copy the deck holds, by whichever printing it holds it as.
     val id = state.deck.main.lastOrNull { it in card.passcodes } ?: card.id
@@ -216,22 +209,22 @@ internal fun InThisDeck(card: Card, state: DeckBuilderState) {
     if (rows.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Micro("Questions", Modifier.weight(1f))
-            Micro("−1", Modifier.width(56.dp), color = c.ink45)
-            Micro("Now", Modifier.width(56.dp), color = c.ink45)
-            Micro("+1", Modifier.width(56.dp), color = c.ink45)
+            Label("Questions", Modifier.weight(1f))
+            Label("−1", Modifier.width(56.dp), quiet = true)
+            Label("Now", Modifier.width(56.dp), quiet = true)
+            Label("+1", Modifier.width(56.dp), quiet = true)
         }
         rows.forEach { (goal, s) ->
             key(goal.id) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RowText(goal.name.ifBlank { "A question" }, Modifier.weight(1f), color = c.ink, maxLines = 1)
-                    Mono(s.less?.let(::pair) ?: "", Modifier.width(56.dp), color = c.ink70)
-                    Mono(pair(s.now), Modifier.width(56.dp), color = c.ink)
-                    Mono(s.more?.let(::pair) ?: "", Modifier.width(56.dp), color = c.ink70)
+                    Words(goal.name.ifBlank { "A question" }, Modifier.weight(1f), maxLines = 1)
+                    Words(s.less?.let(::pair) ?: "", Modifier.width(56.dp), maxLines = 1)
+                    Words(pair(s.now), Modifier.width(56.dp), maxLines = 1)
+                    Words(s.more?.let(::pair) ?: "", Modifier.width(56.dp), maxLines = 1)
                 }
             }
         }
-        Help("Going first · going second, in a Main Deck of ${state.deck.main.size}; −1 and +1 change its size, as the stepper does.", color = c.ink45)
+        Words("Going first · going second, in a Main Deck of ${state.deck.main.size}; −1 and +1 change its size, as the stepper does.", quiet = true)
     }
 }
 

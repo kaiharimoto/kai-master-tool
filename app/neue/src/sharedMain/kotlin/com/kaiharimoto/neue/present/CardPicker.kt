@@ -31,7 +31,7 @@ import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.NuGrid
@@ -87,7 +87,7 @@ internal fun CardPicker(h: NeueHolders) {
         }
         present.pickingCards = null
     }
-    MuDialog(
+    NuDialog(
         if (target == PickTarget.REPLACE) "Choose the cards" else if (target == PickTarget.NEW) "Add a card" else "Add cards",
         { present.pickingCards = null },
         width = 860.dp,

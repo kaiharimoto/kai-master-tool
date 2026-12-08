@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.shootout
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.DeskAction
@@ -48,52 +48,41 @@ import com.kaiharimoto.mastertool.core.shootout.versus.VersusWords
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Breathe
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
-import com.kaiharimoto.neue.kit.H2
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.SectionTitle
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.present.SEARCH_DEBOUNCE_MS
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.NuGrid
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 // Card against card (2026-10, kai): pick a card of the deck and a substitute, judge hands dealt from either deck, and
-// read which card is better on its own, beside which cards, and which deck does better overall. Master UI throughout:
-// ink on paper, the cards the only colour.
+// read which card is better on its own, beside which cards, and which deck does better overall. Words on paper, the
+// cards the only colour, the ratings on the shared axis.
 
 /** The way in, on the Shootout's setup. */
 @Composable
 internal fun VersusEntry(h: NeueHolders) {
-    val c = Mu.colors
     Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Micro("Card against card", color = c.ink45)
-        Body(
+        Label("Card against card")
+        Words(
             "Weighing two cards for one slot? Pick a card of the deck and the card that might replace it. You judge hands dealt from the deck as it is and from the deck with the other card in its place, without being told which beyond the card itself. The results say which card is better on its own, beside which of your cards, and which deck does better overall.",
-            color = c.ink70,
         )
-        MuButton("Compare two cards", h.shootout.versus::open, arrow = true, enabled = h.shootout.bench != null, reason = h.shootout.problem)
+        Action("Compare two cards", h.shootout.versus::open, Modifier.flushStart(), goes = true, enabled = h.shootout.bench != null, reason = h.shootout.problem)
     }
 }
 
@@ -115,15 +104,11 @@ private fun nameOf(h: NeueHolders, id: Int?): String = id?.let { h.shootout.card
 private fun VersusSetup(h: NeueHolders, phone: Boolean) {
     val s = h.shootout
     val v = s.versus
-    val c = Mu.colors
     if (s.input == null) {
         if (s.problem != null) {
             EmptyState("Nothing to deal yet.", s.problem ?: "")
         } else {
-            Row(Modifier.padding(32.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Breathe()
-                Small("Reading the deck")
-            }
+            Working("Reading the deck", modifier = Modifier.padding(32.dp))
         }
         return
     }
@@ -134,14 +119,14 @@ private fun VersusSetup(h: NeueHolders, phone: Boolean) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            H2("Compare two cards")
-            Body(
+            Title("Compare two cards")
+            Words(
                 "The deck is the same either way but for one card: the substitute takes the place of every copy. Each hand comes from one deck or the other, about half each, and is judged on the same five answers as any Shootout hand. Going second, the card drawn for your turn is rated apart from the opening five.",
-                color = c.ink70,
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro("1 · The card in your deck", color = c.ink45)
+            // The label names the card chosen: words say which, the triangle on it shows where.
+            Label("1 · The card in your deck" + (v.card?.let { " · ${nameOf(h, it)}" } ?: ""))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 v.deckCards().forEach { id ->
                     key(id) { PickCard(h, id, thumb, selected = v.card == id, tag = "×${v.copies(id)}") { v.chooseCard(id) } }
@@ -149,76 +134,78 @@ private fun VersusSetup(h: NeueHolders, phone: Boolean) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro("2 · Its substitute", color = c.ink45)
+            Label("2 · Its substitute")
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 val sub = v.substitute
                 if (sub != null) PickCard(h, sub, thumb, selected = true) { v.choosing = true }
                 Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (sub != null) {
-                        RowText(nameOf(h, sub))
-                        Small(v.card?.let { "In place of every copy of ${nameOf(h, it)}" } ?: "Choose the card it replaces")
+                        Words(nameOf(h, sub), medium = true, maxLines = 1)
+                        Words(v.card?.let { "In place of every copy of ${nameOf(h, it)}" } ?: "Choose the card it replaces")
                     }
-                    MuButton(if (sub == null) "Choose a card" else "Change", { v.choosing = true }, size = BtnSize.SM, enabled = v.card != null, reason = "Choose the card in your deck first")
+                    Action(if (sub == null) "Choose a card" else "Change", { v.choosing = true }, Modifier.flushStart(), opens = true, enabled = v.card != null, reason = "Choose the card in your deck first")
                 }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro("Which hands", color = c.ink45)
+            Label("Which hands")
             val options = listOf<Stratum?>(null) + v.strata()
             val bench = s.bench
             if (phone) {
-                MuSelect(v.pinned, options, { st -> st?.let { ShootoutWords.situation(it, bench?.opponentName) } ?: "Both turns" }, { v.pinned = it }, Modifier.fillMaxWidth(), small = true)
+                Choice.menu(v.pinned, options, { st -> st?.let { ShootoutWords.situation(it, bench?.opponentName) } ?: "Both turns" }, { v.pinned = it }, Modifier.fillMaxWidth(), name = "hands")
             } else {
-                Segmented(v.pinned, options, { it?.let(ShootoutWords::stratum) ?: "Both turns" }, { v.pinned = it }, small = true)
+                Choice.row(v.pinned, options, { it?.let(ShootoutWords::stratum) ?: "Both turns" }, { v.pinned = it }, Modifier.flushStart())
             }
-            if (bench?.alone == false) Help("Against an opponent the cards are compared in game 1: a siding plan may take the card out.")
+            if (bench?.alone == false) Words("Against an opponent the cards are compared in game 1: a siding plan may take the card out.", quiet = true)
         }
         val problem = v.problem()
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MuButton("Begin", { v.begin() }, variant = BtnVariant.PRIMARY, arrow = true, enabled = problem == null && !v.thinking, reason = problem)
+        Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action("Begin", { v.begin() }, primary = true, enabled = problem == null && !v.thinking, reason = problem)
             KeyCap(keyOf(DeskAction.SHOOTOUT_START, "Enter"))
         }
         if (v.earlier.isNotEmpty()) {
+            // A list under its label, its rows on lines: no rules between them.
             Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Micro("Earlier comparisons", Modifier.padding(bottom = 6.dp), color = c.ink45)
-                HRule()
+                Label("Earlier comparisons", Modifier.padding(bottom = 6.dp))
                 v.earlier.forEach { e ->
                     key(e.pick.card, e.pick.substitute) {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RowText("${nameOf(h, e.pick.substitute)} for ${nameOf(h, e.pick.card)}", Modifier.weight(1f))
-                            Small(ShootoutWords.hands(e.hands), color = c.ink45, maxLines = 1)
-                            MicroLink("Results", { v.resume(e, showResults = true) })
-                            MicroLink("Judge more", { v.resume(e, showResults = false) })
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Words("${nameOf(h, e.pick.substitute)} for ${nameOf(h, e.pick.card)}", Modifier.weight(1f), maxLines = 1)
+                            Words(ShootoutWords.hands(e.hands), quiet = true, maxLines = 1)
+                            Action("Results", { v.resume(e, showResults = true) })
+                            Action("Judge more", { v.resume(e, showResults = false) })
                         }
-                        HRule()
                     }
                 }
             }
         }
-        Help("About ten minutes is a session. Stop whenever you like: every answer is kept with these two cards, apart from the deck's own ratings, and carries over to the next session.")
+        Words("About ten minutes is a session. Stop whenever you like: every answer is kept with these two cards, apart from the deck's own ratings, and carries over to the next session.", quiet = true)
     }
 }
 
-/** A card to pick: its art, framed in ink when chosen, with an optional tag (the copies in the deck). */
+/**
+ * A card to pick: its art, with an optional tag (the copies in the deck) on a ground over it; chosen, the focus triangle
+ * at its corner (§6.6), as a focused card on the table wears it. No frame round it.
+ */
 @Composable
 private fun PickCard(h: NeueHolders, id: Int, width: Dp, selected: Boolean, tag: String? = null, onPick: () -> Unit) {
-    val c = Mu.colors
     val card = h.shootout.card(id)
     Box(
         Modifier
             .size(width, width / CARD_RATIO)
-            .border(if (selected) 3.dp else 1.dp, if (selected) c.ink else c.ink12)
             .cursorPointer(label = card?.name ?: id.toString())
-            .muClickable(onClick = onPick),
+            .muClickable(onClick = onPick)
+            .then(if (selected) Modifier.semantics { this.selected = true } else Modifier),
     ) {
         if (card != null) {
-            NeueCard(card, Modifier.fillMaxSize().padding(if (selected) 3.dp else 0.dp), format = h.builder.format, foil = "off")
+            NeueCard(card, Modifier.fillMaxSize(), format = h.builder.format, foil = "off")
         } else {
-            Small(id.toString(), Modifier.align(Alignment.Center))
+            Words(id.toString(), Modifier.align(Alignment.Center))
         }
         if (tag != null) {
-            Box(Modifier.align(Alignment.TopStart).background(c.ink).padding(horizontal = 4.dp, vertical = 1.dp)) { Micro(tag, color = c.paper) }
+            Box(Modifier.align(Alignment.TopStart).holdOver().padding(horizontal = 4.dp)) { Label(tag) }
         }
+        if (selected) FocusMark(true, Modifier.align(Alignment.BottomStart).padding(4.dp), onCard = true)
     }
 }
 
@@ -238,7 +225,7 @@ internal fun SubstituteChooser(h: NeueHolders) {
         value = withContext(Dispatchers.Default) { index.search(query, limit = 90).cards.filter { !it.isExtraDeck } }
     }
     val results: List<Card> = if (query.trim().length < 2) side else found ?: side
-    MuDialog(
+    NuDialog(
         "Choose its substitute",
         { v.choosing = false },
         width = 860.dp,
@@ -272,14 +259,10 @@ internal fun SubstituteChooser(h: NeueHolders) {
 private fun VersusTrial(h: NeueHolders, phone: Boolean) {
     val s = h.shootout
     val v = s.versus
-    val c = Mu.colors
     val d = v.deal
     val bench = v.bench
     if (d == null || bench == null) {
-        Row(Modifier.padding(32.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Breathe()
-            Small("Dealing a hand")
-        }
+        Working("Dealing a hand", modifier = Modifier.padding(32.dp))
         return
     }
     var hint by remember { mutableStateOf<Answer?>(null) }
@@ -288,39 +271,40 @@ private fun VersusTrial(h: NeueHolders, phone: Boolean) {
         verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 12.dp),
     ) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            H2(ShootoutWords.situation(d.proposal.stratum, bench.opponentName), Modifier.weight(1f), maxLines = 2)
-            if (!phone) Small(progressLine(h), color = c.ink45, maxLines = 1)
+            Title(ShootoutWords.situation(d.proposal.stratum, bench.opponentName), Modifier.weight(1f), maxLines = 2)
+            if (!phone) Words(progressLine(h), quiet = true, maxLines = 1)
         }
-        if (phone) Small(progressLine(h), color = c.ink45, maxLines = 2)
+        if (phone) Words(progressLine(h), quiet = true, maxLines = 2)
         if (v.sessionMs >= VersusRun.SESSION_MS) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Small("Ten minutes in: a good place to stop. Every answer is kept.")
-                MicroLink("Stop and see the results", v::stop)
+                Words("Ten minutes in: a good place to stop. Every answer is kept.")
+                Action("Stop and see the results", v::stop)
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().swipeToAnswer(onHint = { hint = it }, onAnswer = v::answer)) {
             VersusHands(h, d, maxWidth, maxHeight, phone)
+            // The answer a swipe would give, in Medium over the hands on a ground that stands over them (§6.9).
             hint?.let { a ->
-                Box(Modifier.align(Alignment.TopCenter).background(c.ink).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Micro(ShootoutWords.label(a, bench.alone), color = c.paper)
+                Box(Modifier.align(Alignment.TopCenter).holdOver().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Words(ShootoutWords.label(a, bench.alone), medium = true, maxLines = 1)
                 }
             }
         }
         ReadingStrip(s.reading)
-        Body(ShootoutWords.question(bench.alone), color = c.ink)
+        Words(ShootoutWords.question(bench.alone))
         AnswerScale(v.thinking, v::answer, bench.alone, phone)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!phone) {
                 KeyCap("${keyOf(DeskAction.SHOOTOUT_ANSWER_1, "1")}–${keyOf(DeskAction.SHOOTOUT_ANSWER_5, "5")}")
-                Help("answer", color = c.ink45)
+                Label("answer", quiet = true)
                 KeyCap(keyOf(DeskAction.SHOOTOUT_DRAW_MINE, "D"))
-                Help("draw", color = c.ink45)
+                Label("draw", quiet = true)
                 KeyCap("Esc")
-                Help("stop", color = c.ink45, modifier = Modifier.weight(1f))
+                Label("stop", Modifier.weight(1f), quiet = true)
             } else {
                 Box(Modifier.weight(1f))
             }
-            MuButton("Stop and see the results", v::stop, size = BtnSize.SM, enabled = !v.thinking)
+            Action("Stop and see the results", v::stop, enabled = !v.thinking, reason = "Thinking")
         }
     }
 }
@@ -366,17 +350,10 @@ private fun VersusHands(h: NeueHolders, d: VersusDeal, width: Dp, height: Dp, ph
 @Composable
 private fun VersusResultsView(h: NeueHolders, phone: Boolean) {
     val v = h.shootout.versus
-    val c = Mu.colors
     val r = v.results
     if (r == null) {
-        Row(Modifier.padding(32.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (v.thinking) {
-                Breathe()
-                Small("Reading every hand")
-            } else {
-                Small("No results yet.")
-            }
-        }
+        if (v.thinking) Working("Reading every hand", modifier = Modifier.padding(32.dp))
+        else Words("No results yet.", Modifier.padding(32.dp))
         return
     }
     val card = nameOf(h, r.card)
@@ -391,19 +368,20 @@ private fun VersusResultsView(h: NeueHolders, phone: Boolean) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             HandCard(h, r.card, if (phone) 48.dp else 64.dp)
-            Small("against", color = c.ink45)
+            Words("against", quiet = true)
             HandCard(h, r.substitute, if (phone) 48.dp else 64.dp)
             Column(Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                H2("$sub for $card", maxLines = 2)
-                Small("${ShootoutWords.hands(r.withCard)} with $card · ${ShootoutWords.hands(r.withSubstitute)} with $sub · ${ShootoutWords.hands(r.answered)} judged in all")
+                Title("$sub for $card", maxLines = 2)
+                Words("${ShootoutWords.hands(r.withCard)} with $card · ${ShootoutWords.hands(r.withSubstitute)} with $sub · ${ShootoutWords.hands(r.answered)} judged in all")
             }
         }
         if (r.answered == 0) {
             EmptyState("No hands judged yet.", "Judge a few hands: the first answers stand here with their ranges.")
         } else {
-            Help(
+            Words(
                 "Every number is in points of win chance, with its 95 % range: how much the deck gains or loses with one card in the other's place. A card is only called better once its range leaves zero behind.",
                 Modifier.widthIn(max = 900.dp),
+                quiet = true,
             )
             VersusSection(
                 "On its own",
@@ -428,9 +406,9 @@ private fun VersusResultsView(h: NeueHolders, phone: Boolean) {
                 r.sides.forEach { side -> key(side.stratum) { OverallRow(side, card, sub, axis, plot) } }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            MuButton("Judge more hands", { v.begin() }, variant = BtnVariant.PRIMARY, arrow = true, enabled = !v.thinking)
-            MuButton("Choose other cards", v::toSetup, variant = BtnVariant.GHOST)
+        Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Action("Choose other cards", v::toSetup)
+            Action("Judge more hands", { v.begin() }, primary = true, enabled = !v.thinking, reason = "Thinking")
         }
     }
 }
@@ -438,75 +416,67 @@ private fun VersusResultsView(h: NeueHolders, phone: Boolean) {
 @Composable
 private fun VersusSection(title: String, verdict: String, e: Estimate, help: String, rows: @Composable () -> Unit) {
     Column(Modifier.widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(null, title)
-        Body("$verdict (${VersusWords.range(e)})", color = Mu.colors.ink)
-        Help(help)
-        Column {
-            HRule()
-            rows()
-        }
+        Title(title)
+        Words("$verdict (${VersusWords.range(e)})", medium = true)
+        Words(help, quiet = true)
+        // The rows on lines under the section's words, a half line below them: no rule over or between them.
+        Column(Modifier.padding(top = NuGrid.line / 2)) { rows() }
     }
 }
 
 @Composable
 private fun SideRow(label: String, e: Estimate, card: String, sub: String, note: String, axis: Axis, plot: Dp, drawn: Boolean = false) {
-    val c = Mu.colors
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Small(label, Modifier.width(180.dp), color = c.ink, maxLines = 2)
+        Label(label, Modifier.width(180.dp), maxLines = 2)
         Column(Modifier.weight(1f)) {
-            RowText(VersusWords.verdict(e, card, sub), maxLines = 2)
-            Small("${VersusWords.range(e)} · $note", color = c.ink45, maxLines = 2)
+            Words(VersusWords.verdict(e, card, sub), maxLines = 2)
+            Words("${VersusWords.range(e)} · $note", quiet = true, maxLines = 2)
         }
         PlotCell(axis, if (drawn) null else e, if (drawn) e else null, Modifier.width(plot).height(26.dp))
     }
-    HRule()
 }
 
 @Composable
 private fun OverallRow(side: VersusSide, card: String, sub: String, axis: Axis, plot: Dp) {
-    val c = Mu.colors
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Small(ShootoutWords.stratum(side.stratum), Modifier.width(180.dp), color = c.ink, maxLines = 2)
+        Label(ShootoutWords.stratum(side.stratum), Modifier.width(180.dp), maxLines = 2)
         Column(Modifier.weight(1f)) {
-            RowText("With $card ${VersusWords.percent(side.withCard)} · with $sub ${VersusWords.percent(side.withSubstitute)}", maxLines = 2)
-            Small(
-                "${VersusWords.verdict(side.overall, "the deck with $card", "the deck with $sub").replaceFirstChar { it.uppercase() }} · ${VersusWords.range(side.overall)} · $card is in ${(side.heldShare * 10).roundToInt()} hands in 10",
-                color = c.ink45,
+            Words("With $card ${VersusWords.percent(side.withCard)} · with $sub ${VersusWords.percent(side.withSubstitute)}", maxLines = 2)
+            // The decks named as the section's verdict names them, so the sentence starts with its capital.
+            Words(
+                "${VersusWords.verdict(side.overall, "The deck with $card", "The deck with $sub")} · ${VersusWords.range(side.overall)} · $card is in ${(side.heldShare * 10).roundToInt()} hands in 10",
+                quiet = true,
                 maxLines = 2,
             )
         }
         PlotCell(axis, side.overall, null, Modifier.width(plot).height(26.dp))
     }
-    HRule()
 }
 
 /** Beside your other cards: the partners that tell the two apart, then — on a press — every partner. */
 @Composable
 private fun PartnersSection(h: NeueHolders, r: VersusResults, card: String, sub: String, phone: Boolean) {
-    val c = Mu.colors
     var all by remember(r) { mutableStateOf(false) }
     val telling = r.telling
     Column(Modifier.widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(null, "Beside your other cards")
-        Body(
+        Title("Beside your other cards")
+        Words(
             if (telling.isEmpty()) "No card tells them apart yet." else "${telling.size} of your cards ${if (telling.size == 1) "tells" else "tell"} them apart.",
-            color = c.ink,
+            medium = true,
         )
-        Help("What a card held with them changes: the comparison in hands holding that card, less the two cards on their own. A card is named once its range leaves zero behind.")
-        Column {
-            HRule()
+        Words("What a card held with them changes: the comparison in hands holding that card, less the two cards on their own. A card is named once its range leaves zero behind.", quiet = true)
+        Column(Modifier.padding(top = NuGrid.line / 2)) {
             telling.forEach { (stratum, p) ->
                 key(stratum, p.partner) {
                     PartnerRow(h, p.partner, VersusWords.partner(p, card, sub, nameOf(h, p.partner)) ?: "", "${ShootoutWords.stratum(stratum)} · ${VersusWords.range(p.synergy)} · ${ShootoutWords.hands(p.hands)} of the report's", phone)
                 }
             }
         }
-        MicroLink(if (all) "Hide the other cards" else "Every card held with them", { all = !all })
+        Action(if (all) "Hide the other cards" else "Every card held with them", { all = !all }, Modifier.flushStart())
         if (all) {
             r.sides.forEach { side ->
                 key(side.stratum) {
-                    Micro(ShootoutWords.stratum(side.stratum), Modifier.padding(top = 12.dp, bottom = 4.dp), color = c.ink70)
-                    HRule()
+                    Label(ShootoutWords.stratum(side.stratum), Modifier.padding(top = 12.dp, bottom = 4.dp))
                     side.partners.sortedByDescending { it.both.value }.forEach { p ->
                         key(p.partner) {
                             PartnerRow(h, p.partner, "Beside ${nameOf(h, p.partner)}: " + VersusWords.verdict(p.both, card, sub).replaceFirstChar { it.lowercase() }, "${VersusWords.range(p.both)} · ${ShootoutWords.hands(p.hands)} of the report's", phone)
@@ -520,15 +490,13 @@ private fun PartnersSection(h: NeueHolders, r: VersusResults, card: String, sub:
 
 @Composable
 private fun PartnerRow(h: NeueHolders, partner: Int, words: String, note: String, phone: Boolean) {
-    val c = Mu.colors
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         HandCard(h, partner, if (phone) 32.dp else 40.dp)
         Column(Modifier.weight(1f)) {
-            RowText(words, maxLines = 2)
-            Small(note, color = c.ink45, maxLines = 2)
+            Words(words, maxLines = 2)
+            Words(note, quiet = true, maxLines = 2)
         }
     }
-    HRule()
 }
 
 // ---- keys ----------------------------------------------------------------------------------------------------------

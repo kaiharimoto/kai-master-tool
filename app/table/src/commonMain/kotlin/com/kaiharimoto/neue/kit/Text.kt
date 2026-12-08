@@ -13,9 +13,10 @@ import com.kaiharimoto.mastertool.core.text.Words
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.LocalMuText
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.MuType
 
-/** Text in the current surface's ink unless told otherwise. */
+/** Master UI's name for [NuText], until slice 8 moves its callers. */
 @Composable
 fun MuText(
     text: String,
@@ -24,8 +25,34 @@ fun MuText(
     color: Color = Color.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
     align: TextAlign? = null,
+) = NuText(text, modifier, style, color, maxLines, align)
+
+/** Master UI's name for [NuText] with styled runs, until slice 8 moves its callers. */
+@Composable
+fun MuText(
+    text: androidx.compose.ui.text.AnnotatedString,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalMuText.current,
+    color: Color = Color.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    inlineContent: Map<String, androidx.compose.foundation.text.InlineTextContent> = emptyMap(),
+) = NuText(text, modifier, style, color, maxLines, inlineContent)
+
+/**
+ * The kit's plain text: [style] (one of [com.kaiharimoto.neue.theme.NuType]'s) in the current surface's ink unless told
+ * otherwise. Chrome reads it through [Words], [Label] and [Title]; content that sets its own colour (a card's corner, the
+ * dice's window, the World's boards) reads it here.
+ */
+@Composable
+fun NuText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalMuText.current,
+    color: Color = Color.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    align: TextAlign? = null,
 ) {
-    val resolved = if (color != Color.Unspecified) color else style.color.takeIf { it != Color.Unspecified } ?: Mu.colors.ink
+    val resolved = if (color != Color.Unspecified) color else style.color.takeIf { it != Color.Unspecified } ?: Nu.colors.ink
     BasicText(
         text = text,
         modifier = modifier,
@@ -38,7 +65,7 @@ fun MuText(
 
 /** Styled text — bold, italic, code runs — in the current surface's ink (Ai's replies, 1.0.43). */
 @Composable
-fun MuText(
+fun NuText(
     text: androidx.compose.ui.text.AnnotatedString,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalMuText.current,
@@ -47,7 +74,7 @@ fun MuText(
     /** Pictures set in the line (a card's art before its name, in Ai World). */
     inlineContent: Map<String, androidx.compose.foundation.text.InlineTextContent> = emptyMap(),
 ) {
-    val resolved = if (color != Color.Unspecified) color else style.color.takeIf { it != Color.Unspecified } ?: Mu.colors.ink
+    val resolved = if (color != Color.Unspecified) color else style.color.takeIf { it != Color.Unspecified } ?: Nu.colors.ink
     BasicText(
         text = text,
         modifier = modifier,

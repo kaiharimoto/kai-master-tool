@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.builder
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -25,9 +24,7 @@ import com.kaiharimoto.mastertool.core.input.CarryOffset
 import com.kaiharimoto.mastertool.core.deck.CardMarks
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.kit.Hatch
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.cards.CountMark
 import com.kaiharimoto.mastertool.core.motion.DeskLean
 import com.kaiharimoto.mastertool.core.motion.LeanField
 import com.kaiharimoto.mastertool.core.motion.LeanPose
@@ -197,7 +194,6 @@ fun rememberCarryMotion(drag: NeueDrag): CarryMotion {
  */
 @Composable
 fun CarriedCard(drag: NeueDrag, held: Held, carry: CarryMotion, format: Format, foil: String, marks: CardMarks? = null) {
-    val c = Mu.colors
     val density = LocalDensity.current
     // Worked out with the pointer anywhere (here the origin): reading where it is would recompose on every move.
     val size = remember(held) {
@@ -217,13 +213,9 @@ fun CarriedCard(drag: NeueDrag, held: Held, carry: CarryMotion, format: Format, 
             foil = foil,
             outlined = true,
             motion = { carry.pose(width) },
+            dimmed = drag.refused,
         )
-        // A drop that would be refused says so on the card itself, where the eye is.
-        if (drag.refused) {
-            Hatch(Modifier.matchParentSize(), color = c.ink25)
-            Box(Modifier.align(Alignment.Center).background(c.paper).padding(horizontal = 4.dp)) {
-                Micro("✕", color = c.ink)
-            }
-        }
+        // A drop that would be refused says so on the card itself, where the eye is: the card dimmed and a mark in words.
+        if (drag.refused) CountMark("Not here", Modifier.align(Alignment.Center))
     }
 }

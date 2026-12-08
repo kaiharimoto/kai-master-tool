@@ -8,9 +8,8 @@ import androidx.compose.runtime.getValue
 import java.io.File
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.ai.code.CodeReading
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,12 +22,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.prep.EventOdds
 import com.kaiharimoto.mastertool.core.prep.MatchupLedger
@@ -37,19 +31,13 @@ import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.TestStats
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.effects.LocalEffectsHolders
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /*
  * Your odds at the event (Phase G, G.5; the red team's M1, M3, M4; mockup B): the expected match win with its range and the
- * games behind it, the chance of making the cut at that rate, the games to practise next, and each matchup's rates as dots
- * with their ranges. One reading ([EventOdds]) feeds the plan, the practice tab and Format, so a number is the same wherever
+ * games behind it, the chance of making the cut at that rate, the games to practise next, and each matchup's rates with
+ * their ranges, in figures. One reading ([EventOdds]) feeds the plan, the practice tab and Format, so a number is the same wherever
  * it is shown.
  */
 
@@ -85,7 +73,6 @@ internal fun rememberEventOdds(ledger: LedgerRead?, event: PrepEvent, web: DeckW
 /** "Your odds at this event", beside the countdown: the match win, the cut, and the next games. */
 @Composable
 internal fun OddsBox(r: EventOdds.Reading?, event: PrepEvent) {
-    val c = Mu.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Board `08-prep`: the figure in Title, its range and games in words beside it, then what it means, line by line.
         Label("Your odds at this event")
@@ -110,63 +97,25 @@ internal fun OddsBox(r: EventOdds.Reading?, event: PrepEvent) {
     }
 }
 
-/** A rate's range on 0–100 % in ink: a faint rule at 50, the range a line, the point a square. */
+/**
+ * A rate's range on 0–100 %, once a line and a square in ink: the range is said in figures beside it now, the guide's odds
+ * form (NEUE-UI §6.19), so this keeps its place and draws nothing. A caller that says the range in words can let it go.
+ */
 @Composable
 internal fun RangeLine(low: Double, point: Double, high: Double, modifier: Modifier, faint: Boolean = false) {
-    val c = Mu.colors
-    Box(
-        modifier.drawBehind {
-            val w = size.width
-            val mid = size.height / 2
-            fun x(v: Double) = v.coerceIn(0.0, 1.0).toFloat() * w
-            drawLine(c.ink12, Offset(0f, mid), Offset(w, mid), 1.dp.toPx())
-            drawLine(c.ink25, Offset(x(0.5), 0f), Offset(x(0.5), size.height), 1.dp.toPx())
-            val ink = if (faint) c.ink25 else c.ink
-            drawLine(ink, Offset(x(low), mid), Offset(x(high), mid), 2.dp.toPx())
-            val d = 6.dp.toPx()
-            drawRect(ink, Offset(x(point) - d / 2, mid - d / 2), Size(d, d))
-        },
-    )
+    Spacer(modifier)
 }
 
-/** A rate as a dot with its Wilson range; hollow and faint under [FEW] games, a dash with none. */
-@Composable
-private fun RateDot(r: TestStats.Rate, modifier: Modifier) {
-    val c = Mu.colors
-    val few = r.games < FEW
-    Box(
-        modifier.drawBehind {
-            val w = size.width
-            val mid = size.height / 2
-            fun x(v: Double) = v.coerceIn(0.0, 1.0).toFloat() * w
-            drawLine(c.ink25, Offset(x(0.5), 0f), Offset(x(0.5), size.height), 1.dp.toPx())
-            if (r.games == 0) return@drawBehind
-            val (lo, hi) = r.wilson()
-            val ink = if (few) c.ink25 else c.ink
-            drawLine(ink, Offset(x(lo), mid), Offset(x(hi), mid), 1.5.dp.toPx())
-            val d = 6.dp.toPx()
-            val at = Offset(x(r.pct) - d / 2, mid - d / 2)
-            if (few) {
-                drawRect(c.paper, at, Size(d, d))
-                drawRect(c.ink45, at, Size(d, d), style = Stroke(1.dp.toPx()))
-            } else {
-                drawRect(ink, at, Size(d, d))
-            }
-        },
-    )
-}
-
-/** Fewer games than this, and a rate is drawn faint: it says little yet. */
+/** Fewer games than this, and a rate is quiet: it says little yet. */
 private const val FEW = 5
 
 /**
- * Each matchup's rates by turn as dots with their 95 % ranges (the red team: Prep drew flat bars), the games under each, the
- * cells under five games faint, and the roll's call beside them.
+ * Each matchup's rates by turn with their 95 % ranges in figures (the red team: Prep drew flat bars), the games beside each,
+ * the cells under five games quiet, and the roll's call beside them.
  */
 @Composable
 internal fun RateDots(rows: List<TestStats.Row>, calls: Map<String, TestStats.TurnCall>, phone: Boolean) {
-    val c = Mu.colors
-    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Label("Against", Modifier.weight(1f), quiet = true)
             Label(if (phone) "First" else "Going first", Modifier.width(if (phone) 96.dp else 160.dp), quiet = true)
@@ -177,25 +126,27 @@ internal fun RateDots(rows: List<TestStats.Row>, calls: Map<String, TestStats.Tu
             key(r.opponent) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RowText(r.name, Modifier.weight(1f), color = c.ink)
+                        Words(r.name, Modifier.weight(1f), maxLines = 1)
                         Cell(r.first, Modifier.width(if (phone) 96.dp else 160.dp))
                         Cell(r.second, Modifier.width(if (phone) 96.dp else 160.dp))
-                        if (!phone) Small(calls[r.opponent]?.let(EventOdds::callWords) ?: "", Modifier.width(200.dp), color = c.ink70, maxLines = 2)
+                        if (!phone) Words(calls[r.opponent]?.let(EventOdds::callWords) ?: "", Modifier.width(200.dp), maxLines = 2)
                     }
-                    if (phone) calls[r.opponent]?.let { Help("Win the roll: ${EventOdds.callWords(it)}") }
+                    if (phone) calls[r.opponent]?.let { Words("Win the roll: ${EventOdds.callWords(it)}", quiet = true) }
                 }
             }
         }
-        Help("Each dot is the rate with its 95% range; faint under $FEW games. Only Game 1's turn is yours to choose: after it the loser chooses.")
+        Words("Each rate with its games, and its 95% range under it; quiet under $FEW games. Only Game 1's turn is yours to choose: after it the loser chooses.", quiet = true)
     }
 }
 
 @Composable
 private fun Cell(r: TestStats.Rate, modifier: Modifier) {
-    val c = Mu.colors
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        RateDot(r, Modifier.fillMaxWidth().height(10.dp))
-        Mono(if (r.games == 0) "--" else "${EventOdds.pct(r.pct)} · ${r.games}", color = if (r.games < FEW) c.ink45 else c.ink70)
+    Column(modifier) {
+        Words(if (r.games == 0) "--" else "${EventOdds.pct(r.pct)} · ${r.games}", quiet = r.games < FEW, maxLines = 1)
+        if (r.games > 0) {
+            val (lo, hi) = r.wilson()
+            Label("${EventOdds.pct(lo)}–${EventOdds.pct(hi)}", quiet = true)
+        }
     }
 }
 
@@ -205,7 +156,6 @@ private fun Cell(r: TestStats.Rate, modifier: Modifier) {
  */
 @Composable
 internal fun CodeReadingsBox(deckId: String?) {
-    val c = Mu.colors
     val readings by produceState(emptyList<CodeReading>(), deckId) {
         value = if (deckId == null) emptyList() else withContext(Dispatchers.IO) {
             File(File(Platform.dataDir, "ai"), CodeReading.dir(deckId)).listFiles().orEmpty()
@@ -217,6 +167,6 @@ internal fun CodeReadingsBox(deckId: String?) {
     if (readings.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Label("Readings of Ai's code · not part of your odds")
-        readings.forEach { r -> Small(r.words(), color = c.ink) }
+        readings.forEach { r -> Words(r.words()) }
     }
 }

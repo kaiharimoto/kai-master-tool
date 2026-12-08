@@ -3,7 +3,6 @@ package com.kaiharimoto.neue.start
 import com.kaiharimoto.neue.builder.GenesysCapField
 import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.mastertool.core.deck.PlayChoice
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,25 +40,18 @@ import com.kaiharimoto.neue.ai.VoiceModelChoice
 import com.kaiharimoto.neue.ai.downloadForDuel
 import com.kaiharimoto.neue.ai.voiceModel
 import com.kaiharimoto.neue.cards.Foils
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.VRule
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.Voice
 import com.kaiharimoto.neue.sync.SyncSection
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.world.WorldPython
 import com.kaiharimoto.neue.kit.hold
 
@@ -74,7 +66,6 @@ fun StartScreen(h: NeueHolders, modifier: Modifier = Modifier) {
     val neue = h.neue
     val steps = neue.startSteps
     if (steps.isEmpty()) return
-    val c = Mu.colors
     var at by remember(steps) { mutableIntStateOf(StudioStart.at.coerceIn(0, steps.lastIndex)) }
     val step = steps[at.coerceIn(0, steps.lastIndex)]
     val fresh = remember(steps) { StartSteps.isNew(neue.prefs.start, startState(h)) }
@@ -102,48 +93,46 @@ fun StartScreen(h: NeueHolders, modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Weighted, so Later always has its width: unweighted it took a 360 dp phone's row (the red team, 2026-10).
-                Micro(if (fresh) "Welcome to Neue Master Tool" else "New since you last opened it · ${Platform.version}", Modifier.weight(1f), color = c.ink)
-                MuButton("Later", { neue.startLater() }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                Label(if (fresh) "Welcome to Neue Master Tool" else "New since you last opened it · ${Platform.version}", Modifier.weight(1f))
+                Action("Later", { neue.startLater() })
             }
-            HRule(color = c.ink)
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (wide) {
                     Column(Modifier.width(300.dp).fillMaxHeight().padding(24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Micro(if (fresh) "Setting up" else "To set up", color = c.ink45, modifier = Modifier.padding(bottom = 8.dp))
+                        Label(if (fresh) "Setting up" else "To set up", Modifier.padding(bottom = 8.dp), quiet = true)
+                        // The step in hand in Medium, those done in ink, those to come quiet: where it stood inverted (§6.5).
                         steps.forEachIndexed { i, s ->
                             val current = i == at
                             val done = i < at
                             Row(
-                                Modifier.fillMaxWidth().background(if (current) c.ink else c.paper).padding(horizontal = 10.dp, vertical = 8.dp),
+                                Modifier.fillMaxWidth().padding(vertical = NuGrid.unit),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Mono(if (done) "✓" else (i + 1).toString().padStart(2, '0'), color = if (current) c.paper else if (done) c.ink else c.ink45)
-                                Small(short(s, h), color = if (current) c.paper else if (done) c.ink else c.ink45)
+                                Label((i + 1).toString().padStart(2, '0'), quiet = !current && !done)
+                                Words(short(s, h), medium = current, quiet = !current && !done)
                             }
                         }
                     }
-                    VRule(color = c.ink12)
+                    Space(width = NuGrid.gutter)
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
                     Column(
                         Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = if (wide) 48.dp else 16.dp, vertical = if (wide) 48.dp else 24.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        Mono("${(at + 1).toString().padStart(2, '0')} / ${steps.size.toString().padStart(2, '0')}", color = c.ink45)
+                        Label("${at + 1} of ${steps.size}", quiet = true)
                         if (fresh && at == 0) {
-                            MuText("Welcome.", style = MuType.display(LocalMuFonts.current), color = c.ink)
-                            Small("A few choices before you start. Each one can be changed later in Settings.", color = c.ink70)
-                            HRule(Modifier.padding(top = 4.dp))
+                            Title("Welcome.")
+                            Words("A few choices before you start. Each one can be changed later in Settings.")
                         }
-                        MuText(title(step, h), style = MuType.h1(LocalMuFonts.current), color = c.ink)
+                        Title(title(step, h), maxLines = 3)
                         Body(h, step) { next() }
-                        HRule()
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (at > 0) MuButton("Back", { at-- }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                        Row(Modifier.padding(top = NuGrid.line / 2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (at > 0) Action("Back", { at-- }, Modifier.flushStart())
                             Box(Modifier.weight(1f))
-                            if (step != StartStep.LOOK) MuButton("Skip", { next() }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                            MuButton(if (at == steps.lastIndex) "Done" else "Next", { next() }, variant = BtnVariant.PRIMARY, size = BtnSize.SM, arrow = at < steps.lastIndex)
+                            if (step != StartStep.LOOK) Action("Skip", { next() })
+                            Action(if (at == steps.lastIndex) "Done" else "Next", { next() }, primary = true, goes = at < steps.lastIndex)
                         }
                     }
                 }
@@ -202,195 +191,187 @@ private fun title(step: StartStep, h: NeueHolders) = when (step) {
 
 @Composable
 private fun Body(h: NeueHolders, step: StartStep, next: () -> Unit) {
-    val c = Mu.colors
     val neue = h.neue
     val prefs = neue.prefs
     val android = Platform.os == DesktopOs.ANDROID
     when (step) {
         StartStep.LOOK -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Small("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room.", color = c.ink70)
-            Labelled("Theme") { Segmented(prefs.theme, NeueTheme.entries, { if (it == NeueTheme.PAPER) "Paper" else "Ink" }, { t -> neue.update { it.copy(theme = t) } }) }
-            Labelled("Foil") { Segmented(prefs.foil, Foils.all.map { it.id }, Foils::label, { f -> neue.update { it.copy(foil = f) } }) }
-            Help("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone.")
+            Words("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room.")
+            Labelled("Theme") { Choice.row(prefs.theme, NeueTheme.entries, { if (it == NeueTheme.PAPER) "Paper" else "Ink" }, { t -> neue.update { it.copy(theme = t) } }) }
+            Labelled("Foil") { Choice.row(prefs.foil, Foils.all.map { it.id }, Foils::label, { f -> neue.update { it.copy(foil = f) } }) }
+            Words("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone.", quiet = true)
         }
         // What do you play (1.1.8, the 1.1.2 design review, finding 15): the bar's own choice, so Genesys is found.
         StartStep.PLAY -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Small("The deck is checked against it as you build: which cards are out, and how many of each you may play.", color = c.ink70)
+            Words("The deck is checked against it as you build: which cards are out, and how many of each you may play.")
             val play = h.play
-            Labelled("Play") { Segmented(play, PlayChoice.entries, { it.label }, h::setPlay) }
-            Help(
+            Labelled("Play") { Choice.row(play, PlayChoice.entries, { it.label }, h::setPlay) }
+            Words(
                 when (play) {
                     PlayChoice.TCG -> "The TCG's Forbidden & Limited List, and the cards released in the TCG."
                     PlayChoice.OCG -> "The OCG's Forbidden & Limited List, and the cards released in the OCG."
                     PlayChoice.GENESYS -> "Konami's points format: no Forbidden & Limited List, TCG cards, no Link or Pendulum monsters, and the whole deck's points under a cap. Each card's points stand in its corner."
                 },
+                quiet = true,
             )
             if (play == PlayChoice.GENESYS) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { GenesysCapField(neue) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                MuButton("Check against a past list", {
+                Action("Check against a past list", {
                     // Legality, opened on the builder once the setup is put away.
                     neue.afterStart = Drawer.ISSUES
                     next()
-                }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
-                Help(
+                }, Modifier.flushStart(), goes = true)
+                Words(
                     "Any day's list since 2002 is in Legality: " +
-                        (if (neue.phone) "the line under the deck's name, or ⋯ › Legality." else "the ✓ beside the deck's name, or I.") +
+                        (if (neue.phone) "the line under the deck's name, or More › Legality." else "“Legal in …” beside the deck's name, or I.") +
                         " It opens when you finish here.",
+                    quiet = true,
                 )
             }
         }
         StartStep.DECKS -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Small(
+            Words(
                 "Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck" + if (android) ", or scan a deck's QR code from Import." else ".",
-                color = c.ink70,
             )
-            Small("Coming from another device? Set up sync next, and your decks arrive by themselves.", color = c.ink70)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Import a deck file", { h.builder.importFromFile() }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
+            Words("Coming from another device? Set up sync next, and your decks arrive by themselves.")
+            Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action("Import a deck file", { h.builder.importFromFile() })
             }
         }
         // The section says what sync is itself: the step adds nothing to it.
         StartStep.SYNC -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SyncSection(h.sync) { label, help, _, control ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RowText(label)
-                    Help(help)
+                    Words(label, medium = true, maxLines = 1)
+                    Words(help, quiet = true)
                     // The control scrolls sideways itself where it must: a second scroll round it cannot be measured.
                     Box(Modifier.fillMaxWidth()) { control() }
                 }
             }
         }
         StartStep.AI -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Small(
+            Words(
                 "An assistant in the app that can do what you can: build and tune decks, read the latest tournament results, plan your siding, " +
                     "write a guide to your deck. It thinks with a model you connect: your Claude or ChatGPT plan, an API key, or one on your own computer.",
-                color = c.ink70,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Set it up", {
+            Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action("Set it up", {
                     next()
                     h.ai.setOpen(true)
-                }, variant = BtnVariant.SECONDARY, size = BtnSize.SM, arrow = true)
-                MuButton("Turn it off", {
+                }, goes = true)
+                Action("Turn it off", {
                     neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
                     next()
-                }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                })
             }
-            Help("Off hides every trace of it. Settings › Assistant turns it back on.")
+            Words("Off hides every trace of it. Settings › Assistant turns it back on.", quiet = true)
         }
         // Command mode (1.0.87): only offered where a speech model is still to download, the desk.
         StartStep.VOICE -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Small(
+            Words(
                 "Play a whole duel without the mouse. Type a move on the command line — \"summon h2 to m3\" — or hold M and say it, " +
                     "and let go: the move is shown on the table, and Enter (or saying \"yes\") makes it.",
-                color = c.ink70,
             )
-            Small("Your words are written out on this computer, never sent anywhere. That needs a speech model, downloaded once.", color = c.ink70)
+            Words("Your words are written out on this computer, never sent anywhere. That needs a speech model, downloaded once.")
             VoiceModelChoice(h.ai)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Download ${h.ai.voiceModel.megabytes} MB", {
+            Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action("Download ${h.ai.voiceModel.megabytes} MB", {
                     h.ai.downloadForDuel()
                     next()
-                }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
-                MuButton("Typing is enough", { next() }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                })
+                Action("Typing is enough", { next() })
             }
-            Help("Fast is quickest for short commands. Holding M without the model asks again.")
+            Words("Fast is quickest for short commands. Holding M without the model asks again.", quiet = true)
         }
         StartStep.WORLD -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Small(
+            Words(
                 "Ai World (Ctrl 8) is a small computer of ${prefs.ai.name}'s own: it writes code, runs it and pins what it finds — odds, " +
                     "simulations, card webs, charts — and you watch every keystroke, run and thought as it works.",
-                color = c.ink70,
             )
-            Small(
+            Words(
                 "JavaScript always runs there, shut away from your files and the network. Python runs too if you allow it, with numpy " +
                     "and matplotlib if you have them — but Python runs as you, with your permissions, so only allow it if you are happy for " +
                     "${prefs.ai.name}'s code to run on this computer.",
-                color = c.ink70,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Allow Python", {
+            Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action("Allow Python", {
                     neue.update { it.copy(world = it.world.copy(python = true)) }
                     next()
-                }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
-                MuButton("JavaScript is enough", { next() }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                })
+                Action("JavaScript is enough", { next() })
             }
-            Help("Change it any time in Settings › Ai World.")
+            Words("Change it any time in Settings › Ai World.", quiet = true)
         }
         // Recording a take (1.1.13): the camera and microphone, chosen once; on a Mac the system asks the first time.
         StartStep.RECORD -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Small(
+            Words(
                 "Present (Ctrl 6) records deck profiles for YouTube: present your slides, and your camera, your voice and every " +
                     "click are recorded; then the video is made from them, the slides drawn to the pixel with you in the camera's zone.",
-                color = c.ink70,
             )
             com.kaiharimoto.neue.present.record.RecordDevices(h, preview = false)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("These are the ones", {
+            Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action("These are the ones", {
                     neue.update { it.copy(record = it.record.copy(chosen = true)) }
                     next()
-                }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
-                MuButton("Later", { next() }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                })
+                Action("Later", { next() })
             }
-            Help("Change them any time: Ways to present… › Camera and microphone. Takes stay on this ${if (Platform.os == DesktopOs.ANDROID) "device" else "computer"}.")
+            Words("Change them any time: Ways to present… › Camera and microphone. Takes stay on this ${if (Platform.os == DesktopOs.ANDROID) "device" else "computer"}.", quiet = true)
         }
         // The Lounge (1.1.44, docs/LOUNGE.md): a passcode is all it needs to open; the address and tunnel are Settings'.
         StartStep.LOUNGE -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Small(
+            Words(
                 "Friends open an address in their browser, type a passcode you give them, and sit down at your tables: rooms to " +
                     "play or watch in, their decks kept here, Neue's own duel table. Everything runs on this computer.",
-                color = c.ink70,
             )
             var passcode by remember { mutableStateOf("") }
             var said by remember { mutableStateOf<String?>(null) }
             Labelled("Passcode") {
-                MuInput(passcode, { passcode = it.take(128); said = null }, Modifier.widthIn(max = 280.dp), placeholder = "At least eight characters", secret = true)
+                Field(passcode, { passcode = it.take(128); said = null }, Modifier.widthIn(max = 280.dp), placeholder = "At least eight characters", secret = true)
             }
-            said?.let { Small(it, color = c.ink) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Keep this passcode", {
+            said?.let { Words(it, medium = true) }
+            Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action("Keep this passcode", {
                     said = h.lounge.setPasscode(passcode)
                     if (said == null) next()
-                }, variant = BtnVariant.SECONDARY, size = BtnSize.SM, enabled = passcode.isNotEmpty())
-                MuButton("Later", { next() }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                }, enabled = passcode.isNotEmpty(), reason = "Type a passcode first")
+                Action("Later", { next() })
             }
-            Help("The address friends open and Cloudflare's tunnel are in Settings › The Lounge; docs/LOUNGE.md walks through them. Open it from Duel › New duel › The Lounge.")
+            Words("The address friends open and Cloudflare's tunnel are in Settings › The Lounge; docs/LOUNGE.md walks through them. Open it from Duel › New duel › The Lounge.", quiet = true)
         }
         // Seminars (kai, 2026-12): only offered on the desk while the speech model is still to download.
         StartStep.SEMINAR -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Small(
+            Words(
                 "Teach ${prefs.ai.name} a deck the way you would teach a friend: talk through your card choices in the builder, then " +
                     "play test hands on the Duel page. The app writes down everything you do and say on one clock, so " +
                     "${prefs.ai.name} can learn what the deck is trying to do from your own words.",
-                color = c.ink70,
             )
-            Small("Your voice is written out on this computer, never sent anywhere. That needs a speech model, downloaded once.", color = c.ink70)
+            Words("Your voice is written out on this computer, never sent anywhere. That needs a speech model, downloaded once.")
             VoiceModelChoice(h.ai)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Download ${h.ai.voiceModel.megabytes} MB", {
+            Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action("Download ${h.ai.voiceModel.megabytes} MB", {
                     h.ai.downloadForDuel()
                     next()
-                }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
-                MuButton("Later", { next() }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                })
+                Action("Later", { next() })
             }
-            Help("Record one from the palette or ${prefs.ai.name}'s panel; Settings › Assistant › Seminars has the rest.")
+            Words("Record one from the palette or ${prefs.ai.name}'s panel; Settings › Assistant › Seminars has the rest.", quiet = true)
         }
         StartStep.ART -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Small(
+            Words(
                 "Every card's full-size picture, about 2 GB, downloaded in the background while you work — so cards stay sharp at an event with no signal." +
                     if (android) " On a phone or tablet it waits for Wi-Fi." else "",
-                color = c.ink70,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Download them", {
+            Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action("Download them", {
                     neue.update { it.copy(hdArt = true) }
                     h.art.downloadAll()
                     next()
-                }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
-                MuButton("Not on this device", {
+                })
+                Action("Not on this device", {
                     neue.update { it.copy(hdArt = false) }
                     next()
-                }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                })
             }
         }
     }
@@ -399,7 +380,7 @@ private fun Body(h: NeueHolders, step: StartStep, next: () -> Unit) {
 @Composable
 private fun Labelled(label: String, control: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro(label, color = Mu.colors.ink70)
+        Label(label)
         Box(Modifier.horizontalScroll(rememberScrollState())) { control() }
     }
 }

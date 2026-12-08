@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.shot
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -17,9 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.deck.LensKeying
 import com.kaiharimoto.mastertool.core.layout.ArtFrame
 import com.kaiharimoto.mastertool.core.layout.BandLayout
@@ -36,11 +33,8 @@ import com.kaiharimoto.neue.cards.NameMask
 import com.kaiharimoto.neue.cards.NameStyles
 import com.kaiharimoto.neue.cards.drawFoil
 import com.kaiharimoto.neue.cards.drawFoilName
-import com.kaiharimoto.neue.kit.Hatch
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.cards.CountMark
+import com.kaiharimoto.neue.cards.TokenFace
 
 /** One section of the picture: its cards in deck order, and its lens when the groups are showing. */
 data class ShotSection(
@@ -89,15 +83,10 @@ object DeckShot {
 
     @Composable
     internal fun ShotCard(card: Card?, image: ImageBitmap?, mask: NameMask?, model: ShotModel, marker: Marker?) {
-        val c = Mu.colors
-        Box(Modifier.fillMaxSize().background(c.ink06).clipToBounds()) {
+        Box(Modifier.fillMaxSize().clipToBounds()) {
             if (image == null || card == null) {
-                Hatch(Modifier.fillMaxSize(), live = false, color = c.ink25)
-                if (card != null) {
-                    Box(Modifier.align(Alignment.Center).padding(6.dp).background(c.paper).padding(3.dp)) {
-                        Small(card.name, color = c.ink, maxLines = 4)
-                    }
-                }
+                // No picture: the card's name on a face of its own, as the table draws what has none (a mark on a card, §12).
+                if (card != null) TokenFace(card.name, Modifier.fillMaxSize(), token = false)
             } else {
                 val frame = ArtFrame.of(card.frameType)
                 Image(
@@ -117,16 +106,8 @@ object DeckShot {
             }
             if (card != null) {
                 val ban = model.limits?.statusOf(card) ?: card.banStatus(model.format)
-                if (ban != BanStatus.UNLIMITED) {
-                    Inverted {
-                        Box(
-                            Modifier.align(Alignment.TopStart).padding(4.dp).size(18.dp).background(Mu.colors.paper),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Mono(ban.maxCopies.toString(), color = Mu.colors.ink, size = 11.sp, align = TextAlign.Center)
-                        }
-                    }
-                }
+                // The copies allowed in the card's corner: a count on a card (§12).
+                if (ban != BanStatus.UNLIMITED) CountMark(ban.maxCopies.toString(), Modifier.align(Alignment.TopStart).padding(4.dp))
             }
             if (marker != null) MarkerChip(marker, Modifier.align(Alignment.BottomStart).padding(4.dp))
         }

@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.mapper
 
-import com.kaiharimoto.mastertool.core.duel.match.series.SeriesDeck
-import com.kaiharimoto.mastertool.core.duel.match.series.MatchSeries
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -22,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDeck
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishHands
@@ -40,7 +39,8 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.DeckCoverage
 import com.kaiharimoto.mastertool.core.duel.mapper.compare.HandAnswer
 import com.kaiharimoto.mastertool.core.duel.mapper.compare.PairedMath
 import com.kaiharimoto.mastertool.core.duel.mapper.compare.Variants
-import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.duel.match.series.MatchSeries
+import com.kaiharimoto.mastertool.core.duel.match.series.SeriesDeck
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
@@ -50,28 +50,18 @@ import com.kaiharimoto.neue.effects.WriteThese
 import com.kaiharimoto.neue.effects.goldfishDeck
 import com.kaiharimoto.neue.effects.goldfishKit
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.theme.NuGrid
 
 /*
@@ -90,7 +80,6 @@ internal fun askOf(n: Int, query: BoardPreset): CompareAsk =
 @Composable
 internal fun DepthStrip(h: NeueHolders, phone: Boolean) {
     val m = h.mapper
-    val c = Mu.colors
     val run = m.counted
     val deck = h.builder.deck
     val coverage = remember(deck, h.effects.revision, h.effects.loaded) { DeckCoverage.of(h.goldfishDeck(), h.goldfishKit()) }
@@ -99,29 +88,29 @@ internal fun DepthStrip(h: NeueHolders, phone: Boolean) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Micro("Board depth ${if (m.first) "going first" else "going second"}", Modifier.weight(1f), color = c.ink45)
-            MuButton("Search the ratios", { m.searchingRatios = true }, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = !m.busy || m.ratios != null, reason = "A run is going")
-            MuButton("Compare with…", { m.comparing = true }, size = BtnSize.SM, enabled = !m.busy, reason = "A run is going")
+            Label("Board depth ${if (m.first) "going first" else "going second"}", Modifier.weight(1f))
+            Action("Search the ratios", { m.searchingRatios = true }, opens = true, enabled = !m.busy || m.ratios != null, reason = "A run is going")
+            Action("Compare with…", { m.comparing = true }, enabled = !m.busy, reason = "A run is going")
         }
         if (run != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(if (phone) 16.dp else 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 (1..3).forEach { n -> key(n) { DepthCell(n, run.share { it.interruptions >= n }) } }
             }
         } else {
-            Small("Map hands to count how often a hand ends on one, two or three interruptions.", color = c.ink70)
+            Words("Map hands to count how often a hand ends on one, two or three interruptions.")
         }
         CoverageStrip(h, coverage, "the cards the Mapper plays as inert in ${h.builder.deckName.ifBlank { "the deck" }}")
     }
-    HRule()
+    Space(height = NuGrid.line / 2)
 }
 
+/** One depth: its label, the share as the one figure, its range under it. */
 @Composable
 private fun DepthCell(n: Int, s: Share) {
-    val c = Mu.colors
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Micro(if (n == 1) "At least 1 interruption" else "At least $n interruptions", color = c.ink70)
-        MuText(GoldfishWords.pct(s.share), style = MuType.h2(LocalMuFonts.current), color = c.ink)
-        Help("95 %: ${GoldfishWords.interval(s.hits, s.of)} · ${GoldfishWords.count(s.of)} hands", color = c.ink45)
+        Label(if (n == 1) "At least 1 interruption" else "At least $n interruptions")
+        Title(GoldfishWords.pct(s.share))
+        Words("95 %: ${GoldfishWords.interval(s.hits, s.of)} · ${GoldfishWords.count(s.of)} hands", quiet = true)
     }
 }
 
@@ -135,7 +124,6 @@ private enum class Against(val words: String) { CHANGE("A change"), DECK("Anothe
 internal fun CompareDialog(h: NeueHolders) {
     val m = h.mapper
     if (!m.comparing) return
-    val c = Mu.colors
     val phone = LocalPhone.current
     val index = h.builder.index
     fun name(code: Int) = index.byId(CardId(code))?.name ?: if (code == com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit.BLANK) "a blank card" else "#$code"
@@ -175,7 +163,7 @@ internal fun CompareDialog(h: NeueHolders) {
             Against.CHANGE -> {
                 if (out == null && into == null) null
                 else Variants.apply(a, listOf(DeckChange(out, into, copies)), isExtra)?.let { b ->
-                    b to listOfNotNull(out?.let { "cut $copies ${name(it)}" }, into?.let { "add $copies ${name(it)}" }).joinToString(", ").replaceFirstChar { it.uppercase() }
+                    b to changeWords(out, into, copies) { name(it) }
                 }
             }
             Against.DECK -> other?.let { s ->
@@ -196,7 +184,7 @@ internal fun CompareDialog(h: NeueHolders) {
         }
     }
     val ask = askOf(depth, m.query)
-    MuDialog(
+    NuDialog(
         "Compare with…",
         { m.closeCompare() },
         width = 720.dp,
@@ -361,9 +349,16 @@ private fun CompareResult(h: NeueHolders, x: Mappers.Compared, name: (Int) -> St
     }
 }
 
+/** "Cut 1 Ash Blossom, add 1 Droll": the change in a sentence that starts with its verb. */
+private fun changeWords(out: Int?, into: Int?, copies: Int, name: (Int) -> String): String = when {
+    out != null && into != null -> "Cut $copies ${name(out)}, add $copies ${name(into)}"
+    out != null -> "Cut $copies ${name(out)}"
+    into != null -> "Add $copies ${name(into)}"
+    else -> ""
+}
+
 @Composable
 private fun ChangedRow(h: NeueHolders, x: Mappers.Compared, ch: ChangedHand, name: (Int) -> String) {
-    val c = Mu.colors
     fun word(a: HandAnswer) = when (a) {
         HandAnswer.YES -> "reaches it"
         HandAnswer.NO -> "does not"
@@ -400,7 +395,6 @@ private fun openHand(h: NeueHolders, deck: GoldfishDeck, x: Mappers.Compared, k:
 @Composable
 internal fun StarterOddsLine(h: NeueHolders, rows: List<StarterTable.Row>, phone: Boolean) {
     val m = h.mapper
-    val c = Mu.colors
     val lib = m.side.library
     val kit = remember(h.effects.revision, h.effects.loaded, h.builder.index) { h.goldfishKit() }
     val main = remember(h.builder.deck, kit) { h.goldfishDeck().main.map(kit::canonical) }
@@ -414,26 +408,23 @@ internal fun StarterOddsLine(h: NeueHolders, rows: List<StarterTable.Row>, phone
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (odds != null) {
-            Small(
+            Words(
                 "Opening a mapped starter that reaches ${ask.name}: ${GoldfishWords.pct(odds.first)} going first, ${GoldfishWords.pct(odds.second)} going second — " +
                     "counted exactly over every hand. Singles and pairs only, so at least this.",
-                color = c.ink,
             )
         }
-        audit.take(4).forEach { Help(it, color = c.ink70) }
+        audit.take(4).forEach { Words(it) }
         val w = m.without
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Help(
+            Words(
                 if (w == null) "Without it: each engine card's copies cut one at a time for a blank, the same hands dealt, and the hands that lose ${ask.name} counted."
                 else "Without it: on ${GoldfishWords.count(w.hands)} hands each, ${w.ask}${if (w.first != m.first) " (the other side)" else ""}.",
                 Modifier.weight(1f),
-                color = c.ink45,
+                quiet = true,
             )
-            MuButton(
+            Action(
                 if (w == null) "Measure each card" else "Measure again",
                 { m.startWithout(h.goldfishDeck(), kit, ask, Ablation.Copies.ONE) },
-                size = BtnSize.SM,
-                variant = BtnVariant.GHOST,
                 enabled = !m.busy,
                 reason = "A run is going",
             )

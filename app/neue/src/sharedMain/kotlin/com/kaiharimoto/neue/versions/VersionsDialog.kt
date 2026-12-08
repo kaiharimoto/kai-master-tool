@@ -24,7 +24,7 @@ import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.prep.LedgerRead
@@ -74,7 +74,7 @@ fun VersionsDialog(h: NeueHolders, deckId: String, name: String, onDismiss: () -
             )
         }
     }
-    MuDialog(
+    NuDialog(
         title = "Versions of “$name”",
         onDismiss = onDismiss,
         width = 640.dp,
@@ -136,7 +136,7 @@ private fun VersionList(h: NeueHolders, deckId: String, r: VersionsRead, onDismi
         val unknown = by.filterKeys { p -> p == null || r.versions.none { it.print == p } }.values
         if (unknown.isNotEmpty()) {
             val all = unknown.fold(TestStats.Rate.NONE) { a, b -> a + b.all }
-            Words("${DeckVersions.UNKNOWN.replaceFirstChar { it.uppercase() }} (games from before versions were kept): ${MatchupLedger.rateWords(all)}.", quiet = true)
+            Words("Games from before versions were kept (${DeckVersions.UNKNOWN}): ${MatchupLedger.rateWords(all)}.", quiet = true)
         }
         Words(quiet = true, text = "Each version's games are its own, against whatever opponents came up: a difference says most when both were played against the same field.")
     }

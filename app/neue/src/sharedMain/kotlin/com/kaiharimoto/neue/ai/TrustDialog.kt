@@ -69,10 +69,11 @@ import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.Viewing
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.Nu
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -95,7 +96,7 @@ fun TrustDialog(ai: AiState) {
     var chosen by remember { mutableStateOf(ai.prefs.connection ?: connections.firstOrNull()) }
     var tries by remember { mutableStateOf(1) }
     val running = ai.evalProgress
-    MuDialog(
+    NuDialog(
         title = "How ${ai.name} scores on questions with known answers",
         onDismiss = { ai.trustOpen = false; ai.trustAsking = null },
         width = 760.dp,
@@ -106,7 +107,7 @@ fun TrustDialog(ai: AiState) {
             Action("Close", { ai.trustOpen = false; ai.trustAsking = null })
         },
     ) {
-        val c = Mu.colors
+        val c = Nu.colors
         val connection = chosen
         if (connections.isEmpty() || connection == null) {
             Words("Set up a connection first: test scores measure one.", quiet = true)
@@ -197,7 +198,7 @@ fun TrustDialog(ai: AiState) {
  */
 @Composable
 private fun CrewTrialSection(ai: AiState, n: Int) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val connection = ai.prefs.connection
     var reading by remember { mutableStateOf<List<String>?>(null) }
@@ -239,7 +240,7 @@ private fun CrewTrialSection(ai: AiState, n: Int) {
  */
 @Composable
 private fun PlaybookSeriesSection(ai: AiState, n: Int) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val s = ai.h.playbookSeries
     val deck = ai.h.builder.deckId
@@ -309,7 +310,7 @@ private fun PlaybookSeriesSection(ai: AiState, n: Int) {
  */
 @Composable
 private fun PredictionsSection(ai: AiState, n: Int) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val said by produceState<List<Prediction>?>(null, ai.evalVersion) { value = runCatching { ai.predictions() }.getOrDefault(emptyList()) }
     Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -333,7 +334,7 @@ private fun PredictionsSection(ai: AiState, n: Int) {
 /** W.6a: the brain measured, on the builder's deck — the exam and its control, predictions by brain, the report beside. */
 @Composable
 private fun BrainMeasureSection(ai: AiState, n: Int) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val deck = ai.h.builder.deckId
     val read by produceState<BrainMeasure.Reading?>(null, ai.evalVersion, deck) {
@@ -364,7 +365,7 @@ private fun BrainMeasureSection(ai: AiState, n: Int) {
  */
 @Composable
 private fun SuggestionsSection(ai: AiState, n: Int) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val score by produceState<ProposalScore.Score?>(null, ai.proposalsRevision) { value = runCatching { ai.h.proposalScore() }.getOrNull() }
     Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -407,7 +408,7 @@ private fun SetRow(
     onCancel: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val phone = LocalPhone.current
     // The connection's model at its provider's list prices; null when the table does not hold it (`Prices`).
@@ -500,7 +501,7 @@ private fun SetRow(
 /** A set opened out: what it asks, what the score means, the puzzles' scale, what it cost, and what it missed. */
 @Composable
 private fun Details(ai: AiState, set: EvalSet, last: EvalRun?, provider: String) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     Column(Modifier.padding(start = 30.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Words(set.about)
@@ -533,7 +534,7 @@ private fun Details(ai: AiState, set: EvalSet, last: EvalRun?, provider: String)
  */
 @Composable
 private fun PuzzleScale(score: Int?) {
-    val c = Mu.colors
+    val c = Nu.colors
     val (nothing, greedy, solved) = PUZZLE_BOUNDS
     val searched by produceState(PUZZLE_SEARCHED) { if (value == null) value = puzzleSearchBound() }
     val n = PUZZLE_COUNT.coerceAtLeast(1)
@@ -601,7 +602,7 @@ private fun costWords(set: EvalSet, run: EvalRun, provider: String): String = bu
  */
 @Composable
 private fun Misses(ai: AiState, set: EvalSet, run: EvalRun) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val missed = run.items.filter { !it.firstPass }
     if (missed.isEmpty()) return
@@ -617,7 +618,7 @@ private fun Misses(ai: AiState, set: EvalSet, run: EvalRun) {
                         append(" — ")
                     }
                     append(miss.verdict)
-                    withStyle(SpanStyle(color = c.ink45)) { append("  ·  ${miss.id}") }
+                    withStyle(SpanStyle(color = c.quiet)) { append("  ·  ${miss.id}") }
                 }
                 MuText(line, style = NuType.text(f), color = c.ink)
             }
@@ -640,7 +641,7 @@ private fun tokens(n: Long): String = when {
 @Composable
 private fun LadderSection(ladder: Ladders, n: Int) {
     LaunchedEffect(Unit) { ladder.load() }
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val phone = LocalPhone.current
     val r = ladder.reading
@@ -714,7 +715,7 @@ private fun LadderSection(ladder: Ladders, n: Int) {
 /** Each player's row — name, Elo, range, games — over a range bar on one axis the rows share. */
 @Composable
 private fun LadderRows(ratings: List<LadderRating>, roster: LadderRoster, phone: Boolean) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val lo = ratings.minOf { it.low }.coerceAtMost(Elo.BASE) - 25
     val hi = ratings.maxOf { it.high }.coerceAtLeast(Elo.BASE) + 25
@@ -762,7 +763,7 @@ private fun LadderBar(r: LadderRating, lo: Double, hi: Double, modifier: Modifie
  */
 @Composable
 private fun Verdict(q: LadderQuestion, v: LadderVerdict, roster: LadderRoster) {
-    val c = Mu.colors
+    val c = Nu.colors
     val parent = roster.of(q.parent)?.name ?: q.parent
     val decides = when {
         !q.gate -> ""
@@ -770,7 +771,7 @@ private fun Verdict(q: LadderQuestion, v: LadderVerdict, roster: LadderRoster) {
         else -> " ${parent.substringBefore(" ·")} stays the search in use."
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Label(v.words.replaceFirstChar { it.uppercase() }, quiet = v.pass)
+        Label(v.words.replaceFirstChar(Char::titlecase), quiet = v.pass)
         Words("${q.label}: ${v.why}.$decides", Modifier.weight(1f))
     }
 }

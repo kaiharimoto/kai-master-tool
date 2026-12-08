@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.prep
 
 import com.kaiharimoto.neue.kit.Label
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,27 +15,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.duel.coach.MisplayDrills
 import com.kaiharimoto.mastertool.core.prep.Drill
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.theme.MuType
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 
 /**
  * Drills from your own mistakes (Phase F, F.3) as the Prep page reaches them: the drills, a replay's name, and the position
@@ -73,21 +64,21 @@ internal fun rememberMistakes(h: NeueHolders): MistakeSource {
  */
 @Composable
 internal fun MistakeDrill(prep: Prep, m: MistakeSource) {
-    val c = Mu.colors
     val keys = m.items.map { it.key }
     var current by remember(keys) { mutableStateOf(Drill.next(keys, prep.doc.drills, System.currentTimeMillis())) }
     val item = m.items.firstOrNull { it.key == current } ?: m.items.first()
     var chosen by remember(item.key, current) { mutableStateOf<MisplayDrills.Choice?>(null) }
     val now = System.currentTimeMillis()
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Help(
+        Words(
             "Every mistake and blunder a review found in your duels, as a position to find the better way in. Right is within an " +
                 "inaccuracy — 5 points of win chance — of the best way the app's own search found.",
+            quiet = true,
         )
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            MuText(MisplayDrills.question(item, m.name(item.replay)), style = MuType.h2(LocalMuFonts.current), color = c.ink, maxLines = 3)
-            Small("${item.mark.sign} ${item.mark.words} in your review · ${Drill.dueWords(prep.doc.drills[item.key], now)}", color = c.ink70)
-            MuButton("Show the position", { m.show(item) }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
+            Title(MisplayDrills.question(item, m.name(item.replay)), maxLines = 3)
+            Words("${item.mark.sign} ${item.mark.words} in your review · ${Drill.dueWords(prep.doc.drills[item.key], now)}")
+            Action("Show the position", { m.show(item) }, Modifier.flushStart(), goes = true)
         }
         val picked = chosen
         if (picked == null) {
@@ -99,42 +90,38 @@ internal fun MistakeDrill(prep: Prep, m: MistakeSource) {
                             chosen = ch
                             prep.answered(item.key, ch.right)
                         }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Mono("${i + 1}", color = c.ink45)
-                    Small(ch.words, Modifier.weight(1f), color = c.ink)
+                    Label("${i + 1}", quiet = true)
+                    Words(ch.words, Modifier.weight(1f))
                 }
             }
         } else {
-            MuText(
-                if (picked.right) "Right." else "Not this one.",
-                style = MuType.body(LocalMuFonts.current).copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
-                color = c.ink,
-            )
-            Small(MisplayDrills.verdict(item, picked), color = c.ink)
+            Title(if (picked.right) "Right." else "Not this one.")
+            Words(MisplayDrills.verdict(item, picked))
+            // The one chosen in Medium and said so; a way within an inaccuracy of the best in ink, the rest quiet.
             item.choices.forEach { ch ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Mono(if (ch == picked) "▸" else " ", Modifier.width(12.dp), color = c.ink)
-                    Small(ch.words, Modifier.weight(1f), color = if (ch.right) c.ink else c.ink70)
-                    Mono(if (ch.drop == 0.0) "best" else "−${pts(ch.drop)}", color = if (ch.right) c.ink else c.ink45)
+                    Words(ch.words, Modifier.weight(1f), medium = ch == picked, quiet = !ch.right)
+                    Label((if (ch == picked) "yours · " else "") + if (ch.drop == 0.0) "best" else "−${pts(ch.drop)}", quiet = !ch.right)
                 }
             }
-            MuButton("Next drill", {
+            Action("Next drill", {
                 current = Drill.next(keys, prep.doc.drills, System.currentTimeMillis())
                 chosen = null
-            }, variant = BtnVariant.PRIMARY, arrow = true)
+            }, Modifier.flushStart(), primary = true)
         }
-        HRule()
+        Space(height = NuGrid.line / 2)
         Label("How your mistakes are going")
         m.items.forEach { it ->
             val stat = prep.doc.drills[it.key]
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Small("${it.mark.sign} " + MisplayDrills.question(it, m.name(it.replay)).substringBefore(":"), Modifier.weight(1f), color = c.ink, maxLines = 1)
-                Mono(
+                Words("${it.mark.sign} " + MisplayDrills.question(it, m.name(it.replay)).substringBefore(":"), Modifier.weight(1f), maxLines = 1)
+                Label(
                     if (stat == null || stat.seen == 0) "new" else "box ${stat.box} of ${Drill.TOP_BOX} · ${stat.correct}/${stat.seen} · ${Drill.dueWords(stat, now)}",
-                    color = c.ink70,
+                    quiet = true,
                 )
             }
         }

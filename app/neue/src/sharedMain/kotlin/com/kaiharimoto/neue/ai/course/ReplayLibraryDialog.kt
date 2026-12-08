@@ -31,15 +31,13 @@ import com.kaiharimoto.mastertool.core.ai.course.ReplayReading
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Body
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -59,7 +57,7 @@ fun ReplayLibraryDialog(ai: AiState, play: (ReplayLibrary.Entry, Int) -> Unit) {
     // Read off the frame thread: the courses' records, and every replay parsed for a card search.
     val all by produceState(emptyList<ReplayLibrary.Entry>(), shelf.version) { value = withContext(Dispatchers.IO) { shelf.entries() } }
     val shown by produceState(all, all, query) { value = withContext(Dispatchers.IO) { shelf.search(all, query) } }
-    MuDialog(
+    NuDialog(
         title = "Replays",
         onDismiss = { shelf.open = false },
         width = 1180.dp,
@@ -128,7 +126,6 @@ private fun ColumnScope.Shelf(entries: List<ReplayLibrary.Entry>, chosen: String
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.Reader(ai: AiState, e: ReplayLibrary.Entry?, play: (ReplayLibrary.Entry, Int) -> Unit) {
-    val c = Mu.colors
     val shelf = ai.replays
     if (e == null) {
         Words("Choose a replay to read it: each game, turn by turn, with what the players said.", quiet = true)
@@ -165,7 +162,7 @@ private fun ColumnScope.Reader(ai: AiState, e: ReplayLibrary.Entry?, play: (Repl
         if (e.added) Action("Remove", { shelf.remove(e) })
     }
     if (showNotes) {
-        LazyColumn(Modifier.weight(1f, fill = false)) { item { SelectionContainer { Body(notes.orEmpty()) } } }
+        LazyColumn(Modifier.weight(1f, fill = false)) { item { SelectionContainer { Words(notes.orEmpty()) } } }
         return
     }
     val turns = r.games.firstOrNull { it.n == game }?.turns.orEmpty()
@@ -179,7 +176,7 @@ private fun ColumnScope.Reader(ai: AiState, e: ReplayLibrary.Entry?, play: (Repl
                             when {
                                 l.chat -> Words("${l.who}: “${l.text}”")
                                 l.phase -> Words(l.text, quiet = true)
-                                else -> Body((if (l.who.isNotBlank() && l.who != t.player) "${l.who}: " else "") + l.text, color = c.ink)
+                                else -> Words((if (l.who.isNotBlank() && l.who != t.player) "${l.who}: " else "") + l.text)
                             }
                         }
                     }

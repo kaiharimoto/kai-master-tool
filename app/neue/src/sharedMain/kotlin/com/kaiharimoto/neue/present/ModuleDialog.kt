@@ -40,7 +40,7 @@ import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
@@ -104,7 +104,7 @@ internal fun ModuleDialog(h: NeueHolders) {
         }
     }
 
-    MuDialog(
+    NuDialog(
         Modules.name(type),
         { present.addingModule = null },
         width = 760.dp,

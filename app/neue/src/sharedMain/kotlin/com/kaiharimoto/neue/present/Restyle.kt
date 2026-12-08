@@ -24,7 +24,7 @@ import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
@@ -67,7 +67,7 @@ internal fun RestyleDialog(h: NeueHolders) {
         )
     }
 
-    MuDialog(
+    NuDialog(
         "Restyle",
         { present.restyling = false },
         width = 600.dp,

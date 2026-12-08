@@ -52,7 +52,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.lounge.LoungeDialog
 import com.kaiharimoto.neue.mapper.SavePuzzleDialog
@@ -528,7 +528,7 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
     val solo = theirs === nobody || theirs.id == "-"
     var where by remember { mutableStateOf(if (duels.role == Duels.NetRole.HOST) "host" else if (duels.role == Duels.NetRole.GUEST) "join" else "here") }
     val seat = { SeatSetup(me, mine.deck.main.map { it.value }, mine.deck.extra.map { it.value }, mine.id, mine.name) }
-    MuDialog(
+    NuDialog(
         "New duel",
         { duels.setupOpen = false },
         description = "Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the window loses nothing.",

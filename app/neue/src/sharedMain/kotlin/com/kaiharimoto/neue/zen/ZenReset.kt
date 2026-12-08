@@ -17,7 +17,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.theme.NuGrid
-import com.kaiharimoto.neue.theme.MuMotion
+import com.kaiharimoto.neue.theme.NuMotion
 import kotlinx.coroutines.launch
 
 /**
@@ -54,7 +54,7 @@ fun ZenReset(
     val shown by animateFloatAsState(
         // [always] on a touch screen, where nothing can reach for the corner.
         if (zen.corner || always && zen.deep > 0.5f) 1f else 0f,
-        tween(MuMotion.BASE, easing = MuMotion.ease),
+        tween(NuMotion.BASE, easing = NuMotion.ease),
         label = "reset",
     )
     if (shown <= 0.001f) return
@@ -85,7 +85,7 @@ fun ZenReset(
                 {
                     scope.launch {
                         home.snapTo(1f)
-                        home.animateTo(0f, tween(MuMotion.SLOW * 2, easing = MuMotion.ease)) { zen.gather = value }
+                        home.animateTo(0f, tween(NuMotion.SLOW * 2, easing = NuMotion.ease)) { zen.gather = value }
                         zen.arrangement.reset()
                         zen.selection = emptySet()
                         zen.arranged++

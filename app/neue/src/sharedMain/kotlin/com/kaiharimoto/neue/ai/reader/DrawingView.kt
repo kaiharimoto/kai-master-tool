@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.ai.reader
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -52,7 +51,7 @@ import com.kaiharimoto.neue.cards.ClassicCardBack
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuColors
@@ -184,7 +183,6 @@ internal fun cardPlaces(d: Drawing): Map<String, Rect> = buildMap {
 
 @Composable
 private fun Tile(tile: Tile, z: Float, cards: (String) -> Card?, from: Map<String, Rect>?, t: () -> Float) {
-    val c = Mu.colors
     when (val o = tile.op) {
         is Drawing.Card -> {
             val card = remember(o.name, cards) { cards(o.name) }
@@ -209,7 +207,8 @@ private fun Tile(tile: Tile, z: Float, cards: (String) -> Card?, from: Map<Strin
                     if (card != null) {
                         NeueCard(card, Modifier.fillMaxSize(), foil = "off")
                     } else {
-                        Box(Modifier.fillMaxSize().background(c.ink06).padding(2.dp)) { Help(o.name, color = c.ink45, maxLines = 5) }
+                        // A card the pool does not know: its name in its place, quiet, no wash.
+                        Box(Modifier.fillMaxSize().padding(2.dp)) { Words(o.name, quiet = true, maxLines = 5) }
                     }
                 }
             }
@@ -247,10 +246,10 @@ private fun Tile(tile: Tile, z: Float, cards: (String) -> Card?, from: Map<Strin
 /** A card's art alone, cut from its frame and cropped to cover a box [w] by [h] dp. */
 @Composable
 internal fun Artwork(name: String, w: Float, h: Float, cards: (String) -> Card?) {
-    val c = Mu.colors
     val card = remember(name, cards) { cards(name) }
     if (card == null) {
-        Box(Modifier.size(w.dp, h.dp).background(c.ink06))
+        // Art the pool does not have: its room kept as space.
+        Box(Modifier.size(w.dp, h.dp))
         return
     }
     val box = Pen.coverArt(0f, 0f, w, h)

@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,16 +24,14 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.Voice
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.launch
 
 /**
@@ -53,7 +50,7 @@ fun QuickSettings(ai: AiState) {
     val connection = prefs.connection
     val provider = Providers.byId(connection?.provider)
     var name by remember { mutableStateOf(ai.name) }
-    MuDialog(
+    NuDialog(
         title = "${ai.name} · settings",
         onDismiss = {
             if (name.isNotBlank() && name != ai.name) ai.rename(name)
@@ -102,7 +99,7 @@ fun QuickSettings(ai: AiState) {
                 }
                 if (provider.efforts.isNotEmpty()) {
                     Labelled("Effort") {
-                        Choice.row(prefs.effort, listOf("") + provider.efforts, { if (it.isBlank()) "Default" else it.replaceFirstChar { ch -> ch.uppercase() } }, { e ->
+                        Choice.row(prefs.effort, listOf("") + provider.efforts, { if (it.isBlank()) "Default" else it.replaceFirstChar(Char::titlecase) }, { e ->
                             ai.h.neue.update { it.copy(ai = it.ai.copy(effort = e)) }
                         }, Modifier.flushStart())
                         Words("How hard it thinks: higher is slower and costs more.", quiet = true)
@@ -121,7 +118,7 @@ fun QuickSettings(ai: AiState) {
                 Words("Its claims about cards, rulings and numbers, against the card text.", quiet = true)
             }
             Labelled("Its thinking in the conversation") {
-                Choice.row(prefs.showReasoning, AiPrefs.REASONINGS, { it.replaceFirstChar { ch -> ch.uppercase() } }, { v ->
+                Choice.row(prefs.showReasoning, AiPrefs.REASONINGS, { it.replaceFirstChar(Char::titlecase) }, { v ->
                     ai.h.neue.update { it.copy(ai = it.ai.copy(showReasoning = v)) }
                 }, Modifier.flushStart())
             }
@@ -176,9 +173,9 @@ internal fun VideoKey(ai: AiState, explain: Boolean = true, onSaved: () -> Unit 
                     { model ->
                         SecretStore.put(AiVideo.KEY, typed)
                         onSaved()
-                        "✓ Saved: videos will be watched with $model."
+                        "Saved: videos will be watched with $model."
                     },
-                    { "✕ ${it.message}" },
+                    { "Not saved: ${it.message}" },
                 )
                 trying = false
             }
@@ -195,16 +192,16 @@ internal fun VideoKey(ai: AiState, explain: Boolean = true, onSaved: () -> Unit 
  */
 @Composable
 internal fun VideoKeyCard(ai: AiState) {
-    val c = Mu.colors
+    // An ask set apart by space, no box (NEUE-UI §6.13).
     Column(
-        Modifier.fillMaxWidth().border(1.dp, c.ink).padding(12.dp),
+        Modifier.fillMaxWidth().padding(vertical = NuGrid.unit * 2),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Micro("Watch videos with Gemini", Modifier.weight(1f))
-            MicroLink("Not now", { ai.videoKeyAsked = false })
+            Label("Watch videos with Gemini", Modifier.weight(1f))
+            Action("Not now", { ai.videoKeyAsked = false })
         }
-        Small("1. Get a free key: a Google account, no card. 2. Paste it here and Save. 3. Ask again.", color = c.ink70)
+        Words("1. Get a free key: a Google account, no card. 2. Paste it here and Save. 3. Ask again.")
         VideoKey(ai, explain = false, onSaved = {
             ai.videoKeyAsked = false
             ai.notice = "Gemini key saved. Ask again, and ${ai.name} will watch the video."

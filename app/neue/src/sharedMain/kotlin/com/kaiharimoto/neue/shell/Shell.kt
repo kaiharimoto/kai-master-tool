@@ -58,7 +58,6 @@ import com.kaiharimoto.neue.kit.Mark
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.MicroLink
 import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuIcon
 import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Numeral
 import com.kaiharimoto.neue.kit.Progress
@@ -68,11 +67,10 @@ import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.theme.Inverted
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuMotion
-import com.kaiharimoto.neue.theme.MuShell
+import com.kaiharimoto.neue.theme.NuMotion
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Space
@@ -205,7 +203,7 @@ private fun Place(neue: NeueState) {
  */
 private fun Modifier.toEdge(slot: BarSlot?, width: androidx.compose.ui.unit.Dp, railed: Boolean): Modifier = layout { m, cons ->
     val p = m.measure(cons.copy(minWidth = 0))
-    val fallback = (NuGrid.margin + NuGrid.span(3) + NuGrid.pane + if (railed) MuShell.rail else 0.dp).toPx()
+    val fallback = (NuGrid.margin + NuGrid.span(3) + NuGrid.pane + if (railed) NuGrid.rail else 0.dp).toPx()
     val edge = slot?.edgePx?.takeIf { it > 0f } ?: fallback
     val want = (edge - NuGrid.margin.toPx() - NuGrid.gutter.toPx()).toInt().coerceAtMost((width.toPx() / 3).toInt())
     val w = maxOf(p.width, want).coerceAtMost(cons.maxWidth)
@@ -232,7 +230,7 @@ fun Rail(
     }
     Column(
         modifier
-            .width(MuShell.rail)
+            .width(NuGrid.rail)
             .fillMaxHeight()
             .hold()
             .padding(vertical = NuGrid.unit * 3),
@@ -321,7 +319,7 @@ private fun RailRow(page: Page, active: Boolean, count: String?, onClick: () -> 
 }
 
 /**
- * The index on a tablet (touch swarm, rec 1): a strip of numerals, [MuShell.strip] wide, in place of the rail — which on a
+ * The index on a tablet (touch swarm, rec 1): a strip of numerals, [NuGrid.strip] wide, in place of the rail — which on a
  * 1280dp tablet took the deck's width for four rows of words. Every row is still a finger's square, in the same order as
  * the rail's; the page's own name is in the window's bar, and holding a numeral reads its name (rec 8). Its foot is words
  * in Label (NEUE-UI §3.3): `?`, `Search`, `Settings`, and the look to go to.
@@ -334,7 +332,7 @@ private fun IndexStrip(neue: NeueState, counts: Map<Page, String>, modifier: Mod
 private fun IndexStripIn(neue: NeueState, modifier: Modifier, status: ShellStatus?) {
     Column(
         modifier
-            .width(MuShell.strip)
+            .width(NuGrid.strip)
             .fillMaxHeight()
             .hold(),
     ) {
@@ -343,7 +341,7 @@ private fun IndexStripIn(neue: NeueState, modifier: Modifier, status: ShellStatu
         // give way to a finger's least row, 44 dp, before they scroll.
         val pages = Page.entries.filter { it.numeral != null }
         BoxWithConstraints(Modifier.weight(1f)) {
-            val row = (maxHeight / pages.size).coerceIn(TouchMetrics.MIN_PITCH.dp, MuShell.railRow)
+            val row = (maxHeight / pages.size).coerceIn(TouchMetrics.MIN_PITCH.dp, NuGrid.railRow)
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 pages.forEach { page ->
                     StripCell(page.title, neue.page == page, onClick = { neue.go(page) }, height = row) { active ->
@@ -383,7 +381,7 @@ private fun StripWord(text: String, active: Boolean) {
 private val LocalStripScale = androidx.compose.runtime.staticCompositionLocalOf { 1f }
 
 @Composable
-private fun StripCell(name: String, active: Boolean, onClick: () -> Unit, height: Dp = MuShell.railRow, content: @Composable (Boolean) -> Unit) {
+private fun StripCell(name: String, active: Boolean, onClick: () -> Unit, height: Dp = NuGrid.railRow, content: @Composable (Boolean) -> Unit) {
     Tip(name) {
         Box(
             Modifier

@@ -12,14 +12,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import kotlinx.coroutines.launch
 
 /**
@@ -29,7 +26,6 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun LabPickDialog(labs: Labs, trialId: String, onDismiss: () -> Unit) {
-    val c = Mu.colors
     val scope = rememberCoroutineScope()
     var version by remember { mutableStateOf(0) }
     val open = remember(version) { labs.toPick(trialId) }
@@ -43,7 +39,7 @@ fun LabPickDialog(labs: Labs, trialId: String, onDismiss: () -> Unit) {
         labs.pick(trialId, p.copy(chosen = run, why = why.trim(), reads = reads))
         version++
     }
-    MuDialog(
+    NuDialog(
         title = "Which book teaches better?",
         onDismiss = onDismiss,
         width = 560.dp,
@@ -52,11 +48,11 @@ fun LabPickDialog(labs: Labs, trialId: String, onDismiss: () -> Unit) {
                 "and choose the one that would make you play the deck better. Which way wrote which is not shown.",
         footer = {
             if (pick != null) {
-                MuButton("Not now", { choose(null) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                MuButton("Left", { choose(pick.left) }, size = BtnSize.SM)
-                MuButton("Right", { choose(pick.right) }, size = BtnSize.SM)
+                Action("Not now", { choose(null) })
+                Action("Left", { choose(pick.left) })
+                Action("Right", { choose(pick.right) })
             } else {
-                MuButton("Close", onDismiss, size = BtnSize.SM)
+                Action("Close", onDismiss)
             }
         },
     ) {
@@ -65,38 +61,36 @@ fun LabPickDialog(labs: Labs, trialId: String, onDismiss: () -> Unit) {
             labs.picks(trialId).mapNotNull { it.chosen }.distinct().flatMap { run -> labs.adoptable(trialId, run).map { run to it } }
         }
         if (offers.isNotEmpty()) {
-            Body(
+            Words(
                 "Drafts from the books you chose, a chapter at a time: Keep puts it in your guide, checked as the guide checks every " +
                     "chapter (a chapter you have is replaced only if you have not changed it since); Undo puts back what was there. " +
                     "The other book's draft stays in the lab beside it.",
-                color = c.ink70,
             )
             offers.forEach { (run, chapter) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Small(chapter.title, color = c.ink)
+                    Words(chapter.title)
                     if (labs.adopted(trialId, run, chapter.title)) {
-                        Small("Kept", color = c.ink70)
-                        MuButton("Undo", { scope.launch { problem = labs.undoDraft(trialId, run, chapter.title); version++ } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        Words("Kept", quiet = true)
+                        Action("Undo", { scope.launch { problem = labs.undoDraft(trialId, run, chapter.title); version++ } })
                     } else {
-                        MuButton("Keep in my guide", { scope.launch { problem = labs.keepDraft(trialId, run, chapter.id); version++ } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        Action("Keep in my guide", { scope.launch { problem = labs.keepDraft(trialId, run, chapter.id); version++ } })
                     }
                 }
             }
-            problem?.takeIf { pick == null }?.let { Small(it, color = c.ink) }
+            problem?.takeIf { pick == null }?.let { Words(it, medium = true) }
         }
         if (pick != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MuButton("Open both side by side", { scope.launch { problem = labs.openPair(trialId, pick) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
-                Small("Pair ${pick.pair + 1}", color = c.ink70)
+                Action("Open both side by side", { scope.launch { problem = labs.openPair(trialId, pick) } }, Modifier.flushStart(), goes = true)
+                Words("Pair ${pick.pair + 1}", quiet = true)
             }
-            problem?.let { Small(it, color = c.ink) }
+            problem?.let { Words(it, medium = true) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Body("Reads better (optional):", color = c.ink70)
-                MuButton("Left", { reads = if (reads == pick.left) null else pick.left }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, toggled = reads == pick.left)
-                MuButton("Right", { reads = if (reads == pick.right) null else pick.right }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, toggled = reads == pick.right)
+                Words("Reads better (optional):")
+                Action("Left", { reads = if (reads == pick.left) null else pick.left }, toggled = reads == pick.left)
+                Action("Right", { reads = if (reads == pick.right) null else pick.right }, toggled = reads == pick.right)
             }
-            Body("Why, in a word (optional):", color = c.ink70)
-            MuInput(why, { why = it.take(400) }, Modifier.fillMaxWidth(), placeholder = "clearer lines, wrong ruling, too long…", dense = true)
+            Field(why, { why = it.take(400) }, Modifier.fillMaxWidth(), label = "Why, in a word (optional)", placeholder = "clearer lines, wrong ruling, too long…", dense = true)
         }
     }
 }

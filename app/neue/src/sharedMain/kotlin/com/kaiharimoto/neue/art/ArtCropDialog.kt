@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.art
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -69,9 +68,9 @@ import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Hatch
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.onPointer
 import com.kaiharimoto.neue.platform.PICTURE_EXTENSIONS
 import com.kaiharimoto.neue.platform.PickedFile
@@ -81,7 +80,7 @@ import com.kaiharimoto.neue.platform.droppedPicture
 import com.kaiharimoto.neue.platform.encodePng
 import com.kaiharimoto.neue.platform.mayBePicture
 import com.kaiharimoto.neue.platform.pastedPicture
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.Nu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -126,7 +125,6 @@ fun ArtCropDialog(
     onNote: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val c = Mu.colors
     val scope = rememberCoroutineScope()
     val window = remember(base.frameType) { ArtFrame.of(base.frameType)?.let(ArtWindow::of) }
     var source by remember { mutableStateOf<PickedFile?>(null) }
@@ -246,7 +244,7 @@ fun ArtCropDialog(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val shortcut = if (Platform.os == DesktopOs.MAC) "Cmd V" else "Ctrl V"
 
-    MuDialog(
+    NuDialog(
         title = "Your own art",
         onDismiss = onDismiss,
         width = 880.dp,
@@ -299,8 +297,7 @@ fun ArtCropDialog(
                         Modifier
                             .fillMaxWidth()
                             .height(editorHeight)
-                            // Where the picture goes: a quiet ground, a step darker while a picture is held over it. No frame.
-                            .background(if (dropping) c.ink12 else c.ink06)
+                            // Where the picture goes: no ground and no frame; while a picture is held over it, the words say so.
                             .dragAndDropTarget(shouldStartDragAndDrop = { mayBePicture(it) }, target = drop),
                     ) {
                         val p = picture
@@ -313,7 +310,7 @@ fun ArtCropDialog(
                                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Words(if (touch) "Choose a picture, or paste one you copied" else "Drop a picture here", medium = true)
+                                Words(if (dropping) "Let go to use this picture" else if (touch) "Choose a picture, or paste one you copied" else "Drop a picture here", medium = true)
                                 Words(if (touch) "A photo, a screenshot, a picture from the web" else "from a folder or a browser, or paste one you copied — $shortcut", quiet = true)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Action("Choose a picture", choose)
@@ -325,6 +322,7 @@ fun ArtCropDialog(
                     if (picture != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Words(when {
+                                    dropping -> "Let go to use this picture instead."
                                     box == null -> "The picture is used as it is."
                                     touch -> "Drag to move the box; pinch or drag a corner to resize it."
                                     else -> "Drag to move the box; the wheel or a corner resizes it."
@@ -337,7 +335,7 @@ fun ArtCropDialog(
             }
             val preview: @Composable () -> Unit = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.width(previewWidth).aspectRatio(CARD_RATIO).background(c.ink06)) {
+                    Box(Modifier.width(previewWidth).aspectRatio(CARD_RATIO)) {
                         val f = face
                         when {
                             f != null -> Canvas(Modifier.fillMaxSize()) {
@@ -347,7 +345,7 @@ fun ArtCropDialog(
                             faceMissing -> Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
                                 Words("The card's own picture could not be loaded. Whole card still works.", quiet = true)
                             }
-                            else -> Hatch(Modifier.fillMaxSize(), live = true, color = c.ink25)
+                            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Working("Loading the card") }
                         }
                     }
                     Words("As it will look", Modifier.width(previewWidth), quiet = true)
@@ -376,7 +374,7 @@ fun ArtCropDialog(
  */
 @Composable
 private fun CropEditor(picture: ImageBitmap, box: CropBox, onBox: (CropBox) -> Unit, touch: Boolean, modifier: Modifier) {
-    val c = Mu.colors
+    val c = Nu.colors
     val current by rememberUpdatedState(box)
     val set by rememberUpdatedState(onBox)
     val iw = picture.width.toFloat()

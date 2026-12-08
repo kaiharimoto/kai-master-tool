@@ -20,10 +20,9 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Body
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.theme.NuGrid
@@ -49,7 +48,7 @@ fun SwarmJournalDialog(h: NeueHolders) {
             s.campaignIds().flatMap { s.journal(it) }.groupBy { it.campaign }.values.flatMap { KeepJournal.standing(it).values }.sortedByDescending { it.at }
         }
     }
-    MuDialog(
+    NuDialog(
         title = "The advisor's journal",
         onDismiss = { s.journalOpen = false },
         width = 720.dp,
@@ -85,9 +84,9 @@ fun SwarmJournalDialog(h: NeueHolders) {
 @Composable
 private fun EntryRow(e: JournalEntry, onUndo: () -> Unit, onKeep: () -> Unit, onAgree: () -> Unit, onTap: (String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        Body("${e.n}. ${e.title}", maxLines = 2)
+        Words("${e.n}. ${e.title}", maxLines = 2)
         Words(
-            "${e.outcome.word.replaceFirstChar { it.uppercase() }} by ${e.by.words}" +
+            "${e.outcome.word.replaceFirstChar(Char::titlecase)} by ${e.by.words}" +
                 (if (e.sameModel) " · judged by the model that wrote it" else "") +
                 (if (e.outsideSourced) " · read from outside" else "") +
                 (if (e.sure > 0) " · sure ${e.sure}/5" else ""),

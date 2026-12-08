@@ -41,8 +41,8 @@ import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import com.kaiharimoto.neue.kit.MuIcon
-import com.kaiharimoto.neue.kit.MuInput
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.cursor.cursorPointer
 import androidx.compose.ui.input.key.type
@@ -50,7 +50,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.Key
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -67,13 +66,10 @@ import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.VRule
 import com.kaiharimoto.neue.kit.WordToggle
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.kaiharimoto.neue.kit.hold
@@ -94,7 +90,7 @@ fun AiPanel(
     edge: Boolean = true,
 ) {
     val ai = h.ai
-    val c = Mu.colors
+    val c = Nu.colors
     // The history's lines read ahead, off the main thread, so the list opens at once (1.0.92).
     LaunchedEffect(ai) { withContext(Dispatchers.IO) { runCatching { ai.files.warm() } } }
     Row(
@@ -109,6 +105,8 @@ fun AiPanel(
         // A phone's soft keyboard takes half the screen: the field and Send keep it (the red team, 2026-10), so the
         // tools under the head step aside and the face shrinks to its glyph while it is up.
         val typing = phone && softKeyboardVisible()
+        // A picture carried over the panel: its head says where it goes (NEUE-UI §6.17).
+        val dropping = remember { mutableStateOf(false) }
         Column(
             Modifier
                 .weight(1f)
@@ -116,9 +114,9 @@ fun AiPanel(
                 // the tablet's docked panel too (the red team, 2026-10): its composer sat under the soft keyboard
                 .imePadding()
                 // A picture dropped anywhere on the panel goes with the next message (1.0.55).
-                .let { if (!ai.wizardOpen && ai.configured) it.takesPictures(ai) else it },
+                .let { if (!ai.wizardOpen && ai.configured) it.takesPictures(ai, dropping) else it },
         ) {
-            Head(ai, phone)
+            Head(ai, phone, dropping.value)
             if (!ai.wizardOpen && AiState.PHASE >= 3 && ai.configured && !typing) Tools(ai)
             // Study a course: while one is going, what it is doing and the person's few controls.
             if (!ai.wizardOpen && AiState.PHASE >= 3) com.kaiharimoto.neue.ai.course.CourseStrip(ai)
@@ -136,8 +134,8 @@ fun AiPanel(
 }
 
 @Composable
-private fun Head(ai: AiState, phone: Boolean) {
-    val c = Mu.colors
+private fun Head(ai: AiState, phone: Boolean, dropping: Boolean = false) {
+    val c = Nu.colors
     val connection = ai.prefs.connection
     val provider = Providers.byId(connection?.provider)
     // Board `06-ai`: the name and the model's line in words, then the context's figure, Crew, Seminar and More… — no rule
@@ -178,7 +176,9 @@ private fun Head(ai: AiState, phone: Boolean) {
                 else -> who
             }
             // The model's name is the way to its settings (1.0.54): model, effort and the rest, without the setup.
-            if (provider != null && !ai.wizardOpen) {
+            if (dropping) {
+                Label("Drop it: the picture goes with your next message")
+            } else if (provider != null && !ai.wizardOpen) {
                 val source = remember { MutableInteractionSource() }
                 val hovered by source.collectIsHoveredAsState()
                 Tip("Model, effort and the rest: change them here") {
@@ -266,7 +266,7 @@ private fun headMenu(ai: AiState, folded: Boolean = false): List<MenuEntry> = if
  */
 @Composable
 private fun NameInHead(ai: AiState) {
-    val c = Mu.colors
+    val c = Nu.colors
     // Chessy's name is her own (kai): shown, never renamed here; Ai's name waits for Ai to come back
     if (com.kaiharimoto.neue.ai.chessy.LocalChessy.current != null) {
         Tip("${ai.name}'s name is her own. Switch back to Ai in Settings to rename Ai.") { AiName(ai.name, c.ink) }
@@ -281,7 +281,7 @@ private fun NameInHead(ai: AiState) {
             editing = false
         }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        MuInput(
+        Field(
             draft,
             { draft = it.take(AiPrefs.MAX_NAME) },
             Modifier.width(180.dp).onPreviewKeyEvent { e ->
@@ -300,11 +300,10 @@ private fun NameInHead(ai: AiState) {
             onSubmit = { keep() },
         )
     } else {
+        // The name is the press (no pencil: the cursor's caption says Rename, and the name never moves under the pointer).
         val source = remember { MutableInteractionSource() }
-        val hovered by source.collectIsHoveredAsState()
         Row(
             Modifier
-                .hoverable(source)
                 .cursorPointer(caption = "Rename")
                 .muClickable(interactionSource = source) {
                     draft = ai.ownName
@@ -314,27 +313,20 @@ private fun NameInHead(ai: AiState) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             AiName(ai.name, c.ink)
-            if (hovered || LocalTouchFirst.current) {
-                MuIcon(Icons.Pencil, c.ink45, Modifier.size(11.dp))
-            }
         }
     }
 }
 
-/** The panel's left edge: a rule to drag for its width, like the pool's. */
+/** The panel's left edge, to drag for its width like the pool's: drawn as nothing (no rule), the cursor says it. */
 @Composable
 private fun PanelEdge(h: NeueHolders) {
-    val c = Mu.colors
     val density = LocalDensity.current
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
     val scale = h.neue.prefs.scale
     val width = h.neue.prefs.ai.panelWidth
     // A finger needs more than 7 dp to find the edge (the red team, 2026-10, as the builder's ResizeRule): on touch the
     // grip is 32 dp wide, centred on the rule, with no layout width of its own.
     val grip = if (LocalTouchFirst.current) 32.dp else 7.dp
     Box(Modifier.width(7.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-        VRule(Modifier.width(if (hovered) 2.dp else 1.dp), color = c.ink)
         Box(
             Modifier
                 .layout { measurable, constraints ->
@@ -342,7 +334,6 @@ private fun PanelEdge(h: NeueHolders) {
                     layout(7.dp.roundToPx(), p.height) { p.place((7.dp.roundToPx() - p.width) / 2, 0) }
                 }
                 .fillMaxHeight()
-                .hoverable(source)
                 .cursor(CursorMode.DRAG, caption = h.ai.name, value = "${kotlin.math.round(width).toInt()} px")
                 .draggable(
                     rememberDraggableState { px ->
@@ -363,7 +354,7 @@ private fun PanelEdge(h: NeueHolders) {
  */
 @Composable
 private fun Tools(ai: AiState) {
-    val c = Mu.colors
+    val c = Nu.colors
     val saved = ai.h.builder.deckId != null
     Row(
         Modifier

@@ -24,10 +24,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Body
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.theme.NuGrid
 
@@ -44,7 +43,7 @@ fun CourseMonitor(ai: AiState) {
     if (!m.open) return
     // The exam watched is said as the exam (1.1.47: the dialog said "Studying" and the study's line through a sitting).
     val exam = ai.exams.running
-    MuDialog(
+    NuDialog(
         title = (if (exam) "Exam · " else "Studying · ") + (studies.current?.label ?: "a course"),
         onDismiss = { m.open = false },
         width = 1180.dp,
@@ -91,7 +90,7 @@ private fun ColumnScope.Reading(m: StudyMonitor) {
     // A new reading starts at its top.
     LaunchedEffect(r.at) { scroll.scrollTo(0) }
     SelectionContainer(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(top = 6.dp)) {
-        Body(r.text)
+        Words(r.text)
     }
 }
 
@@ -122,7 +121,7 @@ private fun ColumnScope.Writing(m: StudyMonitor) {
                     quiet = w.kind != "refused",
                 )
                 if (w.title.isNotBlank()) Words(w.title, medium = true, maxLines = 2)
-                SelectionContainer { Body(w.text.take(6_000)) }
+                SelectionContainer { Words(w.text.take(6_000)) }
             }
         }
     }

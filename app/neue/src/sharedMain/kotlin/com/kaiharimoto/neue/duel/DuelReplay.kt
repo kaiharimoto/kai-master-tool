@@ -43,12 +43,11 @@ import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.delay
 import com.kaiharimoto.neue.kit.Glyph
@@ -312,7 +311,6 @@ private fun TallyHead(cells: List<String>) {
  */
 @Composable
 private fun ResultsTable(scores: List<DuelResults.Score>, aiName: String) {
-    val c = Mu.colors
     val phone = LocalPhone.current
     Column {
         TallyHead(if (phone) listOf("Against people") else listOf("Against", "Result", "$aiName saw", "They saw", "First"))
@@ -337,7 +335,6 @@ private fun ResultsTable(scores: List<DuelResults.Score>, aiName: String) {
 /** Ai vs Ai, counted apart by the models and the decks that met: its own strip, a sentence a pairing, at ink-70 like the rest. */
 @Composable
 private fun MatchesTable(matches: List<DuelResults.MatchScore>) {
-    val c = Mu.colors
     Column {
         TallyHead(listOf("Ai vs Ai"))
         matches.forEach { m ->
@@ -349,7 +346,6 @@ private fun MatchesTable(matches: List<DuelResults.MatchScore>) {
 /** The library of replays: save the duel in play as one, open one, or let one go. */
 @Composable
 internal fun ReplayLibrary(duels: Duels, aiName: String = "Ai", coach: Reviews? = null) {
-    val c = Mu.colors
     var name by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         duels.loadReplays()
@@ -362,7 +358,7 @@ internal fun ReplayLibrary(duels: Duels, aiName: String = "Ai", coach: Reviews? 
     val scores = remember(duels.results) { DuelResults.aiAgainst(duels.results) }
     // Ai vs Ai (two sessions, one a seat): counted apart, a line per pairing of models.
     val matches = remember(duels.results) { DuelResults.aiVsAi(duels.results) }
-    MuDialog("Replays", { duels.libraryOpen = false }, width = 560.dp, description = "Every duel can be kept and watched again, a step, a phase or a turn at a time, either way — and edited, noted, or played on from any point.") {
+    NuDialog("Replays", { duels.libraryOpen = false }, width = 560.dp, description = "Every duel can be kept and watched again, a step, a phase or a turn at a time, either way — and edited, noted, or played on from any point.") {
         // One form; where a rule stood between its blocks the space doubles (§6.13).
         Form {
         if (duels.game != null) {
@@ -376,7 +372,7 @@ internal fun ReplayLibrary(duels: Duels, aiName: String = "Ai", coach: Reviews? 
         }
         if (scores.isNotEmpty() || matches.isNotEmpty()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
-                AiName(aiName, Mu.colors.ink)
+                AiName(aiName, Nu.colors.ink)
                 if (scores.isNotEmpty()) ResultsTable(scores, aiName)
                 if (matches.isNotEmpty()) MatchesTable(matches)
             }
@@ -464,11 +460,10 @@ private const val MAX_MONTHS = 12
  */
 @Composable
 private fun LessonsDialog(review: ReviewView, onClose: () -> Unit) {
-    val c = Mu.colors
     var gone by remember { mutableStateOf(emptySet<String>()) }
     var said by remember { mutableStateOf<String?>(null) }
     val left = review.lessons.filter { it.ref !in gone }
-    MuDialog(
+    NuDialog(
         title = "Teach ${review.aiName} from this duel",
         onDismiss = onClose,
         width = 640.dp,

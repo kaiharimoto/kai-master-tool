@@ -1,10 +1,12 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +43,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
@@ -64,13 +65,11 @@ import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cards.CountMark
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -100,7 +99,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
     val studio = neue.studio ?: return
-    val c = Mu.colors
     val list = neue.list(studio.listId)
     val memory = neue.studioMemory
     var query by remember { mutableStateOf(memory?.query ?: state.query) }
@@ -138,7 +136,7 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(c.paper)
+            .hold()
             // The page under it hears nothing while this is up.
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
@@ -173,7 +171,7 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Label(if (list != null) "Adding to ${list.name}" else "Search")
-                Field(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), placeholder = "A name, or words from the text — name: and text: choose one", focusRequester = focus, onFocusChange = { neue.searchFocused = it }, onSubmit = { outcome.cards.firstOrNull()?.let(::primary) }, textStyle = MuType.h2(LocalMuFonts.current), imeAction = androidx.compose.ui.text.input.ImeAction.Search)
+                Field(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), placeholder = "A name, or words from the text — name: and text: choose one", focusRequester = focus, onFocusChange = { neue.searchFocused = it }, onSubmit = { outcome.cards.firstOrNull()?.let(::primary) }, textStyle = NuType.title(LocalMuFonts.current), imeAction = androidx.compose.ui.text.input.ImeAction.Search)
                 Label(if (outcome.truncated) "${outcome.cards.size} of ${"%,d".format(outcome.matchCount)}" else "%,d".format(outcome.matchCount))
                 Tip("Also match the words printed on the card") {
                     Toggle(state.searchEffects, state::onSearchEffectsChange, name = "Text", bar = true)
@@ -200,7 +198,7 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                     LaunchedEffect(query, filter, onlyList) { grid.scrollToItem(0) }
                     if (outcome.cards.isEmpty()) {
                         Column(Modifier.padding(32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MuText(if (onlyList) "Nothing on it yet." else "No matches.", style = MuType.h1(LocalMuFonts.current))
+                            Title(if (onlyList) "Nothing on it yet." else "No matches.", maxLines = 2)
                             Words(if (onlyList) "Show every card, find one, and double-click it to put it on the list." else "Try fewer words, or turn off a filter.")
                         }
                     } else {
@@ -249,12 +247,8 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                                         dimmed = list == null && state.remaining(card) <= 0,
                                         foil = neue.prefs.foil,
                                     )
-                                    // On the list: an inverted tick in the corner, the way a chosen cover is numbered.
-                                    if (onList) {
-                                        Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(c.ink).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                            Mono("✓", color = c.paper)
-                                        }
-                                    }
+                                    // On the list: a mark in the card's corner (NEUE-UI §12), in words where a tick stood.
+                                    if (onList) CountMark("On list", Modifier.align(Alignment.TopStart).padding(6.dp))
                                 }
                             }
                         }
@@ -272,7 +266,7 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
         }
         // Narrow: the filters and the card read each come up as a sheet over the results.
         if (narrow && (filtersOut || readingOut && picked != null)) {
-            Column(Modifier.fillMaxSize().background(c.paper)) {
+            Column(Modifier.fillMaxSize().hold()) {
                 Row(
                     Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -305,7 +299,6 @@ private const val STUDIO_LIMIT = 1000
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Reading(card: Card, state: DeckBuilderState, neue: NeueState, listId: String?, onFilter: (CardFilter) -> Unit, filter: CardFilter) {
-    val c = Mu.colors
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -341,7 +334,7 @@ private fun Reading(card: Card, state: DeckBuilderState, neue: NeueState, listId
                     }
                     if (card.category == CardCategory.MONSTER && card.attribute != Attribute.UNKNOWN) {
                         val a = card.attribute
-                        Action(a.name.lowercase().replaceFirstChar { it.uppercase() }, { onFilter(filter.copy(attributes = filter.attributes + a)) }, Modifier.height(24.dp), toggled = a in filter.attributes, caption = "Filter")
+                        Action(attributeWords(a), { onFilter(filter.copy(attributes = filter.attributes + a)) }, Modifier.height(24.dp), toggled = a in filter.attributes, caption = "Filter")
                     }
                     card.archetype?.let { a -> Action(a, { onFilter(filter.copy(archetypes = filter.archetypes + a)) }, Modifier.height(24.dp), toggled = a in filter.archetypes, caption = "Filter") }
                 }

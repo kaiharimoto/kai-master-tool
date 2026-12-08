@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.duel.text.PositionGlyphs
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.Nu
 
 /**
  * A card position as a small line drawing (D.md §5¾.9, kai: "small visual graphics"): Attack stands up, Defense and Set lie
@@ -20,7 +20,7 @@ import com.kaiharimoto.neue.theme.Mu
  * its word goes beside it.
  */
 @Composable
-fun PositionGlyph(pos: CardPosition, size: Dp = 20.dp, color: Color = Mu.colors.ink, modifier: Modifier = Modifier) {
+fun PositionGlyph(pos: CardPosition, size: Dp = 20.dp, color: Color = Nu.colors.ink, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val px = kotlin.math.floor(this.size.minDimension)
         PositionGlyphs.pixels(pos, px).forEach { m -> drawRect(color, Offset(m.l, m.t), Size(m.w, m.h)) }

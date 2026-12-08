@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.world.desk
 
-import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -57,19 +56,21 @@ import com.kaiharimoto.mastertool.core.world.desk.DeskPoint
 import com.kaiharimoto.mastertool.core.world.desk.DeskRect
 import com.kaiharimoto.mastertool.core.world.desk.FocusDecision
 import com.kaiharimoto.mastertool.core.world.desk.WorldIcons
+import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.avatar.AiAvatar
 import com.kaiharimoto.neue.cursor.cursor
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuMotion
-import com.kaiharimoto.neue.world.Mono
-import com.kaiharimoto.neue.world.Small
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
+import com.kaiharimoto.neue.theme.NuMotion
+import com.kaiharimoto.neue.theme.NuType
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 
 /*
  * Ai on the desktop (1.1.x, `docs/world/DESKTOP.md` §5): Ai's own face from §4k′ — never a new character — small, going
@@ -522,7 +523,7 @@ private fun StatusPlate(
         kept[0] = status
         keptPlate[0] = plate
     }
-    val fade by animateFloatAsState(if (plate == AvatarStatus.Plate.NONE) 0f else 1f, tween(MuMotion.BASE, easing = MuMotion.ease), label = "avatar status")
+    val fade by animateFloatAsState(if (plate == AvatarStatus.Plate.NONE) 0f else 1f, tween(NuMotion.BASE, easing = NuMotion.ease), label = "avatar status")
     val said = kept[0] ?: return
     if (fade <= 0f && plate == AvatarStatus.Plate.NONE) return
     val phone = LocalPhone.current
@@ -560,8 +561,8 @@ private fun StatusPlate(
         IconView(WorldIcons.sign(said.sign), SIGN.dp, color = c.ink)
         if (full) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Small(words.verb, color = c.ink, maxLines = 1)
-                words.subject?.let { s -> if (words.named) Mono(s, color = c.ink) else Small(s, color = c.ink, maxLines = 1) }
+                NuText(words.verb, style = NuType.text(LocalMuFonts.current), color = c.ink, maxLines = 1)
+                words.subject?.let { s -> if (words.named) NuText(s, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink) else NuText(s, style = NuType.text(LocalMuFonts.current), color = c.ink, maxLines = 1) }
             }
         }
     }

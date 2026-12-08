@@ -628,7 +628,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         // An operate call carries what Claude had read since the last one that did something (E5): written by code, never by
         // Claude. A refused call takes nothing (the review of S5, finding 8), nor one that only reads, notes or narrows (the
         // second review, L10): what was read stays for the call that acts.
-        val acts = runCatching { OperatorLock.Reach.valueOf(call.reach.uppercase()) }.getOrNull()?.let(OperatorLock::acts) == true
+        val acts = OperatorLock.Reach.entries.firstOrNull { it.name.equals(call.reach, ignoreCase = true) }?.let(OperatorLock::acts) == true
         val line = if (call.tool in OperatorTools.operateNames && call.ok && acts) call.copy(because = synchronized(deliveries) { because.take() }) else call
         if (call.door == OperatorDoor.Way.TUNNEL.word) tunnelKnock = maxOf(tunnelKnock, call.at)
         synchronized(writeLock) {

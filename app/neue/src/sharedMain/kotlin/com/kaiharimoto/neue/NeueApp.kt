@@ -130,7 +130,7 @@ import com.kaiharimoto.neue.duel.DuelBarItems
 import com.kaiharimoto.neue.shootout.ShootoutBarItems
 import com.kaiharimoto.neue.duel.DuelPage
 import com.kaiharimoto.neue.prep.rememberMistakes
-import com.kaiharimoto.neue.kit.Body
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.LocalDeviceTilt
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.LocalKeepCase
@@ -141,10 +141,10 @@ import com.kaiharimoto.neue.kit.LocalTextFocus
 import com.kaiharimoto.neue.kit.LocalTilt
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuLayer
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.ProvideTextMenus
-import com.kaiharimoto.neue.kit.ToastBox
+import com.kaiharimoto.neue.kit.Notice
 import com.kaiharimoto.neue.operator.OperatorBadge
 import com.kaiharimoto.neue.operator.OperatorPlatform
 import com.kaiharimoto.neue.pages.DecksPage
@@ -174,7 +174,6 @@ import com.kaiharimoto.neue.shell.TabBar
 import com.kaiharimoto.neue.shell.TitleBar
 import com.kaiharimoto.neue.shell.windowPointer
 import com.kaiharimoto.neue.start.StartScreen
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
 import com.kaiharimoto.neue.theme.MuShell
 import com.kaiharimoto.neue.theme.NuLook
@@ -270,7 +269,7 @@ private fun Shell(h: NeueHolders) {
 private fun ShellIn(h: NeueHolders) {
     val neue = h.neue
     val state = h.builder
-    val c = Mu.colors
+    val c = Nu.colors
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val immersive = neue.immersive
@@ -406,14 +405,15 @@ private fun ShellIn(h: NeueHolders) {
             Box(
                 Modifier.fillMaxSize().drawWithContent {
                     if (h.ai.takeovers.run != null) {
-                        // the window's paper too, which the shell draws outside this box: bare paper must glitch as paper
-                        takeoverLayer.record { drawRect(c.paper); this@drawWithContent.drawContent() }
+                        // the window's paper too, held under the app while it plays (the shell draws it outside this box):
+                        // bare paper must glitch as paper
+                        takeoverLayer.record { this@drawWithContent.drawContent() }
                         h.ai.takeovers.layer = takeoverLayer
                         drawLayer(takeoverLayer)
                     } else {
                         drawContent()
                     }
-                },
+                }.then(if (h.ai.takeovers.run != null) Modifier.hold() else Modifier),
             ) {
                 // A phone (v1.3.5): the slim bar, and the pages as tabs along the bottom — or,
                 // lying down, as a strip down the left, where the height is the deck's.
@@ -560,7 +560,7 @@ private fun ShellIn(h: NeueHolders) {
                 }
                 if (neue.prefs.ai.enabled) {
                     if (h.ai.forgetAsked) {
-                        MuDialog(
+                        NuDialog(
                             title = "Forget everything",
                             onDismiss = { h.ai.forgetAsked = false },
                             width = 384.dp,
@@ -588,7 +588,7 @@ private fun ShellIn(h: NeueHolders) {
                     )
                 }
                 neue.confirmRemoveArt?.let { (card, k) ->
-                    MuDialog(
+                    NuDialog(
                         title = "Remove your picture",
                         onDismiss = { neue.confirmRemoveArt = null },
                         width = 384.dp,
@@ -606,7 +606,7 @@ private fun ShellIn(h: NeueHolders) {
                 GroupSetRenameDialog(state, neue)
                 neue.versionsOf?.let { (id, name) -> VersionsDialog(h, id, name) { neue.versionsOf = null } }
                 neue.confirmDelete?.let { (id, name) ->
-                    MuDialog(
+                    NuDialog(
                         title = "Delete deck",
                         onDismiss = { neue.confirmDelete = null },
                         width = 384.dp,
@@ -655,10 +655,9 @@ private fun ShellIn(h: NeueHolders) {
                         onLeaveFullScreen = if (neue.touchFirst) ({ h.wake(); h.run(DeskAction.IMMERSIVE) }) else null,
                     )
                 }
-                // The box being dragged over the table in deep zen: a hairline and the faintest wash.
+                // The box being dragged over the cards in deep zen: a hairline on the play surface (a mark among the cards, §12).
                 h.zen.marquee?.let { box ->
                     Canvas(Modifier.fillMaxSize()) {
-                        drawRect(c.ink06, box.topLeft, box.size)
                         drawRect(c.ink, box.topLeft, box.size, style = Stroke(1.dp.toPx()))
                     }
                 }
@@ -774,18 +773,18 @@ private fun Toasts(h: NeueHolders, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
         if (note != null) {
             LaunchedEffect(note) { delay(4000); h.updates.message = null }
-            ToastBox(note, null, {})
+            Notice(note, null, {})
         }
         if (own != null) {
             LaunchedEffect(own.id) { delay(own.lastsMs); if (h.neue.note?.id == own.id) h.neue.note = null }
-            ToastBox(own.message, own.action, {
+            Notice(own.message, own.action, {
                 own.onAction()
                 h.neue.note = null
             })
         }
         if (toast != null) {
             LaunchedEffect(toast.id) { delay(4000); h.builder.consumeToast() }
-            ToastBox(
+            Notice(
                 message = toast.message,
                 action = toast.undo?.let { "Undo" },
                 onAction = {
@@ -801,7 +800,7 @@ private fun Toasts(h: NeueHolders, modifier: Modifier) {
 private fun UpdateDialog(updates: NeueUpdates) {
     val update = updates.available ?: return
     val inPlace = update.installer != null && Platform.os == DesktopOs.WINDOWS
-    MuDialog(
+    NuDialog(
         title = "Neue Master Tool ${update.versionName}",
         onDismiss = { updates.dialogOpen = false },
         width = 672.dp,
@@ -828,7 +827,7 @@ private fun UpdateDialog(updates: NeueUpdates) {
     ) {
         Box(Modifier.heightIn(max = 360.dp).fillMaxWidth()) {
             SelectionContainer {
-                Body(
+                Words(
                     update.release.notes.ifBlank { "No notes for this release." },
                     Modifier.verticalScroll(rememberScrollState()),
                 )

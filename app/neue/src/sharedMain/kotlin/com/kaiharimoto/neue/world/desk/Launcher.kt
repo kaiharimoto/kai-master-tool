@@ -46,7 +46,7 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.RequestFocusOnce
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
@@ -384,7 +384,7 @@ internal fun DeskDialogs(h: NeueHolders) {
         is DeskDialog.Rename -> NameDialog(desk, "Rename ${d.path.substringAfterLast('/')}", "Its new path in this world", d.path, "Rename") { name ->
             world.launch { world.rename(d.path, name) }
         }
-        is DeskDialog.Delete -> MuDialog(
+        is DeskDialog.Delete -> NuDialog(
             "Delete ${d.path.substringAfterLast('/')}?",
             onDismiss = { desk.dialog = null },
             description = "${d.path} goes from this world. Its runs and pages stay.",
@@ -409,7 +409,7 @@ private fun NameDialog(desk: WorldDeskState, title: String, hint: String, start:
         desk.dialog = null
         done(name.trim())
     }
-    MuDialog(
+    NuDialog(
         title,
         onDismiss = { desk.dialog = null },
         description = hint,

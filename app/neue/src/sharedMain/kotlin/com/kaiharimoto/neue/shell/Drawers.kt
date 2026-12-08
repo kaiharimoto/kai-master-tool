@@ -39,30 +39,15 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cards.GroupMarkers
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.H2
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.IconButton
 import com.kaiharimoto.neue.kit.Action
 import androidx.compose.foundation.layout.width
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.theme.NuGrid
-import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDrawer
-import com.kaiharimoto.neue.kit.RowText
+import com.kaiharimoto.neue.kit.NuDrawer
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.Strip
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.Mu
 
 /**
  * The right-hand drawer: what the deck is checked against, and what fails it (the 1.1.2 design review, finding 4:
@@ -72,12 +57,12 @@ import com.kaiharimoto.neue.theme.Mu
 @Composable
 fun BoxScope.Drawers(state: DeckBuilderState, neue: NeueState, event: PrepEvent? = null) {
     val open = neue.drawer
-    MuDrawer(
+    NuDrawer(
         visible = open != null,
         onDismiss = { neue.drawer = null },
         header = {
-            H2("Legality")
-            Small("What the deck is checked against, and what fails it.", Modifier.padding(top = 4.dp))
+            Title("Legality")
+            Words("What the deck is checked against, and what fails it.", Modifier.padding(top = 4.dp))
         },
     ) {
         when (open) {
@@ -89,7 +74,6 @@ fun BoxScope.Drawers(state: DeckBuilderState, neue: NeueState, event: PrepEvent?
 
 @Composable
 private fun Issues(state: DeckBuilderState, neue: NeueState, event: PrepEvent?) {
-    val c = Mu.colors
     val validation = state.validation
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
@@ -117,7 +101,11 @@ private fun Issues(state: DeckBuilderState, neue: NeueState, event: PrepEvent?) 
 private fun IssueRows(state: DeckBuilderState, neue: NeueState, rows: List<DeckIssue>, severity: IssueSeverity, heading: String) {
     val failed = severity == IssueSeverity.ERROR
     Column {
-        Strip(heading, inset = NuGrid.margin) { Label(rows.size.toString(), quiet = true) }
+        // A list's head: its name in Label, its count after it, lined up with the rows.
+        Row(Modifier.fillMaxWidth().padding(horizontal = NuGrid.margin, vertical = NuGrid.unit * 2), verticalAlignment = Alignment.CenterVertically) {
+            Label(heading, Modifier.weight(1f))
+            Label(rows.size.toString(), quiet = true)
+        }
         rows.forEach { issue ->
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = NuGrid.margin, vertical = NuGrid.unit * 2),

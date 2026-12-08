@@ -36,7 +36,7 @@ import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
@@ -64,7 +64,7 @@ fun TakesDialog(h: NeueHolders) {
     val takes = h.present.takes
     val p = h.present.open
     LaunchedEffect(p?.id) { p?.let { takes.load(it.id) } }
-    MuDialog(
+    NuDialog(
         "Takes${p?.let { " of ${it.name}" } ?: ""}",
         { takes.showing = false; takes.renaming = null; takes.confirmDelete = null },
         width = 720.dp,
@@ -91,7 +91,7 @@ fun TakesDialog(h: NeueHolders) {
         }
     }
     takes.confirmDelete?.let { t ->
-        MuDialog(
+        NuDialog(
             "Delete ${t.name}?",
             { takes.confirmDelete = null },
             width = 420.dp,
@@ -191,7 +191,7 @@ private fun RenderPanel(h: NeueHolders, task: RenderTask) {
 @Composable
 fun RecordSetupDialog(h: NeueHolders) {
     val takes = h.present.takes
-    MuDialog(
+    NuDialog(
         "Camera and microphone",
         { takes.settingUp = false },
         width = 560.dp,

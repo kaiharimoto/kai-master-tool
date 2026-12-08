@@ -22,7 +22,7 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
@@ -51,7 +51,7 @@ fun SwarmStartDialog(h: NeueHolders) {
         writeSteps.isEmpty() -> "Turn on a connection that writes"
         else -> null
     }
-    MuDialog(
+    NuDialog(
         title = "Start a campaign on ${h.builder.deckName.ifBlank { "this deck" }}",
         onDismiss = close,
         width = 620.dp,

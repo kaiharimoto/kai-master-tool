@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.kit.keepsPresses
 import com.kaiharimoto.neue.kit.hold
 import androidx.compose.runtime.DisposableEffect
@@ -15,7 +18,6 @@ import com.kaiharimoto.neue.ai.chessy.chessySpot
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.WordToggle
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Toggle
@@ -24,7 +26,6 @@ import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.releasesTypingOnFinger
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -74,7 +75,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -91,23 +91,10 @@ import com.kaiharimoto.mastertool.core.deck.PlayChoice
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.neue.NeueState
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.muClickable
 import androidx.compose.ui.text.rememberTextMeasurer
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.VRule
-import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.zen.zenQuiet
 
 private fun kbd(action: DeskAction) = DeskShortcuts.chordFor(action)?.let(DeskShortcuts::kbd)
@@ -307,35 +294,6 @@ internal fun BoxScope.PaneLayer(edge: Alignment, width: Dp, margin: Dp, onDismis
     }
 }
 
-/**
- * What a hidden side pane leaves behind: a 36 px strip with the button that brings it
- * back — and the whole strip brings it back too (kai, 1.0.24: "reopen them by clicking
- * anywhere on the drawer rather than just the button"). Only while hidden: the panes
- * still hide from their own buttons. The strip is framed by the family cursor with
- * `Show`, and faintly shaded under the pointer, so it reads as the one target it is;
- * a tap on it is the same on the tablet. [modifier] carries the pool's gutter as
- * padding outside the strip, so the gutter itself stays paper that clicks nothing.
- */
-@Composable
-private fun HiddenPane(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, tip: String, chord: String?, onShow: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    val name = tip.removePrefix("Show the ").replaceFirstChar { it.uppercase() }
-    Box(
-        modifier
-            .width(36.dp)
-            .fillMaxHeight()
-            .background(animatedColor(if (hovered) Mu.colors.ink06 else androidx.compose.ui.graphics.Color.Transparent))
-            .hoverable(source)
-            .cursorPointer(caption = "Show", label = name)
-            .muClickable(interactionSource = source, onClick = onShow)
-            .padding(top = 10.dp),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Tip(tip, kbd = chord) { IconButton(icon, onShow, size = 28.dp, label = name) }
-    }
-}
-
 /** Over a pane faded out by deep zen: takes every pointer event, so nothing under it hears one. */
 @Composable
 private fun BoxScope.ZenShield(on: Boolean) {
@@ -374,7 +332,6 @@ fun RowScope.BuilderBar(
     onStepWeb: (Int) -> Unit = {},
     onOpenDeck: (String) -> Unit = {},
 ) {
-    val c = Mu.colors
     // A deck of a web (1.0.33): the web, where the deck stands in it, and ‹ › through it.
     webs?.webOf(state.deckId)?.let { web -> WebSwitch(web, webs, state, neue, onStepWeb, onOpenDeck) }
     // The field hugs the name (48 to 560 dp), so its standing stands right after it (the 1.1.2 design review, finding 2).
@@ -403,7 +360,7 @@ fun RowScope.BuilderBar(
     }
     BarGap()
     // What is played (the 1.1.2 design review, finding 3, kai's option A): Genesys stands where the region does.
-    Segmented(play, PlayChoice.entries, { it.label }, onPlay, small = true, compact = true)
+    Choice.row(play, PlayChoice.entries, { it.label }, onPlay)
     BarGap()
     // Import, Export and Picture are words everywhere now (NEUE-UI §3.3), each with `…`: each asks before it acts.
     val touch = neue.touchFirst
@@ -445,7 +402,7 @@ fun RowScope.BuilderBar(
  */
 @Composable
 fun DeckNameField(state: DeckBuilderState, modifier: Modifier = Modifier, small: Boolean = false, hug: Boolean = false) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val source = remember { MutableInteractionSource() }
     val focusManager = LocalFocusManager.current
@@ -506,7 +463,6 @@ private fun Tool(label: String, tip: String, chord: String?, onClick: () -> Unit
  */
 @Composable
 internal fun Standing(state: DeckBuilderState, neue: NeueState, compact: Boolean = false) {
-    val c = Mu.colors
     val validation = state.validation
     val issues = validation.errors.size
     val notes = validation.warnings.size
@@ -552,22 +508,19 @@ private fun Mark(words: String, tag: String?, stops: Boolean, onClick: () -> Uni
 }
 
 /**
- * A pane edge you can drag: a 1px ink rule inside a 6px grip with a resize
- * cursor. Widths are stored at a scale of one, so a pane keeps its size when
- * the interface is zoomed.
+ * A pane edge you can drag: a 7px grip of space with a resize cursor, no rule (NEUE-UI §6.13: space separates the panes).
+ * Widths are stored at a scale of one, so a pane keeps its size when the interface is zoomed.
  */
 @Composable
 private fun ResizeRule(name: String, width: Float, scale: Float, touch: Boolean, onDrag: (Float) -> Unit) {
     val density = LocalDensity.current
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
-    val c = Mu.colors
     // A finger needs more than 7dp to find the edge (rec 1): on touch the grip is
     // 32dp wide, centred on the rule, with no layout width of its own — it lies
     // over the paper at the pane's and the deck's edges, never over a card.
     val grip = if (touch) 32.dp else 7.dp
     Box(Modifier.width(7.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-        VRule(Modifier.width(if (hovered) 2.dp else 1.dp), color = c.ink)
         Box(
             Modifier
                 .zenQuiet()
@@ -684,9 +637,9 @@ private fun WebSwitch(
         }
     }
     Tip("Previous deck in the web", kbd = kbd(DeskAction.WEB_PREVIOUS)) {
-        IconButton(Icons.ChevronLeft, { onStep(-1) }, enabled = !alone, size = 32.dp, label = "Previous deck", reason = "The only deck in the web")
+        Glyph("‹", { onStep(-1) }, label = "Previous deck", enabled = !alone, reason = "The only deck in the web")
     }
     Tip("Next deck in the web", kbd = kbd(DeskAction.WEB_NEXT)) {
-        IconButton(Icons.ChevronRight, { onStep(1) }, enabled = !alone, size = 32.dp, label = "Next deck", reason = "The only deck in the web")
+        Glyph("›", { onStep(1) }, label = "Next deck", enabled = !alone, reason = "The only deck in the web")
     }
 }

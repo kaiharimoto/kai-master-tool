@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.neue.kit.Space
@@ -50,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -69,22 +70,10 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cards.GroupMarkers
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.IconButton
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.kit.percent
-import com.kaiharimoto.neue.theme.Mu
 
 /** A figure's column in the Groups panel (`1st`, `2nd`): wide enough for `>99`. */
 private val FIGURE: Dp = 32.dp
@@ -117,7 +106,7 @@ fun GroupsPanel(
     column: Boolean = false,
     onHide: (() -> Unit)? = null,
 ) {
-    val c = Mu.colors
+    val c = Nu.colors
     // Centred down the column (kai, 1.0.16): the column is taller than its groups, and
     // their top edge under the window's bar is where a reach for a row brought the bar
     // out instead. A list taller than the column still starts at the top and scrolls.
@@ -147,7 +136,7 @@ fun GroupsPanel(
         val draft = state.groupDraft
         if (draft != null) {
             Label(if (draft.isNew) "New group" else "Edit group")
-            MuInput(
+            Field(
                 value = draft.name,
                 onValueChange = state::setDraftName,
                 placeholder = "Name it",
@@ -289,7 +278,7 @@ private fun GroupRow(
     /** On lines of 24 (the side column on the desk, LAYOUT.md §3), not 32. */
     lined: Boolean = false,
 ) {
-    val c = Mu.colors
+    val c = Nu.colors
     val isolated = state.isolatedKey == group.id
     val source = remember(group.id) { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
@@ -364,7 +353,7 @@ private fun GroupRow(
                 if (name.isNotEmpty() && name != group.name) state.updateGroups { it.upsert(group.copy(name = name)) }
                 if (name.isEmpty()) text = group.name
             }
-            MuInput(
+            Field(
                 value = text,
                 onValueChange = { text = it },
                 placeholder = "Name it",
@@ -420,7 +409,6 @@ private fun GroupRow(
  */
 @Composable
 private fun PalettePicker(neue: NeueState, modifier: Modifier = Modifier) {
-    val c = Mu.colors
     // Folded to the one in use (kai, 1.0.18): the others come out on a click, and stay
     // out while one is tried after another (1.0.24) — kai: "the user is most likely going
     // to choose between the palettes to their liking". A press off the Groups panel, Esc,

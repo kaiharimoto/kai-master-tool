@@ -1,12 +1,8 @@
 package com.kaiharimoto.neue.shootout
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,11 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -59,35 +55,26 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Breathe
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.H2
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Kbd
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.Tag
-import com.kaiharimoto.neue.kit.VRule
-import com.kaiharimoto.neue.kit.animatedColor
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.byFinger
-import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onPointer
 import com.kaiharimoto.neue.pages.PageHeader
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -144,10 +131,10 @@ internal fun subtitle(s: Shootouts): String {
 /** A key's chord as the table writes it, else [fallback]. */
 internal fun keyOf(action: DeskAction, fallback: String) = DeskShortcuts.chordFor(action)?.let(DeskShortcuts::kbd) ?: fallback
 
-/** A key cap on the desk only: a phone has no keys to press (design review, 1.1.6), and [Kbd] hides it without a keyboard. */
+/** A key on the desk only: a phone has no keys to press (design review, 1.1.6), and [Keys] hides it without a keyboard. */
 @Composable
 internal fun KeyCap(text: String) {
-    if (!LocalPhone.current) Kbd(text)
+    if (!LocalPhone.current) Keys(text)
 }
 
 /**
@@ -159,24 +146,24 @@ private fun HeaderActions(h: NeueHolders, phone: Boolean) {
     val s = h.shootout
     val chosen = s.deckId ?: h.builder.deckId
     if (s.decks.isNotEmpty()) {
-        MuSelect(chosen, s.decks.map { it.id }, { id -> s.decks.firstOrNull { it.id == id }?.name ?: "Choose a deck" }, { id ->
+        Choice.menu(chosen, s.decks.map { it.id }, { id -> s.decks.firstOrNull { it.id == id }?.name ?: "Choose a deck" }, { id ->
             s.chooseDeck(if (id == h.builder.deckId) null else id)
-        }, Modifier.width(220.dp), small = true)
+        }, Modifier.width(220.dp), name = "deck")
     }
     if (s.bench != null || s.opponents.isNotEmpty()) {
         val options = listOf<String?>(null) + s.opponents.map { it.id }
-        MuSelect(s.opponentId, options, { id -> if (id == null) "The deck alone" else "Against " + (s.opponents.firstOrNull { it.id == id }?.name ?: "?") }, s::chooseOpponent, Modifier.width(240.dp), small = true)
+        Choice.menu(s.opponentId, options, { id -> if (id == null) "The deck alone" else "Against " + (s.opponents.firstOrNull { it.id == id }?.name ?: "?") }, s::chooseOpponent, Modifier.width(240.dp), name = "opponent")
     }
     // Card against card has its own results and stop: the header only leads back to the Shootout.
     if (s.view == Shootouts.View.VERSUS) {
-        MuButton("Shootout", s.versus::leave, size = BtnSize.SM, variant = BtnVariant.GHOST)
+        Action("Shootout", s.versus::leave)
         return
     }
     val onResults = s.view == Shootouts.View.RESULTS
     val none = s.handsJudged == 0
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        MuButton(
-            if (onResults) "Setup" else "Results", s::toggleResults, size = BtnSize.SM,
+        Action(
+            if (onResults) "Setup" else "Results", s::toggleResults,
             enabled = s.bench != null && (onResults || !none),
             reason = s.problem ?: "Judge a few hands first",
         )
@@ -185,7 +172,7 @@ private fun HeaderActions(h: NeueHolders, phone: Boolean) {
     // Trust is a teaching control: offered with the steps, not before (kai's choice, 1.1.8); the key still opens it.
     if (h.ai.enabled && s.teachShown) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MuButton("Trust", s.teach::openTrust, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = s.bench != null, reason = s.problem)
+            Action("Trust", s.teach::openTrust, opens = true, enabled = s.bench != null, reason = s.problem)
             if (!phone) KeyCap(keyOf(DeskAction.SHOOTOUT_TRUST, "T"))
         }
     }
@@ -196,20 +183,16 @@ private fun HeaderActions(h: NeueHolders, phone: Boolean) {
 @Composable
 private fun SetupView(h: NeueHolders) {
     val s = h.shootout
-    val c = Mu.colors
     val bench = s.bench
     val problem = s.problem
     val phone = LocalPhone.current
     if (bench == null) {
         if (problem != null) {
             EmptyState("Nothing to deal yet.", problem) {
-                if (h.builder.deckId == null) MuButton("Save the deck", { h.builder.save { h.decksReload++ } }, variant = BtnVariant.PRIMARY, arrow = true)
+                if (h.builder.deckId == null) Action("Save the deck", { h.builder.save { h.decksReload++ } }, Modifier.flushStart(), primary = true, goes = true)
             }
         } else {
-            Row(Modifier.padding(32.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Breathe()
-                Small("Reading the deck")
-            }
+            Working("Reading the deck", modifier = Modifier.padding(32.dp))
         }
         return
     }
@@ -219,40 +202,39 @@ private fun SetupView(h: NeueHolders) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            H2(bench.opponentName?.let { "Against $it" } ?: "The deck alone")
-            Body(
+            Title(bench.opponentName?.let { "Against $it" } ?: "The deck alone")
+            Words(
                 if (bench.alone) {
                     "You are shown an opening hand and who goes first, and say how often a hand like it does what the deck wants: from plays through to bricks. Each hand is chosen for what it would teach, so the ratings settle in far fewer hands than a shuffle would take."
                 } else {
                     "You are shown your hand and theirs, which game and who goes first, and say how the game goes: from a clear win to a clear loss. Each card is rated per turn and per game, game 1 and after siding, pooled so a few sided hands borrow from many game 1 ones."
                 },
-                color = c.ink70,
             )
         }
         // A first visit sees what it is about to do (Phase G, G.4): a real hand of the deck over the scale it is answered on.
         if (s.log?.trials.isNullOrEmpty()) SetupPreview(h, bench.alone, phone)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro("Which hands", color = c.ink45)
+            Label("Which hands")
             val options = listOf<Stratum?>(null) + bench.strata
             val words: (Stratum?) -> String = { st -> st?.let { ShootoutWords.situation(it, bench.opponentName) } ?: "Mixed (recommended)" }
             // Five choices across a phone do not fit, and the sided ones fell off its edge: there it is a menu.
             if (phone) {
-                MuSelect(s.pinned, options, words, { s.pinned = it }, Modifier.fillMaxWidth(), small = true)
+                Choice.menu(s.pinned, options, words, { s.pinned = it }, Modifier.fillMaxWidth(), name = "hands")
             } else {
-                Segmented(s.pinned, options, { it?.let(ShootoutWords::stratum) ?: "Mixed (recommended)" }, { s.pinned = it }, small = true)
+                Choice.row(s.pinned, options, { it?.let(ShootoutWords::stratum) ?: "Mixed (recommended)" }, { s.pinned = it }, Modifier.flushStart())
             }
         }
         if (bench.waiting.isNotEmpty()) {
             Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Micro("Waiting", color = c.ink45)
+                Label("Waiting")
                 bench.waiting.forEach { (stratum, why) ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Small(ShootoutWords.situation(stratum, bench.opponentName), color = c.ink)
-                        Small(why, Modifier.weight(1f, fill = false))
+                        Words(ShootoutWords.situation(stratum, bench.opponentName))
+                        Words(why, Modifier.weight(1f, fill = false), quiet = true)
                     }
                 }
                 val deck = s.deckId ?: h.builder.deckId
-                if (deck != null) MicroLink("Write the plans on Siding", { h.webs.side(deck, s.opponentId) })
+                if (deck != null) Action("Write the plans on Siding", { h.webs.side(deck, s.opponentId) }, Modifier.flushStart(), goes = true)
             }
         }
         // Ai's reading of the deck before the first hand (S4.3): where the ratings start, every line the person's.
@@ -266,8 +248,8 @@ private fun SetupView(h: NeueHolders) {
         if (teaching) TeachSetup(h)
         SetupActions(h, teaching)
         VersusEntry(h)
-        Help("About ten minutes is a session. Stop whenever you like: every answer is kept, and the ratings carry over to the next one. The cards are rated per copy, against the card the deck would have dealt instead.")
-        if (h.ai.enabled && !teaching) Small(TeachGate.line(s.deckTally, h.ai.name), color = c.ink70)
+        Words("About ten minutes is a session. Stop whenever you like: every answer is kept, and the ratings carry over to the next one. The cards are rated per copy, against the card the deck would have dealt instead.", quiet = true)
+        if (h.ai.enabled && !teaching) Words(TeachGate.line(s.deckTally, h.ai.name))
     }
 }
 
@@ -275,15 +257,14 @@ private fun SetupView(h: NeueHolders) {
 @Composable
 private fun SetupPreview(h: NeueHolders, alone: Boolean, phone: Boolean) {
     val s = h.shootout
-    val c = Mu.colors
     val hand = remember(s.bench) { s.sampleHand() }
     if (hand.isEmpty()) return
-    Column(Modifier.widthIn(max = 760.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Micro("A hand looks like this", color = c.ink45)
+    Column(Modifier.widthIn(max = 760.dp).padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Label("A hand looks like this")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             hand.forEachIndexed { i, id -> key(i, id) { HandCard(h, id, if (phone) 56.dp else 88.dp, role = s.roleOf(id)) } }
         }
-        Body(ShootoutWords.question(alone), color = c.ink)
+        Words(ShootoutWords.question(alone))
         AnswerScale(true, {}, alone, phone)
     }
 }
@@ -293,14 +274,10 @@ private fun SetupPreview(h: NeueHolders, alone: Boolean, phone: Boolean) {
 @Composable
 private fun TrialView(h: NeueHolders, phone: Boolean) {
     val s = h.shootout
-    val c = Mu.colors
     val p = s.proposal
     val bench = s.bench
     if (p == null || bench == null) {
-        Row(Modifier.padding(32.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Breathe()
-            Small(if (s.teach.routing) "${h.ai.name} is judging a hand of a kind it has earned" else "Choosing a hand")
-        }
+        Working(if (s.teach.routing) "${h.ai.name} is judging a hand of a kind it has earned" else "Choosing a hand", modifier = Modifier.padding(32.dp))
         return
     }
     var hint by remember { mutableStateOf<Answer?>(null) }
@@ -308,23 +285,23 @@ private fun TrialView(h: NeueHolders, phone: Boolean) {
     Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = if (phone) 10.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 12.dp)) {
         // The situation, and the session's progress.
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            H2(ShootoutWords.situation(p.stratum, bench.opponentName), Modifier.weight(1f), maxLines = 2)
-            if (!phone) Small(progressWords(s), color = c.ink45, maxLines = 1)
+            Title(ShootoutWords.situation(p.stratum, bench.opponentName), Modifier.weight(1f), maxLines = 2)
+            if (!phone) Words(progressWords(s), quiet = true, maxLines = 1)
         }
-        if (phone) Small(progressWords(s), color = c.ink45, maxLines = 2)
+        if (phone) Words(progressWords(s), quiet = true, maxLines = 2)
         TeachBanner(h)
         if (s.sessionMs >= ShootoutRun.SESSION_MS) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Small("Ten minutes in: a good place to stop. Every answer is kept.")
-                MicroLink("Stop and see the results", s::stop)
+                Words("Ten minutes in: a good place to stop. Every answer is kept.")
+                Action("Stop and see the results", s::stop)
             }
         }
         // Fatigue (S4.1): what the session's answers say of its pace, as a suggestion only.
         s.fatigue?.let { f ->
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Small(f.words, color = c.ink)
-                MicroLink("Stop here", s::stop)
-                MicroLink("Carry on", s::carryOn)
+                Words(f.words)
+                Action("Stop here", s::stop)
+                Action("Carry on", s::carryOn)
             }
         }
         val asking = s.asking
@@ -340,7 +317,6 @@ private fun TrialView(h: NeueHolders, phone: Boolean) {
 @Composable
 private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, phone: Boolean, hint: Answer?, setHint: (Answer?) -> Unit) {
     val s = h.shootout
-    val c = Mu.colors
     run {
         BoxWithConstraints(
             Modifier
@@ -352,9 +328,10 @@ private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, p
                 is Proposal.Rate -> RateHands(h, p, maxWidth, maxHeight, phone)
                 is Proposal.Compare -> CompareHands(h, p, maxWidth, maxHeight, phone)
             }
+            // The answer a swipe would give, in Medium over the hands on a ground that stands over them (§6.9).
             hint?.let { a ->
-                Box(Modifier.align(Alignment.TopCenter).background(c.ink).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Micro(ShootoutWords.label(a, alone), color = c.paper)
+                Box(Modifier.align(Alignment.TopCenter).holdOver().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Words(ShootoutWords.label(a, alone), medium = true, maxLines = 1)
                 }
             }
         }
@@ -364,14 +341,14 @@ private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, p
         when (p) {
             is Proposal.Rate -> {
                 // The one question every rating asks, over its answers (design review, 1.1.6).
-                Body(ShootoutWords.question(alone), color = c.ink)
+                Words(ShootoutWords.question(alone))
                 AnswerScale(s.thinking, s::answer, alone, phone, aiSaid = h.shootout.teach.shownVerdict(h.ai.enabled), aiName = h.ai.name)
                 WhyRow(h, s.marks.tags, s.marks.decisive, alone, phone, s::toggleTag)
             }
             is Proposal.Compare -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Body("Which would you rather open with?", Modifier.weight(1f), color = c.ink)
-                MuButton("← This one", { s.prefer(true) }, enabled = !s.thinking)
-                MuButton("This one →", { s.prefer(false) }, enabled = !s.thinking)
+                Words("Which would you rather open with?", Modifier.weight(1f))
+                Action("← This one", { s.prefer(true) }, enabled = !s.thinking, reason = "Thinking")
+                Action("This one →", { s.prefer(false) }, enabled = !s.thinking, reason = "Thinking")
             }
         }
         if (!phone) KeysLine(p is Proposal.Compare, alone)
@@ -385,17 +362,17 @@ private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, p
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WhyRow(h: NeueHolders, tags: List<String>, decisive: Int?, alone: Boolean, phone: Boolean, toggle: (String) -> Unit) {
-    val c = Mu.colors
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro("Why, if you like", Modifier.align(Alignment.CenterVertically).padding(end = 4.dp), color = c.ink45)
+        Label("Why, if you like", Modifier.align(Alignment.CenterVertically).padding(end = 4.dp))
+        // Each reason a word that stays on (§6.5): Medium while it is on the hand, quiet while it is not.
         Reasons.tagsFor(alone).forEach { tag ->
-            key(tag) { Tag(Reasons.words(tag), tag in tags, { toggle(tag) }, caption = if (tag in tags) "Take it off" else "Why it went so") }
+            key(tag) { Action(Reasons.words(tag), { toggle(tag) }, toggled = tag in tags, caption = if (tag in tags) "Take it off" else "Why it went so") }
         }
         val named = decisive?.let { h.shootout.card(it)?.name ?: it.toString() }
-        Small(
+        Words(
             if (named != null) "Decided by $named" else if (phone) "Tap the card that decided it" else "Click the card that decided it",
             Modifier.align(Alignment.CenterVertically).padding(start = 6.dp),
-            color = if (named != null) c.ink else c.ink45,
+            quiet = named == null,
             maxLines = 1,
         )
     }
@@ -408,37 +385,36 @@ private fun WhyRow(h: NeueHolders, tags: List<String>, decisive: Int?, alone: Bo
 @Composable
 private fun WhyView(h: NeueHolders, a: Shootouts.WhyAsk, alone: Boolean, phone: Boolean, modifier: Modifier) {
     val s = h.shootout
-    val c = Mu.colors
     val t = a.trial
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 12.dp)) {
-        H2(a.question, maxLines = 3)
+        Title(a.question, maxLines = 3)
         val given = if (t.kind == StoredTrial.COMPARE) {
             if (t.prefer == StoredTrial.LEFT) "You chose the first hand." else "You chose the second hand."
         } else {
             Answer.entries.firstOrNull { it.name == t.answer }?.let { "You answered: ${ShootoutWords.label(it, alone)}." } ?: ""
         }
-        Small(given, color = c.ink70)
+        Words(given)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             if (t.kind == StoredTrial.RATE) {
                 val shown = TrialDraws.Shown(t.hand, emptyList(), null, false)
                 Hand(h, shown, maxWidth, maxHeight, if (phone) 6.dp else 12.dp, phone, roles = true, deciding = a.decisive, onMark = s::markDeciding)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Small("First: " + t.left.joinToString(", ") { s.card(it)?.name ?: it.toString() }, maxLines = 2)
-                    Small("Second: " + t.right.joinToString(", ") { s.card(it)?.name ?: it.toString() }, maxLines = 2)
+                    Words("First: " + t.left.joinToString(", ") { s.card(it)?.name ?: it.toString() }, maxLines = 2)
+                    Words("Second: " + t.right.joinToString(", ") { s.card(it)?.name ?: it.toString() }, maxLines = 2)
                 }
             }
         }
         if (t.kind == StoredTrial.RATE) WhyRow(h, a.tags, a.decisive, alone, phone, s::toggleTag)
-        MuInput(a.note, s::whyNote, Modifier.fillMaxWidth().widthIn(max = 760.dp), placeholder = "A few words, if you like: “they had Imperm for my only starter”")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            MuButton("Done", { s.closeWhy(true) }, variant = BtnVariant.PRIMARY, size = BtnSize.SM)
-            MuButton("Skip", { s.closeWhy(false) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+        Field(a.note, s::whyNote, Modifier.fillMaxWidth().widthIn(max = 760.dp), placeholder = "A few words, if you like: “they had Imperm for my only starter”")
+        Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Action("Skip", { s.closeWhy(false) })
+            Action("Done", { s.closeWhy(true) }, primary = true)
             if (!phone) {
                 KeyCap(keyOf(DeskAction.SHOOTOUT_START, "Enter"))
-                Help("done", color = c.ink45)
+                Label("done", quiet = true)
                 KeyCap("Esc")
-                Help("skip", color = c.ink45)
+                Label("skip", quiet = true)
             }
         }
     }
@@ -451,31 +427,30 @@ private fun WhyView(h: NeueHolders, a: Shootouts.WhyAsk, alone: Boolean, phone: 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KeysLine(compare: Boolean, alone: Boolean) {
-    val c = Mu.colors
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (compare) {
             KeyCap("${keyOf(DeskAction.SHOOTOUT_LEFT, "←")} ${keyOf(DeskAction.SHOOTOUT_RIGHT, "→")}")
-            Help("choose", color = c.ink45)
+            Label("choose", quiet = true)
         } else {
             KeyCap("${keyOf(DeskAction.SHOOTOUT_ANSWER_1, "1")}–${keyOf(DeskAction.SHOOTOUT_ANSWER_5, "5")}")
-            Help("answer", color = c.ink45)
+            Label("answer", quiet = true)
         }
         KeyCap(keyOf(DeskAction.SHOOTOUT_DRAW_MINE, "D"))
-        Help(if (alone) "draw" else "draw for you", color = c.ink45)
+        Label(if (alone) "draw" else "draw for you", quiet = true)
         if (!alone) {
             KeyCap(keyOf(DeskAction.SHOOTOUT_DRAW_THEIRS, "Shift D"))
-            Help("for them", color = c.ink45)
+            Label("for them", quiet = true)
         }
         if (!compare) {
             KeyCap("${keyOf(DeskAction.SHOOTOUT_TAG_BRICKED, "B")} ${if (alone) "" else "${keyOf(DeskAction.SHOOTOUT_TAG_INTERRUPTED, "I")} ${keyOf(DeskAction.SHOOTOUT_TAG_OUT_RESOURCED, "O")}"}".trim())
-            Help("why", color = c.ink45)
+            Label("why", quiet = true)
             KeyCap(keyOf(DeskAction.SHOOTOUT_DECIDING, "C"))
-            Help("the card that decided it", color = c.ink45)
+            Label("the card that decided it", quiet = true)
         }
         KeyCap(keyOf(DeskAction.SHOOTOUT_RESULTS, "R"))
-        Help("results", color = c.ink45)
+        Label("results", quiet = true)
         KeyCap("Esc")
-        Help("stop", color = c.ink45)
+        Label("stop", quiet = true)
     }
 }
 
@@ -553,10 +528,9 @@ private fun ordinal(n: Int): String = when (n) {
  */
 @Composable
 internal fun HandHead(words: String, draw: String, key: String, phone: Boolean, onDraw: () -> Unit) {
-    val c = Mu.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Micro(words, Modifier.weight(1f), color = c.ink45, maxLines = if (phone) 2 else 1)
-        MuButton(draw, onDraw, variant = BtnVariant.GHOST, size = BtnSize.SM)
+        Label(words, Modifier.weight(1f), maxLines = if (phone) 2 else 1)
+        Action(draw, onDraw)
         if (!phone) KeyCap(key)
     }
 }
@@ -581,36 +555,32 @@ private fun CompareHands(h: NeueHolders, p: Proposal.Compare, width: Dp, height:
         if (stacked) {
             Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
                 pairs.forEach { (left, hand) ->
-                    key(left) { Choice(h, left, hand, width - 24.dp, room / 2 - 48.dp, gap, phone, Modifier.fillMaxWidth().weight(1f)) }
+                    key(left) { HandChoice(h, left, hand, width - 24.dp, room / 2 - 48.dp, gap, phone, Modifier.fillMaxWidth().weight(1f)) }
                 }
             }
         } else {
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap * 2)) {
                 pairs.forEach { (left, hand) ->
-                    key(left) { Choice(h, left, hand, width / 2 - gap * 2 - 24.dp, room - 64.dp, gap / 2, phone, Modifier.weight(1f).fillMaxSize()) }
+                    key(left) { HandChoice(h, left, hand, width / 2 - gap * 2 - 24.dp, room - 64.dp, gap / 2, phone, Modifier.weight(1f).fillMaxSize()) }
                 }
             }
         }
     }
 }
 
+/** One of the two hands: a press on it chooses it. No box round it: the space between them parts them, the cursor names it. */
 @Composable
-private fun Choice(h: NeueHolders, left: Boolean, hand: TrialDraws.Ordered, width: Dp, height: Dp, gap: Dp, phone: Boolean, modifier: Modifier) {
+private fun HandChoice(h: NeueHolders, left: Boolean, hand: TrialDraws.Ordered, width: Dp, height: Dp, gap: Dp, phone: Boolean, modifier: Modifier) {
     val s = h.shootout
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
     Column(
         modifier
-            .border(if (hovered) 2.dp else 1.dp, if (hovered) c.ink else c.ink25)
-            .hoverable(source)
             .cursorPointer(caption = "Open with this", showsWords = true)
-            .muClickable(enabled = !s.thinking, interactionSource = source) { s.prefer(left) }
+            .muClickable(enabled = !s.thinking) { s.prefer(left) }
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro(if (left) "This hand" else "Or this hand", Modifier.weight(1f), color = c.ink70)
+            Label(if (left) "This hand" else "Or this hand", Modifier.weight(1f))
             KeyCap(if (left) "←" else "→")
         }
         Hand(h, TrialDraws.Shown(hand.opening, emptyList(), hand.draw, false), width, height, gap, phone, roles = true)
@@ -629,11 +599,11 @@ private const val DRAWN_SHORT = "Drawn · not rated"
 private const val TOP_WORDS = "Off the top · drawn by effects, then the turn's draw"
 private const val TOP_SHORT = "Off the top"
 
-/** The drawn cards' label's height, and the hairline's room either side. */
+/** The drawn cards' label's height. */
 private val DRAWN_LABEL = 18.dp
 
 /**
- * How a hand's cards stand in rows. On the desk, one row: the rated cards, a hairline, the drawn ones. On a phone, up to
+ * How a hand's cards stand in rows. On the desk, one row: the rated cards, a space, the drawn ones. On a phone, up to
  * three in a row, else rows of up to four — and with draws by effects, rows of four, the drawn cards after the rated ones
  * in the last row, apart, so a hand of six with two draws is still two rows, never three of thumbnails (1.1.5).
  */
@@ -661,12 +631,12 @@ private fun handRows(rated: List<Pair<Int, String?>>, drawn: List<Pair<Int, Stri
 /** Cards to a row on a phone without draws: up to three in one row, else two rows of up to four. */
 private fun phoneAcross(n: Int): Int = if (n <= 3) n.coerceAtLeast(1) else minOf(4, (n + 1) / 2)
 
-/** The hairline between the rated cards and the drawn ones, with its room either side. */
-private fun separator(gap: Dp): Dp = gap * 2 + 1.dp
+/** The space between the rated cards and the drawn ones: three gaps where cards stand one apart (§6.13, no rule). */
+private fun separator(gap: Dp): Dp = gap * 3
 
 /**
  * A hand as card art in [handRows], each card as large as [width] × [height] allows; the turn's draw wears "Draw", cards
- * drawn by effects "+1", "+2"… after a hairline, under "Drawn by effects · not rated" (design review, 1.1.6). Once an
+ * drawn by effects "+1", "+2"… after a space, under "Drawn by effects · not rated" (design review, 1.1.6). Once an
  * effect has taken the top card, the turn's draw stands after the drawn ones, in the order the cards came off the deck,
  * under "Off the top" (1.1.7).
  */
@@ -677,7 +647,6 @@ internal fun Hand(
     deciding: Int? = null,
     onMark: ((Int) -> Unit)? = null,
 ) {
-    val c = Mu.colors
     // Each card's group under it (Phase G, G.4): the band under a hand was paper, and the groups are how the deck is read.
     val roleOf: ((Int) -> String?)? = if (roles) h.shootout::roleOf else null
     val chip = if (roleOf != null) ROLE_CHIP else 0.dp
@@ -696,14 +665,13 @@ internal fun Hand(
             key(r) {
                 Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Bottom) {
                     row.rated.forEachIndexed { i, (id, mark) -> key("r", i, id) { HandCard(h, id, cardW, mark, roleOf?.invoke(id), decided = id == deciding, onMark = onMark) } }
-                    if (row.rated.isNotEmpty() && row.drawn.isNotEmpty()) {
-                        VRule(Modifier.height(cardW / CARD_RATIO), color = c.ink45)
-                    }
+                    // The rated cards and the drawn ones a space apart: the row's gaps either side of it make [separator].
+                    if (row.rated.isNotEmpty() && row.drawn.isNotEmpty()) Space(width = gap)
                     if (row.drawn.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             if (row.labelled) {
                                 val words = if (hand.shifted) (if (phone) TOP_SHORT else TOP_WORDS) else if (phone) DRAWN_SHORT else DRAWN_WORDS
-                                Micro(words, Modifier.height(DRAWN_LABEL - 2.dp), color = c.ink45)
+                                Label(words, Modifier.height(DRAWN_LABEL - 2.dp), quiet = true)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                                 row.drawn.forEachIndexed { i, (id, mark) -> key("d", i, id) { HandCard(h, id, cardW, mark, roleOf?.invoke(id), decided = id == deciding, onMark = onMark) } }
@@ -726,14 +694,13 @@ internal fun HandCard(
     h: NeueHolders, id: Int, width: Dp, mark: String? = null, role: String? = null,
     decided: Boolean = false, onMark: ((Int) -> Unit)? = null,
 ) {
-    val c = Mu.colors
     if (role == null) {
         HandCardFace(h, id, width, mark, decided, onMark)
         return
     }
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         HandCardFace(h, id, width, mark, decided, onMark)
-        Micro(role, Modifier.fillMaxWidth().height(ROLE_CHIP - 2.dp), color = c.ink45, align = TextAlign.Center)
+        Label(role, Modifier.fillMaxWidth().height(ROLE_CHIP - 2.dp), quiet = true, align = TextAlign.Center)
     }
 }
 
@@ -743,7 +710,6 @@ private val ROLE_CHIP = 16.dp
 @Composable
 private fun HandCardFace(h: NeueHolders, id: Int, width: Dp, mark: String?, decided: Boolean = false, onMark: ((Int) -> Unit)? = null) {
     val s = h.shootout
-    val c = Mu.colors
     val card = s.card(id)
     val size = Modifier.size(width, width / CARD_RATIO)
     // A press marks the card that decided the hand (S4.1): the click a mouse makes, the tap a finger makes. Innermost, so
@@ -751,7 +717,7 @@ private fun HandCardFace(h: NeueHolders, id: Int, width: Dp, mark: String?, deci
     fun Modifier.marking(): Modifier = if (onMark == null) this else cursorPointer(caption = if (decided) "Unmark" else "Decided it").muClickable { onMark(id) }
     Box {
         if (card == null) {
-            Box(size.marking(), contentAlignment = Alignment.Center) { Mono(id.toString()) }
+            Box(size.marking(), contentAlignment = Alignment.Center) { Label(id.toString(), quiet = true) }
         } else {
             val unmarked = remember(card) { card.copy(tcgBanStatus = BanStatus.UNLIMITED, ocgBanStatus = BanStatus.UNLIMITED) }
             NeueCard(
@@ -761,19 +727,21 @@ private fun HandCardFace(h: NeueHolders, id: Int, width: Dp, mark: String?, deci
                 foil = h.neue.prefs.foil,
             )
         }
+        val small = width < 72.dp
         if (mark != null) {
-            // A small card wears a short tag, or the tag outgrows the card: D for the turn's draw.
-            val small = width < 72.dp
-            Box(Modifier.align(Alignment.TopStart).background(c.ink).padding(horizontal = if (small) 3.dp else 6.dp, vertical = if (small) 1.dp else 2.dp)) {
-                Micro(if (small && mark == "Draw") "D" else mark, color = c.paper)
+            // A small card wears a short tag, or the tag outgrows the card: D for the turn's draw. The word stands on a ground
+            // over the art (§6.9), never an ink block.
+            Box(Modifier.align(Alignment.TopStart).holdOver().padding(horizontal = if (small) 3.dp else 6.dp)) {
+                Label(if (small && mark == "Draw") "D" else mark)
             }
         }
         if (decided) {
-            // The card that decided it (S4.1): framed in ink, and said, so a glance tells which.
-            Box(Modifier.matchParentSize().border(3.dp, c.ink))
-            val small = width < 72.dp
-            Box(Modifier.align(Alignment.BottomCenter).background(c.ink).padding(horizontal = if (small) 3.dp else 6.dp, vertical = if (small) 1.dp else 2.dp)) {
-                Micro(if (small) "✓" else "Decided it", color = c.paper)
+            // The card that decided it (S4.1): said on its foot, so a glance tells which; a small card wears the focus
+            // triangle in its place (§6.6), paper with an ink edge over the art.
+            if (small) {
+                FocusMark(true, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), onCard = true)
+            } else {
+                Box(Modifier.align(Alignment.BottomCenter).holdOver().padding(horizontal = 6.dp)) { Label("Decided it") }
             }
         }
     }
@@ -829,22 +797,22 @@ internal fun Modifier.swipeToAnswer(onHint: (Answer?) -> Unit, onAnswer: (Answer
 
 @Composable
 internal fun ReadingStrip(card: Card?) {
-    val c = Mu.colors
     Box(Modifier.fillMaxWidth().height(56.dp)) {
         if (card != null) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Micro(card.name, color = c.ink)
-                Small(card.description.replace('\n', ' '), maxLines = 2)
+                Label(card.name)
+                Words(card.description.replace('\n', ' '), maxLines = 2)
             }
         } else {
-            Help(if (LocalPhone.current) "Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip." else "Hover a card to read it.")
+            Words(if (LocalPhone.current) "Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip." else "Hover a card to read it.", quiet = true)
         }
     }
 }
 
 /**
  * The five answers, best to worst, each a word and its band in tens ("Clear win · 8+ in 10"); on the desk each under its
- * key. In supervised mode Ai's answer is marked on its own box, [aiSaid], with its name inset (design review, 1.1.6).
+ * key. In supervised mode Ai's answer is marked in its own place, [aiSaid], with its name over it (design review, 1.1.6).
+ * Each answer is its column of words, a whole press wide; no box round it (Neue UI): the cursor's caption names it.
  */
 @Composable
 internal fun AnswerScale(thinking: Boolean, onAnswer: (Answer) -> Unit, alone: Boolean, phone: Boolean, aiSaid: Answer? = null, aiName: String = "") {
@@ -857,44 +825,35 @@ internal fun AnswerScale(thinking: Boolean, onAnswer: (Answer) -> Unit, alone: B
 
 @Composable
 private fun AnswerBox(thinking: Boolean, onAnswer: (Answer) -> Unit, a: Answer, alone: Boolean, phone: Boolean, ai: String?, modifier: Modifier) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
     val label = ShootoutWords.label(a, alone)
-    // Hovered is a heavier rule, not an inverted box (Neue UI).
-    run {
-        val inner = Mu.colors
-        Box(
-            modifier
-                .border(if (ai != null || hovered) 2.dp else 1.dp, c.ink)
-                .hoverable(source)
-                .cursorPointer(caption = label, showsWords = true, enabled = !thinking)
-                .muClickable(enabled = !thinking, interactionSource = source) { onAnswer(a) },
+    Box(
+        modifier
+            .cursorPointer(caption = label, showsWords = true, enabled = !thinking)
+            .muClickable(enabled = !thinking) { onAnswer(a) },
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = if (phone) 6.dp else 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = if (phone) 6.dp else 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // A phone has no keys: the band alone, which fits its width.
-                    if (!phone) Mono(ShootoutWords.keyOf(a).toString(), color = inner.ink)
-                    // A phone's box has room for the band or Ai's tag, not both side by side.
-                    if (phone && ai != null) AiTag(ai) else Mono(ShootoutWords.band(a), color = inner.ink45)
-                }
-                Micro(label, color = inner.ink, maxLines = if (phone) 2 else 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // A phone has no keys: the band alone, which fits its width.
+                if (!phone) Label(ShootoutWords.keyOf(a).toString())
+                // A phone's place has room for the band or Ai's name, not both side by side.
+                if (phone && ai != null) AiTag(ai) else Label(ShootoutWords.band(a), quiet = true)
             }
-            if (ai != null && !phone) {
-                AiTag(ai, Modifier.align(Alignment.TopEnd))
-            }
+            // Ai's answer is "this one": its words in Medium.
+            Words(label, medium = ai != null, maxLines = if (phone) 2 else 1)
+        }
+        if (ai != null && !phone) {
+            AiTag(ai, Modifier.align(Alignment.TopEnd).padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
 }
 
-/** Ai's name inset on the box it chose: ink, the page's own tag. */
+/** Ai's name over the answer it chose, in Label: the page's own tag, no block round it. */
 @Composable
 private fun AiTag(name: String, modifier: Modifier = Modifier) {
-    val c = Mu.colors
-    Box(modifier.background(c.ink).padding(horizontal = 6.dp, vertical = 2.dp)) { Micro(name, color = c.paper) }
+    Label(name, modifier)
 }
 
 /** The page's keys (`DeskScope.SHOOTOUT`), and the same actions from the palette and the menus. */

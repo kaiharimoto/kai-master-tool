@@ -37,14 +37,16 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.model.Hsb
 import com.kaiharimoto.mastertool.core.present.SlideColor
 import com.kaiharimoto.mastertool.core.present.Theme
+import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.LocalOverlays
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.ink25
 
 /**
  * Choosing a colour for something on a slide (1.0.70): the theme's own colours first, by
@@ -83,7 +85,7 @@ fun ColorField(value: String?, theme: Theme, onChange: (String?) -> Unit, modifi
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Swatch(shown, 18)
-        Small(describe(value), maxLines = 1)
+        NuText(describe(value), style = NuType.text(LocalMuFonts.current), maxLines = 1)
     }
 }
 
@@ -133,7 +135,7 @@ private fun ColorPanel(value: String?, theme: Theme, none: Boolean, onChange: (S
         Modifier.width(264.dp).background(c.paper).border(1.dp, c.ink).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Micro("Theme", color = c.ink70)
+        NuText("Theme", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink70)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (none) Box(Modifier.cursorPointer(label = "No colour").muClickable { pick(null) }) { Swatch(null, 24, current == null) }
             Theme.TOKENS.forEach { t ->
@@ -143,7 +145,7 @@ private fun ColorPanel(value: String?, theme: Theme, none: Boolean, onChange: (S
                 }
             }
         }
-        Micro("Colours", color = c.ink70)
+        NuText("Colours", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink70)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SPREAD.forEach { hex ->
                 Box(Modifier.cursorPointer(label = hex).muClickable { pick(hex) }) {
@@ -151,7 +153,7 @@ private fun ColorPanel(value: String?, theme: Theme, none: Boolean, onChange: (S
                 }
             }
         }
-        Micro("Any colour", color = c.ink70)
+        NuText("Any colour", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink70)
         // Saturation across, brightness down, at the hue below.
         val pure = Color(0xFF000000.toInt() or Hsb.toRgb(hue, 1f, 1f))
         Canvas(
@@ -200,7 +202,7 @@ private fun ColorPanel(value: String?, theme: Theme, none: Boolean, onChange: (S
         }
         var hex by remember(current) { mutableStateOf(current?.takeUnless { it.startsWith("@") } ?: SlideColor.toHex(argb)) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MuInput(hex, { v -> hex = v; SlideColor.hex(v)?.let { pick(SlideColor.toHex(it)) } }, Modifier.weight(1f), placeholder = "#RRGGBB", mono = true, dense = true)
+            Field(hex, { v -> hex = v; SlideColor.hex(v)?.let { pick(SlideColor.toHex(it)) } }, Modifier.weight(1f), placeholder = "#RRGGBB", dense = true)
             MicroLink("Done", close)
         }
     }
@@ -222,7 +224,7 @@ fun ThemeSwatch(theme: Theme, selected: Boolean, onClick: () -> Unit, modifier: 
                 drawRect(col(t), Offset(size.width * (0.1f + i * 0.13f), size.height * 0.68f), Size(size.width * 0.1f, size.height * 0.14f))
             }
         }
-        Small(theme.name, maxLines = 1)
-        if (caption != null) Small(caption, color = c.ink45, maxLines = 1)
+        NuText(theme.name, style = NuType.text(LocalMuFonts.current), maxLines = 1)
+        if (caption != null) NuText(caption, style = NuType.text(LocalMuFonts.current), color = c.ink45, maxLines = 1)
     }
 }

@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Label
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,14 +27,6 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.effects.LocalEffectsHolders
 import com.kaiharimoto.neue.field.FieldCache
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -44,7 +39,6 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun CardWorth(card: Card, state: DeckBuilderState) {
     val h = LocalEffectsHolders.current ?: return
-    val c = Mu.colors
     // How lists like this deck play the card (Phase G, G.5): from the field a field tool last read, never fetched here.
     val field = h.field
     LaunchedEffect(state.deck, field.read) { field.ask(state.deck) }
@@ -53,15 +47,12 @@ internal fun CardWorth(card: Card, state: DeckBuilderState) {
     val canonical = CardIdentity.canonical(card.id, state.index::byId)
     ofField?.let { r ->
         val row = r.of(canonical, section) ?: r.of(canonical, DeckSection.SIDE)
-        Small(
-            "Field: " + (row?.let { StrategyRatios.line(it, r.lists) } ?: "in none of ${r.lists} lists") + " like yours (${r.name})" +
-                (row?.takeIf { it.section == DeckSection.SIDE && section != DeckSection.SIDE }?.let { ", sided" } ?: ""),
-            color = c.ink70,
-        )
+        Words("Field: " + (row?.let { StrategyRatios.line(it, r.lists) } ?: "in none of ${r.lists} lists") + " like yours (${r.name})" +
+                (row?.takeIf { it.section == DeckSection.SIDE && section != DeckSection.SIDE }?.let { ", sided" } ?: ""))
     }
     // Cards like this one (Phase G, G.7): the pool shows them, only what the rules in force let in.
     val inDeck = (state.deck.main + state.deck.extra + state.deck.side).any { CardIdentity.canonical(it, state.index::byId) == canonical }
-    MuButton("Cards like this", { h.neue.showLike(state, listOf(card), "Like ${card.name}", freed = card.takeIf { inDeck }) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+    Action("Cards like this", { h.neue.showLike(state, listOf(card), "Like ${card.name}", freed = card.takeIf { inDeck }) })
     // Its history on the Forbidden & Limited lists kept here (Phase G, G.7: F4's first half), years only. Read off the frame
     // thread (the first read is a file); the lists are refreshed in the background when due, for the next card read.
     val region = if (state.format == Format.OCG) Format.OCG else Format.TCG
@@ -69,7 +60,7 @@ internal fun CardWorth(card: Card, state: DeckBuilderState) {
     val history by produceState<String?>(null, card.id, region) {
         value = withContext(Dispatchers.IO) { h.banlists.history(region)?.let { BanlistWords.line(it.historyOf(card, state.index::byName)) } }
     }
-    history?.let { Small("On the lists: $it", color = c.ink70) }
+    history?.let { Words("On the lists: $it") }
     if (card.requiredSection() != DeckSection.MAIN) return
     val s = h.shootout
     val r = s.results?.takeIf { s.deckId != null && s.deckId == state.deckId }
@@ -79,35 +70,33 @@ internal fun CardWorth(card: Card, state: DeckBuilderState) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (r != null && row != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Micro("Shootout" + (s.bench?.opponentName?.let { " against $it" } ?: ""), Modifier.weight(1f))
-                Micro("Per copy", Modifier.width(96.dp), color = c.ink45)
-                Micro("1 more", Modifier.width(56.dp), color = c.ink45)
+                Label("Shootout" + (s.bench?.opponentName?.let { " against $it" } ?: ""), Modifier.weight(1f))
+                Label("Per copy", Modifier.width(96.dp), quiet = true)
+                Label("1 more", Modifier.width(56.dp), quiet = true)
             }
             r.strata.mapNotNull { st -> row.cells[st]?.let { st to it } }.forEach { (stratum, cell) ->
                 key(stratum) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Small(ShootoutWords.stratum(stratum), Modifier.weight(1f), color = c.ink, maxLines = 1)
+                        Words(ShootoutWords.stratum(stratum), Modifier.weight(1f), maxLines = 1)
                         if (cell.trials == 0) {
-                            Mono("unrated", Modifier.width(152.dp), color = c.ink45)
+                            Words("unrated", Modifier.width(152.dp), quiet = true, maxLines = 1)
                         } else {
-                            Mono("${ShootoutWords.points(cell.estimate.value)} ±${ShootoutWords.points(cell.estimate.halfWidth95).removePrefix("+")}", Modifier.width(96.dp), color = c.ink)
-                            Mono(row.next[stratum]?.let { ShootoutWords.points(it.value) } ?: "", Modifier.width(56.dp), color = c.ink70)
+                            Words("${ShootoutWords.points(cell.estimate.value)} ±${ShootoutWords.points(cell.estimate.halfWidth95).removePrefix("+")}", Modifier.width(96.dp), maxLines = 1)
+                            Words(row.next[stratum]?.let { ShootoutWords.points(it.value) } ?: "", Modifier.width(56.dp), maxLines = 1)
                         }
                     }
                 }
             }
-            Help("Points of win chance from your Shootout answers, with the 95 % range; 1 more is a further copy in another card's place.", color = c.ink45)
+            Words("Points of win chance from your Shootout answers, with the 95 % range; 1 more is a further copy in another card's place.", quiet = true)
         }
         // The 41st card: the Mapper's paired run with one more copy, the same hands dealt both ways.
         if (held in 1..2) {
-            MuButton(
+            Action(
                 "One more copy, on the same hands",
                 {
                     h.mapper.compareChange(DeckChange(into = card.id.value))
                     h.neue.go(Page.MAPPER)
                 },
-                variant = BtnVariant.GHOST,
-                size = BtnSize.SM,
             )
         }
     }

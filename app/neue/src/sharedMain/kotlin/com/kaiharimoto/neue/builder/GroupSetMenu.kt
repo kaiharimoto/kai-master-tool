@@ -22,7 +22,7 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.RequestFocusOnce
 import com.kaiharimoto.neue.kit.Tip
 
@@ -87,7 +87,7 @@ internal fun GroupSetRenameDialog(state: DeckBuilderState, neue: NeueState) {
         neue.renamingSet = null
         state.renameGroupSet(id, name)
     }
-    MuDialog(
+    NuDialog(
         "Rename the set",
         onDismiss = { neue.renamingSet = null },
         width = 384.dp,

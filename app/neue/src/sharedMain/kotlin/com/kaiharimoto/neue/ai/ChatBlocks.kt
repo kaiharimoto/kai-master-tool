@@ -30,12 +30,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.text.Align
 import com.kaiharimoto.mastertool.core.ai.text.Block
 import com.kaiharimoto.mastertool.core.ai.text.ChatChart
@@ -46,15 +44,14 @@ import com.kaiharimoto.neue.Viewing
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Breathe
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuType
 
 /**
  * The blocks a reply draws beyond words (1.0.46, kai: "I want the AI to draw tables and
@@ -70,7 +67,7 @@ import com.kaiharimoto.neue.theme.MuType
  */
 @Composable
 internal fun TableBlock(block: Block.Table, styled: @Composable (List<Inline>) -> androidx.compose.ui.text.AnnotatedString) {
-    val c = Mu.colors
+    val c = Nu.colors
     val f = LocalMuFonts.current
     val all = listOf(block.header) + block.rows
     val columns = all.maxOf { it.size }
@@ -78,8 +75,9 @@ internal fun TableBlock(block: Block.Table, styled: @Composable (List<Inline>) -
     val numeric = (0 until columns).map { col ->
         block.rows.isNotEmpty() && plain.drop(1).all { r -> r.getOrNull(col)?.trim().orEmpty().let { it.isEmpty() || NUMBER.matches(it) } }
     }
-    val headStyle = MuType.mono(f, 11.sp).copy(fontWeight = FontWeight.Medium)
-    val bodyStyle = MuType.small(f)
+    // NEUE-UI §6.14: the header as labels, the rows in text; no rules, no zebra.
+    val headStyle = NuType.label(f)
+    val bodyStyle = NuType.text(f)
     val measurer = rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     // One cell's padding each side; a little over for card names set in medium weight.
@@ -105,11 +103,7 @@ internal fun TableBlock(block: Block.Table, styled: @Composable (List<Inline>) -
         when (val fit = TableFit.fit(natural, minimum, room)) {
             is TableLayout.Widths -> Column(Modifier) {
                 all.forEachIndexed { r, cells ->
-                    Row(
-                        Modifier
-                            .let { if (r == 0) it.background(c.ink06) else it }
-                            .padding(vertical = 6.dp),
-                    ) {
+                    Row(Modifier.padding(vertical = 6.dp)) {
                         (0 until columns).forEach { col ->
                             val align = when (block.align.getOrNull(col)) {
                                 Align.RIGHT -> TextAlign.End
@@ -120,7 +114,7 @@ internal fun TableBlock(block: Block.Table, styled: @Composable (List<Inline>) -
                                 styled(cells.getOrNull(col).orEmpty()),
                                 Modifier.width(with(density) { fit.widths[col].toDp() }).padding(horizontal = 8.dp),
                                 style = (if (r == 0) headStyle else bodyStyle).copy(textAlign = align),
-                                color = if (r == 0) c.ink70 else c.ink,
+                                color = c.ink,
                             )
                         }
                     }
@@ -136,13 +130,15 @@ internal fun TableBlock(block: Block.Table, styled: @Composable (List<Inline>) -
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        MuText(styled(cells.getOrNull(0).orEmpty()), style = bodyStyle.copy(fontWeight = FontWeight.Medium), color = c.ink)
+                        MuText(styled(cells.getOrNull(0).orEmpty()), style = NuType.textMedium(f), color = c.ink)
                         (1 until columns).forEach { col ->
                             val cell = cells.getOrNull(col).orEmpty()
-                            if (cell.isEmpty()) return@forEach
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                MuText(styled(block.header.getOrNull(col).orEmpty()), Modifier.width(label), style = headStyle, color = c.ink45)
-                                MuText(styled(cell), Modifier.weight(1f), style = bodyStyle, color = c.ink)
+                            // An if, never a return@ out of this composable lambda (NonLocalReturnTest).
+                            if (cell.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MuText(styled(block.header.getOrNull(col).orEmpty()), Modifier.width(label), style = headStyle, color = c.quiet)
+                                    MuText(styled(cell), Modifier.weight(1f), style = bodyStyle, color = c.ink)
+                                }
                             }
                         }
                     }
@@ -174,16 +170,17 @@ internal fun ChartBlock(chart: ChatChart.Chart) {
     val c = Mu.colors
     val f = LocalMuFonts.current
     val measurer = rememberTextMeasurer()
-    val mono = MuType.mono(f, 10.sp)
+    // The chart's words in the kit's label (12 Medium, tabular figures): its marks below are content, in ink (NEUE-UI §6.19).
+    val words = NuType.label(f)
     val fills = listOf(c.ink, c.ink45, c.ink12, Color.Transparent)
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (chart.title.isNotBlank()) MuText(chart.title, style = MuType.small(f).copy(fontWeight = FontWeight.Medium), color = c.ink)
+        if (chart.title.isNotBlank()) Words(chart.title, medium = true)
         val height: Dp = when (chart.type) {
             ChatChart.Type.HBAR -> (chart.labels.size * (14 + 8 * chart.series.size) + 8).coerceAtLeast(60).dp
             else -> 176.dp
         }
         Canvas(Modifier.fillMaxWidth().height(height)) {
-            val labelStyle = mono.copy(color = c.ink70)
+            val labelStyle = words.copy(color = c.ink)
             when (chart.type) {
                 ChatChart.Type.HBAR -> horizontal(chart, fills, c.ink, c.ink12, labelStyle, measurer)
                 else -> vertical(chart, fills, c.ink, c.ink12, labelStyle, measurer)
@@ -194,7 +191,7 @@ internal fun ChartBlock(chart: ChatChart.Chart) {
                 chart.series.forEachIndexed { i, s ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.size(10.dp).background(fills[i % fills.size]).border(1.dp, c.ink).drawBehind { if (i % fills.size == 3) hatch(Offset.Zero, size, c.ink) })
-                        Small(s.name.ifBlank { "Series ${i + 1}" }, color = c.ink70)
+                        Words(s.name.ifBlank { "Series ${i + 1}" })
                     }
                 }
             }
@@ -329,11 +326,8 @@ private fun DrawScope.horizontal(
     drawLine(grid, Offset(labelW, 0f), Offset(labelW, size.height), 1.dp.toPx())
 }
 
-/** A chart or strip still being written: a quiet working line, not raw JSON. */
+/** A chart or strip still being written: what it is doing, in words (NEUE-UI §6.15), not raw JSON. */
 @Composable
 internal fun PendingBlock(block: Block.Pending) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Breathe(running = true)
-        Mono(block.what, color = Mu.colors.ink45)
-    }
+    Working("${block.what}…")
 }

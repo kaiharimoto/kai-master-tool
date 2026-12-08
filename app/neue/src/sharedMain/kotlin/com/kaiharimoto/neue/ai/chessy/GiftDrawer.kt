@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.ai.chessy
 
-import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import com.kaiharimoto.neue.kit.keepsPresses
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -49,19 +46,22 @@ import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftMeshes
 import com.kaiharimoto.mastertool.core.duel.dice.Quat
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.keepsPresses
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.ink12
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /**
  * The chest's drawer (kai, 1.1.31: "once received, they're collected and the user can open them in a chest drawer
@@ -114,25 +114,25 @@ internal fun GiftDrawer(
             // the head: what it is, how much is yours, and Close
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Micro("Keepsakes", color = c.ink45)
+                    NuText("Keepsakes", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45)
                     MuText("$name's gifts", style = MuType.h2(f), color = c.ink)
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Mono("${progress.have} / ${progress.of}", color = c.ink, size = 14.sp)
+                    NuText("${progress.have} / ${progress.of}", style = NuType.textMedium(LocalMuFonts.current), maxLines = 1, color = c.ink)
                     Box(
                         Modifier.width(if (compact) 96.dp else 160.dp).height(6.dp).border(1.dp, c.ink).drawBehind {
                             drawRect(c.ink, size = Size(size.width * progress.share, size.height))
                         },
                     )
                 }
-                MuButton("Close", onClose, size = BtnSize.SM)
+                Action("Close", onClose)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (k in listOf(GiftKind.HEART, GiftKind.PHOTO, GiftKind.CUPCAKE, GiftKind.CARD, GiftKind.NOTE)) {
                     val (have, of) = progress.perKind[k] ?: (0 to 0)
-                    if (of > 0 && (!compact || k == GiftKind.CARD || k == GiftKind.NOTE)) Mono("${k.title} $have/$of", color = c.ink70)
+                    if (of > 0 && (!compact || k == GiftKind.CARD || k == GiftKind.NOTE)) NuText("${k.title} $have/$of", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink70)
                 }
-                if (!compact) { Spacer(Modifier.weight(1f)); Mono("${progress.received} given", color = c.ink45) }
+                if (!compact) { Spacer(Modifier.weight(1f)); NuText("${progress.received} given", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45) }
             }
             val grid: @Composable (Modifier) -> Unit = { mod ->
                 BoxWithConstraints(mod) {
@@ -146,7 +146,7 @@ internal fun GiftDrawer(
                             GiftKind.NOTE.title to catalog.ofKind(GiftKind.NOTE),
                         )) {
                             if (items.isEmpty()) continue
-                            Micro(title, color = c.ink70)
+                            NuText(title, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink70)
                             for (row in items.chunked(across)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                                     for (item in row) GiftTile(item, collection, cards, looked.id == item.id, tile, { frame }, { clock }) { looked = item }
@@ -195,7 +195,7 @@ private fun GiftTile(item: GiftItem, collection: GiftCollection, cards: (Int) ->
             card = if (owned && item.kind == GiftKind.CARD) cards(item.passcode) else null,
         )
         if (!owned) MuText("?", style = MuType.h2(LocalMuFonts.current), color = c.ink45)
-        else if (collection.times(item.id) > 1) Mono("×${collection.times(item.id)}", Modifier.align(Alignment.BottomEnd).padding(4.dp), color = c.ink70)
+        else if (collection.times(item.id) > 1) NuText("×${collection.times(item.id)}", Modifier.align(Alignment.BottomEnd).padding(4.dp), style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink70)
     }
 }
 
@@ -212,14 +212,14 @@ private fun GiftDetail(item: GiftItem, collection: GiftCollection, cards: (Int) 
     val f = LocalMuFonts.current
     val owned = collection.owned(item.id)
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Micro(item.kind.title, color = c.ink45)
+        NuText(item.kind.title, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45)
         MuText(if (owned) item.name else "Not yet received", style = MuType.h2(f), color = c.ink)
         if (owned) {
             MuText(item.description, style = MuType.body(f), color = c.ink70)
-            Mono(if (collection.times(item.id) == 1) "Received once" else "Received ×${collection.times(item.id)}", color = c.ink45)
+            NuText(if (collection.times(item.id) == 1) "Received once" else "Received ×${collection.times(item.id)}", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45)
             val units = remember(item.give) { ChessyType.layout(item.give).units }
             ChessySay(item.give, units, CHESSY_NAME, 0f, caretOn = { false }, textSize = if (compact) 15.sp else 16.sp)
-            MuButton("Take out", { onTakeOut(item) }, variant = BtnVariant.PRIMARY, size = if (compact) BtnSize.SM else BtnSize.MD)
+            Action("Take out", { onTakeOut(item) }, Modifier.flushStart(), primary = true)
         } else {
             MuText("Fill her hearts and she might make you this one. Every gift is a surprise.", style = MuType.body(f), color = c.ink70)
         }

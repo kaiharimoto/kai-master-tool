@@ -36,7 +36,7 @@ import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.present.SEARCH_DEBOUNCE_MS
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +93,7 @@ internal fun OpponentDialog(start: Matchup?, state: DeckBuilderState, onDismiss:
     }
     val taken = taken(now = false)
     val width = if (LocalTouchFirst.current) 64.dp else 56.dp
-    MuDialog(
+    NuDialog(
         title = if (start == null) "New opponent" else "Edit opponent",
         onDismiss = onDismiss,
         width = 640.dp,

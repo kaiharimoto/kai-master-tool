@@ -22,7 +22,7 @@ import com.kaiharimoto.mastertool.core.ydk.DeckQrCode
 import com.kaiharimoto.mastertool.core.ydk.DeckQrGrid
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 
 /**
@@ -64,7 +64,7 @@ fun QrDialog(shown: QrShown, onCopy: () -> Unit, onDismiss: () -> Unit) {
         val cols = DeckQrGrid.columns(count, roomAcross.value, roomDown.value, gap.value, label.value)
         val side = DeckQrGrid.side(count, cols, roomAcross.value, roomDown.value, gap.value, label.value).dp.coerceIn(200.dp, 880.dp)
         val gridWidth = side * cols + gap * (cols - 1).coerceAtLeast(0)
-        MuDialog(
+        NuDialog(
             title = shown.name,
             onDismiss = onDismiss,
             width = gridWidth.coerceAtLeast(320.dp) + 48.dp,

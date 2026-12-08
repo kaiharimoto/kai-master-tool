@@ -465,7 +465,7 @@ internal class AiMeta(private val h: NeueHolders, private val ai: AiState) {
         )
         val issues = runCatching { rules.validate(deck, index::byId, day) }.getOrNull()
         val names = h.field.archived()
-        val kept = names.mapNotNull(FieldArchive::key).filter { it.format == format.name.uppercase() }.sortedByDescending { it.day }
+        val kept = names.mapNotNull(FieldArchive::key).filter { it.format.equals(format.name, ignoreCase = true) }.sortedByDescending { it.day }
         val nearest = FieldArchive.pick(names, day, format.name)
         val text = buildString {
             val title = rules.listName

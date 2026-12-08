@@ -49,7 +49,7 @@ import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.kit.percent
 import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuMotion
+import com.kaiharimoto.neue.theme.NuMotion
 import kotlinx.coroutines.delay
 import com.kaiharimoto.neue.kit.Ambient
 

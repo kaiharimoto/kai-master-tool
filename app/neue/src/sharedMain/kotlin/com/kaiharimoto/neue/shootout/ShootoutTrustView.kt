@@ -39,12 +39,12 @@ import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 
 // The trust panel and the rubric (Phase S stage 3, S.md §6½ "What the person sees"). Every number opens its trials.
@@ -59,11 +59,10 @@ import com.kaiharimoto.neue.theme.NuGrid
 internal fun TrustDialog(h: NeueHolders) {
     val s = h.shootout
     val t = s.teach
-    val c = Mu.colors
     val r = t.trust
     val phone = LocalPhone.current
     val name = h.ai.name
-    MuDialog(
+    NuDialog(
         title = "Trust",
         onDismiss = { t.trustOpen = false },
         width = 880.dp,
@@ -163,7 +162,6 @@ private fun Details(h: NeueHolders, r: TrustReport) {
 /** The bars' scale, once over the rows: 50% at the left, 100% at the right, and the tick that is the person's bar. */
 @Composable
 private fun ScaleHead(bar: Double) {
-    val c = Mu.colors
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.weight(1f))
         Box(Modifier.width(NUMBER_COLUMN))
@@ -189,7 +187,6 @@ private val BAR_WORD = 56.dp
 @Composable
 private fun KindRow(h: NeueHolders, k: KindTrust, bar: Double, phone: Boolean) {
     val s = h.shootout
-    val c = Mu.colors
     val share = k.share
     val number: @Composable () -> Unit = {
         if (share != null) {
@@ -206,7 +203,7 @@ private fun KindRow(h: NeueHolders, k: KindTrust, bar: Double, phone: Boolean) {
     }
     Column(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit)) {
         if (phone) {
-            Words(k.kind.words.replaceFirstChar { it.uppercase() }, maxLines = 2)
+            Words(k.kind.sentence, maxLines = 2)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 number()
                 Box(Modifier.weight(1f).height(14.dp)) { AgreementBar(k.range, k.sureRange, bar) }
@@ -214,7 +211,7 @@ private fun KindRow(h: NeueHolders, k: KindTrust, bar: Double, phone: Boolean) {
             state(Modifier)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Words(k.kind.words.replaceFirstChar { it.uppercase() }, Modifier.weight(1f), maxLines = 1)
+                Words(k.kind.sentence, Modifier.weight(1f), maxLines = 1)
                 Box(Modifier.width(NUMBER_COLUMN)) { number() }
                 Box(Modifier.width(BAR_WIDTH).height(14.dp)) { AgreementBar(k.range, k.sureRange, bar) }
                 state(Modifier.width(STATE_COLUMN))
@@ -225,19 +222,19 @@ private fun KindRow(h: NeueHolders, k: KindTrust, bar: Double, phone: Boolean) {
 }
 
 /**
- * Agreement in ink: 50% to 100% across (the scale's head names both ends and the bar's tick); the range thin, the range
- * on the hands Ai was sure of thick, the person's bar a tick that the thick range's left end must clear.
+ * Agreement, a chart's marks (NEUE-UI §6.19), as the shared axis draws a card: 50% to 100% across (the scale's head names
+ * both ends and the bar's tick); the range thin and quiet, the range on the hands Ai was sure of thick in ink, the person's
+ * bar a tick that the thick range's left end must clear. The faint rule across was a wash and is gone.
  */
 @Composable
 private fun AgreementBar(all: Range, sure: Range, bar: Double) {
-    val c = Mu.colors
+    val c = Nu.colors
     Box(
         Modifier.fillMaxWidth().height(14.dp).drawBehind {
             val w = size.width
             val mid = size.height / 2
             fun x(v: Double) = (((v - 0.5) / 0.5).coerceIn(0.0, 1.0) * w).toFloat()
-            drawLine(c.ink12, Offset(0f, mid), Offset(w, mid), 1.dp.toPx())
-            drawLine(c.ink45, Offset(x(all.lower), mid), Offset(x(all.upper), mid), 1.dp.toPx())
+            drawLine(c.quiet, Offset(x(all.lower), mid), Offset(x(all.upper), mid), 1.dp.toPx())
             if (sure.upper > sure.lower) drawLine(c.ink, Offset(x(sure.lower), mid), Offset(x(sure.upper), mid), 3.dp.toPx())
             val b = x(bar)
             drawRect(c.ink, Offset(b - 0.5.dp.toPx(), 0f), Size(1.dp.toPx(), size.height))
@@ -277,12 +274,11 @@ private val SURE = listOf(0.7, 0.8, 0.9)
 internal fun RubricDialog(h: NeueHolders) {
     val s = h.shootout
     val t = s.teach
-    val c = Mu.colors
     val target = s.rubricTarget()
     val entries = remember(s.rubricText) { s.rubricText?.let { AiMemory.parse(it).entries }.orEmpty() }
     val themes = remember(s.log?.notes) { RubricNotes.recurring(s.log?.notes.orEmpty()) }
     var draft by remember { mutableStateOf("") }
-    MuDialog(
+    NuDialog(
         title = "Rubric",
         onDismiss = { t.rubricOpen = false },
         width = 720.dp,

@@ -77,7 +77,7 @@ import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.byFinger
 import com.kaiharimoto.neue.kit.muClickable
@@ -500,7 +500,7 @@ private fun FromGroupsDialog(h: NeueHolders, p: Presentation) {
     val present = h.present
     if (!present.confirmFromGroups) return
     val n = com.kaiharimoto.mastertool.core.present.edit.EditorEdits.deckSlides(p)
-    MuDialog(
+    NuDialog(
         "Make the deck slides again?",
         { present.confirmFromGroups = false },
         description = "This replaces the $n deck slides with one for each group, as a new profile has. Their notes, builds and anything added to them go with them; Undo brings them back.",

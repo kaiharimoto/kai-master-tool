@@ -10,7 +10,7 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.Voice
@@ -26,7 +26,7 @@ fun VoiceDialog(ai: AiState) {
     val model = ai.voiceModel
     // Asked for by the duel's push-to-talk (1.0.87): its own words, since Ai may be off.
     val duel = ai.voiceForDuel
-    MuDialog(
+    NuDialog(
         title = if (duel) "Speak your moves" else "Voice on this computer",
         onDismiss = { ai.voiceAsk = false },
         width = 520.dp,

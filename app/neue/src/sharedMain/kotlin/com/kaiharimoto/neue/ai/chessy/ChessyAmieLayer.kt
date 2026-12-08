@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.ai.chessy
 
-import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -67,20 +66,19 @@ import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftCatalog
 import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftCollection
 import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftItem
 import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftKind
-import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftPlay
 import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftMeshes
-import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftModel
+import com.kaiharimoto.mastertool.core.ai.chessy.gifts.GiftPlay
 import com.kaiharimoto.mastertool.core.ai.chessy.toys.PetToys
 import com.kaiharimoto.mastertool.core.ai.chessy.toys.ToyEvent
-import com.kaiharimoto.mastertool.core.duel.dice.V3
-import com.kaiharimoto.mastertool.core.model.CardId
-import com.kaiharimoto.neue.ai.chessy.GiftInk.glitchIn
 import com.kaiharimoto.mastertool.core.ai.chessy.toys.ToyHit
 import com.kaiharimoto.mastertool.core.ai.chessy.toys.ToyKind
 import com.kaiharimoto.mastertool.core.audio.PetSound
+import com.kaiharimoto.mastertool.core.duel.dice.V3
 import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.chessy.ChessyInk.particles
+import com.kaiharimoto.neue.ai.chessy.GiftInk.glitchIn
 import com.kaiharimoto.neue.ai.chessy.PetToysInk.catnip
 import com.kaiharimoto.neue.ai.chessy.PetToysInk.feather
 import com.kaiharimoto.neue.ai.chessy.PetToysInk.flakes
@@ -88,21 +86,22 @@ import com.kaiharimoto.neue.ai.chessy.PetToysInk.mouse
 import com.kaiharimoto.neue.ai.chessy.PetToysInk.wand
 import com.kaiharimoto.neue.ai.chessy.PetToysInk.yarn
 import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuColors
-import com.kaiharimoto.neue.theme.MuType
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.ink06
+import com.kaiharimoto.neue.theme.ink12
+import com.kaiharimoto.neue.theme.ink25
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Chessy's petting mode (kai, 2026-10: "an Easter egg … like Pokemon Amie, where Chessy becomes bigger and takes over the
@@ -727,12 +726,7 @@ fun ChessyAmieLayer(ai: AiState) {
                 unit = { ch.w }, shift = { part -> if (part == 1) V3(0.0, 0.0, toys.gifts.chest.drawer * .42) else V3.ZERO },
             )
             val collected = collection().progress(catalog)
-            Mono(
-                "${collected.have}/${collected.of}",
-                Modifier.offset { IntOffset((ch.x - 16f * px).toInt(), (floorY + 6f * px).toInt()) },
-                color = c.ink45,
-                size = if (compact) 9.sp else 11.sp,
-            )
+            NuText("${collected.have}/${collected.of}", Modifier.offset { IntOffset((ch.x - 16f * px).toInt(), (floorY + 6f * px).toInt()) }, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45)
 
             // her, where her body is: hopping, leaning, squashing and stretching about her base; swaying on catnip
             Box(
@@ -784,8 +778,8 @@ fun ChessyAmieLayer(ai: AiState) {
                     ) {
                         Canvas(Modifier.fillMaxSize()) { cropMarks(c.ink45, 12.dp.toPx(), 1.5.dp.toPx()) }
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(bottom = 8.dp)) {
-                            Micro(if (compact) kind.short else kind.title, color = c.ink, size = if (compact) 10.sp else 12.sp)
-                            if (!compact || faded) Mono(if (faded) "Refills in ${refill}s" else kind.hint, color = c.ink45, size = if (compact) 9.sp else 11.sp)
+                            NuText(if (compact) kind.short else kind.title, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink)
+                            if (!compact || faded) NuText(if (faded) "Refills in ${refill}s" else kind.hint, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45)
                         }
                     }
                 }
@@ -833,7 +827,7 @@ fun ChessyAmieLayer(ai: AiState) {
             // a gift you have never had before: New, over it, a moment
             newGift?.first?.let { g ->
                 Box(Modifier.offset { toyFrame; IntOffset((g.x - 24f * px).toInt(), (g.y + g.highest() - 30f * px).toInt()) }.background(c.ink).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                    Micro("New", color = c.paper, size = 10.sp)
+                    NuText("New", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.paper)
                 }
             }
 
@@ -873,13 +867,12 @@ fun ChessyAmieLayer(ai: AiState) {
             ) {
                 Fondness({ amie.fondness }, { frame }, large = !compact)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MuButton(
+                    Action(
                         if (soundOn) "Sound on" else "Sound off",
                         { ai.h.neue.update { it.copy(ai = it.ai.copy(petSound = !it.ai.petSound)) } },
-                        variant = BtnVariant.SUBTLE,
                         toggled = soundOn,
                     )
-                    MuButton("Bye-bye", { ai.closeAmie() })
+                    Action("Bye-bye", { ai.closeAmie() })
                 }
             }
         }
@@ -1021,7 +1014,7 @@ private fun Fondness(fondness: () -> Float, frame: () -> Int, large: Boolean = t
     val c = Mu.colors
     val pips = remember { MarkList(5) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Micro(CHESSY_NAME, color = c.ink, size = if (large) 13.sp else 11.sp)
+        NuText(CHESSY_NAME, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink)
         // read in the draw: a particle's frame redraws the hearts, never recomposes the layer
         val step = if (large) 30f else 20f
         Canvas(Modifier.size((step * 5f).dp, (if (large) 26 else 20).dp)) {

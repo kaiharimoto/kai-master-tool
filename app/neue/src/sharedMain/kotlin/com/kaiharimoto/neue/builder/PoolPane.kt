@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.theme.HoldGroundWhile
 import com.kaiharimoto.neue.theme.GroundRest
 import com.kaiharimoto.neue.kit.Action
@@ -11,12 +16,9 @@ import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
 import com.kaiharimoto.neue.ai.chessy.chessySpot
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import com.kaiharimoto.mastertool.core.layout.DeckFitter
-import com.kaiharimoto.neue.kit.Breathe
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.cursor.cursorPointer
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.imePadding
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.mastertool.core.input.CursorMode
@@ -68,8 +70,6 @@ import com.kaiharimoto.neue.kit.onPointer
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.neue.Studio
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.onContextMenu
@@ -83,21 +83,9 @@ import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.zen.zenDeep
 import com.kaiharimoto.neue.zen.zenQuiet
-import com.kaiharimoto.neue.kit.Hatch
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Kbd
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSwitch
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 
 /**
  * The card pool: search at the top, filters under it when asked for, results
@@ -118,7 +106,6 @@ fun PoolPane(
     /** The height of everything above the results, for a phone's dock to rest on at its lowest (v1.3.5). */
     onHeader: ((Int) -> Unit)? = null,
 ) {
-    val c = Mu.colors
     val focus = remember { FocusRequester() }
     val touch = neue.touchFirst
     // A tablet: touch, not a phone (whose dock is wider and keeps its words as they are).
@@ -254,18 +241,18 @@ fun PoolPane(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.index.size == 0 -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Hatch(Modifier.fillMaxWidth().aspectRatio(3f), live = state.isSyncing, color = c.ink25)
-                    Small(if (state.isSyncing) "Fetching the card pool" else state.syncMessage ?: "No card pool yet", color = c.ink70)
+                    // In words while it comes (NEUE-UI §6.15), where a hatch stood.
+                    if (state.isSyncing) Working("Fetching the card pool") else Words(state.syncMessage ?: "No card pool yet")
                 }
                 state.results.isEmpty() -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val list = neue.list(neue.prefs.poolList)
                     if (list != null && list.ids.isEmpty()) {
-                        MuText("Nothing on it yet.", style = MuType.h1(LocalMuFonts.current))
-                        Small("Press L on any card, or use its menu, to put it on ${list.name}. Or search for cards to add.", color = c.ink70)
-                        MicroLink("Add cards", { neue.studio = Studio(list.id, focus = !neue.touchFirst) }, color = c.ink)
+                        Title("Nothing on it yet.", maxLines = 2)
+                        Words("Press L on any card, or use its menu, to put it on ${list.name}. Or search for cards to add.")
+                        Action("Add cards", { neue.studio = Studio(list.id, focus = !neue.touchFirst) }, Modifier.flushStart())
                     } else {
-                        MuText("No matches.", style = MuType.h1(LocalMuFonts.current))
-                        Small("Try fewer words, or turn off a filter.", color = c.ink70)
+                        Title("No matches.", maxLines = 2)
+                        Words("Try fewer words, or turn off a filter.")
                     }
                 }
                 else -> {
@@ -377,7 +364,6 @@ private class DeckSized(private val target: Dp) : GridCells {
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun ListsRow(neue: NeueState) {
-    val c = Mu.colors
     val lists = neue.prefs.cardLists
     val showing = neue.list(neue.prefs.poolList)
     // A finger's tags are 32dp and 12dp apart (touch swarm, rec 18); the desk's a size down.
@@ -454,7 +440,7 @@ internal fun PoolSearchLine(
         // two lines of them (slice 4c).
         lead = {},
         field = {
-            MuInput(
+            Field(
                 value = query,
                 onValueChange = onQuery,
                 placeholder = placeholder,

@@ -44,13 +44,14 @@ import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
 import kotlinx.coroutines.launch
@@ -85,7 +86,7 @@ fun LivingDocDialog(ai: AiState) {
             }
             val doc = read?.doc ?: GuideDoc("", emptyList())
             val reports = read?.reports.orEmpty()
-            MuDialog(
+            NuDialog(
                 title = "How ${open.deckName} plays",
                 onDismiss = { ai.docOpen = null },
                 width = 880.dp,
@@ -153,7 +154,7 @@ fun LivingDocDialog(ai: AiState) {
             val doc = androidx.compose.runtime.produceState(GuideDoc("", emptyList()), stamp.intValue) {
                 value = withContext(Dispatchers.IO) { GuideDoc.profile(ai.files.read(AiMemory.path(MemoryKind.USER))) }
             }.value
-            MuDialog(
+            NuDialog(
                 title = "What ${ai.name} knows about you",
                 onDismiss = { ai.docOpen = null },
                 width = 760.dp,
@@ -285,7 +286,7 @@ private fun LazyListScope.sections(doc: GuideDoc, empty: String, proofOf: (Strin
         }
         items(s.entries.size) { k ->
             val e = s.entries[k]
-            val c = Mu.colors
+            val c = Nu.colors
             val f = LocalMuFonts.current
             Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Label("–", quiet = true)
@@ -329,7 +330,7 @@ private fun ProofLine(p: Proven) {
     val words = when (p.status) {
         // Ai's own code said apart from the app's (W.4d), wherever a number shows its proof.
         Proven.Status.CHECKED -> (if (Evidence.byCode(p)) "Computed by Ai's code · " else "Checked · ") + p.proofs.joinToString(" · ") { proof -> Evidence.proofWords(proof) }
-        else -> Ledger.mark(p).orEmpty().replaceFirstChar { it.uppercase() }
+        else -> Ledger.mark(p).orEmpty().replaceFirstChar(Char::titlecase)
     }
     // A contradicted number is said in Medium, never in colour; a checked one is quiet.
     Words(words, medium = p.status == Proven.Status.CONTRADICTED, quiet = p.status == Proven.Status.CHECKED)
@@ -341,7 +342,7 @@ private fun ProofLine(p: Proven) {
  */
 @Composable
 internal fun EndReport(ai: AiState, report: SessionReport) {
-    val c = Mu.colors
+    val c = Nu.colors
     val scope = rememberCoroutineScope()
     var making by remember { mutableStateOf(false) }
     val log = remember(report) { ai.files.reports(report.deckId).ifEmpty { listOf(report) } }

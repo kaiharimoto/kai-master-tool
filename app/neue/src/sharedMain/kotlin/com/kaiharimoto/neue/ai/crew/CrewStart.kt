@@ -30,7 +30,7 @@ import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.neue.ai.AiState
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 
@@ -84,7 +84,7 @@ fun CrewStartDialog(ai: AiState) {
         ai.crewStartOpen = false
         ai.crewProposal = null
     }
-    MuDialog(
+    NuDialog(
         title = if (p != null) "${ai.name} proposes a crew" else "Start a crew",
         onDismiss = close,
         width = 560.dp,
@@ -167,7 +167,7 @@ fun CrewStartDialog(ai: AiState) {
                             is Routes.Resolved.To -> v.words
                             is Routes.Resolved.Not -> v.why
                         }
-                        Words("${role.replaceFirstChar { it.uppercase() }}s: $words")
+                        Words("${role.replaceFirstChar(Char::titlecase)}s: $words")
                     }
                     changed.forEach { (role, was) ->
                         Words("Changed since you last started this: ${role}s now run on ${was.second}, not ${was.first}.", medium = true)

@@ -150,7 +150,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             val of = book.entries.filter { it.kind == kind }
             if (of.isEmpty()) return@forEach
             appendLine()
-            appendLine("## ${kind.word.replaceFirstChar { it.uppercase() }}s")
+            appendLine("## ${kind.word.replaceFirstChar(Char::titlecase)}s")
             of.forEach { appendLine(); appendLine(PlaybookSearch.render(it)) }
         }
     }

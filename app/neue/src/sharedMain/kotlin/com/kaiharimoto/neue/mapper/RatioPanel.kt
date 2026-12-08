@@ -30,12 +30,11 @@ import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.NuGrid
 
 /*
@@ -60,7 +59,6 @@ fun fieldHold(h: NeueHolders): FieldHold? {
 internal fun RatioDialog(h: NeueHolders) {
     val m = h.mapper
     if (!m.searchingRatios) return
-    val c = Mu.colors
     val index = h.builder.index
     fun name(code: Int) = index.byId(CardId(code))?.name ?: "#$code"
     val kit = remember(h.effects.revision, h.effects.loaded, index) { h.goldfishKit() }
@@ -77,7 +75,7 @@ internal fun RatioDialog(h: NeueHolders) {
     val shown = m.ratios
     var editing by remember { mutableStateOf(shown == null) }
     val running = m.running?.kind == Mappers.Kind.RATIOS
-    MuDialog(
+    NuDialog(
         "Search the ratios",
         { m.closeRatios() },
         width = 720.dp,

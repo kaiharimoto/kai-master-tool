@@ -64,7 +64,7 @@ import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.MuMotion
+import com.kaiharimoto.neue.theme.NuMotion
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.world.desk.DeskApps.Tools
@@ -112,8 +112,8 @@ internal fun WindowFrame(
     val moved = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    val appear by animateFloatAsState(if (shown) 1f else 0f, tween(MuMotion.FAST, easing = MuMotion.ease), label = "open")
-    val recede by animateFloatAsState(if (receding) 0.45f else 1f, tween(MuMotion.BASE, easing = MuMotion.ease), label = "recede")
+    val appear by animateFloatAsState(if (shown) 1f else 0f, tween(NuMotion.FAST, easing = NuMotion.ease), label = "open")
+    val recede by animateFloatAsState(if (receding) 0.45f else 1f, tween(NuMotion.BASE, easing = NuMotion.ease), label = "recede")
     DisposableEffect(w.app) { onDispose { desk.avatar.forget(w.app) } }
     if (ref != null) {
         Box(

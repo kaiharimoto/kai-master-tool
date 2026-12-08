@@ -13,8 +13,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.motion.FrameStats
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.hold
 
 /**
@@ -25,7 +24,6 @@ import com.kaiharimoto.neue.kit.hold
  */
 @Composable
 fun FrameMeter(modifier: Modifier = Modifier) {
-    val c = Mu.colors
     val stats = remember { FrameStats() }
     var line by remember { mutableStateOf("—") }
     LaunchedEffect(stats) {
@@ -44,7 +42,7 @@ fun FrameMeter(modifier: Modifier = Modifier) {
         }
     }
     Box(modifier.hold().padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Mono(line, color = c.ink)
+        Label(line)
     }
 }
 

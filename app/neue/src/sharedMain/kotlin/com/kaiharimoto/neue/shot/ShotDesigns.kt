@@ -34,6 +34,7 @@ import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.cards.NameMask
 import com.kaiharimoto.neue.kit.Mark
+import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.MuColors
@@ -128,9 +129,8 @@ private class Builder(val width: Float, val model: ShotModel) {
     }
 
     fun footer() {
-        y += 8f * u
-        fill(pad, y, inner, 1f * u, c.ink25)
-        y += 1f * u
+        // Space above the foot, where a hairline stood (NEUE-UI §6.13).
+        y += 9f * u
         val h = 72f * u
         items += PMark(pad, y + (h - 22f * u) / 2f, 22f * u, 22f * u)
         text(pad + 32f * u, y + (h - 26f * u) / 2f, inner / 2f, 26f * u, "NEUE MASTER TOOL", Face.WORDMARK, 20f * u)
@@ -271,7 +271,7 @@ internal object ShotDesigns {
             blocks.forEach { block ->
                 val ink = labelInk(block.group.color)
                 b.fill(x, y, colW, bar, block.group.color)
-                b.text(x + 12f, y, colW - 80f, bar, block.group.name.uppercase(), Face.MICRO, 19f, ink)
+                b.text(x + 12f, y, colW - 80f, bar, block.group.name, Face.MICRO, 19f, ink)
                 b.text(x + colW - 68f, y, 56f, bar, block.stacks.sumOf { it.second.count }.toString(), Face.MONO, 21f, ink, TextAlign.End)
                 y += bar
                 block.stacks.forEach { (card, st) ->
@@ -284,7 +284,6 @@ internal object ShotDesigns {
                         b.fill(x + colW - 30f, y + (row - 30f) / 2f, 30f, 30f, b.c.ink)
                         b.text(x + colW - 30f, y + (row - 30f) / 2f, 30f, 30f, ban!!.maxCopies.toString(), Face.MONO, 18f, b.c.paper, TextAlign.Center)
                     }
-                    b.fill(x, y + row - 1f, colW, 1f, b.c.ink12)
                     y += row
                 }
                 y += between
@@ -324,7 +323,8 @@ internal object ShotDesigns {
         val c = MuColors.of(model.ink)
         val f = LocalMuFonts.current
         val measurer = rememberTextMeasurer()
-        Box(Modifier.fillMaxSize().background(c.paper)) {
+        // The picture's paper: it is drawn inside a theme of its own ink, so the theme's paper is the picture's.
+        Box(Modifier.fillMaxSize().hold()) {
             plan.items.forEach { item ->
                 val at = Modifier.offset(item.x.dp, item.y.dp).size(item.w.dp, item.h.dp)
                 when (item) {
@@ -336,7 +336,8 @@ internal object ShotDesigns {
                             Face.HEADING -> MuType.h2(f)
                             Face.ROW -> MuType.row(f)
                             Face.MICRO -> MuType.micro(f)
-                            Face.MONO -> MuType.mono(f)
+                            // Counts in the family: its figures are tabular already (§3.2).
+                            Face.MONO -> MuType.row(f)
                             Face.WORDMARK -> MuType.wordmark(f)
                         }.copy(fontSize = item.size.sp, lineHeight = (item.size * 1.2f).sp)
                         MuText(item.text, Modifier.size(item.w.dp, (item.size * 1.3f).dp), style, item.color, maxLines = 1, align = item.align)
@@ -347,10 +348,8 @@ internal object ShotDesigns {
                     is PArt -> Canvas(at) {
                         val card = item.card
                         val image = card?.let { images[it.id.value] }
-                        if (image == null) {
-                            drawRect(c.ink06)
-                            return@Canvas
-                        }
+                        // No art yet: nothing, where a wash stood; the name beside it says what it is.
+                        if (image == null) return@Canvas
                         val frame = ArtFrame.of(card.frameType) ?: ArtFrame.STANDARD
                         val l = (frame.left + frame.bevel) * image.width
                         val t = (frame.top + frame.bevel * image.width / image.height) * image.height

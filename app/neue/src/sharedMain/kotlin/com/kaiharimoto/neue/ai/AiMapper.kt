@@ -72,7 +72,7 @@ internal class AiMapper(private val h: NeueHolders) {
         z.ensureLoaded()
         val id = ToolArgs.string(i, "id")
         if (id.isNullOrBlank()) {
-            if (z.puzzles.isEmpty()) return ok("No puzzles are saved. The person saves one from the Duel page: Table ▾ › Save as puzzle.", "No puzzles")
+            if (z.puzzles.isEmpty()) return ok("No puzzles are saved. The person saves one from the Duel page: Table… › Save as puzzle.", "No puzzles")
             val rows = z.puzzles.joinToString("\n") { p ->
                 val verdict = p.answer?.let { PuzzleSolve.words(it) } ?: "Not solved yet."
                 "- ${p.id}: \"${p.title}\" — goal: ${p.goal.words(z::name)}. ${MapPuzzles.position(p)}. $verdict" + if (z.stale(p)) " (The written effects changed since.)" else ""

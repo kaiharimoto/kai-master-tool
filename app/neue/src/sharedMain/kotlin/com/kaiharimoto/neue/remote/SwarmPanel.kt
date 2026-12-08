@@ -97,7 +97,7 @@ private fun Guide(c: SwarmFeed.CampaignCard, f: SwarmFeed, busy: Boolean, send: 
     Field(words, { words = it }, Modifier.fillMaxWidth(), label = "Your words", placeholder = "For Wrong or Question")
     FlowRow(Modifier.flushStart()) {
         listOf(Steer.PRIORITY, Steer.DEEPER, Steer.QUESTION, Steer.WRONG, Steer.ENOUGH).forEach { mark ->
-            Action(mark.lowercase().replaceFirstChar { it.uppercase() }, {
+            Action(steerWords(mark), {
                 send(RemoteMessage.SwarmSteer(c.id, c.deck, target.trim(), mark, words.trim(), print = SwarmFeed.print(c)), target.trim())
                 words = ""
             }, enabled = !busy && c.targets.any { it.id == target }, reason = "Choose what it is on first")
@@ -189,3 +189,14 @@ private const val OUTSIDE = "Outside"
 private const val SAME = "Same model"
 private const val LOW = "Unsure"
 private val FILTERS = listOf(ALL, OUTSIDE, SAME, LOW)
+
+/** A steering mark as the phone shows it: the stored word (`PRIORITY`) in sentence case. */
+private fun steerWords(mark: String): String = when (mark) {
+    Steer.PRIORITY -> "Priority"
+    Steer.DEEPER -> "Deeper"
+    Steer.QUESTION -> "Question"
+    Steer.WRONG -> "Wrong"
+    Steer.ENOUGH -> "Enough"
+    Steer.LIFT -> "Lift"
+    else -> mark.lowercase()
+}
