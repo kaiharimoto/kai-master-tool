@@ -21,7 +21,7 @@ import java.util.Locale
 
 /**
  * The studio's performance measures for Part 2 of the performance work (`docs/PERFORMANCE.md` §2): `--perf=zen`, `--perf=pointer`,
- * `--perf=open`, `--perf=inspector`. Each writes `<name>.perf.txt` (and a JFR recording where it says so) beside the picture. Measuring only: in
+ * `--perf=open`, `--perf=inspector`, `--perf=settings`. Each writes `<name>.perf.txt` (and a JFR recording where it says so) beside the picture. Measuring only: in
  * nothing shipped, and a run's numbers are software Skia's on the machine it ran on.
  */
 internal object PerfStudio {
@@ -100,6 +100,7 @@ internal object PerfStudio {
             "pointer" -> pointer(l, scene, clock, h, width, height, out, name)
             "open" -> open(l, scene, clock, h)
             "inspector" -> inspector(l, scene, clock, h, out, name, rounds)
+            "settings" -> settings(l, scene, clock, h)
             else -> l.add("unknown --perf=$kind")
         }
         l.write()
@@ -269,6 +270,63 @@ internal object PerfStudio {
         }
     }
 
+    /**
+     * The carry's guard (F1, `tools/budgets.json`'s `carryMost`): a card pressed and carried across the main deck's cells and
+     * back, Compose's own work only (no raster), the composables run each move counted; let go where it was taken and undone.
+     * Returns the most any one move ran and the mean, or null with no deck to carry across; the pickup is counted apart
+     * ([pickup]). Before F1 a move into a new cell recomposed every card in the deck, up to 2,628 composables.
+     */
+    /** The composables the last [carryComposables]'s pickup ran: the card lifting, once a carry. */
+    var pickup = 0
+        private set
+
+    suspend fun carryComposables(scene: ImageComposeScene, clock: FrameClock, h: NeueHolders): Pair<Int, Double>? {
+        Recompositions.install()
+        val deckCard = h.drag.boxOf(DeckSection.MAIN, 3) ?: return null
+        val primary = PointerButtons(isPrimaryPressed = true)
+        val from = deckCard.center
+        val to = Offset(deckCard.center.x + deckCard.width * 4, deckCard.center.y + deckCard.height * 1.2f)
+        scene.sendPointerEvent(PointerEventType.Move, from)
+        clock.run(4)
+        scene.sendPointerEvent(PointerEventType.Press, from, buttons = primary, button = PointerButton.Primary)
+        clock.run(2)
+        // The pickup apart (the card lifts and the deck learns it is carried: once a carry, not a move's cost): a fifth of a
+        // card's width, past the touch slop, and a few frames for it to settle.
+        Recompositions.reset(); Recompositions.on = true
+        scene.sendPointerEvent(PointerEventType.Move, from + Offset(deckCard.width * .2f, 0f), buttons = primary)
+        clock.composeOnly()
+        Recompositions.on = false
+        pickup = Recompositions.total
+        clock.run(4)
+        val per = ArrayList<Int>()
+        Recompositions.reset(); Recompositions.on = true
+        val n = 80
+        for (k in 1..n) {
+            val f = k / n.toFloat()
+            val g = if (f < 0.5f) f * 2 else (1 - f) * 2
+            val before = Recompositions.total
+            scene.sendPointerEvent(PointerEventType.Move, from + (to - from) * g, buttons = primary)
+            clock.composeOnly()
+            per += Recompositions.total - before
+        }
+        Recompositions.on = false
+        scene.sendPointerEvent(PointerEventType.Release, from, buttons = PointerButtons(), button = PointerButton.Primary)
+        clock.run(30)
+        if (h.builder.dirty) h.builder.undo()
+        h.neue.viewing = null
+        clock.run(10)
+        val sorted = per.sorted()
+        p90 = sorted[(sorted.size * 9) / 10]
+        big = per.count { it > 500 }
+        return per.max() to per.average()
+    }
+
+    /** The last [carryComposables]'s 90th percentile of composables a move, and how many moves ran more than 500. */
+    var p90 = 0
+        private set
+    var big = 0
+        private set
+
     // ---- 2b. the inspector (F2) --------------------------------------------------------------------------------------------
 
     /**
@@ -309,6 +367,24 @@ internal object PerfStudio {
         l.add("the same card again, Compose only: ${stats(same)}")
         h.neue.hovered = null
         clock.composeOnly()
+    }
+
+    // ---- 4b. Settings, the slowest page to open ---------------------------------------------------------------------------
+
+    /** Settings opened [n] times: its first frame and composables, and what it composes by name (where the 6,748 are). */
+    private suspend fun settings(l: Lines, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders) {
+        Ambient.restNow()
+        clock.run(30)
+        repeat(3) { round ->
+            h.neue.page = Page.SETTINGS
+            Recompositions.reset(); Recompositions.on = true
+            val (first, frames, total) = settle(scene, clock)
+            Recompositions.on = false
+            l.add("open Settings (${if (round == 0) "first" else "again"}): first frame ${ms(first)} ms, composition ${ms(Recompositions.composingNanos / 1e6)} ms, ${Recompositions.total} composables; settled after $frames frames, ${ms(total)} ms")
+            if (round == 0) Recompositions.byName.entries.sortedByDescending { it.value }.take(40).forEach { (nm, k) -> l.add("  Settings composes: $nm ×$k") }
+            h.neue.page = Page.BUILDER
+            settle(scene, clock)
+        }
     }
 
     // ---- 4. opening things ------------------------------------------------------------------------------------------------

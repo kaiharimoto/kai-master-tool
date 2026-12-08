@@ -1483,11 +1483,34 @@ fun neueMain(args: Array<String>) {
                     return frames * 1e9 / (System.nanoTime() - started)
                 }
                 val restMs = (map["rest-ms"] ?: "3000").toLong()
+                // --ai-working=true: Ai at work through the rest (a run in hand, nothing streaming): kai's PC overnight. The work
+                // keeps nothing ambient awake (docs/PERFORMANCE.md §2.2b).
+                if (map["ai-working"] == "true") {
+                    // its setter is the run's own: set as a run in hand sets it
+                    @Suppress("UNCHECKED_CAST")
+                    (h.ai.javaClass.getDeclaredField("running\$delegate").apply { isAccessible = true }.get(h.ai) as androidx.compose.runtime.MutableState<Boolean>).value = true
+                }
+                // --leave=x,y: the pointer crosses to (x,y) and leaves the window two frames later, as a person's does on the
+                // way to another window or monitor, before the page rests (kai's PC, 1.2.20: the cursor's snap, left mid-way,
+                // asked for every vsync until the pointer came back; docs/PERFORMANCE.md §2.2b).
+                map["leave"]?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }?.takeIf { it.size == 2 }?.let { (lx, ly) ->
+                    scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, androidx.compose.ui.geometry.Offset(lx, ly))
+                    clock.run(2)
+                    scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Exit, androidx.compose.ui.geometry.Offset(lx, ly))
+                    // A second and a half of frame time for what the leaving set going and ends by itself (the deck's lean
+                    // fading out takes about a second): the studio's raster is too slow for its settle to see it through.
+                    clock.run(90)
+                }
                 Ambient.input()
                 val awakeFps = asked(restMs)
                 // --rest=away: rest as nobody can see the window (minimised, locked, ten minutes idle), where zen's float holds
                 // too (docs/PERFORMANCE.md §2.2); the minute of rest is what zen floats through for someone watching.
-                if (map["rest"] == "away") Ambient.gone() else Ambient.restNow()
+                // --rest=unfocused: the window's focus lost with input fresh, as a person's switch to another window rests it.
+                when (map["rest"]) {
+                    "away" -> Ambient.gone()
+                    "unfocused" -> Ambient.rest()
+                    else -> Ambient.restNow()
+                }
                 // Rest begins with a settle: faces fall asleep and finish their entrance (at most 3 s, REST_SETTLE_NS). The law is
                 // about what follows, so the window opens once a whole second has passed without a frame (at most 5 s in).
                 run {
@@ -1526,13 +1549,74 @@ fun neueMain(args: Array<String>) {
                     emptyList()
                 }
                 askers.forEach { println("[neue-studio] $name asks for frames at rest: $it") }
+                // --park=x,y: rest again with the pointer left still over the window at (x,y), as a person's mouse lies on the desk
+                // overnight. Compose sends a synthetic move after every layout while the pointer is inside the window
+                // (SyntheticEventSender), and those must not count as input (docs/PERFORMANCE.md §2.2a).
+                val parked = map["park"]?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }?.takeIf { it.size == 2 }?.let { (px, py) ->
+                    scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, androidx.compose.ui.geometry.Offset(px, py))
+                    clock.run(10)
+                    Ambient.restNow()
+                    run {
+                        val until = System.nanoTime() + 5_000_000_000L
+                        var quietSince = System.nanoTime()
+                        while (System.nanoTime() < until && System.nanoTime() - quietSince < 1_000_000_000L) {
+                            if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) { clock.timed(); quietSince = System.nanoTime() } else delay(2)
+                        }
+                    }
+                    waitedAtRest.clear()
+                    noting = true
+                    val fps = try { asked(restMs) } finally { noting = false }
+                    val since = Ambient.sinceInputMs()
+                    println("[neue-studio] $name parked at $px,$py: ${"%.1f".format(java.util.Locale.ROOT, fps)} frames a second at rest; last input $since ms ago; awake ${Ambient.awake}")
+                    if (fps > 0) waitedAtRest.entries.sortedByDescending { it.value }.forEach { (w, n) -> println("[neue-studio] $name parked, asks for frames: ×$n waited at $w") }
+                    fps
+                }
+                // --natural-rest=x,y;x,y…: the app's own clock (Ambient.watch, idle after 2 s here, not a minute), from awake with
+                // the pointer left at each place in turn: does it reach rest by itself, and who keeps it from it (kai's PC on
+                // 1.2.20 never rested with Chessy on the builder).
+                // A place followed by "out" (x,y,out): the pointer is moved there, then leaves the window two frames later, as a
+                // person's does when they go to another window or monitor.
+                map["natural-rest"]?.split(';')?.mapNotNull { pt -> pt.split(',').map { it.trim() } }?.filter { it.size >= 2 }?.let { places ->
+                    val keep = Ambient.idleAfterMs
+                    Ambient.idleAfterMs = 2_000L
+                    val watcher = launch { Ambient.watch() }
+                    try {
+                        for (place in places) {
+                            val px = place[0].toFloat()
+                            val py = place[1].toFloat()
+                            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, androidx.compose.ui.geometry.Offset(px, py))
+                            if (place.getOrNull(2) == "out") {
+                                clock.run(2)
+                                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Exit, androidx.compose.ui.geometry.Offset(px, py))
+                            }
+                            Ambient.input()
+                            waitedAtRest.clear()
+                            noting = true
+                            val first = try { asked(4_000) } finally { noting = false }
+                            val awakeAfter = Ambient.awake
+                            val since = Ambient.sinceInputMs()
+                            val askedBy = waitedAtRest.entries.sortedByDescending { it.value }.take(6).joinToString("; ") { (w, n) -> "×$n $w" }
+                            waitedAtRest.clear()
+                            noting = true
+                            val then = try { asked(3_000) } finally { noting = false }
+                            println("[neue-studio] $name natural rest at $px,$py: ${"%.1f".format(java.util.Locale.ROOT, first)} frames/s over the first 4 s, awake after them $awakeAfter, last input $since ms before; then ${"%.1f".format(java.util.Locale.ROOT, then)} frames/s, awake ${Ambient.awake}, last input ${Ambient.sinceInputMs()} ms before")
+                            println("[neue-studio] $name natural rest at $px,$py, first 4 s asked by: $askedBy")
+                            waitedAtRest.entries.sortedByDescending { it.value }.take(6).forEach { (w, n) -> println("[neue-studio] $name natural rest at $px,$py, then asked by: ×$n $w") }
+                        }
+                    } finally {
+                        watcher.cancel()
+                        Ambient.idleAfterMs = keep
+                    }
+                }
                 val rt = Runtime.getRuntime()
                 repeat(2) { System.gc(); Thread.sleep(150) }
                 val heap = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
                 fun ms(x: Double) = "%.1f".format(java.util.Locale.ROOT, x)
                 val json = "{\"name\":\"$name\",\"width\":$width,\"height\":$height,\"frames\":${times.size}," +
                     "\"medianMs\":${ms(times[times.size / 2])},\"p95Ms\":${ms(times[(times.size * 95) / 100])},\"worstMs\":${ms(times.last())}," +
-                    "\"heapMb\":$heap,\"idle\":$idle,\"awakeFps\":${ms(awakeFps)},\"restFps\":${ms(restFps)},\"restMs\":$restMs,\"askers\":[${askers.joinToString(",") { "\"" + it.replace("\\", "/").replace("\"", "'") + "\"" }}]}"
+                    "\"heapMb\":$heap,\"idle\":$idle,\"awakeFps\":${ms(awakeFps)},\"restFps\":${ms(restFps)},\"restMs\":$restMs," +
+                    (parked?.let { "\"parkedRestFps\":${ms(it)}," } ?: "") +
+                    "\"askers\":[${askers.joinToString(",") { "\"" + it.replace("\\", "/").replace("\"", "'") + "\"" }}]}"
                 File(out, "$name.measure.json").writeText(json + "\n")
                 println("[neue-studio] $name measured: $json")
             }
@@ -1540,6 +1624,20 @@ fun neueMain(args: Array<String>) {
             val file = File(out, "$name.png")
             file.writeBytes(png.bytes)
             println("[neue-studio] ${file.name}  ${png.size / 1024} KiB  ${width}x$height @${density}x")
+            // --carry-measure=true: F1's guard (tools/budgets.json's carryMost), the most composables one move of a carried card
+            // runs. After the picture, so the carry's undo never reaches it; added to the measure the rest wrote.
+            if (map["measure"] == "true" && map["carry-measure"] == "true") {
+                val (most, mean) = PerfStudio.carryComposables(scene, clock, h) ?: error("$name: no deck to carry a card across")
+                val mean1 = "%.1f".format(java.util.Locale.ROOT, mean)
+                println("[neue-studio] $name carry: most $most composables a move, 90th percentile ${PerfStudio.p90}, mean $mean1, ${PerfStudio.big} moves over 500; the pickup ${PerfStudio.pickup}")
+                val measured = File(out, "$name.measure.json")
+                measured.writeText(
+                    measured.readText().replaceFirst(
+                        "\"askers\":[",
+                        "\"carryP90\":${PerfStudio.p90},\"carryMost\":$most,\"carryMean\":$mean1,\"carryBig\":${PerfStudio.big},\"carryPickup\":${PerfStudio.pickup},\"askers\":[",
+                    ),
+                )
+            }
         } finally {
             scene.close()
         }

@@ -190,6 +190,18 @@ jobs:
         working-directory: app
         run: ./gradlew :neue:jvmTest :neue:packageDeb :neue:assembleDebug -Pmastertool.android=true --stacktrace
 
+      # A real window, under Xvfb (docs/PERFORMANCE.md §2.2c): minimised, it draws nothing whatever asks, and comes back
+      # whole. The run above skipped it (no display); this one must have run it.
+      - name: The minimised stop, in a real window
+        working-directory: app
+        run: |
+          sudo apt-get install -y -qq xvfb
+          NEUE_WINDOW_TESTS=1 xvfb-run -a -s "-screen 0 1280x800x24" ./gradlew :neue:jvmTest --tests 'com.kaiharimoto.neue.platform.MinimisedStopTest' -Pmastertool.android=true --stacktrace
+          report=neue/build/test-results/jvmTest/TEST-com.kaiharimoto.neue.platform.MinimisedStopTest.xml
+          grep -q 'MINIMISED STOP: [0-9]' "$report"
+          if grep -q '<failure' "$report"; then exit 1; fi
+          grep -o 'MINIMISED STOP: [^<]*' "$report" >> "$GITHUB_STEP_SUMMARY" || true
+
       - name: Upload the package
         uses: actions/upload-artifact@v4
         with:
@@ -305,7 +317,8 @@ jobs:
           out="$RUNNER_TEMP/studio"
           mkdir -p "$out"
           shoot() { tools/shoot.sh --out="$out" --measure=true "$@"; }
-          shoot --page=builder --name=builder --groups=true
+          # The builder's shot carries a card across the deck afterwards (--carry-measure): F1's guard, carryP90 in budgets.json.
+          shoot --page=builder --name=builder --groups=true --carry-measure=true
           shoot --page=duel --name=duel --duel=two --duel-play=true
           shoot --page=world --name=world --world=demo
           shoot --page=present --name=present --present=demo
@@ -320,6 +333,11 @@ jobs:
           # without the turn's seconds and with the typing done, so the measure reads the ring alone.
           shoot --page=builder --name=chessy-room --groups=true --persona=chessy --chessy-amie=pet
           shoot --page=world --name=world-waiting --world=demo --world-desk=working --world-status=waiting --world-turn-clock=off
+          # kai's PC, the configuration of record (docs/harness/DECISIONS.md): Chessy docked on the Builder with an empty chat (her
+          # greeting at 168 dp), Ai at work, the pointer leaving the window mid-snap before the rest, then the rest again with it
+          # left still over the deck; and Chessy in the bar alone. 1.2.20 drew every vsync for half an hour here (docs/PERFORMANCE.md §2.2b).
+          shoot --page=builder --name=chessy-kai --groups=true --ai=empty --persona=chessy --ai-working=true --leave=960,540 --park=960,540
+          shoot --page=builder --name=chessy-bar --groups=true --persona=chessy --leave=960,540
           ls -l "$out"
 
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.

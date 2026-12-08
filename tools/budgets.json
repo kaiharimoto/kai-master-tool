@@ -5,7 +5,8 @@
       "medianMs": 530,
       "p95Ms": 600,
       "heapMb": 120,
-      "restFps": 0
+      "restFps": 0,
+      "carryP90": 400
     },
     "duel": {
       "medianMs": 120,
@@ -60,6 +61,19 @@
     "world-waiting": {
       "medianMs": 120,
       "p95Ms": 150,
+      "heapMb": 120,
+      "restFps": 0
+    },
+    "chessy-kai": {
+      "medianMs": 530,
+      "p95Ms": 600,
+      "heapMb": 120,
+      "restFps": 0,
+      "parkedRestFps": 0
+    },
+    "chessy-bar": {
+      "medianMs": 530,
+      "p95Ms": 600,
       "heapMb": 120,
       "restFps": 0
     }
