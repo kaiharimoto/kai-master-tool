@@ -297,6 +297,27 @@ private fun RowScope.NoticesPart(h: NeueHolders) {
 
 private val CLOCK = SimpleDateFormat("HH:mm")
 
+/**
+ * The taskbar's clock: [write] the time as each minute turns, or each second while a turn's time is shown ([perSecond]). Real
+ * content, and kept at rest: rest begins when the window loses focus, and World is watched from beside it while Ai works, so
+ * a clock that held would stop in front of the person. One frame a minute at rest, allowed by name for the World pages in
+ * tools/budgets.json (`restFramesPerMinute`; world-waiting read one on 70381bbf's run 48007263378 when a minute turned in its
+ * window). TaskbarClockTest.
+ */
+internal suspend fun taskbarClock(
+    perSecond: Boolean,
+    now: () -> Long = System::currentTimeMillis,
+    sleep: suspend (Long) -> Unit = { delay(it) },
+    write: (Long) -> Unit,
+) {
+    // not ambient: the taskbar's clock, real content, a step a minute (budgeted by name in tools/budgets.json)
+    while (true) {
+        val t = now()
+        sleep(if (perSecond) 1_000 - t % 1_000 else 60_000 - t % 60_000)
+        write(now())
+    }
+}
+
 /** The time, and while Ai works, the turn's own: `07:48 · 0:42`. */
 @Composable
 private fun Clock(h: NeueHolders) {
@@ -304,15 +325,7 @@ private fun Clock(h: NeueHolders) {
     val c = Mu.colors
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val since = desk.turnSince
-    LaunchedEffect(since) {
-        // not ambient: the taskbar's clock, real content, a step a minute (budgeted by name in tools/budgets.json)
-        while (true) {
-            // To the next minute, or the next second while a turn's time is shown.
-            val t = System.currentTimeMillis()
-            delay(if (since > 0) 1_000 - t % 1_000 else 60_000 - t % 60_000)
-            now = System.currentTimeMillis()
-        }
-    }
+    LaunchedEffect(since) { taskbarClock(perSecond = since > 0) { now = it } }
     val turn = if (since > 0) ((now - since).coerceAtLeast(0) / 1000).let { s -> " · ${s / 60}:${(s % 60).toString().padStart(2, '0')}" } else ""
     Mono(CLOCK.format(Date(now)) + turn, color = c.ink45)
 }
