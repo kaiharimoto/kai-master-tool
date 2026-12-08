@@ -10,11 +10,7 @@ import com.kaiharimoto.mastertool.core.input.MapperMouse
 import com.kaiharimoto.mastertool.core.input.MapperTarget
 import com.kaiharimoto.mastertool.core.input.MapperTouch
 import com.kaiharimoto.mastertool.core.text.Words
-import com.kaiharimoto.mastertool.core.ai.text.MicroCaps
 import com.kaiharimoto.neue.kit.Hint
-import com.kaiharimoto.neue.kit.LocalKeepCase
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.platform.LocalDensity
 import com.kaiharimoto.mastertool.core.input.DuelMouse
 import com.kaiharimoto.mastertool.core.input.DuelTarget
 import com.kaiharimoto.mastertool.core.input.DuelTouch
@@ -32,11 +28,6 @@ import com.kaiharimoto.mastertool.core.input.DeskWords
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,7 +60,6 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -93,6 +83,15 @@ import com.kaiharimoto.mastertool.core.input.MouseTarget
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.neue.kit.HRule
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.recede
+import com.kaiharimoto.neue.cursor.FocusMark
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.widthOf
 import com.kaiharimoto.neue.kit.Kbd
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.Mono
@@ -101,7 +100,6 @@ import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.RowText
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.SectionTitle
-import com.kaiharimoto.neue.theme.Inverted
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuType
@@ -119,7 +117,7 @@ data class Command(
 )
 
 /**
- * The command palette (§6): `Ctrl K`, a blinking `→`, and every command and
+ * The command palette (§6, board `11-palette`): `Ctrl K`, a field on the veil, and every command and
  * card in one list. Groups in the family's order — Go, then this object's
  * actions, then App, then search results.
  */
@@ -168,8 +166,12 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
         if (shift && row.alt != null) row.alt.invoke() else row.run()
     }
 
+    // Board `11-palette` (NEUE-UI §6.9): the palette stands on the veil itself, no box — the field, then the commands
+    // a line below, each group named once in Label, the keys' row marked by the small triangle, keys in quiet Label.
+    val touch = LocalTouchFirst.current
+    val line = if (touch) 48.dp else NuGrid.line
     Box(
-        Modifier.fillMaxSize().background(c.overlay)
+        Modifier.fillMaxSize().recede()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .imePadding(),
     ) {
@@ -179,28 +181,25 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                     .align(Alignment.TopCenter)
                     .padding(top = maxHeight * 0.15f)
                     .width(minOf(640.dp, maxWidth * 0.9f))
-                    .background(c.paper)
-                    .border(1.dp, c.ink)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
+                // The group column is as wide as the longest group showing, so none is cut ("SHOO…", finding 11).
+                val fonts = LocalMuFonts.current
+                val label = NuType.label(fonts)
+                val widest = rows.map { it.group }.distinct().maxOfOrNull { NuType.widthOf(it, label) } ?: 0.dp
+                val groupWidth = (widest + 2.dp).coerceIn(48.dp, 120.dp)
                 Row(
-                    Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+                    Modifier.fillMaxWidth().heightIn(min = line),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
                 ) {
-                    val blink = rememberInfiniteTransition(label = "blink").animateFloat(
-                        1f, 0f,
-                        infiniteRepeatable(keyframes { durationMillis = 1000; 1f at 0; 1f at 499; 0f at 500; 0f at 999 }, RepeatMode.Restart),
-                        label = "caret",
-                    ).value
-                    Mono("→", Modifier.alpha(blink), size = 15.sp)
                     Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) RowText("Type a command or a card name", color = c.ink45)
+                        if (query.isEmpty()) Words("Type a command or a card name", quiet = true, maxLines = 1)
                         BasicTextField(
                             value = query,
                             onValueChange = { query = it; highlighted = 0 },
                             singleLine = true,
-                            textStyle = MuType.body(LocalMuFonts.current).copy(fontSize = 15.sp, color = c.ink),
+                            textStyle = NuType.text(fonts).copy(color = c.ink),
                             cursorBrush = SolidColor(c.ink),
                             // The palette is a command line: the soft keyboard's key reads Go and runs
                             // the highlighted row, as a hardware Enter does (touch swarm, rec 9).
@@ -208,7 +207,7 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { current().getOrNull(highlighted)?.let { run(it, false) } }),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .cursor(CursorMode.TEXT, fontSize = 15.sp, focused = true)
+                                .cursor(CursorMode.TEXT, fontSize = 14.sp, focused = true)
                                 .focusRequester(focus)
                                 .reportsTextFocus()
                                 .onPreviewKeyEvent { e ->
@@ -223,11 +222,11 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                                 },
                         )
                     }
-                    Kbd("Esc")
+                    Keys("Esc", always = true)
                 }
-                HRule(color = c.ink)
+                Space(height = NuGrid.line)
                 if (rows.isEmpty()) {
-                    RowText("No matches.", Modifier.padding(horizontal = 16.dp, vertical = 24.dp), color = c.ink70)
+                    Words("No matches.", quiet = true)
                 } else {
                     Box(
                         Modifier
@@ -255,39 +254,27 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                                 }
                             },
                     ) {
-                        // The group column is as wide as the longest group showing, so none is cut ("SHOO…", finding 11).
-                        val measurer = rememberTextMeasurer()
-                        val fonts = LocalMuFonts.current
-                        val keep = LocalKeepCase.current
-                        val density = LocalDensity.current
-                        val groupWidth = remember(rows, fonts, keep, density) {
-                            val widest = rows.map { it.group }.distinct().maxOfOrNull { group ->
-                                measurer.measure(MicroCaps.of(group, keep), MuType.micro(fonts), maxLines = 1).size.width
-                            } ?: 0
-                            with(density) { widest.toDp() + 2.dp }.coerceIn(48.dp, 120.dp)
-                        }
                         LazyColumn(state = list) {
                             itemsIndexed(rows) { i, row ->
                                 val on = i == highlighted
-                                Inverted(on) {
-                                    val inner = Mu.colors
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .background(if (on) inner.paper else androidx.compose.ui.graphics.Color.Transparent)
-                                            .onPointer(PointerEventType.Enter) { highlighted = i }
-                                            .cursorPointer(caption = if (row.group == "Cards") "Add" else "Run")
-                                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { run(row, false) }
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    ) {
-                                        Micro(row.group, Modifier.width(groupWidth), color = if (on) inner.ink.copy(alpha = 0.6f) else c.ink45)
-                                        RowText(row.label, Modifier.weight(1f), color = inner.ink)
-                                        if (row.hint != null) Hint(row.hint, color = if (on) inner.ink.copy(alpha = 0.6f) else c.ink45)
-                                    }
+                                val first = i == 0 || rows[i - 1].group != row.group
+                                // A blank line before each group but the first: the groups are told apart by space.
+                                if (first && i > 0) Space(height = NuGrid.line)
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = line)
+                                        .onPointer(PointerEventType.Enter) { highlighted = i }
+                                        .cursorPointer(caption = if (row.group == "Cards") "Add" else "Run", showsWords = true)
+                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { run(row, false) },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
+                                ) {
+                                    Box(Modifier.width(groupWidth)) { if (first) Label(row.group, maxLines = 1) }
+                                    FocusMark(on)
+                                    Words(row.label, Modifier.weight(1f), maxLines = 1)
+                                    if (row.hint != null) Label(row.hint, quiet = true)
                                 }
-                                if (i < rows.lastIndex) HRule()
                             }
                         }
                         ScrollbarFor(list)

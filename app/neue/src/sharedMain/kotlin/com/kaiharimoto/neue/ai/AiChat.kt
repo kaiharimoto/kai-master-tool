@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.mastertool.core.ai.chessy.ChessyLine
 import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.crew.TaskView
@@ -297,24 +299,26 @@ private fun Greeting(ai: AiState, modifier: Modifier) {
                 name = ai.name,
             )
         }
-        // her name glitches here, large, where a new chat meets her (kai: here and nowhere else), her ears beside it
+        // her name glitches here, where a new chat meets her (kai: here and nowhere else): `chessy`, lower case, in
+        // JetBrains Mono at Title's size, her ears mark gone from chrome (NEUE-UI §15)
+        val chessyTitle = NuType.code(LocalMuFonts.current, 20.sp, leading = 28f / 20f)
         val name: @Composable () -> Unit = {
-            if (chessy) com.kaiharimoto.neue.ai.chessy.ChessyGlitchName(ai.name, c.ink, style = MuType.h1(LocalMuFonts.current), ears = true)
+            if (chessy) com.kaiharimoto.neue.ai.chessy.ChessyGlitchName(ChessyLine.NAME, c.ink, style = chessyTitle)
             else MuText(ai.name, style = MuType.h1(LocalMuFonts.current), color = c.ink)
         }
         // on Android her name stands at her side, not under her (kai, 1.1.31: "for better use of space")
         if (chessy && Platform.os == DesktopOs.ANDROID) {
             // her ears over her name, and the name made smaller only if the room beside her is too narrow for it (kai: "it
             // says chess instead of Chessy")
-            val h1 = MuType.h1(LocalMuFonts.current)
+            val h1 = chessyTitle
             val measurer = androidx.compose.ui.text.rememberTextMeasurer()
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 face()
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
                     val room = constraints.maxWidth.toFloat() * .96f
-                    val wide = measurer.measure(ai.name, h1).size.width.toFloat()
+                    val wide = measurer.measure(ChessyLine.NAME, h1).size.width.toFloat()
                     val fitted = if (wide > room && wide > 0f) h1.copy(fontSize = h1.fontSize * (room / wide)) else h1
-                    com.kaiharimoto.neue.ai.chessy.ChessyGlitchName(ai.name, c.ink, style = fitted, ears = true, stacked = true)
+                    com.kaiharimoto.neue.ai.chessy.ChessyGlitchName(ChessyLine.NAME, c.ink, style = fitted, stacked = true)
                 }
             }
         } else {

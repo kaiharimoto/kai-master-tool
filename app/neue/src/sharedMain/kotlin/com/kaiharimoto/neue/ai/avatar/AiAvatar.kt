@@ -161,9 +161,10 @@ fun AiAvatar(
  */
 @Composable
 fun AiMark(size: Dp, modifier: Modifier = Modifier, expression: Expression = Expression.IDLE, name: String = "Ai") {
-    // While Chessy is the assistant her ears stand by every mention of her (kai)
+    // While Chessy is the assistant her emoticon stands where Ai's mark would (NEUE-UI §15: her ears mark is gone from
+    // chrome, her line written in its place).
     if (com.kaiharimoto.neue.ai.chessy.LocalChessy.current != null) {
-        com.kaiharimoto.neue.ai.chessy.ChessyMark(size, modifier, name)
+        com.kaiharimoto.neue.ai.chessy.ChessyFaceText(modifier)
         return
     }
     val glyph = size.value < AvatarRig.GLYPH_BELOW_DP
@@ -171,9 +172,16 @@ fun AiMark(size: Dp, modifier: Modifier = Modifier, expression: Expression = Exp
     Canvas(modifier.size(size).semantics { contentDescription = name }) { drawAvatar(frame, glyph) }
 }
 
-/** Ai's name as a label, its mark before it: where a reply begins, in the panel's head. */
+/**
+ * Ai's name as a label, its mark before it: where a reply begins, in the panel's head. While Chessy is the assistant it is
+ * her line instead (NEUE-UI §15): `chessy:~$ (=^·ω·^=)█`, at a byline's size where a reply begins ([mark] under 20 dp).
+ */
 @Composable
 fun AiName(name: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, mark: Dp = 14.dp) {
+    if (com.kaiharimoto.neue.ai.chessy.LocalChessy.current != null) {
+        com.kaiharimoto.neue.ai.chessy.ChessyLineText(modifier, byline = mark < 20.dp)
+        return
+    }
     androidx.compose.foundation.layout.Row(
         modifier,
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

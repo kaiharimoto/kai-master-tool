@@ -102,6 +102,8 @@ import com.kaiharimoto.neue.art.ArtCropDialog
 import com.kaiharimoto.neue.art.LocalArt
 import com.kaiharimoto.neue.art.LocalCustomArt
 import com.kaiharimoto.neue.builder.BuilderBar
+import com.kaiharimoto.neue.shell.BarSlot
+import com.kaiharimoto.neue.shell.LocalBarSlot
 import com.kaiharimoto.neue.builder.BuilderPage
 import com.kaiharimoto.neue.builder.GroupSetRenameDialog
 import com.kaiharimoto.neue.builder.CardActions
@@ -242,7 +244,7 @@ private fun NeueWindowContent(h: NeueHolders) {
         var held: Tilt? = null
         derivedStateOf { if (neue.showcaseCovers) held else tilt.value.also { held = it } }
     }
-    CompositionLocalProvider(LocalTilt provides shownTilt, LocalCardFoil provides neue.prefs.foil, LocalDeviceTilt provides tilt, LocalDensity provides Density(base.density * neue.prefs.scale, base.fontScale * neue.prefs.textScaleOn(neue.touchFirst, neue.phone)), LocalArt provides h.art, LocalArtSource provides h.art, LocalNameStyle provides neue.prefs.foilNames, LocalLimitMarks provides neue.prefs.limitMarks, LocalZen provides h.zen, LocalCursor provides h.cursor, LocalOverlays provides h.overlays, LocalTouchFirst provides neue.touchFirst, LocalPhone provides neue.phone, LocalKeepCase provides (if (neue.prefs.ai.enabled) setOf(neue.prefs.ai.name.ifBlank { "Ai" }, "Ai", com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME) else emptySet()), com.kaiharimoto.neue.ai.chessy.LocalChessy provides (if (neue.prefs.ai.persona == com.kaiharimoto.mastertool.core.prefs.AiPrefs.PERSONA_CHESSY) remember(h.ai) { com.kaiharimoto.neue.ai.chessy.ChessyLook({ h.ai.streaming.isNotEmpty() }, { h.ai.streaming }) } else null), LocalTextFocus provides h.textFocus, LocalHardwareKeyboard provides (!neue.touchFirst || neue.hardwareKeyboard), LocalReasonNote provides { reason: String -> neue.note = Note(reason) }, LocalArts provides neue.prefs.arts, LocalArtStep provides { card: com.kaiharimoto.mastertool.core.model.Card, by: Int ->
+    CompositionLocalProvider(LocalTilt provides shownTilt, LocalCardFoil provides neue.prefs.foil, LocalDeviceTilt provides tilt, LocalDensity provides Density(base.density * neue.prefs.scale, base.fontScale * neue.prefs.textScaleOn(neue.touchFirst, neue.phone)), LocalArt provides h.art, LocalArtSource provides h.art, LocalNameStyle provides neue.prefs.foilNames, LocalLimitMarks provides neue.prefs.limitMarks, LocalZen provides h.zen, LocalCursor provides h.cursor, LocalOverlays provides h.overlays, LocalTouchFirst provides neue.touchFirst, LocalPhone provides neue.phone, LocalKeepCase provides (if (neue.prefs.ai.enabled) setOf(neue.prefs.ai.name.ifBlank { "Ai" }, "Ai", com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME) else emptySet()), com.kaiharimoto.neue.ai.chessy.LocalChessy provides (if (neue.prefs.ai.persona == com.kaiharimoto.mastertool.core.prefs.AiPrefs.PERSONA_CHESSY) remember(h.ai) { com.kaiharimoto.neue.ai.chessy.ChessyLook({ h.ai.streaming.isNotEmpty() }, { h.ai.streaming }, { h.ai.face }) } else null), LocalTextFocus provides h.textFocus, LocalHardwareKeyboard provides (!neue.touchFirst || neue.hardwareKeyboard), LocalReasonNote provides { reason: String -> neue.note = Note(reason) }, LocalArts provides neue.prefs.arts, LocalArtStep provides { card: com.kaiharimoto.mastertool.core.model.Card, by: Int ->
         neue.stepArt(card, by)
         // A finger stepping a card's art feels it turn over (touch swarm, rec 13).
         neue.actingBy(finger = neue.touchFirst) { neue.felt(DeskEvent.ART_STEPPED) }
@@ -258,6 +260,13 @@ private fun NeueWindowContent(h: NeueHolders) {
 
 @Composable
 private fun Shell(h: NeueHolders) {
+    // What a page puts in the bar (NEUE-UI §7): its subject and its actions, drawn by the bar.
+    val barSlot = remember { BarSlot() }
+    CompositionLocalProvider(LocalBarSlot provides barSlot) { ShellIn(h) }
+}
+
+@Composable
+private fun ShellIn(h: NeueHolders) {
     val neue = h.neue
     val state = h.builder
     val c = Mu.colors
@@ -314,6 +323,8 @@ private fun Shell(h: NeueHolders) {
             onWork = { neue.go(Page.SETTINGS) },
             // On the Duel page the bar is the duel's (1.0.78): full screen is in its row, Ai in the log.
             switches = neue.page != Page.DUEL,
+            // The deck's name stands on the deck's own edge (NEUE-UI §7).
+            edged = neue.page == Page.BUILDER,
             trailing = {
                 // Claude at your desk (Phase K): while Claude has called in the last two minutes, said in the bar on every page.
                 OperatorBadge(h)

@@ -14,10 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.dp
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.MuButton
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.MuMotion
 import kotlinx.coroutines.launch
 
@@ -64,37 +63,24 @@ fun ZenReset(
     Row(
         modifier
             .onSizeChanged { zen.cornerRow = it.width.toFloat() }
-            .padding(32.dp)
+            .padding(NuGrid.pane)
             .alpha(shown * 0.7f * zen.deep),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Words on the table (NEUE-UI §7): the corner's actions and its two switches, Medium when on.
         // Always there, so the corner always answers: the one pointer way out of zen.
-        MuButton("Leave zen", onLeave, variant = BtnVariant.GHOST, size = BtnSize.SM)
+        Action("Leave zen", onLeave)
         // On a tablet a key is not there to leave full screen with, and the bars that
         // hold its button are folded away (touch swarm, rec 3): the corner offers it.
-        if (onLeaveFullScreen != null) MuButton("Leave full screen", onLeaveFullScreen, variant = BtnVariant.GHOST, size = BtnSize.SM)
+        if (onLeaveFullScreen != null) Action("Leave full screen", onLeaveFullScreen)
         if (hasGroups) {
-            MuButton(
-                "Groups",
-                { zen.groups = !zen.groups },
-                variant = if (zen.groups) BtnVariant.PRIMARY else BtnVariant.SECONDARY,
-                size = BtnSize.SM,
-                toggled = zen.groups,
-            )
+            Toggle(zen.groups, { zen.groups = it }, name = "Groups", bar = true)
             // Always beside Groups, so pressing Groups never slides it out from under the pointer.
-            MuButton(
-                "Labels",
-                onLabels,
-                variant = if (labels && zen.groups) BtnVariant.PRIMARY else BtnVariant.SECONDARY,
-                size = BtnSize.SM,
-                enabled = zen.groups,
-                toggled = labels && zen.groups,
-                reason = "Open the groups first",
-            )
+            Toggle(labels && zen.groups, { onLabels() }, name = "Labels", bar = true, enabled = zen.groups, reason = "Open the groups first")
         }
         if (moved) {
-            MuButton(
+            Action(
                 "Put the cards back",
                 {
                     scope.launch {
@@ -106,8 +92,6 @@ fun ZenReset(
                         zen.gather = 1f
                     }
                 },
-                variant = BtnVariant.SECONDARY,
-                size = BtnSize.SM,
             )
         }
     }

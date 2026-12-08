@@ -10,6 +10,13 @@ import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.WordToggle
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.shell.BarGap
+import com.kaiharimoto.neue.shell.barEdge
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.releasesTypingOnFinger
 import androidx.compose.foundation.background
@@ -178,7 +185,7 @@ fun BuilderPage(
                 ZenShield(asleep)
             }
         }
-        DeckColumn(state, neue, drag, Modifier.weight(1f).fillMaxHeight().zIndex(if (asleep) 1f else 0f), groupsBeside = !phone && !panes.groupsInPool)
+        DeckColumn(state, neue, drag, Modifier.weight(1f).fillMaxHeight().zIndex(if (asleep) 1f else 0f).barEdge(), groupsBeside = !phone && !panes.groupsInPool)
         if (panes.inspector > 0f) {
             Box(Modifier.fillMaxHeight().zIndex(1f)) {
                 ResizeRule("Inspector", panes.inspector, scale, neue.touchFirst) { delta -> neue.update(debounce = true) { it.copy(inspectorWidth = it.inspectorWidth - delta) } }
@@ -273,70 +280,65 @@ fun RowScope.BuilderBar(
     val c = Mu.colors
     // A deck of a web (1.0.33): the web, where the deck stands in it, and ‹ › through it.
     webs?.webOf(state.deckId)?.let { web -> WebSwitch(web, webs, state, neue, onStepWeb, onOpenDeck) }
-    // The field hugs the name, so the ✓ stands right after it (the 1.1.2 design review, finding 2), not 140 px away.
-    DeckNameField(state, Modifier.weight(1f, fill = false), hug = true)
+    // The field hugs the name (48 to 560 dp), so its standing stands right after it (the 1.1.2 design review, finding 2).
+    // No weight of its own: a weighted share it did not fill was left empty at the bar's right end.
+    DeckNameField(state, hug = true)
     Standing(state, neue, compact = true)
     Box(Modifier.weight(1f))
-    Tip("Undo", kbd = kbd(DeskAction.UNDO)) { IconButton(Icons.Undo, state::undo, enabled = state.canUndo, size = 32.dp, label = "Undo", reason = "Nothing to undo") }
-    Tip("Redo", kbd = kbd(DeskAction.REDO)) { IconButton(Icons.Redo, state::redo, enabled = state.canRedo, size = 32.dp, label = "Redo", reason = "Nothing to redo") }
+    Tip("Undo", kbd = kbd(DeskAction.UNDO)) { Action("Undo", state::undo, enabled = state.canUndo, reason = "Nothing to undo") }
+    Tip("Redo", kbd = kbd(DeskAction.REDO)) { Action("Redo", state::redo, enabled = state.canRedo, reason = "Nothing to redo") }
     // The history (kai, 1.0.17): every step undo can take back and redo put back, in words — and the saved versions (G.8).
     var historyAt by remember { mutableStateOf(Offset.Zero) }
     val holders = LocalEffectsHolders.current
     Tip("History: every change, and a click goes back to it") {
         Box(Modifier.chessySpot(ChessyPoint.UNDO).onGloballyPositioned { historyAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-            IconButton(
-                Icons.History,
+            Action(
+                "History",
                 {
                     val h = holders
                     val saved = state.deckId?.let { id -> h?.versions?.of(id) }.orEmpty()
                     neue.menu = MenuSpec(historyAt, historyMenu(state, touch = neue.touchFirst, versions = saved) { n, v -> state.setCards(v.deck, "Put v$n back. Save to keep it.") })
                 },
                 enabled = state.canUndo || state.canRedo || state.deckId != null,
-                size = 32.dp,
-                label = "History",
                 reason = "Nothing changed yet",
             )
         }
     }
-    Box(Modifier.width(1.dp).height(20.dp).background(c.ink25))
+    BarGap()
     // What is played (the 1.1.2 design review, finding 3, kai's option A): Genesys stands where the region does.
     Segmented(play, PlayChoice.entries, { it.label }, onPlay, small = true, compact = true)
-    Box(Modifier.width(1.dp).height(20.dp).background(c.ink25))
-    // On a tablet (touch swarm, rec 16) Import and Export keep their words — an icon
-    // with no hover to name it is a guess — and the deck picture, which has no
-    // Android half yet, is not offered.
+    BarGap()
+    // Import, Export and Picture are words everywhere now (NEUE-UI §3.3), each with `…`: each asks before it acts.
     val touch = neue.touchFirst
     // On a phone or a tablet Import is a menu: a file, or a deck's QR code (v1.3.7).
     var importAt by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.chessySpot(ChessyPoint.IMPORT).onGloballyPositioned { importAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
         if (touch) {
-            Tool("Import", "Import a .ydk or .ydkx, or scan a deck's QR code", Icons.Import, kbd(DeskAction.IMPORT), true) {
+            Tool("Import", "Import a .ydk or .ydkx, or scan a deck's QR code", kbd(DeskAction.IMPORT)) {
                 neue.menu = MenuSpec(importAt, CardActions.importMenu(state, neue))
             }
         } else {
-            Tool("Import", "Import a .ydk or .ydkx", Icons.Import, kbd(DeskAction.IMPORT), false, state::importFromFile)
+            Tool("Import", "Import a .ydk or .ydkx", kbd(DeskAction.IMPORT), state::importFromFile)
         }
     }
     Box(Modifier.chessySpot(ChessyPoint.EXPORT).onGloballyPositioned { neue.exportAnchor = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-        Tool("Export", "Export: a .ydk or .ydkx file, a YDKe code or a text list to paste, or a QR code to scan", Icons.Export, kbd(DeskAction.EXPORT), touch) {
+        Tool("Export", "Export: a .ydk or .ydkx file, a YDKe code or a text list to paste, or a QR code to scan", kbd(DeskAction.EXPORT)) {
             neue.menu = MenuSpec(neue.exportAnchor, CardActions.exportMenu(state, neue))
         }
     }
-    // On the desk the tools are their icons, named by their tips (1.0.41, kai: the deck's name
-    // was being cut off — "buttons can also be truncated to symbol buttons").
-    if (!touch) Tool("Screenshot", "A picture of the deck, without the window around it", Icons.Camera, kbd(DeskAction.SCREENSHOT), false, onScreenshot)
-    // The pool's and the inspector's switches moved into the panes themselves (1.0.19).
-    Box(Modifier.width(1.dp).height(20.dp).background(c.ink25))
+    // The deck picture has no Android half yet, so a tablet is not offered it.
+    if (!touch) Tool("Picture", "A picture of the deck, without the window around it", kbd(DeskAction.SCREENSHOT), onScreenshot)
+    BarGap()
     // Auto save (kai, 1.0.18): beside Save, and while it is on the deck is written a moment after each change.
     Tip(if (neue.prefs.autoSave) "Auto save: on. Every change is saved a moment after it is made. Click to turn off" else "Auto save: off. Click to save every change by itself") {
-        WordToggle(if (narrow && !touch) "Auto" else "Auto save", neue.prefs.autoSave) { neue.update { it.copy(autoSave = !it.autoSave) } }
+        Toggle(neue.prefs.autoSave, { on -> neue.update { it.copy(autoSave = on) } }, name = "Auto save", bar = true)
     }
     // Unlike neighbours a finger could take one for the other stand apart.
     if (touch) Box(Modifier.width(12.dp))
+    // Saved is a state, said quietly; Save is the one press, in Medium (NEUE-UI §6.2).
     Tip(if (state.dirty) "Save the deck" else "Saved", kbd = kbd(DeskAction.SAVE)) {
-        MuButton(if (neue.prefs.autoSave && !state.dirty) "Saved" else "Save", onSave, variant = BtnVariant.PRIMARY, size = BtnSize.SM, icon = Icons.Save)
+        Action(if (neue.prefs.autoSave && !state.dirty) "Saved" else "Save", onSave, primary = state.dirty, enabled = state.dirty || !neue.prefs.autoSave, reason = "Saved")
     }
-    Box(Modifier.width(1.dp).height(20.dp).background(c.ink25))
 }
 
 /**
@@ -351,11 +353,11 @@ fun DeckNameField(state: DeckBuilderState, modifier: Modifier = Modifier, small:
     val source = remember { MutableInteractionSource() }
     val focusManager = LocalFocusManager.current
     val focused by source.collectIsFocusedAsState()
-    val hovered by source.collectIsHotAsState()
-    val line = animatedColor(if (focused) c.ink else if (hovered) c.ink25 else c.paper)
     // A field clips to its line, and the type scale's display leading is
     // tighter than a descender: the tail of a y was cut off at 1.05.
-    val style = if (small) MuType.h2(f).copy(color = c.ink, fontSize = 17.sp, lineHeight = 24.sp) else MuType.h2(f).copy(color = c.ink, lineHeight = 28.sp)
+    // Title (20/28) on the desk, the deck's subject; the phone's bar sets it in Text Medium (NEUE-UI §7). A field has no
+    // line under it (§6.11): the caret and the cursor's Rename say it can be typed in.
+    val style = if (small) NuType.textMedium(f).copy(color = c.ink) else NuType.title(f).copy(color = c.ink)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val hugged = if (hug) {
@@ -388,33 +390,22 @@ fun DeckNameField(state: DeckBuilderState, modifier: Modifier = Modifier, small:
             .cursor(CursorMode.TEXT, caption = "Rename", fontSize = 20.sp, focused = focused)
             .hoverable(source)
             .reportsTextFocus()
-            .onFocusChanged { state.onTextFieldFocusChanged(it.isFocused) }
-            .drawBehind { drawLine(line, Offset(0f, size.height + 2.dp.toPx()), Offset(size.width, size.height + 2.dp.toPx()), 1.dp.toPx()) },
+            .onFocusChanged { state.onTextFieldFocusChanged(it.isFocused) },
     )
 }
 
-/** A tool on the bar: a word and an icon while there is room, the icon alone when there is not. */
+/** A tool on the bar: its verb with `…`, since each asks before it acts (a file, a menu, a place to save). */
 @Composable
-private fun Tool(label: String, tip: String, icon: androidx.compose.ui.graphics.vector.ImageVector, chord: String?, words: Boolean, onClick: () -> Unit) {
-    Tip(tip, kbd = chord) {
-        if (words) {
-            MuButton(label, onClick, variant = BtnVariant.SUBTLE, size = BtnSize.SM, icon = icon)
-        } else {
-            IconButton(icon, onClick, size = 32.dp, label = label)
-        }
-    }
+private fun Tool(label: String, tip: String, chord: String?, onClick: () -> Unit) {
+    Tip(tip, kbd = chord) { Action(label, onClick, opens = true) }
 }
 
 /**
- * Whether the deck may be played, and the way to the reasons when it may not. [compact]
- * is the desk's bar (1.0.41, kai: "Legal in TCG seems like it's taking more space than
- * it is useful"): a legal deck is a ✓ with its words in the tip — the format is beside
- * it — and issues and notes are counted; the phone, with a line to itself, keeps words.
- *
- * The bare ✓ is only the default's (the bar's region, today). A chosen day or Genesys says
- * so after it in mono — `✓ 1 May 2025`, `✓ Genesys 92/100`, `✕ 2 · Genesys 466/100` — since
- * a choice forgotten (and synced to every device) is exactly when the words are needed
- * (the 1.1.2 design review, finding 2). The phone's line is the short form (finding 9).
+ * Whether the deck may be played, and the way to the reasons when it may not. [compact] is the desk's bar: Label beside
+ * the deck's name (board `01-builder`: `Legal in TCG`), issues and notes counted in words, since Neue UI has no ✓ or ✕
+ * (NEUE-UI §3.3). A chosen day or Genesys is said after it — `Legal in TCG · 1 May 2025`, `2 issues · Genesys 466/100` —
+ * since a choice forgotten (and synced to every device) is exactly when the words are needed (the 1.1.2 design review,
+ * finding 2). The phone's line is the short form (finding 9).
  */
 @Composable
 internal fun Standing(state: DeckBuilderState, neue: NeueState, compact: Boolean = false) {
@@ -429,39 +420,37 @@ internal fun Standing(state: DeckBuilderState, neue: NeueState, compact: Boolean
     val short = ruled.short(points)
     val key = kbd(DeskAction.ISSUES)
     val open = { neue.drawer = Drawer.ISSUES }
+    // In words (NEUE-UI §3.3): ✓ and ✕ are not Instrument Sans's. `Legal in TCG`, `2 issues`, `Legal · 1 note`, and what it
+    // is checked against when that is not the default (`· 1 May 2025`, `· Genesys 92/100`).
     when {
         issues > 0 -> Tip("${if (issues == 1) "An issue" else "$issues issues"} stop this deck being played in $rules. Click to read them", kbd = key) {
-            if (compact) Mark("✕ $issues", tag?.let { "· $it" }, c.ink, open) else MicroLink("✕ $issues ${if (issues == 1) "issue" else "issues"} · $short →", open, color = c.ink)
+            if (compact) Mark(if (issues == 1) "1 issue" else "$issues issues", tag?.let { "· $it" }, true, open) else Action("${if (issues == 1) "1 issue" else "$issues issues"} · $short", open, goes = true)
         }
         notes > 0 -> Tip("Legal in $rules, with ${if (notes == 1) "a note" else "$notes notes"}. Click to read", kbd = key) {
-            if (compact) Mark("✓ $notes", tag?.let { "· $it" }, c.ink70, open) else MicroLink("Legal · $short · $notes ${if (notes == 1) "note" else "notes"} →", open, color = c.ink70)
+            if (compact) Mark("Legal · ${if (notes == 1) "1 note" else "$notes notes"}", tag?.let { "· $it" }, false, open) else Action("Legal · $short · ${if (notes == 1) "1 note" else "$notes notes"}", open, goes = true)
         }
-        // The ✓ opens the drawer too (1.1.1): what it is checked against is chosen there.
+        // The words open the drawer too (1.1.1): what it is checked against is chosen there.
         compact -> Tip("Legal in $rules. Click to choose what it is checked against", kbd = key) {
-            Mark("✓", tag, c.ink70, open)
+            Mark("Legal in $short", null, false, open)
         }
         else -> Tip("Legal in $rules. Tap to choose what it is checked against") {
-            MicroLink("Legal · $short", open, color = c.ink70)
+            Action("Legal · $short", open)
         }
     }
 }
 
-/** The bar's standing: its glyph in micro caps and, when the rules are not the default, what they are in mono. */
+/** The bar's standing, in Label beside the deck's name: ink when it stops the deck, quiet when it is legal. */
 @Composable
-private fun Mark(glyph: String, tag: String?, color: Color, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
-    val shown = animatedColor(if (hovered) Mu.colors.ink else color)
+private fun Mark(words: String, tag: String?, stops: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
-            .hoverable(source)
-            .cursorPointer(caption = "Legality")
-            .muClickable(interactionSource = source, onClick = onClick),
+            .cursorPointer(caption = "Legality", showsWords = true)
+            .muClickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.unit),
     ) {
-        Micro(glyph, color = shown)
-        if (tag != null) Mono(tag, color = shown)
+        Label(words, quiet = !stops)
+        if (tag != null) Label(tag, quiet = !stops)
     }
 }
 
@@ -572,15 +561,17 @@ private fun WebSwitch(
     val alone = web.entries.size < 2
     Tip("${web.name}: every deck of the web. ${kbd(DeskAction.WEB_PREVIOUS)} and ${kbd(DeskAction.WEB_NEXT)} step through them") {
         Box(Modifier.onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-            MuButton(
+            Action(
                 "${web.name.ifBlank { "Web" }} · ${web.position(id) ?: 1}/${web.entries.size}",
                 {
                     neue.menu = MenuSpec(
                         at,
                         web.entries.map { entry ->
+                            // The deck open is chosen (Medium), yours are said in words: no ★ or ✓ (NEUE-UI §3.3).
                             MenuEntry(
-                                (if (entry.mine) "★ " else "") + (names[entry.deckId] ?: "…"),
-                                hint = if (entry.deckId == id) "✓" else "${web.position(entry.deckId)}",
+                                (names[entry.deckId] ?: "…") + if (entry.mine) " · yours" else "",
+                                hint = "${web.position(entry.deckId)}",
+                                chosen = entry.deckId == id,
                             ) { onOpen(entry.deckId) }
                         } + MenuEntry("Side this deck", hint = "Matchups", separatorBefore = true) {
                             webs.side(id)
@@ -591,8 +582,7 @@ private fun WebSwitch(
                         },
                     )
                 },
-                variant = BtnVariant.SUBTLE,
-                size = BtnSize.SM,
+                opens = true,
             )
         }
     }

@@ -1,22 +1,19 @@
 package com.kaiharimoto.neue.shell
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.border
-
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,36 +21,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.builder.DeckNameField
 import com.kaiharimoto.neue.builder.Standing
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Breathe
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuIcon
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Inverted
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuShell
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.widthOf
 
 /**
  * The phone's bar (v1.3.5): one 48dp line with nothing hidden off its end. The
@@ -78,55 +68,48 @@ fun PhoneBar(
     /** The page's own title in place of its numeral and name (Ai World's app, 1.1.x). */
     title: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val c = Mu.colors
     var moreAt by remember { mutableStateOf(Offset.Zero) }
+    // Board `09-phone-builder`: the deck's name in Title with its standing under it, `Undo  Redo`, Ai's face and `More`,
+    // on paper with no rule under it (NEUE-UI §7).
     Row(
         modifier
             .fillMaxWidth()
-            .height(MuShell.top)
-            .background(c.paper)
-            .drawBehind { drawLine(c.ink, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-            .padding(start = 12.dp, end = 4.dp),
+            .heightIn(min = MuShell.top)
+            .hold()
+            .padding(start = NuGrid.phoneMargin, end = NuGrid.phoneMargin - NuGrid.unit * 2, top = NuGrid.unit, bottom = NuGrid.unit),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.phoneGutter),
     ) {
         if (neue.page == Page.BUILDER) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                DeckNameField(state, Modifier.fillMaxWidth(), small = true)
+            Column(Modifier.weight(1f)) {
+                DeckNameField(state, Modifier.fillMaxWidth())
                 Standing(state, neue)
             }
-            IconButton(Icons.Undo, state::undo, enabled = state.canUndo, size = 40.dp, label = "Undo", reason = "Nothing to undo")
-            IconButton(Icons.Redo, state::redo, enabled = state.canRedo, size = 40.dp, label = "Redo", reason = "Nothing to redo")
+            Action("Undo", state::undo, enabled = state.canUndo, reason = "Nothing to undo")
+            Action("Redo", state::redo, enabled = state.canRedo, reason = "Nothing to redo")
         } else {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
                 if (title != null) {
                     title()
                 } else {
-                    neue.page.numeral?.let { Mono(it.toString().padStart(2, '0'), color = c.ink45) }
-                    MuText(neue.page.title, style = MuType.h2(LocalMuFonts.current), color = c.ink, maxLines = 1)
+                    neue.page.numeral?.let { Label(it.toString().padStart(2, '0'), quiet = true) }
+                    Title(neue.page.title)
                 }
             }
         }
-        if (working) Breathe(running = true)
+        // The pool syncing: a word, while it is true.
+        if (working) Label("Sync", quiet = true)
         if (update != null) {
             // Never in the overflow: an update is what a phone that cannot fit the bar missed.
             Tip("A newer build is ready: read what changed and install it") {
-                Row(
-                    Modifier
-                        .height(32.dp)
-                        .background(c.ink)
-                        .cursorPointer(caption = "Update")
-                        .muClickable(onClick = onUpdate)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { Micro("Update", color = c.paper) }
+                Action("Update", onUpdate, primary = true, opens = true)
             }
         }
         // Never in the overflow either: shorter while the Update chip is out.
         if (ai != null) ai(update != null)
         Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
             Tip("Everything else: import, export, save, search, rotate, updates") {
-                IconButton(Icons.More, { neue.menu = MenuSpec(moreAt, menu(moreAt)) }, size = 40.dp, label = "More")
+                Action("More", { neue.menu = MenuSpec(moreAt, menu(moreAt)) })
             }
         }
     }
@@ -134,52 +117,51 @@ fun PhoneBar(
 
 /**
  * The pages a phone's tab bar holds, in the rail's order, Settings last. Shootout (1.1.2) is a thumb's page — a
- * trial is a glance and a swipe — so it has a tab; Present, Duel and Ai World are in the ⋯ menu.
+ * trial is a glance and a swipe — so it has a tab; Present, Duel and Ai World are in the More menu.
  */
 private val TABS = listOf(Page.BUILDER, Page.DECKS, Page.SIDING, Page.FORMAT, Page.PREP, Page.SHOOTOUT, Page.SETTINGS)
 
 /**
- * The phone's index (v1.3.5): the rail's five pages as tabs along the bottom,
- * under the thumbs — numeral over word, the page you are on inverted. Lying
- * down, the same five stand as a strip down the left ([vertical]), since there
- * a row along the bottom is a row off every card's height.
+ * The phone's index (v1.3.5, board `09-phone-builder`): the pages as tabs along the bottom, under the thumbs, on paper —
+ * numeral in Label over name, the page you are on in Medium ink and the rest quiet. Each tab is as wide as its name
+ * plus an equal share of what is left, so the words stand evenly apart at 360 dp and every press lands on a tab. Lying
+ * down, they stand as a strip down the left ([vertical]), since there a row along the bottom is a row off every card's
+ * height.
  */
 @Composable
 fun TabBar(neue: NeueState, modifier: Modifier = Modifier, vertical: Boolean = false, onSearch: () -> Unit = {}) {
-    val c = Mu.colors
     if (vertical) {
         Column(
             modifier
                 .width(MuShell.strip)
                 .fillMaxHeight()
-                .background(c.paper)
-                .drawBehind { drawLine(c.ink, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1.dp.toPx()) },
+                .hold(),
         ) {
             // The tabs scroll and Search stays put: seven tabs and Search are 392 dp, and a phone on its side has
             // 270 to 320 under the bar, so Settings and Search had no height (the red team, 2026-10).
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 TABS.forEach { page ->
                     Tab(page, neue.page == page, Modifier.fillMaxWidth().height(48.dp), compact = true) { neue.go(page) }
-                    HRule()
                 }
             }
-            HRule(color = c.ink)
             Box(
-                Modifier.fillMaxWidth().height(48.dp).cursorPointer(caption = "Search").muClickable(onClick = onSearch),
+                Modifier.fillMaxWidth().height(48.dp).cursorPointer(caption = "Search", label = "Search").muClickable(onClick = onSearch),
                 contentAlignment = Alignment.Center,
-            ) { MuIcon(Icons.Search, c.ink, Modifier.size(18.dp)) }
+            ) { Label("Search") }
         }
         return
     }
+    val label = NuType.label(LocalMuFonts.current)
     Row(
         modifier
             .fillMaxWidth()
             .height(PHONE_TABS)
-            .background(c.paper)
-            .drawBehind { drawLine(c.ink, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) },
+            .hold()
+            .padding(horizontal = NuGrid.unit * 2),
     ) {
         TABS.forEach { page ->
-            Tab(page, neue.page == page, Modifier.weight(1f).fillMaxHeight()) { neue.go(page) }
+            val words = NuType.widthOf(page.title, label).value
+            Tab(page, neue.page == page, Modifier.weight(words + NuGrid.gutter.value).fillMaxHeight()) { neue.go(page) }
         }
     }
 }
@@ -189,23 +171,17 @@ val PHONE_TABS = 56.dp
 
 @Composable
 private fun Tab(page: Page, active: Boolean, modifier: Modifier, compact: Boolean = false, onClick: () -> Unit) {
-    Inverted(active) {
-        val c = Mu.colors
-        Column(
-            modifier
-                .background(if (active) c.paper else Color.Transparent)
-                .cursorPointer(caption = page.title)
-                .muClickable(onClick = onClick),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            if (page.numeral != null) {
-                Mono(page.numeral.toString().padStart(2, '0'), color = if (active) c.ink else c.ink45)
-            } else {
-                MuIcon(Icons.Settings, if (active) c.ink else c.ink45, Modifier.size(14.dp))
-            }
-            // Seven tabs across 360 dp: the words a size smaller, so "Settings" and "Shootout" fit their tab.
-            if (!compact) Micro(page.title, Modifier.padding(top = 2.dp), color = c.ink, size = 9.sp)
-        }
+    Column(
+        modifier
+            .cursorPointer(caption = if (active) null else "${page.title} →", label = page.title)
+            .muClickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        // Settings has no numeral: an empty line in its place keeps every name on one line along the bottom.
+        if (page.numeral != null) Label(page.numeral.toString().padStart(2, '0'), quiet = !active)
+        else if (!compact) Spacer(Modifier.height(16.dp))
+        // Lying down the strip is the numerals; Settings, which has none, is its name there.
+        if (!compact || page.numeral == null) Label(page.title, quiet = !active)
     }
 }
