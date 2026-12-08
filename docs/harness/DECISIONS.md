@@ -170,3 +170,6 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08 18:50Z. Lock options 1 and 2 (a crew Claude started reads as light; a call attempted before the message
   passes) are NOT built: the operator session's safety check refused the edit and the lead does not work round it.
   They need kai's explicit word. The crew root's review (efad79d6) and REDTEAM C5 stand.
+- 2026-12-08 18:55Z. kai: a dialog stands on a paper field (opaque, no edge, shadow or radius); NEUE-UI §6.10, §9.2
+  and the 04 boards change to say so.
+- 2026-12-08 18:55Z. kai: the Cannons visual shows only the splits the deck's range pays; no faint rows.
