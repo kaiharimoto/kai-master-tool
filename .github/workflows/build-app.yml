@@ -15,7 +15,7 @@ on:
       - 'tools/budgets.py'
       - 'tools/compare.py'
       - 'tools/configs/**'
-      - 'tools/harness/WinScripts.java'
+      - 'tools/harness/**'
       - 'tools/mapper-train/**'
       - '.github/workflows/build-app.yml'
   pull_request:
@@ -485,9 +485,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The list and its tests
+      - name: The list and its tests, and the harness's scripts' tests
         run: |
           python3 -m unittest discover -s tools/configs -p 'test_*.py'
+          python3 -m unittest discover -s tools/harness -p 'test_*.py'
           python3 tools/configs/kai.py check
 
       - uses: actions/setup-java@v4
