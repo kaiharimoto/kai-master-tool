@@ -443,11 +443,26 @@ class NeueSmokeTest {
 
             // v1.3.2: the pool's search takes a finger's tap and raises the keyboard, over the
             // pool and never over the deck; a tap on the deck lets it go again.
+            fun keyboardUp() = on { a ->
+                a.window.decorView.rootWindowInsets?.let {
+                    androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(it, a.window.decorView)
+                        .isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())
+                } == true
+            }
             Thread.sleep(800)
             tap(200f, 102f)
             Thread.sleep(1200)
             shoot("05-keyboard.png")
             assertTrue("the search field did not take the tap", until { on { it.neue!!.textFocus.any } })
+            // The emulator's keyboard takes seconds to come up (6.1 s on 6fc3907's tablet), and a hide asked for while it is
+            // still coming is cancelled by the system: the keyboard then finishes its show over a field that has let go
+            // (ImeTracker: onCancelled at PHASE_CLIENT_APPLY_ANIMATION, then show(ime(), fromIme=true)). A person types
+            // before tapping away, so the walk waits for the keyboard to be up first, ten seconds at most.
+            var keyboardWait = 0
+            while (!keyboardUp() && keyboardWait < 10_000) {
+                Thread.sleep(100)
+                keyboardWait += 100
+            }
             // High on the deck: the keyboard covers the lower half, and a tap there is the keyboard's.
             tap(760f, 180f)
             Thread.sleep(800)
@@ -456,12 +471,6 @@ class NeueSmokeTest {
             // once it has gone. A double-tap begun before then had its first tap on one card and its second, queued behind a
             // 1.6 s frame as the keyboard went, on another (0a09952's tablet: SELECT @7, then SELECT @37 1,785 ms later; the
             // keyboard's onHidden between them in the logcat). So the walk waits for the keyboard, then for the re-fit.
-            fun keyboardUp() = on { a ->
-                a.window.decorView.rootWindowInsets?.let {
-                    androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(it, a.window.decorView)
-                        .isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())
-                } == true
-            }
             assertTrue("the keyboard stayed up after the field let go", until { !keyboardUp() })
             Thread.sleep(1500)
 

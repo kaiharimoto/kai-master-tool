@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.present
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -37,24 +34,22 @@ import com.kaiharimoto.mastertool.core.present.modules.SideMatchup
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuCheckbox
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.platform.PICTURE_EXTENSIONS
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.pastedPicture
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.launch
 
 /**
@@ -117,37 +112,39 @@ internal fun ModuleDialog(h: NeueHolders) {
         width = 760.dp,
         description = Modules.line(type),
         footer = {
-            MuButton("Cancel", { present.addingModule = null }, variant = BtnVariant.GHOST)
-            MuButton("Add to the presentation", ::make, variant = BtnVariant.PRIMARY, enabled = ready && canMake(type, input, chosen, event), reason = whyNot(type, input))
+            Action("Cancel", { present.addingModule = null })
+            Action("Add to the presentation", ::make, primary = true, enabled = ready && canMake(type, input, chosen, event), reason = whyNot(type, input))
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FieldLabel("Title", hint = "optional")
-            MuInput(input.title, { input = input.copy(title = it) }, Modifier.fillMaxWidth(), placeholder = Modules.name(type))
+        // One form (§6.13): the title, then what the module asks for, a line apart.
+        Form {
+            Field(input.title, { input = input.copy(title = it) }, Modifier.fillMaxWidth(), label = "Its title, if not this", placeholder = Modules.name(type))
             when (type) {
                 Modules.SIDING -> {
-                    if (p.deck?.deckId == null) Help("This presentation's deck was never saved, so it has no siding plans.")
-                    else if (ready && matchups.isEmpty()) Help("No siding plans yet. Side the deck on 03 Siding, then add this module.")
-                    matchups.forEach { m ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MuCheckbox(m.name in chosen, { on -> chosen = if (on) chosen + m.name else chosen - m.name })
-                            Small("vs ${m.name} · going first ${m.first.out.size} out, going second ${m.second.out.size} out", maxLines = 1)
+                    if (p.deck?.deckId == null) Words("This presentation's deck was never saved, so it has no siding plans.", quiet = true)
+                    else if (ready && matchups.isEmpty()) Words("No siding plans yet. Side the deck on 03 Siding, then add this module.", quiet = true)
+                    // Each matchup its name, a word that stays on while it is in (§6.5 A), and its numbers quiet.
+                    if (matchups.isNotEmpty()) Column {
+                        matchups.forEach { m ->
+                            Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+                                Toggle(m.name in chosen, { on -> chosen = if (on) chosen + m.name else chosen - m.name }, name = "vs ${m.name}", bar = true)
+                                Words("going first ${m.first.out.size} out, going second ${m.second.out.size} out", quiet = true, maxLines = 1)
+                            }
                         }
                     }
-                    Help("One slide per matchup: what comes out and goes in, going first and going second, with why.")
+                    Words("One slide per matchup: what comes out and goes in, going first and going second, with why.", quiet = true)
                 }
                 Modules.MATCHUPS -> {
-                    if (ready && input.rows.isEmpty()) Help("No practice games logged for this deck yet: log them on 05 Prep, then add this module.")
-                    else Small("${input.rows.size} opponents, ${input.rows.sumOf { it.games }} games" + (input.expected?.let { " · ${(it * 100).toInt()}% match win to expect" } ?: ""))
+                    if (ready && input.rows.isEmpty()) Words("No practice games logged for this deck yet: log them on 05 Prep, then add this module.", quiet = true)
+                    else Words("${input.rows.size} opponents, ${input.rows.sumOf { it.games }} games" + (input.expected?.let { " · ${(it * 100).toInt()}% match win to expect" } ?: ""))
                 }
                 Modules.TOURNAMENT -> {
-                    if (ready && events.isEmpty()) Help("No events yet: add one on 05 Prep and log its rounds on The day.")
-                    else MuSelect(event, events, { it?.let { e -> "${e.name} · ${e.date}" } ?: "None" }, { event = it }, Modifier.fillMaxWidth())
-                    FieldLabel("Where it finished", hint = "optional")
-                    MuInput(input.placement, { input = input.copy(placement = it) }, Modifier.fillMaxWidth(), placeholder = "Top 8 · 1st after Swiss")
+                    if (ready && events.isEmpty()) Words("No events yet: add one on 05 Prep and log its rounds on The day.", quiet = true)
+                    else Labelled("The event") { Choice.menu(event, events, { it?.let { e -> "${e.name} · ${e.date}" } ?: "None" }, { event = it }, name = "The event") }
+                    Field(input.placement, { input = input.copy(placement = it) }, Modifier.fillMaxWidth(), label = "Where it finished, if you like", placeholder = "Top 8 · 1st after Swiss")
                 }
                 Modules.PERFORMERS -> {
-                    Help("Click a card once for Strong (S), again for Weak (W), a third time to leave it out. ✕ beside a card below takes it off.")
+                    Words("Click a card once for Strong (S), again for Weak (W), a third time to leave it out. Take off, beside a card below, takes it off.", quiet = true)
                     DeckPicker(h, p, { id -> when { input.strong.any { it.card == id } -> "S"; input.weak.any { it.card == id } -> "W"; else -> null } }) { id ->
                         input = when {
                             input.strong.any { it.card == id } -> input.copy(strong = input.strong.filterNot { it.card == id }, weak = input.weak + Pick(id))
@@ -159,7 +156,7 @@ internal fun ModuleDialog(h: NeueHolders) {
                     PickNotes(h, "Weak", input.weak, ordered = false) { input = input.copy(weak = it) }
                 }
                 Modules.TECH, Modules.COMBO -> {
-                    Help(if (type == Modules.COMBO) "Click the cards in the order they are played; a card can be played twice. Reorder or take a step off below." else "Click the cards to explain; click again to take one off.")
+                    Words(if (type == Modules.COMBO) "Click the cards in the order they are played; a card can be played twice. Reorder or take a step off below." else "Click the cards to explain; click again to take one off.", quiet = true)
                     DeckPicker(h, p, { id -> input.picks.indexOfFirst { it.card == id }.takeIf { it >= 0 }?.let { "${it + 1}" } }) { id ->
                         input = if (input.picks.any { it.card == id } && type == Modules.TECH) input.copy(picks = input.picks.filterNot { it.card == id }) else input.copy(picks = input.picks + Pick(id))
                     }
@@ -167,35 +164,35 @@ internal fun ModuleDialog(h: NeueHolders) {
                 }
                 Modules.SHOUTOUTS -> {
                     input.shoutouts.forEachIndexed { i, s ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MuButton(if (s.media == null) "Logo…" else "Logo ✓", {
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                            Action(if (s.media == null) "Logo" else "Logo, chosen", {
                                 scope.launch {
                                     val picked = Platform.pick("A logo or picture", PICTURE_EXTENSIONS) ?: return@launch
                                     val name = present.putMedia(picked.bytes, picked.extension)
                                     input = input.copy(shoutouts = input.shoutouts.toMutableList().also { it[i] = s.copy(media = name) })
                                 }
-                            }, size = BtnSize.SM)
-                            MuButton("Paste", {
+                            }, opens = s.media == null)
+                            Action("Paste", {
                                 scope.launch {
                                     val picked = pastedPicture() ?: return@launch
                                     val name = present.putMedia(picked.bytes, picked.extension)
                                     input = input.copy(shoutouts = input.shoutouts.toMutableList().also { it[i] = s.copy(media = name) })
                                 }
-                            }, size = BtnSize.SM, variant = BtnVariant.GHOST)
-                            MuInput(s.name, { v -> input = input.copy(shoutouts = input.shoutouts.toMutableList().also { it[i] = s.copy(name = v) }) }, Modifier.weight(1f), dense = true, placeholder = "Name")
-                            MuInput(s.handle, { v -> input = input.copy(shoutouts = input.shoutouts.toMutableList().also { it[i] = s.copy(handle = v) }) }, Modifier.weight(1f), dense = true, placeholder = "@handle")
-                            IconButton(Icons.X, { input = input.copy(shoutouts = input.shoutouts.filterIndexed { k, _ -> k != i }) }, label = "Remove")
+                            })
+                            Field(s.name, { v -> input = input.copy(shoutouts = input.shoutouts.toMutableList().also { it[i] = s.copy(name = v) }) }, Modifier.weight(1f), label = "Name")
+                            Field(s.handle, { v -> input = input.copy(shoutouts = input.shoutouts.toMutableList().also { it[i] = s.copy(handle = v) }) }, Modifier.weight(1f), label = "Handle", placeholder = "@handle")
+                            Action("Remove", { input = input.copy(shoutouts = input.shoutouts.filterIndexed { k, _ -> k != i }) })
                         }
-                        MuInput(s.line, { v -> input = input.copy(shoutouts = input.shoutouts.toMutableList().also { it[i] = s.copy(line = v) }) }, Modifier.fillMaxWidth(), dense = true, placeholder = "What for")
+                        Field(s.line, { v -> input = input.copy(shoutouts = input.shoutouts.toMutableList().also { it[i] = s.copy(line = v) }) }, Modifier.fillMaxWidth(), label = "What for")
                     }
-                    MuButton("Someone to thank", { input = input.copy(shoutouts = input.shoutouts + Shoutout()) }, size = BtnSize.SM, variant = BtnVariant.GHOST, icon = Icons.Plus, enabled = input.shoutouts.size < 6, reason = "Six fit on a slide")
+                    Action("Add someone to thank", { input = input.copy(shoutouts = input.shoutouts + Shoutout()) }, Modifier.flushStart(), enabled = input.shoutouts.size < 6, reason = "Six fit on a slide")
                 }
                 Modules.ODDS, Modules.RATIOS -> {
-                    if (p.deck?.groups.isNullOrEmpty()) Help("The deck has no groups. Give it groups on the builder (K), then refresh the deck on the Deck tab.")
-                    input.odds.forEach { g -> Small("${g.name}: ${g.count} cards · ${(g.opening * 100).toInt()}% to open one going first") }
+                    if (p.deck?.groups.isNullOrEmpty()) Words("The deck has no groups. Give it groups on the builder (K), then refresh the deck on the Deck tab.", quiet = true)
+                    input.odds.forEach { g -> Words("${g.name}: ${g.count} cards · ${(g.opening * 100).toInt()}% to open one going first") }
                 }
-                Modules.GET_THE_DECK -> Help("A QR code of the whole deck as a ydke:// code, which Neue Master Tool's Import and the simulators read.")
-                Modules.DECKLIST -> Help("The whole deck on one slide, drawn as the Deck tab tells it.")
+                Modules.GET_THE_DECK -> Words("A QR code of the whole deck as a ydke:// code, which Neue Master Tool's Import and the simulators read.", quiet = true)
+                Modules.DECKLIST -> Words("The whole deck on one slide, drawn as the Deck tab tells it.", quiet = true)
             }
         }
     }
@@ -224,11 +221,11 @@ private fun whyNot(type: String, input: ModuleInput): String = when (type) {
 @Composable
 private fun DeckPicker(h: NeueHolders, p: Presentation, mark: (Int) -> String?, onClick: (Int) -> Unit) {
     val c = Mu.colors
-    val deck = p.deck ?: run { Help("This presentation has no deck."); return }
+    val deck = p.deck ?: run { Words("This presentation has no deck.", quiet = true); return }
     // Each card with its name under it (I3): at 52 dp and faded, a picker of art alone was a guessing game.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        deck.distinct.forEach { id ->
-            val card = h.builder.index.byId(CardId(id)) ?: return@forEach
+        // No `return@forEach` out of a composable loop (NonLocalReturnTest): the cards the index knows, then each.
+        deck.distinct.mapNotNull { id -> h.builder.index.byId(CardId(id))?.let { id to it } }.forEach { (id, card) ->
             val m = mark(id)
             Column(
                 Modifier.width(72.dp)
@@ -236,19 +233,14 @@ private fun DeckPicker(h: NeueHolders, p: Presentation, mark: (Int) -> String?, 
                     .muClickable { onClick(id) },
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
+                // A picked card is whole and its mark leads its name in Medium; the rest are faded and quiet (no frame, no badge).
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(59f / 86f)
-                        .border(if (m != null) 2.dp else 1.dp, if (m != null) c.ink else c.ink12)
                         .graphicsLayer { alpha = if (m != null) 1f else 0.82f },
                 ) {
                     NeueCard(card, Modifier.fillMaxSize(), format = h.builder.format, foil = "off")
-                    if (m != null) {
-                        Box(Modifier.align(Alignment.TopStart).background(c.paper).border(1.dp, c.ink).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                            Micro(m, color = c.ink)
-                        }
-                    }
                 }
-                Help(card.name, color = if (m != null) c.ink else c.ink70, maxLines = 2)
+                Words(if (m != null) "$m · ${card.name}" else card.name, medium = m != null, quiet = m == null, maxLines = 2)
             }
         }
     }
@@ -261,20 +253,19 @@ private fun DeckPicker(h: NeueHolders, p: Presentation, mark: (Int) -> String?, 
 @Composable
 private fun PickNotes(h: NeueHolders, label: String, picks: List<Pick>, ordered: Boolean, onChange: (List<Pick>) -> Unit) {
     if (picks.isEmpty()) return
-    FieldLabel(label)
-    picks.forEachIndexed { i, pk ->
+    Labelled(label) { picks.forEachIndexed { i, pk ->
         val name = h.builder.index.byId(CardId(pk.card))?.name ?: "Card"
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (ordered) Micro("${i + 1}", Modifier.width(18.dp), color = Mu.colors.ink70)
-            Small(name, Modifier.width(200.dp), maxLines = 1)
-            MuInput(pk.note, { v -> onChange(picks.toMutableList().also { it[i] = pk.copy(note = v) }) }, Modifier.weight(1f), dense = true, placeholder = "Why")
+            if (ordered) Label("${i + 1}", Modifier.width(18.dp))
+            Words(name, Modifier.width(200.dp), maxLines = 1)
+            Field(pk.note, { v -> onChange(picks.toMutableList().also { it[i] = pk.copy(note = v) }) }, Modifier.weight(1f), dense = true, placeholder = "Why")
             if (ordered) {
-                IconButton(Icons.ArrowUp, { onChange(moved(picks, i, -1)) }, enabled = i > 0, label = "Earlier", reason = "Already first")
-                IconButton(Icons.ArrowDown, { onChange(moved(picks, i, 1)) }, enabled = i < picks.lastIndex, label = "Later", reason = "Already last")
+                Action("Earlier", { onChange(moved(picks, i, -1)) }, enabled = i > 0, reason = "Already first")
+                Action("Later", { onChange(moved(picks, i, 1)) }, enabled = i < picks.lastIndex, reason = "Already last")
             }
-            IconButton(Icons.X, { onChange(picks.filterIndexed { k, _ -> k != i }) }, label = "Take off")
+            Action("Take off", { onChange(picks.filterIndexed { k, _ -> k != i }) })
         }
-    }
+    } }
 }
 
 private fun moved(picks: List<Pick>, i: Int, by: Int): List<Pick> {

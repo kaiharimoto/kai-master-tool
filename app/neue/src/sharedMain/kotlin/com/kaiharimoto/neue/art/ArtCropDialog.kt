@@ -2,7 +2,6 @@ package com.kaiharimoto.neue.art
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -69,13 +68,10 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Hatch
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.onPointer
 import com.kaiharimoto.neue.platform.PICTURE_EXTENSIONS
 import com.kaiharimoto.neue.platform.PickedFile
@@ -260,15 +256,16 @@ fun ArtCropDialog(
             "For “${card.name}”. This card has no art box, so your picture is used as the whole card."
         },
         footer = {
-            MuButton("Cancel", onDismiss, variant = BtnVariant.GHOST)
-            MuButton("Whole card", ::whole, enabled = source != null, reason = "Add a picture first")
+            // Cancel, the two ways of placing it, then the primary last (board 04).
+            Action("Cancel", onDismiss)
             // Auto align (kai, 1.0.89): the art box of a whole card in the picture, or the art inside plain margins.
-            if (window != null) MuButton("Auto align", ::autoAlign, variant = BtnVariant.GHOST, enabled = picture != null, reason = "Add a picture first")
+            if (window != null) Action("Auto align", ::autoAlign, enabled = picture != null, reason = "Add a picture first")
+            Action("Whole card", ::whole, primary = window == null, enabled = source != null, reason = "Add a picture first")
             if (window != null) {
-                MuButton(
-                    if (saving) "Saving…" else "Replace art",
+                Action(
+                    if (saving) "Saving" else "Replace the art",
                     ::replace,
-                    variant = BtnVariant.PRIMARY,
+                    primary = true,
                     enabled = picture != null && face != null && !saving,
                     reason = when {
                         picture == null -> "Add a picture first"
@@ -302,8 +299,8 @@ fun ArtCropDialog(
                         Modifier
                             .fillMaxWidth()
                             .height(editorHeight)
-                            .background(c.ink06)
-                            .border(1.dp, if (dropping) c.ink else c.ink25)
+                            // Where the picture goes: a quiet ground, a step darker while a picture is held over it. No frame.
+                            .background(if (dropping) c.ink12 else c.ink06)
                             .dragAndDropTarget(shouldStartDragAndDrop = { mayBePicture(it) }, target = drop),
                     ) {
                         val p = picture
@@ -316,27 +313,24 @@ fun ArtCropDialog(
                                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Body(if (touch) "Choose a picture, or paste one you copied" else "Drop a picture here", color = c.ink)
-                                Help(if (touch) "A photo, a screenshot, a picture from the web" else "from a folder or a browser, or paste one you copied — $shortcut")
+                                Words(if (touch) "Choose a picture, or paste one you copied" else "Drop a picture here", medium = true)
+                                Words(if (touch) "A photo, a screenshot, a picture from the web" else "from a folder or a browser, or paste one you copied — $shortcut", quiet = true)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MuButton("Choose a picture", choose)
-                                    MuButton("Paste", paste, variant = BtnVariant.GHOST)
+                                    Action("Choose a picture", choose)
+                                    Action("Paste", paste)
                                 }
                             }
                         }
                     }
                     if (picture != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Help(
-                                when {
+                            Words(when {
                                     box == null -> "The picture is used as it is."
                                     touch -> "Drag to move the box; pinch or drag a corner to resize it."
                                     else -> "Drag to move the box; the wheel or a corner resizes it."
-                                },
-                                Modifier.weight(1f),
-                            )
-                            MicroLink("Another picture", choose)
-                            MicroLink("Paste", paste)
+                                }, Modifier.weight(1f), quiet = true)
+                            Action("Another picture", choose)
+                            Action("Paste", paste)
                         }
                     }
                 }
@@ -351,12 +345,12 @@ fun ArtCropDialog(
                                 if (w != null) drawCardWithArt(f, picture, box, w) else picture?.let { drawFitted(it) }
                             }
                             faceMissing -> Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
-                                Help("The card's own picture could not be loaded. Whole card still works.")
+                                Words("The card's own picture could not be loaded. Whole card still works.", quiet = true)
                             }
                             else -> Hatch(Modifier.fillMaxSize(), live = true, color = c.ink25)
                         }
                     }
-                    Help("As it will look", Modifier.width(previewWidth))
+                    Words("As it will look", Modifier.width(previewWidth), quiet = true)
                 }
             }
             if (wide) {

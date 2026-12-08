@@ -468,8 +468,33 @@ events' own times are 60 ms apart), cancelled, or read as a scroll. The trace no
   a card's; a cancelled gesture writes nothing). Two lines more for the next red, still tracing only: every press a deck
   card hears (`down …`, before it is read), and every finger press as it leaves the window's last pass with whether
   anything spent it (`window press … spent=`, `pressTrace` in `WindowPointer.kt`); the ring holds 24 lines now.
-- Next: the other ~20 `MuDialog` sites (Present's New, modules and takes; the art crop; pictures; the palette; Settings;
-  the search pop-out) and the 31 menu files, board by board, with shots.
+- **6fc3907's tablet red was the keyboard, not the double-tap**: the walk tapped away 4.7 s after asking for the keyboard,
+  the emulator's took 6.1 s to come up, and Android cancels a hide asked for mid-show (`ImeTracker: onCancelled at
+  PHASE_CLIENT_APPLY_ANIMATION`, then `show(ime(), fromIme=true)` finishing over a field that had let go). The walk now waits
+  for the keyboard to be up (ten seconds at most) before tapping away, as a person types first. The same race can leave a
+  real tablet's keyboard up over no field after a very quick tap away: a candidate, not fixed here.
+- **Present's New and modules, the takes, the art crop, the picture, backups, the help, the search pop-out**: New deck
+  profile (a form; how the deck is told three choices as the wizard's `Option` is, the name in Medium when chosen, no frame;
+  the looks stay swatches, slides being content); a module (its title a field; a matchup a `Toggle(bar = true)`; the deck
+  picker's card has no frame and no badge, its mark leads its name in Medium — and its `return@forEach` out of a composable
+  loop is gone; shout-outs' fields named; ✕ and the arrows are Take off, Earlier and Later); Takes (a take is words and
+  actions with no box; Render the primary until there is a video; the render running is `Working` with its percent, the
+  frame beside it on a quiet ground); Camera and microphone (each device a part, its picker and words inside; the level a
+  figure that follows the voice, not cells — §6.19; this is also the start step's, `RecordDevices`); the art crop (Cancel,
+  Auto align, Whole card, Replace the art last; the drop ground a step darker while a picture is held over it, no frame);
+  the picture's Close; Settings' Restore a backup (a backup a row, its date in Medium); the help (`HelpDialog`: no rule under
+  each row, heads as Labels; the key table in two columns, rows two lines at most — it stood in seven columns of two
+  scopes each, every row cut to a few letters, `slice-5/help-before`); the search pop-out (Text a `Toggle(bar = true)`; no rule under its bar; two gutters of space
+  between its panes where `VRule`s stood; the listed card's tick stays, as a card's mark). Shots `slice-5/{present-new,
+  present-add,takes,record-setup,rendering,crop,help,search-studio}-{paper,before}`, `present-new-ink`, `search-studio-ink`.
+  Restore a backup is not shot (its open state is the Settings page's own `remember`). The ratchet: the kit 1,414 → 1,333,
+  boxes and lines 476 → 455, icons 179 → 169, one family 344 → 339, two fills one quiet 279 → 272.
+- **Not redone here, and why**: the Mapper's The board, The starter and Weights and filters and Stress's Through … are
+  dialogs only on a phone, round the page's own panes (slice 4b's); Chessy's gift chest (`GiftDrawer`) is in the room the
+  performance branch is working on. **The menus**: every one of the 32 files hands `MenuEntry` data to the kit's `Menu`,
+  which draws board 05 since slice 2 (paper ground with no edge, entries a line, groups half a line apart, keys right in
+  Label quiet; shots `slice-2/settings-menu-*`); their words were read, not changed.
+- Next: slice 6, per the plan.
 
 ## 3. What is decided, and why
 

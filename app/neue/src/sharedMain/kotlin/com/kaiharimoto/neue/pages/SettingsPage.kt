@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
@@ -905,23 +907,24 @@ private fun BackupsSection(b: BackupCenter) {
             width = 560.dp,
             description = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how things are now is backed up first.",
             footer = {
-                MuButton("Cancel", { choosing = false }, variant = BtnVariant.GHOST)
-                MuButton("From a file", { choosing = false; b.restoreFromFile() }, variant = BtnVariant.SECONDARY, arrow = true)
+                Action("Cancel", { choosing = false })
+                Action("From a file", { choosing = false; b.restoreFromFile() }, opens = true)
             },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                if (list.isEmpty()) Help("No backups on this device yet.")
+            // The backups a row each, together: a list is one part (§6.13). Each its date, what it holds quiet, and Restore.
+            Column {
+                if (list.isEmpty()) Words("No backups on this device yet.", quiet = true)
                 list.forEach { e ->
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(vertical = NuGrid.unit),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3),
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            RowText(BackupCenter.date(e.manifest.at))
-                            Help("${e.manifest.reason} · ${e.manifest.decks} decks · v${e.manifest.version}".trim())
+                        Column(Modifier.weight(1f)) {
+                            Words(BackupCenter.date(e.manifest.at), medium = true)
+                            Words("${e.manifest.reason} · ${e.manifest.decks} decks · v${e.manifest.version}".trim(), quiet = true)
                         }
-                        MuButton("Restore", { choosing = false; b.restore(e) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        Action("Restore", { choosing = false; b.restore(e) }, opens = true)
                     }
                 }
             }

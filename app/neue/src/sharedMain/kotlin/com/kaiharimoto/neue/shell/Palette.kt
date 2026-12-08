@@ -10,7 +10,6 @@ import com.kaiharimoto.mastertool.core.input.MapperMouse
 import com.kaiharimoto.mastertool.core.input.MapperTarget
 import com.kaiharimoto.mastertool.core.input.MapperTouch
 import com.kaiharimoto.mastertool.core.text.Words
-import com.kaiharimoto.neue.kit.Hint
 import com.kaiharimoto.mastertool.core.input.DuelMouse
 import com.kaiharimoto.mastertool.core.input.DuelTarget
 import com.kaiharimoto.mastertool.core.input.DuelTouch
@@ -28,8 +27,6 @@ import com.kaiharimoto.mastertool.core.input.DeskWords
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -82,7 +79,6 @@ import com.kaiharimoto.mastertool.core.input.DeskScope
 import com.kaiharimoto.mastertool.core.input.MouseTarget
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.neue.kit.HRule
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Space
@@ -93,16 +89,11 @@ import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.widthOf
 import com.kaiharimoto.neue.kit.Kbd
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.RowText
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.SectionTitle
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 
 /** One row of the palette: its group, its label, a hint (usually a shortcut), and what it does. */
 data class Command(
@@ -305,7 +296,7 @@ fun HelpDialog(onDismiss: () -> Unit) {
         Column(Modifier.padding(end = 12.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             if (touch) {
                 GestureTable(touch = true)
-                MuText(DeskWords.TOUCH_FOOTER, style = MuType.help(LocalMuFonts.current), color = c.ink45)
+                Words(DeskWords.TOUCH_FOOTER, quiet = true)
             }
             if (!touch || keyboard) KeyTable()
             PresentGestureTable(touch)
@@ -315,11 +306,7 @@ fun HelpDialog(onDismiss: () -> Unit) {
             CommandModeTable()
             if (!touch) {
                 GestureTable(touch = false)
-                MuText(
-                    "The index folds away: move to the left edge of the window to bring it out. F11 is immersive mode, where the top and bottom bars fold away too.",
-                    style = MuType.help(LocalMuFonts.current),
-                    color = c.ink45,
-                )
+                Words("The index folds away: move to the left edge of the window to bring it out. F11 is immersive mode, where the top and bottom bars fold away too.", quiet = true)
             }
         }
         ScrollbarFor(scroll)
@@ -330,8 +317,11 @@ fun HelpDialog(onDismiss: () -> Unit) {
 /** The keyboard, from its own table: every scope, two to a column. */
 @Composable
 private fun KeyTable() {
+    // Two columns, the scopes split between them in order: a column per pair of scopes made seven too narrow to read
+    // once a row's words may wrap (slice 5's first help shot).
+    val perColumn = (DeskScope.entries.size + 1) / 2
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-        DeskScope.entries.chunked(2).forEach { pair ->
+        DeskScope.entries.chunked(perColumn).forEach { pair ->
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 pair.forEach { scope ->
                     Column {
@@ -342,10 +332,9 @@ private fun KeyTable() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                RowText(if (row.action == DeskAction.AI_PANEL) "${com.kaiharimoto.mastertool.core.input.DeskMenuBar.aiName}: open or close" else Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f))
+                                Words(if (row.action == DeskAction.AI_PANEL) "${com.kaiharimoto.mastertool.core.input.DeskMenuBar.aiName}: open or close" else Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
                                 Kbd(DeskShortcuts.kbd(row.chord))
                             }
-                            HRule()
                         }
                     }
                 }
@@ -364,17 +353,16 @@ private fun DuelGestureTable(touch: Boolean) {
             DuelTarget.entries.chunked(3).forEach { targets ->
                 Column(Modifier.weight(1f)) {
                     targets.forEach { target ->
-                        MuText(target.heading, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MuType.help(LocalMuFonts.current), color = Mu.colors.ink70)
+                        Label(target.heading, Modifier.padding(top = NuGrid.unit * 3, bottom = NuGrid.unit))
                         rows.filter { it.target == target }.forEach { row ->
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                RowText(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f))
+                                Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
                                 Kbd(row.gesture, always = true)
                             }
-                            HRule()
                         }
                     }
                 }
@@ -392,26 +380,21 @@ private fun CommandModeTable() {
     val help = CommandHelp
     @Composable
     fun Rows(title: String, rows: List<CommandHelp.Row>, mono: Boolean = true) {
-        MuText(title, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MuType.help(LocalMuFonts.current), color = Mu.colors.ink70)
+        Label(title, Modifier.padding(top = NuGrid.unit * 3, bottom = NuGrid.unit))
         rows.forEach { row ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (mono) Mono(row.left, color = Mu.colors.ink, size = 12.sp) else RowText(row.left)
-                RowText(row.right, Modifier.weight(1f), color = Mu.colors.ink70, maxLines = 2)
+                if (mono) Label(row.left) else Words(row.left)
+                Words(row.right, Modifier.weight(1f), maxLines = 2)
             }
-            HRule()
         }
     }
     Column {
         SectionTitle(null, "Duel: command mode")
-        MuText(
-            "Type a move, or hold M and say it: the Spotlight shows what it will do, and Enter makes it. Places are coordinates from your side of the table, as a chessboard's squares are.",
-            style = MuType.help(LocalMuFonts.current),
-            color = Mu.colors.ink45,
-        )
+        Words("Type a move, or hold M and say it: the Spotlight shows what it will do, and Enter makes it. Places are coordinates from your side of the table, as a chessboard's squares are.", quiet = true)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             Column(Modifier.weight(1f)) {
                 Rows("The coordinates", help.notation)
@@ -439,17 +422,16 @@ private fun ShootoutGestureTable(touch: Boolean) {
                     targets.forEach { target ->
                         val mine = rows.filter { it.target == target }
                         if (mine.isNotEmpty()) {
-                            MuText(target.heading, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MuType.help(LocalMuFonts.current), color = Mu.colors.ink70)
+                            Label(target.heading, Modifier.padding(top = NuGrid.unit * 3, bottom = NuGrid.unit))
                             mine.forEach { row ->
                                 Row(
                                     Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    RowText(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f))
+                                    Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
                                     Kbd(row.gesture, always = true)
                                 }
-                                HRule()
                             }
                         }
                     }
@@ -471,17 +453,16 @@ private fun MapperGestureTable(touch: Boolean) {
                     targets.forEach { target ->
                         val mine = rows.filter { it.target == target }
                         if (mine.isNotEmpty()) {
-                            MuText(target.heading, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MuType.help(LocalMuFonts.current), color = Mu.colors.ink70)
+                            Label(target.heading, Modifier.padding(top = NuGrid.unit * 3, bottom = NuGrid.unit))
                             mine.forEach { row ->
                                 Row(
                                     Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    RowText(row.description, Modifier.weight(1f))
+                                    Words(row.description, Modifier.weight(1f), maxLines = 2)
                                     Kbd(row.gesture, always = true)
                                 }
-                                HRule()
                             }
                         }
                     }
@@ -501,17 +482,16 @@ private fun PresentGestureTable(touch: Boolean) {
             PresentTarget.entries.chunked(3).forEach { targets ->
                 Column(Modifier.weight(1f)) {
                     targets.forEach { target ->
-                        MuText(target.heading, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MuType.help(LocalMuFonts.current), color = Mu.colors.ink70)
+                        Label(target.heading, Modifier.padding(top = NuGrid.unit * 3, bottom = NuGrid.unit))
                         rows.filter { it.target == target }.forEach { row ->
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                RowText(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f))
+                                Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
                                 Kbd(row.gesture, always = true)
                             }
-                            HRule()
                         }
                     }
                 }
@@ -543,10 +523,9 @@ private fun GestureTable(touch: Boolean) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        RowText(Words.named(description, DeskMenuBar.aiName), Modifier.weight(1f))
+                        Words(Words.named(description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
                         Kbd(gesture, always = true)
                     }
-                    HRule()
                 }
             }
         }
@@ -560,10 +539,9 @@ private fun GestureTable(touch: Boolean) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        RowText(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f))
+                        Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
                         Kbd(row.gesture.label, always = true)
                     }
-                    HRule()
                 }
             }
         }

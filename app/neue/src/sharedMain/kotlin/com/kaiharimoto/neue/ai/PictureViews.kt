@@ -13,11 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -37,11 +35,10 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.vision.Vision
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Help
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.kit.muClickable
@@ -191,7 +188,7 @@ fun PictureDialog(ai: AiState) {
         title = "Picture",
         onDismiss = { ai.pictureOpen = null },
         width = 960.dp,
-        footer = { MuButton("Close", { ai.pictureOpen = null }, variant = BtnVariant.PRIMARY) },
+        footer = { Action("Close", { ai.pictureOpen = null }, primary = true) },
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val ratio = picture.width.toFloat() / picture.height.coerceAtLeast(1)

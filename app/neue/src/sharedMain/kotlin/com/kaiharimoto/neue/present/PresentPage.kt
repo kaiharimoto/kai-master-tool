@@ -6,7 +6,6 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,7 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
@@ -49,21 +50,22 @@ import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.IconButton
 import com.kaiharimoto.neue.kit.Icons
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.MuSwitch
 import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.present.paint.SlideContext
 import com.kaiharimoto.neue.present.paint.SlideView
@@ -72,7 +74,7 @@ import com.kaiharimoto.neue.present.paint.rememberSlideFonts
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuType
-import kotlinx.coroutines.launch
+import com.kaiharimoto.neue.theme.NuGrid
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -267,47 +269,54 @@ private fun NewPresentationDialog(h: NeueHolders) {
         width = 720.dp,
         description = "Pick the deck and how to tell it. Every slide it makes is yours to change.",
         footer = {
-            MuButton("Blank presentation", { create(blank = true) }, variant = BtnVariant.GHOST)
-            if (neue.prefs.ai.enabled) MuButton("Build with ${h.ai.name}", { create(blank = false, withAi = true) }, enabled = deck != null, reason = "Build a deck first")
-            MuButton("Make it", { create(blank = false) }, variant = BtnVariant.PRIMARY, enabled = deck != null, reason = "Build a deck first")
+            Action("Blank presentation", { create(blank = true) })
+            if (neue.prefs.ai.enabled) Action("Build with ${h.ai.name}", { create(blank = false, withAi = true) }, enabled = deck != null, reason = "Build a deck first")
+            Action("Make the profile", { create(blank = false) }, primary = true, enabled = deck != null, reason = "Build a deck first")
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FieldLabel("Deck", hint = "kept inside the profile as it is now")
-            if (decks.isEmpty()) Help("No decks yet: build one on the builder, or start a blank presentation.")
-            else MuSelect(deck, decks, { it?.name ?: "None" }, { deck = it }, Modifier.fillMaxWidth())
-            FieldLabel("Name", hint = "optional")
-            MuInput(name, { name = it }, Modifier.fillMaxWidth(), placeholder = deck?.let { "${it.stored?.entry?.name ?: builder.deckName.ifBlank { "Untitled deck" }} deck profile" } ?: "Deck profile")
-            FieldLabel("How the deck is told")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Presentation.STYLES.forEach { st ->
-                    StyleChoice(st, st == style, { style = st }, Modifier.weight(1f))
+        // One form (§6.13): the deck, its name, how it is told, its look, the webcam and your name, a line apart.
+        Form {
+            Labelled("Deck") {
+                if (decks.isEmpty()) Words("No decks yet: build one on the builder, or start a blank presentation.", quiet = true)
+                else Choice.menu(deck, decks, { it?.name ?: "None" }, { deck = it }, name = "Deck")
+                Words("Kept inside the profile as it is now.", quiet = true)
+            }
+            Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Its name, if not this", placeholder = deck?.let { "${it.stored?.entry?.name ?: builder.deckName.ifBlank { "Untitled deck" }} deck profile" } ?: "Deck profile")
+            Labelled("How the deck is told") {
+                Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+                    Presentation.STYLES.forEach { st ->
+                        StyleChoice(st, st == style, { style = st }, Modifier.weight(1f))
+                    }
                 }
             }
-            FieldLabel("Look", hint = "Master UI unless you choose another")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Themes.all.forEach { t ->
-                    val master = t.id == Themes.MASTER || t.id == Themes.MASTER_DARK
-                    ThemeSwatch(
-                        t, t.id == theme, {
-                            theme = t.id
-                            // Picking the default back is not a choice: the next profile follows the app again.
-                            themeChosen = !master
-                        },
-                        Modifier.width(96.dp),
-                        caption = if (master) "Default" else null,
-                    )
+            Labelled("Look") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Themes.all.forEach { t ->
+                        val master = t.id == Themes.MASTER || t.id == Themes.MASTER_DARK
+                        ThemeSwatch(
+                            t, t.id == theme, {
+                                theme = t.id
+                                // Picking the default back is not a choice: the next profile follows the app again.
+                                themeChosen = !master
+                            },
+                            Modifier.width(96.dp),
+                            caption = if (master) "Default" else null,
+                        )
+                    }
                 }
+                Words("Master UI unless you choose another.", quiet = true)
             }
-            FieldLabel("Webcam", hint = "the slides make room for it")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MuSwitch(camera, { camera = it })
-                if (camera) MuSelect(preset, WebcamZone.PRESETS.filter { it != WebcamZone.CUSTOM }, WebcamZone::presetName, { preset = it }, Modifier.width(200.dp), small = true)
-                else Small("Off", color = c.ink45)
+            Labelled("Webcam") {
+                Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
+                    Toggle(camera, { camera = it }, name = "Webcam")
+                    if (camera) Choice.menu(preset, WebcamZone.PRESETS.filter { it != WebcamZone.CUSTOM }, WebcamZone::presetName, { preset = it }, name = "Where the camera stands")
+                }
+                Words(if (camera) "The slides make room for your camera. $CAMERA_NOTE" else "The slides make room for it when it is on.", quiet = true)
             }
-            if (camera) Help("The slides make room for your camera. $CAMERA_NOTE")
-            FieldLabel("Your name", hint = "for the title slide; the Theme tab changes it later")
-            MuInput(creator, { creator = it }, Modifier.fillMaxWidth(), placeholder = "Channel or handle")
+            Column {
+                Field(creator, { creator = it }, Modifier.fillMaxWidth(), label = "Your name", placeholder = "Channel or handle")
+                Words("For the title slide; the Theme tab changes it later.", quiet = true)
+            }
         }
     }
 }
@@ -322,17 +331,17 @@ private class DeckChoice(val name: String, val stored: StoredDeck? = null) {
 /** One of the three styles, drawn as a tiny diagram of what it does. */
 @Composable
 private fun StyleChoice(style: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val c = Mu.colors
+    // Chosen is its name in Medium ink, the others' quiet (§6.5 A, as the wizard's Option): no frame round it.
     Column(
-        modifier.border(if (selected) 2.dp else 1.dp, if (selected) c.ink else c.ink25)
+        modifier
             .cursorPointer(label = Presentation.styleName(style))
-            .muClickable(onClick = onClick)
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .muClickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected },
+        verticalArrangement = Arrangement.spacedBy(NuGrid.unit),
     ) {
         StyleDiagram(style, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-        Micro(Presentation.styleName(style), color = c.ink)
-        Small(Presentation.styleLine(style), color = c.ink70, maxLines = 3)
+        Words(Presentation.styleName(style), medium = selected, quiet = !selected)
+        Words(Presentation.styleLine(style), quiet = true, maxLines = 3)
     }
 }
 
