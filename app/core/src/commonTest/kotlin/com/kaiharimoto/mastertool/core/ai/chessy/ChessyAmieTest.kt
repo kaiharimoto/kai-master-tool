@@ -121,4 +121,29 @@ class ChessyAmieTest {
         repeat(40) { p.burst(0f, 0f, 3, 0, 10f) }
         assertEquals(AmieParticles.MAX, p.live.size)
     }
+
+    @Test
+    fun timeAtRestIsNotTimeSheWasLeftAlone() {
+        // greeted at 0, lonely at 9 s; the app rests from 12 s to 112 s: she takes up there, and dozes 24 s into someone's
+        // time (at 124), never the moment they come back
+        val a = ChessyAmie()
+        a.greet(0.0)
+        assertEquals(Expression.WAITING, a.idle(ChessyAmie.LONELY + .1)!!.mood)
+        a.rested(100.0)
+        assertNull(a.idle(112.5), "back after the rest: 12.5 s of her time, not 112.5")
+        assertNull(a.idle(100.0 + ChessyAmie.SLEEPY - .5))
+        assertEquals(Expression.SLEEPING, a.idle(100.0 + ChessyAmie.SLEEPY + .1)!!.mood)
+    }
+
+    @Test
+    fun catnipTakesUpWhereItWasAfterARest() {
+        // catnip given, then a rest longer than its high: she is still high when someone is back, its beats where they were
+        val a = ChessyAmie()
+        a.greet(0.0)
+        a.nip(1.0)
+        val before = a.high(2.0)
+        a.rested(600.0)
+        assertEquals(before, a.high(602.0), "her high stood still with the room")
+        assertEquals(a.nipRefill(2.0 + 600.0), ChessyAmie.NIP_AGAIN - 1.0, 1e-9)
+    }
 }

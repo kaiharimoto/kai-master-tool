@@ -18,6 +18,10 @@ tablet.
     tools/compare.py before after --zoom 520,680,1100,950
         crops both to that box first, for looking at one card rather than a room.
 
+    tools/compare.py before after out --fail-over 0.05
+        exits 1 when a shot moved by that share of its pixels or more: the same shot taken twice of
+        one commit must match (build-app.yml's studio job), or the sheet's "moved" means nothing.
+
     tools/compare.py before after out --sheet sheet.png --title "what this is"
         also writes one contact sheet: a labelled row for every shot that moved or is new
         (before | after | difference, each at a third of its size), so a reviewer opens one
@@ -135,6 +139,7 @@ def main():
     box = option("--zoom")
     box = tuple(int(n) for n in box.split(",")) if box else None
     sheet_path, title = option("--sheet"), option("--title") or "Studio shots"
+    fail_over = float(option("--fail-over")) if option("--fail-over") else None
 
     if len(args) < 2:
         print(__doc__)
@@ -171,12 +176,16 @@ def main():
             moved[name] = pct
 
     print(f"\nsheets in {out}/")
+    over = sorted(n for n, pct in moved.items() if fail_over is not None and pct >= fail_over)
     if sheet_path:
         # The most moved first; new shots (nothing to compare against) after the moved ones.
         thumbs.sort(key=lambda r: (r[2] is None, -moved.get(r[0], 0.0), r[0]))
         os.makedirs(os.path.dirname(sheet_path) or ".", exist_ok=True)
         contact_sheet(thumbs, still, sheet_path, title, barely)
         print(f"contact sheet: {sheet_path} ({len(thumbs)} shots moved or new)")
+    if over:
+        print(f"moved {fail_over}% or more: " + ", ".join(f"{n} {moved[n]:.2f}%" for n in over))
+        return 1
     return 0
 
 

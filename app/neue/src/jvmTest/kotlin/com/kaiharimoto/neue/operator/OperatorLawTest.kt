@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -127,5 +128,23 @@ class OperatorLawTest {
         // The refused folder is named, never opened.
         assertTrue("[refused" in answers[1].content && "credentials.json" !in answers[1].content.substringAfter("secrets/").substringBefore("\n"))
         Unit
+    }
+
+    /**
+     * AUTONOMY §4.4: the paired measures read no model's words (a run's failure, a crash's headline or log, an answer's text or
+     * reason, a note), and the hours they are read against are written by the app's own minute line alone.
+     */
+    @Test
+    fun theMeasuresReadOnlyWhatTheAppsCodeWrote() {
+        // Its code, not its imports: a package is named `…ai.trace`, a field is not read so.
+        val measures = File("../core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/PairedMeasures.kt").readLines()
+            .filterNot { it.startsWith("import ") || it.startsWith("package ") }.joinToString("\n")
+        listOf(".failure", ".headline", ".why", ".note", ".answer", ".trace", ".log", ".running", ".words").forEach {
+            assertFalse(Regex(Regex.escape(it) + """\b""").containsMatchIn(measures), "PairedMeasures reads $it")
+        }
+        val writers = (listOf("src/sharedMain", "src/jvmMain", "src/androidMain").flatMap { sources("$it/kotlin") } +
+            sources("../core/src/commonMain/kotlin"))
+            .filter { "RunHours.write(" in it.readText() }.map { it.name }.toSet()
+        assertEquals(setOf("RunHoursKeeper.kt"), writers, "who writes the hours")
     }
 }

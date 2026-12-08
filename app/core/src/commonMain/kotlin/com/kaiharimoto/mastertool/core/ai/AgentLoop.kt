@@ -186,6 +186,17 @@ class AgentLoop(
      * panel's own run — takes nothing, and a command-line app is launched exactly as before.
      */
     private val inbox: (() -> List<Queued>)? = null,
+    /** Any one tool result's characters before it joins the history ([Compaction.RESULT_CAP]); the harness lab's arms may set it. */
+    private val resultCap: Int = Compaction.RESULT_CAP,
+    /** The share of [budget] past which old tool results are shortened, how many newest turns stay whole, and what an old result is cut to. */
+    private val pruneAt: Double = PRUNE_AT,
+    private val pruneKeep: Int = PRUNE_KEEP,
+    private val pruneTo: Int = Compaction.PRUNED,
+    /**
+     * The history edited before each round, or null: the harness lab's alone (`docs/harness/LAB.md`; a written chapter kept as a
+     * line once its words are on disk). Every shipped loop leaves it null, so its history is exactly what was said.
+     */
+    private val shorten: ((List<ChatTurn>) -> List<ChatTurn>)? = null,
 ) {
     fun run(request: TurnRequest): Flow<AgentEvent> = flow {
         var history = request.history
@@ -196,8 +207,9 @@ class AgentLoop(
         var pruned = false
         for (step in 0 until maxSteps) {
             // A long run of tools grows the history fast; old results are the first to go (1.0.47).
-            if (budget > 0 && !backend.runsOwnLoop && Compaction.estimate(request.system, history, request.tools) > budget * 0.8) {
-                val shorter = Compaction.prune(history)
+            shorten?.let { history = it(history) }
+            if (budget > 0 && !backend.runsOwnLoop && Compaction.estimate(request.system, history, request.tools) > budget * pruneAt) {
+                val shorter = Compaction.prune(history, keep = pruneKeep, max = pruneTo)
                 if (shorter != history) {
                     history = shorter
                     if (!pruned) emit(AgentEvent.Notice("Old tool results were shortened to fit the model's memory."))
@@ -306,7 +318,7 @@ class AgentLoop(
     /** One call, its result held to [Compaction.RESULT_CAP] and its failure said, never thrown. */
     private suspend fun runOne(call: Part.ToolUse): Part.ToolResult = try {
         // No one result may crowd out the conversation: head and tail kept (1.0.47).
-        tools.run(call).let { r -> if (r.content.length > Compaction.RESULT_CAP) r.copy(content = Compaction.cut(r.content, Compaction.RESULT_CAP)) else r }
+        tools.run(call).let { r -> if (r.content.length > resultCap) r.copy(content = Compaction.cut(r.content, resultCap)) else r }
     } catch (c: CancellationException) {
         throw c
     } catch (t: Throwable) {
@@ -325,6 +337,10 @@ class AgentLoop(
 
     companion object {
         const val MAX_STEPS = 24
+
+        /** Past this share of the window old tool results are shortened, all but the newest [PRUNE_KEEP] turns (1.0.47). */
+        const val PRUNE_AT = 0.8
+        const val PRUNE_KEEP = 6
 
         /** The most calls of one round run at the same time. */
         const val TOGETHER = 4

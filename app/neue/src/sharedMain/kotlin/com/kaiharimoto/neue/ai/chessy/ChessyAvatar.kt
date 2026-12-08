@@ -77,6 +77,8 @@ fun ChessyAvatar(
     still: Boolean = false,
     rigHook: (ChessyRig) -> Unit = {},
     spoken: (() -> String)? = null,
+    /** Turning to [pointer] is lively, stepped every frame: her room and the takeover, where she answers a hand at once. */
+    answersHand: Boolean = false,
 ) {
     var assets by remember { mutableStateOf(ChessyAssets.loaded) }
     LaunchedEffect(Unit) { if (assets == null) assets = ChessyAssets.load() }
@@ -135,6 +137,7 @@ fun ChessyAvatar(
                     blinks = mood.blinks, blinkRate = mood.blinkRate, restX = mood.restX, restY = mood.restY,
                     breathPeriod = mood.breathPeriod, breathDepth = mood.breathDepth,
                     bodyX = body.bx, bodyY = body.by, words = if (text != null) words else null,
+                    aimLively = answersHand,
                 )
                 tick.intValue++
             }

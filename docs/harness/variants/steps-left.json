@@ -1,0 +1,6 @@
+{
+  "id": "steps-left",
+  "gap": "H13",
+  "note": "A run that reads to its step limit ends on a tool call and hands back nothing; kai's own runs read the whole book for half their rounds. Say the rounds left on the newest tool result in the last three rounds.",
+  "loop": { "steps_left": 3 }
+}

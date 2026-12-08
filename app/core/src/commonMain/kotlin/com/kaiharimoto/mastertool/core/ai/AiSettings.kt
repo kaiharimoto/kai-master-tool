@@ -127,6 +127,8 @@ object AiSettings {
         // Claude at your desk (Phase K, K.md §2 law 1): the operator's switches are the person's alone — Ai can neither set
         // nor read them as settings it may change, and no action or command turns them on.
         "operator",
+        // The harness lab (docs/harness/LAB.md): its budget is kai's alone; Ai neither runs, reads nor grades a trial.
+        "lab",
         // Study a course: which program the study runs as its browser is the person's alone — a page the study read must
         // never be able to name a program to run. The spending cap is gone (1.1.46); its field stays internal.
         "ai.courseBrowser", "ai.courseCap",

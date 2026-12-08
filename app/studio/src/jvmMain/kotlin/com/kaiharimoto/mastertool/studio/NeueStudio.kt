@@ -232,6 +232,11 @@ fun neueMain(args: Array<String>) {
                     scale = map["scale"]?.toFloat() ?: 1f,
                     filtersOpen = map["filters"] == "true",
                     poolWidth = map["pool"]?.toFloat() ?: it.poolWidth,
+                    // The Groups panel's slides turn every 6 s of real time while autoplay is on, so the slide a shot shows
+                    // depended on how long the run took: two shots of one commit differed 2.6-2.8 % (runs 47973471452 and
+                    // 47976189113), a false "moved" on the contact sheet. Held still unless asked, as kai has them
+                    // (desk_prefs, 2026-12-08); --slides-auto=true turns them again.
+                    slidesAutoplay = map["slides-auto"] == "true",
                 )
             }
             // --form=phone: Neue as a phone draws itself (v1.3.5), whatever the desk is.
@@ -795,9 +800,10 @@ fun neueMain(args: Array<String>) {
                 println("[neue-studio] sync: ${decks.size} decks here: ${decks.joinToString { it.entry.name }}")
                 println("[neue-studio] sync: theme ${h.neue.prefs.theme}, ${h.webs.library.webs.size} webs, ai files ${java.io.File(com.kaiharimoto.neue.platform.Platform.dataDir, "ai").walkTopDown().count { it.isFile }}")
             }
-            // --book=pdf|slides|json|all: the sample reader's guide (the Las Vegas Labrynth as a book) written to shots/ (1.0.67).
+            // --book=pdf|slides|json|all: the sample reader's guide (the Las Vegas Labrynth as a book) written to shots/ (1.0.67);
+            // --book-sample=textbook: the sample with the textbook's chapters (docs/guide/TEXTBOOK.md).
             map["book"]?.let { which ->
-                val book = BookSample.labrynth
+                val book = if (map["book-sample"] == "textbook") BookSample.textbook else BookSample.labrynth
                 val dir = java.io.File(map["out"] ?: "shots").also { it.mkdirs() }
                 if (which == "pdf" || which == "all") {
                     val bytes = kotlinx.coroutines.runBlocking { AiDocs.bookBytes(h, book) }
@@ -1156,7 +1162,7 @@ fun neueMain(args: Array<String>) {
             if (map["groups"] == "false") h.setGroups(false)
             if (map["help"] == "true") h.neue.helpOpen = true
             // Ai's panel (1.0.43): --ai=panel (a sample conversation), empty, wizard (--ai-step=KEY:anthropic), setup (the first setup, the same steps), tune or review.
-            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"]) }
+            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"]) }
             // Ai's face (1.0.52): --ai-face=wink (any of the twenty), --ai-working="Searching cards" for a turn at work.
             map["ai-working"]?.let { h.ai.pretendWorking(it) }
             map["ai-face"]?.let { id ->
@@ -1734,7 +1740,11 @@ object NeueStudio {
 
 
 /** Ai's panel as the studio draws it: open, with a sample conversation, empty, or at a wizard step. */
-private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: String?) {
+/**
+ * [sample] `textbook` opens the reader on `BookSample.textbook` (docs/guide/TEXTBOOK.md) instead of the Labrynth sample;
+ * [readerAt] lands it on the first block of that kind (`chart`, `lookup`, `stepper`, `formula`, `claim`…).
+ */
+private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: String?, sample: String? = null, readerAt: String? = null) {
     val ai = h.ai
     h.neue.update {
         it.copy(ai = it.ai.copy(
@@ -2096,20 +2106,32 @@ The long reasons sit under the first table only where they must; the third is to
             if (mode == "reader-empty") {
                 h.ai.files.delete(path)
             } else {
-                val book = BookSample.labrynth
+                val book = if (sample == "textbook") BookSample.textbook else BookSample.labrynth
                 h.ai.files.write(path, GuideBook.write(book))
-                // Where the reader opens: the Lessons chapter, or the first line with its boards (frame A's rows).
-                val target = when (mode) {
-                    "reader-lessons" -> book.chapters.firstOrNull { it.title == "Lessons" }?.id
-                    "reader-roles" -> book.chapters.flatMap { it.sections }.flatMap { it.blocks }
+                // Where the reader opens: the Lessons chapter, or the first line with its boards (frame A's rows); with
+                // --reader-at=<kind> or <kind>:<of>, the first block of that kind ("lookup:cannons" the Cannons table, not
+                // Small World's, which comes first in the sample). Ids as the reader gives them (withIds).
+                val ided = book.withIds()
+                val kindAt = readerAt?.let { at ->
+                    val (k, of) = at.split(':', limit = 2).let { it[0] to it.getOrNull(1) }
+                    ided.chapters.flatMap { it.sections }.flatMap { it.blocks }.firstOrNull { b ->
+                        val j = GuideBook.json.encodeToJsonElement(com.kaiharimoto.mastertool.core.ai.report.book.Block.serializer(), b) as? kotlinx.serialization.json.JsonObject
+                        fun field(name: String) = (j?.get(name) as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        field("type") == k && (of == null || field("of") == of)
+                    }?.id
+                }
+                val target = kindAt ?: when (mode) {
+                    "reader-lessons" -> ided.chapters.firstOrNull { it.title == "Lessons" }?.id
+                    "reader-roles" -> ided.chapters.flatMap { it.sections }.flatMap { it.blocks }
                         .firstOrNull { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.CardNotes }?.id
-                    "reader-lines" -> book.chapters.flatMap { it.sections }.flatMap { it.blocks }
+                    "reader-lines" -> ided.chapters.flatMap { it.sections }.flatMap { it.blocks }
                         .firstOrNull { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.Line && it.frames }?.id
                     else -> null
                 }
-                val faces = com.kaiharimoto.mastertool.core.ai.report.book.Faces.of(kotlinx.coroutines.runBlocking { com.kaiharimoto.neue.ai.AiDocs.bookType() })
-                val landed = target?.let { com.kaiharimoto.neue.ai.reader.readerRowOf(com.kaiharimoto.mastertool.core.ai.report.book.BookFlow.of(faces, book.withIds()), it) } ?: 0
-                h.ai.bookPlaces[deckId] = landed
+                // The reader finds it in its own rows, laid out with the deck, its marks and the window's grid: a row worked out
+                // here, on a flow with none of them, landed two blocks early on a phone (2026-12-08).
+                h.ai.bookPlaces.remove(deckId)
+                if (target != null) h.ai.bookLanding[deckId] = target
             }
             h.ai.bookChanged()
             h.neue.reading = deckId

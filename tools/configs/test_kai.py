@@ -111,7 +111,7 @@ class CheckTest(unittest.TestCase):
 
     def test_a_met_need_lets_its_form_run_by_itself(self):
         rows = {r["id"]: r for r in kai.plan(self.cfg, sources(ALL, ALL_FILES))}
-        self.assertTrue(all(not r["studio"]["waits"] for r in rows.values()))
+        self.assertTrue(all(not r["studio"]["waits"] for r in rows.values() if "studio" in r))
         self.assertEqual([], rows["kai-pointer-left-card"]["tests"]["waits"])
         self.assertIn("--foil=off", rows["kai-desk-idle"]["studio"]["flags"])
         self.assertIn("--leave=0.3,0.25", rows["kai-pointer-left-card"]["studio"]["flags"])
@@ -184,6 +184,7 @@ class SeedTest(unittest.TestCase):
             self.assertEqual("Ai", prefs["ai"]["name"])  # kept: merged, never replaced
             self.assertTrue(prefs["sound"])
             self.assertEqual(1.25, prefs["scale"])
+            self.assertFalse(prefs["hdArt"])  # a soak measures kai's desk, not a first install's art download
             main, extended = db.execute("SELECT main, extendedJson FROM deckEntity WHERE id = 'kai-configs'").fetchone()
             self.assertEqual(40, len(main.split(",")))
             json.loads(extended)
@@ -218,6 +219,84 @@ class SoakVerdictTest(unittest.TestCase):
     def test_minimised_is_a_hard_stop_every_minute(self):
         self.assertEqual(1, self.run_verdict([1100, 300] + [0] * 10 + [4] + [0] * 9, entry_id="kai-desk-minimized", samples=["0,1"] * 20))
         self.assertEqual(0, self.run_verdict([1100, 300] + [0] * 10 + [4] + [0] * 9, entry_id="kai-desk-idle"))
+
+
+class RatioTest(unittest.TestCase):
+    """IMPROVEMENTS #51: each entry read against the plain builder shot in the same job."""
+
+    def setUp(self):
+        self.cfg = kai.load()
+
+    def with_limits(self, median, runs):
+        cfg = copy.deepcopy(self.cfg)
+        cfg["ratio"]["limits"] = {"medianMs": median}
+        cfg["ratio"]["from"] = runs
+        return cfg
+
+    def test_a_list_with_no_reference_fails(self):
+        cfg = copy.deepcopy(self.cfg)
+        del cfg["reference"]
+        self.assertTrue(any("no reference shot" in e for e in errors(cfg)))
+
+    def test_a_reference_flag_the_studio_ignores_fails(self):
+        cfg = copy.deepcopy(self.cfg)
+        cfg["reference"]["studio"].append("--sparkle=true")
+        self.assertTrue(any("reference: the studio does not read --sparkle" in e for e in errors(cfg)))
+
+    def test_a_limit_needs_three_runs(self):
+        self.assertTrue(any("at least 3 runs" in e for e in errors(self.with_limits(1.5, ["1", "2"]))))
+        self.assertEqual([], errors(self.with_limits(1.5, ["1", "2", "3"])))
+        self.assertTrue(any("positive multiple" in e for e in errors(self.with_limits(0, ["1", "2", "3"]))))
+
+    def test_p95_is_no_ratio(self):
+        # Of 30 frames, p95 is the second-worst: one stray frame moved it by half (run 48040632409).
+        cfg = self.with_limits(1.5, ["1", "2", "3"])
+        cfg["ratio"]["limits"]["p95Ms"] = 1.6
+        self.assertTrue(any("ratio.limits names each of medianMs" in e for e in errors(cfg)))
+
+    def test_the_same_runner_speed_twice_is_the_same_ratio(self):
+        # The two runs that read 153-170 and 440-457 ms: a runner 2.7 times slower moves the ratio by nothing.
+        for scale in (1.0, 2.7):
+            reading, _, breaches = kai.judge_ratios(
+                self.with_limits(1.5, ["1", "2", "3"]),
+                [{"medianMs": 150 * scale, "p95Ms": 160 * scale}, {"medianMs": 150 * scale, "p95Ms": 160 * scale}],
+                {"kai-desk-idle": {"medianMs": 165 * scale, "p95Ms": 180 * scale}})
+            self.assertEqual({"medianMs": 1.1}, reading["entries"]["kai-desk-idle"])
+            self.assertEqual([], breaches)
+
+    def test_an_entry_over_its_ratio_fails_and_says_both_numbers(self):
+        _, lines, breaches = kai.judge_ratios(self.with_limits(1.5, ["1", "2", "3"]),
+                                              [{"medianMs": 100, "p95Ms": 110}, {"medianMs": 100, "p95Ms": 110}],
+                                              {"kai-desk-idle": {"medianMs": 200, "p95Ms": 150}})
+        self.assertEqual(["kai-desk-idle: medianMs 2.00 times the reference, over 1.5"], breaches)
+        self.assertTrue(any("200 ms" in l and "2.00 (1.5)" in l for l in lines))
+
+    def test_no_limit_set_reads_and_never_fails(self):
+        reading, lines, breaches = kai.judge_ratios(self.with_limits(None, []),
+                                                    [{"medianMs": 100, "p95Ms": 110}, {"medianMs": 100, "p95Ms": 110}],
+                                                    {"kai-desk-idle": {"medianMs": 900, "p95Ms": 990}})
+        self.assertEqual([], breaches)
+        self.assertEqual(9.0, reading["entries"]["kai-desk-idle"]["medianMs"])
+        self.assertTrue(any("No ratio limit is set yet" in l for l in lines))
+
+    def test_a_runner_that_changed_speed_inside_the_job_is_said(self):
+        reading, lines, _ = kai.judge_ratios(self.cfg, [{"medianMs": 100, "p95Ms": 110}, {"medianMs": 150, "p95Ms": 160}],
+                                             {"kai-desk-idle": {"medianMs": 130, "p95Ms": 140}})
+        self.assertEqual(125.0, reading["reference"]["medianMs"])
+        self.assertTrue(any("changed speed inside this job" in l for l in lines))
+
+    def test_the_committed_limit_holds_its_three_readings(self):
+        # Each run's largest median ratio read again against the committed limit: all three pass with room.
+        limit = self.cfg["ratio"]["limits"]["medianMs"]
+        self.assertEqual(3, len(self.cfg["ratio"]["from"]))
+        for ref, worst in ((182.5, 202.3), (143.85, 167.9), (264.55, 289.7)):
+            _, _, breaches = kai.judge_ratios(self.cfg, [{"medianMs": ref}, {"medianMs": ref}], {"kai-desk-idle": {"medianMs": worst}})
+            self.assertEqual([], breaches)
+            self.assertLess(worst / ref * 1.2, limit)
+
+    def test_an_unmeasured_reference_is_a_breach(self):
+        _, _, breaches = kai.judge_ratios(self.cfg, [None, None], {"kai-desk-idle": {"medianMs": 130, "p95Ms": 140}})
+        self.assertEqual(1, len(breaches))
 
 
 if __name__ == "__main__":

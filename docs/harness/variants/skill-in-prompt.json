@@ -1,0 +1,10 @@
+{
+  "id": "skill-in-prompt",
+  "gap": "H2",
+  "note": "The mode's whole job is the write-guide skill, fetched by a skill_view round and then cut to 600 characters once pruning starts. Write it into the prompt instead, where pruning never reaches.",
+  "skillsInPrompt": ["write-guide"],
+  "tools": { "remove": ["skill_view"] },
+  "prompt": [
+    { "op": "replace_text", "old": "Read the skill write-guide with skill_view first and follow it:", "text": "Follow the skill write-guide, written in below:" }
+  ]
+}

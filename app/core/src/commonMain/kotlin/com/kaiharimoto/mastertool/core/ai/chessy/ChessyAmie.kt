@@ -118,6 +118,25 @@ class ChessyAmie(seed: Int = 7) {
     // toys: when play last warmed her
     private var playAt = -1000.0
 
+    /**
+     * The app rested [seconds] (nobody at the window, `Ambient`): her time stood still with her room's and her face's, so it
+     * was no time she was left alone. Every moment she keeps moves on by it and she takes up where she was: the doze that
+     * comes [SLEEPY] seconds into being left alone comes that far into someone's time, never at a moment nobody watches
+     * (`docs/PERFORMANCE.md` §2.2).
+     */
+    fun rested(seconds: Double) {
+        if (seconds <= 0.0) return
+        for (i in taps.indices) taps[i] += seconds
+        lastAnswer += seconds
+        lastTouch += seconds
+        lastStroke += seconds
+        nipAt += seconds
+        nipBeat += seconds
+        giftAt += seconds
+        admiredAt += seconds
+        playAt += seconds
+    }
+
     fun greet(now: Double): AmieReaction {
         lastTouch = now
         return AmieReaction(Expression.FOUND, pick("greet"), 3.0, hearts = 2, sparkles = 8)

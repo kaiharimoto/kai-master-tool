@@ -10,7 +10,7 @@ on:
   workflow_call:
     inputs:
       runs:
-        description: 'The runs as JSON: [{"renderer","minutes","motion","ambient"}, …], or kai: every entry of tools/configs/kai.json with a soak form'
+        description: 'The runs as JSON: [{"renderer","minutes","motion","ambient","crews"}, …], or kai: every entry of tools/configs/kai.json with a soak form'
         required: true
         type: string
   workflow_dispatch:
@@ -35,6 +35,11 @@ on:
         required: false
         default: 'normal'
         type: string
+      crews:
+        description: 'Crews of Ai to run one after another, Chessy docked on the Builder, against a local stand-in for DeepSeek (0: none)'
+        required: false
+        default: '0'
+        type: string
 
 permissions:
   contents: read
@@ -57,12 +62,12 @@ jobs:
           elif [ -n "${CALLED:-}" ] && [ "${CALLED#[}" != "$CALLED" ]; then
             echo "runs=$CALLED" >> "$GITHUB_OUTPUT"
           else
-            echo 'runs=[{"renderer":"${{ inputs.renderer }}","minutes":"${{ inputs.minutes }}","motion":"${{ inputs.motion }}","ambient":"${{ inputs.ambient }}"}]' >> "$GITHUB_OUTPUT"
+            echo 'runs=[{"renderer":"${{ inputs.renderer }}","minutes":"${{ inputs.minutes }}","motion":"${{ inputs.motion }}","ambient":"${{ inputs.ambient }}","crews":"${{ inputs.crews }}"}]' >> "$GITHUB_OUTPUT"
           fi
 
   soak:
     needs: plan
-    name: Soak (${{ matrix.id && format('{0}, ', matrix.id) || '' }}${{ matrix.renderer }}, ${{ matrix.motion }}, ambient ${{ matrix.ambient }})
+    name: Soak (${{ matrix.id && format('{0}, ', matrix.id) || '' }}${{ matrix.renderer }}, ${{ matrix.motion }}, ambient ${{ matrix.ambient }}${{ matrix.crews && format(', crews {0}', matrix.crews) || '' }})
     strategy:
       fail-fast: false
       matrix:
@@ -90,18 +95,10 @@ jobs:
         run: ./gradlew :neue:createDistributable -Pmastertool.android=true --stacktrace
         working-directory: app
 
-      - name: Options
-        run: |
-          cfg=$(ls app/neue/build/compose/binaries/main/app/*/app/*.cfg | head -1)
-          echo "cfg: $cfg"
-          if [ "${{ matrix.ambient }}" = "always" ]; then
-            # jpackage's launcher reads its Java options from this file, one a line
-            sed -i 's/^\[JavaOptions\]$/[JavaOptions]\njava-options=-Dneue.ambient=always/' "$cfg"
-          fi
-          cat "$cfg"
-
       # kai's configurations (docs/harness/CONFIGS.md): a first start makes the app's database, then the entry's deck and
       # preferences go into it (Chessy docked on the Builder, as kai leaves it), and the first start's log is set aside.
+      # Before the options: a soak's crews in the launcher's options would start on the first start, with no stand-in
+      # server yet to answer them.
       - name: kai's configuration ${{ matrix.id }}
         if: ${{ matrix.id }}
         shell: pwsh
@@ -119,18 +116,40 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (Test-Path "$data/logs") { Move-Item "$data/logs" "$env:RUNNER_TEMP/first-start" }
 
+      - name: Options
+        run: |
+          cfg=$(ls app/neue/build/compose/binaries/main/app/*/app/*.cfg | head -1)
+          echo "cfg: $cfg"
+          if [ "${{ matrix.ambient }}" = "always" ]; then
+            # jpackage's launcher reads its Java options from this file, one a line
+            sed -i 's/^\[JavaOptions\]$/[JavaOptions]\njava-options=-Dneue.ambient=always/' "$cfg"
+          fi
+          # A soak's crews (docs/PERFORMANCE.md §2.2d): the app sets itself up as kai's PC is at night and runs them against
+          # tools/perf/fake_deepseek.py on this machine, started with the app below. Measuring only.
+          crews="${{ matrix.crews || '0' }}"
+          if [ "$crews" != "0" ]; then
+            sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-Dneue.soak.crews=$crews\njava-options=-Dneue.soak.server=http://127.0.0.1:18765/v1|" "$cfg"
+          fi
+          cat "$cfg"
+
       - name: Run and sample
         shell: pwsh
         env:
           MINUTES: ${{ matrix.minutes }}
           MOTION: ${{ matrix.motion }}
           RENDERER: ${{ matrix.renderer }}
+          CREWS: ${{ matrix.crews || '0' }}
           WINDOW: ${{ matrix.window || 'normal' }}
           POINTER: ${{ matrix.pointer || 'never' }}
         run: |
           . tools/configs/windows.ps1
           $exe = Get-ChildItem app/neue/build/compose/binaries/main/app/*/*.exe | Select-Object -First 1
           if ($env:RENDERER -ne 'auto') { $env:SKIKO_RENDER_API = $env:RENDERER }
+          if ($env:CREWS -ne '0') {
+            # The stand-in for DeepSeek, on this machine only (docs/PERFORMANCE.md §2.2d)
+            $server = Start-Process -FilePath python -ArgumentList @('tools/perf/fake_deepseek.py', '18765', '24', '0.15') -PassThru -WindowStyle Hidden
+            Start-Sleep -Seconds 2
+          }
           $p = Start-Process -FilePath $exe.FullName -PassThru
           Add-Type -AssemblyName System.Windows.Forms
           $w = Wait-AppWindow $p 180
@@ -165,6 +184,7 @@ jobs:
             }
           }
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/soak" | Out-Null
           Copy-Item $out "$env:RUNNER_TEMP/soak/"
           Copy-Item "$env:APPDATA/NeueMasterTool/logs/*" "$env:RUNNER_TEMP/soak/" -ErrorAction SilentlyContinue
@@ -174,7 +194,7 @@ jobs:
       - name: Summary
         run: |
           python3 tools/perf/soak_summary.py "$RUNNER_TEMP/soak" \
-            "renderer=${{ matrix.renderer }} motion=${{ matrix.motion }} ambient=${{ matrix.ambient }} minutes=${{ matrix.minutes }} window=${{ matrix.window || 'normal' }}" \
+            "renderer=${{ matrix.renderer }} motion=${{ matrix.motion }} ambient=${{ matrix.ambient }} crews=${{ matrix.crews || '0' }} minutes=${{ matrix.minutes }} window=${{ matrix.window || 'normal' }}" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       # An entry of kai's configurations is held to its own soak budget, and to the state it claims (its window, its faces).
@@ -185,5 +205,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: memory-soak-${{ matrix.id || format('{0}-{1}-{2}', matrix.renderer, matrix.motion, matrix.ambient) }}
+          name: memory-soak-${{ matrix.id || format('{0}-{1}-{2}-crews{3}', matrix.renderer, matrix.motion, matrix.ambient, matrix.crews || '0') }}
           path: ${{ runner.temp }}/soak

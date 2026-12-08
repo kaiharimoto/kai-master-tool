@@ -57,8 +57,11 @@ object OperatorReach {
 
     private fun WIDEN_WORDS(what: String) = "$what lets Ai do more: only the person widens what Ai may do, in Settings."
 
-    /** A setting that names a program to run, or lets code run: never the operator's to change (law 5, and "it cannot widen itself"). */
-    val REFUSED_PREFS = setOf("world", "mapperTrain")
+    /**
+     * A setting that names a program to run, or lets code run: never the operator's to change (law 5, and "it cannot widen
+     * itself") — and the harness lab's budget (`docs/harness/LAB.md`, AUTONOMY A5), which only kai's Settings changes.
+     */
+    val REFUSED_PREFS = setOf("world", "mapperTrain", "lab")
 
     /** Ai's settings that name a program or an address to reach with a key: never the operator's either. */
     val REFUSED_AI_PREFS = setOf("connections", "courseBrowser")
@@ -124,13 +127,15 @@ object OperatorPatch {
     /** Why [patch] may not be applied, or null. */
     fun refusal(patch: JsonObject): String? {
         patch["operator"]?.let { op ->
-            val o = op as? JsonObject ?: return "operator can only be turned off: {\"operator\":{\"on\":false}}"
-            if (o.keys != setOf("on") || (o["on"] as? JsonPrimitive)?.booleanOrNull != false) {
-                return "Claude at your desk cannot widen itself: its only change to its own switches is {\"operator\":{\"on\":false}}."
-            }
+            val o = op as? JsonObject ?: return OWN_WORDS
+            // An allowlist, so a switch added later is the person's alone until someone decides otherwise.
+            if (o.isEmpty() || !OWN.containsAll(o.keys)) return OWN_WORDS
+            o["on"]?.let { if ((it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.booleanOrNull != false) return OWN_WORDS }
+            o["keepRunning"]?.let { if ((it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.booleanOrNull == null) return OWN_WORDS }
         }
         OperatorReach.REFUSED_PREFS.firstOrNull { it in patch }?.let {
-            return "$it is the person's alone: it names a program to run or lets code run (a World's Python, Mapper training)."
+            return if (it == "lab") "lab is kai's alone: the harness lab's budget changes only in Settings, never from here (AUTONOMY A5)."
+            else "$it is the person's alone: it names a program to run or lets code run (a World's Python, Mapper training)."
         }
         // A parent replaced whole — null resets it, any non-object replaces it — touches every refused field under it.
         OperatorReach.REFUSED_UNDER.forEach { (parent, refused) ->
@@ -140,6 +145,18 @@ object OperatorPatch {
         }
         return null
     }
+
+    /**
+     * The operator's own switches it may change: turning itself off, and Keep Neue running either way (kai, 2026-12-08: "i
+     * thought you could change settings. i want you to be able to", then "yes build the change", after having to switch it
+     * off by hand for an update). Keep Neue running names no program: the keeper starts the app's own executable
+     * (`DeskLaunch`). What it adds is that Claude can make the app, and this server with it, come back after a crash or a
+     * sign-in. The door, the port, the hostname, Only Claude and turning itself on stay the person's alone.
+     */
+    val OWN = setOf("on", "keepRunning")
+
+    const val OWN_WORDS = "Claude at your desk cannot widen itself: of its own switches it may only turn itself off " +
+        "({\"operator\":{\"on\":false}}) and set Keep Neue running ({\"operator\":{\"keepRunning\":true}} or false)."
 
     /** RFC 7396: objects merge key by key, null deletes, anything else replaces. */
     fun merge(target: JsonElement, patch: JsonElement): JsonElement {

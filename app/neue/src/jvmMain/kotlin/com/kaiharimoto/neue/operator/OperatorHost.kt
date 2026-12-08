@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.ai.feedback.Tap
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
+import com.kaiharimoto.mastertool.core.operator.RunHours
+import com.kaiharimoto.mastertool.core.operator.PairedMeasures
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.crew.CrewFold
@@ -70,6 +74,8 @@ class OperatorHost(private val desk: OperatorDesk) {
                 OperatorTools.RUNS -> Answer(page(runs(input), input))
                 OperatorTools.DECISIONS -> Answer(page(decisions(input), input))
                 OperatorTools.DIGEST -> Answer(page(digest(input), input))
+                OperatorTools.MEASURES -> Answer(page(PairedMeasures.report(measuresInput(decks = true)) { DAY.format(Instant.ofEpochMilli(it)) }, input))
+                OperatorTools.FEEDBACK -> Answer(page(Feedback.report(taps().orEmpty(), System.currentTimeMillis(), { DAY.format(Instant.ofEpochMilli(it)) }), input))
                 OperatorTools.SCREENSHOT -> screenshot(input)
                 OperatorTools.TREE -> tree(input)
                 OperatorTools.PREFS -> Answer(page(desk.prefsJson(), input))
@@ -436,9 +442,26 @@ class OperatorHost(private val desk: OperatorDesk) {
             alive = runCatching { OperatorAlive.decode(File(folder, "alive.json").readText()) }.getOrNull(),
             knocksRefused = knocks,
             lastDigest = last,
+            measures = runCatching { PairedMeasures.latest(measuresInput(decks = false, releases = 2)) { DAY.format(Instant.ofEpochMilli(it)) } }.getOrDefault(""),
+            feedback = taps(),
         )
         return OperatorDigest.of(input0) { DAY.format(Instant.ofEpochMilli(it)) }
     }
+
+    /**
+     * What the paired measures read (AUTONOMY §4.4): the hours each version ran here, the crash journal, the traces since the
+     * oldest of the last [releases] versions began, and with [decks] each deck's exam and games.
+     */
+    private suspend fun measuresInput(decks: Boolean, releases: Int = PairedMeasures.RELEASES + 1): PairedMeasures.Input {
+        val hours = RunHours.read(runCatching { File(File(desk.data, OperatorLog.FOLDER), RunHours.FILE).readText() }.getOrNull())
+        val since = hours.versions.sortedBy { it.first }.takeLast(releases).minOfOrNull { it.first } ?: Long.MAX_VALUE
+        val traces = File(ai(), "traces").listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".jsonl") && it.lastModified() >= since }
+            .flatMap { f -> runCatching { TraceBook.read(f.readText()) }.getOrDefault(emptyList()) }
+        return PairedMeasures.Input(hours, CrashJournalWriter.crashes(desk.data), traces, if (decks) desk.measureDecks() else emptyList())
+    }
+
+    /** The person's taps (AUTONOMY §3), `ai/feedback.jsonl`: read, never written here; null when the file cannot be read. */
+    private fun taps(): List<Tap>? = runCatching { Feedback.read(File(ai(), Feedback.FILE).takeIf { it.isFile }?.readText()) }.getOrNull()
 
     /** The decision log (G2): read off each store, newest first, each row with its file and id. */
     private fun decisions(input: JsonObject): String {

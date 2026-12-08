@@ -226,6 +226,22 @@ class OldDataTest {
     }
 
     @Test
+    fun settingsFromBeforeTheLabReadItsDefaultBudget() {
+        // 1.2.20 and before wrote no `lab` (docs/harness/LAB.md): the harness lab reads kai's default budget, nothing spent.
+        val p = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"INK","renderer":"opengl","operator":{"on":true}}""").sanitised()
+        assertEquals(com.kaiharimoto.mastertool.core.ai.lab.LabPrefs(), p.lab)
+        assertEquals(8_000_000L, p.lab.runTokens)
+        assertEquals(60_000_000L, p.lab.dayTokens)
+        // The lab's own shape reads back as written; a key a later build adds to it is ignored.
+        val lab = prefs.decodeFromString(NeuePreferences.serializer(), """{"lab":{"runTokens":1000,"runCents":5,"dayTokens":9000,"dayCents":50,"later":1}}""").sanitised()
+        assertEquals(com.kaiharimoto.mastertool.core.ai.lab.LabPrefs(1000, 5, 9000, 50), lab.lab)
+        // A budget written before kai's yes existed is a budget without it: no trial runs until kai turns it on.
+        assertFalse(lab.lab.allowed)
+        // kai's total ($20, 2026-12-08) applies to a budget stored before it.
+        assertEquals(2_000, lab.lab.totalCents)
+    }
+
+    @Test
     fun settingsFromALaterVersionStillReadHere() {
         val future = """{"theme":"PAPER","somethingNew":{"a":1},"ai":{"name":"Kai","futureField":true},"sync":{"service":"folder","folder":"/x","later":2}}"""
         val p = prefs.decodeFromString(NeuePreferences.serializer(), future)
@@ -312,6 +328,29 @@ class OldDataTest {
         assertEquals(2, blocks.size)
         assertEquals("progress", (blocks[1] as com.kaiharimoto.mastertool.core.ai.report.book.Block.Unknown).kind)
         assertEquals(book, GuideBook.read(GuideBook.write(book)))
+    }
+
+    @Test
+    fun aReadersGuideWithTheTextbooksKindsReadsAndRoundTrips() {
+        // 2026-12, docs/guide/TEXTBOOK.md: the textbook's kinds as this version writes them. Builds from neue-v1.2.15 /
+        // v1.4.92 keep each as Unknown and write it back the same; this holds that a later build reads every one of them.
+        val book = """{"title":"Labrynth","chapters":[{"id":"maths","title":"The mathematics","sections":[{"id":"maths/a","title":"A","blocks":[
+            {"type":"chart","id":"maths/a/1","kind":"copies","role":"Starters"},
+            {"type":"chart","id":"maths/a/2","kind":"bars","unit":"%","source":"Logged games","bars":[{"label":"Maliss","value":62,"low":55,"high":69}]},
+            {"type":"chart","id":"maths/a/3","kind":"line","series":[{"name":"Five cards","points":[[1,12.5],[2,23.6]]}]},
+            {"type":"formula","id":"maths/a/4","math":"P = 1 - frac(binom(26, 5), binom(40, 5))","words":"Every hand","ref":"eq-one"},
+            {"type":"worked","id":"maths/a/5","compute":"both","role":"Starters","other":"Going second","hand":5},
+            {"type":"worked","id":"maths/a/6","steps":[{"math":"1 + 1 = 2","words":"One and one."},{"math":"2 = 2","words":"So."}],"result":{"value":"2","words":"cards."}},
+            {"type":"matrix","id":"maths/a/7","rows":{"label":"Their deck","heads":["Maliss"]},"cols":{"label":"You hold","heads":["A hand trap","None"]},"cells":[["Lead","Set"]]},
+            {"type":"lookup","id":"maths/a/8","of":"cannons","from":6,"to":18},
+            {"type":"stepper","id":"maths/a/9","of":"cannons","target":"Some Dragon","position":{"you":{"hand":2,"spells":["Simultaneous Equation Cannons"]},"them":{"hand":4,"monsters":["Some Dragon"]}}},
+            {"type":"stepper","id":"maths/a/10","frames":[{"words":"Count.","math":"N = 4 + 3 = 7","you":{"hand":2},"them":{"hand":4,"monsters":["X"]},"cards":["Y"],"lit":["Y"]}]}
+            ]}]}]}"""
+        val read = assertNotNull(GuideBook.read(book))
+        val blocks = read.chapters.single().sections.single().blocks
+        assertEquals(10, blocks.size)
+        assertTrue(blocks.none { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.Unknown }, "$blocks")
+        assertEquals(read, GuideBook.read(GuideBook.write(read)))
     }
 
     @Test
@@ -1453,6 +1492,13 @@ class OldDataTest {
         assertEquals(false, old.claims.single().opinion)
         val now = json.decodeFromString(com.kaiharimoto.mastertool.core.ai.check.FactCheck.Check.serializer(), """{"turn":3,"claims":[{"claim":"They hold Ash","verdict":"UNSURE","kind":"opinion","later":1}],"more":2}""")
         assertEquals(true, now.claims.single().opinion)
+        // H14 (2026-12-08): a check written before it carries neither `complete` nor `checked`: whole, and every claim checked.
+        assertEquals(true, old.complete)
+        assertEquals(true, old.claims.single().checked)
+        assertTrue(old.unchecked.isEmpty())
+        val partial = json.decodeFromString(com.kaiharimoto.mastertool.core.ai.check.FactCheck.Check.serializer(), """{"turn":3,"complete":false,"claims":[{"claim":"34% to open it","verdict":"UNSURE","checked":false,"source":"not checked"}]}""")
+        assertEquals(false, partial.complete)
+        assertEquals(1, partial.unchecked.size)
     }
 
     @Test
@@ -2425,6 +2471,20 @@ class OldDataTest {
         val read = mapOf(com.kaiharimoto.mastertool.core.operator.OperatorDeliveries.key(m) to 1765000060000L)
         // Past the light hold's five minutes, within the full thirty: still held.
         assertNotNull(lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.CHANGING, listOf(m), read, 1765000060000L + lock.LIGHT_MS + 1))
+    }
+
+    /**
+     * AUTONOMY §3 (checkpoint 3): the person's feedback as its first build writes it, `ai/feedback.jsonl`, a line a tap.
+     * Every later build reads these lines whole; a line of a kind or target it does not know is passed by, never fatal.
+     */
+    @Test
+    fun feedbackTapsAsFirstWrittenAreRead() {
+        val text = """{"id":"9f2c","at":1765000000000,"target":"crew:c1/3","kind":"good"}""" + "\n" +
+            """{"id":"9f2d","at":1765000060000,"target":"swarm:camp1/12","kind":"not_good","via":"phone:Kai's phone"}""" + "\n"
+        val taps = com.kaiharimoto.mastertool.core.ai.feedback.Feedback.read(text)
+        assertEquals(listOf("9f2c", "9f2d"), taps.map { it.id })
+        assertEquals("desk", taps[0].via)
+        assertEquals("phone:Kai's phone", taps[1].via)
     }
 
     /**

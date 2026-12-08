@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryScope
 import com.kaiharimoto.mastertool.core.ai.rules.RulesPrimer
 import com.kaiharimoto.mastertool.core.ai.skills.DeckSkills
+import com.kaiharimoto.mastertool.core.ai.style.WritingStyle
 
 /**
  * Ai's instructions. Two parts, kept apart for the cache's sake:
@@ -222,6 +223,14 @@ object PromptBuilder {
         appendLine("## Skills")
         appendLine("Step-by-step know-how for kinds of tasks. Read one with skill_view before doing its task.")
         appendLine(s.skillsIndex.trim().ifEmpty { "(none)" })
+        // How Ai writes at length (kai, 2026-12-08: "this writing style should probably be a part of the harness as well"): one
+        // source, `WritingStyle`, read here, by the harness lab and by the book's prose pass. A `## ` section of its own, so a
+        // lab variant words it otherwise or leaves it out. Short replies stay short: the section says so. What only a book needs
+        // (`WritingStyle.BOOK`) is in the write and refactor prompts alone.
+        if (WritingStyle.inPrompt(s.mode)) {
+            appendLine()
+            appendLine(WritingStyle.section(s.mode))
+        }
         if (s.mode == "tune") {
             appendLine()
             appendLine("## This conversation is Fine Tuning: the person teaches you their deck")
@@ -278,6 +287,7 @@ object PromptBuilder {
                     "Do not change their decks or settings in this conversation.",
             )
         }
+
         if (s.mode == "present") {
             appendLine()
             appendLine("## This conversation builds a deck profile on the Present page")

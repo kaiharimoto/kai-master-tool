@@ -79,6 +79,13 @@ object BookHtml {
             Scroll(body, flow, svg, notes, grid, pre, toc).run {
                 cover()
                 book.chapters.forEachIndexed { ci, c -> chapter(ci, c) }
+                // The glossary at the back (TEXTBOOK.md §3.9), where the contents' last line goes.
+                flow.glossary().takeIf { it.isNotEmpty() }?.let { items ->
+                    body.append("<section class=\"back\" id=\"").append(attr(pre + BookFlow.GLOSSARY)).append("\">")
+                    line = 1
+                    items.forEach { item(it) }
+                    body.append("</section>")
+                }
                 if (book.sources.isNotEmpty() || updated.isNotBlank()) {
                     body.append("<footer>")
                     line = 1
@@ -154,7 +161,17 @@ object BookHtml {
             if (id != null) out.append(" id=\"").append(attr(pre + id)).append('"')
             if (before > 0) out.append(" style=\"--b:").append(before).append('"')
             out.append('>')
-            if (links) {
+            val refs = p.drawing.tags().filter { it.tag.startsWith("link:") }
+            if (!links && refs.isNotEmpty()) {
+                // A reference in the words is a link to where it goes, laid over its words by share of the drawing (§3.9).
+                out.append("<div class=\"links\">")
+                refs.forEach { t ->
+                    out.append("<a href=\"#").append(attr(pre + t.tag.removePrefix("link:"))).append("\" style=\"top:").append(pct(t.top, p.drawing.height))
+                        .append(";height:").append(pct(t.h, p.drawing.height)).append(";left:").append(pct(t.x, p.drawing.width))
+                        .append(";width:").append(pct(t.w, p.drawing.width)).append(";right:auto\"></a>")
+                }
+                out.append(svg.svg(p.drawing)).append("</div>")
+            } else if (links) {
                 // A contents line is a link to its chapter: the drawing under transparent anchors on its lines, placed by
                 // share of the drawing's height so they stay on their words however the drawing is scaled.
                 out.append("<div class=\"links\">")
@@ -206,7 +223,7 @@ object BookHtml {
             }
             if (flow.book.chapters.isNotEmpty()) {
                 out.append("<nav class=\"contents\" aria-label=\"Contents\">")
-                piece(flow.contents(flow.book.chapters) { "" }, 2, links = true)
+                piece(flow.contents(flow.book.chapters, flow.back { "" }) { "" }, 2, links = true)
                 out.append("</nav>")
             }
             out.append("</header>")

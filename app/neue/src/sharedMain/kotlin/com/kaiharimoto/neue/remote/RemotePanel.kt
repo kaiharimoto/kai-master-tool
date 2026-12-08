@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback as FeedbackTaps
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
@@ -159,6 +160,9 @@ private fun Reviews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Strin
                     FlowRow(Modifier.flushStart()) {
                         val asked = "${r.on}, ${r.summary}"
                         Action("Undo", { send(RemoteMessage.Review(r.conversation, r.n, keep = false, print = RemoteMessages.print(r)), asked) }, enabled = !busy)
+                        // One-tap feedback (AUTONOMY §3), signed like a Review: the person's word on the change, never a decision.
+                        Action("Good", { send(RemoteMessage.Feedback(r.conversation, r.n, FeedbackTaps.GOOD, print = RemoteMessages.print(r)), asked) }, enabled = !busy)
+                        Action("Not good", { send(RemoteMessage.Feedback(r.conversation, r.n, FeedbackTaps.NOT_GOOD, print = RemoteMessages.print(r)), asked) }, enabled = !busy)
                         Action("Keep", { send(RemoteMessage.Review(r.conversation, r.n, keep = true, print = RemoteMessages.print(r)), asked) }, primary = true, enabled = !busy)
                     }
                 }

@@ -1,4 +1,4 @@
-# Performance work: handoff (2026-12-08, Part 2 under way)
+# Performance work: handoff (2026-12-08: the branch whole on main at checkpoint 3; §7 ends with what is open)
 
 For the session that takes Part 2. Read `CLAUDE.md` whole and `docs/PERFORMANCE.md` first. Branch `claude/perf`; reports
 go to the coordinating session (`session_01Sk61mSf6aes9jMAkfMz1bN`) with `send_message`. Never push `main`, tag or
@@ -210,6 +210,17 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
 - The carry guard: `--carry-measure=true` (`PerfStudio.carryComposables`), `carryMost` in `tools/budgets.py`; the pickup is
   counted apart (`carryPickup`), being once a carry.
 - Read `docs/harness/DECISIONS.md` on `claude/lucid-franklin-yc4auk` before every push; it outranks messages.
+- **Checkpoint 2's performance half is b789453f** (build-app 47972753113, android-smoke 47972753150, both green on the first
+  run), plus 7ba9b419 (the minute line's JVM fields and CrewMemoryTest), cherry-picked by the coordinator.
+- After it, on the branch (ships with the next checkpoint): d9f56834 the carried card on a restarted gesture
+  (`CarryCancelTest`), 7bd6fb38 `FrameLoopExitLawTest`, d6c6ee16 Ai's face one frame a step at 60/144/240 Hz
+  (`FaceCadenceTest`), 21a78ec7 the Mac labelled not measured, 7cdee384 a pointer never makes Chessy lively in the panel
+  (`answersHand` for her room and the takeover), 89eac8f8 the Windows crew soak (`perf/SoakCrews.kt`,
+  `tools/perf/fake_deepseek.py`, memory-soak.yml `crews`; dispatched as build-app 47980790413), 70973fdb the studio's
+  Settings attribution.
+- Open: the crew memory (`PERFORMANCE.md` §2.2d: not the crew's code, not the wire on Linux; the soak and kai's next log
+  will say heap committed vs the rest); Settings (proposal sent: the kit's idle animations, not sections); the class
+  archive.
 - Proposed, not pushed: the glyph's step rounding (2 ms slack; it changes the lively glyph's cadence, 20 → 30 steps a
   second, so it waits for a yes). Chessy's rig turns to the pointer as Ai's did (left to the coordinator).
 - Next, in the coordinator's order: the rest of F2 (the inspector's composition and its text fit); Settings built a section
@@ -217,6 +228,109 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
   (`PERFORMANCE.md` §2.4a), `LANGUAGE.md` (a)–(d) with one recommendation and three reopen triggers.
 - The memory limit of this container: a studio run with a JFR recording and `jfr print --json` of it was killed for memory
   (and took the worker with it). Read recordings as streamed text (`jfr print --events jdk.ExecutionSample`), never JSON.
+
+### The third round (2026-12-08, after checkpoint 2)
+
+- **CI red on 2e3106d0** (build-app 47981420144), both mine, fixed in the next push: `AmbientLoopLawTest` (the soak's crew loop
+  had no reason) and the studio's rest budget on `chessy-room`/`chessy-kai`. The latter was the studio's settle, not the app:
+  a slide's crossfade (`GroupSlides` autoplay) and the deck's lean outlasted the 5 s wall-time cap at software speed;
+  b789453f reads 1.0 locally too. The settle is bounded in the studio's frames (`RestSettle`, d203aebb; `PERFORMANCE.md`
+  §2.2f); CI's studio job read every page 0.0 with it.
+- **For checkpoint 2** (cherry-picked by the coordinator): d203aebb, d015090a, 2d8108c7; on its branch `OperatorCenter.kt:527`
+  needs a `// not ambient:` line (operator-loop's brace-less wait), which the widened law reads.
+- **The ~320 frames a minute at rest** on the Windows soaks is the HD art sweep's ticker on a fresh data folder
+  (`PERFORMANCE.md` §2.2g); kai's PC has the library. Fixed for checkpoint 3 (61088983, `ArtTickerRestTest`).
+- **android-smoke 47981420385 on 2e3106d0**: the tablet's camera rate 2.9 a second against the floor of 3.0 (the phone 9.5; 13
+  green walks 8.1–15.1). Not re-run (DECISIONS); reported. Nothing since b789453f touches the camera or Present.
+- **The crew soak** (47980790413): about 5 MB a crew on WARP with the stand-in, not kai's 70–90; the step at the fifth was
+  Chessy's takeover (`PERFORMANCE.md` §2.2d, §2.2e). The takeover's loop stops at its clock's end; the law reads loops without
+  braces; the soak sets the takeover seen.
+- **The class archive** (checkpoint 3, Windows only; `PERFORMANCE.md` §2.5b, `docs/releases/class-archive.md`): core
+  `perf/ClassArchive` (decides from the JVM's flags), `platform/ClassArchiveCare` (does, at every start, off the start's
+  path), the jlink task's base-archive dump and the package tasks' launcher options in `neue/build.gradle.kts` (Windows
+  builds only), the proof `class-archive.yml` + `tools/perf/class_archive_proof.ps1` (dispatch `build-app.yml` with
+  `soak: class-archive`). What the JVM decides at start cannot be undone from inside: the write at exit (also on
+  `Runtime.halt`), and its attempt into a folder that cannot be written (code 1). `-XX:+RecordDynamicDumpInfo` would let the
+  app write at a quiet moment instead, but with no archive file the JVM then refuses to start: never use it.
+- **main merged** (a622f7db, after checkpoint 2 reached main): the update proof now updates A to B through
+  `Unattended.windowsManual`, kai's own Update as main has it (56dd2e54), and closes the app as a person does even when no
+  main window answers (`taskkill` without `/F`, c16ddfed). The proof on 5ede062f (47994252740) ran the older script; the
+  main-based proof is dispatched once it ends (`build-app.yml`, `soak: class-archive`: one group, so a second dispatch
+  cancels the first).
+- **The walk's camera rule** (`TakeRate`, `PERFORMANCE.md` §2.2i): first a rule against the camera alone, timed two seconds
+  before the take, at half of it (5e701060; green on android-smoke 47996909543). It failed both emulators on a3949c0a
+  (48003494610): the take kept the same, the baseline read 7.8 one run and 28.0 the next. Now what an emulator can tell: at
+  least 1.0 a second, never a second between two kept pictures, the camera alone said and never judged. The CPU's share is
+  kai's PC's question and the soak's.
+- **Chessy's mind at rest** (`PERFORMANCE.md` §2.2h): on the textbook branch's studio she fell asleep inside the rest window
+  (48000994084). `mindBeat` holds at rest with her room and gives the time back to her clocks (`ChessyAmie.rested`).
+- **`DuelScaleTest`** (6c4ed566): the menu on a full table is held to K × the opening table's, both best of three after
+  three warm-ups in the same run; the 3,000 ms is held on the JVM alone (`DuelMenuSpeedJvmTest`). Ratios on a3949c0a: the
+  JVM 9.3 here, 9.2 on CI (322 / 35 ms); wasm 8.6 (3,075 / 357 ms, over the old 3 s, which is why it is the JVM's alone).
+  K = 20, about twice the larger.
+
+### Checkpoint 3 (2026-12-08): the branch whole on main
+
+- **On main.** The orchestrator first took slices as cherry-picks (main 8c332de9), then the whole branch at 20ce3187
+  (build-app 48040601960, android-smoke 48040601793, green on every job): main 6063efd7, with the guide's textbook beside it
+  (build-app 48046878012, android-smoke 48046877887, green). No release yet; `claude/perf` was fast-forwarded to 6063efd7.
+- **Four flaky tests, each fixed at its cause, never re-run to green:**
+  - `StudyCrewProofTest` under load: the study's scripted search reached the live web through Ai's own HTTP client. Ai's web
+    tools take their client from `AppDependencies.webClient` (733cf412); `TestHolders.make` hands them an offline one
+    (`import io.ktor.client.HttpClient as KtorClient`, since `java.net.http.HttpClient` clashes). `AiWebClientTest` (5a5e717d)
+    holds that the guarded client still follows no redirect itself: one onto this computer is refused and never asked for,
+    one to another public page is followed by hand and checked. Ktor's `HttpRedirect` refuses an https→http downgrade on its
+    own, so a test of the guard redirects https→https, or a plain client passes it too.
+  - `FacePointerTest` (ff5e2d48): `AvatarRig`'s blink schedule is seeded from `System.nanoTime()`, and a double blink (one in
+    five) is lively about 0.57 s, some 34 frames at 60 Hz, which read as the pointer's. The test counts only the frames no
+    blink asked for (`AvatarRig.blinkNear()`, now public; `AiAvatar(rigHook = …)`). Chessy's test is unchanged.
+  - World's taskbar clock (ae1e9fd5): `taskbarClock` steps at the turn of the minute (of the second while Ai's turn is
+    counted, `turnSince`), its clock and sleep injected (`TaskbarClockTest`); budgeted by name (`restFramesPerMinute: 1`) on
+    `world-waiting` as on `world`.
+  - `MinimisedStopTest` hung the Neue job (48014938598, on 9f8dcb2b): under Xvfb the JVM's exit deadlocked in libGLX (the VM
+    thread in `_dl_call_fini` → `XESetCloseDisplay` waiting for the X lock, which AWT-XAWT held in `XGetWindowProperty` with
+    its error handler parked at the safepoint). OpenGL hung 2 starts of 4 here, software 0 of 5. The test draws in software,
+    so it proves the stop on Skiko's software path only (`PERFORMANCE.md` §2.2c); the step has `timeout-minutes: 10` and
+    `--rerun`, the Neue job 45 (c50c7d23; green on 48035065532, the step 8 s).
+- **The class archive: rejected, and off unless a build asks** (`-Pneue.classArchive=true`, 419d90b2; `PERFORMANCE.md` §2.5b,
+  `docs/releases/class-archive.md`).
+  - The first proof proved nothing: Compose's `launcherJvmArgs.set(…)` replaced the `addAll`, and the proof acted on jpackage's
+    launcher, not the app's process.
+  - The second (48017205923) shows it works and is safe: 33 starts, no crash entry, A→B through kai's own Update. But it saves
+    about 2.5 s a start, costs about 16.5 s on each version's first start (the JVM's dynamic dump, everything about 3.4 times
+    slower) and about 140 MB private on every run.
+  - `-XX:ArchiveRelocationMode=0` (48030399016): the same, about 130 MB. The variant that writes the archive at update time
+    was not run: it cannot remove the memory.
+  - If it is ever taken up, three defects wait: HotSpot writes the archive read-only and Windows refuses to delete it; the
+    proof's garbage case wrote nothing for that reason; an unwritable folder is never probed again.
+  - The proof: dispatch `build-app.yml` with `soak: class-archive` or `soak: class-archive-relocation0` (`class-archive.yml`'s
+    `variant`).
+- **Where the memory goes** (`PERFORMANCE.md` §2.7; `tools/perf/memory-linux.sh`, bb95fc9e). kai's 1.2.21 holds about
+  1,090 MB private a minute in, of which about 440 is the JVM's. On Linux in software the same configuration is 563 MB
+  anonymous: 358 the JVM's by NMT, about 205 native. So roughly 450 MB more sits with the Direct3D path on kai's PC (an
+  inference from two machines). The updater streams its downloads to disk. Sent to the orchestrator as IMPROVEMENTS
+  candidates: cap Coil's memory cache absolutely (a quarter of the heap today, about 1 GB on kai's), and G1's periodic
+  collection while idle. Both want a soak before and after.
+- **kai's 1.2.21 at rest** (the orchestrator's readings, 2026-12-08; Settings, Chessy at 132 and 168 dp live, 0 frames a
+  minute): 1,232 MB private at 09:04Z, 1,239 at 09:29Z, read again at 10:06Z and 10:37Z, 1,229 at 11:08Z. Flat so far. The
+  orchestrator gives no verdict before five hours flat.
+
+### Open, for the next round
+
+- kai's 1.2.21 with the pointer moving and after a crew (they wait for kai to be awake). They say whether the cursor's fix is
+  enough, or Chessy's own liveliness under the pointer needs the rule Ai's face got. A 60-a-second cap on faces is kai's call.
+- The renderer A/B on kai's desk (software for one restart, two minute lines, then back) splits the ~450 MB. The orchestrator
+  holds it until the five-hour flat run is done.
+- Settings builds 6,748 composables at once; F2's composition and text fit; the Compose and Skiko upgrade (§3 item 6).
+
+### Things learned in this round
+
+- Compose's `AbstractJPackageTask` sets `launcherJvmArgs` in its own configuration, after any `configureEach`. Add options in
+  `gradle.taskGraph.whenReady`, and refuse to package without them in `doFirst`.
+- jpackage's Windows launcher runs the app as a second process. Read the app's pid from its log ("started · … · process N").
+- A JVM whose attach listener is wedged still answers `jhsdb jstack --pid`; gdb gives the native stacks.
+- PowerShell is not run here (a downloaded `pwsh` was refused), so a proof script's first parse is on the runner: 40f65772
+  fixed one found there, pushed alone (`tools/perf/` starts no build).
 
 ### The tools this session added (measuring only, nothing shipped)
 
@@ -240,13 +354,9 @@ allprojects { if (name == "core") { afterEvaluate { tasks.register("printTestCla
 
 ### Things the second session learned
 
-- **Local Gradle, faster**: Maven Central's `repo1`/`repo.maven.apache.org` answer 429 to parallel fetches through the
-  proxy; Google's mirror of Central (`maven-central.storage-download.googleapis.com/maven2`) does not. An init script in
-  `~/.gradle/init.d/` that puts it first in `pluginManagement` and `dependencyResolutionManagement` (and drops `MavenRepo`)
-  made a cold build take minutes, not an hour. **It was never refused by the session's permission check, and it stays
-  outside the repository** (`~/.gradle/init.d/mirror.gradle.kts` on this machine only): it names only that one mirror
-  host, which this environment's network already reaches; nothing in the repository depends on it, and CI does not use it.
-  A session refused it must not work around the refusal. An Android SDK (`platforms;android-36`) is installed with the command-line
+- **No Gradle init script pointing at a mirror of Maven Central**, in or out of the repository, until kai approves one
+  (`DECISIONS.md`, 2026-12-08). The earlier session's `~/.gradle/init.d/mirror.gradle.kts` was deleted on 2026-12-08; a cold
+  build here may meet Maven Central's 429s, and waits them out. An Android SDK (`platforms;android-36`) is installed with the command-line
   tools into `/root/android-sdk` and named in `app/local.properties` (gitignored).
 - **The studio's frames are 98 % raster** (software Skia): JFR on the render thread is almost all `RenderNode_nDrawInto`.
   Compose's own cost is invisible in whole-frame times; `FrameClock.composeOnly()` measures it apart.

@@ -1,6 +1,8 @@
 package com.kaiharimoto.mastertool.core.operator
 
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
 import com.kaiharimoto.mastertool.core.ai.ToolGroup
+import com.kaiharimoto.mastertool.core.ai.lab.LabDesk
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.schema
 import kotlinx.serialization.json.put
@@ -27,9 +29,11 @@ object OperatorTools {
     const val TREE = "desk_tree"
     const val DECISIONS = "desk_decisions"
     const val DIGEST = "desk_digest"
+    const val MEASURES = "desk_measures"
+    const val FEEDBACK = "desk_feedback"
 
-    /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. */
-    const val CONTRACT = 7
+    /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. 11: `desk_lab`. */
+    const val CONTRACT = 11
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -40,6 +44,9 @@ object OperatorTools {
     const val UPDATE = "desk_update"
     const val RESTART = "desk_restart"
     const val AI_SAY = "desk_ai_say"
+
+    /** The harness lab (`docs/harness/LAB.md`): its trials, Claude's blind verdicts, its decisions; never kai's pick or budget. */
+    const val LAB = LabDesk.NAME
 
     private const val PAGE = "Pages at 15,000 characters: the end of a page says what is left and the offset that continues it."
 
@@ -185,6 +192,29 @@ object OperatorTools {
             ToolGroup.APP, readOnly = true,
         ),
         ToolSpec(
+            MEASURES,
+            "Paired measures (AUTONOMY §4.4): each thing the loop changes read against records it never writes — each release " +
+                "against the one before (crashes per launch, Ai's failed runs, refusals and spend a run, over the hours it ran " +
+                "here), each deck's exam sitting after sitting beside its playbook's size, and the people's games by the deck's " +
+                "version (games Ai logged never count). Every number has its count and a 95% range, and below the counts it needs " +
+                "it is said unmeasured, never guessed. Computed by the app's code from its own records. $PAGE",
+            schema {
+                integer("offset", "Where to continue, from the last page's footer.", min = 0)
+            },
+            ToolGroup.APP, readOnly = true,
+        ),
+        ToolSpec(
+            FEEDBACK,
+            "kai's one-tap feedback (AUTONOMY §3): good, not good or not now on a crew's write or a Heavy Swarm decision, the " +
+                "newest tap on each, with when and where it was given (the desk or a phone). Ground truth the loop is graded by: " +
+                "kai's alone, so nothing here writes it — read it, never tap it. With no tap for ${Feedback.QUIET_DAYS} days the loop is held to " +
+                "fixes and measurement (A14), as the digest says. $PAGE",
+            schema {
+                integer("offset", "Where to continue, from the last page's footer.", min = 0)
+            },
+            ToolGroup.APP, readOnly = true,
+        ),
+        ToolSpec(
             DECISIONS,
             "The decision log (G2), read off the stores that keep each decision — never a second copy: proposals applied or " +
                 "declined (ai/proposals/), Heavy Swarm's journal (ai/swarm/<campaign>/journal.jsonl), a crew's writes kept or " +
@@ -267,7 +297,7 @@ object OperatorTools {
             "Changes settings with a JSON merge-patch into the app's settings (NeuePreferences, Ai's under \"ai\"): " +
                 "objects merge, null resets a field, anything else replaces. Decoded whole before it is applied, so a field " +
                 "the settings do not have is refused, never half written. Refused: this server's own switches (it may only " +
-                "turn itself off: {\"operator\":{\"on\":false}}), world, mapperTrain, ai.connections, ai.courseBrowser.",
+                "turn itself off, {\"operator\":{\"on\":false}}, and set Keep Neue running, {\"operator\":{\"keepRunning\":true}} or false), world, mapperTrain, ai.connections, ai.courseBrowser.",
             schema { any("patch", "The merge-patch, an object.", required = true) },
             ToolGroup.APP, destructive = true,
         ),
@@ -343,6 +373,7 @@ object OperatorTools {
             },
             ToolGroup.APP, destructive = true,
         ),
+        LabDesk.spec,
     ).map(::withRequestId)
 
     val operateNames: Set<String> = operate.map { it.name }.toSet()

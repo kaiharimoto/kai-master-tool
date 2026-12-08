@@ -57,6 +57,9 @@ class Operated(val text: String, val error: Boolean = false)
 class OperatorOperate(private val h: NeueHolders) {
     private val unattended = OperatorUnattended(h)
 
+    /** The harness lab's door (`desk_lab`): its own file, so the lab is named nowhere else here (`LabLawTest`). */
+    private val lab = OperatorLab(h) { onMain(it) }
+
     /** Long answers kept ten minutes for their next pages (REDTEAM R12), by call id: when, and the whole answer. */
     private val pages = LinkedHashMap<String, Pair<Long, String>>()
 
@@ -112,6 +115,7 @@ class OperatorOperate(private val h: NeueHolders) {
         OperatorTools.UPDATE -> unattended.update(input)
         OperatorTools.RESTART -> unattended.restart(input)
         OperatorTools.AI_SAY -> aiSay(input)
+        OperatorTools.LAB -> lab.run(input)
         else -> Operated("No operate tool named $name", error = true)
     }
 
@@ -223,11 +227,25 @@ class OperatorOperate(private val h: NeueHolders) {
             OperatorPatch.unkept(patch, back)?.let { return@onMain Operated("Not applied: $it.", true) }
             // The loop never widens Ai (REDTEAM X4, AUTONOMY A5): only toward safety, whatever kai's own hand may do.
             OperatorReach.widening(h.neue.prefs.ai, decoded.ai)?.let { return@onMain Operated("Not applied: $it", true) }
-            OperatorActing.asOperator { h.neue.update { decoded.copy(operator = it.operator.let { o -> if (patch["operator"] != null) o.copy(on = false) else o }).sanitised() } }
+            // Of its own switches only the two OperatorPatch.OWN names are copied, whatever the patch decoded to.
+            val own = patch["operator"] as? JsonObject
+            val off = own?.containsKey("on") == true
+            val keep = (own?.get("keepRunning") as? JsonPrimitive)?.booleanOrNull
+            OperatorActing.asOperator {
+                h.neue.update { decoded.copy(operator = it.operator.let { o -> o.copy(on = if (off) false else o.on, keepRunning = keep ?: o.keepRunning) }).sanitised() }
+            }
             h.operator.keepSettings(ClaudeSettings.changes(current, back, System.currentTimeMillis()))
             // Turning itself off is applied a moment later (REDTEAM R14): this answer gets out before the server stops.
-            if (patch["operator"] != null) h.operator.applySoon() else h.operator.apply()
-            Operated("Applied." + if (patch["operator"] != null) " Claude at your desk is off: this server closes now." else "")
+            // Keep Neue running goes through the person's own path (apply → the scheduled task or LaunchAgent), said in the app.
+            if (keep != null) {
+                DiagnosticLog.event("Claude at your desk set Keep Neue running ${if (keep) "on" else "off"}")
+                h.neue.note = Note("Claude, for you at the desk: Keep Neue running is now ${if (keep) "on" else "off"}.", lastsMs = 15_000)
+            }
+            if (off) h.operator.applySoon() else h.operator.apply()
+            Operated(
+                "Applied." + (if (keep != null && !h.operator.canKeepRunning) " Keep Neue running is saved, but this is not an installed build, so nothing is registered." else "") +
+                    if (off) " Claude at your desk is off: this server closes now." else "",
+            )
         }
     }
 

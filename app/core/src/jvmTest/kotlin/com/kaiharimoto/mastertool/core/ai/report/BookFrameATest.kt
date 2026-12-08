@@ -29,11 +29,25 @@ import kotlin.test.fail
 class BookFrameATest {
     private val type = GuideTestType.type
     private val faces = GuideTestType.faces
-    private val book = BookSample.labrynth
-    private val marks = BookMarks(card = { n -> n.takeIf { it in book.cards() } })
+    // The sample with the textbook's chapters (TEXTBOOK.md): every rule below holds for its charts, formulas, worked
+    // examples, the Cannons table and its stepper too, drawn with the made-up Extra Deck they are worked out from.
+    private val book = BookSample.textbook
+    private val marks = BookMarks(card = { n -> n.takeIf { it in book.cards() } }, stats = BookSample.cannonsStats)
 
-    private val phone by lazy { BookPdf.recorded(book, type, marks = marks) }
-    private val slides by lazy { BookSlides.recorded(book, type, marks) }
+    private val phone by lazy { BookPdf.recorded(book, type, marks = marks, extra = BookSample.cannonsExtra, deck = BookSample.textbookMain) }
+    private val slides by lazy { BookSlides.recorded(book, type, marks, extra = BookSample.cannonsExtra, deck = BookSample.textbookMain) }
+
+    /**
+     * Every word a page sets: outside any group, and inside a chart's or a formula's (`figure`, `math`), which are set by
+     * their own rules for where a word starts but hold to the three sizes and the grid's hang like any other.
+     */
+    private fun allTexts(page: Drawing): List<Drawing.Text> = loose(page.ops).flatMap { o ->
+        when {
+            o is Drawing.Text -> listOf(o)
+            o is Drawing.Group && o.kind in SET_BY_THEIR_OWN -> Drawing(0f, 0f, o.ops).flat().filterIsInstance<Drawing.Text>()
+            else -> emptyList()
+        }
+    }
 
     /** The ops a page draws outside any group, with the groups themselves. */
     private fun loose(ops: List<Drawing.Op>): List<Drawing.Op> = ops.flatMap { o ->
@@ -51,7 +65,7 @@ class BookFrameATest {
         listOf(BookGrid.PHONE to phone, BookGrid.SLIDES to slides).forEach { (grid, pages) ->
             assertTrue(pages.size > 3, grid.name)
             pages.forEachIndexed { i, page ->
-                texts(page).forEach { t ->
+                allTexts(page).forEach { t ->
                     val where = "${grid.name} page ${i + 1}: “${t.text}” ${t.size} ${t.weight}"
                     when (t.size) {
                         12f -> assertEquals(Weight.MEDIUM, t.weight, "$where: 12 is always Medium")
@@ -100,7 +114,21 @@ class BookFrameATest {
             loose(page.ops).forEach { o ->
                 when (o) {
                     is Drawing.Text, is Drawing.Tag -> Unit
-                    is Drawing.Group -> assertTrue(o.kind in setOf("card", "mark", "edges"), "page ${i + 1}: a ${o.kind}")
+                    is Drawing.Group -> {
+                        assertTrue(o.kind in setOf("card", "mark", "edges") + SET_BY_THEIR_OWN, "page ${i + 1}: a ${o.kind}")
+                        // A chart's and a formula's marks are ink: lines, boxes and shapes of ink, words — never art or grey.
+                        if (o.kind in SET_BY_THEIR_OWN) Drawing(0f, 0f, o.ops).flat().forEach { m ->
+                            when (m) {
+                                is Drawing.Text -> assertEquals(0f, m.gray, "page ${i + 1}: grey words in a ${o.kind}")
+                                is Drawing.FillRect -> assertEquals(0f, m.gray, "page ${i + 1}: a grey fill in a ${o.kind}")
+                                is Drawing.StrokeRect -> assertEquals(0f, m.gray)
+                                is Drawing.Line -> assertEquals(0f, m.gray)
+                                is Drawing.Stroke -> assertEquals(0f, m.gray)
+                                is Drawing.Fill -> assertTrue(m.gray == 0f || m.gray == 1f, "page ${i + 1}: ink or paper only")
+                                else -> fail("page ${i + 1}: ${m::class.simpleName} inside a ${o.kind}")
+                            }
+                        }
+                    }
                     else -> fail("page ${i + 1}: ${o::class.simpleName} drawn outside a card, a mark or the engine's edges: $o")
                 }
             }
@@ -110,6 +138,8 @@ class BookFrameATest {
         // The sample has an engine, and its edges are drawn: the one exception is in use.
         assertTrue(phone.any { p -> loose(p.ops).any { it is Drawing.Group && it.kind == "edges" } }, "the engine's edges")
         assertTrue(phone.any { p -> loose(p.ops).any { it is Drawing.Group && it.kind == "mark" } }, "marks in the words")
+        // The textbook's: a chart's marks and a formula's bar are drawn, each in its own group.
+        SET_BY_THEIR_OWN.forEach { kind -> assertTrue(phone.any { p -> loose(p.ops).any { it is Drawing.Group && it.kind == kind } }, kind) }
     }
 
     @Test
@@ -121,7 +151,7 @@ class BookFrameATest {
                 assertTrue(face.has(cp) || (face.fallback?.glyph(cp) ?: 0) != 0, "$where: U+${cp.toString(16).uppercase()} in “$text”")
             }
         }
-        (phone + slides).forEach { page -> texts(page).forEach { t -> check(faces.byWeight.getValue(t.weight), t.text, "drawn") } }
+        (phone + slides).forEach { page -> allTexts(page).forEach { t -> check(faces.byWeight.getValue(t.weight), t.text, "drawn") } }
         // The names the fixtures carry, and the hard ones §10 names.
         val names = book.cards() + ReaderGuideSample.labrynth.roles.flatMap { r -> r.cards.map { it.card } } + listOf(
             "Evil★Twin Ki-sikil", "Live☆Twin Lil-la", "Ω", "α", "● Once per turn", "≥ ≤ ½", "Mekk・Knight Crusadia Avramax",
@@ -254,5 +284,10 @@ class BookFrameATest {
             }
         }
         return b
+    }
+
+    private companion object {
+        /** The groups whose words are placed by their own rules: a chart's (`figure`) and a formula's (`math`), TEXTBOOK.md §1. */
+        val SET_BY_THEIR_OWN = setOf("figure", "math")
     }
 }

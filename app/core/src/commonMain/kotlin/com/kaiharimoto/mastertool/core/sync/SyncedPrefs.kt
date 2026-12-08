@@ -65,6 +65,8 @@ object SyncedPrefs {
         "renderer",
         // Material's motion (MATERIAL.md §11): a phone may want it off where the desk does not.
         "materialMotion",
+        // The harness lab's budget (docs/harness/LAB.md): the lab runs on this computer, and its budget is kai's here.
+        "lab",
     )
 
     /** Ai's settings that travel; its connections are this device's (their keys never leave it). */

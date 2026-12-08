@@ -279,6 +279,61 @@ compose.desktop {
     }
 }
 
+// The class archive (docs/PERFORMANCE.md §2.5b): the JVM maps the app's classes from `neue-<version>.jsa` beside the app,
+// written by the JVM itself as the first run of a version ends, under the runtime's own base archive; the app keeps it healthy
+// at every start (`ClassArchiveCare`), and `<data>/class-archive-off` turns it off without a new build.
+// **Off unless the build is asked for it (`-Pneue.classArchive=true`)**: its proof on Windows (48017205923) measured it working
+// and costing more than it saves for kai: about 16.5 s on the first start of every version (the JVM's dynamic-dump mode) and
+// about 140 MB private on every run, against about 2.5 s saved on an ordinary start. Rejected for checkpoint 3 (2026-12-08);
+// the proof's workflow builds with it on. Asked for, the options go on any system's packaged launcher (to read the .cfg on
+// Linux) and the base archive is dumped on a Windows build.
+// The options go on the packaged launcher alone (the package tasks), never on `run`, where `$APPDIR` is no folder (Compose
+// expands it only in the launcher's .cfg). Compose sets the package tasks' `launcherJvmArgs` with `set(…)` in each task's own
+// configuration, which runs after any `configureEach`: an `addAll` there was replaced, and the first proof's installers
+// carried no options at all (47994252740). So they are added once the task graph is ready, after every configuration, and
+// each package task refuses to run without them.
+val windowsBuild = System.getProperty("os.name").orEmpty().startsWith("Windows")
+val classArchive = providers.gradleProperty("neue.classArchive").orNull == "true"
+val classArchiveOptions = listOf("-XX:SharedArchiveFile=\$APPDIR/neue-$neueVersion.jsa", "-XX:+AutoCreateSharedArchive")
+if (classArchive) {
+    gradle.taskGraph.whenReady {
+        allTasks.filterIsInstance<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>()
+            .forEach { it.launcherJvmArgs.addAll(classArchiveOptions) }
+    }
+    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+        val options = launcherJvmArgs
+        doFirst {
+            val missing = classArchiveOptions - options.get().toSet()
+            if (missing.isNotEmpty()) throw GradleException("The class archive's options did not reach the launcher: $missing")
+        }
+    }
+}
+if (classArchive && windowsBuild) {
+    // The runtime's base archive, dumped into the image the installer carries. jlink's own --generate-cds-archive needs the
+    // `java` launcher the image is stripped of, so the build JDK's launcher (the JDK the image was linked from) goes in for
+    // the dump and comes out again. Without the base the app's archive is neither used nor written: the build stops.
+    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
+        doLast {
+            val image = destinationDir.get().asFile
+            val launcher = File(image, "bin/java.exe")
+            File(javaHome.get(), "bin/java.exe").copyTo(launcher, overwrite = true)
+            try {
+                val dump = ProcessBuilder(launcher.path, "-Xshare:dump").redirectErrorStream(true)
+                dump.environment().remove("JAVA_TOOL_OPTIONS")
+                dump.environment().remove("_JAVA_OPTIONS")
+                val p = dump.start()
+                val said = p.inputStream.bufferedReader().readText()
+                val code = p.waitFor()
+                val base = File(image, "bin/server/classes.jsa")
+                if (code != 0 || !base.isFile) throw GradleException("The runtime's base class archive was not written (code $code):\n$said")
+                logger.lifecycle("class archive: the runtime's base archive, ${base.length() / (1024 * 1024)} MB, in ${base.path}")
+            } finally {
+                launcher.delete()
+            }
+        }
+    }
+}
+
 // The app's tests keep their data in a folder of their own (Phase I, I.4): the desk's data folder is the person's real one
 // (`Platform.dataDir`), and a test that backs up and restores, or writes Ai's notes, must never touch a real backup or note.
 tasks.withType<Test>().configureEach {
@@ -288,6 +343,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("user.home", home.path)
     // `-Dneue.ratchet.write=true` on Gradle's command line reaches Neue UI's ratchet, which then writes its counts down.
     providers.systemProperty("neue.ratchet.write").orNull?.let { systemProperty("neue.ratchet.write", it) }
-    // A failure says why in CI's log, not only where (Neue UI's ratchet lists every count that rose in its message).
+    // A failure says what failed, with its message and stack (2026-12-08: the short form named only a test's first line,
+    // and CI keeps no report of this module's tests).
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

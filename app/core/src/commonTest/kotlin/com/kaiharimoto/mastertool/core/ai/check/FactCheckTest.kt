@@ -102,4 +102,36 @@ class FactCheckTest {
         val old = Json { ignoreUnknownKeys = true }.decodeFromString(FactCheck.Check.serializer(), """{"turn":1,"claims":[{"claim":"a","verdict":"OK"}]}""")
         assertTrue(!old.claims.single().opinion)
     }
+
+    @Test
+    fun aPassThatRanOutOfStepsListsWhatItNeverReachedAndOksNoneOfIt() {
+        val reply = "Open [[Pot of Greed]] first.\n\n- With 3 copies you see one in five cards about 34% of the time.\n" +
+            "| Card | Odds |\n|---|---|\n| [[Raigeki]] | 18% |\nPlay it before you set anything. Have fun!"
+        // It finished one claim before its steps ran out: that verdict stands.
+        val done = FactCheck.Claim("one in five cards about 34% of the time", Verdict.OK, source = "hand_odds")
+        val claims = FactCheck.unfinished(reply, listOf(done))
+        assertEquals(done, claims.first())
+        val unchecked = claims.drop(1)
+        assertTrue(unchecked.isNotEmpty() && unchecked.all { !it.checked && it.verdict == Verdict.UNSURE && it.source == FactCheck.UNCHECKED }, claims.toString())
+        // Every other sentence with a card or a number is listed; the covered one, the table's rule and plain words are not.
+        assertTrue(unchecked.any { it.claim == "Open [[Pot of Greed]] first." }, unchecked.toString())
+        assertTrue(unchecked.any { "[[Raigeki]]" in it.claim && "18%" in it.claim }, unchecked.toString())
+        assertTrue(unchecked.none { "34%" in it.claim || "Have fun" in it.claim || it.claim.startsWith("---") }, unchecked.toString())
+
+        val check = FactCheck.Check(3, claims, complete = false)
+        assertEquals(unchecked.size, check.unchecked.size)
+        assertTrue(check.unsure.isEmpty(), "an unchecked claim is not one that could not be confirmed")
+        assertEquals("Checked 1 claim against the card text · the check ran out of steps: ${unchecked.size} unchecked", FactCheck.summary(check))
+
+        // Nothing finished and nothing to list: the rest of the answer is said unchecked, never silence.
+        val none = FactCheck.Check(3, FactCheck.unfinished("Sounds good, enjoy the event this weekend!", emptyList()), complete = false)
+        assertEquals("The check ran out of steps before it checked anything · the rest unchecked", FactCheck.summary(none))
+        // A long answer lists at most UNCHECKED_MAX, and counts the rest.
+        val long = (1..20).joinToString(" ") { "Draw [[Card $it]] on turn $it." }
+        val many = FactCheck.unfinished(long, emptyList())
+        assertEquals(FactCheck.UNCHECKED_MAX + 1, many.size)
+        assertEquals("8 more sentences of the answer", many.last().claim)
+        // A complete pass reads as it always did.
+        assertEquals("Checked 1 claim against the card text", FactCheck.summary(FactCheck.Check(3, listOf(done))))
+    }
 }

@@ -8,6 +8,7 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyLine
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
 import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.crew.TaskView
@@ -1159,12 +1160,23 @@ private fun CrewReviewRows(ai: AiState, conversation: String) {
                     Small("${w.resource} — $what. ${w.words}$mark", Modifier.weight(1f), color = c.ink, maxLines = 4)
                     MicroLink("Keep", { ai.scope.launch(Dispatchers.IO) { ai.crews.reviews.keep(conversation, w.n) } })
                     MicroLink("Undo", { ai.scope.launch(Dispatchers.IO) { ai.crews.reviews.undo(conversation, w.n)?.let { withContext(Dispatchers.Main) { ai.notice = it } } } })
+                    // One-tap feedback (AUTONOMY §3): the person's word on the write, the loop's ground truth; never a decision.
+                    MicroLink("Good", { tapFeedback(ai, Feedback.crew(conversation, w.n), Feedback.GOOD) })
+                    MicroLink("Not good", { tapFeedback(ai, Feedback.crew(conversation, w.n), Feedback.NOT_GOOD) })
                 }
             }
         }
         if (rates.isNotEmpty()) {
             Small("Kept: " + rates.entries.joinToString { (role, r) -> "${role}s ${r.first} of ${r.second}" }, color = c.ink45)
         }
+    }
+}
+
+/** The person's tap on [target] (AUTONOMY §3): kept off the frame thread, said in a notice. */
+private fun tapFeedback(ai: AiState, target: String, kind: String) {
+    ai.scope.launch(Dispatchers.IO) {
+        val kept = ai.feedback.tap(target, kind) != null
+        withContext(Dispatchers.Main) { ai.notice = if (kept) "Marked ${if (kind == Feedback.GOOD) "good" else "not good"}: the loop is graded by it." else "That could not be marked." }
     }
 }
 

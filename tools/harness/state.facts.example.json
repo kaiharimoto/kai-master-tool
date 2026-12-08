@@ -1,0 +1,18 @@
+{
+  "sessions": [
+    {"name": "perf", "session": "session_01...", "branch": "claude/perf", "doing": "checkpoint 2's rest fixes"},
+    {"name": "harness", "session": "session_01...", "branch": "claude/harness", "doing": "item 7"},
+    {"name": "a session only kai should see", "session": "session_01...", "branch": "claude/x", "doing": "...", "private": true}
+  ],
+  "candidates": [
+    {"name": "checkpoint 2", "branch": "claude/lucid-franklin-yc4auk", "sha": "a992f26c", "releases": ["neue-v1.2.21", "v1.4.96"], "waits": "the Windows soak (soak=kai)"}
+  ],
+  "monitor": {"script": "tools/harness/watch.sh", "start": "bash tools/harness/watch.sh > watch.log 2>&1 &", "watches": "every session's turn and every run on the candidates"},
+  "questions": [
+    {"asked": "2026-12-08", "text": "the question, as kai was asked it", "default": "what happens if kai is busy"},
+    {"asked": "2026-12-08", "text": "anything personal", "private": true}
+  ],
+  "owed": [
+    {"who": "perf", "to": "the orchestrator", "what": "MinimisedStopTest green on main", "since": "2026-12-08"}
+  ]
+}
