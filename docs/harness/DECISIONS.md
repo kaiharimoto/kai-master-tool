@@ -137,3 +137,6 @@ decisions are at the top of each section, each with its date (UTC).
   samples first (`claude/guide-textbook`); nothing is built until kai has seen them.
 - 2026-12-08 16:40Z · kai: the designer considers desktop and phone both, every time; where one drawing does not serve
   both, it makes two versions (a desktop one and a phone one), and where one does, it says it was checked at both.
+- 2026-12-08 16:55Z · `main` is e8865fd3: the lost press beside a selected card (IMPROVEMENTS 66) is fixed there, with
+  build 48105495070 and walk 48105509014 green on that commit. Every session merges `main` at its next push. No release
+  yet: it rides the next checkpoint.
