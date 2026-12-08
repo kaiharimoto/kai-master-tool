@@ -549,6 +549,42 @@ private suspend fun AwaitPointerEventScope.spend() {
 }
 
 /**
+ * A finger's tap in the gaps between a section's cards, counted with the section's taps ([TapSurface]): a double-tap whose
+ * second tap drifts lands in the 11 dp between two cards as often as on the neighbour, and no card's box reaches there, so
+ * it was lost (the tablet's emulator walk, 2026-12-08: the first tap read the card, the second reached nothing). A second
+ * tap there is the first card's double-tap; a first tap there is nobody's, and leaves no card to answer the next. Only a
+ * finger: a mouse's click in a gap stays nothing, and nothing here is consumed, so the deck's pinch still sees it.
+ */
+fun Modifier.gapTaps(taps: TapSurface): Modifier = composed {
+    val at = remember { FloatArray(2) }
+    this
+        .onGloballyPositioned {
+            val p = it.positionInWindow()
+            at[0] = p.x
+            at[1] = p.y
+        }
+        .pointerInput(taps) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                if (!down.byFinger) return@awaitEachGesture
+                val up = waitForUpOrCancellation()
+                if (up == null) {
+                    taps.burst.reset()
+                    return@awaitEachGesture
+                }
+                val p = (Offset(at[0], at[1]) + down.position) / density
+                taps.burst.press(down.uptimeMillis, p.x, p.y, 0)
+                if (taps.burst.release(up.uptimeMillis).kind == TapBurst.Kind.TAP) {
+                    taps.anchor = null
+                } else {
+                    LateTap.clear()
+                    taps.anchor?.invoke(TouchGesture.DOUBLE_TAP)
+                }
+            }
+        }
+}
+
+/**
  * Taps counted with [taps]' surface, for a grid that only reads and adds — the
  * search pop-out's (touch swarm, rec 11). A tap answers at once, where Compose's
  * double-tap detector held every tap back for the double-tap's window; a second tap
