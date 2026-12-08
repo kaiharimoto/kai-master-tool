@@ -402,6 +402,40 @@ word on why, never deleted.
   cursor's.
 - **Size**: S. **Release**: with the performance round.
 
+### 42. Settings builds a section when it is first shown
+- **What happened** (2026-12-07): Settings is the slowest page to open every time: 371 ms for its first frame, with
+  6,748 composables built at once.
+- **Change**: each section is built when it first comes into view. Same pixels.
+- **Size**: M. **Release**: with a performance round.
+
+### 43. The inspector rebuilds less when the card under the pointer changes
+- **What happened** (2026-12-07): a hover that changes the inspector's card costs 14 ms at the median and 38 to 53 ms at
+  worst. About 23 animated-colour controls and 25 texts re-run because the card changed.
+- **Change**: only what depends on the card re-runs; the controls keep their scope. Held by a count of composables a move.
+- **Size**: M. **Release**: with a performance round.
+
+### 44. The search keys a table by its fields, not its words
+- **What happened** (2026-12-07): in `TurnSearch` the text key takes 45 % of the time and 56 % of the allocation. A key
+  of the same fields without text measured 3.5 times faster with a sixth of the allocation.
+- **Change**: a structural key in memory, proven to split tables exactly as the text key does on the engine's 11,959
+  walk tables; stored files keep the text key.
+- **Size**: M. **Release**: with a performance round.
+
+### 45. The app starts from a class archive
+- **What happened** (2026-12-07): a cold start draws its first frame 3.3 s after the process begins. With a dynamic
+  class archive it measured 1.5 s. The packaged runtime cannot use one yet: the JDK's base archive was left out.
+- **Change**: the installers carry the base archive and the launcher writes and reads the app's own. Windows first,
+  proven across an update and with the archive unwritable or corrupt.
+- **Size**: M. **Release**: yes.
+
+### 46. A garbage collector that does not stop the window during a search
+- **What happened** (2026-12-07): during searches G1's pauses were 22.9 ms at the median and 39.6 ms at worst, and they
+  stop the window too. Generational ZGC measured 0.05 ms at worst, for 5.5 % less throughput and about three times the
+  committed heap.
+- **Change**: offered behind a preference and tried on kai's PC once the leak is confirmed gone. Never the default
+  before that.
+- **Size**: S. **Release**: yes. Needs kai's PC to judge.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
