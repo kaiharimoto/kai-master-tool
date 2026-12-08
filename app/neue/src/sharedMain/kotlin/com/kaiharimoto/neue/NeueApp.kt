@@ -173,7 +173,6 @@ import com.kaiharimoto.neue.shell.PHONE_TABS
 import com.kaiharimoto.neue.shell.TabBar
 import com.kaiharimoto.neue.shell.TitleBar
 import com.kaiharimoto.neue.shell.windowPointer
-import com.kaiharimoto.neue.shell.pressTrace
 import com.kaiharimoto.neue.start.StartScreen
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
@@ -399,8 +398,7 @@ private fun ShellIn(h: NeueHolders) {
                 .fillMaxSize()
                 .let { if (material) it.materialPointer(ground) else it.hold() }
                 .onSizeChanged { h.zen.window = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
-                .windowPointer(h, neue, state, measured)
-                .pressTrace(neue),
+                .windowPointer(h, neue, state, measured),
         ) {
             if (material) MaterialGround(ground, neue.prefs.material, neue.prefs.materialMotion, Modifier.fillMaxSize(), shaderAllowed = Platform.groundShader, tilt = neue.phone)
             // The app drawn as it is, and held while Chessy's takeover plays: the takeover glitches the live app (kai, 2026-10).

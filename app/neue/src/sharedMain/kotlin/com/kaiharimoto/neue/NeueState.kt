@@ -434,7 +434,7 @@ class NeueState(
     fun noteAction(line: String) = trace(line)
 
     private fun trace(line: String) {
-        viewTrace = (viewTrace + "${System.nanoTime() / 1_000_000 % 100_000} $line").takeLast(24)
+        viewTrace = (viewTrace + "${System.nanoTime() / 1_000_000 % 100_000} $line").takeLast(12)
     }
 
     /** When more than one finger was last down in the window, in ms of `System.nanoTime`. Plain. */
