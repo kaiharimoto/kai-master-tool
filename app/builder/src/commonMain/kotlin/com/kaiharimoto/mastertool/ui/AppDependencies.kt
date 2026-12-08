@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.ui
 
+import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
+import io.ktor.client.HttpClient
 import com.kaiharimoto.mastertool.core.data.CardRepository
 import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
@@ -61,4 +63,10 @@ class AppDependencies(
      * quietly re-fetched every image on every launch.
      */
     val imageCacheDir: String? = null,
+    /**
+     * The HTTP client Ai's own web tools read pages with (its search, a page it fetches, rulings): the app's own by default,
+     * a test's offline one in tests, so nothing a test drives reaches the network. A live search inside a scripted study
+     * held StudyCrewProofTest past its 30 s on a CI runner (build-app 48009823802) while it took 1.8 s here.
+     */
+    val webClient: () -> HttpClient = { HttpClientFactory.create() },
 )

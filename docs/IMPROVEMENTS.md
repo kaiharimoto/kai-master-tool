@@ -457,6 +457,61 @@ word on why, never deleted.
 - **Change**: the second start asks the running one to come to the front, then leaves at once.
 - **Size**: S. **Release**: desktop.
 
+### 51. A timed test is judged against the same run, never a fixed number
+- **What happened** (2026-12-08): three checks failed on a slow build machine with nothing wrong in the app: the
+  studio's frames at rest (a settle counted in seconds), the walk's camera rate (a fixed 3 pictures a second), and
+  DuelScaleTest's menu (a fixed 3,000 ms, cold on wasm). Each cost a held release or a re-run.
+- **Change**: the first two are fixed (settle in studio frames; the take held to the camera's own rate a moment
+  before); the third is built on `claude/perf`. The rule for a new timed test: a baseline measured in the same run,
+  an absolute bound only where the platform is steady, both numbers in the failure's words.
+- **Size**: S a test. **Release**: none (tests).
+
+### 52. A new CI job reaches main before the code it tests
+- **What happened** (2026-12-08): the Windows scripts job lived on one branch and the scripts' new parameter on
+  another; the merge was the first time they met, and the job failed 5 of 9 on the release candidate.
+- **Change**: a new job ships as its own small slice to main first, so every branch runs it from then on.
+- **Size**: S. **Release**: none.
+
+### 53. A message to a working session waits for its turn to end
+- **What happened** (2026-12-08): the orchestrator's messages reached a session two hours late, because a message is
+  read only between turns; the reports crossed and work was redone.
+- **Change**: sessions that run long batches end a turn at each natural stop (a push, a run started), and the
+  orchestrator sends anything that changes a session's next step with priority `next`.
+- **Size**: S. **Release**: none (harness).
+
+### 54. A session pushes once a run, not once a commit
+- **What happened** (2026-12-08): a stop hook that asks for every commit pushed, with CI that cancels the run before,
+  left commits on two branches without a verdict of their own.
+- **Change**: a batch is finished inside one turn and pushed once; the next push waits for the run unless it fixes
+  that run's failure. Worth a line in each session's brief.
+- **Size**: S. **Release**: none (harness).
+
+### 55. Local builds without Maven Central's rate limit
+- **What happened** (2026-12-08): sandboxes get 429 from Maven Central, so two sessions could not run their own new
+  tests before pushing and leaned on CI. A mirror in a Gradle init script was refused until kai approves it.
+- **Change**: kai's decision. With a yes, Google's public mirror of Central for local builds only, outside the
+  repository; CI unchanged.
+- **Size**: S. **Release**: none.
+
+### 56. The takeover waits for someone to watch it
+- **What happened** (2026-12-08): the takeover plays after the fifth reply whoever is there; on a soak it played to an
+  empty room and (before 1.2.21) kept the window drawing for the rest of the night.
+- **Change**: it waits while the app rests (`Ambient`) and plays when someone is back. kai's call: it changes when
+  Chessy arrives.
+- **Size**: S. **Release**: both.
+
+### 57. The portrait tablet takes the phone's pool dock
+- **What happened** (2026-12-08, the Neue UI build): at 800 × 1280 the deck is bound by width and a third of the
+  height under it is empty, with the pool a layer over the deck.
+- **Change**: a portrait tablet uses `TallBuilder`'s dock, as the phone does.
+- **Size**: M. **Release**: APK, with Neue UI.
+
+### 58. WindowHandoverTest and the mesh leak test fail now and then
+- **What happened** (2026-12-08): `WindowHandoverTest.aHandoverCalledOffBringsTheTreeBack` failed once on a branch
+  with no window change and passed on the next run; the mesh leak test did the same before it got its own JVM.
+- **Change**: find what the handover test races (it waits on a real clock) and give it a hand clock.
+- **Size**: S. **Release**: none (tests).
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest

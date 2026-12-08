@@ -71,7 +71,11 @@ from outside the app. It is not Ai and shares nothing with Ai's tool list. The i
      Claude Code runs with its built-in tools off (`--tools=`), so it stays allowed. Without these refusals,
      "keys are never readable" would be false.
    - **The operator cannot widen itself.** `desk_set_prefs` refuses `OperatorPrefs` (`door`, `onlyClaude`, `port`) and
-     `WorldPrefs`. The one change it may make to its own switch is to turn it off.
+     `WorldPrefs`. The changes it may make to its own switches are to turn itself off and, on kai's word of 2026-12-08, to set
+     Keep Neue running either way (`OperatorPatch.OWN`): kai had to switch it off by hand for an update. It names no program
+     (the keeper starts the app's own executable); what it adds is that Claude can make the app, and this server, come back
+     after a crash or a sign-in. It is said in a note in the app, held by the target lock, and kai changing it back makes it
+     kai's for 30 days.
 6. **Everything is written down.**
    - Every call goes to `<data>/operator/log.jsonl`: time, door (here/tunnel), address, tool, a short input (a file write's
      content is counted, not kept), ok or failed, and milliseconds.
@@ -379,7 +383,7 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
     `alive.json` with the new version and `serverAt`; with it off, the version alone. A script waits on the old process by
     its image and pid, never a pid reused.
   - **The tunnel.** A door that joins hears every connection up; a drop that names no connection changes nothing.
-- **Paired measures (checkpoint 3, AUTONOMY §4.4).** `desk_measures` reads each change the loop makes against records it
+- **Paired measures (checkpoint 3, AUTONOMY §4.4).** `desk_measures` (contract 9) reads each change the loop makes against records it
   never writes (`PairedMeasures`):
   - each release against the one before: crashes per launch from the crash journal, and Ai's failed runs, refusals and
     spend per run from the traces, over the hours it ran here (`RunHours`, `operator/hours.json`, kept by the diagnostic
@@ -394,7 +398,7 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   `ai/feedback.jsonl`, a line a tap, synced and merged by id (`ConflictRule.FEEDBACK`); the newest tap on a target is kai's
   word. It is kai's alone: the desk's controls and the phone's signed tap (`RemoteMessage.Feedback`, signed over the
   change as the phone showed it) write it through `FeedbackStore`, and no Ai tool, action or operator path does
-  (`FeedbackLawTest`). Claude reads it (`desk_feedback`, CONTRACT 9); a tap is a word, never a Keep. With no tap for seven
+  (`FeedbackLawTest`). Claude reads it (`desk_feedback`, contract 10); a tap is a word, never a Keep. With no tap for seven
   days (or none yet) the digest says the loop is held to fixes and measurement (A14), a sentence Claude reads.
   The controls, plain kit ones in places that already were (for neue-ui's restyle): the chat's crew review rows
   (`AiChat.kt` `CrewReviewRows`: Good, Not good beside Keep and Undo), the advisor's journal rows (`SwarmJournalDialog.kt`

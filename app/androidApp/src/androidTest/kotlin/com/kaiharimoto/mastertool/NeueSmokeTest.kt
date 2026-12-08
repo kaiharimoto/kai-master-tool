@@ -22,7 +22,9 @@ import com.kaiharimoto.mastertool.core.present.Para
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.Slide
 import com.kaiharimoto.mastertool.core.present.record.CameraFrames
+import com.kaiharimoto.mastertool.core.present.record.SyntheticCamera
 import com.kaiharimoto.mastertool.core.present.record.Take
+import com.kaiharimoto.mastertool.core.present.record.TakeRate
 import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.present.record.Recording
@@ -597,6 +599,34 @@ class NeueSmokeTest {
      */
     @Test(timeout = 600_000)
     fun aTakeIsRecordedAndRenderedOnTheDevice() {
+        aTake()
+    }
+
+    /**
+     * The synthetic camera's work alone for [ms], pictures a second: each made ([SyntheticCamera.frame]), put in a bitmap
+     * and encoded as a take's camera encodes it (JPEG at 82), at the camera's thirty a second at most. Said beside the take's
+     * verdict, never judged (TakeRate).
+     */
+    private fun cameraAlone(ms: Long): Double {
+        val w = SyntheticCamera.WIDTH
+        val h = SyntheticCamera.HEIGHT
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val sink = java.io.ByteArrayOutputStream(128 * 1024)
+        val started = System.nanoTime()
+        var n = 0
+        while (System.nanoTime() - started < ms * 1_000_000L) {
+            val wait = started + n * 1_000_000_000L / CameraFrames.FPS - System.nanoTime()
+            if (wait > 0) Thread.sleep(wait / 1_000_000, (wait % 1_000_000).toInt())
+            bitmap.setPixels(SyntheticCamera.frame(n), 0, w, 0, 0, w, h)
+            sink.reset()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 82, sink)
+            n++
+        }
+        bitmap.recycle()
+        return TakeRate.rate(n, (System.nanoTime() - started) / 1_000_000L)
+    }
+
+    private fun aTake() {
         System.setProperty("neue.camera", "synthetic")
         val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
         skipStart(app)
@@ -639,6 +669,9 @@ class NeueSmokeTest {
             // The camera open first, so the take has it from its first moment.
             on { it.neue!!.present.takes.wantCamera("smoke", SYNTHETIC) }
             assertTrue("the synthetic camera gave no picture", until(15) { on { it.neue!!.present.takes.camera?.picture?.value != null } })
+            // The synthetic camera's own work timed alone just before the take: said beside the verdict, never judged (TakeRate:
+            // on the same emulator it read 7.8 one run and 28.0 the next while the take kept the same).
+            val baseline = cameraAlone(2_000)
             // Only this walk's take counts, whatever an earlier run left on the device.
             val began = System.currentTimeMillis()
             on { a -> a.neue!!.present.takes.record(a.neue!!) }
@@ -661,11 +694,13 @@ class NeueSmokeTest {
             val dir = on { it.neue!!.present.takes.folderOf(take) }
             val stamps = CameraFrames.Reader(File(dir, Take.CAMERA_FRAMES)).use { r -> r.entries.map { it.atMs } }
             // The emulator's CPU is not a phone's: each picture is a JPEG made on the camera's own thread, and CI's emulator
-            // keeps 5 to 10 a second where a phone keeps 30. What the walk holds is the file: pictures all through the take,
-            // each at its own moment on the take's clock, none past its end.
-            val rate = stamps.size * 1000.0 / take.durationMs.coerceAtLeast(1)
-            Log.i("NeueSmoke", "the camera kept ${stamps.size} pictures in ${take.durationMs} ms (${"%.1f".format(rate)} a second)")
-            assertTrue("the camera kept ${stamps.size} pictures in ${take.durationMs} ms", rate >= 3.0)
+            // keeps 2 to 15 a second where a phone keeps 30, by how busy its own services are. What the walk holds is what an
+            // emulator can tell (TakeRate): a camera that runs, at least one picture a second and never a second between two,
+            // each at its own moment on the take's clock, none past its end. How much of the CPU the app's own work during a
+            // take takes from the camera is a question for kai's PC and the Windows soak, never this emulator.
+            val verdict = TakeRate.judge(stamps, take.durationMs, baseline)
+            Log.i("NeueSmoke", verdict.words)
+            assertTrue(verdict.words, verdict.ok)
             assertTrue("the camera's moments do not rise: ${stamps.take(12)}", stamps.zipWithNext().all { (a, b) -> b > a })
             assertTrue("a picture past the take's end: ${stamps.last()} of ${take.durationMs} ms", stamps.last() <= take.durationMs + 100)
 

@@ -111,3 +111,10 @@ sqldelight {
         }
     }
 }
+
+// WindowsScriptsExportTest writes this build's Windows scripts to build/windows-scripts for build-app.yml's "Windows
+// scripts" job. Declared as an output, so a jvmTest restored from the build cache brings them back: without it a commit
+// whose tests were already cached uploaded nothing and the job failed (run 48001060013, 2026-12-08).
+tasks.matching { it.name == "jvmTest" }.configureEach {
+    outputs.dir(layout.buildDirectory.dir("windows-scripts")).withPropertyName("windowsScripts")
+}
