@@ -433,7 +433,10 @@ private fun rowsOf(f: BookFlow): List<Row> = buildList {
             // A chapter starts four lines under the last, as the scroll's chapters do.
             val before = if (opener && k == 0) 4 else f.gapLines(item.gap, line)
             val part = item.block?.let { b -> seen.getOrElse(b) { 0 }.also { seen[b] = it + 1 } } ?: 0
-            val id = item.id.ifBlank { "$idPrefix/$k" }
+            // An item with no id of its own (a lookup's later parts) is named apart from every block's: "<section>/<k>" is the
+            // shape `withIds` gives blocks, and the Cannons' "How to read it" took the visual's id after it, so a landing or a
+            // reference on the visual went to that row (2026-12-08).
+            val id = item.id.ifBlank { "$idPrefix/item-$k" }
             add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, item, part = part, unwritten = !f.book.chapters[ci].written && k == 0, opener = opener))
             line += before + item.lines
         }
