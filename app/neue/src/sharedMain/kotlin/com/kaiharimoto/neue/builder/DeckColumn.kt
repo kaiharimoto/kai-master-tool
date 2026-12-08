@@ -521,7 +521,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                     chromeHeight = chromeOf(section, neue.phone).toPx(),
                     extraWidth = fitted.spanX * gapX(section) * crack,
                     // A name line over each band (LAYOUT.md §5); one over a plain deck's pieces.
-                    extraHeight = fitted.spanY * gapY(section) * crack + (if (fitted.pieces > 1) nameTab.toPx() * crack * (if (section == DeckSection.MAIN) bandCount(bands) else 1) else 0f),
+                    extraHeight = fitted.spanY * gapY(section) * crack + nameLines(fitted, section, bands) * nameTab.toPx() * crack,
                 )
             }
             // The extra and side decks carry no names or counts (1.0.41, kai: "players know
@@ -685,9 +685,11 @@ private fun measureDeckHeight(state: DeckBuilderState, neue: NeueState, width: D
         // The same bands the deck is laid out in, asked with the same width (`mainBands`).
         val bandGapX = gapPx
         val bandGapY = gapPx
-        val bands = mainBands(state, neue, null, (width - (if (neue.phone) 8.dp else SIDE_PAD) * 2).toPx(), 0f, bandGapX, bandGapY)
+        // The deck's own side padding (`DeckBody`'s sidePad), for the bands and the cards alike.
+        val pad = if (neue.phone) 8.dp else SIDE_PAD
+        val bands = mainBands(state, neue, null, (width - pad * 2).toPx(), 0f, bandGapX, bandGapY)
         val placed = DeckLabels.stack(
-            availableWidth = (width - SIDE_PAD * 2).toPx(),
+            availableWidth = (width - pad * 2).toPx(),
             availableHeight = Float.MAX_VALUE,
             aspectRatio = CARD_RATIO,
             rowHeight = LABEL_ROW.toPx(),
@@ -703,7 +705,8 @@ private fun measureDeckHeight(state: DeckBuilderState, neue: NeueState, width: D
                     spacing = 0f,
                     chromeHeight = chromeOf(section, neue.phone).toPx(),
                     extraWidth = (pieces?.spanX ?: 0) * gapX,
-                    extraHeight = (pieces?.spanY ?: 0) * gapY + (if ((pieces?.pieces ?: 0) > 1) nameTab.toPx() else 0f),
+                    // The name lines the deck draws (`nameLines`), or the deck given this height runs past it.
+                    extraHeight = (pieces?.spanY ?: 0) * gapY + (pieces?.let { nameLines(it, section, banded) } ?: 0) * nameTab.toPx(),
                 )
             },
             labelled = sections.map { false },
@@ -1348,4 +1351,8 @@ private class PaneLayout {
 }
 
 /** How many bands the main deck stands in with groups on: each carries a name line (LAYOUT.md §5). */
+/** The name lines over a section's pieces: one over each band of the main deck (LAYOUT.md §5), one over a plain deck's pieces, none over one piece. */
+private fun nameLines(pieces: PieceLayout, section: DeckSection, bands: BandLayout?): Int =
+    if (pieces.pieces <= 1) 0 else if (section == DeckSection.MAIN) bandCount(bands) else 1
+
 private fun bandCount(bands: BandLayout?): Int = bands?.blocks?.map { it.band }?.distinct()?.size?.coerceAtLeast(1) ?: 1

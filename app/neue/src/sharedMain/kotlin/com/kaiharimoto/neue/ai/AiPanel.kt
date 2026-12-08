@@ -76,6 +76,7 @@ import com.kaiharimoto.neue.kit.WordToggle
 import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.kaiharimoto.neue.kit.hold
 
 /**
  * Ai's panel (1.0.43), docked down the right of every page on the desk and the
@@ -98,7 +99,7 @@ fun AiPanel(
     LaunchedEffect(ai) { withContext(Dispatchers.IO) { runCatching { ai.files.warm() } } }
     Row(
         modifier
-            .background(c.paper)
+            .hold()
             // the panel is a surface, not a window onto the page (kai: "on the android app I'm able to touch elements
             // behind the Ai chat window like a card"): a press anywhere on it is the panel's, so nothing under it hears one
             .keepsPresses()

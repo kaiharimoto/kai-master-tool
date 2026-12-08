@@ -226,6 +226,7 @@ fun GroupsPanel(
         groups.forEachIndexed { i, group ->
             GroupRow(
                 actions = !column || group.id == chosenKey,
+                lined = column && !neue.touchFirst,
                 state = state,
                 neue = neue,
                 group = group,
@@ -285,6 +286,8 @@ private fun GroupRow(
     index: Int,
     /** Its `Edit cards  ↑ ↓  Delete` line under it: every group beside the deck, the chosen one alone in the side column. */
     actions: Boolean = true,
+    /** On lines of 24 (the side column on the desk, LAYOUT.md §3), not 32. */
+    lined: Boolean = false,
 ) {
     val c = Mu.colors
     val isolated = state.isolatedKey == group.id
@@ -335,7 +338,7 @@ private fun GroupRow(
                     )
                 }
             }
-            .padding(vertical = NuGrid.unit),
+            .padding(vertical = if (lined) 0.dp else NuGrid.unit),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {

@@ -216,6 +216,41 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   `claude/neue-ui-material` at 6c42621 (`MATERIAL.md`, `LAYOUT.md`, their pages and tools); NEUE-UI §9.2 now points at
   `docs/neue-ui/MATERIAL.md`.
 
+**Slice 4c, the builder's panes** (`docs/neue-ui/LAYOUT.md`, kai's layout 2, One side column):
+- **The grid** is `PaneBudget` (core): margins 24, panes 32 apart, a pane of n modules is 120n − 16. The pool is 344
+  (narrow 224), the side column 344 (Ai 464, narrow 344), Groups alone 224; the deck keeps at least 520. While the deck
+  would fall under 520 the steps come in order: the pool narrows, the column narrows, the pool becomes a layer, the column
+  becomes a layer (`PaneBudget.solve`). A pane the person hid stays hidden and its step is skipped.
+- **The deck's box** is `DeckBox` (core): sections 24 apart, band gaps 24, a name line of 20 over each band of the main
+  deck (§5), the lens row 32 (a finger's 56) and a foot of 24. `DeckColumn` reads them; its side padding, rules and grid
+  padding are gone (the deck runs pane edge to pane edge).
+- **The side column** (`BuilderPage.SideColumn`): Groups and the card (the Groups part twelve lines, 360, on the desk; on
+  touch as tall as it needs up to half the column), Groups alone, the card alone (`CardPart`, `Inspector.kt`: the card
+  140 wide with `Copies in the deck` and `Artwork i / n` beside it, then its name, kind, standing, figures, text and the
+  folds), or Ai (the panel docks in the column's place on the builder; the shell docks it on every other page).
+- **Layers** (`PaneLayer`): a pane that does not fit comes out over the deck from its own edge on paper, until Esc, Back, a
+  press outside, or its word or key again. The lens row says `Show cards` at its start when the pool is a layer or
+  hidden, and `Show groups`/`Show card`/`Show Ai` at its end.
+- **Groups in the column**: actions under the chosen group alone (the isolated one, else the selected card's), rows on
+  lines of 24 on the desk, `More…` on the New group row (Share of the deck… opens over the page, `sharesAt`; the seven
+  palettes, the one in use chosen). `Hide` is on the Questions line.
+- **The phone**: the dock's tabs are `Cards · Groups · Card` (Card shows the last card read). Its upright deck height counts
+  the same name lines the deck draws (`nameLines`), or the side deck ran under the dock's rule.
+- **The pool's head wraps** rather than run out of a 224 pane: `SearchLine`'s words and the lists row are `FlowRow`s.
+- **`LayoutWidthsTest`** (core jvmTest) holds the panes, the steps, the hidden panes and the cards to LAYOUT.md's tables at
+  1920, 1600, 1440, 1366 and 1280 (laptop), the tablet both ways and the phone. Groups-on is held to "never above the table
+  + 0.5" and "never below `tools/budgets.json` `builderCards`" and prints its share of the plain card (decision (a),
+  2026-12-08: kai's copy-set rule for Fitted outranks §6's 90 %; LAYOUT §6 amended with the measured shares).
+- **The Ai panel's head** never cuts the model's name: under 400 dp the provider is dropped and `Crew…`/`Seminar…` fold
+  into `More…`.
+- **Prep**: a value that cannot be typed into (the countdown's date and days) is set in Label in its row; one that can
+  stands in Text under its own Label (board `08` is silent; proposed in type and spacing only, shot `prep-paper`).
+- **Paper on the page**: a new law in `NeueUiLawTest` counts `.background(…paper)` outside `Grounds.kt`; the builder's,
+  the start screen's, setup's, the phone panel's, the viewer's, the showcase's and the frame meter's grounds go through
+  `hold()`. The World's windows, the reader, Present, the shot and Chessy's layers are content and keep theirs for now.
+- Not yet: the tablet's pinned strip of page numerals (56 dp) still takes width from the builder (LAYOUT §1 says the rail
+  never does) — asked of the coordinator.
+
 ## 3. What is decided, and why
 
 kai (via the coordinator), 2026-12-07:
@@ -278,11 +313,9 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 
 ## 6. What is next, in order
 
-0. **Now** (2026-12-08): slice 4b is reported and green (§8). Next, by `docs/harness/DECISIONS.md` (on
-   `claude/lucid-franklin-yc4auk`; read it before every push, it outranks any message): the builder's panes to
-   `docs/neue-ui/LAYOUT.md`, read whole (no rule found that `PaneBudget`, `DeckFitter` — it takes fixed columns per
-   section, `SectionFitRequest.columns` — or `GroupBands` cannot meet), with `LayoutWidthsTest`; then Material
-   (`MATERIAL.md`) as its own slice. Slice 5 carries the word controls' 8 dp inset (§7) and `Choice.row`'s caption that
+0. **Now** (2026-12-08): slices 4b and 4c are built (§2); 4c's run of record is in §8. Next, by
+   `docs/harness/DECISIONS.md` (on `claude/lucid-franklin-yc4auk`; read it before every push, it outranks any message):
+   Material (`MATERIAL.md`) as its own slice. Slice 5 carries the word controls' 8 dp inset (§7) and `Choice.row`'s caption that
    repeats its option's own words.
 1. Slices 1 and 2 are reported and green (§8). Slice 3 is built (§2); its run of record is in §8.
 2. 3½: the outside mark's files are done (`docs/neue-ui/mark/`, `make_mark.py`); what is left is the app's side — the

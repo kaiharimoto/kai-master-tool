@@ -395,7 +395,7 @@ private fun ShellIn(h: NeueHolders) {
         h.cursor,
         Modifier
             .fillMaxSize()
-            .background(c.paper)
+            .hold()
             .onSizeChanged { h.zen.window = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
             .windowPointer(h, neue, state, measured),
     ) {
@@ -492,7 +492,7 @@ private fun ShellIn(h: NeueHolders) {
                         .fillMaxWidth()
                         .onSizeChanged { measured.top = it.height }
                         .offset { IntOffset(0, (-(1f - top) * (measured.top + 2)).toInt()) }
-                        .background(c.paper),
+                        .hold(),
                 ) {
                     titleBar()
                 }

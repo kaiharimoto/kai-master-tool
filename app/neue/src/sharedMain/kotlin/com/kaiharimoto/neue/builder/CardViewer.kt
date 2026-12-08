@@ -54,6 +54,7 @@ import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
 import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.hold
 
 /**
  * A card opened large, in the middle of the window — a right-hold, or Space on
@@ -107,7 +108,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                 Modifier
                     .padding(12.dp)
                     .fillMaxWidth()
-                    .background(c.paper)
+                    .hold()
                     .border(1.dp, c.ink)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
@@ -155,7 +156,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
         val artWidth = artHeight * CARD_RATIO
         Row(
             Modifier
-                .background(c.paper)
+                .hold()
                 .border(1.dp, c.ink)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(pad),

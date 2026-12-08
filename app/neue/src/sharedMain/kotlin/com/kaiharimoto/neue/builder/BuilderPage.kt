@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -251,11 +252,16 @@ private fun SideColumn(
 ) {
     when (holds) {
         PaneBudget.Holds.AI -> ai(modifier)
-        PaneBudget.Holds.GROUPS_AND_CARD -> Column(modifier) {
-            Box(Modifier.fillMaxWidth().height(GROUPS_PART)) {
-                GroupsPanel(state, neue, Modifier.zenQuiet().chessySpot(ChessyPoint.GROUPS), column = true, onHide = hide)
+        PaneBudget.Holds.GROUPS_AND_CARD -> BoxWithConstraints(modifier) {
+            // A finger's rows are twice the desk's: on touch the Groups part is as tall as it needs, up to half the
+            // column, and scrolls past that; on the desk it is the twelve lines of §3, so the card part never moves.
+            val part = if (neue.touchFirst) Modifier.heightIn(max = maxOf(GROUPS_PART, maxHeight / 2)) else Modifier.height(GROUPS_PART)
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().then(part)) {
+                    GroupsPanel(state, neue, Modifier.zenQuiet().chessySpot(ChessyPoint.GROUPS), column = true, onHide = hide)
+                }
+                CardPart(state, neue, Modifier.fillMaxWidth().weight(1f))
             }
-            CardPart(state, neue, Modifier.fillMaxWidth().weight(1f))
         }
         PaneBudget.Holds.GROUPS -> GroupsPanel(state, neue, modifier.zenQuiet().chessySpot(ChessyPoint.GROUPS), column = true, onHide = hide)
         PaneBudget.Holds.CARD -> CardPart(state, neue, modifier, hide = hide)

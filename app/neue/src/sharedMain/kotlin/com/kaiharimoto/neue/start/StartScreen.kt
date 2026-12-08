@@ -61,6 +61,7 @@ import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.world.WorldPython
+import com.kaiharimoto.neue.kit.hold
 
 /**
  * The setup offered on opening (1.0.69): over the whole window, the steps still to do — all of them for
@@ -88,7 +89,7 @@ fun StartScreen(h: NeueHolders, modifier: Modifier = Modifier) {
 
     BoxWithConstraints(
         modifier
-            .background(c.paper)
+            .hold()
             // The page under it hears nothing while it is up.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .imePadding(),

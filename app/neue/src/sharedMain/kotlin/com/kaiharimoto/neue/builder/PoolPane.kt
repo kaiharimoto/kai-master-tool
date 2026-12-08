@@ -106,6 +106,7 @@ import com.kaiharimoto.neue.theme.MuType
  * the results and Enter adds the highlighted card — type a name, press Enter,
  * never touch the mouse. That is [NeueState.poolCursor].
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PoolPane(
     state: DeckBuilderState,
@@ -168,15 +169,22 @@ fun PoolPane(
                     state.onTextFieldFocusChanged(it)
                 },
             )
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
-                Box(Modifier.weight(1f)) { ListsRow(neue) }
-                // Also the words printed on the card, and a pool that adds to the side deck (kai, 1.0.14): each a word that
-                // stays on, Medium while on (NEUE-UI §6.5).
-                Tip("Also match the words printed on the card. Prefix name: or text: to choose one") {
-                    Toggle(state.searchEffects, onSearchEffects, name = "Text", bar = true)
-                }
-                Tip(if (neue.prefs.poolToSide) "Adding to the side deck. Shift adds to the main" else "Add to the side deck with right-click and Enter. Shift adds to the main") {
-                    Toggle(neue.prefs.poolToSide, { on -> neue.update { it.copy(poolToSide = on) } }, name = if (touch && neue.prefs.poolToSide) "To side" else "Side", bar = true)
+            // The lists, then Text and Side; in a pool too narrow for both on one line the two words take the next (slice 4c:
+            // beside the lists in a row, a pool 224 wide cut "All cards" short).
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
+                verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
+            ) {
+                ListsRow(neue)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                    // Also the words printed on the card, and a pool that adds to the side deck (kai, 1.0.14): each a word that
+                    // stays on, Medium while on (NEUE-UI §6.5).
+                    Tip("Also match the words printed on the card. Prefix name: or text: to choose one") {
+                        Toggle(state.searchEffects, onSearchEffects, name = "Text", bar = true)
+                    }
+                    Tip(if (neue.prefs.poolToSide) "Adding to the side deck. Shift adds to the main" else "Add to the side deck with right-click and Enter. Shift adds to the main") {
+                        Toggle(neue.prefs.poolToSide, { on -> neue.update { it.copy(poolToSide = on) } }, name = if (touch && neue.prefs.poolToSide) "To side" else "Side", bar = true)
+                    }
                 }
             }
             val shown = state.results.size
@@ -468,6 +476,7 @@ internal fun PoolSearchLine(
  * [lead] and [trail] under it. A tablet's pool is narrow, and in one row the words squeezed the field to nothing, so a
  * tap meant for it landed on Filters (the emulator walk on slice 4a).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchLine(
     minField: Dp,
@@ -480,14 +489,19 @@ private fun SearchLine(
         content = {
             Row(verticalAlignment = Alignment.CenterVertically) { lead() }
             Box { field() }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) { trail() }
+            // Its words wrap rather than run out of the pane: a pool 224 wide holds Hide, Filters and Advanced on two lines.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalArrangement = Arrangement.spacedBy(gap),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) { trail() }
         },
     ) { m, c ->
         val g = gap.roundToPx()
         val loose = c.copy(minWidth = 0, minHeight = 0)
         val leadP = m[0].measure(loose)
-        val trailP = m[2].measure(loose)
         val leadW = if (leadP.width > 0) leadP.width + g else 0
+        val trailP = m[2].measure(if (c.hasBoundedWidth) loose.copy(maxWidth = (c.maxWidth - leadW).coerceAtLeast(0)) else loose)
         val width = if (c.hasBoundedWidth) c.maxWidth else leadW + minField.roundToPx() + g + trailP.width
         val room = width - leadW - trailP.width - g
         if (room >= minField.roundToPx()) {

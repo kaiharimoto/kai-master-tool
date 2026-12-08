@@ -49,6 +49,7 @@ import com.kaiharimoto.neue.theme.Inverted
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
 import com.kaiharimoto.mastertool.core.layout.Showcase as ShowcaseFit
+import com.kaiharimoto.neue.kit.hold
 
 /** How far the whole card turns at the tilt's edge, in degrees: a card held in the hand, not a spinning one. */
 private const val TURN_DEGREES = 16f
@@ -93,7 +94,7 @@ fun Showcase(state: DeckBuilderState, neue: NeueState) {
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = shown.value }
-                .background(Mu.colors.paper)
+                .hold()
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
@@ -148,7 +149,7 @@ fun Showcase(state: DeckBuilderState, neue: NeueState) {
             }
             // The two controls, still, in the top corner.
             Row(
-                Modifier.align(Alignment.TopEnd).padding(12.dp).background(Mu.colors.paper),
+                Modifier.align(Alignment.TopEnd).padding(12.dp).hold(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

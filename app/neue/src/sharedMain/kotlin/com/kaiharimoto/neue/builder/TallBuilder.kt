@@ -50,6 +50,7 @@ import com.kaiharimoto.neue.theme.Inverted
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
 import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.neue.kit.hold
 
 /**
  * The dock's grabber: a finger's target (`TouchMetrics.ICON`, the red team, 2026-10: 24 was
@@ -145,7 +146,7 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                     val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
                     layout(placeable.width, h) { placeable.place(0, 0) }
                 }
-                .background(c.paper)
+                .hold()
                 .drawBehind { drawLine(c.ink, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) },
         ) {
             val grab = rememberDraggableState { delta ->

@@ -47,6 +47,7 @@ import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.hold
 
 /**
  * Ai's first setup (1.0.45), the whole window. kai: "When the user starts the AI for the
@@ -68,7 +69,7 @@ fun AiSetupScreen(ai: AiState, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { if (!ai.wizardOpen) ai.openWizard() }
     BoxWithConstraints(
         modifier
-            .background(c.paper)
+            .hold()
             // The page under it hears nothing while it is up.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .imePadding(),
