@@ -21,7 +21,14 @@ kai, 2026-12-08: the guide is to read "like a scientific paper or a textbook". T
   captions, notes for sources, and references by number that stay right when chapters move — each a link in the PDF, on
   the web page and in the reader.
 - **A prose pass**: Ai may reword a written chapter for how it reads; the app keeps the rewrite only when every number,
-  card, reference, quote and block is as it was, and you keep or undo it like any chapter.
+  card, reference, quote and block is as it was.
+- **The review, a chapter at a time**: what a run changed in the guide is listed chapter by chapter (new, reworded,
+  rewritten with the sections it touched, removed), and Undo on one puts back that chapter alone — a chapter written
+  meanwhile stays. Undo all does the same, chapter by chapter.
+- **Running heads read whole**: a long chapter title is cut at its first clause or whole words, never mid-phrase
+  ("Simultaneous Equation Cannons", not "Simultaneous Equation Cannons, from").
+- **Ai plans an upgrade before it writes one**: for chapters written before these blocks, it lists what each would gain,
+  found by title and block, every word kept, and shows the plan before writing.
 
 ## Needs these versions on every synced device
 
