@@ -361,9 +361,16 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   the same (`MaterialGroundPathTest`: the CPU path 100.0000 %, 0 of 255 apart).
 - Measured here (my word only, software Skia, 1920 × 1080): the ground's draw −0.83 to 0.02 ms a frame, within this machine's
   noise of the paper's; the shader path's CPU 1.38–1.51 % of a core (`material.js` in V8: 2.4 %); the CPU path's step 26.5 to
-  27.9 ms, 40 % of a core at 15 steps. Its ladder holds it on rung 3, 5 steps a second, which is **13.9 %, still over its
-  10 %**. That is rung four's work (§4.4 predicts the desk lands there, about 3 %), and it is not built.
-- Not yet: rung four.
+  27.9 ms, 40 % of a core at 15 steps: on rung 3 (5 steps a second) still 13.9 %, over its 10 %, so the desk lands on rung
+  four, as §4.4 predicts.
+- **Rung four** (§4.4): the ladder is core's `MaterialLadder` (`MaterialLadderTest`), judging every step's cost as kai's pixel
+  would have it, so rung four's cheaper steps never lift it off rung four. Below 5 steps a second at kai's pixel the CPU path
+  steps a tile at twice kai's pixel (made the first time it is needed), the two being one ground: `copyStateFrom` hands the
+  clock, the field and its parity, the pointer, holds and recede between them whole (`MaterialRungTest`: a tile handed
+  another's state steps as one that ran all along). Before the ground rests or yields, kai's pixel is drawn at that same
+  moment, so the still frame is always kai's. `MaterialRungFourTest` drives it through the composable (the ladder told steps
+  are dear): moving, every 2 × 2 block whole; resting, kai's pixel (99.5 % of blocks broken, as at the start). Not measured on
+  a desk yet: what rung four costs there (§4.4's V8 figure: about 3 %). `MaterialGroundState.rung` says the rung.
 
 ## 3. What is decided, and why
 

@@ -31,6 +31,15 @@ class MaterialField(val w: Double, val h: Double) {
     var warm = false
 
     /** One step at field time [time]: every row of the fine octave when [full], else the rows of the step's parity. */
+    /** Everything [o] holds, into this field of the same size (rung four's two tiles, MATERIAL.md §4.4). */
+    fun copyFrom(o: MaterialField) {
+        require(o.fc == fc && o.fr == fr && o.cc == cc && o.cr == cr) { "fields of different sizes" }
+        o.nc.copyInto(nc)
+        o.nf.copyInto(nf)
+        o.n.copyInto(n)
+        sx = o.sx; sy = o.sy; s = o.s; bw = o.bw; bs = o.bs; t = o.t; phase = o.phase; warm = o.warm
+    }
+
     fun step(band: MaterialSettings.Band, time: Double, full: Boolean) {
         phase += 1
         val half = phase and 1

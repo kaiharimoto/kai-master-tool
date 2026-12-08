@@ -296,6 +296,20 @@ class MaterialTile(
     }
 
     /**
+     * Everything that moves, from [o], a tile of the same window at another pixel (rung four, MATERIAL.md §4.4): the clock,
+     * the field and its parity, the pointer, the holds and the recede. None of it depends on the pixel, so the next step here
+     * is the one [o] would have taken, drawn at this tile's pixel.
+     */
+    fun copyStateFrom(o: MaterialTile) {
+        require(o.w == w && o.h == h && o.k == k) { "tiles of different windows" }
+        clock.copyFrom(o.clock)
+        pointer.copyFrom(o.pointer)
+        field.copyFrom(o.field)
+        setHolds(o.holds)
+        if ((o.recede > 0) != (recede > 0)) setRecede(o.recede > 0)
+    }
+
+    /**
      * Part follows the phone's tilt (MATERIAL.md §12), −1…1 each way, in place of the pointer's place across the window:
      * the parallax's target, eased as the pointer's is. Light and Wake still follow the finger.
      */

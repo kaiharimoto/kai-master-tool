@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.kaiharimoto.mastertool.core.look.material.MaterialCadence
+import com.kaiharimoto.mastertool.core.look.material.MaterialLadder
 import com.kaiharimoto.mastertool.core.look.material.MaterialShaderInputs
 import com.kaiharimoto.mastertool.ui.gpu.StageShader
 import com.kaiharimoto.mastertool.ui.gpu.brush
@@ -104,7 +105,12 @@ object MaterialLook {
  * The ground's state across steps: the picture presented, and the pointer as the window saw it. The window's thread feeds
  * the pointer ([feed]) and draws ([shown]); the ground's worker steps. Made once per window ([rememberMaterialGround]).
  */
-class MaterialGroundState {
+class MaterialGroundState(
+    /** The CPU path's step cost as the ladder reads it, times this: 1 in the app; more in a test that wants rung four. */
+    private val costScale: Double = 1.0,
+    /** How long the ladder holds a rung: [MaterialLadder.HOLD_NS] in the app; less in a test. */
+    private val ladderHoldNs: Long = MaterialLadder.HOLD_NS,
+) {
     private val origin = TimeSource.Monotonic.markNow()
     internal fun wall(): Long = origin.elapsedNow().inWholeNanoseconds
 
@@ -126,6 +132,10 @@ class MaterialGroundState {
 
     /** Compiled once, where the platform has runtime shaders: null where it has none or the driver refuses. */
     internal val shader: StageShader? by lazy { compileStageShader(MaterialSksl.SOURCE) }
+
+    /** The CPU path's rung (§4.4), 1 to 4; 1 on the shader path. */
+    @Volatile var rung: Int = 1
+        internal set
 
     /** Which path drew the last step: "shader" or "cpu" (said in the studio's measure and the handoff). */
     @Volatile var path: String = "cpu"
@@ -281,13 +291,41 @@ class MaterialGroundState {
         val tile = fresh()
         val buffers = arrayOf(pixels(tile.cols, tile.rows), pixels(tile.cols, tile.rows))
         var which = 0
+        // Rung four (§4.4): the tile at twice kai's pixel while it moves, made the first time the ladder reaches it. The two
+        // are one ground: the state passes between them whole (`copyStateFrom`), so kai's pixel is drawn at the same moment
+        // before the ground rests or yields, and the still frame is always kai's.
+        var coarse: MaterialTile? = null
+        var coarseBuffers: Array<GroundPixels>? = null
+        var coarseWhich = 0
+        var active = tile
         fun present() {
-            val b = buffers[which]
-            b.write(tile.tile)
-            pp = tile.pp
-            shown = b.image
-            which = 1 - which
+            val t = active
+            if (t === tile) {
+                val b = buffers[which]
+                b.write(t.tile)
+                shown = b.image
+                which = 1 - which
+            } else {
+                val b = coarseBuffers!![coarseWhich]
+                b.write(t.tile)
+                shown = b.image
+                coarseWhich = 1 - coarseWhich
+            }
+            pp = t.pp
             frame += 1
+        }
+        fun toCoarse() {
+            val c = coarse ?: MaterialTile(tile.w, tile.h, tile.k, widthPx, heightPx, settings.copy(pixel = settings.pixel * 2)).also {
+                coarse = it
+                coarseBuffers = arrayOf(pixels(it.cols, it.rows), pixels(it.cols, it.rows))
+            }
+            c.copyStateFrom(active)
+            active = c
+        }
+        fun toFine() {
+            if (active === tile) return
+            tile.copyStateFrom(active)
+            active = tile
         }
         val cadence = MaterialCadence()
         cadence.start(wall())
@@ -295,10 +333,11 @@ class MaterialGroundState {
         apply(tile)
         tile.step(0.0, cadence.nowMs(wall()))
         present()
-        // A menu or a dialog while the ground is still: its frame drawn again at the same moment, no time passing (§10).
+        // A menu or a dialog while the ground is still: its frame drawn again at the same moment, no time passing (§10). Also
+        // kai's pixel drawn at the moment rung four comes to rest.
         fun still() {
-            apply(tile)
-            tile.step(0.0, cadence.nowMs(wall()))
+            apply(active)
+            active.step(0.0, cadence.nowMs(wall()))
             present()
         }
         // Motion off (or reduced): one step at the current time, and no more but for a hold or a recede (§5).
@@ -310,7 +349,7 @@ class MaterialGroundState {
                 still()
             }
         }
-        val ladder = Ladder(wall())
+        val ladder = MaterialLadder(wall(), ladderHoldNs)
         var owed = 0.0
         while (true) {
             currentCoroutineContext().ensureActive()
@@ -319,8 +358,18 @@ class MaterialGroundState {
                 // the ground. The pointer's samples keep arriving in the ring and are taken at the first step after. A menu
                 // or a dialog meanwhile draws the still frame again.
                 cadence.rest(wall())
+                // On rung four, kai's pixel at this same moment before it holds (§4.4): the still frame is always kai's.
+                if (active !== tile) {
+                    toFine()
+                    still()
+                }
                 val seen = changes
-                if (GroundRest.awaitMoving { changes != seen }) cadence.wake(wall()) else still()
+                if (GroundRest.awaitMoving { changes != seen }) {
+                    cadence.wake(wall())
+                    if (ladder.coarse) toCoarse()
+                } else {
+                    still()
+                }
                 continue
             }
             val due = cadence.dueIn(wall())
@@ -336,12 +385,17 @@ class MaterialGroundState {
             owed = 0.0
             val t0 = wall()
             val now = cadence.nowMs(t0)
-            drain(tile, cadence)
-            apply(tile)
-            tile.ease(MaterialCadence.awakeDt(span), now)
-            tile.step(MaterialCadence.groundDt(settings, tile.rate, span), now)
+            val t = active
+            drain(t, cadence)
+            apply(t)
+            t.ease(MaterialCadence.awakeDt(span), now)
+            t.step(MaterialCadence.groundDt(settings, t.rate, span), now)
             present()
-            ladder.record(wall() - t0, wall())
+            // The cost as kai's pixel would have it, so rung four's cheaper steps never lift the ground off rung four.
+            val scale = if (t === tile) 1.0 else tile.tile.size.toDouble() / t.tile.size
+            ladder.record(((wall() - t0) * scale * costScale).toLong(), wall())
+            if (ladder.coarse && active === tile) toCoarse() else if (!ladder.coarse && active !== tile) toFine()
+            rung = ladder.rung
         }
     }
 
@@ -434,37 +488,6 @@ class MaterialGroundState {
             tile.ease(MaterialCadence.awakeDt(steps), now)
             tile.stepForShader(MaterialCadence.groundDt(settings, tile.rate, steps), now)
             present()
-        }
-    }
-
-    /**
-     * The CPU path's ladder (§4.4), held to 10 % of one core awake: 15 steps a second, 7.5, or 5, chosen from the last 30
-     * steps' cost and changed at most every 10 s, so it never flickers. The motion stays continuous on every rung: the
-     * offsets integrate time, so fewer steps are a coarser cadence, not a slower ground.
-     */
-    private class Ladder(private var changed: Long) {
-        private val costs = LongArray(WINDOW)
-        private var n = 0
-        var every = 1
-            private set
-
-        fun record(costNs: Long, wallNs: Long) {
-            costs[n % WINDOW] = costNs
-            n += 1
-            if (n < WINDOW || wallNs - changed < HOLD_NS) return
-            val median = costs.sortedArray()[WINDOW / 2]
-            val rate = if (median <= 0) Double.MAX_VALUE else BUDGET / (median / 1e9)
-            val next = if (rate >= 15) 1 else if (rate >= 7.5) 2 else 3
-            if (next != every) {
-                every = next
-                changed = wallNs
-            }
-        }
-
-        companion object {
-            const val WINDOW = 30
-            const val HOLD_NS = 10_000_000_000L
-            const val BUDGET = 0.10
         }
     }
 
