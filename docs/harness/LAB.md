@@ -57,7 +57,7 @@ shipped prompt for every long-writing mode, so a variant removes or rewords it l
 - **The folder never travels**: `<data>/lab/` is in `InboundPath.DEVICE_FOLDERS` — never synced, backed up or restored.
 - **The real stores are never written by a trial.** A trial reads the deck, Ai's stores and the deck's own book once, into its
   snapshot, read-only; every run writes only its own folder. The one way a trial's words reach the real guide is kai's own
-  **Add to my guide** in the pick view (`Labs.adopt`, held to `LabPickDialog` by `LabLawTest`): a chapter a chosen run wrote,
+  **Keep** in the pick view (and its **Undo**) (`Labs.adopt`, held to `LabPickDialog` by `LabLawTest`): a chapter a chosen run wrote,
   added as a new chapter through the guide's own checks (card names, every number proven by what that run computed or the
   deck's facts), under the book's lock, never over a written chapter of the same name, never on a deck changed since the trial. `LabTrialTest` hashes the deck's guide notes, its book (kai's is live on his site), the reader's marks, its
   playbook, its evidence ledger and the site's folder before and after a whole trial: byte for byte the same.
