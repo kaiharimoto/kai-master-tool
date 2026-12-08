@@ -1572,9 +1572,9 @@ indicator be more intuitive"; and the bar was cutting off the deck's name.
 - **The inspector's artwork** is a fold of its own at the bottom (1.0.42, kai: "not
   vital to deckbuilding"), under Details and In the deck.
 - **The bar on the builder**: no wordmark (the deck's name is the page's title), a
-  legal deck is a ✓ with "Legal in TCG" in its tip, issues and notes a count
-  (`Standing(compact = true)`; the phone keeps its words), and Import, Export and
-  Screenshot are icons named by their tips on the desk. A tablet keeps its words.
+  legal deck says "Legal in TCG" beside its name (Neue UI, slice 3; kai, 2026-12-08:
+  words, never a tick), issues and notes a count (`Standing(compact = true)`), and
+  Import, Export and Picture are words, as everywhere in Neue UI's chrome.
 
 ### 4h¾. The groups As is, Fitted or Separate (1.0.37)
 
@@ -4681,7 +4681,10 @@ over the opening roll window instead of under it"; and "the chain link box text 
   their own fields.
 - **The opening dice roll over the window**: the panel is at `DICE_Z − 1`, the dice's canvas at `DICE_Z` over it; the
   canvas takes no press, so every button of the panel still takes its click. Both are in the table's own box (no `Popup`,
-  no `AnchoredBox`), so desktop and Android layer them alike.
+  no `AnchoredBox`), so desktop and Android layer them alike. **They come to rest clear of its words** (kai, 2026-12-08: a
+  die lay on "Go second"): a throw's run is known before its first frame, so where each die will lie is known at once
+  (`dieBox`), and the panel, at its measured height, takes the nearest place clear of them (`ClearOf.place`, core, tested:
+  up or down before sideways, its own place when nothing is in the way).
 - **The chain well's words are the table's** (`DuelFrames.Z_CHAIN` = 3: over the field's cards, under the hands, an open
   pile at `Z_STRIP` and every window). At 20 they stood over an open pile's rows — the Deck laid open reaches the middle
   row on every window (`DuelStripGridTest`) — and their "Resolve" cursor answered through it. Every other window over the

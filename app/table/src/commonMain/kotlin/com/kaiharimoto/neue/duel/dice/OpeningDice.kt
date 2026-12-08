@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.duel.DuelState
@@ -40,6 +43,7 @@ import com.kaiharimoto.mastertool.core.duel.dice.V3
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.mastertool.core.layout.ClearOf
 import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.mastertool.core.layout.DuelSpot
 import com.kaiharimoto.mastertool.core.layout.Slot
@@ -160,7 +164,17 @@ fun OpeningDice(duels: Duels, s: DuelState, layout: DuelLayout, playsBoth: Boole
         RestMarks(r, towardMiddle = if (seat == layout.bottom || !layout.twoSided) Side.ABOVE else Side.BELOW)
         Box(Modifier.zIndex(DICE_Z).offset(r.left.dp, r.top.dp).size(r.width.dp, r.height.dp).cursorPointer(caption = "Throw"))
     }
-    OpeningPanel(duels, s, o, layout, playsBoth, settled = (0..1).map { o.thrown(it) && settled(it) })
+    // Where every die will lie once still: a thrown die where its run ends (known from the throw), an unthrown one at rest.
+    val resting = remember(runs, o.dice, stage) {
+        (0..1).flatMap { seat ->
+            val run = runs.getOrNull(seat)
+            when {
+                run != null && o.dice.getOrNull(seat).orEmpty().size == 2 -> run.at(run.duration).map { dieBox(stage, seat, it.p, it.q) }
+                else -> stage.arena(seat)?.rest.orEmpty().mapIndexed { d, p -> dieBox(stage, seat, p, RESTING[d]) }
+            }
+        }
+    }
+    OpeningPanel(duels, s, o, layout, playsBoth, settled = (0..1).map { o.thrown(it) && settled(it) }, resting = resting)
 }
 
 private enum class Side { ABOVE, BELOW }
@@ -217,6 +231,16 @@ fun restBox(stage: DiceStage, seat: Int): Slot? {
     val t = pts.minOf { it.y }.toFloat()
     return Slot(l, t, pts.maxOf { it.x }.toFloat() - l, pts.maxOf { it.y }.toFloat() - t)
 }
+
+/** Where a die at [p] turned [q] is drawn, on the table in dp: the box round its eight corners. */
+fun dieBox(stage: DiceStage, seat: Int, p: V3, q: Quat): Slot {
+    val seen = CUBE.map { corner -> stage.project(stage.toTable(seat, p + q.rotate(corner))) }
+    val l = seen.minOf { it.x }
+    val t = seen.minOf { it.y }
+    return Slot(l, t, seen.maxOf { it.x } - l, seen.maxOf { it.y } - t)
+}
+
+private val CUBE: List<V3> = listOf(-0.5, 0.5).flatMap { x -> listOf(-0.5, 0.5).flatMap { y -> listOf(-0.5, 0.5).map { z -> V3(x, y, z) } } }
 
 fun faceSeen(stage: DiceStage, seat: Int, p: V3, q: Quat, face: Int): Boolean {
     val n = stage.dirToTable(seat, q.rotate(DieFaces.NORMALS[face]))
@@ -278,8 +302,7 @@ fun shade(lit: Double, c: NuColors): Color? = when {
  * to rest — the log has them at once, the table lets them land first.
  */
 @Composable
-private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, playsBoth: Boolean, settled: List<Boolean>) {
-    val c = Nu.colors
+private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, playsBoth: Boolean, settled: List<Boolean>, resting: List<Slot>) {
     val chain = l[DuelSpot.Chain] ?: return
     val w = maxOf(PANEL_W, 0f).coerceAtMost(l.width - 16f)
     val left = (chain.centerX - w / 2f).coerceIn(8f, (l.width - w - 8f).coerceAtLeast(8f))
@@ -289,10 +312,17 @@ private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, 
     val above = l.spots.values.minOfOrNull { it.top } ?: 0f
     val top = if (above >= PANEL_ROOM) (above - PANEL_ROOM) / 2f + 4f else (chain.centerY - PANEL_H / 2f).coerceAtLeast(4f)
     // Under the dice (1.1.9, kai: "let the dice roll over the opening roll window instead of under it"): the dice's canvas
-    // takes no press, so the panel's buttons still take every click where no die is.
+    // takes no press, so the panel's buttons still take every click where no die is. Where the dice come to rest, the
+    // panel stands clear of them (kai, 2026-12-08: a die rested on "Go second"), at its measured height.
+    val density = LocalDensity.current
+    var height by remember { mutableFloatStateOf(PANEL_H) }
+    val at = remember(resting, left, top, w, height, l.width, l.height) {
+        ClearOf.place(Slot(left, top, w, height), resting, within = Slot(4f, 4f, l.width - 8f, l.height - 8f))
+    }
     Column(
         // Over the table on held paper, as the table's other windows (NEUE-UI §6.9): no frame.
-        Modifier.zIndex(PANEL_Z).offset(left.dp, top.dp).width(w.dp)
+        Modifier.zIndex(PANEL_Z).offset(at.left.dp, at.top.dp).width(w.dp)
+            .onSizeChanged { height = with(density) { it.height.toDp().value } }
             .holdOver().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

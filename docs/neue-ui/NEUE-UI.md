@@ -61,7 +61,8 @@ grey a board may use.
 - **Why 104 and 16.** They are the guide's desk and slides grid (`BookGrid.DESK`: 6 of 104, gutters 16), so the reader
   opened in the app sits on the app's own columns and nothing jumps between them — kai's "no style whiplash" (FORMAT §1).
   A module of 104 + 16 holds a two-word button at 14, a column of three tabular figures, or a pool card two-up.
-- **Panes are whole modules.** At 1920 × 1080: the rail 2 modules (224), the pool 3 (344), the Groups panel 2 (224), the
+- **Panes are whole modules.** At 1920 × 1080: the rail 232 (two modules and a half gutter; kai, 2026-12-08: the spec
+  follows the code), the pool 3 (344), the Groups panel 2 (224), the
   inspector 3 (344) or Ai 4 (464); the deck is what is left (864), fitted as it is today. A pane's words start on its first
   module's edge; nothing inside a pane is inset by eye.
 - **The deck is not on the grid.** It is fitted (`DeckFitter`), as it is now; the grid holds the row of words over it and
@@ -268,8 +269,8 @@ and the dialog stands on an **opaque field of the paper colour**, a margin wider
 radius**, so a busy page (the duel's zones, a full deck) never runs through its words. (On Material the veil is the
 ground's own `recede`, §9.2, and the field is `hold`.) It is laid on the grid — its words five modules wide (584) by
 default, centred on the window's modules, its top on a line. Esc, Back and a press on the veil close it, as now
-(`Overlays.dialogs`). A drawer stays words over the veil, from the window's right edge, a whole pane wide: kai's paper field
-was ruled for dialogs, and a drawer's ground waits on kai's word.
+(`Overlays.dialogs`). A drawer stays words over the veil, from the window's right edge, a whole pane wide (kai, 2026-12-08:
+the drawer keeps its veil; the paper field is the dialog's alone).
 
 ### 6.11 Fields — where to type
 
@@ -566,7 +567,7 @@ Lounge's web page takes it too. Names are `Nu*`.
 | `MuColors.of(ink, high)` | `NuTheme(look, high)` picks the ground and its colours | `look` = Light, Dark, later Material |
 | `MuType` (8 sizes, Inter, Mono, micro caps) | `NuType.label`, `.text`, `.textMedium`, `.title` | Instrument Sans; tabular by default |
 | `MuSpace` | `NuGrid.unit` (4), `.line` (24), `.module` (104), `.gutter` (16), `.margin` (24 / 16), `.pane` (32) | |
-| `MuShell.top`, `.rail` | `NuGrid.bar` (48), the rail = 2 modules (224) | |
+| `MuShell.top`, `.rail` | `NuGrid.bar` (48), `NuGrid.rail` (232; kai, 2026-12-08) | |
 | `MuMotion` | `NuMotion.FAST` (120, the veil) | `animatedColor` goes |
 | `MuTheme(ink, high)`, `Inverted` | `NuTheme(look, high)`; `Inverted` goes | inversion was emphasis; Medium is |
 | `MuButton` (4 variants × 3 sizes, icon, arrow, toggled) | `Action(label, onClick, primary = false, toggled = false, opens = false, goes = false, enabled, reason)` | PRIMARY → `primary`; the rest → plain; `opens` adds `…`, `goes` adds `→` |

@@ -235,9 +235,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   main deck (the boxed Groups button, the name, the lens), and **no names or counts
   on the extra and side decks** (1.0.41, kai: players know them on sight, and both
   hold fifteen) — their room is the cards', and 28 dp of paper stays under the last
-  section. On the builder the bar drops the wordmark, a legal deck is a ✓ (its words in
-  the tip; issues and notes counted) and Import, Export and Screenshot are icons, so the
-  deck's name has room. A selected card stands up out of the page, framed outside its
+  section. On the builder the bar drops the wordmark, a legal deck says so in words beside its
+  name ("Legal in TCG"; kai, 2026-12-08: words, never a tick; issues and notes counted) and Import,
+  Export and Picture are words (Neue UI: no icons in chrome), so the deck's name has room. A selected card stands up out of the page, framed outside its
   edge in paper and ink, above its neighbours. The wheel's notch is 5 %. The lens tabs are
   gone (1.0.42): As is, Fitted and Separate stand in their place over the main deck. The Groups panel stands beside the deck.
   `NEUE.md` §3 has the budget. The ramp is darker than the kit's in both
