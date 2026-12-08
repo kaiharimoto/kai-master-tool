@@ -353,8 +353,9 @@ class OperatorOperate(private val h: NeueHolders) {
                     }
                     op == "hold" -> Operated("hold is for a Heavy Swarm draft: it needs a campaign.", true)
                     conversation != null -> {
-                        // K6 (kai, 2026-12-07): a write that read from outside the app is Claude's to keep only when the app has
-                        // verified it, and Claude has read it; else it is kai's own Keep. What it rested on is kept with it.
+                        // K6 (kai, 2026-12-07; widened 2026-12-08): a crew's write that read from outside the app is Claude's to
+                        // keep once Claude has read it — on its proofs when the app has verified it, else journalled "read, not
+                        // verified". What the desk does not know of its conversation stays verified-only.
                         var why = "Claude, for you at the desk"
                         if (op == "keep") {
                             val write = withContext(Dispatchers.IO) { ai.crews.reviews.of(conversation).firstOrNull { it.n == n } }
@@ -384,7 +385,7 @@ class OperatorOperate(private val h: NeueHolders) {
         val reviews = h.ai.crews.reviews
         return if (op == "keep") {
             reviews.keep(conversation, n, why)
-            Operated("Kept write $n of $conversation.")
+            Operated("Kept write $n of $conversation" + if ("read, not verified" in why) ": read, not verified — no check stands behind it." else ".")
         } else {
             reviews.undo(conversation, n)?.let { Operated(it, true) } ?: Operated("Undid write $n of $conversation.")
         }

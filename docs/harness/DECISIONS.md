@@ -183,3 +183,12 @@ decisions are at the top of each section, each with its date (UTC).
   tells kai after. Taken under it: the Cannons visual is the six panels; a legal deck stays in words ("Legal in TCG").
   NOT taken under it without kai's specific yes: loosening the app's own safety rules (the target lock's options 1 and 2,
   the operator keeping unverified outside-sourced writes, K6), the site, and anything irreversible.
+- 2026-12-08 21:40Z. kai: "change both", to the lead's question of 21:28Z. Supersedes 18:50Z and the "NOT taken" part
+  of 21:15Z for these two only. (1) The target lock: a message of Ai's holds until Claude reads it, and no longer for 30
+  (or 5) minutes after; an unread one still holds, an update or a restart at most two hours, a turn until its answer is
+  read, and a Keep still needs Claude's own read. (2) K6: Claude may keep a crew's write that read from outside the app
+  after reading it, verified or not; such a Keep is journalled "read, not verified", sets no check and raises no trust.
+  Heavy Swarm's drafts and a conversation this desk does not know stay verified-only. The lead builds both on its own
+  branch. The older "options 1 and 2" (18:50Z) are a different pair and stay unbuilt.
+- 2026-12-08 ~21:45Z — kai asked for **Editor Suggestions** in the guide (retitle, comment, move, delete, change a snippet; rounds between editor and writer; Ai and Claude both read them). Ordered to guide-textbook after its Cannons block, with the lead's decisions: suggestions are never edits, kept in `guides/<deck>.suggestions.json`; only kai's own controls write a suggestion, the writer writes answers alone through `reader_guide`; Send to the writer / Ready for review rounds; never on the site.
+- 2026-12-08 ~21:50Z — "change both", one exception the lead made: Ai's own code (the code library's manifest, `CrewWrite.FILE`) that read from outside is never Claude's on a read alone; it stays kai's own Keep. Said to kai.

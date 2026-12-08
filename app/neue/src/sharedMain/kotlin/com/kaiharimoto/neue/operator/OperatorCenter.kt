@@ -155,7 +155,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     private val deliveredFile: File get() = File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorDeliveries.FILE)
 
     /**
-     * When each of Ai's messages was first read (the lock's window runs from it), kept across a restart, by id and time. A file
+     * When each of Ai's messages was first read (the lock's hold ends at it), kept across a restart, by id and time. A file
      * that is there and cannot be read counts every message of Ai's unread (the second review, L12): each holds until it is
      * read again — which a refusal's `after:` shows — and an update or a restart two hours at most; it says so in the log.
      */
@@ -249,7 +249,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
      * An operate call's refusal under the target lock, handing over what it holds on (IMPROVEMENTS 68): when the call waits
      * and messages of Ai's are unread, they go to Claude inside the refusal, each in its envelope, and are kept as Claude's
      * read — by id and time, through [delivered], as desk_inbox keeps one — so a client whose tool list has no desk_inbox
-     * (fetched from an older build) is never held without end. The window runs from that read, and the call is not made.
+     * (fetched from an older build) is never held without end. The hold ends at that read, and the call is not made.
      * Only an operate call that was refused reads this way; [lockRefusal] stays a judgment that reads nothing.
      */
     suspend fun lockHandingOver(reach: OperatorLock.Reach): OperatorLock.Refusal? {

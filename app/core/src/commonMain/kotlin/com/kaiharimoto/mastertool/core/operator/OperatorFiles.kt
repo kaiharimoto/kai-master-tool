@@ -20,7 +20,7 @@ object OperatorFiles {
 
     /**
      * Files the operator reads only through their own door (the second review, L13): Ai's messages, raw, would reach Claude
-     * without the envelope and without starting the lock's window. desk_inbox and desk_wait read them.
+     * without the envelope and without ending the lock's hold. desk_inbox and desk_wait read them.
      */
     val THROUGH_THE_INBOX = listOf(OperatorInbox.FILE, OperatorInbox.AI_FILE).flatMap { f -> listOf(f, ".$f.tmp") }.map { "${OperatorLog.FOLDER}/$it" }.toSet()
 

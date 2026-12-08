@@ -24,16 +24,26 @@ import kotlinx.serialization.json.Json
  * - and nothing a check cannot attach to: plain prose, a removal, a deck's notes or a web's, a code file.
  *
  * Anything else stays kai's own Keep, refused with what would verify it. An untainted write is the operator's as K.2 has it.
- * Ai itself never keeps a tainted write: this is the operator's alone. Pure.
+ * Ai itself never keeps a tainted write: this is the operator's alone.
+ *
+ * **A crew's write, read** (kai, 2026-12-08: "change both"): a crew's write that really read from outside and is not verified
+ * is Claude's to keep after Claude's own read of it ([readFirst], which every tainted Keep needs) — a Keep of what Claude
+ * read, said so in the journal ("read, not verified"), with no proof, setting no check and raising no trust. Not so for a
+ * Heavy Swarm draft ([draft]), nor a write whose conversation this desk does not know ([Unwatched]): those stay
+ * verified-only. Pure.
  */
 object OperatorKeep {
     /** The verdict: kept by Claude ([ok]) on [proofs], or kai's own Keep and [why]. */
-    data class Verdict(val ok: Boolean, val why: String = "", val proofs: List<String> = emptyList()) {
+    data class Verdict(val ok: Boolean, val why: String = "", val proofs: List<String> = emptyList(), val unverified: List<String> = emptyList()) {
         /** What a refusal says to Claude. */
         val said: String get() = OperatorCodes.say(OperatorCodes.LAW, why)
 
         /** What the journal keeps beside the Keep: who decided, and what it rested on. */
-        val journal: String get() = "Claude, for you at the desk" + if (proofs.isEmpty()) "" else "; verified: " + proofs.joinToString("; ")
+        val journal: String get() = "Claude, for you at the desk" + when {
+            unverified.isNotEmpty() -> "; read, not verified (${Taint.words(unverified)})"
+            proofs.isEmpty() -> ""
+            else -> "; verified: " + proofs.joinToString("; ")
+        }
     }
 
     private val ok = Verdict(true)
@@ -54,6 +64,14 @@ object OperatorKeep {
         // G2, C (b)): a write in a conversation begun before this build, or arrived from another device, is verified first.
         val sources = Unwatched.forClaude(w.outside, unknown)
         if (sources.isEmpty()) return ok
+        val judged = verified(w, sources, ledger, prints)
+        // Read, not verified (kai, 2026-12-08): only for what really read from outside on a conversation this desk knows.
+        // Words are Claude's to weigh once read; Ai's code (the code library's manifest, the one whole-file write) never is.
+        return if (!judged.ok && unknown.isEmpty() && w.kind != CrewWrite.FILE) Verdict(true, unverified = sources) else judged
+    }
+
+    /** Whether code finds [w] verified: its proofs, or why not. */
+    private fun verified(w: CrewWrite, sources: List<String>, ledger: List<Proven>, prints: Set<String>): Verdict {
         val kind = w.resource.substringBefore(':')
         return when (w.kind) {
             CrewWrite.MEMORY -> when {

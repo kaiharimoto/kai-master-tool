@@ -9,7 +9,9 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorCodes
+import com.kaiharimoto.mastertool.core.operator.OperatorLock
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
@@ -94,7 +96,7 @@ class CrewRootReviewTest {
     }
 
     @Test
-    fun aRootThatReadOutsideHasItsWriteHeldUntilAVerifiedKeep() = runBlocking {
+    fun aRootThatReadOutsideHasItsWriteHeldUntilAKeepThatReadIt() = runBlocking {
         val conversation = "s-root-out-" + System.nanoTime()
         val (h, _) = ready(conversation)
         // What the root read from outside, as rootRead records it after a web read.
@@ -105,10 +107,21 @@ class CrewRootReviewTest {
         assertTrue(w.tainted && w.outside == listOf("web_fetch https://example.com/ash"), w.outside.toString())
         // Held: the next run never keeps it.
         assertEquals(CrewWrite.PENDING, CrewReview.settle(listOf(w)).single().state)
-        // Claude's Keep (K6) refuses it: prose from outside has nothing a check of the app's attaches to. It stays for kai.
-        val refused = OperatorOperate(h).run(OperatorTools.CREW, obj("""{"op":"keep","conversation":"$conversation","n":${w.n}}"""), "here 127.0.0.1")
-        assertTrue(refused.error && refused.text.startsWith("[${OperatorCodes.LAW}]") && "nothing a check attaches to" in refused.text, refused.text)
+        // Claude's Keep (K6, widened by kai on 2026-12-08): unverified prose from outside is Claude's to keep only after
+        // Claude's own read of the crew, logged after the write. Unread, it is refused and stays.
+        val keep = """{"op":"keep","conversation":"$conversation","n":${w.n}}"""
+        val refused = OperatorOperate(h).run(OperatorTools.CREW, obj(keep), "here 127.0.0.1")
+        assertTrue(refused.error && refused.text.startsWith("[${OperatorCodes.LAW}]") && "Read it yourself first" in refused.text, refused.text)
         assertEquals(CrewWrite.PENDING, h.ai.crews.reviews.of(conversation).single().state)
+        // Read, it keeps, and the review says what it was kept on: read, not verified.
+        h.operator.called(
+            OperatorCall(System.currentTimeMillis() + 1, "here", "127.0.0.1", OperatorTools.RUNS, reads = OperatorLock.readTargets(OperatorTools.RUNS, conversation, null)),
+        )
+        val kept = OperatorOperate(h).run(OperatorTools.CREW, obj(keep), "here 127.0.0.1")
+        assertFalse(kept.error, kept.text)
+        val after = h.ai.crews.reviews.of(conversation).single()
+        assertEquals(CrewWrite.KEPT, after.state)
+        assertTrue("read, not verified" in after.why, after.why)
     }
 
     @Test

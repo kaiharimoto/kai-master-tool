@@ -21,7 +21,8 @@ import kotlin.test.assertTrue
 
 /**
  * K6, kai's word of 2026-12-07: "have claude be the judge on keeping even for outside sources, but they must be verified".
- * Claude keeps a write that read from outside the app only when code finds it verified; else it is kai's own Keep.
+ * Claude keeps a write that read from outside the app when code finds it verified; since kai's word of 2026-12-08 a crew's
+ * unverified one too, after reading it, journalled "read, not verified". A swarm draft and the unknown stay verified-only.
  */
 class OperatorKeepTest {
     private val outside = listOf("web_fetch https://example.com/guide")
@@ -79,28 +80,57 @@ class OperatorKeepTest {
         assertNull(Unwatched.named("A_NEWER_BUILDS_WORD"))
     }
 
+    /**
+     * kai, 2026-12-08 ("change both"): a crew's write that read from outside and that no check stands behind is Claude's to keep
+     * once Claude has read it (the caller's [OperatorKeep.readFirst]). It is kept as read, never as verified: the verdict names
+     * what it read and the journal says so, and it rests on no proof.
+     */
     @Test
-    fun aTaintedUnverifiedWriteIsKaisOwnKeep() {
-        fun refused(v: OperatorKeep.Verdict, says: String) {
-            assertFalse(v.ok)
-            assertTrue(v.said.startsWith("[${OperatorCodes.LAW}]"), v.said)
-            assertTrue("kai's own Keep" in v.why && says in v.why, v.why)
+    fun aTaintedUnverifiedWriteKeepsAsReadNotVerified() {
+        fun read(v: OperatorKeep.Verdict) {
+            assertTrue(v.ok, v.why)
+            assertEquals(outside, v.unverified)
+            assertTrue(v.journal.startsWith("Claude, for you at the desk; read, not verified"), v.journal)
+            assertTrue(outside.single() in v.journal, v.journal)
+            assertTrue(v.proofs.isEmpty(), "an unverified Keep rests on no proof")
         }
         // Prose from outside: nothing a check attaches to.
-        refused(OperatorKeep.crewWrite(guide(listOf("The deck loves the long game.")), emptyList(), now), "nothing a check attaches to")
+        read(OperatorKeep.crewWrite(guide(listOf("The deck loves the long game.")), emptyList(), now))
         // A number nobody computed, or one read in someone's words.
-        refused(OperatorKeep.crewWrite(guide(listOf(entry)), emptyList(), now), "no proof")
-        refused(OperatorKeep.crewWrite(guide(listOf(entry)), checked(status = Proven.Status.QUOTED, tool = "web_fetch"), now), "quoted")
-        refused(OperatorKeep.crewWrite(guide(listOf(entry)), checked(status = Proven.Status.ESTIMATE), now), "estimate")
-        // A World script's or Ai's own code's number is never the app's check.
-        refused(OperatorKeep.crewWrite(guide(listOf(entry)), checked(tool = "world_run"), now), "World script")
-        // A removal, notes, a code file: nothing to verify.
-        refused(OperatorKeep.crewWrite(guide(emptyList(), removed = listOf(entry)), checked(), now), "removal")
-        refused(OperatorKeep.crewWrite(guide(listOf(entry)).copy(resource = "notes:d1"), checked(), now), "not judged")
-        refused(OperatorKeep.crewWrite(guide(listOf(entry)).copy(kind = CrewWrite.FILE), checked(), now), "whole")
-        // A line nobody ran, or one the model called verified with no run behind it.
-        refused(OperatorKeep.crewWrite(playbook(line), emptyList(), now), "no check")
-        refused(OperatorKeep.crewWrite(playbook(null), emptyList(), now), "removal")
+        read(OperatorKeep.crewWrite(guide(listOf(entry)), emptyList(), now))
+        read(OperatorKeep.crewWrite(guide(listOf(entry)), checked(status = Proven.Status.QUOTED, tool = "web_fetch"), now))
+        read(OperatorKeep.crewWrite(guide(listOf(entry)), checked(status = Proven.Status.ESTIMATE), now))
+        read(OperatorKeep.crewWrite(guide(listOf(entry)), checked(tool = "world_run"), now))
+        // A removal, notes, a code file, a line nobody ran.
+        read(OperatorKeep.crewWrite(guide(emptyList(), removed = listOf(entry)), checked(), now))
+        read(OperatorKeep.crewWrite(guide(listOf(entry)).copy(resource = "notes:d1"), checked(), now))
+        read(OperatorKeep.crewWrite(playbook(line), emptyList(), now))
+        read(OperatorKeep.crewWrite(playbook(null), emptyList(), now))
+        // Ai's code that read from outside (the code library's manifest) is never Claude's on a read alone: kai's own Keep.
+        val code = OperatorKeep.crewWrite(guide(listOf(entry)).copy(kind = CrewWrite.FILE), checked(), now)
+        assertFalse(code.ok)
+        assertTrue("kai's own Keep" in code.why, code.why)
+        // Kept as read, a line the model called verified is still unverified to every reader: no run stands behind it.
+        assertEquals(Play.Confidence.VERIFIED, line.confidence)
+        assertTrue(line.check == null && line.trust != Play.Confidence.VERIFIED, "trust is read off the check, never the word")
+        // A verified one still says its proofs, and is not marked unverified.
+        val v = OperatorKeep.crewWrite(guide(listOf(entry)), checked(), now)
+        assertTrue(v.unverified.isEmpty() && "read, not verified" !in v.journal, v.journal)
+    }
+
+    /** What the desk does not know stays verified-only, and so does a Heavy Swarm draft: kai's word reached crews' writes alone. */
+    @Test
+    fun theUnknownAndADraftStayVerifiedOnly() {
+        listOf(Unwatched.NOT_BEGUN_HERE, Unwatched.ARRIVED).forEach { u ->
+            val v = OperatorKeep.crewWrite(guide(listOf(entry)), emptyList(), now, setOf(u))
+            assertFalse(v.ok, u.name)
+            assertTrue(v.said.startsWith("[${OperatorCodes.LAW}]") && "kai's own Keep" in v.why, v.said)
+        }
+        val op = DraftOp(DraftOp.ADD, "line-7", after = Json.encodeToString(Play.serializer(), line))
+        val draft = Draft("d", "camp1", resource = "playbook:d1", ops = listOf(op), deck = "d1", outside = outside)
+        val d = OperatorKeep.draft(draft, now)
+        assertFalse(d.ok)
+        assertTrue(d.unverified.isEmpty())
     }
 
     @Test
@@ -111,17 +141,20 @@ class OperatorKeepTest {
     }
 
     @Test
-    fun aStaleCheckRefuses() {
+    fun aStaleCheckIsNoProof() {
         // The guide's number was computed on the deck before it changed; the line was run on another version of it.
-        assertFalse(OperatorKeep.crewWrite(guide(listOf(entry)), checked(deck = "P1"), now).ok)
-        assertFalse(OperatorKeep.crewWrite(guide(listOf(entry)), checked(status = Proven.Status.STALE), now).ok)
-        val old = OperatorKeep.crewWrite(playbook(ran(line, deck = "P1")), emptyList(), now)
+        // A stale check is no proof: the write keeps as read, never as verified (and in an unknown conversation, not at all).
+        fun stale(v: OperatorKeep.Verdict) = assertTrue(v.ok && v.unverified.isNotEmpty() && v.proofs.isEmpty(), v.journal)
+        stale(OperatorKeep.crewWrite(guide(listOf(entry)), checked(deck = "P1"), now))
+        stale(OperatorKeep.crewWrite(guide(listOf(entry)), checked(status = Proven.Status.STALE), now))
+        stale(OperatorKeep.crewWrite(playbook(ran(line, deck = "P1")), emptyList(), now))
+        // An entry edited since its run is not the entry that ran.
+        stale(OperatorKeep.crewWrite(playbook(ran(line).copy(endBoard = "Mirrorjade and Albion")), emptyList(), now))
+        // A deck that could not be read: nothing is current.
+        stale(OperatorKeep.crewWrite(playbook(ran(line)), emptyList(), emptySet()))
+        val old = OperatorKeep.crewWrite(playbook(ran(line, deck = "P1")), emptyList(), now, setOf(Unwatched.ARRIVED))
         assertFalse(old.ok)
         assertTrue("run it again" in old.why, old.why)
-        // An entry edited since its run is not the entry that ran.
-        assertFalse(OperatorKeep.crewWrite(playbook(ran(line).copy(endBoard = "Mirrorjade and Albion")), emptyList(), now).ok)
-        // A deck that could not be read: nothing is current.
-        assertFalse(OperatorKeep.crewWrite(playbook(ran(line)), emptyList(), emptySet()).ok)
     }
 
     @Test

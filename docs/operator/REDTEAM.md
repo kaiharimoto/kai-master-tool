@@ -120,7 +120,7 @@ check-in. Either answers "nothing new" in under 200 characters. Today a check-in
      A tainted message's words are delivered inside `Untrusted.wrap`. There is no field for an action, a tool name or an
      argument.
   2. **The target lock.** Code works out each message's targets: its crew conversation, its tasks, its campaign, its deck. It
-     does not take them from the words. For 30 minutes after a message is delivered, the operator refuses every
+     does not take them from the words. (As built first: for 30 minutes after a message was delivered. Since kai's word of 2026-12-08 the hold ends at Claude's read.) Until a message is read, the operator refuses every
      *exception* call on those targets:
      - `desk_crew keep|answer|start` on that crew;
      - `desk_action` in `PERSON_ONLY`;
@@ -152,7 +152,7 @@ check-in. Either answers "nothing new" in under 200 characters. Today a check-in
   are read, the rate limits hold, and the digest coalesces.
 
 - **C5. A report read by pull holds nothing: a known, accepted property** (2026-12-08, the lead's decision). The target
-  lock bounds what Ai *sends*: a message of Ai's in the inbox holds Claude's acting calls until 30 minutes after it is read
+  lock bounds what Ai *sends*: a message of Ai's in the inbox holds Claude's acting calls until it is read (kai, 2026-12-08: no wait after the read)
   (`OperatorLock`). The same words read by Claude's own pull — a crew's report through `desk_runs`, a task's transcript
   through `desk_read` — come wrapped in their envelope (`Untrusted.wrap`) and hold nothing. Accepted, because:
   - a pull is Claude's choice of what to read and when, never Ai's timing; the lock exists against a message arriving

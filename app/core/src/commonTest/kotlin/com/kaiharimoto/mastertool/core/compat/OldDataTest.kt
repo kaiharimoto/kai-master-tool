@@ -2395,8 +2395,9 @@ class OldDataTest {
         val read = com.kaiharimoto.mastertool.core.operator.OperatorDeliveries.decode("""{"8":1765000060000}""", ai)!!
         assertEquals(1765000060000L, read[com.kaiharimoto.mastertool.core.operator.OperatorDeliveries.key(ai.single())])
         val lock = com.kaiharimoto.mastertool.core.operator.OperatorLock
-        assertNotNull(lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.TARGETED, ai, read, 1765000070000L))
-        assertEquals(null, lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.TARGETED, ai, read, 1765000060000L + lock.WINDOW_MS))
+        // Read at …060000: since kai's word of 2026-12-08 the hold ends at the read; unread, it still holds.
+        assertNotNull(lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.TARGETED, ai, emptyMap(), 1765000070000L))
+        assertEquals(null, lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.TARGETED, ai, read, 1765000060000L + 1))
     }
 
     /**
@@ -2404,7 +2405,7 @@ class OldDataTest {
      * holds in full — never the lighter hold an answer in Claude's own thread has.
      */
     @Test
-    fun anAnswerKeptBeforeOpenedWasStampedHoldsInFull() = kotlinx.coroutines.test.runTest {
+    fun anAnswerKeptBeforeOpenedWasStampedIsNotLightAndOpensAtItsRead() = kotlinx.coroutines.test.runTest {
         val box = com.kaiharimoto.mastertool.core.operator.OperatorInbox({ 1765000100000L })
         box.restore(
             emptySequence(),
@@ -2415,8 +2416,9 @@ class OldDataTest {
         assertEquals(false, m.opened)
         assertEquals(false, lock.light(m))
         val read = mapOf(com.kaiharimoto.mastertool.core.operator.OperatorDeliveries.key(m) to 1765000060000L)
-        // Past the light hold's five minutes, within the full thirty: still held.
-        assertNotNull(lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.CHANGING, listOf(m), read, 1765000060000L + lock.LIGHT_MS + 1))
+        // Unread it holds; read, it opens (kai, 2026-12-08: no wait after the read, light or not).
+        assertNotNull(lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.CHANGING, listOf(m), emptyMap(), 1765000060000L))
+        assertEquals(null, lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.CHANGING, listOf(m), read, 1765000060000L + 1))
     }
 
     /**
