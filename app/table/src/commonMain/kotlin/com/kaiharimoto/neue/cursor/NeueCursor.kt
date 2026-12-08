@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.cursor
 
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -660,7 +661,10 @@ fun CursorLayer(cursor: NeueCursor, modifier: Modifier = Modifier) {
     }
 }
 
-/** The caption: Label in ink (quiet when it says why something is off); over a card, paper with an ink edge round each glyph. */
+/**
+ * The caption: Label in ink (quiet when it says why something is off) with a paper halo round each glyph, so it reads over a
+ * dense column; over a card, paper with an ink edge round each glyph.
+ */
 private fun DrawScope.drawCaption(shown: Shown, measurer: androidx.compose.ui.text.TextMeasurer, style: TextStyle, ink: Color, quiet: Color, paper: Color) {
     val layout = measurer.measure(shown.words.shown, style)
     val s = density
@@ -679,6 +683,8 @@ private fun DrawScope.drawCaption(shown: Shown, measurer: androidx.compose.ui.te
         drawText(layout, color = ink, topLeft = at, drawStyle = Stroke(width = 2f * s * TriangleCursor.EDGE))
         drawText(layout, color = paper, topLeft = at)
     } else {
+        // The halo: each glyph's outline stroked in the ground's colour, half of it outside the letter, then the letter.
+        drawText(layout, color = paper, topLeft = at, drawStyle = Stroke(width = 2f * s * TriangleCursor.HALO, join = StrokeJoin.Round))
         drawText(layout, color = if (shown.quiet) quiet else ink, topLeft = at)
     }
 }

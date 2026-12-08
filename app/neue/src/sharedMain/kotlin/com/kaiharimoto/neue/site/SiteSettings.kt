@@ -124,6 +124,8 @@ fun SitePublishDialog(site: SitePublisher) {
     val c = Mu.colors
     val state = site.state
     val book by produceState<GuideBook?>(null, deckId) { value = site.book(deckId) }
+    // What is in the repository that the app did not write, named before the person says yes (the coordinator's condition 3).
+    LaunchedEffect(deckId) { site.checkForeign() }
     val close = { site.asking = null }
     val title = book?.title?.ifBlank { null } ?: "this guide"
     MuDialog(
@@ -136,8 +138,8 @@ fun SitePublishDialog(site: SitePublisher) {
                 if (state.deck == deckId) "Update it" else "Publish",
                 { site.publish(deckId); close() },
                 variant = BtnVariant.PRIMARY,
-                enabled = site.ready && book != null && site.working == null,
-                reason = site.problem ?: site.working ?: if (book == null) "This deck has no guide yet" else null,
+                enabled = site.ready && book != null && site.working == null && site.foreign != null,
+                reason = site.problem ?: site.working ?: if (book == null) "This deck has no guide yet" else if (site.foreign == null) "Reading the repository" else null,
             )
         },
     ) {
@@ -152,6 +154,8 @@ fun SitePublishDialog(site: SitePublisher) {
                     },
                 )
             }
+            site.foreign?.let { SitePublish.replacing(it) }?.takeIf { it.isNotEmpty() }?.let { Body(it) }
+            site.foreignProblem?.let { Small(it, color = c.ink70) }
             Small("What goes: every chapter as the reader shows it, and every card in the artwork you chose. One page, fonts and pictures inside it.", color = c.ink70)
             Small("What stays here: your notes and highlights, and Heavy Swarm's chapters.", color = c.ink70)
             Small("Anyone with the address can read it. Where the guide quotes a course someone sells, check they are happy for it to be public.", color = c.ink70)

@@ -33,6 +33,12 @@ object TriangleCursor {
     const val EDGE = 1f
     const val HOLLOW = 1.5f
 
+    /**
+     * The paper halo round each glyph of a caption on a flat ground, in dp outside the letter: shaped by the letters, never a
+     * rectangle behind the line, so the caption reads over a dense column of words (the coordinator, for kai, 2026-12-08).
+     */
+    const val HALO = 2f
+
     /** A wide target's caption moves only once the pointer is a whole line from where it was placed. */
     const val STEP = 24f
 

@@ -106,13 +106,35 @@ class SitePublishTest {
 
     @Test
     fun theStateReadsOldAndNew() {
-        val s = SiteState(repo = "kai/site", branch = "main", address = "https://labrynth.info", deck = "d1", title = "Labrynth", publishedAt = 5, bookAt = 4, pageHash = "h")
+        val s = SiteState(repo = "kai/site", branch = "main", address = "https://labrynth.info", deck = "d1", title = "Labrynth", publishedAt = 5, bookAt = 4, pageHash = "h", written = mapOf("index.html" to "b1"))
         assertEquals(s, SitePublish.read(SitePublish.write(s)))
+        // The state an earlier build wrote, before `written` was kept: what it wrote is read, and nothing is known written.
+        val before = SitePublish.read("""{"repo":"kai/site","address":"https://labrynth.info","deck":"d1","pageHash":"h","assetsHash":"a"}""")
+        assertEquals("h", before.pageHash)
+        assertEquals(emptyMap(), before.written)
         // A newer build's key is passed over; nothing at all is the empty state.
         assertEquals("kai/site", SitePublish.read("""{"repo":"kai/site","later":true}""").repo)
         assertEquals(SiteState(), SitePublish.read(null))
         assertEquals(SiteState(), SitePublish.read("{broken"))
         assertEquals("main", SiteState().branch)
+    }
+
+    @Test
+    fun aFileThisAppDidNotWriteIsNamedBeforeItIsReplaced() {
+        val written = SiteState(written = mapOf("index.html" to "p1", "favicon.ico" to "f1"), pageHash = "h", assetsHash = "a")
+        val there = mapOf("index.html" to "p1", "favicon.ico" to "f2", "favicon.svg" to null, "mark-512.png" to "m9")
+        // favicon.ico was changed since it was written; mark-512.png the state never recorded, but the mark went up before.
+        assertEquals(listOf("favicon.ico"), SitePublish.foreign(SitePublish.FILES, there, written))
+        // A file holding exactly what Publish would write is nobody's loss.
+        assertEquals(emptyList(), SitePublish.foreign(SitePublish.FILES, there, written, ours = mapOf("favicon.ico" to "f2")))
+        // Nothing written yet: whatever is there is someone else's.
+        assertEquals(listOf("index.html", "favicon.ico", "mark-512.png"), SitePublish.foreign(SitePublish.FILES, there, SiteState()))
+        // A page an older build wrote (its SHA-256 kept, its blob hash not) is the app's.
+        assertEquals(listOf("favicon.ico", "mark-512.png"), SitePublish.foreign(SitePublish.FILES, there, SiteState(pageHash = "h")))
+        assertEquals("", SitePublish.replacing(emptyList()))
+        assertEquals("favicon.ico is in the repository and was not written by this app: publishing replaces it.", SitePublish.replacing(listOf("favicon.ico")))
+        assertTrue(SitePublish.replacing(listOf("index.html", "favicon.ico", "mark-512.png")).startsWith("index.html, favicon.ico and mark-512.png are"))
+        assertEquals(listOf("index.html", "favicon.svg", "favicon.ico", "apple-touch-icon.png", "mark-192.png", "mark-512.png"), SitePublish.FILES)
     }
 
     @Test

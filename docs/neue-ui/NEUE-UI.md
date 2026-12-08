@@ -406,8 +406,9 @@ all users. We can hold a separate design session that calls for me to provide fe
 
 Material is **the in-between version**: neither light nor dark, a coloured, digital pixel matrix as the ground, subtle,
 layered, alive. Its proposals are a design round of their own with kai (the session on `claude/neue-ui-material`), which
-ends in `docs/neue-ui/material/MATERIAL.md`; this branch builds it from that spec. Its direction in round two
-(2026-12-07) is **Tide**. Whether Material may relax `ink`'s 7 : 1 to 4.5 : 1 over its band is kai's to decide there;
+ends in `docs/neue-ui/MATERIAL.md` (final for building, round five: Halftone, ambient Weather, pointer Part, Wake and
+Light, kai's own colour; its code in `tools/neue-ui-material/` is normative); this branch builds it from that spec, as its
+own slice after the pages and the builder's layout. Whether Material may relax `ink`'s 7 : 1 to 4.5 : 1 over its band is kai's to decide there;
 until kai says, this section's 7 : 1 stands. **This system's type and grid are its
 authority**: Material changes the ground, never the words, the sizes, the grid or the kit.
 

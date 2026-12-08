@@ -30,8 +30,10 @@ on card art and on Material's mid-tones; a system pointer cannot blend in `diffe
 | A native field's menu (`NATIVE`) | the system's arrow | none |
 | Focus (§6.6) | the focus mark: a small ink triangle (8 × 9 dp, ►) in the gutter before the control | none |
 
-The caption is **Label** (12/16 Medium), never boxed: ink on a flat ground, quiet when it says why something is off, and
-**paper with an ink edge round each glyph** over a card (`emphasis`), where ink alone would sink into the art.
+The caption is **Label** (12/16 Medium), never boxed: ink on a flat ground, quiet when it says why something is off, with
+**a paper halo round each glyph** (`TriangleCursor.HALO`, 2 dp outside the letter, the ground's colour, shaped by the
+letters and never a rectangle) so it reads over a dense column of words; and **paper with an ink edge round each glyph**
+over a card (`emphasis`), where ink alone would sink into the art.
 
 ## 2. Where the caption stands
 

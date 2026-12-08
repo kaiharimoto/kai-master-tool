@@ -148,57 +148,26 @@ fun PoolPane(
             verticalArrangement = Arrangement.spacedBy(NuGrid.unit),
         ) {
             // Board `01-builder`, three lines: the search with `Filters…  Hide`; the lists with `Text  Side`; the count.
-            // On a narrow pool (a tablet's) the field takes a line of its own, the words under it: in one row they left it no
-            // width to take a tap (the emulator walk on slice 4a).
-            SearchLine(
-                minField = NuGrid.unit * 30,
-                gap = NuGrid.unit * 2,
-                // On a tablet Hide stands before the field, so a tap beside Advanced never hides the pool (touch swarm,
-                // rec 17). A phone's dock is put away by its grabber, not hidden (v1.3.5).
-                lead = {
-                    if (touch && !neue.phone) {
-                        Tip("Hide the pool") { Action("Hide", { neue.update { it.copy(poolVisible = false) } }, caption = "Hide the pool") }
-                        Gap(width = 12.dp)
-                    }
+            PoolSearchLine(
+                query = state.query,
+                onQuery = {
+                    state.onQueryChange(it)
+                    neue.poolCursor = 0
                 },
-                field = {
-                    MuInput(
-                        value = state.query,
-                        onValueChange = {
-                            state.onQueryChange(it)
-                            neue.poolCursor = 0
-                        },
-                        placeholder = if (state.index.size > 0) "Search ${"%,d".format(state.index.size)} cards" else "Search cards",
-                        focusRequester = focus,
-                        onFocusChange = {
-                            neue.searchFocused = it
-                            state.onTextFieldFocusChanged(it)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                    )
+                placeholder = if (state.index.size > 0) "Search ${"%,d".format(state.index.size)} cards" else "Search cards",
+                touch = touch,
+                phone = neue.phone,
+                facets = state.filter.activeFacetCount,
+                filtersOpen = neue.prefs.filtersOpen,
+                onFilters = { neue.update { it.copy(filtersOpen = !it.filtersOpen) } },
+                onAdvanced = { neue.studio = Studio(focus = !neue.touchFirst) },
+                onHide = { neue.update { it.copy(poolVisible = false) } },
+                focusRequester = focus,
+                onFocusChange = {
+                    neue.searchFocused = it
+                    state.onTextFieldFocusChanged(it)
                 },
-            ) {
-                Keys("/")
-                // The filters, out under the search (Medium while out or in use), and the search pop-out (1.0.19).
-                val facets = state.filter.activeFacetCount
-                Action(
-                    if (facets > 0) "Filters $facets" else "Filters",
-                    { neue.update { it.copy(filtersOpen = !it.filtersOpen) } },
-                    opens = true,
-                    toggled = neue.prefs.filtersOpen || facets > 0,
-                    caption = if (neue.prefs.filtersOpen) "Fold the filters" else "Every filter, under the search",
-                )
-                Tip("Advanced search: every filter, and the card read large", kbd = DeskShortcuts.chordFor(DeskAction.ADVANCED_SEARCH)?.let(DeskShortcuts::kbd)) {
-                    Action("Advanced", { neue.studio = Studio(focus = !neue.touchFirst) }, opens = true, caption = "Advanced search")
-                }
-                // Hidden from where it stands (kai, 1.0.19), rather than from the window's bar.
-                if (!touch) {
-                    Tip("Hide the pool", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_POOL)?.let(DeskShortcuts::kbd)) {
-                        Action("Hide", { neue.update { it.copy(poolVisible = false) } }, caption = "Hide the pool")
-                    }
-                }
-            }
+            )
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
                 Box(Modifier.weight(1f)) { ListsRow(neue) }
                 // Also the words printed on the card, and a pool that adds to the side deck (kai, 1.0.14): each a word that
@@ -424,6 +393,73 @@ private fun ListsRow(neue: NeueState) {
         }
         Action("New list", { neue.showList(neue.newList()) })
         if (showing != null) Action("Add cards", { neue.studio = Studio(showing.id, focus = !neue.touchFirst) }, goes = true)
+    }
+}
+
+/** The least width the pool's search field keeps on one line with its words; below it the field takes a line of its own. */
+internal val SEARCH_FIELD_MIN = NuGrid.unit * 30
+
+/**
+ * The pool's search line (board `01-builder`): the field, `/`, `Filters…`, `Advanced…` and `Hide`. On a tablet Hide stands
+ * before the field, so a tap beside Advanced never hides the pool (touch swarm, rec 17); a phone's dock is put away by its
+ * grabber, not hidden (v1.3.5). On a narrow pool (a tablet's) the field takes a line of its own with the words under it:
+ * in one row they once left it no width, and a finger's tap meant for it opened the filters (slice 4a's emulator walk).
+ * `PoolSearchTargetTest` holds the field to a finger's size at the tablet's, the phone's and the desk's widths.
+ */
+@Composable
+internal fun PoolSearchLine(
+    query: String,
+    onQuery: (String) -> Unit,
+    placeholder: String,
+    touch: Boolean,
+    phone: Boolean,
+    facets: Int,
+    filtersOpen: Boolean,
+    onFilters: () -> Unit,
+    onAdvanced: () -> Unit,
+    onHide: () -> Unit,
+    focusRequester: FocusRequester? = null,
+    onFocusChange: (Boolean) -> Unit = {},
+) {
+    SearchLine(
+        minField = SEARCH_FIELD_MIN,
+        gap = NuGrid.unit * 2,
+        lead = {
+            if (touch && !phone) {
+                Tip("Hide the pool") { Action("Hide", onHide, caption = "Hide the pool") }
+                Gap(width = 12.dp)
+            }
+        },
+        field = {
+            MuInput(
+                value = query,
+                onValueChange = onQuery,
+                placeholder = placeholder,
+                focusRequester = focusRequester,
+                onFocusChange = onFocusChange,
+                modifier = Modifier.fillMaxWidth(),
+                imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+            )
+        },
+    ) {
+        Keys("/")
+        // The filters, out under the search (Medium while out or in use), and the search pop-out (1.0.19).
+        Action(
+            if (facets > 0) "Filters $facets" else "Filters",
+            onFilters,
+            opens = true,
+            toggled = filtersOpen || facets > 0,
+            caption = if (filtersOpen) "Fold the filters" else "Every filter, under the search",
+        )
+        Tip("Advanced search: every filter, and the card read large", kbd = DeskShortcuts.chordFor(DeskAction.ADVANCED_SEARCH)?.let(DeskShortcuts::kbd)) {
+            Action("Advanced", onAdvanced, opens = true, caption = "Advanced search")
+        }
+        // Hidden from where it stands (kai, 1.0.19), rather than from the window's bar.
+        if (!touch) {
+            Tip("Hide the pool", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_POOL)?.let(DeskShortcuts::kbd)) {
+                Action("Hide", onHide, caption = "Hide the pool")
+            }
+        }
     }
 }
 

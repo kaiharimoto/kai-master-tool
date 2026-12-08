@@ -38,6 +38,12 @@ data class SiteState(
     val pageHash: String = "",
     /** The SHA-256 of the mark's files last written beside it ([SiteHead.ASSETS]): written again only when they change. */
     val assetsHash: String = "",
+    /**
+     * Each file the publisher wrote, by its path, with git's blob hash of what it wrote (`index.html` and [SiteHead.ASSETS]):
+     * a file there with another hash is one the person or another tool put there since, and Publish says it replaces it
+     * ([SitePublish.foreign]). Empty before 2026-12-08's build.
+     */
+    val written: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -153,6 +159,34 @@ object SitePublish {
             status == 422 -> "GitHub refused the page" + (if (said.isNotBlank()) ": $said" else ".")
             else -> "GitHub answered $status" + (if (said.isNotBlank()) ": $said" else ".")
         }
+    }
+
+    /** Every file the publisher may ever write: the page and the mark's files beside it. Nothing else, ever (`SiteLawTest`). */
+    val FILES: List<String> get() = listOf(PAGE) + SiteHead.ASSETS
+
+    /**
+     * Of [names], the files in the repository that this app did not write and Publish would write over: [there] is each
+     * path's blob hash in the repository (null when there is none), [ours] the blob hash of what Publish would write (a file
+     * already holding exactly that is no one's loss). A file written by a build from before [SiteState.written] was kept
+     * counts as the app's when the state says that build wrote it ([SiteState.pageHash], [SiteState.assetsHash]).
+     */
+    fun foreign(names: List<String>, there: Map<String, String?>, state: SiteState, ours: Map<String, String> = emptyMap()): List<String> =
+        names.filter { name ->
+            val sha = there[name] ?: return@filter false
+            val known = state.written[name]
+            when {
+                sha == ours[name] -> false
+                known != null -> sha != known
+                name == PAGE -> state.pageHash.isBlank()
+                else -> state.assetsHash.isBlank()
+            }
+        }
+
+    /** The confirm's words for [foreign] files: named, and that Publish replaces them. Empty when there are none. */
+    fun replacing(foreign: List<String>): String = when (foreign.size) {
+        0 -> ""
+        1 -> "${foreign[0]} is in the repository and was not written by this app: publishing replaces it."
+        else -> foreign.dropLast(1).joinToString(", ") + " and ${foreign.last()} are in the repository and were not written by this app: publishing replaces them."
     }
 
     /** Whether the published guide's book has changed since it went up: what Update is for. */
