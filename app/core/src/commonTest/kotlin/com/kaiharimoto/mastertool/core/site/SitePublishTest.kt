@@ -130,4 +130,81 @@ class SitePublishTest {
         assertEquals("https://labrynth.info", SitePublish.shownAt(SiteState(repo = "kai/site", address = "https://labrynth.info")))
         assertEquals("github.com/kai/site", SitePublish.shownAt(SiteState(repo = "kai/site")))
     }
+
+    /** Option B (2026-12): the publisher writes a closed, named list of files, and nothing else. */
+    @Test
+    fun thePublisherWritesOnlyItsOwnFiles() {
+        assertEquals(
+            listOf("index.html", "favicon.ico", "icon-48.png", "icon-96.png", "icon-192.png", "icon-512.png", "apple-touch-icon.png"),
+            SitePublish.FILES,
+        )
+        SitePublish.FILES.forEach { assertEquals("https://api.github.com/repos/kai/site/contents/$it", SitePublish.putUrl("kai/site", it)) }
+        listOf("CNAME", "../index.html", "index.htm", "", "icons/favicon.ico", ".github/workflows/x.yml").forEach { path ->
+            assertTrue(runCatching { SitePublish.putUrl("kai/site", path) }.isFailure, "may not write $path")
+        }
+        assertEquals("files/mark/favicon.ico", SitePublish.resource("favicon.ico"))
+    }
+
+    @Test
+    fun theHeadLinksEveryIconRelativelyAndThePlaceholderToo() {
+        SitePublish.ICONS.forEach { assertTrue("href=\"$it\"" in SitePublish.ICON_LINKS, it) }
+        assertTrue("href=\"/" !in SitePublish.ICON_LINKS && "http" !in SitePublish.ICON_LINKS, "relative, so a project's page finds them")
+        assertTrue(SitePublish.ICON_LINKS in SitePublish.PLACEHOLDER.substringBefore("</head>"), "the icons stay when the guide comes down")
+    }
+
+    @Test
+    fun theListingIsReadForTheSitesFilesAlone() {
+        val body = """[
+            {"name":"index.html","path":"index.html","sha":"p1","type":"file"},
+            {"name":"favicon.ico","path":"favicon.ico","sha":"f1","type":"file"},
+            {"name":"CNAME","path":"CNAME","sha":"c1","type":"file"},
+            {"name":"icon-48.png","path":"icon-48.png","sha":"d1","type":"dir"}
+        ]"""
+        assertEquals(mapOf("index.html" to "p1", "favicon.ico" to "f1"), SitePublish.shasIn(body))
+        assertTrue(SitePublish.shasIn("""{"message":"This repository is empty."}""").isEmpty())
+        assertTrue(SitePublish.shasIn("not json").isEmpty())
+        assertEquals("abc", SitePublish.writtenSha("""{"content":{"name":"favicon.ico","sha":"abc"},"commit":{"sha":"zzz"}}"""))
+        assertNull(SitePublish.writtenSha("""{"commit":{"sha":"zzz"}}"""))
+        assertEquals("https://api.github.com/repos/kai/site/contents?ref=main", SitePublish.rootUrl("kai/site", "main"))
+    }
+
+    /** A file the app did not write is replaced only when the confirm said so, at the very blob it said. */
+    @Test
+    fun aFileTheAppDidNotWriteIsReplacedOnlyAsTheConfirmSaid() {
+        val mine = mapOf("index.html" to "P", "favicon.ico" to "F", "icon-48.png" to "I48")
+        val fresh = SiteState(repo = "kai/site")
+        // An empty repository: everything is written.
+        assertEquals(listOf("index.html", "favicon.ico", "icon-48.png"), SitePublish.plan(fresh, emptyMap(), mine, emptyMap()).write)
+        // Someone else's favicon: kept, and said, unless the confirm named it at that blob.
+        val there = mapOf("favicon.ico" to "theirs")
+        assertEquals(mapOf("favicon.ico" to "theirs"), SitePublish.foreign(fresh, there, mine))
+        val kept = SitePublish.plan(fresh, there, mine, emptyMap())
+        assertEquals(listOf("favicon.ico"), kept.kept)
+        assertFalse(kept.pageRefused)
+        assertTrue(SitePublish.keptWords(kept.kept)!!.startsWith("favicon.ico was left as it was"))
+        assertEquals(listOf("index.html", "favicon.ico", "icon-48.png"), SitePublish.plan(fresh, there, mine, mapOf("favicon.ico" to "theirs")).write)
+        assertEquals(listOf("favicon.ico"), SitePublish.plan(fresh, mapOf("favicon.ico" to "changed"), mine, mapOf("favicon.ico" to "theirs")).kept, "changed since the confirm")
+        // The app's own blob, or the same bytes: written over, or left as they are.
+        val ours = fresh.copy(written = mapOf("favicon.ico" to "old"))
+        assertEquals(listOf("index.html", "favicon.ico", "icon-48.png"), SitePublish.plan(ours, mapOf("favicon.ico" to "old"), mine, emptyMap()).write)
+        assertEquals(listOf("favicon.ico"), SitePublish.plan(fresh, mapOf("favicon.ico" to "F"), mine, emptyMap()).same)
+        assertTrue(SitePublish.foreign(fresh, mapOf("favicon.ico" to "F"), mine).isEmpty())
+        // Someone else's page stops everything; one the app put up before it kept blobs does not.
+        val page = mapOf("index.html" to "someone")
+        assertTrue(SitePublish.plan(fresh, page, mine, emptyMap()).pageRefused)
+        assertFalse(SitePublish.plan(fresh, page, mine, mapOf("index.html" to "someone")).pageRefused)
+        assertFalse(SitePublish.plan(fresh.copy(publishedAt = 5), page, mine, emptyMap()).pageRefused)
+        assertTrue(SitePublish.plan(fresh.copy(publishedAt = 5, written = mapOf("index.html" to "mine")), page, mine, emptyMap()).pageRefused, "changed since the app wrote it")
+        assertEquals("This replaces favicon.ico and icon-48.png in the repository: they were not put there by the app.", SitePublish.replacing(listOf("favicon.ico", "icon-48.png")))
+        assertNull(SitePublish.replacing(emptyList()))
+        assertEquals("a, b and c", SitePublish.listed(listOf("a", "b", "c")))
+    }
+
+    @Test
+    fun aStateKeptBeforeTheIconsReadsWithNoBlobs() {
+        val old = SitePublish.read("""{"repo":"kai/site","deck":"d1","title":"Labrynth","publishedAt":5,"pageHash":"h"}""")
+        assertEquals("kai/site", old.repo)
+        assertTrue(old.written.isEmpty())
+        assertEquals(old.copy(written = mapOf("favicon.ico" to "F")), SitePublish.read(SitePublish.write(old.copy(written = mapOf("favicon.ico" to "F")))))
+    }
 }
