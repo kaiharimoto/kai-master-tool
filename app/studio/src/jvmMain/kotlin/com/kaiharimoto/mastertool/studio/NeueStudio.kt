@@ -31,10 +31,16 @@ import com.kaiharimoto.mastertool.core.ai.check.FactCheck
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.SetupStep
 import com.kaiharimoto.mastertool.core.ai.report.SessionReport
+import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions.Editor
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions.Target
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions.Writer
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.board.DuelPhase
@@ -1117,7 +1123,7 @@ fun neueMain(args: Array<String>) {
             if (map["groups"] == "false") h.setGroups(false)
             if (map["help"] == "true") h.neue.helpOpen = true
             // Ai's panel (1.0.43): --ai=panel (a sample conversation), empty, wizard (--ai-step=KEY:anthropic), setup (the first setup, the same steps), tune or review.
-            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"]) }
+            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"], map["reader-suggest"] == "true") }
             // Ai's face (1.0.52): --ai-face=wink (any of the twenty), --ai-working="Searching cards" for a turn at work.
             map["ai-working"]?.let { h.ai.pretendWorking(it) }
             map["ai-face"]?.let { id ->
@@ -1696,7 +1702,35 @@ object NeueStudio {
  * [sample] `textbook` opens the reader on `BookSample.textbook` (docs/guide/TEXTBOOK.md) instead of the Labrynth sample;
  * [readerAt] lands it on the first block of that kind (`chart`, `lookup`, `stepper`, `formula`, `claim`…).
  */
-private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: String?, sample: String? = null, readerAt: String? = null) {
+/**
+ * The studio's Editor Suggestions on [book] (kai's corrections, 2026-12-08): "First read", a chapter renamed and cleared once
+ * the writer's change was in (its record folded), the chapters reordered and declined with a reason, a change to a block's
+ * words with a thread between the person and the writer, a section struck out; and "Second read", open, with a comment. The
+ * writer's lines are signed as the code signs them, with [writer]'s name and the demo connection's model.
+ */
+private fun studioSuggestions(book: GuideBook, writer: String, model: String, connection: String): BookSuggestions {
+    val signed = { at: Long -> BookSuggestions.Signed(BookSuggestions.AI, writer, model, connection, at = at) }
+    val ch = book.chapters
+    val first = ch.first()
+    val text = ch.flatMap { c -> c.sections.flatMap { s -> s.blocks.map { b -> Triple(c, s, b) } } }.first { it.third is Block.Text }
+    val words = (text.third as Block.Text).text.replace("[[", "").replace("]]", "")
+    var s = Editor.newPass(BookSuggestions(), "p-1", "First read", at = 1)
+    s = Editor.suggest(s, book, "s-1", "p-1", BookSuggestions.RETITLE, Target(first.id), title = "The deck at a glance", was = first.title, at = 2)
+    s = Editor.suggest(s, book, "s-2", "p-1", BookSuggestions.MOVE, Target(), order = ch.map { it.id }.let { ids -> listOf(ids[1], ids[0]) + ids.drop(2) }, text = "Lessons before the deck list.", at = 3)
+    s = Editor.suggest(s, book, "s-3", "p-1", BookSuggestions.CHANGE, Target(text.first.id, text.second.id, text.third.id), text = "Say why this comes first, in one sentence.", was = words.take(60), at = 4)
+    ch.getOrNull(1)?.sections?.lastOrNull()?.let { sec -> s = Editor.suggest(s, book, "s-4", "p-1", BookSuggestions.DELETE, Target(ch[1].id, sec.id), text = "Says the opener again.", at = 5) }
+    // The writer's answers: the retitle cleared against the book as the writer left it, the move declined, a question asked.
+    val renamed = book.copy(chapters = ch.map { if (it.id == first.id) it.copy(title = "The deck at a glance") else it })
+    s = Writer.answer(s, renamed, "s-1", BookSuggestions.DONE, changed = first.id, signed = signed(1_765_230_000_000)).first
+    s = Writer.answer(s, book, "s-2", BookSuggestions.DECLINED, why = "The deck list teaches the cards the lessons name.", signed = signed(1_765_230_060_000)).first
+    s = Writer.comment(s, "s-3", "Do you mean its first sentence, or the whole paragraph?", signed(1_765_230_120_000)).first
+    s = Editor.comment(s, "s-3", "The first sentence.", at = 1_765_230_180_000)
+    s = Editor.newPass(s, "p-2", "Second read", at = 1_765_231_000_000)
+    s = Editor.suggest(s, book, "s-5", "p-2", BookSuggestions.COMMENT, Target(text.first.id), text = "Too long for what it teaches.", at = 1_765_231_060_000)
+    return s
+}
+
+private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: String?, sample: String? = null, readerAt: String? = null, suggest: Boolean = false) {
     val ai = h.ai
     h.neue.update {
         it.copy(ai = it.ai.copy(
@@ -2060,6 +2094,17 @@ The long reasons sit under the first table only where they must; the third is to
             } else {
                 val book = if (sample == "textbook") BookSample.textbook else BookSample.labrynth
                 h.ai.files.write(path, GuideBook.write(book))
+                // --reader-suggest=true (Editor Suggestions, 2026-12-08): the reader in the mode, with two passes — made here,
+                // the studio's own sample, never by anything the app ships; signed as the demo connection would sign it.
+                if (suggest) {
+                    val connection = h.neue.prefs.ai.connection
+                    val sample = studioSuggestions(
+                        book.withIds(), h.ai.name, ModelNames.label(connection?.model.orEmpty(), connection?.provider.orEmpty()),
+                        connection?.label.orEmpty(),
+                    )
+                    h.ai.files.write(BookSuggestions.path(deckId), BookSuggestions.write(sample))
+                    h.neue.suggesting = true
+                }
                 // Where the reader opens: the Lessons chapter, or the first line with its boards (frame A's rows); with
                 // --reader-at=<kind> or <kind>:<of>, the first block of that kind ("lookup:cannons" the Cannons table, not
                 // Small World's, which comes first in the sample). Ids as the reader gives them (withIds).

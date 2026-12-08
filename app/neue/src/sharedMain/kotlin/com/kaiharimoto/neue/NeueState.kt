@@ -290,6 +290,9 @@ class NeueState(
     /** The reader's guide open over the window, on this deck's book (1.0.67); Esc and Back close it. */
     var reading by mutableStateOf<String?>(null)
 
+    /** Editor Suggestions on the open reader's guide (2026-12-08): Back leaves the mode before it closes the reader. */
+    var suggesting by mutableStateOf(false)
+
     /** A line at the bottom right that is the app's rather than the deck's: "Saved", "Copied". */
     var note by mutableStateOf<Note?>(null)
 
@@ -544,6 +547,7 @@ class NeueState(
         helpOpen -> { helpOpen = false; true }
         drawer != null -> { drawer = null; true }
         studio != null -> { studio = null; true }
+        reading != null && suggesting -> { suggesting = false; true }
         reading != null -> { reading = null; true }
         starting -> { startLater(); true }
         aiSheet || aiSetup -> { update { it.copy(ai = it.ai.copy(panelOpen = false)) }; true }

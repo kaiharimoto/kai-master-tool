@@ -31,6 +31,9 @@ class SuggestionsLawTest {
         // The file is written by those, and merged by sync; nothing else writes it.
         assertEquals(PERSON + setOf("SyncMerges.kt"), callers(Regex("""BookSuggestions\.(write|merge)\(""")), "who writes the file")
         assertTrue(neue.filter { "/operator/" in it.invariantSeparatorsPath }.none { "BookSuggestions" in it.readText() }, "the operator never touches them")
+        // The mode's one action only turns it on and off; the keys that write are the reader's own.
+        val keys = File("../neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueKeys.kt").readText()
+        assertTrue(Regex("""DeskAction\.GUIDE_EDITOR -> if \(neue\.reading != null\) neue\.suggesting = !neue\.suggesting""").containsMatchIn(keys), "GUIDE_EDITOR toggles the mode, nothing more")
     }
 
     @Test
@@ -48,8 +51,8 @@ class SuggestionsLawTest {
     }
 
     private companion object {
-        /** The reader's controls for the person (slice b). */
-        val PERSON = emptySet<String>()
+        /** The reader's controls for the person (slice b): the reader's Editor Suggestions, and nothing else. */
+        val PERSON = setOf("BookSuggestionsUi.kt")
 
         /** `reader_guide`'s answers and comments (slice c). */
         val WRITER = emptySet<String>()

@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai.reader
 import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.askTune
 import com.kaiharimoto.neue.ai.writing
@@ -195,6 +196,14 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         notes = n
         ai.files.write(BookNotes.path(deckId), BookNotes.write(n))
     }
+    // Editor Suggestions (kai, 2026-12-08): the person marks the guide up in passes; nothing here changes the book or cues anyone.
+    val suggestions = rememberSuggestions(h, deckId, book)
+    val suggesting = h.neue.suggesting && book != null && book.chapters.isNotEmpty()
+    DisposableEffect(deckId) { onDispose { h.neue.suggesting = false } }
+    // Where each block is (its chapter and section): what a suggestion on it points at.
+    val targets = remember(book) {
+        book?.chapters?.flatMap { ch -> ch.sections.flatMap { sec -> sec.blocks.map { b -> b.id to BookSuggestions.Target(ch.id, sec.id, b.id) } } }?.toMap().orEmpty()
+    }
     val stale = fresh?.stale == true
     val staleWords = remember(book, fresh, ai.name) { if (book != null && fresh != null) BookFreshness.words(book, fresh, ai.name) else emptyList() }
     val older = remember(book, fresh) { book?.chapters?.mapIndexedNotNull { i, ch -> i.takeIf { ch.id in fresh?.olderDeck.orEmpty() } }.orEmpty().toSet() }
@@ -205,10 +214,14 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
             // The page under it hears nothing while it is up.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             // a note's field, and its Keep and Cancel, stay over the soft keyboard (the red team, 2026-10)
-            .imePadding(),
+            .imePadding()
+            // Ctrl S saves the pass while suggesting: the reader's own key, never an action another hand could run.
+            .savesPass(suggestions, suggesting),
     ) {
         val wide = maxWidth >= 1000.dp
         var contents by remember { mutableStateOf(wide) }
+        // The outline is where the structure is suggested: entering the mode opens it.
+        LaunchedEffect(suggesting) { if (suggesting) contents = true }
         // The page's layout (kai's board B, 2026-12-08), as the HTML's: the phone's, the desk's or the wide desk's, by the
         // room beside the contents' rail.
         val lay = ReaderLay.of(maxWidth.value - if (contents && wide) RAIL_ROOM else 0f)
@@ -259,6 +272,14 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 if (book != null && book.chapters.isNotEmpty()) {
                     Small("${two(chapter + 1)}/${two(book.chapters.size)}".takeIf { chapter >= 0 } ?: "––/${two(book.chapters.size)}", color = c.ink45)
                 }
+                if (book != null && book.chapters.isNotEmpty()) {
+                    MuButton(
+                        if (suggesting) "Suggesting" else "Suggest",
+                        { h.neue.suggesting = !h.neue.suggesting },
+                        variant = if (suggesting) BtnVariant.SECONDARY else BtnVariant.GHOST,
+                        size = BtnSize.SM,
+                    )
+                }
                 if (book != null && !phone) Exports(h, deckId, book, deck)
                 if (!phone && !ai.writing && book != null && book.chapters.isNotEmpty()) {
                     MuButton(
@@ -272,6 +293,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 }
             }
             HRule(color = c.ink)
+            if (suggesting) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
             if (stale && !ai.writing) {
                 Row(
                     Modifier.fillMaxWidth().background(c.ink06).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -316,7 +338,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
                     if (rail) {
                         Box(Modifier.width(railW).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = BookGrid.PHONE.margin.dp, top = BookGrid.PHONE.top.dp, bottom = 24.dp)) {
-                            Contents(rf, jump, cards)
+                            if (suggesting && book != null) SuggestOutline(book, suggestions, wide) else Contents(rf, jump, cards)
                         }
                         Box(Modifier.width(gap))
                     }
@@ -328,18 +350,26 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                                     // return@ out of this lambda (CLAUDE.md, NonLocalReturnTest): an if keeps it whole.
                                     if (!hiddenFrame(row)) Box(Modifier.width(column).padding(top = (row.before * BookGrid.LINE * z).dp)) {
                                         val beside = row.item?.side
+                                        val head = row.item?.let { item -> item.block?.takeIf { b -> item.id == b.id && b.id in targets } }
+                                        val marginSuggests = suggesting && head != null && beside == null && lay == ReaderLay.WIDE
+                                        val sug = if (suggesting && !marginSuggests) suggestions else null
                                         when {
                                             row.id == SOURCES -> Pieces(sourcePieces(f, book), z, cards) {}
+                                            // A block's suggestions in the wide desk's margin (the lead, 2026-12-08), on its first line.
+                                            marginSuggests && head != null -> Row(horizontalArrangement = Arrangement.spacedBy((BookGrid.WIDE.gutter * z).dp)) {
+                                                Box(Modifier.width(words)) { ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older, null, null) }
+                                                Box(Modifier.width(marginWidth(z))) { BlockSuggestions(suggestions, targets.getValue(head.id), head, 0f) }
+                                            }
                                             row.id == ORPHANS -> Orphans(orphans) { gone -> keep(notes.remove(gone)) }
                                             row.cover -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("chapter:")) jump(chapterId(f, tag)) else open(tag.substringAfter(':')) }
                                             // The wide desk's margin (board B): a callout or a formula's words beside the block, on its first line.
                                             beside != null -> Row(horizontalArrangement = Arrangement.spacedBy((BookGrid.WIDE.gutter * z).dp)) {
-                                                Box(Modifier.width(words)) { ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older) }
+                                                Box(Modifier.width(words)) { ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older, sug, targets) }
                                                 Box(Modifier.width((BookGrid.MARGIN.content * z).dp)) {
-                                                    ItemView(f.margin ?: f, Row(beside.id.ifBlank { "${row.id}/beside" }, row.chapter, 0, beside), z, cards, open, notes, keep, ai.name, false)
+                                                    ItemView(f.margin ?: f, Row(beside.id.ifBlank { "${row.id}/beside" }, row.chapter, 0, beside), z, cards, open, notes, keep, ai.name, false, sug, targets)
                                                 }
                                             }
-                                            row.item != null -> ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older)
+                                            row.item != null -> ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older, sug, targets)
                                             else -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
                                         }
                                         if (row.unwritten && onBuilder) {
@@ -349,7 +379,12 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                                         }
                                     }
                                 }
-                                item(key = "end") { Box(Modifier.height(80.dp)) }
+                                item(key = "end") {
+                                    Column(Modifier.width(column)) {
+                                        if (suggesting) OrphanSuggestions(book, suggestions)
+                                        Box(Modifier.height(80.dp))
+                                    }
+                                }
                             }
                         }
                         // The running head over the scroll, on the line 24 below its top, once the chapter's opener is gone.
@@ -368,7 +403,9 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         if (book != null && f != null && contents && !wide) {
             Box(Modifier.fillMaxSize().padding(top = 49.dp).background(c.ink.copy(alpha = 0.12f)).muClickable { contents = false })
             Column(Modifier.padding(top = 49.dp).width(minOf(maxWidth - 24.dp, (f.width + 48).dp)).fillMaxHeight().background(c.paper)) {
-                Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp)) { Contents(f, jump, cards) }
+                Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp)) {
+                    if (suggesting) SuggestOutline(book, suggestions, false) else Contents(f, jump, cards)
+                }
                 HRule()
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Exports(h, deckId, book, deck)
@@ -503,6 +540,7 @@ private fun Contents(f: BookFlow, jump: (String) -> Unit, cards: (String) -> Car
 private fun ItemView(
     f: BookFlow, row: Row, z: Float, cards: (String) -> Card?, open: (String) -> Unit,
     notes: BookNotes, keep: (BookNotes) -> Unit, aiName: String, olderDeck: Boolean,
+    suggestions: SuggestionsState? = null, targets: Map<String, BookSuggestions.Target>? = null,
 ) {
     val item = row.item ?: return
     val b = item.block
@@ -552,7 +590,12 @@ private fun ItemView(
             else -> Pieces(item.pieces, z, cards, openTag)
         }
         if (head && olderDeck) TypedOnOlderDeck(f, b!!, aiName, z, cards)
-        if (head) Marked(f, b!!.id, mark, z, cards, notes, keep)
+        val target = if (head) targets?.get(b!!.id) else null
+        when {
+            // While suggesting, a block's suggestions stand where the person's marks would (under it; the margin on the wide desk).
+            head && suggestions != null && target != null -> BlockSuggestions(suggestions, target, b!!, f.bodyX * z)
+            head && targets == null || head && suggestions == null -> Marked(f, b!!.id, mark, z, cards, notes, keep)
+        }
     }
 }
 
@@ -625,7 +668,7 @@ private fun LineBoard(f: BookFlow, b: Block.Line, z: Float, cards: (String) -> C
 
 /** A control in the guide's words (§9): 12 Medium, ink, no box; faint when it cannot be used. */
 @Composable
-private fun Word(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Word(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val c = Mu.colors
     MuText(
         text,
