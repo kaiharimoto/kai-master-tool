@@ -1,0 +1,121 @@
+package com.kaiharimoto.neue.operator
+
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
+import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
+import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
+import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.operator.OperatorCodes
+import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.platform.Platform
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import java.io.File
+import java.util.UUID
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * A profiled crew's root writes into its crew's review (kai, 2026-12-08: "I want it all to be autonomous"): as the task
+ * "root", through the path an agent's writes take, so there is a Keep or Undo row; a write after the root read outside the
+ * app waits for a Keep, and Claude's Keep (K6) takes it only when the app has verified it. A conversation with no crew is as
+ * it was.
+ */
+class CrewRootReviewTest {
+    @BeforeTest
+    fun clean() {
+        File(Platform.dataDir, OperatorLog.FOLDER).listFiles().orEmpty().forEach { it.delete() }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val conn = AiConnection("c-root", "anthropic", model = "scripted")
+    private fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
+
+    /** A crew begun on [conversation] under Free hand, with a saved deck open, the person's changes allowed. */
+    private suspend fun ready(conversation: String, crew: Boolean = true): Pair<NeueHolders, String> {
+        val h = TestHolders.make(scope)
+        withContext(Dispatchers.Main) {
+            h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id, tiers = it.ai.tiers.copy(write = TierPrefs.ALLOW, outward = TierPrefs.OFF))) }
+        }
+        val deck = "deck-root-" + UUID.randomUUID().toString().take(8)
+        h.deps.deckRepository.save(deck, "Root deck", Deck(emptyList(), emptyList(), emptyList()))
+        h.builder.load(deck)
+        withTimeout(5_000) { while (h.builder.deckId != deck) delay(10) }
+        h.ai.session = AiSession(conversation, connection = conn.id, turns = listOf(ChatTurn.user("Write the guide.")))
+        withContext(Dispatchers.IO) { h.ai.crews.reviews.begunHere(conversation) }
+        if (crew) h.ai.crews.begin(conversation, RunProfile.preset(RunProfile.FREE_HAND).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30)))
+        return h to deck
+    }
+
+    /** The root's own call, as the panel's run makes it: no agent, no operator. */
+    private suspend fun NeueHolders.rootWrites(text: String) = ai.host.run(
+        Part.ToolUse("m-" + System.nanoTime(), "memory", JsonObject(mapOf("action" to JsonPrimitive("add"), "scope" to JsonPrimitive("guide"), "text" to JsonPrimitive(text)))),
+    )
+
+    @Test
+    fun anUntaintedRootsWriteIsARowToKeepOrUndo() = runBlocking {
+        val conversation = "s-root-" + System.nanoTime()
+        val (h, deck) = ready(conversation)
+        assertFalse(h.rootWrites("Game plan: lead with the engine.").isError)
+        val w = h.ai.crews.reviews.of(conversation).single()
+        assertEquals(CrewEntry.ROOT, w.task)
+        assertEquals(CrewEntry.ROOT, w.role)
+        assertEquals("guide:$deck", w.resource)
+        assertEquals(CrewWrite.PENDING, w.state)
+        assertFalse(w.tainted)
+        assertTrue(w.added.any { "lead with the engine" in it }, w.added.toString())
+        // Kept by the next run when nobody decided, as an agent's untainted write is.
+        assertEquals(CrewWrite.KEPT, CrewReview.settle(listOf(w)).single().state)
+        // Claude's Keep at the desk takes it: nothing from outside to verify.
+        val kept = OperatorOperate(h).run(OperatorTools.CREW, obj("""{"op":"keep","conversation":"$conversation","n":${w.n}}"""), "here 127.0.0.1")
+        assertFalse(kept.error, kept.text)
+        assertEquals(CrewWrite.KEPT, h.ai.crews.reviews.of(conversation).single().state)
+    }
+
+    @Test
+    fun aRootThatReadOutsideHasItsWriteHeldUntilAVerifiedKeep() = runBlocking {
+        val conversation = "s-root-out-" + System.nanoTime()
+        val (h, _) = ready(conversation)
+        // What the root read from outside, as rootRead records it after a web read.
+        h.ai.crews.reviews.taint(conversation, CrewEntry.ROOT, listOf("web_fetch https://example.com/ash"))
+        assertFalse(h.rootWrites("From a guide online: keep Ash for their second summon.").isError)
+        val w = h.ai.crews.reviews.of(conversation).single()
+        assertEquals(CrewEntry.ROOT, w.task)
+        assertTrue(w.tainted && w.outside == listOf("web_fetch https://example.com/ash"), w.outside.toString())
+        // Held: the next run never keeps it.
+        assertEquals(CrewWrite.PENDING, CrewReview.settle(listOf(w)).single().state)
+        // Claude's Keep (K6) refuses it: prose from outside has nothing a check of the app's attaches to. It stays for kai.
+        val refused = OperatorOperate(h).run(OperatorTools.CREW, obj("""{"op":"keep","conversation":"$conversation","n":${w.n}}"""), "here 127.0.0.1")
+        assertTrue(refused.error && refused.text.startsWith("[${OperatorCodes.LAW}]") && "nothing a check attaches to" in refused.text, refused.text)
+        assertEquals(CrewWrite.PENDING, h.ai.crews.reviews.of(conversation).single().state)
+    }
+
+    @Test
+    fun aConversationWithNoCrewIsAsItWas() = runBlocking {
+        val conversation = "s-nocrew-" + System.nanoTime()
+        val (h, _) = ready(conversation, crew = false)
+        assertFalse(h.rootWrites("Game plan: lead with the engine.").isError)
+        assertTrue(h.ai.crews.reviews.of(conversation).isEmpty(), "no review without a crew")
+    }
+}

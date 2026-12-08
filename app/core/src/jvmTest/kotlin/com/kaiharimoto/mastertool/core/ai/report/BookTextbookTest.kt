@@ -76,6 +76,39 @@ class BookTextbookTest {
     }
 
     @Test
+    fun everySplitOfATargetIsTheCardsArithmeticAndTheDeckSaysWhichItPays() {
+        val c = com.kaiharimoto.mastertool.core.ai.report.book.Lookups.Cannons.of(BookSample.cannonsExtra, BookSample.cannonsStats)
+        // kai's Level 8: every total from 8 (two Rank 0 Xyz and a Level 8 Fusion) to 15 (two Rank 7 and a Level 1).
+        val eight = c.splits(8)
+        assertEquals((8..15).toList(), eight.map { it.n })
+        assertEquals(listOf(0 to 8, 1 to 7, 2 to 6, 3 to 5, 4 to 4, 5 to 3, 6 to 2, 7 to 1), eight.map { it.rank to it.level })
+        // kai's examples: at 13 cards 5 + 5 + 3 (and 5 + 3); at 12, 4 + 4 + 4 (and 4 + 4).
+        assertEquals(5 to 3, eight.first { it.n == 13 }.let { it.rank to it.level })
+        assertEquals(4 to 4, eight.first { it.n == 12 }.let { it.rank to it.level })
+        for (t in 1..13) for (s in c.splits(t)) {
+            assertEquals(s.n, 2 * s.rank + s.level, "the total: two Xyz and the Fusion")
+            assertEquals(t, s.rank + s.level, "the target: one Xyz and the Fusion")
+            assertEquals(s.paid, c.solve(s.n, t) != null, "paid exactly where the deck's own solve finds it")
+            assertEquals(s.paid, s.needs == null)
+        }
+        // The sample pays 11 with Rank 3 and Level 5; it lacks the rest, and says what.
+        assertEquals(listOf(11), eight.filter { it.paid }.map { it.n })
+        assertEquals(
+            listOf(
+                "needs two Rank 0 Xyz and a Level 8 Fusion", "needs two Rank 1 Xyz", "needs a Level 6 Fusion", null,
+                "needs a Level 4 Fusion", "needs two Rank 5 Xyz", "needs two Rank 6 Xyz and a Level 2 Fusion", "needs two Rank 7 Xyz",
+            ),
+            eight.map { it.needs },
+        )
+        // A Rank the deck holds one Xyz of asks for a second.
+        val one = com.kaiharimoto.mastertool.core.ai.report.book.Lookups.Cannons.of(BookSample.cannonsExtra - "Two-Star Sentry", BookSample.cannonsStats)
+        assertEquals("needs a second Rank 2 Xyz", one.splits(7).first { it.rank == 2 }.needs)
+        // No Fusion has Level 0, so a target of 13 starts at Rank 1; a Level 1 target is one split, two Rank 0 Xyz.
+        assertEquals((14..25).toList(), c.splits(13).map { it.n })
+        assertEquals(listOf(1), c.splits(1).map { it.n })
+    }
+
+    @Test
     fun theCannonsTableIsWorkedOutFromTheExtraDeck() {
         val c = com.kaiharimoto.mastertool.core.ai.report.book.Lookups.Cannons.of(BookSample.cannonsExtra, BookSample.cannonsStats)
         assertEquals(setOf(2, 3, 4), c.ranks.keys, "two Xyz of each Rank")

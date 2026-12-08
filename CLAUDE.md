@@ -584,6 +584,12 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   checked ones (`BookWriter.numberTexts`). `BookWriter` refuses thin, never short; the prose pass (`revise_prose`,
   `BookProse`) changes words only, code holding every number, card, reference, quote, id and non-prose field. Its review keeps or undoes a chapter at a time (`BookReview.revert`); the style it writes to is Ai's one
   (`WritingStyle`, `claude/ai-lab`) through `BookStyle`, never a second text (`docs/guide/STYLE.md` is the book's part only).
+  **The scroll's spacing is kai's board B** (2026-12-08, `docs/guide/FORMAT.md` §2, `docs/guide/spacing/`): `BookFlow.Scroll`
+  — on the phone the body is one column; at a desk a small label over words hangs in column 1; on the wide desk (1600 px and
+  up in the HTML, a 1280 room in the reader; `BookGrid.WIDE`) callouts and a formula's words stand in the margin
+  (`BookGrid.MARGIN`, `Item.side`) and card entries, the deck and a too-wide table lie across ten columns (`Item.wide`); space
+  is lines (`BookFlow.gapLines`). A page (the PDF, the slides) keeps its own spacing. A new block decides its scroll form
+  there, and `BookSpacingTest` and `BookLayoutLawTest` hold the three scroll layouts.
 
 - **Sync: bring your cloud** (1.0.68, `docs/SYNC.md`, `NEUE.md` §4m): Settings › Sync meets the other
   devices in a synced **folder** (desk path, or an Android `OpenDocumentTree` grant), **WebDAV**, or
@@ -1004,8 +1010,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   and reaching outside the app each Allow, Ask me first or Off (`AiPrefs.tiers`, a guard). A connection may carry a limit of its own
   (`AiConnection.ceiling`, `TierCeiling`, 1.1.87) that only lowers them, judged on the connection a run began on
   (`AiState.runConnection`); Ai never switches `ai.active` onto one that may do more (`ToolTiers.switchRefusal`). A new tool that reaches outside
-  the app joins `ToolTiers.OUTWARD`; one that only talks with the person, `CONVERSATION`; `ToolTiersTest` holds the lists to
-  real tools.
+  the app joins `ToolTiers.OUTWARD`; one that only talks with the person, `CONVERSATION`; an action of a changing tool that
+  only reads joins `ToolTiers.READING_ACTIONS` (reader_guide's outline, read_chapter and facts: judged by Reading alone, so
+  a look-only crew reads its guide); `ToolTiersTest` holds the lists to real tools.
 - **The red team on F, G part two, S and H** (I.8, `docs/SECURITY.md`):
   - **What only the person does is `DeskAction.PERSON_ONLY`** (Shootout's answers and marks, moves and choices at the
     table, the World editor's Run). `run_action` never runs it, so a new action that answers or moves for the person goes
@@ -1064,7 +1071,8 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     claim is let go; a worker writes only inside its claims and a claim only inside the profile's scope (`ClaimScope`);
     `ui` is never a task's; under a crew, a deck's cards, undo and `run_action` are the person's.
   - **Taint means Keep**: a task that read outside the app (`Taint`) has every write wait for the person's own Keep,
-    never kept by a next run or any automatic path. Synced crew history is shown, never read by Ai (`CrewHistoryLawTest`).
+    never kept by a next run or any automatic path. A profiled crew's root is such a task: its writes go into the crew's
+    review as the task `root` (`CrewReviews.wroteRoot`), through the path an agent's take. Synced crew history is shown, never read by Ai (`CrewHistoryLawTest`).
   - **The remote** (O.3e): mutual TLS with pinned certificates both ways, every grant signed over the desk's nonce, the
     desk's server bound to the LAN alone; a phone signs only after its owner's own yes (`ApprovalPrompt`).
 - **One release at the end for W and O** (kai, 2026-12): their work rides `claude/deck-brain-design` and ships as one
@@ -1180,7 +1188,12 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       exceptions until 5 minutes after it is read, changes until read). **Claude's turn holds from its acceptance**: a wordless
       `ai_turn` written by code (`OperatorInbox.holdTurn`) until its answer is read, or the code's `ai_turn_end` (`endTurn`:
       refused, failed, the person spoke, the app closed), kept in Ai's store where the lock looks; neither is ever counted as
-      Ai's (`OperatorInbox.CODE_KINDS`).
+      Ai's (`OperatorInbox.CODE_KINDS`). **A refused call hands over what holds it** (IMPROVEMENTS 68): its refusal carries
+      Ai's unread messages in their envelopes and keeps them as Claude's read (`OperatorCenter.lockHandingOver`,
+      `OperatorLock.handOver`/`handedOver`), so a client whose tool list predates `desk_inbox` is never held without end; the
+      call is not made, and `lockRefusal` stays a judgment that reads nothing. **A session is stamped with its tool list**
+      (`McpServerCore(sessions = true)`, the operator's alone): one whose list changed under it hears
+      `notifications/tools/list_changed` before its answer, as events, never a 404.
       Reads are keyed by id and time and pruned only with their messages (`OperatorDeliveries.retain`); an unreadable file
       reads every message unread, which a refusal's `after:` shows again. A call's reach is worked out once (`reachOf`) and
       logged (`OperatorCall.reach`); `because` goes only on a call that acts. A new operate tool takes its place in
@@ -1238,7 +1251,8 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   - **Where the operator is the exception** (K.2, on kai's word of 2026-12-04; never "fix" these back). Claude at your desk
     operates *as kai*, so it may do what this file elsewhere reserves for the person's own hand:
     - **`DeskAction.PERSON_ONLY`**: `desk_action` runs any action, these included (they stay out of `run_action`: Ai is not kai);
-    - **a crew's Start** (`desk_crew` `start`, recorded as asker `operator:claude`) and **Keep / Undo / Hold** of a crew's
+    - **a crew's Start** (`desk_crew` `start`, recorded as asker `operator:claude`, its profile read as the dialog reads it,
+      `CrewForm.read`: Study is the deck open in the builder) and **Keep / Undo / Hold** of a crew's
       writes and Heavy Swarm's drafts (journalled `DecidedBy.OPERATOR`, said "Claude, for you at the desk"), through the
       person's own functions, past every gate the person passes and no other — **and a write that read from outside the app
       only when it is verified** (K6, kai, 2026-12-07: "have claude be the judge on keeping even for outside sources, but they

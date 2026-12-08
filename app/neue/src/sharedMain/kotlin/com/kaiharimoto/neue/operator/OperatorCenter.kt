@@ -245,6 +245,26 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         return OperatorLock.refusal(reach, inbox.fromAi(), synchronized(deliveries) { deliveries.all }, System.currentTimeMillis())
     }
 
+    /**
+     * An operate call's refusal under the target lock, handing over what it holds on (IMPROVEMENTS 68): when the call waits
+     * and messages of Ai's are unread, they go to Claude inside the refusal, each in its envelope, and are kept as Claude's
+     * read — by id and time, through [delivered], as desk_inbox keeps one — so a client whose tool list has no desk_inbox
+     * (fetched from an older build) is never held without end. The window runs from that read, and the call is not made.
+     * Only an operate call that was refused reads this way; [lockRefusal] stays a judgment that reads nothing.
+     */
+    suspend fun lockHandingOver(reach: OperatorLock.Reach): OperatorLock.Refusal? {
+        if (reach == OperatorLock.Reach.OPEN || reach == OperatorLock.Reach.NARROWING) return null
+        val messages = inbox.fromAi()
+        val before = synchronized(deliveries) { deliveries.all }
+        val held = OperatorLock.refusal(reach, messages, before, System.currentTimeMillis()) ?: return null
+        val unread = OperatorLock.unread(messages, before)
+        val given = OperatorLock.handOver(unread)
+        if (given.isEmpty()) return held
+        withContext(Dispatchers.IO) { delivered(given) }
+        val after = OperatorLock.refusal(reach, inbox.fromAi(), synchronized(deliveries) { deliveries.all }, System.currentTimeMillis())
+        return OperatorLock.handedOver(after, given, unread.size - given.size)
+    }
+
     /** Every call kept in the operator's log, oldest first: what Claude has read, for the rules that ask (C1.2, K6). */
     /**
      * Claude's turn accepted (the review of G2, D): its hold, written by code before Ai's answer streams anywhere Claude could

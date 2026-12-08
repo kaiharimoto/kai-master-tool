@@ -62,9 +62,43 @@ object Lookups {
 
     /**
      * Simultaneous Equation Cannons' parts in an Extra Deck: each Rank with at least two Xyz Monsters (copies counted), each
-     * Level with at least one Fusion Monster, and the cards behind each.
+     * Level with at least one Fusion Monster, and the cards behind each; [lone], the Ranks it holds a single Xyz of.
      */
-    data class Cannons(val ranks: Map<Int, List<Pair<String, Int>>>, val levels: Map<Int, List<Pair<String, Int>>>) {
+    data class Cannons(
+        val ranks: Map<Int, List<Pair<String, Int>>>,
+        val levels: Map<Int, List<Pair<String, Int>>>,
+        val lone: Set<Int> = emptySet(),
+    ) {
+        /**
+         * One way a total pays a target (kai's method, 2026-12-08): two Xyz of [rank] and a Fusion of [level], together [n];
+         * one Xyz and the Fusion, the target's Level or Rank. [paid] when this Extra Deck holds them; else [needs] says
+         * what it lacks, in words.
+         */
+        data class Split(val n: Int, val rank: Int, val level: Int, val paid: Boolean, val needs: String?)
+
+        /**
+         * Every total that can pay a target of Level or Rank [t] by the card's arithmetic alone, smallest first, each with
+         * its one split — R = n − t, F = 2t − n — and whether this Extra Deck pays it. The range is the card's and the
+         * game's, never the deck's: Ranks [XYZ_RANKS] and Levels [FUSION_LEVELS], so from t (two Rank 0 Xyz) to 2t − 1
+         * (a Level 1 Fusion). A target no split can reach gives an empty list.
+         */
+        fun splits(t: Int): List<Split> = XYZ_RANKS.mapNotNull { r ->
+            val f = t - r
+            if (f !in FUSION_LEVELS) return@mapNotNull null
+            val n = t + r
+            val rank = r in ranks
+            val level = f in levels
+            val needs = listOfNotNull(
+                when {
+                    rank -> null
+                    r in lone -> "a second Rank $r Xyz"
+                    else -> "two Rank $r Xyz"
+                },
+                if (level) null else "a Level $f Fusion",
+            )
+            Split(n, r, f, needs.isEmpty(), needs.takeIf { it.isNotEmpty() }?.joinToString(" and ", prefix = "needs "))
+        }
+
         /** The pairs whose banishing the total [n] pays for: a Rank R and a Level F with F + 2R = [n]. */
         fun pairs(n: Int): List<Pair<Int, Int>> = ranks.keys.sorted().mapNotNull { r -> (n - 2 * r).takeIf { it in levels }?.let { r to it } }
 
@@ -88,12 +122,20 @@ object Lookups {
         companion object {
             fun of(extra: List<String>, stats: (String) -> CardStats?): Cannons {
                 val counted = GuideFacts.counted(extra)
-                val ranks = counted.mapNotNull { (n, k) -> stats(n)?.takeIf { it.xyz }?.level?.let { Triple(it, n, k) } }
-                    .groupBy { it.first }.filterValues { v -> v.sumOf { it.third } >= 2 }.mapValues { (_, v) -> v.map { it.second to it.third } }
+                val xyz = counted.mapNotNull { (n, k) -> stats(n)?.takeIf { it.xyz }?.level?.let { Triple(it, n, k) } }.groupBy { it.first }
+                val ranks = xyz.filterValues { v -> v.sumOf { it.third } >= 2 }.mapValues { (_, v) -> v.map { it.second to it.third } }
                 val levels = counted.mapNotNull { (n, k) -> stats(n)?.takeIf { it.fusion }?.level?.let { Triple(it, n, k) } }
                     .groupBy { it.first }.mapValues { (_, v) -> v.map { it.second to it.third } }
-                return Cannons(ranks, levels)
+                return Cannons(ranks, levels, lone = xyz.filterValues { v -> v.sumOf { it.third } == 1 }.keys)
             }
+
+            /**
+             * The Ranks an Xyz Monster has, and the Levels a Fusion Monster has, in the card pool (YGOPRODeck, read
+             * 2026-12-08: Rank 0 is real — five cards, Number F0: Utopic Future among them — and Rank 13; Fusion Levels run
+             * 1 to 12, the pool's one Level 0 "Fusion" being its placeholder for an unrevealed card).
+             */
+            val XYZ_RANKS = 0..13
+            val FUSION_LEVELS = 1..12
         }
     }
 
