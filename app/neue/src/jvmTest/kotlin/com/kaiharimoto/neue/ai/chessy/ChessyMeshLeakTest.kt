@@ -112,7 +112,11 @@ class ChessyMeshLeakTest {
     fun drawingTheMeshLeaksNothing() {
         val status = File("/proc/self/status")
         if (!status.isFile) return // Linux only: elsewhere there is no cheap reading of anonymous memory
-        fun anonKb(): Long = status.readLines().first { it.startsWith("RssAnon:") }.filter { it.isDigit() }.toLong()
+        // Anonymous memory outside the Java heap: the heap is anonymous memory too, and grows and shrinks by tens of megabytes
+        // as the collector likes (a run on CI saw the plain call "grow" past the bound, one here saw it shrink by 32 MB); the
+        // leak is native.
+        fun anonKb(): Long =
+            status.readLines().first { it.startsWith("RssAnon:") }.filter { it.isDigit() }.toLong() - Runtime.getRuntime().totalMemory() / 1024
         val image = picture()
         val g = grid()
         val target = ImageBitmap(w, h)
