@@ -248,6 +248,8 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
 - **Paper on the page**: a new law in `NeueUiLawTest` counts `.background(…paper)` outside `Grounds.kt`; the builder's,
   the start screen's, setup's, the phone panel's, the viewer's, the showcase's and the frame meter's grounds go through
   `hold()`. The World's windows, the reader, Present, the shot and Chessy's layers are content and keep theirs for now.
+- The ratchet falls by 22 more entries (the paper law's first falls among them), and the Inspector's capitals are gone
+  (`titlecase()` for an attribute's first letter: sentence case, not capitals).
 - Not yet: the tablet's pinned strip of page numerals (56 dp) still takes width from the builder (LAYOUT §1 says the rail
   never does) — asked of the coordinator.
 

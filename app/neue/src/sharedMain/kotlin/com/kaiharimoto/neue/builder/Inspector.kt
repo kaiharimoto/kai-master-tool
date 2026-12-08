@@ -284,7 +284,7 @@ internal fun CardPart(
                 Words(card.name, maxLines = 3)
                 val kind = listOfNotNull(
                     card.race?.takeIf { it.isNotBlank() },
-                    card.attribute.takeIf { it != Attribute.UNKNOWN }?.let { a -> a.name.lowercase().replaceFirstChar { it.uppercase() } },
+                    card.attribute.takeIf { it != Attribute.UNKNOWN }?.let { a -> a.name.lowercase().replaceFirstChar { it.titlecase() } },
                     card.level?.let { (if (card.frameType.contains("xyz")) "Rank " else "Level ") + it },
                     card.linkValue?.let { "Link $it" },
                 ).ifEmpty { listOf(card.type) }
@@ -424,7 +424,7 @@ internal fun CardTags(card: Card, state: DeckBuilderState) {
             card.race?.let { race -> Tag(race, false, { state.onFilterChange(CardFilter(races = setOf(race), format = state.format)) }, caption = "Search") }
             if (card.category == CardCategory.MONSTER) {
                 val attribute = card.attribute
-                Tag(attribute.name.lowercase().replaceFirstChar { it.uppercase() }, false, {
+                Tag(attribute.name.lowercase().replaceFirstChar { it.titlecase() }, false, {
                     state.onFilterChange(CardFilter(attributes = setOf(attribute), format = state.format))
                 }, caption = "Search")
             }
