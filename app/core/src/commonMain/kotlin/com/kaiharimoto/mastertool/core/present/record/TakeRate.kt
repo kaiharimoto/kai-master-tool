@@ -3,40 +3,48 @@ package com.kaiharimoto.mastertool.core.present.record
 import kotlin.math.floor
 
 /**
- * How the emulator walk judges the pictures a take kept (NeueSmokeTest's take, 2026-12-08). The synthetic camera's pictures
- * are made and encoded on the CPU, so on an emulator their rate is a reading of how busy the device is: the same build read
- * 2.5 to 15 a second on CI, the low ones when the emulator's own services were starting up. A fixed floor (3 a second) read
- * that as a failure of the app. So the take is held to the camera's own work timed alone on the same device just before it
- * (the baseline: a picture made and encoded as a take encodes it, at the camera's pace), at least [SHARE] of it, and never
- * under [DEAD], which only a camera that stopped reaches.
+ * How the emulator walk judges the pictures a take kept (NeueSmokeTest's take, 2026-12-08): by what an emulator can tell. A
+ * camera that runs keeps at least [DEAD] pictures a second and never goes [GAP_MS] between two; the moments rise and none is
+ * past the take's end (the walk's own checks). How much of the CPU the app's own work during a take (the stage, the preview,
+ * the sound) takes from the camera is not something an emulator can answer: that is a question for kai's PC and the
+ * Windows soak.
  *
- * A real regression still fails: a take that keeps under half the pictures the device could make and encode a moment
- * before means the app's own work during a take (the stage, the sound, the file) grew to crowd the camera out, or the
- * camera's slots are being dropped; a camera that stalls fails whatever the device. What no longer fails is a device that
- * was slow for both alike.
+ * Two rules came before this. A fixed floor of 3 a second read the emulator's busyness as the app's (the tablet kept 2.9 on
+ * 2e3106d0, and 13 green walks read 8.1 to 15.1). Then the take was held to half the camera's own work timed alone for two
+ * seconds just before it (5e701060), and that baseline proved to be the noise: on the same emulator image it read 7.8 one run
+ * and 28.0 the next, while the take kept 12.7 and 12.8 (the tablet: 8.5 and 14.0 alone, 7.8 and 6.98 kept). On a quiet
+ * emulator a healthy take keeps about half of it, so the rule failed a healthy build whenever its two seconds landed on a quiet
+ * moment (android-smoke 48003494610, `docs/PERFORMANCE.md` §2.2i). The camera alone is still timed and said beside the verdict,
+ * never judged.
  */
 object TakeRate {
-    /** The share of the baseline a take must keep. */
-    const val SHARE = 0.5
-
-    /** Pictures a second under which the camera is taken to have stopped, whatever the baseline. */
+    /** Pictures a second under which the camera is taken to have stopped. */
     const val DEAD = 1.0
+
+    /** The longest a take may go between two pictures it kept, ms: past it the camera stalled. */
+    const val GAP_MS = 1_000L
 
     /** Pictures a second: [count] in [ms]. */
     fun rate(count: Int, ms: Long): Double = count * 1000.0 / ms.coerceAtLeast(1)
 
+    /** The longest wait between two of [stamps] (moments in ms, in order); 0 with fewer than two. */
+    fun longestGap(stamps: List<Long>): Long = stamps.zipWithNext { a, b -> b - a }.maxOrNull() ?: 0L
+
     data class Verdict(val ok: Boolean, val words: String)
 
     /**
-     * The take's [take] pictures a second against the camera alone's [baseline], in words either way: rounded to a tenth as the
-     * walk's log line rounds them, and to a hundredth where a failing take would read the same as what it needed.
+     * The take's kept pictures, their moments [stamps] on a take of [durationMs], with the camera alone's [baseline] (pictures
+     * a second, timed just before) said beside and never judged. Numbers rounded to a tenth as the walk's log rounds them, and
+     * to a hundredth where a failing rate would read the same as the floor.
      */
-    fun judge(take: Double, baseline: Double): Verdict {
-        val need = maxOf(DEAD, baseline * SHARE)
-        val ok = take >= need
-        val places = if (!ok && said(take, 1) == said(need, 1)) 2 else 1
-        val words = "the take kept ${said(take, places)} pictures a second; the camera alone made ${said(baseline, 1)} a second on " +
-            "this device just before; a take must keep ${said(need, places)} (half the camera alone, at least ${said(DEAD, 1)})"
+    fun judge(stamps: List<Long>, durationMs: Long, baseline: Double): Verdict {
+        val rate = rate(stamps.size, durationMs)
+        val gap = longestGap(stamps)
+        val ok = stamps.size >= 2 && rate >= DEAD && gap <= GAP_MS
+        val places = if (rate < DEAD && said(rate, 1) == said(DEAD, 1)) 2 else 1
+        val words = "the take kept ${stamps.size} pictures in $durationMs ms, ${said(rate, places)} a second " +
+            "(at least ${said(DEAD, places)}), the longest wait between two $gap ms (at most $GAP_MS); the camera alone made " +
+            "${said(baseline, 1)} a second on this device just before (said, not judged)"
         return Verdict(ok, words)
     }
 

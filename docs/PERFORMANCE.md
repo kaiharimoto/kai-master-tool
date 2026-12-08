@@ -402,6 +402,51 @@ on, and the first tick after someone is back tells everything that arrived. The 
 old ticker fails it). A soak of kai's desk should still start with HD art off, or a complete library, to measure kai's desk
 rather than a first install's downloading.
 
+### 2.2h Chessy fell asleep at rest (the textbook branch's studio)
+
+**What was seen** (build-app 48000994084, job 147255771408, on `claude/guide-textbook`, which does not touch her room):
+chessy-room read 2.3 frames a second at rest. The studio's settle ended after 13 frames; inside the rest window that followed,
+her state was written `SLEEPING` and "Nya… five more minutes…" typed a unit at a time (`ChessySay`, the layer's typing loop).
+main's gate passed the same page: it depends on the runner's speed.
+
+**The cause.** Her room's half-second beat, `ChessyAmieLayer`'s mind (lonely 9 s after the last touch, asleep at 24, catnip's
+beats, a gift when every heart is full), ran on while the app rested, on the wall clock. Her room's clock and her aura
+already held at rest. On a slow runner the 24 seconds after the studio's pet ran out inside the window, and the doze typed its
+line there. On kai's PC the case is her room left open with the window unfocused, so at rest at once, within 24 s of a touch.
+
+**The fix.** `mindBeat` holds at rest as `roomClock` does, and gives the time held back to her clocks before it beats again:
+`ChessyAmie.rested(seconds)` moves every moment she keeps on by it, and the layer moves her mood's end and a new gift's mark
+with it. She takes up where she was, and whatever she says or does happens while someone could see it. The settle was not
+widened and no budget changed. Awake she is as before. The one change kai can see (accepted by the orchestrator, 2026-12-08):
+with her room open and the window unfocused, she dozes 24 s into kai's own time rather than being found asleep on return.
+`ChessyAmieTest.timeAtRestIsNotTimeSheWasLeftAlone`, `catnipTakesUpWhereItWasAfterARest`,
+`AmbientLoopsTest.herMindHoldsAtRestAndTakesUpWhereSheWas`.
+
+### 2.2i The take's pictures on the emulator walk: what an emulator can tell
+
+The walk (`NeueSmokeTest`, a take with the synthetic camera) held the pictures a take keeps to a floor. Each picture is a
+JPEG made on the CPU, so on an emulator the rate reads how busy the emulator is, not the app.
+
+| build | walk | the take kept | the camera alone, 2 s just before | rule then | verdict |
+|---|---|---|---|---|---|
+| 2e3106d0 | 47981420385, tablet | 2.9 a second | not timed | at least 3 a second | red |
+| 5ede062f | 47994243814, tablet | 2.5 (14 in 5,567 ms) | not timed | at least 3 a second | red |
+| 5e701060 | 47996909543, pixel_7 | 12.7 (49 in 3,834 ms) | 7.8 | half the camera alone | green |
+| 5e701060 | 47996909543, tablet | 7.8 (45 in 5,704 ms) | 8.5 | half the camera alone | green |
+| a3949c0a | 48003494610, pixel_7 | 12.8 (51 in 3,992 ms) | 28.0 | half the camera alone | red |
+| a3949c0a | 48003494610, tablet | 6.98 (43 in 6,159 ms) | 14.0 | half the camera alone | red |
+
+The take is steady; the two seconds of the camera alone are the noise: 7.8 one run and 28.0 the next on the same image, low
+while the emulator's own services work and near the camera's 30 when it is quiet. On a quiet emulator a healthy take keeps
+about half of it (0.46–0.50: the stage, the preview and the sound share the CPU), so "half the camera alone" failed a healthy
+build whenever its baseline landed on a quiet moment. It was accepted on one green run, whose baseline happened to be busy.
+
+**The rule now** (`TakeRate`, the orchestrator's pick, 2026-12-08): what an emulator can tell. At least 1.0 picture a second
+and never more than a second between two kept pictures (a camera that stalled), with the walk's own checks (the moments
+rise, none past the take's end). The camera alone is still timed and said beside the verdict, never judged. **How much of the
+CPU the app's own work during a take takes from the camera is not an emulator's question**: it is kai's PC's and the Windows
+soak's. `TakeRateTest` holds every reading above with its count to the rule (each passes), and a stall at 30 a second to failing.
+
 ### 2.3 "Cards stutter": the pointer
 
 Measured in the studio in kai's look (Ink, groups Fitted, Chessy, a card selected), 120 real pointer moves a sweep. A
@@ -614,6 +659,8 @@ garbage archive, a writing exit killed part-way, the folder denied, and what the
 | Chessy's takeover asked for every vsync while its question waited | Fixed: the loop stops at the clock's end; the law reads loops without braces (§2.2e) |
 | The studio's rest settle opened inside a slide's crossfade or the lean on a slow runner | Fixed: bounded in the studio's frames (§2.2f) |
 | ~320 frames a minute at rest on a first install | Fixed: the HD art sweep's ticker waits for someone present (§2.2g) |
+| Chessy fell asleep and typed her line at rest (her mind's beat ran on the wall clock) | Fixed: her mind holds with her room and takes up where she was (§2.2h) |
+| The walk's camera rule failed healthy takes on a quiet emulator | Fixed: held to what an emulator can tell; the CPU's share is kai's PC's question (§2.2i) |
 | Settings builds 6,748 composables at once | Remains |
 | Zen's float | Fixed (f1ddc82): holds unfocused or away, floats on with no jump; the same pixels |
 | Ambient loops in Chessy's room, the gift drawer and World's waiting ring | Fixed (e388d22): they rest with Ambient |
