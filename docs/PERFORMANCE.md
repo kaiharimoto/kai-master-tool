@@ -664,6 +664,33 @@ uninstall leave.
   its log names, closes, measures, kills and waits on it, ends anything left from a start before the next (said in its
   notes), and hands kai's own Update the app's pid, as the app does.
 
+**The second proof, a real one** (48017205923, on 40f65772; read 2026-12-08). The launcher carries both options, the runtime
+its 12 MB base; 33 starts, each closed by its window (code 0, "closed" written) but the cases meant otherwise, and **no crash
+entry in any**. A→B through kai's own Update script waited on the app's own pid (7620, as A's log names it; the launcher was
+another), installed B, and B wrote and then loaded its own archive (A's gone with the upgrade). The writing exit took
+3.4–5.7 s (an ordinary one 0.8 s), well inside the 60 s every script waits; a kill 300 or 1200 ms after "closed" left no
+crash entry and the next start wrote the archive again; the folder denied ended each run with code 1 and no crash entry, as
+foreseen; the uninstall left nothing. On this runner (WARP, so the first frame includes WARP's own start):
+
+| start | first frame | private |
+|---|---|---|
+| no archive (the way off; 1.2.21 as it is) | 6.3–7.0 s | 757–771 MB |
+| the archive loaded | 3.0–4.9 s | 888–905 MB |
+| **the start that writes it** (none yet: the first start of every version) | **23.2–23.8 s** | 780–915 MB |
+
+So it saves about 2.5 s on an ordinary start, **costs about 16.5 s on the first start after every update**, and **about 140 MB
+private on every run**. The slow start is the JVM's dynamic-dump mode, everything in that run about 3.4 times slower (from
+the log to the renderer 5 s against 1); the memory is the archive held privately (on Windows with the relocation JDK 21 does
+by default, a reading not yet measured apart). For kai, who updates often, leaves the app open for hours, and whose 1.2.18
+died of native memory, that is likely a loss as built. Measured next if it goes on: `-XX:ArchiveRelocationMode=0` (does the
+archive map shared, and the 140 MB go?), and the archive written outside kai's first start (the update script running the
+new build once, before starting it for kai).
+
+Three defects it found, for that work: HotSpot writes the archive read-only, and Windows refuses to delete a read-only file,
+so every delete the care makes fails (AccessDeniedException; the way off's set-aside 87 MB stayed until the upgrade); the
+proof's garbage case could not write its garbage for the same reason and tested nothing; and once a folder is marked
+unwritable, the start's line keeps saying so after it is writable again (`ClassArchiveCare` never probes it a second time).
+
 ### 2.7 Where the memory goes (kai's 1.2.21, and the same configuration measured on Linux)
 
 **kai's PC, 1.2.21** (logs/neue.log through Claude at your desk, read by the orchestrating session, 2026-12-08; Windows 11,
@@ -724,7 +751,7 @@ waited for work to settle.
 | F1: the deck no longer recomposes whole while a card is carried | Fixed; the same pixels (§2.3) |
 | Start-up lines in the log: "first frame drawn, N ms after the process began", "the pool on screen, N ms after the log began" | Added, so kai's own start can be read |
 | The screen count for Present polled every 5 s on every page; the desk's Wi-Fi check every 30 s | Fixed: counted only while Present is open or slides are up; the desk's network looked at once. Measured again at rest: the UI thread wakes 6 times a minute (was 18), Swing's timer thread 4 (was 24); no change on screen |
-| A class-data archive for starts (halves a start in a measured run) | Built for Windows, behind its proof (§2.5b) |
+| A class-data archive for starts (halves a start in a measured run) | Built for Windows and proven to work (§2.5b); as built it costs 16.5 s on each version's first start and 140 MB on every run, so it is not to ship until measured further |
 | Chessy's takeover asked for every vsync while its question waited | Fixed: the loop stops at the clock's end; the law reads loops without braces (§2.2e) |
 | The studio's rest settle opened inside a slide's crossfade or the lean on a slow runner | Fixed: bounded in the studio's frames (§2.2f) |
 | ~320 frames a minute at rest on a first install | Fixed: the HD art sweep's ticker waits for someone present (§2.2g) |
