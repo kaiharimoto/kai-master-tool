@@ -1,23 +1,6 @@
 package com.kaiharimoto.neue.prep
 
-import androidx.compose.ui.text.style.TextAlign
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.cursor.cursorPointer
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.runtime.key
-import androidx.compose.ui.semantics.Role
-import com.kaiharimoto.neue.theme.NuGrid
-import com.kaiharimoto.neue.kit.Title
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.shell.barClaim
-import com.kaiharimoto.mastertool.core.deck.DeckVersion
-import com.kaiharimoto.mastertool.core.deck.DeckVersions
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,48 +8,53 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.data.StoredDeck
-import com.kaiharimoto.mastertool.core.deck.DeckValidator
 import com.kaiharimoto.mastertool.core.deck.DeckRules
-import androidx.compose.runtime.produceState
+import com.kaiharimoto.mastertool.core.deck.DeckValidator
+import com.kaiharimoto.mastertool.core.deck.DeckVersion
+import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.CardIdentity
-import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prep.Backtest
-import com.kaiharimoto.mastertool.core.prep.MatchupLedger
-import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.mastertool.core.prep.Checklist
 import com.kaiharimoto.mastertool.core.prep.Countdown
 import com.kaiharimoto.mastertool.core.prep.DecklistSheet
 import com.kaiharimoto.mastertool.core.prep.Decklists
 import com.kaiharimoto.mastertool.core.prep.Drill
 import com.kaiharimoto.mastertool.core.prep.EventCheck
-import com.kaiharimoto.mastertool.core.prep.PracticePlan
 import com.kaiharimoto.mastertool.core.prep.EventOdds
 import com.kaiharimoto.mastertool.core.prep.IsoDate
+import com.kaiharimoto.mastertool.core.prep.MatchupLedger
 import com.kaiharimoto.mastertool.core.prep.Policy
+import com.kaiharimoto.mastertool.core.prep.PracticePlan
 import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.TestGame
 import com.kaiharimoto.mastertool.core.prep.TestStats
@@ -79,25 +67,37 @@ import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Note
-import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.effects.LocalEffectsHolders
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Figure
 import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.percent
 import com.kaiharimoto.neue.pages.NotesField
 import com.kaiharimoto.neue.pages.SidingBoard
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.shell.barClaim
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.web.Webs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The Prep page's tabs, in the order an event is prepared for. */
 enum class PrepTab(val title: String) {
@@ -347,9 +347,11 @@ private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<St
 /** A field's name in Label, what it wants beside it in Label quiet (§6.11). */
 @Composable
 private fun Head(text: String, hint: String? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Label(text, Modifier.weight(1f))
-        if (hint != null) Label(hint, quiet = true)
+    // The head keeps its words; a long hint wraps at the right rather than pushing the head out (on a phone it took the
+    // whole line and was cut, slice 9's pass).
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+        Label(text)
+        if (hint != null) Label(hint, Modifier.weight(1f), quiet = true, align = TextAlign.End, maxLines = 3) else Spacer(Modifier.weight(1f))
     }
 }
 

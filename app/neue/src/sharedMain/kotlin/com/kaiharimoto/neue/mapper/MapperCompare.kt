@@ -87,10 +87,20 @@ internal fun DepthStrip(h: NeueHolders, phone: Boolean) {
         Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Label("Board depth ${if (m.first) "going first" else "going second"}", Modifier.weight(1f))
+        val title = "Board depth ${if (m.first) "going first" else "going second"}"
+        val actions: @Composable () -> Unit = {
             Action("Search the ratios", { m.searchingRatios = true }, opens = true, enabled = !m.busy || m.ratios != null, reason = "A run is going")
             Action("Compare with…", { m.comparing = true }, enabled = !m.busy, reason = "A run is going")
+        }
+        // On a phone the title has its own line: beside the two actions it was cut to "Board depth goin…" (slice 9's pass).
+        if (phone) {
+            Label(title)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { actions() }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Label(title, Modifier.weight(1f))
+                actions()
+            }
         }
         if (run != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(if (phone) 16.dp else 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

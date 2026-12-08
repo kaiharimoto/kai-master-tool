@@ -256,7 +256,8 @@ private fun StrataStrip(h: NeueHolders, r: ShootoutResults, phone: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Label(if (alone) "How often a real hand does what the deck wants" else "Win rate over real hands, by their real odds")
         val tiles = r.strata + r.waiting.keys
-        val rows = if (phone) tiles.chunked(2) else listOf(tiles)
+        // A phone gives each situation the whole width: two side by side cut their note at 164 dp (slice 9's phone pass).
+        val rows = if (phone) tiles.chunked(1) else listOf(tiles)
         // The situations stand a gutter apart and their rows a line apart (§6.13): no rules between them.
         Column(verticalArrangement = Arrangement.spacedBy(NuGrid.line / 2)) {
             rows.forEachIndexed { i, row ->

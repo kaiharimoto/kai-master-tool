@@ -178,10 +178,16 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                     // Three looks (NEUE-UI §9, MATERIAL.md §11): Light and Dark are the theme; Material is a look, written with the
                     // theme Dark so a build from before it reads Dark, its nearest flat look.
                     val lookNow = prefs.lookInForce { it == NeuePreferences.LOOK_MATERIAL }
-                    SettingRow("Look", "Light is the default. Dark is its exact inversion. Material is a coloured ground of slowly moving pixels between the two.") {
+                    // Material is built and held back until kai has seen it (the lead, 2026-12-08): it is offered only where it is
+                    // already the look, so a device that chose it can choose again.
+                    val offered = listOf(NeuePreferences.LOOK_LIGHT, NeuePreferences.LOOK_DARK) +
+                        listOfNotNull(NeuePreferences.LOOK_MATERIAL.takeIf { lookNow == it })
+                    val lookHelp = "Light is the default. Dark is its exact inversion." +
+                        if (lookNow == NeuePreferences.LOOK_MATERIAL) " Material is a coloured ground of slowly moving pixels between the two." else ""
+                    SettingRow("Look", lookHelp) {
                         Choice.row(
                             lookNow,
-                            listOf(NeuePreferences.LOOK_LIGHT, NeuePreferences.LOOK_DARK, NeuePreferences.LOOK_MATERIAL),
+                            offered,
                             { when (it) { NeuePreferences.LOOK_DARK -> "Dark"; NeuePreferences.LOOK_MATERIAL -> "Material"; else -> "Light" } },
                             { v ->
                                 neue.update {

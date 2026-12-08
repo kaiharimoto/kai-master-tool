@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -973,13 +976,19 @@ private fun DrawScope.frame(slot: Slot, color: androidx.compose.ui.graphics.Colo
 @Composable
 private fun PileLabels(s: DuelState, l: DuelLayout) {
     val c = Nu.colors
+    // A pile narrower than its name (Banished on a phone, about 48 dp) says its short name, the table's own code, rather
+    // than a cut word ("Banis…", slice 9's phone pass).
+    val measurer = rememberTextMeasurer()
+    val style = NuType.label(LocalNuFonts.current)
+    val density = LocalDensity.current
+    fun fits(words: String, width: Float): Boolean = measurer.measure(words, style).size.width <= with(density) { (width - 4f).dp.toPx() }
     l.spots.entries.mapNotNull { (spot, slot) -> (spot as? DuelSpot.Pile)?.let { it to slot } }.forEach { (spot, slot) ->
         val n = s.seats[spot.seat].pile(spot.kind).size
         val label = when (spot.kind) {
             PileKind.DECK -> "Deck"
             PileKind.EXTRA -> "Extra"
             PileKind.GY -> "GY"
-            PileKind.BANISHED -> "Banished"
+            PileKind.BANISHED -> if (fits("Banished", slot.width)) "Banished" else "Ban"
             PileKind.HAND -> "Hand"
         }
         // Its name in Label quiet while it is empty (NEUE-UI §12); its count on the pile's foot, a mark on a card, on the

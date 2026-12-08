@@ -411,8 +411,9 @@ Neue Master Tool is drawn in **Neue UI** (2026-12, slices 1–8; `docs/neue-ui/N
 
 - **The theme is `:table`'s `theme/`** (`Nu.kt`, `NuType.kt`, `NuWidths.kt`). `NuColors` has two fills and one quiet
   step: `ink`, `quiet`, `paper`, the `veil`, the caret and the selection. Content's faint shades `ink25`/`ink12`/`ink06`
-  are lines and washes, never words. The looks are **Light**, **Dark** (its exact inversion) and **Material**, which
-  waits on kai's eye (`MATERIAL.md`, `NuLook`); each has a High contrast setting. `NuType` is **Instrument Sans** in two
+  are lines and washes, never words. The looks are **Light** and **Dark** (its exact inversion), each with a High contrast
+  setting. **Material** (`MATERIAL.md`, `NuLook`) is built and held back until kai has seen it (the lead, 2026-12-08):
+  Settings offers it only where it is already the look, and Ai sets the theme, never the look. `NuType` is **Instrument Sans** in two
   weights (Regular, Medium) and three sizes (12, 14, 20), its figures tabular. **JetBrains Mono** is chessy's line
   (§15) and code alone. `NuGrid` is the guide's desk grid: a 4 dp unit, 24 dp lines, modules of 104 with gutters of 16,
   a 48 dp bar and a 232 dp rail (kai, 2026-12-08). `NuMotion` is one easing and a few durations, for the veil and the
