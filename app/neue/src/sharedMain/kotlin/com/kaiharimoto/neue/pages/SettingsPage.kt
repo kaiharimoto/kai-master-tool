@@ -208,21 +208,9 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                     if (touch) SettingRow("Screen", "Portrait stands the phone up, Landscape lays it down, Auto follows how it is held. The rotation lock is respected.") {
                         Choice.row(neue.orientation, ScreenOrientation.entries, { it.label }, { o -> neue.update { it.copy(orientation = o.key) } })
                     }
-                    // The app's logo (NEUE-UI §16): Ai's mark, or the basic one. Basic whenever Ai is disabled.
-                    val aiOff = !prefs.ai.enabled
-                    SettingRow(
-                        "Logo",
-                        if (aiOff) "Ai is disabled, so the basic logo shows wherever the app can change it."
-                        else "Ai's mark, or the basic one, in the bar and on the window. The icon on your desktop or home screen changes only where the system allows it.",
-                    ) {
-                        Choice.row(
-                            prefs.logoInForce(),
-                            listOf(NeuePreferences.LOGO_AI, NeuePreferences.LOGO_BASIC),
-                            { if (it == NeuePreferences.LOGO_AI) "Ai" else "Basic" },
-                            { v -> neue.update { it.copy(logo = v) } },
-                            reasonOf = { if (aiOff) "Ai is disabled: the basic logo shows" else null },
-                        )
-                    }
+                    // No Logo row since 2026-12-08 (kai: "top left corner doesnt need the logo … the app icon itself though should
+                    // be Ai"): the corner shows the page's title alone and the app's icon is Ai's, so there is nothing to choose.
+                    // The stored `logo` is still read and kept (OldDataTest).
                     SettingRow("Contrast", "High darkens the grey text, the outlines of controls and the rules between rows, in both themes.") {
                         Choice.row(prefs.contrast, listOf(NeuePreferences.CONTRAST_STANDARD, NeuePreferences.CONTRAST_HIGH), { if (it == NeuePreferences.CONTRAST_HIGH) "High" else "Standard" }, { v -> neue.update { it.copy(contrast = v) } })
                     }

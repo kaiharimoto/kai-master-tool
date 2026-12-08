@@ -252,7 +252,8 @@ fun neueMain(args: Array<String>) {
             }
             // --persona=chessy: Chessy in Ai's place (her face wherever Ai's is)
             map["persona"]?.let { p -> h.neue.update { it.copy(ai = it.ai.copy(persona = p)) } }
-            // --logo=ai|basic: the app's logo (NEUE-UI §16); --ai-off=true: Ai disabled, so the basic logo whatever it says.
+            // --logo=ai|basic: the stored logo field, no longer read since 2026-12-08 (NEUE-UI §16: the corner has no logo and
+            // the app's icon is Ai's); --ai-off=true: Ai disabled, so every trace of Ai hidden.
             map["logo"]?.let { v -> h.neue.update { it.copy(logo = v) } }
             if (map["ai-off"] == "true") h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
             // --touch=true: a tablet's touch idioms on the desk (a finger's switches, hints that say tap).

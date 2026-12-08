@@ -173,6 +173,19 @@ class OldDataTest {
     }
 
     @Test
+    fun aBasicLogoChosenInItsDayIsKeptAndTheIconIsAis() {
+        // The Logo setting stood in Settings from 2026-12-07 to 2026-12-08; kai then took it out ("the app icon itself though
+        // should be Ai"). A document from those days that chose the basic one reads, keeps "basic" as written for the build
+        // that wrote it, and the icon in force is Ai's — the basic one still only while Ai is disabled.
+        val chose = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"PAPER","logo":"basic","ai":{"enabled":true}}""").sanitised()
+        assertEquals(NeuePreferences.LOGO_BASIC, chose.logo)
+        assertEquals(NeuePreferences.LOGO_AI, chose.logoInForce())
+        assertTrue("\"logo\":\"basic\"" in prefs.encodeToString(NeuePreferences.serializer(), chose))
+        val off = prefs.decodeFromString(NeuePreferences.serializer(), """{"logo":"basic","ai":{"enabled":false}}""").sanitised()
+        assertEquals(NeuePreferences.LOGO_BASIC, off.logoInForce())
+    }
+
+    @Test
     fun settingsFromBeforeMaterialReadKaisMaterialWithMotionOn() {
         // Every document before Material (2026-12) has neither field: kai's choice, moving (MATERIAL.md §11).
         val old = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"INK","look":"material"}""").sanitised()

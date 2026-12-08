@@ -431,7 +431,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 exit()
             },
             title = "Neue Master Tool",
-            // The app's logo (NEUE-UI §16): Ai's mark or the basic one, live — the window's icon, and with it the taskbar's.
+            // The app's icon (NEUE-UI §16): Ai's mark, the basic one only while Ai is disabled — the window's, and with it the taskbar's.
             icon = logoWindowIcon(h.neue.prefs.logoInForce()),
             state = shownState,
             undecorated = full != null,
@@ -441,7 +441,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             resizable = full == null,
             onPreviewKeyEvent = h::onKey,
         ) {
-            // The Dock's icon follows the logo while the app runs (macOS); the installed bundle's is Ai's, fixed at install.
+            // The Dock's icon follows it while the app runs (macOS); the installed bundle's is Ai's, fixed at install.
             val logo = h.neue.prefs.logoInForce()
             LaunchedEffect(logo) { dockIcon(windowIcon(logo)) }
             LaunchedEffect(Unit) {

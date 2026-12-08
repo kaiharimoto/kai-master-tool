@@ -424,10 +424,9 @@ data class NeuePreferences(
      */
     val look: String? = null,
     /**
-     * The app's logo (`docs/neue-ui/NEUE-UI.md` §16; kai, 2026-12-07: "the app itself's logo should be Ai, and toggle-able
-     * in settings to be the basic one if they don't like it"): [LOGO_AI], Ai's still mark, or [LOGO_BASIC], the family's
-     * mark. A string, never an enum (an unknown enum value drops the whole document to its defaults): a value this build
-     * does not know reads as Ai's and is kept as written. Read through [logoInForce].
+     * The app's logo as it was chosen in Settings from 2026-12-07 to 2026-12-08 (`docs/neue-ui/NEUE-UI.md` §16): [LOGO_AI] or
+     * [LOGO_BASIC]. No longer offered or read (kai, 2026-12-08: the corner shows the page's title alone, and the app's icon is
+     * Ai's), but kept and written back as it was, as every stored field is. A string, never an enum.
      */
     val logo: String = LOGO_AI,
     /**
@@ -617,8 +616,12 @@ data class NeuePreferences(
     fun lookInForce(lookBuilt: (String) -> Boolean = { false }): String =
         look?.takeIf(lookBuilt) ?: if (theme == NeueTheme.INK) LOOK_DARK else LOOK_LIGHT
 
-    /** The logo in force: the basic one whenever Ai is disabled (it hides every trace of Ai), else [logo]'s, Ai's by default. */
-    fun logoInForce(): String = if (!ai.enabled || logo == LOGO_BASIC) LOGO_BASIC else LOGO_AI
+    /**
+     * The app's icon in force, on the window, the taskbar and the Dock: Ai's mark (kai, 2026-12-08: "the app icon itself though
+     * should be Ai"), the basic one only while Ai is disabled (it hides every trace of Ai). [logo] is no longer read here: the
+     * setting that chose it left Settings that day, and a stored "basic" is kept as written.
+     */
+    fun logoInForce(): String = if (!ai.enabled) LOGO_BASIC else LOGO_AI
 
     fun sanitised(): NeuePreferences = copy(
         legalAsOf = legalAsOf.trim().takeIf { Legality.isDate(it) }.orEmpty(),

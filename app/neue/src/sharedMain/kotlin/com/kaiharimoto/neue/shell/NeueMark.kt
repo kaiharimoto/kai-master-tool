@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.Dp
 /*
  * The app's basic mark, named content (NEUE-UI §16; the lead's ruling, 2026-12-08): the app's logo, drawn from the numbers
  * `tools/neue/mark.py` writes into the icon files. This file draws only that: an ink square and three paper cards cut by
- * ink. Where the logo stands, and which mark it shows, is `AppLogo.kt`'s, under every law.
+ * ink. It stands in the screenshot's picture (`ShotDesigns`) and, as a file, on the window while Ai is disabled.
  */
 
 /**

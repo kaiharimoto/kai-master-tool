@@ -20,7 +20,9 @@ smaller; the SVGs kept here are the masters at their own sizes (16 for the head 
     python3 docs/neue-ui/mark/make_mark.py --app  # also the app's own icons (NEUE-UI §16: the installers' icons are Ai's)
 
   app/neue/icons/neue-ai.ico, .icns, .png        the installers' icons (Windows, macOS, Linux)
-  app/neue/src/jvmMain/resources/icons/neue-ai.png   the window's icon while the logo is Ai's
+  app/neue/src/jvmMain/resources/icons/neue-ai.png   the window's icon (the basic one only while Ai is disabled)
+  app/androidApp/src/main/res/drawable-nodpi/ic_launcher_ai.png, _mono.png   the APK's adaptive launcher icon: the face on
+                                                     paper's layer, and its silhouette for themed icons (apk())
   app/neue/src/commonMain/composeResources/files/site/   the files the site's publish writes beside the page (SiteHead)
 """
 import io, os, struct, subprocess, sys, tempfile
@@ -103,7 +105,8 @@ def icns(images):
 
 
 def app():
-    """The app's icons: Ai's mark for the installers and the window (the basic ones stay `neue.*`, by tools/neue/mark.py)."""
+    """The app's icons: Ai's mark for the installers, the window and the APK's launcher (the basic ones stay `neue.*`, by
+    tools/neue/mark.py, for the window while Ai is disabled)."""
     root = os.path.join(HERE, '..', '..', '..', 'app', 'neue')
     icons = os.path.join(root, 'icons')
 
@@ -130,7 +133,49 @@ def app():
     assert Image.open(os.path.join(icons, 'neue-ai.png')).size == (512, 512)
     assert sorted(Image.open(os.path.join(icons, 'neue-ai.ico')).info['sizes'])[-1] == (256, 256)
     assert Image.open(os.path.join(icons, 'neue-ai.icns')).size[0] >= 512
+    apk()
     print('mark: the app\'s icons written and checked')
+
+
+# The adaptive icon's layer is 108 dp; the launcher's mask may cut anything outside the 66 dp circle at its centre. The face,
+# with its own margin of a tenth, is drawn 56 dp square, so the tail's tip stays inside that circle (31.5 dp out).
+LAYER, FACE, APK_PX = 108, 56, 432
+
+
+def apk():
+    """The APK's launcher icon (kai, 2026-12-08: "the app icon itself though should be Ai"): adaptive, Ai's whole face in
+    its own colour on paper, and a monochrome layer for the themed icons of Android 13 and later — the face's silhouette,
+    its ring with it, the eyes cut out so it is still Ai. Drawn once at 432 px (108 dp at xxxhdpi) into drawable-nodpi,
+    which the launcher scales to the layer."""
+    from PIL import Image
+    res = os.path.join(HERE, '..', '..', '..', 'app', 'androidApp', 'src', 'main', 'res', 'drawable-nodpi')
+    os.makedirs(res, exist_ok=True)
+    side = round(APK_PX * FACE / LAYER)
+    face = Image.open(io.BytesIO(png(False, side))).convert('RGBA')
+    layer = Image.new('RGBA', (APK_PX, APK_PX), (0, 0, 0, 0))
+    at = ((APK_PX - side) // 2, (APK_PX - side) // 2)
+    layer.paste(face, at, face)
+    layer.save(os.path.join(res, 'ic_launcher_ai.png'))
+    # The silhouette: every drawn pixel at full ink, but the eyes (the face's only light colour inside the body: its yellow,
+    # where red and green are high and blue is low), which are let through.
+    mono = Image.new('RGBA', (APK_PX, APK_PX), (0, 0, 0, 0))
+    px, out = layer.load(), mono.load()
+    for y in range(APK_PX):
+        for x in range(APK_PX):
+            r, g, b, a = px[x, y]
+            eye = r > 150 and g > 120 and b < 110
+            out[x, y] = (255, 255, 255, 0 if eye else a)
+    mono.save(os.path.join(res, 'ic_launcher_ai_mono.png'))
+    for name in ('ic_launcher_ai.png', 'ic_launcher_ai_mono.png'):
+        im = Image.open(os.path.join(res, name)).convert('RGBA')
+        assert im.size == (APK_PX, APK_PX), (name, im.size)
+        assert im.getpixel((0, 0))[3] == 0, f'{name} has a ground'
+        # Nothing outside the safe zone's circle.
+        r = APK_PX * 33 / LAYER
+        c = APK_PX / 2
+        a = im.split()[3].load()
+        assert all(a[x, y] < 8 for y in range(APK_PX) for x in range(APK_PX) if (x - c) ** 2 + (y - c) ** 2 > r * r), f'{name} leaves the safe zone'
+    print('mark: the launcher\'s layers written and checked')
 
 
 def check():

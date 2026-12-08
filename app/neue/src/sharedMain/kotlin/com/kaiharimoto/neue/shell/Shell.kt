@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -142,20 +143,25 @@ fun TitleBar(
 fun BarGap() = Space()
 
 /**
- * Where you are, from the margin: the app's logo ([AppLogo]), the page's numeral in Label and its name in Text. A press
- * opens the index — or, with the index pinned out, goes home to the builder (kai, 1.0.89: the logo's).
+ * Where you are, from the margin: the page's numeral in Label and its name in Text, alone (kai, 2026-12-08: "top left corner
+ * doesnt need the logo. just 01 builder title is good, otherwise its redundant with the ai icon"). A press on it opens the
+ * index — or, with the index pinned out, goes home to the builder — as the logo's did (kai, 1.0.89).
  */
 @Composable
 private fun Place(neue: NeueState) {
+    val does = when {
+        neue.railPinned -> "Go to the Builder"
+        neue.railHeld -> "Fold the index"
+        else -> "Open the index"
+    }
     Row(
         Modifier
-            .cursorPointer(caption = if (neue.railPinned) "Builder →" else if (neue.railHeld) "Fold the index" else "The index", showsWords = true)
-            .muClickable { if (neue.railPinned) neue.go(Page.BUILDER) else neue.railHeld = !neue.railHeld },
+            // Its words are on show; to a screen reader it says where you are and what the press does.
+            .cursorPointer(caption = if (neue.railPinned) "Builder →" else if (neue.railHeld) "Fold the index" else "The index", label = "${neue.page.title}: $does")
+            .muClickable(role = Role.Button) { if (neue.railPinned) neue.go(Page.BUILDER) else neue.railHeld = !neue.railHeld },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3),
     ) {
-        // The app's logo first (NEUE-UI §16): Ai's still mark, or the basic one, at a line's height.
-        AppLogo(neue.prefs, NuGrid.line - NuGrid.unit)
         neue.page.numeral?.let { Label(it.toString().padStart(2, '0')) }
         Words(neue.page.title, maxLines = 1)
     }

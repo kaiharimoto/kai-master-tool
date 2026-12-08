@@ -16,3 +16,10 @@ again, and checks each one.
 
 The white ring round the head is what lets the mark read on a dark ground (a dark tab bar, the ink tile). The app draws it
 thicker as the face gets smaller, so each PNG is drawn from an SVG made for its own size.
+
+`python3 make_mark.py --app` also writes the app's own icons, all Ai's mark (NEUE-UI §16; kai, 2026-12-08: "the app icon
+itself though should be Ai"): the installers' `app/neue/icons/neue-ai.{ico,icns,png}`, the window's
+`app/neue/src/jvmMain/resources/icons/neue-ai.png`, and the APK's adaptive launcher layers in
+`app/androidApp/src/main/res/drawable-nodpi/`: `ic_launcher_ai.png` (the whole face, 56 dp of the 108 dp layer, inside the
+66 dp safe zone, on the adaptive icon's paper ground) and `ic_launcher_ai_mono.png` (its silhouette, ring with it and the
+eyes cut out, for Android 13's themed icons). Each is checked as it is written.

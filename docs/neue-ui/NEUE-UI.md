@@ -547,7 +547,7 @@ named in chrome's tree, with what each may break:
 | `art/CropMarks.kt` | the crop box, its veil and handles | boxes and lines, alphas |
 | `CrashReport.kt` | the crash report, before and without the theme (held free of the kit and theme) | fills, family, sizes |
 | `WindowIcons.kt` | the windows' icons for the system | icons |
-| `shell/NeueMark.kt` | the app's basic mark, its logo, from `mark.py`'s numbers | boxes and lines |
+| `shell/NeueMark.kt` | the app's basic mark (the screenshot's picture), from `mark.py`'s numbers | boxes and lines |
 
 The cards' marks (`cards/CardMarks.kt`) also draw a position's glyph and an empty zone on a board Ai draws; the deck's
 (`builder/Pieces.kt`) also the landing ring and the drop bar; Present's stage ground and blank screens, its style
@@ -636,28 +636,26 @@ japanese emoticon in a terminal style since shes a hacker."*
   `chessy`. Her persona key (`AiPrefs.persona = chessy`) is unchanged.
 
 
-## 16. The app's logo is Ai
+## 16. The app's icon is Ai
 
 kai, 2026-12-07: *"the app itself's logo should be Ai, and toggle-able in settings to be the basic one if they don't like
-it."*
+it."* Then, 2026-12-08: *"top left corner doesnt need the logo. just 01 builder title is good, otherwise its redundant with
+the ai icon. the app icon itself though should be Ai"*.
 
-- **Ai's still mark** (`AiMark`, the real traced art, `AvatarGeometry`; content, §11) stands wherever the app's own logo
-  stands: the bar's logo that opens the index, the window and taskbar icon, the installers' icons, the Android launcher
-  icon, the About line. The basic logo (today's `Mark`/`NeueMark`) is the alternative.
-- **A setting**: `NeuePreferences.logo: String = "ai"` (`"ai"` or `"basic"`; a string, never an enum, §14), synced,
-  described in `AiSettings`, in Settings › Appearance as `Logo  Ai  Basic`. The in-app logo and the window icon follow it at
-  once.
-- **Where the system lets an app change its own icon**, and the help under the setting says so plainly ("The icon on your
-  desktop or home screen changes only where the system allows it"):
-  - **The desk**: the window's icon and therefore the taskbar's (Windows, Linux) and the Dock's while running (macOS,
-    `Taskbar.setIconImage`) follow the setting live. The installed shortcut's icon (the `.msi`'s, the `.dmg` app bundle's,
-    the `.deb`'s `.desktop` entry) is fixed at install: **Ai**.
-  - **Android**: two launcher `activity-alias` entries (Ai, Basic) in the manifest, one enabled at a time by
-    `PackageManager.setComponentEnabledSetting` with `DONT_KILL_APP`. Some launchers redraw the home screen or drop the
-    pinned shortcut when the alias changes: the help says so, and the switch asks once before it does it.
-  - **The browser** (the Lounge's page): its favicon follows §17's mark, not the setting.
-- **With Ai disabled** (`AiPrefs.enabled` off, which hides every trace of Ai) the **basic logo** shows everywhere the app
-  can change it, whatever the setting says; the setting is greyed with that reason.
+- **The corner has no logo.** The bar's left end is the page's numeral in Label and its name in Text, alone (`Shell.Place`),
+  on every page and every form; Ai's face at the bar's other end (`AiBadge`) is the only mark in the chrome. The title took
+  the logo's job: a press opens the index, or folds it, or with the index pinned goes to the Builder (1.0.89), captioned
+  `The index` and named to a screen reader with what the press does (`01 Builder: Open the index`).
+- **The app's icon is Ai's still mark** (the real traced art, `AvatarGeometry`, drawn by `docs/neue-ui/mark/make_mark.py
+  --app`), in its own colour: it is an icon, not chrome. The window's icon, and with it the taskbar's (Windows, Linux) and
+  the Dock's while running (macOS); the installers' icons (`.msi`, both `.dmg`, `.deb`); and the APK's launcher icon,
+  adaptive, the face on paper inside the 66 dp safe zone, with a monochrome layer (its silhouette, the eyes cut out) for
+  Android 13's themed icons.
+- **No setting.** The `Logo  Ai  Basic` row left Settings on 2026-12-08. `NeuePreferences.logo` stays a stored field, read
+  and written back as it was and never offered (`AiSettings.INTERNAL`; `OldDataTest` holds a stored `"basic"`).
+- **With Ai disabled** (`AiPrefs.enabled` off, which hides every trace of Ai) the window's icon is the basic mark
+  (`NeueMark`, `icons/neue.png`); the installed icons are fixed at install and stay Ai's.
+- **The browser** (the Lounge's page): its favicon follows §17's mark.
 
 ## 17. One mark for outside the app
 

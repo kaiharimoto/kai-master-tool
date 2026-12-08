@@ -7,13 +7,13 @@ import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 
 /*
  * The windows' icons, named (NEUE-UI §16; the lead's ruling, 2026-12-08): the app's mark as a picture for the system's title
- * bar, taskbar and Dock, Ai's mark or the basic one. This file reads only those pictures; nothing in the app's own pages is
- * an icon.
+ * bar, taskbar and Dock — Ai's mark (kai, 2026-12-08: "the app icon itself though should be Ai"), the basic one only while
+ * Ai is disabled. This file reads only those pictures; nothing in the app's own pages is an icon.
  */
 
 private const val BASIC_ICON = "icons/neue.png"
 
-/** The window's icon for [logo] (NEUE-UI §16): Ai's mark, drawn by `docs/neue-ui/mark/make_mark.py --app`, or the basic one. */
+/** The window's icon for [logo] (`NeuePreferences.logoInForce`): Ai's mark, drawn by `docs/neue-ui/mark/make_mark.py --app`, or the basic one. */
 internal fun windowIcon(logo: String): String =
     if (logo == NeuePreferences.LOGO_AI) "icons/neue-ai.png" else BASIC_ICON
 

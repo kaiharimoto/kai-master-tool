@@ -31,7 +31,6 @@ object AiSettings {
         "textScale" to "Text size apart from the interface: 1, 1.15 or 1.3; null is the device's default.",
         "contrast" to "\"standard\" or \"high\" (darker greys and lines).",
         "materialMotion" to "Material moves on this device; off, its ground holds one still frame.",
-        "logo" to "The app's logo: \"ai\" (Ai's still mark, the default) or \"basic\" (the family's mark). With Ai disabled the basic one shows whatever this says; the icon on a desktop or home screen changes only where the system allows it.",
         "poolVisible" to "The card pool beside the deck is shown.",
         "inspectorVisible" to "The inspector (the card read large) is shown.",
         "poolWidth" to "The pool's width in dp (280–960).",
@@ -126,6 +125,9 @@ object AiSettings {
         // The look beyond Light and Dark (Material) is held back until kai has seen it (the lead, 2026-12-08): Ai sets the theme,
         // never the look. When kai has seen it, `look` is described again.
         "look",
+        // The app's logo is no longer a setting (kai, 2026-12-08: the corner shows the page's title alone, and the app's icon
+        // is Ai's): the stored field is kept and read, never offered or set.
+        "logo",
         // Claude at your desk (Phase K, K.md §2 law 1): the operator's switches are the person's alone — Ai can neither set
         // nor read them as settings it may change, and no action or command turns them on.
         "operator",

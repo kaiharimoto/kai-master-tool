@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The app's icon is Ai's mark (kai, 2026-12-08: "the app icon itself though should be Ai"), in its own colour on paper,
+     and its silhouette for Android 13's themed icons. Both layers are drawn by the app step of docs/neue-ui/mark/make_mark.py, from
+     the app's own traced geometry; never edit the pictures by hand. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ink" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <background android:drawable="@color/paper" />
+    <foreground android:drawable="@drawable/ic_launcher_ai" />
+    <monochrome android:drawable="@drawable/ic_launcher_ai_mono" />
 </adaptive-icon>
