@@ -60,3 +60,16 @@ decisions are at the top of each section, each with its date (UTC).
 ## Harness (`claude/harness`)
 
 - 2026-12-08 · Scope and order: `docs/harness/PLAN.md`. Nothing here widens a permission (AUTONOMY A5).
+
+## Ai's harness lab (`claude/ai-lab`)
+
+- 2026-12-08 · kai: improve Ai's own harness by measured A/B trials, first on writing the reader's guide for the
+  open "Raise Moon Labrynth" deck on kai's DeepSeek connection. Trials run inside the app on kai's PC, started and
+  read by Claude through the operator.
+- 2026-12-08 · The repository is public: kai's decks, guides and keys never enter it.
+- 2026-12-08 · A trial works on copies in a lab folder (device-only) and never touches the deck's real guide, book,
+  playbook or ledger, nor the site. Ai cannot start, read or grade a trial.
+- 2026-12-08 · A variant is data, not a build. It becomes the default only on a named trial's numbers and kai's own
+  pick between two unlabelled books. kai's pick outranks every other measure.
+- 2026-12-08 · One trial at a time, never beside a crew, study or campaign; budgets held in code; the daily cap is
+  kai's setting and the operator cannot raise it.
