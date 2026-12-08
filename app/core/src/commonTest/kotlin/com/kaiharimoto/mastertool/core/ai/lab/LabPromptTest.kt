@@ -84,12 +84,12 @@ class LabPromptTest {
         val v = HarnessVariant(
             "inline", "the skill in the prompt",
             skillsInPrompt = listOf(DeckSkills.WRITE_GUIDE_NAME),
-            skills = listOf(SkillEdit(DeckSkills.WRITE_GUIDE_NAME, old = "No length limit", new = "No limit on length")),
+            skills = listOf(SkillEdit(DeckSkills.WRITE_GUIDE_NAME, old = "Write it as a textbook, not notes.", new = "Write it as a textbook, never as notes.")),
         )
         val out = LabPrompt.apply(v, shipped(), LabPrompt.skills(v, skills))
         assertTrue("## The skill write-guide, written in" in out)
-        assertTrue("No limit on length" in out)
-        assertFalse("No length limit" in out.substringAfter("## The skill write-guide"))
+        assertTrue("Write it as a textbook, never as notes." in out)
+        assertFalse("Write it as a textbook, not notes." in out.substringAfter("## The skill write-guide"))
         // The other skills untouched.
         assertEquals(skills.filter { it.name != DeckSkills.WRITE_GUIDE_NAME }, LabPrompt.skills(v, skills).filter { it.name != DeckSkills.WRITE_GUIDE_NAME })
     }
