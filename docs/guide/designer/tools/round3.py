@@ -3,7 +3,7 @@
 For a target of Level or Rank T, every total N the card's arithmetic allows, from T (two Rank 0 Xyz) to 2T − 1 (a Level 1
 Fusion), each with its one split: two Xyz of Rank R = N − T and a Fusion of Level F = 2T − N. The rows the deck pays are in
 full colour; the rest are the same shapes, fainter, with what is missing in words — the reference and the deck's own answer
-at once. The deck here is kai's range as Ranks and Levels only (Xyz pairs at 2, 3, 4, 5 and 7; Fusions at Levels 1 to 5).
+at once. The deck here is the sample range, as Ranks and Levels only (Xyz pairs at 2, 3, 4, 5 and 7; Fusions at Levels 1 to 5).
 
     python3 -I round3.py <designer.json> <fonts.css> <out_dir>   (then shoot.js, and boards3.py for the boards)
 

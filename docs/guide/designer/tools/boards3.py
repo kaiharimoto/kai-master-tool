@@ -30,7 +30,7 @@ def board(name, title, rows, note):
     print(name, b.size)
 
 
-NOTE = ("kai's range as Ranks and Levels only (Xyz pairs at 2, 3, 4, 5, 7; Fusions at Levels 1 to 5), every split from "
+NOTE = ("The sample range, as Ranks and Levels only (Xyz pairs at 2, 3, 4, 5, 7; Fusions at Levels 1 to 5), every split from "
         "Lookups.Cannons.splits (BookDesignerSamplesTest): full colour where it pays, fainter with what it needs where not.")
 board("cannons3-rods", "Cannons by the Level or Rank you hit, round three: desktop", [
     [("Desktop composition, at 1366 · light", "r3-desk-light.png"), ("dark", "r3-desk-dark.png")],

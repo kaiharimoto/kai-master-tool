@@ -180,7 +180,7 @@ kai, 2026-12-08 17:35Z: draw the method a player memorises.
   - **R = N − T**: two Xyz of that Rank;
   - **F = 2T − N**: the Fusion's Level.
 - **kai's examples.** Level 8 at 13 cards is 5 + 5 + 3, and 5 + 3. At 12 it is 4 + 4 + 4, and 4 + 4.
-- **The Extra Deck decides which rows exist.** kai plays no Level 6 Fusion. `Lookups.Cannons.solve` decides here, and nothing
+- **The Extra Deck decides which rows exist.** A deck with no Level 6 Fusion has no row that needs one. `Lookups.Cannons.solve` decides here, and nothing
   is typed.
 - **Levels 6, 7 and 8 lead,** each as its own small panel. Each panel shows the Level, the totals that pay it, and for each
   total the pieces as lengths.
@@ -270,12 +270,12 @@ The game's ranges are `Cannons.XYZ_RANKS` and `FUSION_LEVELS`, both read from th
 - for every target 1 to 13, both sums and `paid` against the deck's own `solve`;
 - the words of what is missing.
 
-**The deck on the board is kai's range** (17:55Z), written as Ranks and Levels only, because the repository is public: Xyz
+**The deck on the board is the sample range** (17:55Z), written as Ranks and Levels only, because the repository is public: Xyz
 pairs at Ranks 2, 3, 4, 5 and 7, and Fusions at Levels 1 to 5. In the app the rows come from the deck itself, through
 `Lookups`.
 
 **The targets are Levels or Ranks 4, 6, 7, 8, 9 and 10** (kai, 18:00Z). What the range pays, from
-`BookDesignerSamplesTest.kaisRangePaysWhatTheLeadWorkedByHand`:
+`BookDesignerSamplesTest.theSampleRangePaysWhatTheLeadWorkedByHand`:
 
 | Level or Rank | Totals paid |
 |---|---|
