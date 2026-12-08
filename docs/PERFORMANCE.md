@@ -594,6 +594,36 @@ minute's cost: its frames' drawing (`WindowFrames.drawingSince`: Compose's own w
 collections in it. The lead's rule for shipping it: on by default at a checkpoint, with a preference to turn it off, only if
 private bytes come back at rest with no frame-time cost on waking and the same pixels.
 
+**The give-back's soak** (48167558243 on 8b3bb77c, 2026-12-08; `windows-latest`, so WARP; seeded as kai-crews-chessy-builder;
+two crews of four legs, ten minutes of rest, then a wake: input and one more crew; no forced collection, no NMT; one run of
+each, read from the app's own lines). The give-back went on 2 minutes into the first crew, since the app rests while crews
+run with nobody there, and came off at the wake.
+
+| MB, or as said | window, off | window, on | minimised, off | minimised, on |
+|---|---|---|---|---|
+| private at the first leg's end | 807 | 791 | 655 | 755 |
+| private at rest, 10 min after the last crew | 933 | **790** | 732 | **699** |
+| — change from the first leg's end | +126 | **−1** | +77 | **−56** |
+| heap committed at rest (after the last collection) | 280 (119) | 142 (85) | 232 (97) | 150 (84) |
+| the collector, start to the second crew's end: young, concurrent, full (ms) | 104, 76, 13 (1,196) | 259, 180, 12 (1,833) | 155, 190, 0 (675) | 204, 184, 0 (928) |
+| the wake's minute: frames, median / p95 / worst drawing | 2,098: 1.1 / 3.6 / 17.1 ms | 1,928: 1.2 / 4.1 / 32.5 ms | none (minimised) | none |
+| the wake's minute: collections (ms) | 3 (66) | 17 (110) | 8 (15) | 12 (29) |
+
+- **It gives memory back.** At rest with the window, 790 MB against 933: 143 MB less. Against each run's own start, about 130
+  MB less in either window state (−1 against +126, −56 against +77). The heap committed holds at 142–150 MB over a live set of
+  85, instead of 232–280 over 97–119.
+- **It costs collections.** During the crews the app is at rest, so the give-back is on there too, and the collector ran
+  about twice as often: 637 ms more by the second crew's end with the window (about 0.06 % of 17 minutes), 253 ms more
+  minimised. On
+  waking the heap grows back: 17 collections in the first minute against 3, 110 ms against 66. The frames' drawing in that
+  minute was p95 4.1 ms against 3.6 and worst 32.5 ms against 17.1. That is one run of each on WARP, so it is not yet known
+  how much of the worst frame is the give-back and how much is the run.
+- **The same pixels.** Nothing that draws changed, and Studio's shots on the push's build (48167467924) passed with the switch
+  off. With it on, only the collector's settings change.
+- **Seen in passing**: the windowed runs, off and on alike, made 12–13 full collections by the second crew's end (G1 Old
+  Generation, 699–740 ms) while drawing, where the minimised made none. Something asks for them while the window draws on
+  WARP. It is not the give-back, and it is not looked into here.
+
 **What the soak adds** (measuring only; built 2026-12-08 on the orchestrator's word, the give-back variant left to kai):
 - **A crew is counted as a crew** (`perf/SoakCrews.kt`): it is over when its crew is (`CrewSnapshot.over`, or a limit), each
   leg's end and the crew's are said with the crew's id ("soak: crew 1 leg 2 ended · crew <id> · …", "soak: crew 1 ended ·
