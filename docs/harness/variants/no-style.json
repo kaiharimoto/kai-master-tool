@@ -1,0 +1,6 @@
+{
+  "id": "no-style",
+  "gap": "style",
+  "note": "The writing style section entered the write prompt by decision (2026-12-08) without a trial. Leave it out, to measure what it changes; kai's reads-better pick decides.",
+  "prompt": [ { "op": "remove_section", "section": "How you write at length" } ]
+}

@@ -1,0 +1,6 @@
+{
+  "id": "clear-written",
+  "gap": "H3",
+  "note": "Every written chapter stays whole in the history as its call's input, and nothing is summarised inside a run, so a long book outgrows a 128,000-token window. Keep a kept chapter as a line once four newer turns stand after it.",
+  "loop": { "clear_written": true }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "book-tools-only",
+  "gap": "H1",
+  "note": "A write run is offered 155 tools, about 35,000 tokens of specs a round, of which about 31,000 are tools a book never uses (CI run 47970788984). Offer only the tools a book is written with.",
+  "tools": {
+    "only": ["reader_guide", "memory_read", "memory", "skill_view", "todo_write", "get_deck", "list_webs", "get_web", "get_siding", "search_cards", "card_info", "resolve_cards", "calculate", "hand_odds", "playbook_search", "playbook_read"]
+  }
+}
