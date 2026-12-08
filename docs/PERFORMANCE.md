@@ -573,11 +573,12 @@ kai-crews-chessy-builder; three crews of four legs each; `gc` on; read from the 
 - **The JVM's own native memory does not grow with crews.** Beyond the heap and its metadata it holds at 95–106 MB: no
   threads left behind (2 MB of stacks), no direct buffers, no arenas kept.
 - **What moves is outside the JVM, and collections free it.** Within the crews the minute line's rest rose while the panel drew
-  streamed answers (to 622 MB at 15:24:49). Each large fall came with a collection, since G1 resizes the heap only at one: 622
-  → 506 as the heap committed went 270 → 304, 618 → 591 as it went 288 → 280, and 602 → 524 as it went 290 → 312 → 288. After the last crew, what is
-  not the JVM's stood at 432 MB, near where crew 1 left it (423). With 48077019605's drop after its forced collection, two runs
-  now show that **the drawn native memory is held by Java objects and freed when they are collected**. Which library owns it
-  NMT cannot say, since it tracks only the JVM's own. Skia's wrappers stay the likely holders, an inference.
+  streamed answers (to 622 MB at 15:24:49). Each large fall came with a collection, since G1 resizes the heap only at one:
+  622 → 506 as the heap committed went 270 → 304, 618 → 591 as it went 288 → 280, and 602 → 524 as it went 290 → 312 →
+  288. After the last crew, what is not the JVM's stood at 432 MB, near where crew 1 left it (423). With 48077019605's drop
+  after its forced collection, two runs now show that **the drawn native memory is held by Java objects and freed when they
+  are collected**. Which library owns it NMT cannot say, since it tracks only the JVM's own. Skia's wrappers stay the likely
+  holders, an inference.
 - **NMT's cost is small here**: about 5 MB of its own. Private bytes stayed within the spread of the run without it (909, 996,
   953, 945 against 876, 965, 1,014, 926). In this run the forced collection after crew 3 gave back only 8 MB (953 → 945),
   because collections during the crew had already freed most of it.
