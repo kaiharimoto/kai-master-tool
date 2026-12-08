@@ -8,6 +8,8 @@ param(
     [string]$VersionB = "9.9.2"
 )
 $ErrorActionPreference = 'Continue'
+# The soaks' own window finding and closing (KaiWin, Get-ProcessTree): a window found across the launcher's whole tree.
+. (Join-Path $PSScriptRoot '..\configs\windows.ps1')
 $Proof = (Resolve-Path $Proof).Path
 $data = Join-Path $env:APPDATA 'NeueMasterTool'
 $log = Join-Path $data 'logs\neue.log'
@@ -99,9 +101,13 @@ function Run([string]$Label, [string]$Options = '', [int]$Hold = 30, [string]$Un
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $closed = $false
     if (-not $p.HasExited) {
-        $p.Refresh()
-        $closed = $p.CloseMainWindow()
-        # No main window found: taskkill without /F asks the process's windows to close, as a person's close does; never a kill.
+        # As the soaks close it (tools/configs/windows.ps1): WM_CLOSE to the app's window, found across the launcher's tree,
+        # as a person's close does. Else the process's main window; else taskkill without /F, which asks its windows to close.
+        $h = [KaiWin]::Find([uint32[]](@(Get-ProcessTree $launcher.Id) + $p.Id))
+        if ($h -ne [IntPtr]::Zero) {
+            $closed = if ([KaiWin]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)) { 'WM_CLOSE' } else { $false }
+        }
+        if (-not $closed) { $p.Refresh(); if ($p.CloseMainWindow()) { $closed = 'main window' } }
         if (-not $closed) { & taskkill /PID $p.Id 2>&1 | Out-Null; $closed = 'taskkill' }
     }
     $killedAlive = $null
@@ -232,7 +238,10 @@ if ($at -ge 0) {
     if ($b) {
         $null = $b.Handle
         $script:pids += $b.Id
-        $b.Refresh(); if (-not $b.CloseMainWindow()) { & taskkill /PID $b.Id 2>&1 | Out-Null }
+        $hb = [KaiWin]::Find([uint32[]]@($b.Id))
+        if ($hb -eq [IntPtr]::Zero -or -not [KaiWin]::PostMessage($hb, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)) {
+            $b.Refresh(); if (-not $b.CloseMainWindow()) { & taskkill /PID $b.Id 2>&1 | Out-Null }
+        }
         if (-not $b.WaitForExit(120000)) { Stop-Process -Id $b.Id -Force; $script:notes += "B's first run was alive 120 s after it was asked to close, ended by force" }
     }
 } else {
