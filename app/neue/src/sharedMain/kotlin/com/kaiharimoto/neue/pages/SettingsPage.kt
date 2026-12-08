@@ -322,8 +322,6 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                             "High-resolution art",
                             (if (prefs.hdArt && neue.waitingForWifi) "Waiting for Wi-Fi. " else "") +
                                 "${art.describe()}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.",
-                            // The live status is the point of the help here: none of it is cut off.
-                            helpLines = 6,
                             onToggle = { neue.update { it.copy(hdArt = !it.hdArt) } },
                         ) {
                             FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -362,7 +360,7 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                 host.lounge?.takeIf { it.available }?.let { lounge ->
                     Column {
                         SectionTitle(7, "The Lounge")
-                        LoungeSection(lounge) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
+                        LoungeSection(lounge) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
                     }
                 }
                 var next = if (host.lounge?.available == true) 8 else 7
@@ -370,7 +368,7 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                 host.operator?.takeIf { it.available }?.let { op ->
                     Column {
                         SectionTitle(next, "Claude at your desk")
-                        OperatorSection(op) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
+                        OperatorSection(op) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
                     }
                     next++
                 }
@@ -378,7 +376,7 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                 host.site?.let { site ->
                     Column {
                         SectionTitle(next, "Your site")
-                        SiteSection(site) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
+                        SiteSection(site) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
                     }
                     next++
                 }
@@ -386,7 +384,7 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                 host.lab?.let { lab ->
                     Column {
                         SectionTitle(next, "The harness lab")
-                        LabSection(lab, neue.prefs.lab) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
+                        LabSection(lab, neue.prefs.lab) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
                     }
                     next++
                 }
@@ -412,7 +410,6 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                             "Diagnostics",
                             "One file to send when something goes wrong: the app's log, a crash it caught, and two weeks of Ai's runs — " +
                                 "rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
-                            helpLines = 4,
                         ) {
                             Action(d.working ?: "Save the file", d::save, enabled = d.working == null, reason = "Working")
                         }
@@ -467,7 +464,6 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
             "Remote",
             if (aiOn) "Your phone, paired with this computer, follows ${ai.name}'s crews, answers their questions and starts or stops them while you are away from the desk — on this network, or away from home when Also through your door is on; every yes signed after you unlock the phone. The door listens only while it is open here. Letters a phone sends through sync are taken at each sync while ${ai.name} is on."
             else "The assistant is off: the door is closed and nothing a phone sends is acted on — not through the door, not through sync. Unpair a phone here.",
-            helpLines = 4,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // Several networks (Wi-Fi and a cable, a VPN): the person picks the one the phone shares; one, said.
@@ -517,7 +513,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
     ai.phoneRemote?.let { remote ->
         val scope = rememberCoroutineScope()
         var said by remember { mutableStateOf<String?>(null) }
-        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Ai › Remote and choose Pair a phone.", helpLines = 4) {
+        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Ai › Remote and choose Pair a phone.") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val desk = remote.desk
                 val locked = remember(desk) { remote.refusal() }
@@ -713,7 +709,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     // Heavy Swarm (Phase X): a standing study of a deck, its drafts kept or undone by the advisor; the desk's alone, the
     // person's switch alone (`AiSettings.INTERNAL`). Off, nothing of it is built.
     if (ai.crews.here) {
-        SettingRow("Heavy Swarm", "A standing study of a deck: units draft what ${ai.name} learns, the app's gates check it, and the advisor keeps or undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing of it runs.", helpLines = 3) {
+        SettingRow("Heavy Swarm", "A standing study of a deck: units draft what ${ai.name} learns, the app's gates check it, and the advisor keeps or undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing of it runs.") {
             Toggle(prefs.heavySwarm, { on ->
                 // Off: every campaign's loop and units end, the desk may sleep, and the start at login is taken out.
                 if (!on && ai.h.swarmStarted) ai.h.swarm.campaigns.switchedOff()
@@ -730,13 +726,13 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     val usage by produceState(emptyList<String>(), ai.prefs.connections) {
         value = AiUsageTools.usageLines(ai.traces.read(8), System.currentTimeMillis(), ai.prefs.connections)
     }
-    SettingRow("Usage", "What ${ai.name}'s runs used on this device, by connection: an API's dollars at list prices, and a plan's use as the app counted it — an estimate, since the plan's own meter cannot be read yet.", helpLines = 4) {
+    SettingRow("Usage", "What ${ai.name}'s runs used on this device, by connection: an API's dollars at list prices, and a plan's use as the app counted it — an estimate, since the plan's own meter cannot be read yet.") {
         Column { usage.forEach { Words(it.trim()) } }
     }
     RemoteRows(ai, neue, aiOn = true)
     // Agents' models (O.3c): the panel's by default; a preset is the person's choice, resolved when a run starts.
     if (ai.crews.here) {
-        SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts, workers and advisors, each on any connection you have set up. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. Your own sets each kind of agent by hand. The start dialog shows what each comes to.", helpLines = 4) {
+        SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts, workers and advisors, each on any connection you have set up. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. Your own sets each kind of agent by hand. The start dialog shows what each comes to.") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Choice.menu(prefs.routes.preset, Routes.PRESETS, { Routes.words(it).substringBefore(':') }, { p ->
                     neue.update { it.copy(ai = it.ai.copy(routes = if (p == Routes.CUSTOM) it.ai.routes.custom() else it.ai.routes.copy(preset = p))) }
@@ -763,7 +759,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     if (prefs.connection != null) {
         val sp = prefs.sleep
         fun set(f: (SleepProfile) -> SleepProfile) = neue.update { it.copy(ai = it.ai.copy(sleep = f(it.ai.sleep).sanitised())) }
-        SettingRow("Sleep", "How Sleep with ${ai.name} runs: the minutes it may take, a spending cap at list prices, its connection and thinking, and whether it proposes merges and distils. Every change it proposes still waits for your Keep.", helpLines = 4) {
+        SettingRow("Sleep", "How Sleep with ${ai.name} runs: the minutes it may take, a spending cap at list prices, its connection and thinking, and whether it proposes merges and distils. Every change it proposes still waits for your Keep.") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Choice.menu(sp.minutes, listOf(5, 10, 20, 30, 60, 120, 240).let { if (sp.minutes in it) it else (it + sp.minutes).sorted() }, { "$it min" }, { m -> set { p -> p.copy(minutes = m) } })
@@ -791,7 +787,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         val sched = ai.crews.schedules
         LaunchedEffect(Unit) { sched.read() }
         val scope = rememberCoroutineScope()
-        SettingRow("Schedules", "Crews ${ai.name} runs on a rhythm, each one a yes of yours. They run on the computer that said yes, while the app is open, each run a new conversation.", helpLines = 4) {
+        SettingRow("Schedules", "Crews ${ai.name} runs on a rhythm, each one a yes of yours. They run on the computer that said yes, while the app is open, each run a new conversation.") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (sched.list.isEmpty()) Words("None yet.")
                 sched.list.forEach { s ->
@@ -884,7 +880,6 @@ private fun BackupsSection(b: BackupCenter) {
         (last?.let { "Last: ${com.kaiharimoto.neue.backup.BackupCenter.date(it.manifest.at)} · ${it.manifest.reason.lowercase()}. " } ?: "None yet. ") +
             "One is made by itself the first time a new version opens, before it changes anything, and once a week; the last ten are kept. " +
             "Each holds your decks, webs, Prep, settings, Ai's notes and your own pictures.",
-        helpLines = 5,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(b.working ?: "Back up now", b::backUpNow, enabled = b.working == null, reason = "Working")
@@ -949,7 +944,7 @@ private fun SwarmRows(ai: AiState) {
         }
     }
     val running = shown.map { it.first }
-    SettingRow("Campaigns", "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes full of units. Its spending only warns past your line.", helpLines = 3) {
+    SettingRow("Campaigns", "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes full of units. Its spending only warns past your line.") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             shown.forEach { (c, v) ->
                 Words("${c.name}: ${v.state} · ${v.running.size} running · ${v.ended.size} ended · ${WarnLine.words(WarnLine.read(v, swarm.campaigns.day(System.currentTimeMillis()), c.warnAt))}")
@@ -981,8 +976,12 @@ private fun SwarmRows(ai: AiState) {
     }
 }
 
+/**
+ * One setting: its label and its help in the first three modules, the control beside them (under them on a phone). The help
+ * is never cut: it says what to type, click or paste, and a cut line hid the end of an instruction (slice 9, The Lounge).
+ */
 @Composable
-private fun SettingRow(label: String, help: String, helpLines: Int = 3, onToggle: (() -> Unit)? = null, control: @Composable () -> Unit) {
+private fun SettingRow(label: String, help: String, onToggle: (() -> Unit)? = null, control: @Composable () -> Unit) {
     val whole = onToggle != null && LocalTouchFirst.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
     // Narrow (a phone, v1.3.5), the label and its help stand over the control rather than
@@ -996,7 +995,7 @@ private fun SettingRow(label: String, help: String, helpLines: Int = 3, onToggle
         Column(row, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column {
                 Words(label)
-                Words(help, quiet = true, maxLines = helpLines + 3)
+                Words(help, quiet = true)
             }
             Box(Modifier.fillMaxWidth()) { control() }
         }
@@ -1010,7 +1009,7 @@ private fun SettingRow(label: String, help: String, helpLines: Int = 3, onToggle
             // Three modules for the label and its help, the control on the fourth (board `03-settings`).
             Column(Modifier.width(NuGrid.span(3))) {
                 Words(label)
-                Words(help, quiet = true, maxLines = helpLines)
+                Words(help, quiet = true)
             }
             Box(Modifier.weight(1f)) { control() }
         }
