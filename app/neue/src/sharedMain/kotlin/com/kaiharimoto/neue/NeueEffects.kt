@@ -1,8 +1,6 @@
 package com.kaiharimoto.neue
 
 import com.kaiharimoto.neue.kit.Ambient
-import kotlinx.coroutines.withTimeoutOrNull
-import com.kaiharimoto.neue.perf.showsWork
 import com.kaiharimoto.neue.perf.LiveFaces
 import com.kaiharimoto.neue.perf.guardMemory
 import com.kaiharimoto.neue.remote.RemoteDoor
@@ -62,15 +60,8 @@ import kotlinx.coroutines.withContext
 fun NeueEffects(h: NeueHolders) {
     val neue = h.neue
     val state = h.builder
-    // Ambient motion's rest (docs/PERFORMANCE.md §1): idle after a minute without input; Ai's work and shows keep it moving, never past ten.
+    // Ambient motion's rest (docs/PERFORMANCE.md §1): idle after a minute without input, whether or not Ai works (§2.2b).
     LaunchedEffect(Unit) { Ambient.watch() }
-    LaunchedEffect(Unit) {
-        // Some of the work is not snapshot state (a swarm's units, a study's job): read again every half minute too.
-        while (true) {
-            Ambient.held = h.showsWork()
-            withTimeoutOrNull(30_000L) { snapshotFlow { h.showsWork() }.first { it != Ambient.held } }
-        }
-    }
     // The memory guard (docs/PERFORMANCE.md §1): the desk only; Android ends an app for memory itself.
     LaunchedEffect(Unit) {
         if (Platform.os == DesktopOs.ANDROID) return@LaunchedEffect

@@ -18,12 +18,12 @@ import kotlin.time.TimeSource
  *
  * One clock, the last input (a pointer, a key, speech heard):
  * - **awake** for [idleAfterMs] after it;
- * - **held** awake past that while something shows work or plays by itself ([held]: Ai working, talk mode, the
- *   takeover, Chessy's room), but only until [awayAfterMs] after the last input. Crews run all night with nobody there,
- *   and their faces must rest too;
+ * - **at rest** after that, **whether or not Ai works** (kai's PC, 2026-12: left overnight with Chessy docked while Ai
+ *   works, nobody at the desk). Work draws only what it changes itself (words streamed, a tool's line, a status); until
+ *   1.2.21 it held faces awake for ten minutes past the last input, and that is the scenario of record now;
  * - **at rest at once** when the window loses focus ([rest]), and **away** at once when it is minimised or the session
- *   locks ([gone]). The next input wakes it either way. Two windows (a handover, the presenter's console) cannot leave a
- *   stale flag behind: there is only the clock.
+ *   locks ([gone]), or [awayAfterMs] after the last input. The next input wakes it either way. Two windows (a handover,
+ *   the presenter's console) cannot leave a stale flag behind: there is only the clock.
  *
  * At rest, motion holds the frame it last drew and asks for nothing. **Real content is never ambient**: streaming text, a
  * replay or a take playing, a presentation, dice in the air, a card carried. Those move because someone asked for them,
@@ -36,7 +36,7 @@ object Ambient {
     /** No input for this long and ambient motion holds still. */
     var idleAfterMs: Long = IDLE_AFTER_MS
 
-    /** No input for this long and even work in hand ([held]) no longer keeps it moving. */
+    /** No input for this long and nobody is taken to be there ([isAway]): zen's float holds too. */
     var awayAfterMs: Long = AWAY_AFTER_MS
 
     private val origin = TimeSource.Monotonic.markNow()
@@ -45,9 +45,6 @@ object Ambient {
     @Volatile private var lastInput = 0L
     private var idle by mutableStateOf(false)
     private var away by mutableStateOf(false)
-
-    /** Something shows work or plays by itself: keeps motion awake past [idleAfterMs], never past [awayAfterMs]. */
-    var held by mutableStateOf(false)
 
     /**
      * Never at rest: ambient motion as it was before 1.2.19, for measuring the difference (the desktop's
@@ -63,7 +60,7 @@ object Ambient {
     val isAway: Boolean get() = away
 
     /** Ambient motion may ask for frames now. Snapshot state: read it in a `snapshotFlow` to wait. */
-    val awake: Boolean get() = alwaysAwake || !idle || (held && !away)
+    val awake: Boolean get() = alwaysAwake || !idle
 
     /** Input came in: a pointer event, a key, speech heard, the window focused. Cheap enough for every move. */
     fun input() {
@@ -75,7 +72,7 @@ object Ambient {
     /** How long since the last input, in milliseconds (the memory guard's "nobody is using it"). */
     fun sinceInputMs(): Long = now() - lastInput
 
-    /** At rest now: the window lost focus. Work in hand keeps it moving until [awayAfterMs] after the last input. */
+    /** At rest now: the window lost focus. */
     fun rest() {
         if (!idle) idle = true
     }
