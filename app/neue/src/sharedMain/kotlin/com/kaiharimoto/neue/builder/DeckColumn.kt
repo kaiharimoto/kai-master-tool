@@ -966,6 +966,8 @@ private fun DeckSectionPane(
     val aimed = section == DeckSection.SIDE && neue.touchFirst && neue.prefs.poolToSide
     // A section's taps are counted together (rec 11): a double-tap that drifts is still the first card's.
     val taps = rememberTapSurface(repeats = false, key = section)
+    // How each finger's tap on the section was counted, in the trace the tablet's walk keeps (2026-12-08).
+    taps.trace = { neue.noteAction("$section $it") }
     val labelRoom = if (pieces.pieces > 1) with(density) { nameTab.toPx() } else 0f
     val placer = PiecePlacer(fit.columns, fit.cardWidth, fit.cardHeight, gapPx, pieces, crack, rolePieces, zenGapPx, zenAbove, labelRoom, gapY = gapYPx)
     // Room for every group's name twice over: zen measures them on every frame it floats.

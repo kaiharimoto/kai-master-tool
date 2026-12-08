@@ -92,6 +92,12 @@ fun rememberPress(): Press {
 class TapSurface(repeats: Boolean) {
     internal val burst = TapBurst(repeats)
 
+    /**
+     * Where a surface says how each finger's tap was counted, for a trace (the tablet's walk, 2026-12-08): the burst it
+     * found, the event times and place of the press, the burst it left, and which surface counted it. Plain; null is silent.
+     */
+    var trace: ((String) -> Unit)? = null
+
     /** The first card's own answer to the burst, run again for its double-tap and repeats. */
     internal var anchor: ((TouchGesture) -> Unit)? = null
 }
@@ -468,8 +474,13 @@ private suspend fun AwaitPointerEventScope.touch(
     when (end) {
         TouchEnd.UP -> {
             val at = (origin + down.position) / density
+            val was = if (taps.trace != null) taps.burst.toString() else ""
             taps.burst.press(down.uptimeMillis, at.x, at.y, 0)
             val result = taps.burst.release(upAt)
+            taps.trace?.invoke(
+                "tap ${result.kind} down ${down.uptimeMillis % 100_000} up ${upAt % 100_000} at ${at.x.toInt()},${at.y.toInt()} " +
+                    "card at ${(origin.x / density).toInt()},${(origin.y / density).toInt()} was $was now ${taps.burst} surface ${taps.hashCode()}",
+            )
             if (result.kind == TapBurst.Kind.TAP) {
                 val first: (TouchGesture) -> Unit = { gesture -> onGesture(gesture, down.position) }
                 taps.anchor = first
