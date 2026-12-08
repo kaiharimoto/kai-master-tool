@@ -298,6 +298,13 @@ kai's PC drew 63 frames a second minimised on 1.2.20, and nobody can see one of 
   stops a minimised window's display link by itself is a reading of Skiko's code, not a measurement. Linux follows the same
   path as Windows (OpenGL or software).
 - **Where Skiko keeps no such cache** (a Skiko that changed), nothing is stopped and the log says so once.
+- **What the windowed test proves** (`MinimisedStopTest`, under Xvfb in build-app's Neue job): the stop on Skiko's
+  **software** path only (from c50c7d23, "drawn by SOFTWARE_FAST" in its line). Its OpenGL path under Xvfb is Mesa's, whose
+  libGLX finaliser deadlocked the test JVM's exit now and again (2 of 4 runs here; an hour on the orchestrator's build
+  48014938598): the VM thread waiting for the X display's lock in `XESetCloseDisplay`, AWT's X thread holding it in
+  `XGetWindowProperty` with its error handler parked at the exit's safepoint. Both redrawers ask `isShowing()` before
+  every frame, so the same code is proved; the Linux OpenGL and the Windows Direct3D redrawers themselves are not drawn by
+  any test: kai's Direct3D is read only from kai's own minute lines, minimised.
 
 `MinimisedStopTest`, a real window under Xvfb (`NEUE_WINDOW_TESTS=1`; CI's Neue job runs it and fails if it was skipped): 0
 draws and 0 frames counted over 40 changes while minimised; the first frame back held every streamed word and the latest
