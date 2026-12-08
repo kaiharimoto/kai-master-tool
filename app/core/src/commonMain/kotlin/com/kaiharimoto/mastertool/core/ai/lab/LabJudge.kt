@@ -60,8 +60,39 @@ object LabJudge {
         is Block.Table -> (listOf(b.header) + b.rows).joinToString("\n") { it.joinToString(" | ") }
         is Block.CardNotes -> b.cards.joinToString("\n") { "- ${card(it)}" }
         is Block.Callout -> "${b.kind.replaceFirstChar { it.uppercase() }}: ${b.text}" + if (b.card.isNotBlank()) " (${b.card})" else ""
+        // The textbook's blocks (checkpoint 3): written ones in their words; what the app works out from the deck when it
+        // draws is named, as the cells are, so both books are read the same way.
+        is Block.Chart -> if (b.computed) "[A chart the app draws: ${b.kind} of ${b.role.ifBlank { b.cards.joinToString() }} in ${b.hand} cards]" else
+            "Chart" + (if (b.title.isNotBlank()) " “${b.title}”" else "") + ": " +
+                (b.bars.map { "${it.label} ${num(it.value)}${b.unit}" + if (it.low != null && it.high != null) " (${num(it.low)}–${num(it.high)})" else "" } +
+                    b.series.map { se -> se.name + " " + se.points.joinToString(", ") { p -> p.joinToString("→") { num(it) } } }).joinToString("; ") +
+                if (b.source.isNotBlank()) " — source: ${b.source}" else ""
+        is Block.Formula -> "Formula" + (if (b.ref.isNotBlank()) " (${b.ref})" else "") + ": ${b.math}" + if (b.words.isNotBlank()) " — ${b.words}" else ""
+        is Block.Worked -> if (b.compute.isNotBlank()) "[A worked example the app writes: ${b.compute} for ${b.role.ifBlank { b.cards.joinToString() }} in ${b.hand} cards]" else
+            "Worked" + (if (b.title.isNotBlank()) " “${b.title}”" else "") + ":" + b.steps.joinToString("") { "\n  ${it.math}" + if (it.words.isNotBlank()) " — ${it.words}" else "" } +
+                (b.result?.let { "\n  Result: ${it.value}" + if (it.words.isNotBlank()) " — ${it.words}" else "" } ?: "")
+        is Block.Matrix -> (if (b.title.isNotBlank()) "${b.title} " else "") + "(${b.rows.label} × ${b.cols.label}):\n" +
+            (listOf(listOf("") + b.cols.heads) + b.cells.mapIndexed { i, row -> listOf(b.rows.heads.getOrElse(i) { "" }) + row }).joinToString("\n") { it.joinToString(" | ") }
+        is Block.Lookup -> "[A table the app works out from the deck: ${b.of}" + (if (b.cards.isNotEmpty()) " for ${b.cards.joinToString()}" else "") + "]"
+        is Block.Stepper -> if (b.frames.isEmpty()) "[A board the app walks through ${b.of.ifBlank { "the method" }}" + (if (b.target.isNotBlank()) " to ${b.target}" else "") + "]" else
+            "Step by step" + (if (b.title.isNotBlank()) " “${b.title}”" else "") + ":" + b.frames.mapIndexed { i, f ->
+                "\n  ${i + 1}. ${f.words}" + (if (f.math.isNotBlank()) " [${f.math}]" else "") +
+                    (f.you?.let { " You: ${(it.monsters + it.spells).joinToString().ifEmpty { "nothing" }}, ${it.hand} in hand." } ?: "") +
+                    (f.them?.let { " Them: ${(it.monsters + it.spells).joinToString().ifEmpty { "nothing" }}, ${it.hand} in hand." } ?: "")
+            }.joinToString("")
+        is Block.Claim -> "${b.kind.replaceFirstChar { it.uppercase() }}: ${b.claim}" + (if (b.mechanism.isNotBlank()) " How: ${b.mechanism}" else "") +
+            (if (b.evidence.isNotBlank()) " Evidence: ${b.evidence}" else "") + if (b.consequence.isNotBlank()) " So: ${b.consequence}" else ""
+        is Block.Choice -> "Card choice: ${b.card}" + (if (b.copies > 0) " ×${b.copies}" else "") + (if (b.why.isNotBlank()) " — ${b.why}" else "") +
+            (if (b.count.isNotBlank()) " Count: ${b.count}" else "") + if (b.instead.isNotEmpty()) " Considered instead: ${b.instead.joinToString()}" else ""
+        is Block.Abstract -> "Abstract: ${b.text}"
+        is Block.Objectives -> b.title.ifBlank { "You should now be able to" } + ":\n" + b.items.joinToString("\n") { "- $it" }
+        is Block.Term -> "Term: ${b.term} — ${b.definition}" + if (b.also.isNotEmpty()) " (also ${b.also.joinToString()})" else ""
+        is Block.Caption -> "Caption: ${b.text}"
+        is Block.Note -> "Note: ${b.text}" + if (b.source.isNotBlank()) " (${b.source})" else ""
         is Block.Unknown -> ""
     }
+
+    private fun num(v: Double): String = if (v == kotlin.math.floor(v) && kotlin.math.abs(v) < 1e9) v.toLong().toString() else v.toString()
 
     /** The judge's instructions: written for this app, in its own words. Two questions, asked apart: a book can win one and lose the other. */
     /** The longest reason a verdict keeps. */

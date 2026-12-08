@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.lab
 
+import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -82,6 +83,33 @@ class LabReadingTest {
         assertEquals(1, two.judges[1].flipped)
         assertTrue(two.words().any { "weak" in it && "Reads better: A 0, B 1" in it }, two.words().toString())
         assertTrue(two.words().any { "Claude at the desk" in it })
+    }
+
+    @Test
+    fun theJudgeReadsTheTextbooksBlocksInWords() {
+        // Checkpoint 3: the chapters a trial writes are the textbook's, so each of its blocks reaches the judge — written ones
+        // in their words, what the app works out when it draws named as such, never dropped.
+        val blocks = listOf(
+            Block.Claim("The deck wins long games", "strength", mechanism = "traps recur", evidence = "[[Labrynth Labyrinth]]", consequence = "trade one for one"),
+            Block.Choice("Arianna the Labrynth Servant", 3, why = "she searches", count = "a fourth would brick", instead = listOf("Ash Blossom & Joyous Spring")),
+            Block.Formula("F + 2R = N", words = "the Cannons' sum", ref = "4.1"),
+            Block.Worked(compute = "at-least-one", role = "Starters"),
+            Block.Worked(steps = listOf(Block.Worked.Step("1 - C(32,5)/C(40,5)", "none of eight")), result = Block.Worked.Result("one in three")),
+            Block.Matrix("When to cannon", Block.Matrix.Axis("Their field", listOf("0", "2")), Block.Matrix.Axis("Your hand", listOf("5")), listOf(listOf("wait"), listOf("fire"))),
+            Block.Lookup("cannons", from = 10, to = 12),
+            Block.Stepper(frames = listOf(Block.Stepper.Frame("Set the Cannons", you = Block.Stepper.Side(hand = 4, spells = listOf("Simultaneous Equation Cannons"))))),
+            Block.Chart("bars", title = "Games", bars = listOf(Block.Chart.Bar("Maliss", 62.0, 55.0, 69.0)), source = "Logged games"),
+            Block.Chart("copies", role = "Starters"),
+            Block.Abstract("What the chapter holds"), Block.Objectives(listOf("count your outs")), Block.Term("Out", "a card that wins"),
+            Block.Caption("The board after turn one"), Block.Note("Per the rulebook", source = "Konami"),
+        )
+        val text = LabJudge.text(GuideBook("Deck", chapters = listOf(GuideBook.Chapter("c1", "The math", sections = listOf(GuideBook.Section("s1", "All", blocks))))))
+        listOf(
+            "Strength: The deck wins long games How: traps recur", "Card choice: Arianna the Labrynth Servant ×3", "Formula (4.1): F + 2R = N",
+            "[A worked example the app writes: at-least-one for Starters", "Result: one in three", "Their field × Your hand", "2 | fire",
+            "[A table the app works out from the deck: cannons]", "1. Set the Cannons", "Maliss 62% (55–69)", "[A chart the app draws: copies of Starters",
+            "Abstract: What", "- count your outs", "Term: Out — a card that wins", "Caption: The board", "Note: Per the rulebook (Konami)",
+        ).forEach { assertTrue(it in text, "“$it” in:\n$text") }
     }
 
     @Test

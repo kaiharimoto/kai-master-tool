@@ -273,6 +273,15 @@ data class GuideMeasures(
                             is Block.Ledger -> listOf(b.side.plan, b.side.why).filter { it.isNotBlank() }.forEach { add(it) }
                             is Block.Hands -> b.hands.map { it.answer }.filter { it.isNotBlank() }.forEach { add(it) }
                             is Block.Line -> if (b.line.note.isNotBlank()) add(b.line.note)
+                            // The textbook's prose (checkpoint 3): the argument, the theory of the choices, the apparatus.
+                            is Block.Claim -> listOf(b.claim, b.mechanism, b.evidence, b.consequence).filter { it.isNotBlank() }.forEach { add(it) }
+                            is Block.Choice -> listOf(b.why, b.count).filter { it.isNotBlank() }.forEach { add(it) }
+                            is Block.Abstract -> add(b.text)
+                            is Block.Note -> add(b.text)
+                            is Block.Term -> add(b.definition)
+                            is Block.Formula -> if (b.words.isNotBlank()) add(b.words)
+                            is Block.Worked -> (b.steps.map { it.words } + listOfNotNull(b.result?.words)).filter { it.isNotBlank() }.forEach { add(it) }
+                            is Block.Stepper -> b.frames.map { it.words }.filter { it.isNotBlank() }.forEach { add(it) }
                             else -> Unit
                         }
                     }
@@ -294,6 +303,7 @@ data class GuideMeasures(
                             is Block.Engine -> b.edges.forEach { addAll(listOf(it.from, it.to)) }
                             is Block.Odds -> b.rows.forEach { addAll(it.cards) }
                             is Block.Lesson -> add(b.card)
+                            is Block.Choice -> add(b.card) // the theory of a card the deck plays; what it beat is not played
                             else -> Unit
                         }
                     }
@@ -355,6 +365,17 @@ data class GuideMeasures(
                             is Block.CardNotes -> b.cards.sumOf { n(it.note) }
                             is Block.Board -> n(b.caption)
                             is Block.Engine -> b.edges.sumOf { n(it.verb) }
+                            is Block.Claim -> n(b.claim) + n(b.mechanism) + n(b.evidence) + n(b.consequence)
+                            is Block.Choice -> n(b.why) + n(b.count)
+                            is Block.Abstract -> n(b.text)
+                            is Block.Objectives -> b.items.sumOf(::n)
+                            is Block.Term -> n(b.term) + n(b.definition)
+                            is Block.Caption -> n(b.text)
+                            is Block.Note -> n(b.text)
+                            is Block.Formula -> n(b.words)
+                            is Block.Worked -> b.steps.sumOf { n(it.words) } + (b.result?.let { n(it.words) } ?: 0)
+                            is Block.Stepper -> b.frames.sumOf { n(it.words) }
+                            is Block.Matrix -> b.cells.sumOf { r -> r.sumOf(::n) }
                             else -> 0
                         }
                     }

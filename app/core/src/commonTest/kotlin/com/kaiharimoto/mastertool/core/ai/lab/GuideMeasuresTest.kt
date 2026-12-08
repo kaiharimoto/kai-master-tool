@@ -147,6 +147,30 @@ class GuideMeasuresTest {
     }
 
     @Test
+    fun theTextbooksProseIsReadAsProseOnceThisBuildKnowsItsBlocks() {
+        // Checkpoint 3: the blocks are this build's own, so the prose a trial writes in them is measured and counted.
+        val blocks = listOf(
+            Block.Claim("It wins long games.", "strength", mechanism = "It sets a trap a turn.", evidence = "Two answers a game.", consequence = "Trade early."),
+            Block.Choice("Welcome Labrynth", 3, why = "It is the engine.", count = "Three, to see one."),
+            Block.Abstract("Why the deck is good."),
+            Block.Note("Per the author."),
+            Block.Term("Rank", "A turn of the trap cycle."),
+            Block.Worked(steps = listOf(Block.Worked.Step("1", "One way."), Block.Worked.Step("2", "Another way.")), result = Block.Worked.Result("3", "Both ways.")),
+        )
+        val book = GuideBook("Deck", chapters = listOf(GuideBook.Chapter("c", "Why", sections = listOf(GuideBook.Section("s", "S", blocks)))))
+        val prose = GuideMeasures.prose(book)
+        listOf("It wins long games.", "Trade early.", "It is the engine.", "Three, to see one.", "Why the deck is good.", "Per the author.", "A turn of the trap cycle.", "Both ways.")
+            .forEach { assertTrue(it in prose, "“$it” in $prose") }
+        assertEquals(47, GuideMeasures.words(book), "every word a reader reads, the titles included")
+        assertTrue("welcome labrynth" in GuideMeasures.played(book).map { it.lowercase() })
+        val t = GuideMeasures.textbook(book, f.deck)
+        assertEquals(1, t.claimsWhole)
+        assertEquals(1, t.choicesReasoned)
+        assertEquals(1, t.worked)
+        assertEquals(1, t.terms)
+    }
+
+    @Test
     fun theTextbookBriefAsksForWhatKaiAskedFor() {
         val b = LabBriefs.of(LabBriefs.TEXTBOOK, "Deck", com.kaiharimoto.mastertool.core.ai.TuneIntensity.QUICK, null)
         listOf("thesis", "strengths and its weaknesses", "mechanism", "evidence", "consequence", "why that card and why that many", "worked step by step", "lesson from zero", "hardest to use well", "padding is not")
