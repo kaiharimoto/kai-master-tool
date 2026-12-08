@@ -225,7 +225,7 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   deck (§5), the lens row 32 (a finger's 56) and a foot of 24. `DeckColumn` reads them; its side padding, rules and grid
   padding are gone (the deck runs pane edge to pane edge).
 - **The side column** (`BuilderPage.SideColumn`): Groups and the card (the Groups part twelve lines, 360, on the desk; on
-  touch as tall as it needs up to half the column), Groups alone, the card alone (`CardPart`, `Inspector.kt`: the card
+  touch as tall as it needs, leaving the card part 240), Groups alone, the card alone (`CardPart`, `Inspector.kt`: the card
   140 wide with `Copies in the deck` and `Artwork i / n` beside it, then its name, kind, standing, figures, text and the
   folds), or Ai (the panel docks in the column's place on the builder; the shell docks it on every other page).
 - **Layers** (`PaneLayer`): a pane that does not fit comes out over the deck from its own edge on paper, until Esc, Back, a
@@ -236,7 +236,9 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   palettes, the one in use chosen). `Hide` is on the Questions line.
 - **The phone**: the dock's tabs are `Cards · Groups · Card` (Card shows the last card read). Its upright deck height counts
   the same name lines the deck draws (`nameLines`), or the side deck ran under the dock's rule.
-- **The pool's head wraps** rather than run out of a 224 pane: `SearchLine`'s words and the lists row are `FlowRow`s.
+- **The pool's head wraps** rather than run out of a 224 pane: `SearchLine`'s words (a tablet's `Hide` first among them)
+  and the lists row are `FlowRow`s. At the desk's 344 the field takes its own line, the words under it: the word controls'
+  8 dp inset (§7, slice 5) is what keeps them off the field's line.
 - **`LayoutWidthsTest`** (core jvmTest) holds the panes, the steps, the hidden panes and the cards to LAYOUT.md's tables at
   1920, 1600, 1440, 1366 and 1280 (laptop), the tablet both ways and the phone. Groups-on is held to "never above the table
   + 0.5" and "never below `tools/budgets.json` `builderCards`" and prints its share of the plain card (decision (a),
