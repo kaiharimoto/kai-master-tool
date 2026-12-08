@@ -41,6 +41,7 @@ class BookTextbookTest {
         File("build/report-samples").resolve("textbook-slides.pdf").writeBytes(slides)
         val html = BookHtml.render(book, GuideTestType.raw, faces, { null }, "8 December 2026", deck = BookSample.textbookMain, marks = marks, fallback = GuideTestType.fallback, extra = BookSample.cannonsExtra)
         File("build/report-samples").resolve("textbook.html").writeText(html)
+        File("build/report-samples").resolve("textbook.json").writeText(GuideBook.write(book.withIds()))
         assertTrue("class=\"figure\"" in html && "class=\"math\"" in html, "the charts' marks and the formulas' bars are groups of their own")
     }
 
