@@ -137,6 +137,16 @@ internal object PerfStudio {
         val (goneFrames, goneFps) = asked(scene, clock, 3_000)
         l.add("zen deep, Ambient away (minimised): $goneFrames frames in 3 s (${ms(goneFps)} a second); waiters ${FrameAskers.of(scene)}")
         Ambient.input()
+        // Away (ten minutes idle, minimised, locked), then input: the float holds, then floats on from where it was.
+        Ambient.gone()
+        clock.run(5)
+        val heldAt = h.zen.time
+        clock.run(30)
+        val stillAt = h.zen.time
+        Ambient.input()
+        clock.run(30)
+        l.add("zen deep, the float's clock: ${ms(heldAt.toDouble())} s when away began, ${ms(stillAt.toDouble())} s after 30 frames away, " +
+            "${ms(h.zen.time.toDouble())} s after 30 frames back")
         // What a frame of zen changes: the float's clock is read in each card's layer and in the shadows' draw.
         val shadowsOff = h.zen.deep
         l.add("zen deep: the float's clock advances while deep > 0 ($shadowsOff); nothing in ZenClockwork reads focus, Ambient or time since input")

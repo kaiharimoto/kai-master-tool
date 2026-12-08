@@ -314,6 +314,8 @@ jobs:
           shoot --page=builder --name=builder-chessy --groups=true --ai=panel --persona=chessy
           # kai's own window as it rests (2026-12-07): Ink, Chessy in the bar, groups Fitted, a card selected and inspected.
           shoot --page=builder --name=builder-kai --theme=ink --groups=true --arrange=fitted --persona=chessy --select=main:3 --questions=demo
+          # Zen deep as nobody sees it (minimised, locked, ten minutes idle): the float holds, so it asks for nothing.
+          shoot --page=builder --name=zen-away --groups=true --zen=deep --rest=away
           ls -l "$out"
 
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.

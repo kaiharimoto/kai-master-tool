@@ -55,6 +55,13 @@ object Ambient {
      */
     var alwaysAwake by mutableStateOf(false)
 
+    /**
+     * Nobody can see the window: minimised, the session locked, the system asleep ([gone]), or [awayAfterMs] since the last
+     * input, until the next input. Snapshot state. Motion with a longer hold of its own (zen's float, `ZenClockwork`) stops on
+     * it; [awake] is unchanged by it.
+     */
+    val isAway: Boolean get() = away
+
     /** Ambient motion may ask for frames now. Snapshot state: read it in a `snapshotFlow` to wait. */
     val awake: Boolean get() = alwaysAwake || !idle || (held && !away)
 

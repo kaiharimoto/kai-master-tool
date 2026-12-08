@@ -1485,7 +1485,9 @@ fun neueMain(args: Array<String>) {
                 val restMs = (map["rest-ms"] ?: "3000").toLong()
                 Ambient.input()
                 val awakeFps = asked(restMs)
-                Ambient.restNow()
+                // --rest=away: rest as nobody can see the window (minimised, locked, ten minutes idle), where zen's float holds
+                // too (docs/PERFORMANCE.md §2.2); the minute of rest is what zen floats through for someone watching.
+                if (map["rest"] == "away") Ambient.gone() else Ambient.restNow()
                 // Rest begins with a settle: faces fall asleep and finish their entrance (at most 3 s, REST_SETTLE_NS). The law is
                 // about what follows, so the window opens once a whole second has passed without a frame (at most 5 s in).
                 run {
