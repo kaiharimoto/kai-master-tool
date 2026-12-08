@@ -73,6 +73,26 @@
     "prefsWhy": "hdArt false: a fresh data folder downloads every card's full-size art, and while it does the art's progress is redrawn every 400 ms, so a soak measured a first install (about 320 frames a minute at rest until minute 23: the performance session, 2026-12-08; docs/releases/neue-v1.2.21-v1.4.96.md). kai's desk has the whole library (desk_prefs: hdArt true) and rests at 0. With it off the cards draw the small renders, so a soak's memory reads a little lower than kai's desk.",
     "deck": "lab.ydkx"
   },
+  "reference": {
+    "id": "kai-reference",
+    "what": "the builder at kai's raster with the studio's defaults",
+    "studio": [
+      "--page=builder",
+      "--width=2560",
+      "--height=1380",
+      "--density=1.25",
+      "--scale=1.25"
+    ],
+    "why": "IMPROVEMENTS #51: a timed check is judged against the same run. On one runner image the entries read 153-170 ms medians in run 48001603745 and 440-457 ms in 48007393004, nothing changed in the app between them: the runner. The plain builder at kai's raster (no groups, no Ai panel, no selection, the paper theme) is shot first and last in the same job, and each entry's frame times are read as a multiple of the two shots' mean; the shots' distance from each other says whether the runner held its speed. It draws the foil as the entries do (the base's needs)."
+  },
+  "ratio": {
+    "limits": {
+      "medianMs": null,
+      "p95Ms": null
+    },
+    "from": [],
+    "why": "Each limit is set from at least three runs' readings (kai-ratios.json in each run's kai-configs artifact), named in from. Until then the job prints every ratio and holds only the absolute budgets, which stay as a loose ceiling."
+  },
   "needs": {
     "rest-away": {
       "what": "the studio measures rest as nobody can see the window: Ambient.gone(), minimised or ten minutes away (--rest=away)",

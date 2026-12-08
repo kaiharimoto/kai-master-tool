@@ -29,6 +29,15 @@ in hand, no display rate. The Windows soak ran a fresh install with no deck, Ai'
   from its `CHECKS`, so a check perf adds, like `parkedRestFps`, is one an entry may use at once), and `awakeFps`, held
   by `kai.py` after it.
 
+**Against the same run** (IMPROVEMENTS #51). On one runner image the entries read 153–170 ms medians in run
+48001603745 and 440–457 ms in 48007393004 with nothing changed in the app between them: the runner. So the job also
+shoots `reference`, the builder at kai's raster with the studio's defaults (no groups, no Ai panel, no selection, the
+paper theme), first and last, and reads each entry's median and p95 as a multiple of the two shots' mean. That multiple
+is what kai's configuration costs over the plain page, whatever the runner. The two shots' distance from each other says
+whether the runner held its speed; past 1.25 times the summary says the ratios are less sure. `ratio.limits` are set
+from at least three runs' readings (`kai-ratios.json` in each run's *kai-configs* artifact), named in `ratio.from`;
+until then the summary prints every ratio and fails none. The absolute budgets above stay as a loose ceiling.
+
 Where the pointer was maps to the studio as `--park=x,y` (inside, left still: Compose's synthetic moves are not input)
 and `--leave=x,y` (out of the window there, two frames after arriving).
 
@@ -43,7 +52,7 @@ the reading files stay out of the repository, which is public (DECISIONS.md 2026
 
 | Where | When | What |
 |---|---|---|
-| build-app.yml, job *kai's configurations* | every push that builds | the list's tests and check; each ready studio form shot with `--measure`, held by `tools/budgets.py` to its own budget |
+| build-app.yml, job *kai's configurations* | every push that builds | the list's tests and check; the reference shot first and last, each ready studio form shot with `--measure` between them, held by `tools/budgets.py` to its own budget and by `kai.py` to its ratio to the reference |
 | the job that runs a module's tests (*Neue Master Tool* for `:neue`, *Core tests* for `:core`) | every push that builds | each named test; `check` fails a name no test source declares, or one switched off with `@Ignore` |
 | build-app.yml dispatched with `soak` = `kai` | by hand (Windows minutes bill double) | each ready soak form on `windows-latest`: a first start makes the database, the deck and preferences are seeded (`kai.py seed`), the real cursor goes where the entry's pointer went and the window into its state (`tools/configs/windows.ps1`), it is sampled, and held to its budget and its claimed state (`kai.py soak-verdict`) |
 

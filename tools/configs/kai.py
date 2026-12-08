@@ -2,7 +2,8 @@
 """kai's configurations: the states kai's PC is really in, run in CI (docs/harness/CONFIGS.md).
 
     tools/configs/kai.py check                         the list against itself, the studio and kai's desk
-    tools/configs/kai.py shoot --out DIR [--summary F] every ready entry shot by the studio, held to its budget
+    tools/configs/kai.py shoot --out DIR [--summary F] every ready entry shot by the studio, held to its budget and to its
+                                                       ratio to the plain builder shot in the same job (IMPROVEMENTS #51)
     tools/configs/kai.py soaks                         memory-soak.yml's matrix: one run per ready soak form
     tools/configs/kai.py seed --data DIR --id ID       (soak) the deck and the entry's preferences into the app's database
     tools/configs/kai.py soak-verdict DIR ID           (soak) the run held to its entry's soak budget
@@ -34,6 +35,15 @@ STUDIO = REPO / "app" / "studio" / "src"
 BUDGETS_PY = REPO / "tools" / "budgets.py"
 OWN_BUDGET_KEYS = {"awakeFps"}
 RULE_KEYS = {"restFramesPerMinute", "restWhy"}
+# IMPROVEMENTS #51: a timed check is judged against the same run. The plain builder at kai's raster is shot first and last
+# in the job (`reference`); each entry's frame times are read as a multiple of their mean, and the absolute ms budgets
+# stay only as a loose ceiling. Runs on the same runner image read 153-170 ms and 440-457 ms medians (48001603745,
+# 48007393004): the runner, not the app.
+RATIO_KEYS = ("medianMs", "p95Ms")
+# The reference's two shots further apart than this, and the runner changed speed inside the job: the ratios are said
+# to be less sure, never failed for it.
+REFERENCE_DRIFT = 1.25
+RATIO_RUNS = 3
 
 
 def budget_keys(src=None):
@@ -211,6 +221,27 @@ def check(cfg, src):
                 errors.append(f"{i}: a soak's window is one of {sorted(WINDOWS)}")
             if not soak.get("budgetWhy"):
                 errors.append(f"{i}: a soak budget with no reason (budgetWhy)")
+    ref = cfg.get("reference")
+    if not isinstance(ref, dict) or not ref.get("id") or not ref.get("studio") or not ref.get("why"):
+        errors.append("no reference shot (reference: id, studio, why): each entry's frame times are read against it (IMPROVEMENTS #51)")
+    else:
+        if ref["id"] in seen:
+            errors.append(f"the reference shares its id with an entry ({ref['id']})")
+        for f in ref["studio"]:
+            if flag_name(f) not in reads:
+                errors.append(f"reference: the studio does not read --{flag_name(f)}, so it would be ignored")
+    ratio = cfg.get("ratio")
+    limits = ratio.get("limits") if isinstance(ratio, dict) else None
+    if not isinstance(limits, dict) or not limits or set(limits) - set(RATIO_KEYS):
+        errors.append(f"ratio.limits names each of {', '.join(RATIO_KEYS)} (a multiple of the reference, or null until set)")
+    else:
+        for k, v in limits.items():
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
+                errors.append(f"ratio.limits.{k} is a positive multiple of the reference, or null")
+        if any(v is not None for v in limits.values()) and len(ratio.get("from", [])) < RATIO_RUNS:
+            errors.append(f"a ratio limit is set from at least {RATIO_RUNS} runs' readings, named in ratio.from")
+        if not ratio.get("why"):
+            errors.append("ratio: a limit with no reason (why)")
     for n, need in needs.items():
         if not need.get("what") or not need.get("who"):
             errors.append(f"need {n}: says what it is and who would make it")
@@ -264,6 +295,65 @@ def plan(cfg, src):
     return rows
 
 
+def reference_flags(cfg, src):
+    """The reference's studio flags, with what the base's met needs add (the foil as the entries draw it)."""
+    src = as_sources(src)
+    needs = cfg.get("needs", {})
+    flags = list(cfg["reference"]["studio"])
+    flags += [f for n in cfg.get("base", {}).get("needs", []) if met(needs.get(n, {}), src) for f in needs[n].get("adds", [])]
+    return flags
+
+
+def judge_ratios(cfg, refs, measured):
+    """Each entry's frame times as a multiple of the reference shot in the same job (IMPROVEMENTS #51).
+
+    refs: the reference's measures, first and last; measured: {entry: its measure}. Returns the reading
+    ({"reference": …, "drift": …, "entries": {entry: {key: ratio}}}), the summary's lines and the breaches."""
+    limits = cfg.get("ratio", {}).get("limits", {})
+    refs = [r for r in refs if r]
+    lines, breaches = ["### kai's configurations against the plain builder in this job", ""], []
+    if not refs:
+        breaches.append("the reference was not measured, so no entry could be read against it")
+        return {}, lines + ["**The reference was not measured**, so no ratio could be read."], breaches
+    base = {k: sum(r[k] for r in refs) / len(refs) for k in RATIO_KEYS if all(r.get(k) for r in refs)}
+    medians = [r.get("medianMs") for r in refs if r.get("medianMs")]
+    drift = max(medians) / min(medians) if medians else None
+    reading = {"reference": base, "shots": [{k: r.get(k) for k in RATIO_KEYS} for r in refs], "drift": drift, "entries": {}}
+    shots = ", ".join(f"{r.get('medianMs')}/{r.get('p95Ms')}" for r in refs)
+    lines.append(f"The reference ({cfg['reference']['id']}, {cfg['reference'].get('what', 'the plain builder')}) drew "
+                 f"{base.get('medianMs', 0):.1f} ms median and {base.get('p95Ms', 0):.1f} ms p95, the mean of its shots first "
+                 f"and last ({shots} ms). Each entry below is a multiple of it; the absolute budgets above are only a loose "
+                 f"ceiling.")
+    if drift and drift > REFERENCE_DRIFT:
+        lines.append(f"\n**The runner changed speed inside this job**: the reference's two shots are {drift:.2f} times apart, "
+                     f"so these ratios are less sure than usual.")
+    lines += ["", "| entry | " + " | ".join(f"{k} | × reference (limit)" for k in RATIO_KEYS) + " | verdict |",
+              "|---|" + "---|---|" * len(RATIO_KEYS) + "---|"]
+    for name, m in measured.items():
+        if not m:
+            continue
+        cells, over, ratios = [], [], {}
+        for k in RATIO_KEYS:
+            if k not in base or m.get(k) is None:
+                cells += [str(m.get(k, "—")), "—"]
+                continue
+            r = m[k] / base[k]
+            ratios[k] = round(r, 3)
+            limit = limits.get(k)
+            cells += [f"{m[k]} ms", f"{r:.2f} ({limit if limit is not None else 'not set'})"]
+            if limit is not None and r > limit:
+                over.append(f"{k} {r:.2f} times the reference, over {limit}")
+        reading["entries"][name] = ratios
+        breaches += [f"{name}: {o}" for o in over]
+        lines.append(f"| {name} | {' | '.join(cells)} | {'over: ' + '; '.join(over) if over else 'within'} |")
+    if all(v is None for v in limits.values()):
+        lines.append(f"\nNo ratio limit is set yet: they are set from {RATIO_RUNS} runs' readings (`kai-ratios.json` in each "
+                     f"run's kai-configs artifact), and this run is one of them.")
+    else:
+        lines.append(f"\nLimits set from {', '.join(cfg['ratio'].get('from', []))}.")
+    return reading, lines, breaches
+
+
 def describe_waits(cfg, names):
     return ", ".join(f"`{n}`" for n in names)
 
@@ -313,15 +403,23 @@ def cmd_shoot(cfg, src, argv):
     if status:
         return status
     budgets, failed = {"about": "Written by tools/configs/kai.py from tools/configs/kai.json: each ready entry's budget.", "pages": {}}, []
-    for r in plan(cfg, src):
-        s = r.get("studio")
-        if s is None or s["waits"]:
-            continue
-        budgets["pages"][r["id"]] = next(c["budget"] for c in cfg["configs"] if c["id"] == r["id"])
-        cmd = [str(REPO / "tools" / "shoot.sh"), f"--out={outdir}", "--measure=true", f"--name={r['id']}", *s["flags"]]
+
+    def shoot(name, flags):
+        cmd = [str(REPO / "tools" / "shoot.sh"), f"--out={outdir}", "--measure=true", f"--name={name}", *flags]
         print("[kai-configs] " + " ".join(cmd[1:]), flush=True)
-        if subprocess.run(cmd).returncode != 0 or not (outdir / f"{r['id']}.measure.json").exists():
-            failed.append(r["id"])
+        if subprocess.run(cmd).returncode != 0 or not (outdir / f"{name}.measure.json").exists():
+            failed.append(name)
+
+    ready = [r for r in plan(cfg, src) if r.get("studio") is not None and not r["studio"]["waits"]]
+    # The reference is shot first and last, so a runner that changes speed inside the job is seen (IMPROVEMENTS #51).
+    ref_names = [f"{cfg['reference']['id']}-first", f"{cfg['reference']['id']}-last"] if ready else []
+    if ready:
+        shoot(ref_names[0], reference_flags(cfg, src))
+    for r in ready:
+        budgets["pages"][r["id"]] = next(c["budget"] for c in cfg["configs"] if c["id"] == r["id"])
+        shoot(r["id"], r["studio"]["flags"])
+    if ready:
+        shoot(ref_names[1], reference_flags(cfg, src))
     (outdir / "kai-budgets.json").write_text(json.dumps(budgets, indent=2) + "\n")
     print("", file=sink)
     if not budgets["pages"]:
@@ -343,11 +441,24 @@ def cmd_shoot(cfg, src, argv):
         print("\n**Over budget (held here):** " + "; ".join(own), file=sink)
         for o in own:
             print(f"::error title=Over budget::{o}", file=sys.stderr)
+    def measure(name):
+        m = outdir / f"{name}.measure.json"
+        return json.loads(m.read_text()) if m.exists() else None
+
+    reading, lines, ratio_breaches = judge_ratios(cfg, [measure(n) for n in ref_names],
+                                                  {name: measure(name) for name in budgets["pages"]})
+    reading["limits"] = cfg["ratio"]["limits"]
+    (outdir / "kai-ratios.json").write_text(json.dumps(reading, indent=2) + "\n")
+    print("\n" + "\n".join(lines), file=sink)
+    if ratio_breaches:
+        print("\n**Over the ratio limit:** " + "; ".join(ratio_breaches), file=sink)
+        for b in ratio_breaches:
+            print(f"::error title=Over the ratio limit::{b}", file=sys.stderr)
     for f in failed:
         print(f"\n**{f}: the studio did not measure it** (its log is above in the job).", file=sink)
         print(f"::error title=kai's configurations::{f}: the studio did not measure it", file=sys.stderr)
     sink.flush()
-    return 1 if failed or own or held.returncode else 0
+    return 1 if failed or own or held.returncode or ratio_breaches else 0
 
 
 def cmd_soaks(cfg, src):

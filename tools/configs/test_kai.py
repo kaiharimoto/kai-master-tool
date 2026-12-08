@@ -221,5 +221,67 @@ class SoakVerdictTest(unittest.TestCase):
         self.assertEqual(0, self.run_verdict([1100, 300] + [0] * 10 + [4] + [0] * 9, entry_id="kai-desk-idle"))
 
 
+class RatioTest(unittest.TestCase):
+    """IMPROVEMENTS #51: each entry read against the plain builder shot in the same job."""
+
+    def setUp(self):
+        self.cfg = kai.load()
+
+    def with_limits(self, median, p95, runs):
+        cfg = copy.deepcopy(self.cfg)
+        cfg["ratio"]["limits"] = {"medianMs": median, "p95Ms": p95}
+        cfg["ratio"]["from"] = runs
+        return cfg
+
+    def test_a_list_with_no_reference_fails(self):
+        cfg = copy.deepcopy(self.cfg)
+        del cfg["reference"]
+        self.assertTrue(any("no reference shot" in e for e in errors(cfg)))
+
+    def test_a_reference_flag_the_studio_ignores_fails(self):
+        cfg = copy.deepcopy(self.cfg)
+        cfg["reference"]["studio"].append("--sparkle=true")
+        self.assertTrue(any("reference: the studio does not read --sparkle" in e for e in errors(cfg)))
+
+    def test_a_limit_needs_three_runs(self):
+        self.assertTrue(any("at least 3 runs" in e for e in errors(self.with_limits(1.5, 1.6, ["1", "2"]))))
+        self.assertEqual([], errors(self.with_limits(1.5, 1.6, ["1", "2", "3"])))
+        self.assertTrue(any("positive multiple" in e for e in errors(self.with_limits(0, 1.6, ["1", "2", "3"]))))
+
+    def test_the_same_runner_speed_twice_is_the_same_ratio(self):
+        # The two runs that read 153-170 and 440-457 ms: a runner 2.7 times slower moves the ratio by nothing.
+        for scale in (1.0, 2.7):
+            reading, _, breaches = kai.judge_ratios(
+                self.with_limits(1.5, 1.6, ["1", "2", "3"]),
+                [{"medianMs": 150 * scale, "p95Ms": 160 * scale}, {"medianMs": 150 * scale, "p95Ms": 160 * scale}],
+                {"kai-desk-idle": {"medianMs": 165 * scale, "p95Ms": 180 * scale}})
+            self.assertEqual({"medianMs": 1.1, "p95Ms": 1.125}, reading["entries"]["kai-desk-idle"])
+            self.assertEqual([], breaches)
+
+    def test_an_entry_over_its_ratio_fails_and_says_both_numbers(self):
+        _, lines, breaches = kai.judge_ratios(self.with_limits(1.5, 1.6, ["1", "2", "3"]),
+                                              [{"medianMs": 100, "p95Ms": 110}, {"medianMs": 100, "p95Ms": 110}],
+                                              {"kai-desk-idle": {"medianMs": 200, "p95Ms": 150}})
+        self.assertEqual(["kai-desk-idle: medianMs 2.00 times the reference, over 1.5"], breaches)
+        self.assertTrue(any("200 ms" in l and "2.00 (1.5)" in l for l in lines))
+
+    def test_no_limit_set_reads_and_never_fails(self):
+        reading, lines, breaches = kai.judge_ratios(self.cfg, [{"medianMs": 100, "p95Ms": 110}, {"medianMs": 100, "p95Ms": 110}],
+                                                    {"kai-desk-idle": {"medianMs": 900, "p95Ms": 990}})
+        self.assertEqual([], breaches)
+        self.assertEqual(9.0, reading["entries"]["kai-desk-idle"]["medianMs"])
+        self.assertTrue(any("No ratio limit is set yet" in l for l in lines))
+
+    def test_a_runner_that_changed_speed_inside_the_job_is_said(self):
+        reading, lines, _ = kai.judge_ratios(self.cfg, [{"medianMs": 100, "p95Ms": 110}, {"medianMs": 150, "p95Ms": 160}],
+                                             {"kai-desk-idle": {"medianMs": 130, "p95Ms": 140}})
+        self.assertEqual(125.0, reading["reference"]["medianMs"])
+        self.assertTrue(any("changed speed inside this job" in l for l in lines))
+
+    def test_an_unmeasured_reference_is_a_breach(self):
+        _, _, breaches = kai.judge_ratios(self.cfg, [None, None], {"kai-desk-idle": {"medianMs": 130, "p95Ms": 140}})
+        self.assertEqual(1, len(breaches))
+
+
 if __name__ == "__main__":
     unittest.main()
