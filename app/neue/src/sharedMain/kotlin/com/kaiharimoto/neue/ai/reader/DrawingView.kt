@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -312,6 +313,7 @@ private fun mark(m: Mark, s: Float, c: MuColors, fonts: FontFamily, measurer: Te
         )
         is Drawing.Text -> text(o, s, c.gray(o.gray, a), fonts, measurer, d)
         is Drawing.FillRgb -> d.drawRect(GuideInk.band(o.rgb).copy(alpha = a), Offset(o.x * s, o.top * s), Size(o.w * s, o.h * s))
+        is Drawing.Paint -> d.drawRect(GuideInk.paint(o.role, c.paper.luminance() < 0.5f).copy(alpha = a), Offset(o.x * s, o.top * s), Size(o.w * s, o.h * s))
         else -> Unit
     }
 }

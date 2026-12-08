@@ -590,6 +590,13 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   (`BookGrid.MARGIN`, `Item.side`) and card entries, the deck and a too-wide table lie across ten columns (`Item.wide`); space
   is lines (`BookFlow.gapLines`). A page (the PDF, the slides) keeps its own spacing. A new block decides its scroll form
   there, and `BookSpacingTest` and `BookLayoutLawTest` hold the three scroll layouts.
+  **The designer's visual** (2026-12-08, `docs/guide/DESIGNER.md`): a new kind, `visual`, names a composer in `BookVisuals`
+  (`cannons.panels`, the lead's pick: the totals the deck's Extra Deck pays by the Level or Rank hit, a panel a target), laid
+  out when drawn from the deck (`Lookups.Cannons.splits`), nothing of it stored; the phone's composition under 600 points, the
+  desktop's above. Inside `Ink.group("visual")` only boxes in a palette role (`Ink.paint`, `Drawing.Paint`) and ink words, every
+  role named in type; each painter resolves a role (the PDF its light step, the page `--v-<role>`, the reader
+  `GuideInk.paint` by its theme), the colours named in `BookVisuals.Palette` alone. A new composer joins `BookVisuals.KNOWN`
+  and `BookVisualsTest`.
 
 - **Sync: bring your cloud** (1.0.68, `docs/SYNC.md`, `NEUE.md` §4m): Settings › Sync meets the other
   devices in a synced **folder** (desk path, or an Android `OpenDocumentTree` grant), **WebDAV**, or

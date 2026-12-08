@@ -1,5 +1,5 @@
 {
-  "about": "Phase I, I.7: each studio page's frame and memory budget, held by tools/budgets.py in build-app.yml's studio job. A repaint is the whole 1920x1080 window in software Skia, timed 30 times once the page has settled; the heap is after a collection. Set at about twice what CI measured on 2026-10-12 (builder 263 ms, duel 58, present 72, world 5 — world held at twice the 57 ms a desk measured, since CI's reading is far below it; heaps 43-59 MB); raise one only with a reason in the commit. restFps (docs/PERFORMANCE.md §1): the frames a page asks for per second once at rest (Ambient: no input for its minute), counted over three real seconds; held at 0 on every page, the Ai panel docked as Ai and as Chessy too, and zen deep measured away (--rest=away: minimised, locked or ten minutes idle; its float holds, docs/PERFORMANCE.md §2.2), Chessy's room open and World with Ai's waiting ring (the turn's seconds and the typing left out, --world-turn-clock=off). chessy-room's repaint budget was first set from a local measure (430 ms median in software, where the builder measures 150-200 ms). A page may allow frames at rest by name for content that changes by itself on a clock (restFramesPerMinute, with restWhy): at most that many frames in each started minute of the rest window. reader-textbook, reader-textbook-phone, reader-textbook-margin and reader-textbook-1366 (the guide as a textbook in the reader, 2026-12-08; board B's margin and the desk's card entries) are held at rest alone: their repaint and heap budgets come once three runs give a reading.",
+  "about": "Phase I, I.7: each studio page's frame and memory budget, held by tools/budgets.py in build-app.yml's studio job. A repaint is the whole 1920x1080 window in software Skia, timed 30 times once the page has settled; the heap is after a collection. Set at about twice what CI measured on 2026-10-12 (builder 263 ms, duel 58, present 72, world 5 — world held at twice the 57 ms a desk measured, since CI's reading is far below it; heaps 43-59 MB); raise one only with a reason in the commit. restFps (docs/PERFORMANCE.md §1): the frames a page asks for per second once at rest (Ambient: no input for its minute), counted over three real seconds; held at 0 on every page, the Ai panel docked as Ai and as Chessy too, and zen deep measured away (--rest=away: minimised, locked or ten minutes idle; its float holds, docs/PERFORMANCE.md §2.2), Chessy's room open and World with Ai's waiting ring (the turn's seconds and the typing left out, --world-turn-clock=off). chessy-room's repaint budget was first set from a local measure (430 ms median in software, where the builder measures 150-200 ms). A page may allow frames at rest by name for content that changes by itself on a clock (restFramesPerMinute, with restWhy): at most that many frames in each started minute of the rest window. reader-textbook, reader-textbook-phone, reader-textbook-margin, reader-textbook-1366 and the three reader-textbook-visual shots (the guide as a textbook in the reader, 2026-12-08; board B's margin, the desk's card entries and the designer's Cannons visual) are held at rest alone: their repaint and heap budgets come once three runs give a reading.",
   "pages": {
     "builder": {
       "medianMs": 530,
@@ -89,6 +89,15 @@
       "restFps": 0
     },
     "reader-textbook-1366": {
+      "restFps": 0
+    },
+    "reader-textbook-visual": {
+      "restFps": 0
+    },
+    "reader-textbook-visual-1366": {
+      "restFps": 0
+    },
+    "reader-textbook-visual-phone": {
       "restFps": 0
     }
   }

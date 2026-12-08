@@ -278,7 +278,8 @@ class OldDataTest {
 
     @Test
     fun aReadersGuideWithTheTextbooksKindsReadsAndRoundTrips() {
-        // 2026-12, docs/guide/TEXTBOOK.md: the textbook's kinds as this version writes them. Builds from neue-v1.2.15 /
+        // 2026-12, docs/guide/TEXTBOOK.md (and the designer's visual, DESIGNER.md §2, after neue-v1.2.23 / v1.4.98): the
+        // textbook's kinds as this version writes them. Builds from neue-v1.2.15 /
         // v1.4.92 keep each as Unknown and write it back the same; this holds that a later build reads every one of them.
         val book = """{"title":"Labrynth","chapters":[{"id":"maths","title":"The mathematics","sections":[{"id":"maths/a","title":"A","blocks":[
             {"type":"chart","id":"maths/a/1","kind":"copies","role":"Starters"},
@@ -290,11 +291,12 @@ class OldDataTest {
             {"type":"matrix","id":"maths/a/7","rows":{"label":"Their deck","heads":["Maliss"]},"cols":{"label":"You hold","heads":["A hand trap","None"]},"cells":[["Lead","Set"]]},
             {"type":"lookup","id":"maths/a/8","of":"cannons","from":6,"to":18},
             {"type":"stepper","id":"maths/a/9","of":"cannons","target":"Some Dragon","position":{"you":{"hand":2,"spells":["Simultaneous Equation Cannons"]},"them":{"hand":4,"monsters":["Some Dragon"]}}},
-            {"type":"stepper","id":"maths/a/10","frames":[{"words":"Count.","math":"N = 4 + 3 = 7","you":{"hand":2},"them":{"hand":4,"monsters":["X"]},"cards":["Y"],"lit":["Y"]}]}
+            {"type":"stepper","id":"maths/a/10","frames":[{"words":"Count.","math":"N = 4 + 3 = 7","you":{"hand":2},"them":{"hand":4,"monsters":["X"]},"cards":["Y"],"lit":["Y"]}]},
+            {"type":"visual","id":"maths/a/11","of":"cannons.panels","for":"maths/a/8","targets":[4,6,7,8,9,10],"desk":"panels-across","phone":"panels-down","checked":["desk","phone"]}
             ]}]}]}"""
         val read = assertNotNull(GuideBook.read(book))
         val blocks = read.chapters.single().sections.single().blocks
-        assertEquals(10, blocks.size)
+        assertEquals(11, blocks.size)
         assertTrue(blocks.none { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.Unknown }, "$blocks")
         assertEquals(read, GuideBook.read(GuideBook.write(read)))
     }

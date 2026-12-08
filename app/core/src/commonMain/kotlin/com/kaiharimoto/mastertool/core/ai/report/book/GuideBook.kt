@@ -535,6 +535,27 @@ sealed interface Block {
         override fun withId(id: String) = copy(id = id)
     }
 
+    /**
+     * A designer's visual (docs/guide/DESIGNER.md §2): [of] names a composer in code ([BookVisuals]) that lays it out when
+     * drawn, from the deck — a desktop and a phone composition, filled shapes and type only — after the block it explains
+     * ([explains], its id; that block stays, the standard one every reader can fall back to). [targets] are the writer's
+     * choice of what to show (the Cannons' Levels or Ranks, as a lookup's [Lookup.from] and [Lookup.to] are), never a number
+     * the app works out: those it reads as it draws, and stores none. A new kind: an older build keeps it as [Unknown].
+     */
+    @Serializable
+    @SerialName("visual")
+    data class Visual(
+        val of: String,
+        @SerialName("for") val explains: String = "",
+        val targets: List<Int> = emptyList(),
+        val desk: String = "",
+        val phone: String = "",
+        val checked: List<String> = emptyList(),
+        override val id: String = "",
+    ) : Block {
+        override fun withId(id: String) = copy(id = id)
+    }
+
     companion object {
         private val CARD = Regex("""\[\[([^\]]+)]]""")
 
