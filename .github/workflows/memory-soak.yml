@@ -10,7 +10,7 @@ on:
   workflow_call:
     inputs:
       runs:
-        description: 'The runs as JSON: [{"renderer","minutes","motion","ambient","crews"}, …], or kai: every entry of tools/configs/kai.json with a soak form'
+        description: 'The runs as JSON: [{"renderer","minutes","motion","ambient","crews"}, …], or kai: every entry of tools/configs/kai.json with a soak form, or kai:<id>,<id>: those entries alone'
         required: true
         type: string
   workflow_dispatch:
@@ -55,10 +55,14 @@ jobs:
         env:
           CALLED: ${{ inputs.runs }}
         run: |
-          if [ "${CALLED:-}" = "kai" ]; then
-            # kai's configurations (docs/harness/CONFIGS.md): each run carries its entry's id and window.
+          if [ "${CALLED:-}" = "kai" ] || [ "${CALLED#kai:}" != "${CALLED:-}" ]; then
+            # kai's configurations (docs/harness/CONFIGS.md): each run carries its entry's id and window. kai:<id>,<id> runs
+            # those entries alone: Windows minutes bill double, and a new entry need not soak every other with it.
             python3 tools/configs/kai.py check
-            echo "runs=$(python3 tools/configs/kai.py soaks)" >> "$GITHUB_OUTPUT"
+            ids=""
+            if [ "${CALLED#kai:}" != "$CALLED" ]; then ids=$(echo "${CALLED#kai:}" | tr ',' ' '); fi
+            runs=$(python3 tools/configs/kai.py soaks $ids) || { echo "::error title=kai's configurations::$runs"; exit 1; }
+            echo "runs=$runs" >> "$GITHUB_OUTPUT"
           elif [ -n "${CALLED:-}" ] && [ "${CALLED#[}" != "$CALLED" ]; then
             echo "runs=$CALLED" >> "$GITHUB_OUTPUT"
           else

@@ -190,6 +190,31 @@ class SeedTest(unittest.TestCase):
             json.loads(extended)
 
 
+class SoaksTest(unittest.TestCase):
+    def soaks(self, *ids):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = kai.cmd_soaks(kai.load(), sources(ALL, ALL_FILES), list(ids))
+        return code, out.getvalue()
+
+    def test_named_entries_soak_alone(self):
+        code, out = self.soaks("kai-crews-chessy-minimized")
+        self.assertEqual(0, code)
+        runs = json.loads(out)
+        self.assertEqual(["kai-crews-chessy-minimized"], [r["id"] for r in runs])
+        self.assertEqual(("minimized", "8"), (runs[0]["window"], runs[0]["crews"]))
+
+    def test_a_name_with_no_ready_soak_is_refused(self):
+        code, out = self.soaks("kai-crews-chessy-minimized", "kai-nosuch")
+        self.assertEqual(1, code)
+        self.assertIn("kai-nosuch", out)
+
+    def test_no_names_is_every_ready_soak(self):
+        code, out = self.soaks()
+        self.assertEqual(0, code)
+        self.assertIn("kai-desk-idle", [r["id"] for r in json.loads(out)])
+
+
 class SoakVerdictTest(unittest.TestCase):
     def run_verdict(self, frames, faces="chessy 132 dp", entry_id="kai-desk-idle", samples=None):
         cfg = kai.load()

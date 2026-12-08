@@ -25,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       soak:
-        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}], or kai for every entry of tools/configs/kai.json with a soak form. Or class-archive: only the class archive''s proof on Windows (§2.5b); class-archive-relocation0 the same with -XX:ArchiveRelocationMode=0 on every start. Empty: the build as always.'
+        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}], or kai for every entry of tools/configs/kai.json with a soak form, kai:<id>,<id> for those entries alone. Or class-archive: only the class archive''s proof on Windows (§2.5b); class-archive-relocation0 the same with -XX:ArchiveRelocationMode=0 on every start. Empty: the build as always.'
         required: false
         default: ''
         type: string

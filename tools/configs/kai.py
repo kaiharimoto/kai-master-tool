@@ -4,7 +4,7 @@
     tools/configs/kai.py check                         the list against itself, the studio and kai's desk
     tools/configs/kai.py shoot --out DIR [--summary F] every ready entry shot by the studio, held to its budget and to its
                                                        ratio to the plain builder shot in the same job (IMPROVEMENTS #51)
-    tools/configs/kai.py soaks                         memory-soak.yml's matrix: one run per ready soak form
+    tools/configs/kai.py soaks [ID ...]                memory-soak.yml's matrix: one run per ready soak form, or those named
     tools/configs/kai.py seed --data DIR --id ID       (soak) the deck and the entry's preferences into the app's database
     tools/configs/kai.py soak-verdict DIR ID           (soak) the run held to its entry's soak budget
     tools/configs/kai.py observe [--status F] [--prefs F]   `observed` refreshed from a reading of kai's desk
@@ -464,9 +464,18 @@ def cmd_shoot(cfg, src, argv):
     return 1 if failed or own or held.returncode or ratio_breaches else 0
 
 
-def cmd_soaks(cfg, src):
+def cmd_soaks(cfg, src, ids=()):
+    """memory-soak's matrix: one run per ready soak form, or only the entries named (kai:<id>,<id>)."""
+    rows = plan(cfg, src)
+    if ids:
+        known = {r["id"]: r for r in rows}
+        wrong = [i for i in ids if i not in known or known[i].get("soak") is None or known[i]["soak"]["waits"]]
+        if wrong:
+            print(f"no ready soak form for {', '.join(wrong)}: an entry's id, with a soak that waits on nothing")
+            return 1
+        rows = [r for r in rows if r["id"] in ids]
     runs = []
-    for r in plan(cfg, src):
+    for r in rows:
         k = r.get("soak")
         if k is None or k["waits"]:
             continue
@@ -677,7 +686,7 @@ def main(argv):
     if cmd == "shoot":
         return cmd_shoot(cfg, src, rest)
     if cmd == "soaks":
-        return cmd_soaks(cfg, src)
+        return cmd_soaks(cfg, src, rest)
     if cmd == "seed":
         return cmd_seed(cfg, rest)
     if cmd == "soak-verdict":
