@@ -276,7 +276,10 @@ inherent to showing a new card. The rest can go by making the controls skip, and
 More than half of a start is the JVM loading and checking the app's classes for the first time. An archive of them, made
 once and mapped at each start, halves it. The packaged runtime cannot use one yet: jlink left out even the JDK's own base
 archive (`lib/server/classes.jsa`), and a dynamic archive needs it. Shipping this means making the base archive when the
-runtime is built (`java -Xshare:dump` on it), and pointing the launcher at an archive the app may write. On Windows that is
+runtime is built, and pointing the launcher at an archive the app may write. jlink makes it with `--generate-cds-archive`
+(Compose's jlink task takes it in `freeArgs`), but only from an image that keeps `bin/java`, and Compose strips the image's
+native commands; a prototype failed exactly there. The way through is the task's `stripNativeCommands`, which Compose
+keeps internal, or a step of our own after the image is made. On Windows that is
 the install folder, which is the user's own since it is a per-user install. It is proposed, not done: it changes how the
 app starts on kai's machine, and needs proving on Windows first.
 
