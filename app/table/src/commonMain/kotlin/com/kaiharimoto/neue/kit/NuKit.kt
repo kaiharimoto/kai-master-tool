@@ -29,6 +29,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -71,6 +72,20 @@ private val TOUCH_LINE = 48.dp
 
 /** Either side of a control's words: two units on the desk, so two words side by side stand a gutter apart. */
 internal val WORD_PAD = 8.dp
+
+/**
+ * A word control that starts a line under a Label or beside a field (a form: a dialog's body, Settings): its words flush with
+ * the edge the Label and the field stand on (NEUE-UI §6.11, board `04-dialog`), where its own [WORD_PAD] put them 8 dp in.
+ * It is laid out [WORD_PAD] narrower and placed [WORD_PAD] to the start, so its hit area reaches past the column's edge
+ * rather than the words standing in from it, and a row of controls after it keeps its gaps. Only the line's first control
+ * takes it; on a field, which has no inset of its own, it would push the text out of the column.
+ */
+fun Modifier.flushStart(): Modifier = layout { measurable, constraints ->
+    val pad = WORD_PAD.roundToPx()
+    val wider = if (constraints.hasBoundedWidth) constraints.copy(maxWidth = constraints.maxWidth + pad) else constraints
+    val placeable = measurable.measure(wider)
+    layout(maxOf(0, placeable.width - pad), placeable.height) { placeable.place(-pad, 0) }
+}
 
 // ---------------------------------------------------------------------------------------------------------------- words
 
