@@ -77,6 +77,7 @@ import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.WindowFrames
 import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.CrashJournalWriter
+import com.kaiharimoto.neue.platform.ClassArchiveCare
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
@@ -126,6 +127,9 @@ fun main() {
         // Phase K, K.2b: an update's first start said in its log, and three crashes within its hour put the build before back.
         OperatorUnattended.atLaunch(Platform.dataDir, Platform.version)
     }
+    // The class archive (docs/PERFORMANCE.md §2.5b, the Windows installer's): what the JVM did with it, read off its flags, the
+    // folder beside the app tidied and the way off honoured, said once in the log. Off the start's path.
+    Background.thread("the class archive") { ClassArchiveCare.atStart(Platform.dataDir) }
     Thread.setDefaultUncaughtExceptionHandler { _, error ->
         Platform.writeCrash(error)
         exitProcess(1)
@@ -295,6 +299,8 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // The app's own lifetime — the pool, the preferences, the art library — is here,
     // outside the windows, so a window swapped in for immersive mode starts nothing over.
     NeueEffects(h)
+    // Measuring only (docs/PERFORMANCE.md §2.2d): a soak's crews, with -Dneue.soak.crews and a server on this machine.
+    if (com.kaiharimoto.neue.perf.SoakCrews.asked) LaunchedEffect(Unit) { com.kaiharimoto.neue.perf.SoakCrews.run(h) }
 
     // Immersive mode is full screen, reached two ways.
     //

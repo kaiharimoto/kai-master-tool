@@ -291,23 +291,31 @@ fun Modifier.cardPointer(
                             drag.start(Held(heldCard, from, heldIndex, size, finger = true, density = density), origin + start.position)
                             // A second finger landing lets the card go home: two fingers are a pinch (rec 21).
                             var completed = false
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                if (event.changes.count { it.pressed } > 1) break
-                                val change = event.changes.firstOrNull { it.id == start.id } ?: break
-                                change.consume()
-                                if (!change.pressed) {
-                                    completed = true
-                                    break
+                            var ended = false
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.count { it.pressed } > 1) break
+                                    val change = event.changes.firstOrNull { it.id == start.id } ?: break
+                                    change.consume()
+                                    if (!change.pressed) {
+                                        completed = true
+                                        break
+                                    }
+                                    if (drag.moveTo(origin + change.position)) {
+                                        neue.actingBy(finger = true) { neue.felt(DeskEvent.SLOT_CHANGED) }
+                                    }
                                 }
-                                if (drag.moveTo(origin + change.position)) {
-                                    neue.actingBy(finger = true) { neue.felt(DeskEvent.SLOT_CHANGED) }
+                                if (completed) {
+                                    neue.actingBy(finger = true) { neue.felt(drag.drop()) }
+                                } else {
+                                    drag.cancel()
                                 }
-                            }
-                            if (completed) {
-                                neue.actingBy(finger = true) { neue.felt(drag.drop()) }
-                            } else {
-                                drag.cancel()
+                                ended = true
+                            } finally {
+                                // The gesture itself cancelled (the card left the page while carried): the card goes home, or a
+                                // carry stays in the air and its loops ask for every frame (docs/PERFORMANCE.md §2.2b).
+                                if (!ended) drag.cancel()
                             }
                         },
                     )
@@ -366,11 +374,19 @@ fun Modifier.cardPointer(
                     val start = moved
                     suspend fun AwaitPointerEventScope.carry(start: PointerInputChange) {
                         drag.start(Held(heldCard, from, heldIndex, size, density = density), origin + start.position)
-                        val completed = drag(start.id) { change ->
-                            change.consume()
-                            drag.moveTo(origin + change.position)
+                        var ended = false
+                        try {
+                            val completed = drag(start.id) { change ->
+                                change.consume()
+                                drag.moveTo(origin + change.position)
+                            }
+                            if (completed) drag.drop() else drag.cancel()
+                            ended = true
+                        } finally {
+                            // The gesture itself cancelled (the card left the page while carried): the card goes home, or a carry
+                            // stays in the air and its loops ask for every frame (docs/PERFORMANCE.md §2.2b).
+                            if (!ended) drag.cancel()
                         }
-                        if (completed) drag.drop() else drag.cancel()
                     }
                     when {
                         start != null && dragEnabled -> {

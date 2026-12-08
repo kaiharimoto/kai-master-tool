@@ -2649,8 +2649,29 @@ and extensive, which is good, and why we need Ai").
   refused with what to fix; names come back as printed); `facts` gives it the numbers to quote, and
   the roles are checked against the deck. Intensity sizes it: Quick the essentials, Standard all but
   the card-by-card, building and rulings chapters, Deep all eleven. A session that does not finish
-  continues from the outline. Finish shows the book section by section to keep or undo (`BookReview`);
-  the book remembers which notes it was written from (`notesHash`) and says when they have changed.
+  continues from the outline. Finish shows the book a chapter at a time — New, Reworded, Rewritten with the sections it
+  touched, removed — each kept or undone alone (`BookReview.revert`, 2026-12-08); the book remembers which notes it was
+  written from (`notesHash`) and says when they have changed. A written chapter is read a page at a time and rewritten
+  whole only with the `base` its last page gave (`GuidePages`, REDTEAM S3); one block is fixed with `replace_block`.
+- **The textbook** (kai, 2026-12-08: "like a scientific paper or a textbook"; `docs/guide/TEXTBOOK.md`, its book-specific
+  writing in `docs/guide/STYLE.md`): new block kinds only, never a field on an old kind, so a build from neue-v1.2.15 /
+  v1.4.92 keeps each as `Unknown` and an older one is never let write them (`BookWriter.versionGuard`).
+  - **What it draws from the deck**: `chart` (copies to the card's limit on the list in force, a role's distribution, a
+    role by cards seen; `BookCharts`), `worked` (the app's own sum, whole hands counted; `GuideFacts`, tested against
+    `HandOdds`), `lookup` (Simultaneous Equation Cannons from the Extra Deck — a total no pair makes said in words, the small
+    figure under each Level said once above — and Small World from the main deck; `Lookups`, each card's stats handed in
+    through `BookMarks.stats`, never stored) and `stepper` (one Cannons board a frame at a time; Back a step / Next step in
+    the reader).
+  - **What the writer writes, checked**: `claim` (claim, mechanism, evidence, consequence: thin is refused, short never),
+    `choice` (why it is here and why that count, the ±1 copy odds the app's), `formula` (`BookMath`), `matrix`, a written
+    `chart`, and the apparatus — `abstract`, `objectives` (ticked in the reader), `term` (a glossary at the back, the first use
+    in a chapter in Medium and linked), `caption`, `note`. `[[#ref]]` and `[[^note]]` are numbered by place when drawn
+    (`BookRefs`) and are links in the PDF, the page and the reader; an equation is numbered only when something refers to it.
+    Marks and bars draw inside `Ink.group("figure"|"math")`.
+  - **The prose pass** (`revise_prose`, `BookProse`): a chapter's words reworded, code holding every number, card, reference,
+    quote, id and non-prose field; the style is Ai's one (`WritingStyle`) through `BookStyle`, its measures reported, never a
+    gate. **The upgrade of an older chapter is planned first** (`plan_upgrade`, `BookUpgrade`: by title, block ids, every word
+    kept; writes nothing). One path for every call is core's `ReaderGuideTool`, which a scripted model drives in the tests.
 - **The reader** (`neue/ai/reader/`, `NeueState.reading`; Esc and Back close it): the book over the
   whole window — the cover with its contents, each chapter's opening, each section, its blocks. Words
   are set by the app (`[[cards]]` open large); pictures are the same drawings, painted by
@@ -6725,7 +6746,7 @@ hand):
   `hold` (a swarm draft);
 - `desk_note`: "Claude: …" as an ordinary note.
 
-**What it refuses** (`OperatorReach`, law 5): its own switches but `{"operator":{"on":false}}`; `world` (Python),
+**What it refuses** (`OperatorReach`, law 5): its own switches but `{"operator":{"on":false}}` and Keep Neue running either way (kai, 2026-12-08); `world` (Python),
 `mapperTrain`, `ai.connections`, `ai.courseBrowser` and sync's service and addresses (`sync.service`, `folder`, `webdavUrl`,
 `webdavUser`, `account`: where a key is sent), a parent reset whole (`{"ai":null}`) counting as touching them; a World's Python (`world_run` in Python, `WORLD_RUN` on a `.py`) and the
 trainer (`train_start`, `train_gate`); and any run of Ai's — a tool, an Ai action, a crew's start or resume — while the panel's

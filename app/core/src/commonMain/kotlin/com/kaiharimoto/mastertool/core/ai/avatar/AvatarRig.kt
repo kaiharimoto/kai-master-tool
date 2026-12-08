@@ -189,8 +189,8 @@ class AvatarRig(val glyph: Boolean = false, seed: Int = 7, var still: Boolean = 
         return frame
     }
 
-    /** A blink under way, or due before a calm step would come round. */
-    internal fun blinkNear(): Boolean {
+    /** A blink under way, or due before a calm step would come round: the frames it is lively for are the blink's own. */
+    fun blinkNear(): Boolean {
         if (nextBlink - clock < BLINK_LEAD) return true
         for (b in blinks) if (clock - b > -BLINK_LEAD && clock - b < BLINK_DURATION) return true
         return false

@@ -7,6 +7,7 @@ import com.kaiharimoto.neue.ai.chessy.ChessyCrew
 import com.kaiharimoto.neue.ai.chessy.auraClock
 import com.kaiharimoto.neue.ai.chessy.crewClock
 import com.kaiharimoto.neue.ai.chessy.giftTurn
+import com.kaiharimoto.neue.ai.chessy.mindBeat
 import com.kaiharimoto.neue.ai.chessy.roomClock
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.world.desk.waitingBreath
@@ -99,6 +100,27 @@ class AmbientLoopsTest {
         wakeUp()
         delay(250); settle()
         assertTrue(steps > atRest, "input takes her room up again")
+        job.cancel()
+    }
+
+    @Test fun herMindHoldsAtRestAndTakesUpWhereSheWas() = loop { clock ->
+        // the textbook branch's studio (2026-12-08): her beat ran on at rest, and she fell asleep inside the rest window,
+        // typing her line there; held, she says and does nothing until someone is back, and her clocks lose the time held
+        var beats = 0
+        val held = ArrayList<Double>()
+        val job = launch { mindBeat(rested = { held += it }) { beats++ } }
+        delay(1_250); settle()
+        assertEquals(2, beats, "awake, her mind beats every half second")
+        assertTrue(held.isEmpty(), "awake, nothing is held")
+        rest()
+        delay(3_000); settle()
+        assertEquals(2, beats, "at rest she says and does nothing, even the beat under way as the rest began")
+        assertFalse(clock.asked, "and asks for no frame")
+        wakeUp()
+        assertEquals(1, held.size, "waking, the time held is given back to her clocks once")
+        assertTrue(held[0] > 0.0)
+        delay(750); settle()
+        assertEquals(3, beats, "and she beats on from there")
         job.cancel()
     }
 

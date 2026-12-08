@@ -25,13 +25,13 @@ on:
   workflow_dispatch:
     inputs:
       soak:
-        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}], or kai for every entry of tools/configs/kai.json with a soak form. Empty: the build as always.'
+        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}], or kai for every entry of tools/configs/kai.json with a soak form. Or class-archive: only the class archive''s proof on Windows (§2.5b); class-archive-relocation0 the same with -XX:ArchiveRelocationMode=0 on every start. Empty: the build as always.'
         required: false
         default: ''
         type: string
 
 concurrency:
-  group: build-app-${{ github.ref }}-${{ inputs.soak && 'soak' || 'build' }}
+  group: build-app-${{ github.ref }}-${{ inputs.soak && (startsWith(inputs.soak, 'class-archive') && 'class-archive' || 'soak') || 'build' }}
   cancel-in-progress: true
 
 jobs:
@@ -174,6 +174,8 @@ jobs:
     if: ${{ !inputs.soak }}
     name: Neue Master Tool
     runs-on: ubuntu-latest
+    # About 12 minutes as a rule (bb95fc9e: 08:05 to 08:17); a hang is a failure within the hour, never six (48014938598).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -203,11 +205,15 @@ jobs:
 
       # A real window, under Xvfb (docs/PERFORMANCE.md §2.2c): minimised, it draws nothing whatever asks, and comes back
       # whole. The run above skipped it (no display); this one must have run it.
+      # --rerun: the test task always runs here, never up to date or from the cache (NEUE_WINDOW_TESTS is no input of it).
+      # Ten minutes: the test takes seconds; its JVM's exit once deadlocked in libGLX for an hour (48014938598), which a
+      # step timeout turns into a failure in minutes (the test now draws in software, which loads no GLX).
       - name: The minimised stop, in a real window
         working-directory: app
+        timeout-minutes: 10
         run: |
           sudo apt-get install -y -qq xvfb
-          NEUE_WINDOW_TESTS=1 xvfb-run -a -s "-screen 0 1280x800x24" ./gradlew :neue:jvmTest --tests 'com.kaiharimoto.neue.platform.MinimisedStopTest' -Pmastertool.android=true --stacktrace
+          NEUE_WINDOW_TESTS=1 xvfb-run -a -s "-screen 0 1280x800x24" ./gradlew :neue:jvmTest --tests 'com.kaiharimoto.neue.platform.MinimisedStopTest' --rerun -Pmastertool.android=true --stacktrace
           report=neue/build/test-results/jvmTest/TEST-com.kaiharimoto.neue.platform.MinimisedStopTest.xml
           grep -q 'MINIMISED STOP: [0-9]' "$report"
           if grep -q '<failure' "$report"; then exit 1; fi
@@ -349,6 +355,11 @@ jobs:
           # left still over the deck; and Chessy in the bar alone. 1.2.20 drew every vsync for half an hour here (docs/PERFORMANCE.md §2.2b).
           shoot --page=builder --name=chessy-kai --groups=true --ai=empty --persona=chessy --ai-working=true --leave=960,540 --park=960,540
           shoot --page=builder --name=chessy-bar --groups=true --persona=chessy --leave=960,540
+          # The guide as a textbook in the reader (docs/guide/TEXTBOOK.md, 2026-12-08): the Cannons table worked out from the
+          # deck's Extra Deck on the desk, the mathematics chapter's chart on a phone. Held to rest like every page; no frame
+          # budget until three runs give one.
+          shoot --page=builder --name=reader-textbook --ai=reader --book-sample=textbook --reader-at=lookup:cannons
+          shoot --page=builder --name=reader-textbook-phone --form=phone --width=1080 --height=2400 --density=2.625 --ai=reader --book-sample=textbook --reader-at=chart
           ls -l "$out"
 
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.
@@ -544,7 +555,15 @@ jobs:
 
   # The Windows memory soak, run only when a dispatch asks for it (docs/PERFORMANCE.md §1).
   soak:
-    if: ${{ inputs.soak }}
+    if: ${{ inputs.soak && !startsWith(inputs.soak, 'class-archive') }}
     uses: ./.github/workflows/memory-soak.yml
     with:
       runs: ${{ inputs.soak }}
+
+  # The class archive's proof on Windows, run only when a dispatch asks for it (soak: class-archive; docs/PERFORMANCE.md §2.5b),
+  # or a variant of it (soak: class-archive-relocation0: every start with -XX:ArchiveRelocationMode=0).
+  class-archive:
+    if: ${{ startsWith(inputs.soak, 'class-archive') }}
+    uses: ./.github/workflows/class-archive.yml
+    with:
+      variant: ${{ inputs.soak }}

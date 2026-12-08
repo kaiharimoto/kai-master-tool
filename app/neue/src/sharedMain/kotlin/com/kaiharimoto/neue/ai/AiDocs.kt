@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.Weight
 import com.kaiharimoto.table.res.Res
 import com.kaiharimoto.neue.res.Res as NeueRes
 import com.kaiharimoto.mastertool.core.ai.report.book.BookType
+import com.kaiharimoto.mastertool.core.ai.report.book.CardStats
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.report.GuideDoc
@@ -236,8 +237,15 @@ object AiDocs {
     suspend fun bookMarks(h: NeueHolders): BookMarks {
         val covers = deckCovers(h)
         // A thumbnail's bands are its frame's colours (§6a): the pool says which frame a card has.
-        return BookMarks(card = { n -> h.builder.index.byName(n)?.name }, deck = { n -> covers[n.trim().lowercase()] }, frame = { n -> h.builder.index.byName(n)?.frameType })
+        return BookMarks(
+            card = { n -> h.builder.index.byName(n)?.name }, deck = { n -> covers[n.trim().lowercase()] }, frame = { n -> h.builder.index.byName(n)?.frameType },
+            stats = { n -> stats(h.builder.index.byName(n), h.builder.limits) },
+        )
     }
+
+    /** What a card is, for a table the book works out from the deck (TEXTBOOK.md §3.5): its frame, Level or Rank, and stats. */
+    fun stats(card: com.kaiharimoto.mastertool.core.model.Card?, limits: com.kaiharimoto.mastertool.core.deck.BanSource? = null): CardStats? =
+        card?.let { CardStats(it.frameType, it.level, it.race, it.attribute.name, it.atk, it.def, limits?.statusOf(it)?.maxCopies ?: 3) }
 
     /** The person's marks on [deckId]'s book (H.6), read from beside it. */
     private fun notesOf(h: NeueHolders, deckId: String): BookNotes = BookNotes.read(h.ai.files.read(BookNotes.path(deckId)))

@@ -31,10 +31,35 @@ class ChessyPacingTest {
     fun aLookOrWordsAreLively() {
         val rig = ChessyRig(seed = 5)
         repeat(200) { rig.step(16f, null, null, false) }
-        // the pointer jumps across her: she turns to it, lively
-        assertTrue(rig.step(16f, .9f, 0f, false).lively)
+        // where she answers a hand (her room, the takeover), the pointer jumping across her: she turns to it, lively
+        assertTrue(rig.step(16f, .9f, 0f, false, aimLively = true).lively)
         // talking is lively throughout
         repeat(30) { assertTrue(rig.step(16f, null, null, talking = true).lively) }
+    }
+
+    /**
+     * In the panel and the bar a pointer move alone never makes her lively (the coordinator's ruling, as Ai's face,
+     * IMPROVEMENTS #41): she follows it at her own calm steps. A pointer sweeping back and forth across her for ten seconds
+     * leaves her as calm as she is left alone; where she answers the hand, the same sweep keeps her lively.
+     */
+    @Test
+    fun aPointerPassingIsNotLivelyWhereSheDoesNotAnswerTheHand() {
+        fun livelyShare(aimLively: Boolean): Double {
+            val rig = ChessyRig(seed = 7)
+            repeat(200) { rig.step(16f, null, null, false) }
+            var lively = 0
+            val steps = 10_000 / 16
+            for (k in 0 until steps) {
+                val x = kotlin.math.sin(k * 16f / 1000f * 2.5f)
+                if (rig.step(16f, x, .2f, false, aimLively = aimLively).lively) lively++
+            }
+            return lively.toDouble() / steps
+        }
+        val panel = livelyShare(false)
+        val room = livelyShare(true)
+        println("CHESSY POINTER: a sweep keeps her lively ${(panel * 100).toInt()}% of the time in the panel, ${(room * 100).toInt()}% in her room")
+        assertTrue(panel < .15, "a pointer passing kept her lively ${(panel * 100).toInt()}% of the time in the panel")
+        assertTrue(room > .5, "where she answers the hand, a sweep no longer keeps her lively (${(room * 100).toInt()}%)")
     }
 
     @Test

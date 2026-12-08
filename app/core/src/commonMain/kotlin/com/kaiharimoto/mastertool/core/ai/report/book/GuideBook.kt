@@ -173,7 +173,7 @@ sealed interface Block {
     @SerialName("text")
     data class Text(val text: String, val label: String = "", override val id: String = "") : Block {
         override fun withId(id: String) = copy(id = id)
-        override fun cards() = CARD.findAll(text).map { it.groupValues[1] }.toList()
+        override fun cards() = named(text)
     }
 
     /** A lesson: the maxim in display type, the card it is about, one number that proves it. */
@@ -291,11 +291,255 @@ sealed interface Block {
     @SerialName("callout")
     data class Callout(val text: String, val kind: String = "tip", val card: String = "", override val id: String = "") : Block {
         override fun withId(id: String) = copy(id = id)
-        override fun cards() = listOf(card) + CARD.findAll(text).map { it.groupValues[1] }
+        override fun cards() = listOf(card) + named(text)
+    }
+
+    // ---- the textbook's blocks (2026-12, docs/guide/TEXTBOOK.md). New kinds only: an older build keeps each as Unknown. ----
+
+    /**
+     * A chart in ink (TEXTBOOK.md §3.1). Computed kinds — "copies" (at least one, against copies run), "distribution" (exactly
+     * 0, 1, 2 … in a hand) and "hand" (at least one, by cards seen) — draw [GuideFacts]' numbers for [role] or [cards]; the
+     * written kinds — "bars" (named values, a range each when given) and "line" (series of points) — draw the writer's
+     * values, each judged by the evidence check as the percentage it is. [source] is the written kind's proof's word.
+     */
+    @Serializable
+    @SerialName("chart")
+    data class Chart(
+        val kind: String = "copies",
+        val title: String = "",
+        val role: String = "",
+        val cards: List<String> = emptyList(),
+        val hand: Int = 5,
+        val from: Int? = null,
+        val to: Int? = null,
+        val unit: String = "%",
+        val x: String = "",
+        val bars: List<Bar> = emptyList(),
+        val series: List<Series> = emptyList(),
+        val source: String = "",
+        override val id: String = "",
+    ) : Block {
+        @Serializable
+        data class Bar(val label: String, val value: Double, val low: Double? = null, val high: Double? = null)
+
+        /** A series: its name and its points, each `[x, y]`. */
+        @Serializable
+        data class Series(val name: String, val points: List<List<Double>> = emptyList())
+
+        override fun withId(id: String) = copy(id = id)
+        override fun cards() = cards
+
+        val computed: Boolean get() = kind in COMPUTED
+
+        companion object {
+            val COMPUTED = setOf("copies", "distribution", "hand")
+            val WRITTEN = setOf("bars", "line")
+        }
+    }
+
+    /** A formula in the book's small language ([BookMath]), numbered "(4.1)" when it has a [ref]; [words] under it. */
+    @Serializable
+    @SerialName("formula")
+    data class Formula(val math: String, val words: String = "", val ref: String = "", override val id: String = "") : Block {
+        override fun withId(id: String) = copy(id = id)
+        override fun cards() = named(words)
+    }
+
+    /**
+     * A worked example (TEXTBOOK.md §3.3): [compute] names a derivation the app writes whole — "at-least-one", "none",
+     * "exactly" or "at-least" (with [k]), "both" (with [other], a second role or cards) — for [role] or [cards] in [hand]
+     * cards; or the writer's [steps] and [result], their numbers checked.
+     */
+    @Serializable
+    @SerialName("worked")
+    data class Worked(
+        val compute: String = "",
+        val title: String = "",
+        val role: String = "",
+        val cards: List<String> = emptyList(),
+        val other: String = "",
+        val otherCards: List<String> = emptyList(),
+        val hand: Int = 5,
+        val k: Int = 1,
+        val steps: List<Step> = emptyList(),
+        val result: Result? = null,
+        override val id: String = "",
+    ) : Block {
+        @Serializable
+        data class Step(val math: String = "", val words: String = "")
+
+        @Serializable
+        data class Result(val value: String, val words: String = "")
+
+        override fun withId(id: String) = copy(id = id)
+        override fun cards() = cards + otherCards + steps.flatMap { s -> named(s.words) }
+
+        companion object {
+            val COMPUTED = setOf("at-least-one", "none", "exactly", "at-least", "both")
+        }
+    }
+
+    /**
+     * A decision of two inputs read across and down (TEXTBOOK.md §3.4): [rows] and [cols] each a label and their heads, a
+     * row of [cells] a row head — a few words each, `[[cards]]` marked.
+     */
+    @Serializable
+    @SerialName("matrix")
+    data class Matrix(val title: String = "", val rows: Axis = Axis(), val cols: Axis = Axis(), val cells: List<List<String>> = emptyList(), override val id: String = "") : Block {
+        @Serializable
+        data class Axis(val label: String = "", val heads: List<String> = emptyList())
+
+        override fun withId(id: String) = copy(id = id)
+        override fun cards() = cells.flatten().flatMap { named(it) }
+    }
+
+    /**
+     * A table worked out from the deck when it is drawn (TEXTBOOK.md §3.5): [of] names the computation in [Lookups]
+     * ("cannons": [from] and [to] bound its rows; "small-world": the routes to each of [cards]). Nothing of it is stored.
+     */
+    @Serializable
+    @SerialName("lookup")
+    data class Lookup(
+        val of: String,
+        val title: String = "",
+        val from: Int? = null,
+        val to: Int? = null,
+        /** "small-world": the cards to find. */
+        val cards: List<String> = emptyList(),
+        override val id: String = "",
+    ) : Block {
+        override fun withId(id: String) = copy(id = id)
+        override fun cards() = cards
+    }
+
+    /**
+     * One board through a method, a frame at a time (TEXTBOOK.md §3.6): [of] a lookup's method the app walks from
+     * [position] (clearing by [target]'s Level or Rank), or the writer's [frames].
+     */
+    @Serializable
+    @SerialName("stepper")
+    data class Stepper(
+        val of: String = "",
+        val title: String = "",
+        val position: Position? = null,
+        val target: String = "",
+        val frames: List<Frame> = emptyList(),
+        /** The ref of the formula the method rests on ("F + 2R = N"): its step names it by number, `[[#ref]]`. */
+        val equation: String = "",
+        override val id: String = "",
+    ) : Block {
+        /** One player's side: cards in hand (a count), the Monster Zones and the Spell & Trap Zones by card. */
+        @Serializable
+        data class Side(val hand: Int = 0, val monsters: List<String> = emptyList(), val spells: List<String> = emptyList()) {
+            val field: Int get() = monsters.size + spells.size
+        }
+
+        @Serializable
+        data class Position(val you: Side = Side(), val them: Side = Side())
+
+        /**
+         * A frame: its [words] and [math] (formulas, one a line), the board when it changed ([you], [them]), cards shown apart
+         * ([cards], as from the Extra Deck) and the cards it is about ([lit], marked New).
+         */
+        @Serializable
+        data class Frame(
+            val words: String = "",
+            val math: String = "",
+            val you: Side? = null,
+            val them: Side? = null,
+            val cards: List<String> = emptyList(),
+            val lit: List<String> = emptyList(),
+        )
+
+        override fun withId(id: String) = copy(id = id)
+        override fun cards() = listOfNotNull(position?.you, position?.them).flatMap { it.monsters + it.spells } + target +
+            frames.flatMap { f -> listOfNotNull(f.you, f.them).flatMap { it.monsters + it.spells } + f.cards + f.lit + named(f.words) }
+    }
+
+    // ---- the argument (TEXTBOOK.md §3.7, §3.8) -------------------------------------------------------------------------
+
+    /**
+     * A claim argued (TEXTBOOK.md §3.7): the thesis, a strength or a weakness — the [claim], how it works ([mechanism]), the
+     * [evidence], and what follows for the player ([consequence]).
+     */
+    @Serializable
+    @SerialName("claim")
+    data class Claim(
+        val claim: String,
+        val kind: String = "strength",
+        val mechanism: String = "",
+        val evidence: String = "",
+        val consequence: String = "",
+        override val id: String = "",
+    ) : Block {
+        override fun withId(id: String) = copy(id = id)
+        override fun cards() = listOf(claim, mechanism, evidence, consequence).flatMap { named(it) }
+
+        companion object {
+            val KINDS = listOf("thesis", "strength", "weakness")
+        }
+    }
+
+    /**
+     * The theory of a card and its count (TEXTBOOK.md §3.8): why the [card] is here, why [copies] and not one fewer or more
+     * ([count]), and what was considered [instead]. The app draws what one copy more or fewer changes beside it.
+     */
+    @Serializable
+    @SerialName("choice")
+    data class Choice(
+        val card: String,
+        val copies: Int = 0,
+        val why: String = "",
+        val count: String = "",
+        val instead: List<String> = emptyList(),
+        override val id: String = "",
+    ) : Block {
+        override fun withId(id: String) = copy(id = id)
+        override fun cards() = listOf(card) + instead + listOf(why, count).flatMap { named(it) }
+    }
+
+    // ---- the apparatus (TEXTBOOK.md §3.9): a long book read out of order ----------------------------------------------
+
+    /** What a chapter holds, said first: on the opener when it is the chapter's first block. */
+    @Serializable
+    @SerialName("abstract")
+    data class Abstract(val text: String, override val id: String = "") : Block {
+        override fun withId(id: String) = copy(id = id)
+    }
+
+    /** "You should now be able to": what a reader can do after the chapter, an item a line. */
+    @Serializable
+    @SerialName("objectives")
+    data class Objectives(val items: List<String>, val title: String = "", override val id: String = "") : Block {
+        override fun withId(id: String) = copy(id = id)
+    }
+
+    /** A term the book defines, where it first needs it; gathered in the glossary at the back, [also] its other forms. */
+    @Serializable
+    @SerialName("term")
+    data class Term(val term: String, val definition: String, val also: List<String> = emptyList(), override val id: String = "") : Block {
+        override fun withId(id: String) = copy(id = id)
+    }
+
+    /** The caption of the block before it, numbered "Figure 4.2" or "Table 4.2" by its place; [ref] is what `[[#ref]]` names. */
+    @Serializable
+    @SerialName("caption")
+    data class Caption(val text: String, val ref: String = "", override val id: String = "") : Block {
+        override fun withId(id: String) = copy(id = id)
+    }
+
+    /** A note for a source or an aside, gathered at its section's end and numbered; `[[^ref]]` in words is its number. */
+    @Serializable
+    @SerialName("note")
+    data class Note(val text: String, val ref: String = "", val source: String = "", override val id: String = "") : Block {
+        override fun withId(id: String) = copy(id = id)
     }
 
     companion object {
         private val CARD = Regex("""\[\[([^\]]+)]]""")
+
+        /** The cards `[[…]]` names in [text]: a reference to a figure (`[[#…]]`) or a note (`[[^…]]`) is not a card. */
+        fun named(text: String): List<String> = CARD.findAll(text).map { it.groupValues[1] }.filter { !it.startsWith("#") && !it.startsWith("^") }.toList()
     }
 }
 

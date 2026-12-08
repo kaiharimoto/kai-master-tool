@@ -1,0 +1,182 @@
+{
+  "current-1920": {
+    "page": 36360,
+    "stretches": {
+      "prose": {
+        "top": 16800,
+        "height": 1464,
+        "chars": 68
+      },
+      "cards": {
+        "top": 9528,
+        "height": 2496,
+        "chars": 44
+      },
+      "maths": {
+        "top": 31056,
+        "height": 1800,
+        "chars": 77
+      }
+    }
+  },
+  "current-1366": {
+    "page": 36360,
+    "stretches": {
+      "prose": {
+        "top": 16800,
+        "height": 1464,
+        "chars": 68
+      },
+      "cards": {
+        "top": 9528,
+        "height": 2496,
+        "chars": 44
+      },
+      "maths": {
+        "top": 31056,
+        "height": 1800,
+        "chars": 77
+      }
+    }
+  },
+  "current-400": {
+    "page": 36384,
+    "stretches": {
+      "prose": {
+        "top": 15240,
+        "height": 1344,
+        "chars": 33
+      },
+      "cards": {
+        "top": 9792,
+        "height": 1416,
+        "chars": 32
+      },
+      "maths": {
+        "top": 30264,
+        "height": 2184,
+        "chars": 38
+      }
+    }
+  },
+  "A-1920": {
+    "page": 3405,
+    "stretches": {
+      "prose": {
+        "top": 72,
+        "height": 868,
+        "chars": 74
+      },
+      "cards": {
+        "top": 1036,
+        "height": 721,
+        "chars": 49
+      },
+      "maths": {
+        "top": 1853,
+        "height": 1456,
+        "chars": 84
+      }
+    }
+  },
+  "A-1366": {
+    "page": 3405,
+    "stretches": {
+      "prose": {
+        "top": 72,
+        "height": 868,
+        "chars": 74
+      },
+      "cards": {
+        "top": 1036,
+        "height": 721,
+        "chars": 41
+      },
+      "maths": {
+        "top": 1853,
+        "height": 1456,
+        "chars": 84
+      }
+    }
+  },
+  "A-400": {
+    "page": 4404,
+    "stretches": {
+      "prose": {
+        "top": 24,
+        "height": 1144,
+        "chars": 41
+      },
+      "cards": {
+        "top": 1264,
+        "height": 1036,
+        "chars": 37
+      },
+      "maths": {
+        "top": 2396,
+        "height": 1960,
+        "chars": 46
+      }
+    }
+  },
+  "B-1920": {
+    "page": 3113,
+    "stretches": {
+      "prose": {
+        "top": 72,
+        "height": 672,
+        "chars": 70
+      },
+      "cards": {
+        "top": 840,
+        "height": 721,
+        "chars": 49
+      },
+      "maths": {
+        "top": 1657,
+        "height": 1360,
+        "chars": 62
+      }
+    }
+  },
+  "B-1366": {
+    "page": 3405,
+    "stretches": {
+      "prose": {
+        "top": 72,
+        "height": 868,
+        "chars": 74
+      },
+      "cards": {
+        "top": 1036,
+        "height": 721,
+        "chars": 41
+      },
+      "maths": {
+        "top": 1853,
+        "height": 1456,
+        "chars": 84
+      }
+    }
+  },
+  "B-400": {
+    "page": 4404,
+    "stretches": {
+      "prose": {
+        "top": 24,
+        "height": 1144,
+        "chars": 41
+      },
+      "cards": {
+        "top": 1264,
+        "height": 1036,
+        "chars": 37
+      },
+      "maths": {
+        "top": 2396,
+        "height": 1960,
+        "chars": 46
+      }
+    }
+  }
+}

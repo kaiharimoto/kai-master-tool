@@ -659,6 +659,15 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   overlap or reach outside it**: `BookLayoutLawTest` (a new block or layout goes into its stress book).
   **The interactive book** (1.1.87): a puzzle hand's answer waits for Show the answer and is graded by the person, checklist
   ticks are kept, odds switch between five and six cards — ticks and grades are marks too (`Mark.ticks`, `got`, `missed`).
+  **The textbook** (2026-12-08, kai: "like a scientific paper or a textbook"; `docs/guide/TEXTBOOK.md`): new block kinds
+  only (an older build keeps each as Unknown), never a field on an old kind — `chart` (`BookCharts`), `formula` (`BookMath`),
+  `worked`, `matrix`, `lookup` (`Lookups`: Cannons from the Extra Deck, Small World from the main deck, each card's stats
+  handed in through `BookMarks.stats`, never stored), `stepper`, `claim`, `choice`, `abstract`, `objectives`, `term`,
+  `caption`, `note`; `[[#ref]]` and `[[^note]]` numbered by order when drawn (`BookRefs`). A chart's marks and a formula's bar
+  are inside `Ink.group("figure"|"math")`. Their numbers are `GuideFacts`' (exact, tested against `HandOdds`) or the writer's
+  checked ones (`BookWriter.numberTexts`). `BookWriter` refuses thin, never short; the prose pass (`revise_prose`,
+  `BookProse`) changes words only, code holding every number, card, reference, quote, id and non-prose field. Its review keeps or undoes a chapter at a time (`BookReview.revert`); the style it writes to is Ai's one
+  (`WritingStyle`, `claude/ai-lab`) through `BookStyle`, never a second text (`docs/guide/STYLE.md` is the book's part only).
   `tools/shoot.sh --ai=panel|empty|wizard|setup|tune|review|chart|demo|reason|teach|study|guide|refactor|end|brain|quick|profile|about|petted|picture|visual|attach|summarised|context|listening|talk|voice|checked|reader|reader-lines|reader-lessons|reader-roles|reader-empty --ai-step=KEY:anthropic` photographs it; `--book=pdf|json` writes the sample book.
 
 - **Sync: bring your cloud** (1.0.68, `docs/SYNC.md`, `NEUE.md` §4m): Settings › Sync meets the other
@@ -1412,7 +1421,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     It is never an exception to: keys (`OperatorFiles`, `SecretStore`), Python on or a World's Python, any run on a
     connection whose app has its own shell (`BlindWork`'s Codex), an address a key is sent to (`ai.connections`, `sync`'s
     service and addresses — a parent reset with null counts as touching them), or widening itself (`desk_set_prefs` refuses
-    `OperatorPrefs` but `{"on":false}`, and `WorldPrefs`; `OperatorReach`, `OperatorPatch`). A duel move by Claude's hand
+    `OperatorPrefs` but `{"on":false}`, and `WorldPrefs`; `OperatorReach`, `OperatorPatch`) — with one exception kai made
+    on 2026-12-08: it may set Keep Neue running either way (`OperatorPatch.OWN`, an allowlist; said in a note, held by the
+    target lock and the 30-day law; never the door, the port, the hostname, Only Claude or turning itself on). A duel move by Claude's hand
     is the person's seat with `Provenance.via = "operator"` (`OperatorActing`).
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's

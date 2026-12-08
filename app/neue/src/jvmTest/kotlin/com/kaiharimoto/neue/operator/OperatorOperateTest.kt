@@ -59,7 +59,15 @@ class OperatorOperateTest {
         // It cannot widen itself or turn Python on.
         listOf("""{"patch":{"operator":{"door":true}}}""", """{"patch":{"world":{"python":true}}}""", """{"patch":{"mapperTrain":{"on":true}}}""",
             """{"patch":{"ai":{"connections":[]}}}""").forEach { p -> assertTrue(h.op(OperatorTools.SET_PREFS, p).error, p) }
-        // Turning itself off is the one change to its own switches it may make.
+        // Keep Neue running is its to set (kai, 2026-12-08), and nothing else comes with it.
+        val before = h.main { neue.prefs.operator }
+        val kept = h.op(OperatorTools.SET_PREFS, """{"patch":{"operator":{"keepRunning":true}}}""")
+        assertFalse(kept.error, kept.text)
+        assertEquals(before.copy(keepRunning = true), h.main { neue.prefs.operator })
+        assertTrue(h.main { neue.note?.message }.orEmpty().contains("Keep Neue running is now on"))
+        assertFalse(h.op(OperatorTools.SET_PREFS, """{"patch":{"operator":{"keepRunning":false}}}""").error)
+        assertEquals(before.copy(keepRunning = false), h.main { neue.prefs.operator })
+        // Turning itself off is the other change to its own switches it may make.
         val off = h.op(OperatorTools.SET_PREFS, """{"patch":{"operator":{"on":false}}}""")
         assertFalse(off.error, off.text)
         assertFalse(h.main { neue.prefs.operator.on })
