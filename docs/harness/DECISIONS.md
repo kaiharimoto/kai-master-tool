@@ -67,7 +67,7 @@ decisions are at the top of each section, each with its date (UTC).
 ## Harness (`claude/harness`)
 
 - 2026-12-08 · Scope and order: `docs/harness/PLAN.md`. Nothing here widens a permission (AUTONOMY A5).
-- 2026-12-08: kai-desk-idle's budgets are 350/380 ms and 120 MB after one more reading on main. Item 7 (the orchestrator's state file) starts now; item 6 (CLAUDE.md in two) after checkpoint 2 is on main. The neue CI job uploads its test report.
+- 2026-12-08: kai's configuration entries' budgets are 570/600 ms and 120 MB, from three runs (47973471452, 47976189113, 47986991246: the third read 265–284 ms median where the first two read about 170). This replaces the 350/380 set from two readings. Item 7 (the orchestrator's state file) starts now; item 6 (CLAUDE.md in two) after checkpoint 2 is on main. The neue CI job uploads its test report.
 
 ## Ai's harness lab (`claude/ai-lab`)
 
@@ -104,4 +104,4 @@ decisions are at the top of each section, each with its date (UTC).
   `claude/ai-lab`, read by Ai's prompt for everything it writes at length, by the lab as a variant, and by the book's
   prose pass (`claude/guide-textbook`). It never touches card names, numbers, tool inputs or the person's own words.
 - 2026-12-08: no Gradle init script pointing at a mirror of Maven Central, in or out of the repository, until kai approves it. A copies chart for one card name stops at 3; a total the Extra Deck cannot hit says so in words. Every report that changes the write skill shows one chapter written through the real BookWriter path.
-
+- 2026-12-08: kai's-configuration soaks seed `hdArt: false`: a fresh data folder downloads the HD art and redraws its progress, which measured a first install, not kai's desk. Checkpoint 2 is on main (7c734a52), so item 6 may start.
