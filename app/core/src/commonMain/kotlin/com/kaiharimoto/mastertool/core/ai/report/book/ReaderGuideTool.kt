@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonObject
  * action is [BookWriter]'s. The book's file, its lock and the person's marks stay the app's.
  */
 object ReaderGuideTool {
-    val ACTIONS = listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "remove_chapter", "facts", "revise_prose")
+    val ACTIONS = listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "remove_chapter", "facts", "revise_prose", "plan_upgrade")
 
     /**
      * [input]'s action on [book]. [sources] are what tools computed and the notes on the deck say (read only for a write);
@@ -50,6 +50,11 @@ object ReaderGuideTool {
             "facts" -> BookWriter.Result(book, w.facts(book, ctx))
             // The prose pass (DECISIONS 2026-12-08): the words only; every number, card and proof held as it was (BookProse).
             "revise_prose" -> w.reviseProse(book, ToolArgs.element(input, "chapter"), ctx)
+            // The upgrade pass planned, never written: what the textbook's blocks would add to chapters written before them.
+            "plan_upgrade" -> BookWriter.Result(
+                book,
+                BookUpgrade.words(BookUpgrade.plan(book, ToolArgs.string(input, "id")?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: BookUpgrade.TEXTBOOK_TITLES)),
+            )
             else -> BookWriter.Result(book, "Actions: ${ACTIONS.joinToString()}.", false)
         }
     }

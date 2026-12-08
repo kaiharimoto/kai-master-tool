@@ -287,6 +287,14 @@ twice the phone), and what code checks. The slides set a block as the desk does,
   with its diff, so the lab's variants are rebased on it.
 - **`BookWriter` refuses a thin chapter, never a short one** (§7). No length minimums anywhere: a short chapter that
   argues is kept; a long one that asserts is not.
+- **Upgrading older chapters is planned first** (`reader_guide` plan_upgrade, `BookUpgrade`, 2026-12-08). It finds the
+  chapters by title (or id), never by position, and lists by section and block id what the textbook's blocks would add —
+  a table of cards and counts as `choice`s, a strengths table or a "Weakness:" paragraph as `claim`s, an `odds` row as a
+  `chart` and a `worked` sum, a Cannons table beside the computed `lookup`, the missing `abstract`, `formula`, `stepper`
+  and `objectives` — and what each would need that nobody has written yet. It writes nothing. The plan is additive: every
+  block and every word stays where it is, and a new block sits beside the words it draws from (`BookUpgradeTest`).
+- **The prose pass and the review** (`BookProse`, `BookReview`): a pass rewrites one chapter's words, the review keeps or
+  undoes a chapter at a time, and the style it writes to is Ai's one (`BookStyle` → `WritingStyle`; `STYLE.md`).
 
 ## 7. What code checks (BookWriter and the number check)
 

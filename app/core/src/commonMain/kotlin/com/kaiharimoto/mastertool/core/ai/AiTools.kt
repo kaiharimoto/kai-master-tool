@@ -1012,19 +1012,19 @@ object AiTools {
             "write_chapter: one whole chapter as JSON {title, summary, sections: [{title, blocks: [...]}]}, each block with a \"type\" " +
             "(text, lesson, odds, cells, engine, line, lanes, board, ledger, hands, checklist, table, cards, callout; and the textbook's: " +
             "claim, choice, chart, formula, worked, matrix, lookup, stepper, abstract, objectives, term, caption, note — the write-guide " +
-            "skill has their fields). read_chapter / remove_chapter by id. facts: the odds and counts worked out from the deck — quote these, " +
-            "never your own sums; a chart or worked block with compute draws them itself. Every card is checked; a chapter with a name " +
-            "that is not a card, a claim without its mechanism or evidence, a card choice without the reason for its count, a sentence " +
+            "skill has their fields). read_chapter / remove_chapter by id. plan_upgrade: what the textbook's blocks would add to older " +
+            "chapters; writes nothing. facts: the deck's odds and counts — quote these, never your own sums. Every card is checked; " +
+            "a name that is not a card, a claim without mechanism or evidence, a choice without the reason for its count, a sentence " +
             "said twice or a reference to nothing is not kept, with what to fix.",
         schema {
-            enum("action", "What to do", listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "remove_chapter", "facts", "revise_prose"), required = true)
+            enum("action", "What to do", listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "remove_chapter", "facts", "revise_prose", "plan_upgrade"), required = true)
             objects("chapters", "set_outline: the chapters in order") {
                 string("title", "The chapter's title", required = true)
                 string("summary", "What it will hold, in a sentence")
                 string("id", "Keep an existing chapter's id")
             }
             any("chapter", "write_chapter: the whole chapter, as an object. revise_prose: a written chapter as read_chapter gave it, only its words rewritten")
-            string("id", "read_chapter, remove_chapter: the chapter's id or title")
+            string("id", "read_chapter, remove_chapter: the chapter's id or title. plan_upgrade: one chapter's title (none: the six textbook chapters)")
             string("for", "read_chapter: \"prose\" for the prose pass — the chapter, then the style to write it to")
             string("title", "set_front: the book's title, usually the deck's name")
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")

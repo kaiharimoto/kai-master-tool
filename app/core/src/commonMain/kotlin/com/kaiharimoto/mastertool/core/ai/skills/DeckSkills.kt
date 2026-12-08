@@ -467,6 +467,9 @@ Intensity: **Quick**: chapters 1, 2, 3, 5 and 9, the main lines only. **Standard
 ## The prose pass
 Once a chapter is kept and its facts are settled, read it back with `reader_guide` read_chapter, for "prose" (the chapter, then the style to write to), and read it as a reader would, aloud in your head. Then `reader_guide` revise_prose with the same chapter, only its words rewritten where they read badly: monotonous rhythm (sentences of one length, one shape, one opening), filler, stock phrases, a point buried at the end of its paragraph. Follow the writing style in your instructions. Change nothing else: every block stays in its place with its id; every number, [[card]], [[#ref]], [[^note]], quote and "(estimate)" stays, as often as before; lines, charts, formulas, counts and every field that is not prose stay as they are. The app refuses a pass that changes any of them, and says what. A chapter that already reads well needs no pass. Each pass is one chapter, and the person keeps or undoes it a chapter at a time; the result reports how its words measure before and after, which is for them to read, never a score to chase.
 
+## Upgrading a chapter written before these blocks
+Start with `reader_guide` plan_upgrade: it finds the chapters by title and names, by section and block id, what the textbook's blocks would add, and what each needs that nobody has written yet. Show the plan before writing anything. Then write each chapter whole with write_chapter, keeping every block and every word that is there; the new blocks go beside the words they draw from, never in place of them.
+
 ## Blocks (each an object with "type")
 - "text": text (markdown, [[cards]], [[#ref]], [[^note]]), label (optional margin word: "Why", "In practice").
 - "lesson": maxim, card, number ("74 → 90%"), label (what the number is).

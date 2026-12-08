@@ -405,6 +405,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             "set_front" -> "Set the guide's front"
             "facts" -> "Read the deck's numbers"
             "remove_chapter" -> "Removed a chapter"
+            "plan_upgrade" -> "Planned the guide's upgrade"
             else -> "Read the guide"
         }
         return ok(if (marks.isBlank()) result.message else result.message + "\n\n" + marks, summary)
