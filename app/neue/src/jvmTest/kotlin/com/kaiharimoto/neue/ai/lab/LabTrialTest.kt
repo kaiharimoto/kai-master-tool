@@ -129,7 +129,7 @@ class LabTrialTest {
     @Test
     fun aTrialRunsOnCopiesAndLeavesEveryRealStoreAsItWas() = runBlocking {
         val h = TestHolders.make(scope)
-        val deckId = "lab-" + UUID.randomUUID().toString().take(8)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
         withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
         val before = seeded(h, deckId)
         assertTrue(before.values.all { it != null }, before.toString())
@@ -208,7 +208,7 @@ class LabTrialTest {
     @Test
     fun theBaselineArmIsSentExactlyWhatAShippedWriteRunIsSent() = runBlocking {
         val h = TestHolders.make(scope)
-        val deckId = "lab-" + UUID.randomUUID().toString().take(8)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
         withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
         seeded(h, deckId)
         val writer = Writer()
@@ -249,7 +249,7 @@ class LabTrialTest {
     @Test
     fun aTrialWaitsForAnythingElseOfAisAndForKaisBudget() = runBlocking {
         val h = TestHolders.make(scope)
-        val deckId = "lab-" + UUID.randomUUID().toString().take(8)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
         withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) } }
         seeded(h, deckId)
         val labs = labs(h, Writer())
@@ -281,7 +281,7 @@ class LabTrialTest {
     @Test
     fun claudeAtTheDeskRunsTheLabThroughDeskLabAndJudgesBlind() = runBlocking {
         val h = TestHolders.make(scope)
-        val deckId = "lab-" + UUID.randomUUID().toString().take(8)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
         withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) } }
         seeded(h, deckId)
         val labs = labs(h, Writer())
@@ -327,7 +327,7 @@ class LabTrialTest {
     @Test
     fun kaiAddsARunsChapterToTheGuideThroughTheGuidesOwnChecks() = runBlocking {
         val h = TestHolders.make(scope)
-        val deckId = "lab-" + UUID.randomUUID().toString().take(8)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
         withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
         seeded(h, deckId)
         val labs = labs(h, Writer())
