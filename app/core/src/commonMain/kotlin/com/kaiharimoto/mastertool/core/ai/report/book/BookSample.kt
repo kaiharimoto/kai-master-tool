@@ -11,6 +11,214 @@ import com.kaiharimoto.mastertool.core.ai.report.ReaderGuideSample
 object BookSample {
     val labrynth: GuideBook by lazy { from(ReaderGuideSample.labrynth) }
 
+    /**
+     * The sample with a textbook's chapter (2026-12, docs/guide/TEXTBOOK.md): the mathematics of the deck — formulas, worked
+     * examples, charts. Its numbers are the app's, from the sample's roles; the field's bars are made up, as a sample's are.
+     */
+    val textbook: GuideBook by lazy { labrynth.copy(chapters = labrynth.chapters + argument + choices + mathematics + cannons).withIds() }
+
+    /** Why it is good and where it is weak, argued (TEXTBOOK.md §3.7): claims with how, evidence and what follows. */
+    private val argument: GuideBook.Chapter by lazy {
+        GuideBook.Chapter(
+            id = "argument",
+            title = "Why it is good, and where it is weak",
+            summary = "The deck's case, claim by claim: how each works, what shows it, and what it means at the table.",
+            sections = listOf(
+                GuideBook.Section(
+                    title = "The case in one sentence",
+                    blocks = listOf(
+                        Block.Abstract("The deck wins by answering one play at a time on the other player's turn. Three strengths carry that plan; one weakness can break it, and the side deck is built around it."),
+                        Block.Claim(
+                            kind = "thesis",
+                            claim = "It wins the long game, one answer at a time.",
+                            mechanism = "Every trap that resolves sets the next: [[Lady Labrynth of the Silver Castle]] sets one from the Deck each time a Normal Trap leaves the field.",
+                            evidence = "Nine hands in ten open a starter ([[#fig-starters]]), and each starter leads to [[Lady Labrynth of the Silver Castle]].",
+                            consequence = "Trade one for one early; the last answer is yours.",
+                        ),
+                        Block.Term("Grind", "A game decided by which player runs out of cards and answers first, not by one big turn.", also = listOf("grinding")),
+                    ),
+                ),
+                GuideBook.Section(
+                    title = "Where it is weak",
+                    blocks = listOf(
+                        Block.Claim(
+                            kind = "weakness",
+                            claim = "Spell and trap removal on their first turn breaks the loop before it starts.",
+                            mechanism = "[[Harpie's Feather Duster]] clears every Set card at once, and the loop needs one trap left to set the next.",
+                            evidence = "Two of the field's decks play it in three copies.[[^field]]",
+                            consequence = "Keep a trap in hand going second until it has been used, and side in answers from the hand.",
+                        ),
+                        Block.Text("A long game is a grind, and the deck is built for it: its cards keep coming back while the other player's are spent."),
+                        Block.Note("The field's lists as counted for this sample.", ref = "field", source = "Sample"),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    /** The card choices, the theory of each card and count (TEXTBOOK.md §3.8). */
+    private val choices: GuideBook.Chapter by lazy {
+        GuideBook.Chapter(
+            id = "choices",
+            title = "The card choices",
+            summary = "Why each card is here, and why that many.",
+            sections = listOf(
+                GuideBook.Section(
+                    title = "Arianna is the deck's best card, so it runs three",
+                    blocks = listOf(
+                        Block.Choice(
+                            card = "Arianna the Labrynth Servant", copies = 3,
+                            why = "Summoned, it adds the trap that sets everything else in motion: a whole turn from one card.",
+                            count = "A fourth copy would be a card the deck cannot run; with two, a third of the hands that open it now would not.",
+                            instead = listOf("Labrynth Chandraglier"),
+                        ),
+                        Block.Objectives(listOf("Say why each starter is in the deck, and what a copy fewer would cost.", "Read a choice's odds line and say what it changes.")),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    /**
+     * A made-up Extra Deck for the Cannons chapter (the repository is public: nobody's list), every copy: two Xyz of Rank 2,
+     * two of Rank 3, two of Rank 4, and Fusions of Levels 1, 3, 5 and 7. Its cards and the board's are named for what they are.
+     */
+    val cannonsExtra: List<String> = listOf(
+        "Two-Star Sentry", "Two-Star Sentry", "Three-Star Lancer", "Three-Star Herald", "Four-Star Archer", "Four-Star Archer",
+        "One-Star Wisp", "Three-Star Chimera", "Five-Star Hydra", "Seven-Star Golem",
+    )
+
+    /** What the made-up cards are: the Extra Deck's frames and Levels or Ranks, and the board's. */
+    val cannonsStats: (String) -> CardStats? = { name ->
+        when (name) {
+            "Two-Star Sentry" -> CardStats("xyz", 2)
+            "Three-Star Lancer", "Three-Star Herald" -> CardStats("xyz", 3)
+            "Four-Star Archer" -> CardStats("xyz", 4)
+            "One-Star Wisp" -> CardStats("fusion", 1)
+            "Three-Star Chimera" -> CardStats("fusion", 3)
+            "Five-Star Hydra" -> CardStats("fusion", 5)
+            "Seven-Star Golem" -> CardStats("fusion", 7)
+            "Seven-Star Dragon" -> CardStats("effect", 7)
+            "Two-Star Hound" -> CardStats("effect", 2)
+            Lookups.CARD_NAME -> CardStats("trap")
+            else -> null
+        }
+    }
+
+    private val cannons: GuideBook.Chapter by lazy {
+        GuideBook.Chapter(
+            title = "Simultaneous Equation Cannons, from zero",
+            summary = "What the card counts, the two equations behind it, the table for your Extra Deck, and one board worked through.",
+            sections = listOf(
+                GuideBook.Section(
+                    title = "The card counts the whole table",
+                    blocks = listOf(
+                        Block.Text(
+                            "[[Simultaneous Equation Cannons]] asks one number of the game: every card in both hands and on the field. It pays it from " +
+                                "your Extra Deck with three monsters, one Fusion and two Xyz of the same Rank, whose Level and Ranks add up to that number. " +
+                                "Then it offers a second payment: two of your banished monsters, one Fusion and one Xyz, whose Level and Rank add up to " +
+                                "the Level or Rank of a face-up monster they control. Pay that too and every card they control is banished.",
+                        ),
+                    ),
+                ),
+                GuideBook.Section(
+                    title = "Two sums, so two equations",
+                    blocks = listOf(
+                        Block.Formula("F + 2R = N", "N cards in both hands and on the field; F the Fusion's Level; R the Rank the two Xyz share."),
+                        Block.Formula("F + R = T", "T the Level or Rank of their monster: what the Fusion and one of the Xyz must add up to."),
+                        Block.Text("Take the second from the first and the Fusion goes: what is left is the Rank. Put it back into either and the Level follows."),
+                        Block.Formula("R = N - T", "The Rank of the two Xyz to banish."),
+                        Block.Formula("F = 2T - N", "The Level of the Fusion to banish with them."),
+                    ),
+                ),
+                GuideBook.Section(
+                    title = "The table for this Extra Deck",
+                    blocks = listOf(Block.Lookup(Lookups.CANNONS)),
+                ),
+                GuideBook.Section(
+                    title = "One board, worked through",
+                    blocks = listOf(
+                        Block.Stepper(
+                            of = Lookups.CANNONS,
+                            position = Block.Stepper.Position(
+                                you = Block.Stepper.Side(hand = 2, spells = listOf(Lookups.CARD_NAME, "Welcome Labrynth")),
+                                them = Block.Stepper.Side(hand = 4, monsters = listOf("Seven-Star Dragon", "Two-Star Hound"), spells = listOf("Big Welcome Labrynth")),
+                            ),
+                            target = "Seven-Star Dragon",
+                        ),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    private val mathematics: GuideBook.Chapter by lazy {
+        GuideBook.Chapter(
+            title = "The mathematics of the deck",
+            summary = "How often each hand happens, worked out from the forty cards, so you can work it out for your own list.",
+            sections = listOf(
+                GuideBook.Section(
+                    title = "A hand is drawn without replacement",
+                    blocks = listOf(
+                        Block.Abstract("How often each kind of hand happens, worked out from the forty cards: one formula, then what it says about copies, traps and going second."),
+                        Block.Text(
+                            "A card you draw is not put back, so every card you draw changes the chance of the next. The way to count is to count " +
+                                "whole hands: how many five-card hands the deck can deal, and how many of them hold none of the cards you want. " +
+                                "Everything else follows from those two numbers.",
+                        ),
+                        Block.Formula("P(none) = frac(binom(D - c, h), binom(D, h))", "D cards in the deck, c of them the cards you want, h cards in the hand.", ref = "eq-none"),
+                        Block.Formula("P(at least one) = 1 - frac(binom(D - c, h), binom(D, h))", "Every hand that is not a hand with none: one less [[#eq-none]]."),
+                        Block.Worked(compute = "at-least-one", role = "Starters", hand = 5),
+                        Block.Chart(kind = "hand", role = "Starters", title = "At least one starter, by cards seen (%)"),
+                        Block.Caption("Nine hands in ten open a starter going first, and more with every card seen.", ref = "fig-starters"),
+                    ),
+                ),
+                GuideBook.Section(
+                    title = "What one more copy buys",
+                    blocks = listOf(
+                        Block.Text("Each copy you add raises the chance to see one, but by less each time: the hands it rescues are the hands that had none, and there are fewer of them with every copy."),
+                        Block.Chart(kind = "copies", cards = listOf("Mulcharmy Fuwalos")),
+                        Block.Caption("Each copy of Mulcharmy Fuwalos rescues fewer hands than the one before.", ref = "fig-copies"),
+                        Block.Text("Read [[#fig-copies]] from the left: the step from one copy to two is the largest, and the step from three to four the smallest."),
+                    ),
+                ),
+                GuideBook.Section(
+                    title = "How many traps a hand holds",
+                    blocks = listOf(
+                        Block.Chart(kind = "distribution", role = "Traps"),
+                        Block.Text("Most hands hold one or two of the eleven traps. A hand of three is a hand that cannot start: count it as a brick when you choose your ratio."),
+                    ),
+                ),
+                GuideBook.Section(
+                    title = "Two things at once",
+                    blocks = listOf(
+                        Block.Text("A hand that starts and also holds a card for going second is the hand you want in game one. Counting both at once means taking away the hands missing either, then adding back the hands missing both, which were taken away twice."),
+                        Block.Formula("P(both) = 1 - P(no a) - P(no b) + P(neither)"),
+                        Block.Worked(compute = "both", role = "Starters", other = "Going second", hand = 5),
+                    ),
+                ),
+                GuideBook.Section(
+                    title = "Going second sees more",
+                    blocks = listOf(Block.Chart(kind = "hand", role = "Starters")),
+                ),
+                GuideBook.Section(
+                    title = "The field, measured",
+                    blocks = listOf(
+                        Block.Objectives(listOf("Work out the chance to open at least one of any card, by hand.", "Say what one more copy buys, and when it stops being worth a slot.")),
+                        Block.Chart(
+                            kind = "bars", title = "Games won against each deck (%)", source = "Sample",
+                            bars = listOf(
+                                Block.Chart.Bar("Maliss", 62.0, 55.0, 69.0),
+                                Block.Chart.Bar("Yubel", 48.0, 40.0, 56.0),
+                                Block.Chart.Bar("Spell-heavy decks", 71.0),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+    }
+
     fun from(g: ReaderGuide, kind: CardKind? = null): GuideBook {
         val traps = g.lines.flatMap { it.endSet }.toSet() + g.roles.filter { it.name.contains("trap", ignoreCase = true) }.flatMap { r -> r.cards.map { it.card } }
         val isMonster: (String) -> Boolean = { name -> kind?.invoke(name)?.let { it == 'M' } ?: (name !in traps && !name.contains("Welcome") && !name.contains("Trap")) }

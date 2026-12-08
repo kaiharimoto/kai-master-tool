@@ -75,9 +75,9 @@ object BookPdf {
     }
 
     /** Every page as drawn, for the tests: what each page recorded, its pieces placed where the PDF places them. */
-    internal fun recorded(book: GuideBook, type: BookType, notes: BookNotes = BookNotes(), marks: BookMarks = BookMarks.NONE): List<Drawing> {
+    internal fun recorded(book: GuideBook, type: BookType, notes: BookNotes = BookNotes(), marks: BookMarks = BookMarks.NONE, extra: List<String>? = null): List<Drawing> {
         val shown = GuideBook.forExport(book, GuideBook::kept)
-        val flow = BookFlow.of(Faces.of(type), shown, null, null, marks, GRID)
+        val flow = BookFlow.of(Faces.of(type), shown, null, null, marks, GRID, extra = extra)
         val paper = Paper(type, { null }, { null }, null, shown.title, recording = true)
         Layout(paper, shown, flow, "1 October 2026", null, notes).run()
         return paper.recordings()
@@ -176,6 +176,7 @@ object BookPdf {
         fun run() {
             cover()
             book.chapters.forEachIndexed { ci, c -> chapter(ci, c) }
+            glossary()
             sources()
             heads()
             bookmarks()
@@ -215,14 +216,16 @@ object BookPdf {
             }
             val chapters = book.chapters
             if (chapters.isEmpty()) return
+            val back = flow.back(::pageOf)
             val fits = GRID.lines - free
-            if (chapters.size <= fits) {
-                paper.place(flow.contents(chapters) { pageOf(it.id) }, GRID.lines - chapters.size, faces)
+            if (chapters.size + back.size <= fits) {
+                paper.place(flow.contents(chapters, back) { pageOf(it.id) }, GRID.lines - chapters.size - back.size, faces)
             } else {
-                // More than fit: a page of their own after the cover, as many pages as they take.
-                chapters.chunked(GRID.lines).forEach { part ->
+                // More than fit: a page of their own after the cover, as many pages as they take; the back matter on the last.
+                val parts = chapters.chunked(GRID.lines)
+                parts.forEachIndexed { k, part ->
                     paper.page(null, "Contents")
-                    paper.place(flow.contents(part) { pageOf(it.id) }, 1, faces)
+                    paper.place(flow.contents(part, if (k == parts.lastIndex && part.size + back.size <= GRID.lines) back else emptyList()) { pageOf(it.id) }, 1, faces)
                 }
             }
         }
@@ -244,7 +247,10 @@ object BookPdf {
             if (items.isEmpty()) return
             val head = items.first()
             val with = items.getOrNull(1)
-            val need = head.lines + (with?.let { gapLines(it.gap, 1 + head.lines) + it.pieces.first().lines } ?: 0)
+            // The first item goes whole to the next page when it does not fit here but fits a page ([put]): then the head
+            // must go with all of it, or it stands alone at the foot of a page (2026-12, the textbook's long figures).
+            val opening = with?.let { if (it.lines <= GRID.lines - 2) it.lines else it.pieces.first().lines } ?: 0
+            val need = head.lines + (with?.let { gapLines(it.gap, 1 + head.lines) + opening } ?: 0)
             val at = target(head.gap)
             if (at + need - 1 > GRID.lines && paper.line > 1) newPage(ci, null)
             paper.land(s.id, target(head.gap))
@@ -324,6 +330,15 @@ object BookPdf {
                 paper.place(flow.labelPiece(BookFlow.continued(title), 2), 1, faces)
                 paper.line = 3
             }
+        }
+
+        /** The glossary at the back (TEXTBOOK.md §3.9), from a page of its own; its running head names it. */
+        private fun glossary() {
+            val items = flow.glossary()
+            if (items.isEmpty()) return
+            paper.page(null, "Glossary")
+            paper.land(BookFlow.GLOSSARY)
+            items.forEach { put(it, "Glossary") }
         }
 
         /** The sources, on a page of their own: each at 16/24 from column 2, the day it was updated as a label. */

@@ -105,10 +105,10 @@ twice the phone), and what code checks. The slides set a block as the desk does,
 - **Phone**: from column 2, on an 8-point sub-grid of the lines, so every capital still hangs from the grid: a term at
   16/24; a fraction's numerator above its bar and the denominator below, a line each; a binomial its two numbers
   stacked between tall brackets; a sum's sign at 24 with its limits at 12 Medium above and below. A formula with `ref`
-  is numbered "(4.2)" right in column 6. A formula too wide breaks at its top-level "=", each "= …" on its own row
-  aligned under the first; one still too wide is refused at writing ("too wide for a phone: split it at an =").
-- **Checks**: the expression parses (refused with the column of the fault); it fits the phone; its numbers are judged
-  like words.
+  is numbered "(4.2)" right in column 6. A formula too wide breaks before its top-level signs (=, +, −, ≈), each row
+  starting with its sign, aligned under the first "="; one whose piece between two signs is still too wide is set as
+  words on one line ("C(28, 5)/C(40, 5)") — never clipped, never shrunk.
+- **Checks**: the expression parses (refused with the column of the fault); its numbers are judged like words.
 
 ### 3.3 `worked`
 
@@ -159,8 +159,8 @@ twice the phone), and what code checks. The slides set a block as the desk does,
   total number of cards in both players' hands and on the field*; then you can return 1 Xyz and 1 Fusion of your
   banished monsters whose Level and Rank add to the Level or Rank of a face-up monster your opponent controls, and
   banish all cards they control).
-  - Rows: the total N, from the smallest the Extra Deck can make to the largest. Columns: each Rank the Extra Deck holds
-    two Xyz Monsters of. A cell: the Fusion Level F with F + 2R = N, when a Fusion of that Level is there — and under it,
+  - Rows: the total N, from the smallest the Extra Deck can make to the largest (a row with nothing in it takes one
+    line, a row with pairs two). Columns: each Rank the Extra Deck holds two Xyz Monsters of, five to a table. A cell: the Fusion Level F with F + 2R = N, when a Fusion of that Level is there — and under it,
     as a label, the board it can then clear: "clears 7", since F + R = N − R.
   - The key: each Rank with its Xyz Monsters, each Level with its Fusions.
   - The method in one sentence, which the stepper teaches and the `worked` block proves: **with N cards counted and
@@ -183,9 +183,10 @@ twice the phone), and what code checks. The slides set a block as the desk does,
   first that fits); the three cards banished; the two returned and their field cleared. Every number the app's.
 - **Written** (`frames`): the writer's frames, each a board (both sides: hand as a count, Monster Zones and the
   Spell & Trap Zones as printed cards) and its words; `lit` names the cards a frame is about.
-- **Phone**: "Step 1 of 6" as a label, the frame's words at 16/24, then the board — their Spell & Trap row, their
-  monsters, yours, your Spell & Trap row, each a field named in column 1 as `board` names its rows; a hand is its count
-  in words beside its side's name. A frame whose board did not change shows its words only. **In the reader** one frame
+- **Phone**: "Step 1 of 6" as a label, the frame's words at 16/24, its working as formulas, the cards it shows apart
+  (New under each), then the board in two pieces a page or slide may break between — their hand, Spell & Trap row and
+  monsters; your monsters, Spell & Trap row and hand — each row a field named in column 1 as `board` names its rows; a
+  hand is its count in words beside its side's name. A frame whose board did not change shows its words only. **In the reader** one frame
   at a time with Back a step / Next step, its cards sliding (`FramesPlayer`'s way). **In the PDF and the HTML** every
   frame in order, so the page reads with no script and on paper.
 - **Checks**: frames ≤ 12; cards are cards; a computed stepper's position counts to an N its lookup has a row for, or
@@ -225,7 +226,7 @@ twice the phone), and what code checks. The slides set a block as the desk does,
 | Kind | JSON | Drawn |
 |---|---|---|
 | `abstract` | `{"type": "abstract", "text": "…"}` | As the first block of a chapter's first section, on the opener under the summary: "In this chapter" as a label at column 2, the words at 16/24. Elsewhere, where written. |
-| `objectives` | `{"type": "objectives", "items": ["Work out the odds of …"]}` | "You should now be able to" as a label, each item numbered as the checklist's; at a chapter's end. In the reader each can be ticked (`Mark.ticks`, as the checklist). |
+| `objectives` | `{"type": "objectives", "items": ["Work out the odds of …"]}` | "You should now be able to" as a label, each item numbered as the checklist's; at a chapter's end. |
 | `term` | `{"type": "term", "term": "Rank", "definition": "…", "also": ["Ranks"]}` | Where written: "Term" as a label, the term in Medium, its definition at 16/24. Gathered in the glossary at the back. |
 | `caption` | `{"type": "caption", "ref": "fig-traps", "text": "…"}` | Under the block before it: "Figure 4.2" (or "Table 4.2" for a table, matrix or lookup) as a label at column 2, the words at 16/24. |
 | `note` | `{"type": "note", "ref": "qa-1", "text": "…", "source": "…"}` | Gathered at the end of its section under "Notes": the number in column 1 (16/24 Medium), the words at column 2, the source under them. |
@@ -235,10 +236,11 @@ twice the phone), and what code checks. The slides set a block as the desk does,
   it follows. Numbers are worked out when the book is drawn, by order, so they survive any reordering. In the PDF a
   reference is a link (`PdfDocument.link`), in the HTML an anchor, in the reader a tap that goes there. Shipped builds
   show `#ref` as words (they strip `[[` and `]]`); the writer is told so.
-- **The glossary** at the back, a view (never a chapter): the book's `term`s in order of the alphabet, and every one of
-  `BookGlossary`'s sixteen the book uses, with its symbol and a definition in our own words (never Konami's). A term's
-  first use in each chapter after its definition is set in Medium (frame A's one emphasis) and links to its entry.
-  Laid out with the rest, so the contents and the page numbers still come from laying out twice.
+- **The glossary** at the back, a view (never a chapter), once the book defines a term of its own — a book written before
+  prints as it did: the book's `term`s and every one of `BookGlossary`'s sixteen its words use (with its symbol and a
+  definition in our own words, never Konami's), in the alphabet's order. A defined term's first use in each chapter's
+  words is set in Medium, frame A's one emphasis. A contents line after the chapters goes to it; laid out with the rest,
+  so the contents and the page numbers still come from laying out twice.
 - **Numbering**: per chapter, in order: figures (`chart`, `lookup`'s picture, `stepper`, `board`, `line`, `engine`,
   `hands` — those a `caption` follows), tables (`table`, `matrix`, `lookup`), equations (a `formula` with `ref`), notes.
   An uncaptioned block is not numbered.
@@ -291,7 +293,7 @@ Refused, with what to fix:
 - a `choice` with no `why` or no `count`, or `count` that repeats `why`; `copies` not what the deck runs;
 - the same sentence twice in a chapter (padding by repetition);
 - a reference to a figure, table, equation, note or chapter that does not exist;
-- a `formula` that does not parse or does not fit a phone;
+- a `formula` that does not parse;
 - a written `chart` or `worked` number with no proof — the number check reads a chart's values as percentages, not only
   a chapter's strings (today a JSON number would slip past it);
 - a `stepper` or `lookup` the deck cannot make.
@@ -301,7 +303,11 @@ chapter with no `abstract` or no `objectives`.
 
 ## 8. Order of work, tests
 
-1. This note and sample pages (rendered by the PDF writer from a made-up deck: the repository is public).
+1. This note and sample pages (rendered by the PDF writer from the sample book and a made-up Extra Deck: the repository
+   is public): `textbook/sample-1-maths.png` (formulas and a worked example), `sample-2-charts.png` (the computed charts
+   and a written one), `sample-3-cannons.png` (the Cannons table and the stepper's first frames), `sample-4-argument.png`
+   (a thesis and a weakness argued, a note, a term, a card choice with its odds, objectives, the glossary).
+   `BookSample.textbook` is the book they are drawn from; its cards show grey where the tests have no art.
 2. `chart` (`figure` group), its tests, the stress book.
 3. `formula`, `worked`, `GuideFacts` (tests against `HandOdds`).
 4. `matrix`, `lookup` (`cannons`), `stepper`; the reader's Back and Next.
@@ -312,6 +318,24 @@ Each slice: `BookLayoutLawTest`'s stress book gains its blocks (no overlap, noth
 desk and the slides' words); `BookFrameATest` admits `figure` and `math` and holds the sizes, the columns and the 8-point
 hang for them; `OldDataTest` gains the new kinds' JSON; `BookWriterTest` the refusals. CI green on every job,
 `android-smoke` too.
+
+## 8½. Where it stands (2026-12-08)
+
+Built on `claude/guide-textbook`, every kind above, in `BookFlow` once and so in the PDF, the slides, both grids of the
+web page and the reader (the reader's stepper one frame at a time, Back a step / Next step):
+
+- `GuideFacts`: `choose`, `exactly`, `atLeast`, `none`, `distribution`, `both`, `all`, `sensitivity`, `byHand`,
+  `worked` — each tested against `HandOdds` (`GuideFactsTest`).
+- `BookMath` (the formula language), `BookCharts`, `Lookups` (`cannons`, its frames), `BookRefs` (numbers, references,
+  first uses), the glossary view and its contents line; `BookMarks.stats` (the app hands each card's frame, Level or Rank
+  and stats to the painters, `AiDocs.stats`).
+- `BookWriter`: every kind's checks, the claim and choice checks, repeated sentences, dangling references, the textbook's
+  numbers in `facts`, and `numberTexts` (the number check reads a written chart's values).
+- The write-guide skill is the brief of §4 and §6; `reader_guide`'s description lists the new kinds.
+- Tests: `BookTextbookTest`, `BookFrameATest` and `BookLayoutLawTest` on `BookSample.textbook` (every new kind, on the
+  phone, the desk and the slides' words), `BookWriterTest`, `OldDataTest`.
+
+Not yet: the prose pass (DECISIONS, 2026-12-08), `small-world`, links on references and first uses, ticks on objectives.
 
 ## 9. Questions for kai (through the orchestrator)
 

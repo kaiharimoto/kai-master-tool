@@ -165,7 +165,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         value = withContext(Dispatchers.IO) { AiDocs.deckCovers(h) }
     }
     val marks = remember(cards, covers) {
-        BookMarks(card = { n -> cards(n)?.name }, deck = { n -> covers[n.lowercase()] }, frame = { n -> cards(n)?.frameType })
+        BookMarks(card = { n -> cards(n)?.name }, deck = { n -> covers[n.lowercase()] }, frame = { n -> cards(n)?.frameType }, stats = { n -> AiDocs.stats(cards(n)) })
     }
     val flow = remember(faces, book, deck, extra, side, marks) {
         val f = faces
@@ -217,7 +217,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
             }
         }
         DisposableEffect(deckId) { onDispose { if (placed) ai.bookPlaces[deckId] = list.firstVisibleItemIndex } }
-        val chapter by remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.chapter?.takeIf { it < Int.MAX_VALUE } ?: -1 } }
+        val chapter by remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.chapter?.takeIf { it < Int.MAX_VALUE - 1 } ?: -1 } }
         val jump: (String) -> Unit = { id ->
             val at = rows.indexOfFirst { it.id == id }
             if (at >= 0) scope.launch { list.scrollToItem(at) }
@@ -297,7 +297,9 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                         CompositionLocalProvider(LocalCardLink provides open) {
                             LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                                 items(rows, key = { it.id }) { row ->
-                                    Box(Modifier.width(column).padding(top = (row.before * BookGrid.LINE * z).dp)) {
+                                    // A stepper shows one frame at a time (TEXTBOOK.md §3.6): the others take no room. Never a
+                                    // return@ out of this lambda (CLAUDE.md, NonLocalReturnTest): an if keeps it whole.
+                                    if (!hiddenFrame(row)) Box(Modifier.width(column).padding(top = (row.before * BookGrid.LINE * z).dp)) {
                                         when {
                                             row.id == SOURCES -> Pieces(sourcePieces(f, book), z, cards) {}
                                             row.id == ORPHANS -> Orphans(orphans) { gone -> keep(notes.remove(gone)) }
@@ -382,7 +384,7 @@ private fun rowsOf(f: BookFlow): List<Row> = buildList {
         add(Row("cover/figure", -1, at - line, null, listOf(fig), cover = true))
         line = at + fig.lines
     }
-    add(Row("cover/contents", -1, 2, null, listOf(f.contents(f.book.chapters) { "" }), cover = true))
+    add(Row("cover/contents", -1, 2, null, listOf(f.contents(f.book.chapters, f.back { "" }) { "" }), cover = true))
     f.chapters().forEachIndexed { ci, ch ->
         line = 1
         val seen = HashMap<Block, Int>()
@@ -403,6 +405,8 @@ private fun rowsOf(f: BookFlow): List<Row> = buildList {
             if (first >= 0) this[first] = this[first].let { r -> Row(r.id, r.chapter, 3, r.item, r.pieces, r.part, r.cover, r.unwritten) }
         }
     }
+    // The glossary at the back (TEXTBOOK.md §3.9): four lines under the last chapter, an entry a line apart.
+    f.glossary().forEachIndexed { k, item -> add(Row(item.id.ifBlank { "${BookFlow.GLOSSARY}/$k" }, Int.MAX_VALUE - 1, if (k == 0) 4 else 1, item)) }
     if (f.book.sources.isNotEmpty()) add(Row(SOURCES, Int.MAX_VALUE, 4, null))
 }
 
@@ -432,7 +436,7 @@ private fun Pieces(pieces: List<BookFlow.Piece>, z: Float, cards: (String) -> Ca
 /** The contents in the rail or the drawer, set like the cover's (§2): each line goes to its chapter. */
 @Composable
 private fun Contents(f: BookFlow, jump: (String) -> Unit, cards: (String) -> Card?) {
-    val piece = remember(f) { f.contents(f.book.chapters) { "" } }
+    val piece = remember(f) { f.contents(f.book.chapters, f.back { "" }) { "" } }
     DrawingView(piece.drawing, 1f, cards, onTag = { tag -> if (tag.startsWith("chapter:")) jump(chapterId(f, tag)) })
 }
 
@@ -467,6 +471,7 @@ private fun ItemView(
                 if (hand != null) PuzzleHand(f, b, row.part, hand, z, cards, openTag, notes, keep) else Pieces(item.pieces, z, cards, openTag)
             }
             b is Block.Odds -> OddsView(f, b, z, cards, openTag)
+            b is Block.Stepper -> StepperView(f, b, item, z, cards, openTag)
             b is Block.Line && f.hasBoard(b) && item.id == "${b.id}/board" -> LineBoard(f, b, z, cards, open)
             b is Block.Line -> Pieces(item.pieces, z, cards) { tag ->
                 when (tag.substringBefore(':')) {
@@ -478,6 +483,37 @@ private fun ItemView(
         }
         if (head && olderDeck) TypedOnOlderDeck(f, b!!, aiName, z, cards)
         if (head) Marked(f, b!!.id, mark, z, cards, notes, keep)
+    }
+}
+
+/** Which frame each stepper shows, by the stepper's id (TEXTBOOK.md §3.6): one at a time, Back a step and Next step under it. */
+private object StepperFrames {
+    val at = mutableStateMapOf<String, Int>()
+}
+
+/** The stepper and frame (from 0) a row draws, or null when it draws something else. */
+private fun frameOf(item: BookFlow.Item?): Pair<Block.Stepper, Int>? {
+    val b = item?.block as? Block.Stepper ?: return null
+    val k = if (item.id == b.id) 0 else item.id.substringAfter("${b.id}/frame/", "").toIntOrNull()?.minus(1) ?: return null
+    return b to k
+}
+
+/** Whether [row] is a stepper's frame other than the one it shows now. */
+private fun hiddenFrame(row: Row): Boolean = frameOf(row.item)?.let { (b, k) -> k != (StepperFrames.at[b.id] ?: 0) } == true
+
+/** A stepper's frame, the one shown: its pieces, then Back a step and Next step in the guide's words. */
+@Composable
+private fun StepperView(f: BookFlow, b: Block.Stepper, item: BookFlow.Item, z: Float, cards: (String) -> Card?, openTag: (String) -> Unit) {
+    val (_, k) = frameOf(item) ?: return
+    val of = remember(f, b) { f.stepperFrames(b).size }
+    Column {
+        Pieces(item.pieces, z, cards, openTag)
+        if (of > 1) {
+            Row(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp, top = (BookGrid.LINE * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Word("Back a step", enabled = k > 0) { StepperFrames.at[b.id] = k - 1 }
+                Word("Next step", enabled = k < of - 1) { StepperFrames.at[b.id] = k + 1 }
+            }
+        }
     }
 }
 

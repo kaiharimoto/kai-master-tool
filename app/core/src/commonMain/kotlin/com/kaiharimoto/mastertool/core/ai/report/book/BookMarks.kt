@@ -30,7 +30,12 @@ class BookMarks(
     private val deck: (String) -> String? = { null },
     private val terms: Boolean = true,
     private val frame: (String) -> String? = { null },
+    /** What a card is, for a table worked out from the deck (TEXTBOOK.md §3.5): its frame, Level or Rank, and stats. */
+    private val stats: (String) -> CardStats? = { null },
 ) {
+    /** [cardName]'s frame, Level or Rank and stats, when the pool knows the card. */
+    fun statsOf(cardName: String): CardStats? = stats(cardName)
+
     /** Whether terms are marked at all: a pen with [NONE] sets words as they are written. */
     val marksTerms: Boolean get() = terms
 

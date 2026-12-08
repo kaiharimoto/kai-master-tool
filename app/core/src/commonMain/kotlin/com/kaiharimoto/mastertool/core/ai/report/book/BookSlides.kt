@@ -71,9 +71,9 @@ object BookSlides {
     ): ByteArray = render(book, BookType.of(fonts), art, zlib, updated, deck, kind, hero, marks, kept, back)
 
     /** Every slide as drawn, for the tests. */
-    internal fun recorded(book: GuideBook, type: BookType, marks: BookMarks = BookMarks.NONE): List<Drawing> {
+    internal fun recorded(book: GuideBook, type: BookType, marks: BookMarks = BookMarks.NONE, extra: List<String>? = null): List<Drawing> {
         val shown = GuideBook.forExport(book) { GuideBook.kept(it) && it.written }
-        val flow = BookFlow.of(Faces.of(type), shown, null, null, marks, WORDS, aside = true)
+        val flow = BookFlow.of(Faces.of(type), shown, null, null, marks, WORDS, aside = true, extra = extra)
         val deck = Deck(type, { null }, { null }, null, shown.title, recording = true)
         Layout(deck, shown, flow, "1 October 2026", null).run()
         return deck.slides.map { it.rec.drawing(W, H) }

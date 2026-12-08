@@ -79,6 +79,13 @@ object BookHtml {
             Scroll(body, flow, svg, notes, grid, pre, toc).run {
                 cover()
                 book.chapters.forEachIndexed { ci, c -> chapter(ci, c) }
+                // The glossary at the back (TEXTBOOK.md §3.9), where the contents' last line goes.
+                flow.glossary().takeIf { it.isNotEmpty() }?.let { items ->
+                    body.append("<section class=\"back\" id=\"").append(attr(pre + BookFlow.GLOSSARY)).append("\">")
+                    line = 1
+                    items.forEach { item(it) }
+                    body.append("</section>")
+                }
                 if (book.sources.isNotEmpty() || updated.isNotBlank()) {
                     body.append("<footer>")
                     line = 1
@@ -206,7 +213,7 @@ object BookHtml {
             }
             if (flow.book.chapters.isNotEmpty()) {
                 out.append("<nav class=\"contents\" aria-label=\"Contents\">")
-                piece(flow.contents(flow.book.chapters) { "" }, 2, links = true)
+                piece(flow.contents(flow.book.chapters, flow.back { "" }) { "" }, 2, links = true)
                 out.append("</nav>")
             }
             out.append("</header>")

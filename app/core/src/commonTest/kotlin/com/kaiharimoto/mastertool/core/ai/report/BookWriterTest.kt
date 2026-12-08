@@ -121,4 +121,103 @@ class BookWriterTest {
         assertTrue(parsed["chapters"]!!.jsonArray.isNotEmpty())
         assertTrue((parsed["chapters"]!!.jsonArray.first() as JsonObject)["sections"] != null)
     }
+
+    // ---- the textbook's blocks (TEXTBOOK.md §7) -----------------------------------------------------------------------
+
+    private fun chapter(vararg blocks: String) = obj("""{"title":"Maths","sections":[{"title":"A","blocks":[${blocks.joinToString(",")}]}]}""")
+
+    private fun refused(vararg blocks: String): String {
+        val r = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(*blocks), ctx)
+        assertFalse(r.ok, "kept: ${blocks.toList()}")
+        return r.message
+    }
+
+    @Test
+    fun theTextbooksBlocksAreKeptWhenWhole() {
+        val r = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(
+            """{"type":"chart","kind":"copies","cards":["Ash Blossom & Joyous Spring"]}""",
+            """{"type":"chart","kind":"bars","unit":"%","source":"Logged games","bars":[{"label":"Maliss","value":62,"low":55,"high":69}]}""",
+            """{"type":"formula","math":"P = 1 - frac(binom(D - c, h), binom(D, h))"}""",
+            """{"type":"worked","compute":"at-least-one","cards":["Welcome Labrynth"]}""",
+            """{"type":"matrix","rows":{"label":"Them","heads":["A","B"]},"cols":{"label":"You","heads":["X","Y"]},"cells":[["1","2"],["3","4"]]}""",
+            """{"type":"lookup","of":"cannons"}""",
+        ), ctx)
+        assertTrue(r.ok, r.message)
+    }
+
+    @Test
+    fun aThinOrBrokenTextbookBlockIsRefusedWithWhatToFix() {
+        assertTrue("counts a role or cards" in refused("""{"type":"chart","kind":"copies"}"""))
+        assertTrue("says where its numbers come from" in refused("""{"type":"chart","kind":"bars","bars":[{"label":"Maliss","value":62}]}"""))
+        assertTrue("0 to 100" in refused("""{"type":"chart","kind":"bars","source":"x","bars":[{"label":"Maliss","value":162}]}"""))
+        assertTrue("kind is one of" in refused("""{"type":"chart","kind":"pie","role":"Starters"}"""))
+        assertTrue("does not read" in refused("""{"type":"formula","math":"frac(1, 2"}"""))
+        assertTrue("ends on its result" in refused("""{"type":"worked","steps":[{"math":"1 + 1 = 2"},{"math":"2 = 2"}]}"""))
+        assertTrue("computes one of" in refused("""{"type":"worked","compute":"magic","role":"Starters"}"""))
+        assertTrue("a row of cells for each" in refused("""{"type":"matrix","rows":{"heads":["A"]},"cols":{"heads":["X"]},"cells":[]}"""))
+        assertTrue("a lookup is one of" in refused("""{"type":"lookup","of":"dice"}"""))
+        assertTrue("starts from a position" in refused("""{"type":"stepper","of":"cannons"}"""))
+    }
+
+    @Test
+    fun aStepperIsHeldToWhatTheExtraDeckCanAnswer() {
+        val extra = BookSample.cannonsExtra
+        // The made-up Extra Deck's and board's names are cards here.
+        val c = BookWriter.Context({ it.trim() }, ctx.deck, 1000L, extra = extra, stats = BookSample.cannonsStats)
+        fun write(json: String) = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(json), c)
+        // Eleven cards has three pairs; sixteen has none (the totals run 5 to 15).
+        val ok = write("""{"type":"stepper","of":"cannons","target":"Seven-Star Dragon","position":{"you":{"hand":2,"spells":["Welcome Labrynth","Welcome Labrynth"]},"them":{"hand":4,"monsters":["Seven-Star Dragon","Arianna the Labrynth Servant"],"spells":["Welcome Labrynth"]}}}""")
+        assertTrue(ok.ok, ok.message)
+        val none = write("""{"type":"stepper","of":"cannons","position":{"you":{"hand":6,"spells":["Welcome Labrynth"]},"them":{"hand":9}}}""")
+        assertFalse(none.ok)
+        assertTrue("no pair for 16" in none.message, none.message)
+        val noExtra = BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"lookup","of":"cannons"}"""), BookWriter.Context(ctx.known, ctx.deck, 1000L, extra = listOf("Welcome Labrynth"), stats = BookSample.cannonsStats))
+        assertFalse(noExtra.ok)
+        assertTrue("two Xyz Monsters of one Rank" in noExtra.message, noExtra.message)
+    }
+
+    @Test
+    fun aWrittenChartsValuesAreReadAsThePercentagesTheyAre() {
+        val texts = BookWriter.numberTexts(chapter("""{"type":"chart","kind":"bars","unit":"%","source":"x","bars":[{"label":"Maliss","value":62,"low":55.5,"high":69}]}"""))
+        assertTrue("Maliss: 62%" in texts && "Maliss: 55.5%" in texts && "Maliss: 69%" in texts, "$texts")
+        val shares = BookWriter.numberTexts(chapter("""{"type":"chart","kind":"line","unit":"","source":"x","series":[{"name":"Five","points":[[1,0.125]]}]}"""))
+        assertTrue("Five: 12.5%" in shares, "$shares")
+        // A computed chart states nothing of the writer's.
+        val computed = BookWriter.numberTexts(chapter("""{"type":"chart","kind":"copies","role":"Starters"}"""))
+        assertTrue(computed.none { it.endsWith("%") }, "$computed")
+    }
+
+    @Test
+    fun aClaimWithoutItsMechanismOrEvidenceIsRefusedButAShortOneIsKept() {
+        // Short, concrete, grounded: kept. There is no length to reach.
+        val ok = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(
+            """{"type":"claim","kind":"strength","claim":"It wins long games.","mechanism":"[[Lady Labrynth of the Silver Castle]] sets a trap each turn.","evidence":"Three in five of its plays happen on their turn.","consequence":"Trade early."}""",
+        ), ctx)
+        assertTrue(ok.ok, ok.message)
+        assertTrue("needs its mechanism" in refused("""{"type":"claim","claim":"It is good.","evidence":"62% of games.","consequence":"Play it."}"""))
+        assertTrue("names nothing concrete" in refused("""{"type":"claim","claim":"It is good.","mechanism":"It is just very strong overall.","evidence":"See 2 games.","consequence":"Play it."}"""))
+        assertTrue("rests on nothing" in refused("""{"type":"claim","claim":"It is good.","mechanism":"[[Welcome Labrynth]] sets.","evidence":"Everyone knows it is good.","consequence":"Play it."}"""))
+        assertTrue("says the claim again" in refused("""{"type":"claim","claim":"The deck wins long grinding games easily","mechanism":"[[Welcome Labrynth]] means the deck wins long grinding games easily","evidence":"Two games.","consequence":"Play it."}"""))
+        assertTrue("kind is one of" in refused("""{"type":"claim","kind":"opinion","claim":"x","mechanism":"[[Welcome Labrynth]]","evidence":"2","consequence":"y"}"""))
+    }
+
+    @Test
+    fun aCardChoiceNeedsItsReasonAndTheReasonForItsCount() {
+        assertTrue("needs why it is in the deck" in refused("""{"type":"choice","card":"Welcome Labrynth","copies":3,"count":"Three, because two misses too often."}"""))
+        assertTrue("and not one fewer or more" in refused("""{"type":"choice","card":"Welcome Labrynth","copies":3,"why":"It starts the deck."}"""))
+        // The deck in the context runs three Welcome Labrynth.
+        assertTrue("the deck runs 3 Welcome Labrynth, not 2" in refused("""{"type":"choice","card":"Welcome Labrynth","copies":2,"why":"It starts.","count":"Two keep room for a hand trap."}"""))
+    }
+
+    @Test
+    fun aChapterThatSaysAThingTwiceOrPointsAtNothingIsRefused() {
+        val twice = "Set the trap first and pass the turn so that it is ready."
+        assertTrue("said twice" in refused("""{"type":"text","text":"$twice"}""", """{"type":"text","text":"Then: $twice"}"""))
+        assertTrue("names nothing" in refused("""{"type":"text","text":"See [[#nowhere]]."}"""))
+        // A reference to a caption in the same chapter is found.
+        val ok = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(
+            """{"type":"table","header":["A"],"rows":[["1"]]}""", """{"type":"caption","text":"A table.","ref":"t"}""", """{"type":"text","text":"As [[#t]] shows."}""",
+        ), ctx)
+        assertTrue(ok.ok, ok.message)
+    }
 }

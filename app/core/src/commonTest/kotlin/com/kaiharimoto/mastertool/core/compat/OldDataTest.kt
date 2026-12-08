@@ -261,6 +261,29 @@ class OldDataTest {
     }
 
     @Test
+    fun aReadersGuideWithTheTextbooksKindsReadsAndRoundTrips() {
+        // 2026-12, docs/guide/TEXTBOOK.md: the textbook's kinds as this version writes them. Builds from neue-v1.2.15 /
+        // v1.4.92 keep each as Unknown and write it back the same; this holds that a later build reads every one of them.
+        val book = """{"title":"Labrynth","chapters":[{"id":"maths","title":"The mathematics","sections":[{"id":"maths/a","title":"A","blocks":[
+            {"type":"chart","id":"maths/a/1","kind":"copies","role":"Starters"},
+            {"type":"chart","id":"maths/a/2","kind":"bars","unit":"%","source":"Logged games","bars":[{"label":"Maliss","value":62,"low":55,"high":69}]},
+            {"type":"chart","id":"maths/a/3","kind":"line","series":[{"name":"Five cards","points":[[1,12.5],[2,23.6]]}]},
+            {"type":"formula","id":"maths/a/4","math":"P = 1 - frac(binom(26, 5), binom(40, 5))","words":"Every hand","ref":"eq-one"},
+            {"type":"worked","id":"maths/a/5","compute":"both","role":"Starters","other":"Going second","hand":5},
+            {"type":"worked","id":"maths/a/6","steps":[{"math":"1 + 1 = 2","words":"One and one."},{"math":"2 = 2","words":"So."}],"result":{"value":"2","words":"cards."}},
+            {"type":"matrix","id":"maths/a/7","rows":{"label":"Their deck","heads":["Maliss"]},"cols":{"label":"You hold","heads":["A hand trap","None"]},"cells":[["Lead","Set"]]},
+            {"type":"lookup","id":"maths/a/8","of":"cannons","from":6,"to":18},
+            {"type":"stepper","id":"maths/a/9","of":"cannons","target":"Some Dragon","position":{"you":{"hand":2,"spells":["Simultaneous Equation Cannons"]},"them":{"hand":4,"monsters":["Some Dragon"]}}},
+            {"type":"stepper","id":"maths/a/10","frames":[{"words":"Count.","math":"N = 4 + 3 = 7","you":{"hand":2},"them":{"hand":4,"monsters":["X"]},"cards":["Y"],"lit":["Y"]}]}
+            ]}]}]}"""
+        val read = assertNotNull(GuideBook.read(book))
+        val blocks = read.chapters.single().sections.single().blocks
+        assertEquals(10, blocks.size)
+        assertTrue(blocks.none { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.Unknown }, "$blocks")
+        assertEquals(read, GuideBook.read(GuideBook.write(read)))
+    }
+
+    @Test
     fun aReadersGuideFrom1098WithoutItsDeckReadsDeckUnknown() {
         // 1.0.98: the book as `reader_guide` stamped it, the notes' hash only; 1.0.99 records the deck per chapter.
         val old = """{"title":"Labrynth","bigIdea":"Set and pass.","updatedAt":1759000000000,"notesHash":"1x2y3z","chapters":[

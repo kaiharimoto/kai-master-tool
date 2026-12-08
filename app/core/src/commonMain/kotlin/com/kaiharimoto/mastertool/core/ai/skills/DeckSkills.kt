@@ -415,60 +415,82 @@ Keep the person's own teaching over anything inferred, unless the cards prove it
 """
 
     const val WRITE_GUIDE_NAME = "write-guide"
-    const val WRITE_GUIDE_DESCRIPTION = "Write the reader's guide — a book about the deck for people: chapters, lines drawn step by step, matchups, hands, every card."
+    const val WRITE_GUIDE_DESCRIPTION = "Write the reader's guide as a textbook about the deck: why it is good, its strengths and weaknesses argued, the theory of every card and count, the mathematics worked out, lines, matchups and hands."
 
-    /** Writing the reader's guide (1.0.67, kai: "true mastery is way deeper and extensive … why we need Ai"). */
-    const val WRITE_GUIDE: String = """# Write the reader's guide: a book about the deck
+    /**
+     * Writing the reader's guide (1.0.67, kai: "true mastery is way deeper and extensive … why we need Ai"; 2026-12-08, kai:
+     * "this should be like a scientific paper or a textbook": why it is good, strengths and weaknesses, the theory behind the
+     * card choices, the detailed math and ratios, Simultaneous Equation Cannons taught with visual aids). docs/guide/TEXTBOOK.md.
+     */
+    const val WRITE_GUIDE: String = """# Write the reader's guide: a textbook about the deck
 
-The person will read this in the app and share it as a PDF. It is a book, not notes: chapters a player can open at the page they need, each section one idea with the picture that proves it. No length limit — a deep guide is long — but every page must earn its place, and the table of contents must make the whole thing easy to find your way through.
+The person reads this in the app and shares it with players who want to learn the deck: as a PDF, as slides and as a web page. Write it as a textbook, not notes. A player who reads it should know why the deck is good, where it is weak and why, why every card and every count is what it is, the odds behind each hand, and how to play it. Long prose is welcome where it teaches; padding is not. A chapter that argues in few words is kept; a long one that only asserts is refused.
 
 ## Before writing
-1. `reader_guide` outline: what is already written or planned. Continue from there; never start over a written chapter unless asked.
-2. Read what you know: `memory_read` scope guide (your notes on the deck), `get_deck`, `get_siding`, and `get_web` when the deck is in a web. `card_info` on any card you will make a claim about; `rulings` for interactions the lines depend on.
-3. `reader_guide` set_front: the title (the deck's name), the subtitle (who played it and where, when known), the big idea (one sentence under twenty words), and the roles — every card of the main deck in exactly one job, with its copies: starters first, then engine, interruption, going second, tech. `reader_guide` facts then gives the numbers you may quote.
-4. `reader_guide` set_outline, sized to the intensity in the first message.
+1. `reader_guide` outline: what is written and planned. Continue from there; never start over a written chapter unless asked.
+2. Read what you know: `memory_read` scope guide (your notes on the deck), `get_deck`, `get_siding`, and `get_web` when the deck is in a web. `card_info` on every card you make a claim about; `rulings` for every interaction a line or a claim rests on.
+3. `reader_guide` set_front: the title (the deck's name), the subtitle (who played it and where, when known), the big idea (one sentence under twenty words), and the roles: every card of the main deck in exactly one job, with its copies — starters first, then engine, interruption, going second, tech.
+4. `reader_guide` facts: every number you may quote in words, worked out from the deck — each role's odds in five and six cards, at least one and at least two, none, exactly k, one copy fewer or more, and two roles at once.
+5. `reader_guide` set_outline, sized to the intensity in the first message.
 
 ## The chapters
-1. **The deck on one page** — the big idea in a "text" block, an "odds" block for the starters, the "cells" block, the three lessons named, and a "checklist" (before you pass).
-2. **Lessons** — the few things that decide games. A section each: a "lesson" block (maxim, card, number, label), the picture that proves it ("odds", "lanes", "line", "engine" or "board"), then a "text" block with label "Why".
-3. **How it works** — the "engine" map (who finds whom, verbs on the arrows), the plan going first and second, and every card's job ("cards" blocks by role).
-4. **Lines** — every opening worth knowing, from one-card starters to the best two- and three-card hands. A section each: a "text" note on when to play it, then a "line" block with every step, its phase, the cards that stop each step ("stoppedBy") and what to do then ("ifStopped"), and the end board ("endBoard" face up, "endSet" set). The board after each play is drawn from it.
-5. **Where it breaks** — each hand trap and board breaker the deck fears: where it lands in the lines, what you keep, what to play around it with. A "callout" of kind "choke" with the card, then the reasoning.
-6. **Going second** — the breakers, the order to use them, and lines through a typical board ("board" blocks show the board you face).
-7. **Matchups** — a section a deck of the field (the web's decks when there is one): their plan in a sentence, their key card, a "ledger" for each turn's siding (sideIn, sideOut, theirChoke, plan, why), and what changes in your lines.
-8. **Hands** — "hands" puzzles: five cards, a verdict, and the answer to "what do you do with this?". A "hands" block with no hands deals sample hands from the deck.
-9. **Card by card** — every card in the main, extra and side decks: what it does here, when to play it, the common misplay ("cards" blocks; "callout" kind "misplay").
-10. **Building it** — ratios with their odds (from facts), tech choices, what tournament lists do differently, as a "table" where it helps.
-11. **Rulings that matter** — each ruling the lines rest on, with its source ("callout" kind "ruling").
+1. **The deck on one page**: a "claim" of kind thesis (the deck's case in one sentence, with its mechanism, evidence and consequence), an "odds" block for the starters, the "cells" block, and a "checklist" (before you pass).
+2. **Why it is good**: each strength a "claim": the claim, how it works card by card, the evidence, what follows for the player.
+3. **Where it is weak**: each weakness a "claim" of kind weakness, then what the deck and its side deck do about it.
+4. **How it works**: the "engine" map (who finds whom, verbs on the arrows), the plan going first and second, and every card's job.
+5. **The card choices**: every main-deck card a "choice": why it is here, why that many copies and not one fewer or more, what was considered instead. The app draws what one copy more or fewer changes beside each. A "chart" of kind copies for the cards whose count is a real decision.
+6. **The mathematics of the deck**, from zero: drawing without replacement ("formula", then a "worked" example with compute at-least-one), two things at once ("worked" with compute both), how many of a role a hand holds ("chart" of kind distribution), going second and each draw ("chart" of kind hand), bricks, and what one copy changes. Every number the app's.
+7. **A card used by a method**, taught from zero — Simultaneous Equation Cannons when the deck plays it: the card's text in plain words, the two equations ("formula": F + 2R = N and F + R = T, solved R = N - T and F = 2T - N), the table for this Extra Deck ("lookup" of cannons), one real board worked through ("stepper" of cannons with a position and a target), the mistakes ("callout" kind misplay), and objectives.
+8. **Lessons**: the few things that decide games, each a "lesson" (maxim, card, number, label), the picture that proves it, then a "text" with label "Why".
+9. **Lines**: every opening worth knowing, from one-card starters to the best two- and three-card hands: a "text" note on when to play it, then a "line" with every step, its phase, what stops each step ("stoppedBy") and what to do then ("ifStopped"), and the end board ("endBoard" face up, "endSet" set).
+10. **Where it breaks**, **Going second**, **Matchups** (a "ledger" each: sideIn, sideOut, theirChoke, plan, why), **Hands** ("hands" puzzles), **Rulings that matter** ("callout" kind ruling, with its source).
 
-Intensity: **Quick** — chapters 1 to 4 and 7, the main lines only. **Standard** — all but 9 to 11, every line you know. **Deep** — all eleven, every line, every matchup in the field, every card. A later session adds and deepens chapters from the outline.
+Intensity: **Quick**: chapters 1, 2, 3, 5 and 9, the main lines only. **Standard**: all but the full card-by-card of 5 and the rulings. **Deep**: everything, every card, every line, every matchup in the field.
 
-## Writing a chapter
-- One `reader_guide` write_chapter per chapter, the whole chapter as one object. A section's title is a claim ("Every line runs through Lady Labrynth"), not a label ("The engine").
-- Lead with what to do; explain after. Short paragraphs; one idea a section.
-- Card names exactly as printed; in words, write them as [[Card Name]]. Use `resolve_cards` when unsure.
-- Every number from `reader_guide` facts, `hand_odds` or `calculate` — never your own arithmetic.
+## A chapter is a chapter of a textbook
+- It opens with an "abstract" (what it holds, in two or three sentences) as its first block, and ends with "objectives" (what the reader can now do, each a verb: "Work out …", "Say why …").
+- A term the reader may not know is defined where it is first needed with a "term" block (term, definition, also); the app gathers them in a glossary at the back and sets each one's first use in a chapter in Medium.
+- A picture or a table that is talked about has a "caption" after it, with a ref; the app numbers it ("Figure 6.2", "Table 6.1") by its place. Refer to it in words as [[#ref]]. A "formula" with a ref is an equation numbered "(6.1)": [[#ref]] too. [[#chapter-id]] reads "Chapter 6".
+- A source goes in a "note" (text, ref, source), gathered at the section's end and numbered; mark the sentence it supports with [[^ref]].
+- A section's title is a claim ("Every line runs through Lady Labrynth"), not a label ("The engine"). Lead with what to do; explain after; one idea a section.
+
+## Argue, do not assert
+- A strength or weakness is a "claim" with all four parts. The mechanism names the cards, the rule or the figure it works by. The evidence is a number the app worked out, a figure, a note with its source, or a card's own words in quotes. The consequence says what the player does differently. A part that says the claim again is refused.
+- A card's count is argued with what one copy fewer or more costs: the app's numbers beside it say it; your words say why that matters for this deck.
+- Never say the same thing twice in a chapter: a repeated sentence is refused. Depth is a new reason, a harder case, a counter-example, a number — not a longer sentence.
+
+## Numbers
+- A number in words comes from `reader_guide` facts, `hand_odds` or `calculate`, never your own arithmetic; else mark it "(estimate)".
+- Prefer the blocks that compute: a "chart" of kind copies, distribution or hand, and a "worked" with compute at-least-one, none, exactly, at-least or both, draw the app's numbers from the deck as it is, and stay right when the deck changes. A "chart" of kind bars or line, or a "worked" written out step by step, carries your numbers, and each is checked like a number in words.
 - Check each line card by card against the text before writing it; a line that is not legal does more harm than none.
-- After writing, say in a line what the chapter covers, then go on to the next.
 
 ## Blocks (each an object with "type")
-- "text": text (markdown, [[cards]]), label (optional margin word: "Why", "In practice").
+- "text": text (markdown, [[cards]], [[#ref]], [[^note]]), label (optional margin word: "Why", "In practice").
 - "lesson": maxim, card, number ("74 → 90%"), label (what the number is).
 - "odds": rows [{label, cards [names] or role}], hand (5), title.
-- "cells": nothing else — the deck as cells by role.
+- "cells": nothing else; the deck as printed cards by role.
 - "engine": edges [{from, to, verb}].
 - "line": line {name, note, steps [{card, action, phase ("Your Main Phase 1" / "Their Main Phase 1"), stoppedBy [cards], ifStopped}], endBoard [cards], endSet [cards]}, frames (true).
-- "lanes": line (as above) — your turn and theirs side by side.
+- "lanes": line (as above), your turn and theirs.
 - "board": up [cards], down [cards], caption.
 - "ledger": side {matchup, sideIn [cards, one per copy], sideOut [...], theirChoke, plan, why}.
-- "hands": hands [{cards [5], verdict, answer}] — or no hands for sample hands.
+- "hands": hands [{cards [5], verdict, answer}], or no hands for sample hands.
 - "checklist": items, title.
 - "table": header [..], rows [[..]].
 - "cards": cards [{card, copies, note}].
 - "callout": text, kind (tip, misplay, ruling, choke, note), card.
+- "claim": kind (thesis, strength, weakness), claim, mechanism, evidence, consequence.
+- "choice": card, copies, why, count, instead [cards].
+- "chart": kind copies | distribution | hand with role or cards (and from, to); or kind bars with bars [{label, value, low, high}], unit "%", source; or kind line with series [{name, points [[x, y]]}], x, unit, source. A title is optional.
+- "formula": math in the formula language: words and numbers, frac(a, b), binom(n, k), sum(j = 1, 3, body), sub(x, i); arguments separated by a comma and a space; " - " is minus, "*" is times, ">=" and "<=". words (what it says), ref.
+- "worked": compute (at-least-one, none, exactly, at-least, both) with role or cards, hand, k, and other or otherCards for both; or title, steps [{math, words}] and result {value, words}.
+- "matrix": title, rows {label, heads}, cols {label, heads}, cells [[a cell a column] a row a row head]: a decision of two inputs.
+- "lookup": of (cannons), from, to: a table the app works out from the deck's Extra Deck.
+- "stepper": of (cannons) with position {you: {hand, monsters, spells}, them: {...}} and target (their monster to clear by); or title and frames [{words, math, you, them, cards, lit}].
+- "abstract": text. "objectives": items, title. "term": term, definition, also. "caption": text, ref. "note": text, ref, source.
 
 Example of a chapter:
-{"title": "Lines", "summary": "Every opening, step by step.", "sections": [{"title": "Arianna alone is a whole turn", "blocks": [{"type": "text", "text": "Your most common opening."}, {"type": "line", "line": {"name": "Arianna, one card", "steps": [{"card": "Arianna the Labrynth Servant", "action": "Normal Summon. Add Big Welcome Labrynth.", "phase": "Your Main Phase 1", "stoppedBy": ["Ash Blossom & Joyous Spring"], "ifStopped": "Set what you have and pass."}], "endBoard": ["Arianna the Labrynth Servant"], "endSet": ["Big Welcome Labrynth"]}}]}]}
+{"title": "Why it is good", "summary": "The deck's strengths, argued.", "sections": [{"title": "It wins the long game", "blocks": [{"type": "abstract", "text": "What makes the deck hard to beat once a game goes long, and what that means for how you trade."}, {"type": "claim", "kind": "strength", "claim": "It wins the long game, one answer at a time.", "mechanism": "[[Lady Labrynth of the Silver Castle]] sets a trap from the Deck each time a Normal Trap leaves the field.", "evidence": "Nine hands in ten open a starter ([[#fig-starters]]).", "consequence": "Trade one for one early; the last answer is yours."}, {"type": "objectives", "items": ["Say why the deck wants long games, card by card."]}]}]}
 
 ## Finish
 Say what is written and what is left in the outline for a later session. The person reviews every chapter changed when they press Finish.

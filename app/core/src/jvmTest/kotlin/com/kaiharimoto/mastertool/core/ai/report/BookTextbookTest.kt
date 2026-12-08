@@ -1,0 +1,201 @@
+package com.kaiharimoto.mastertool.core.ai.report
+
+import com.kaiharimoto.mastertool.core.ai.report.book.Block
+import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGlossary
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
+import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMath
+import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
+import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.Pen
+import com.kaiharimoto.mastertool.core.ai.report.book.RecordingInk
+import com.kaiharimoto.mastertool.core.pdf.PdfImage
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The textbook's blocks (docs/guide/TEXTBOOK.md): charts, formulas and worked examples, laid out and drawn in every painter. */
+class BookTextbookTest {
+    private val type = GuideTestType.type
+    private val faces = GuideTestType.faces
+    private val book = BookSample.textbook
+    private val pictures = book.cards().filter { BookGlossary.find(it) == null }.associateWith { name -> PdfImage(4, 6, ByteArray(4 * 6 * 3) { (name.length * 7).toByte() }) }
+
+    private fun blocks() = book.chapters.flatMap { it.sections }.flatMap { it.blocks }
+
+    @Test
+    fun theSampleTextbookDrawsAsAPdfAndAPage() {
+        val marks = BookMarks(card = { n -> n.takeIf { pictures[it] != null } }, stats = BookSample.cannonsStats)
+        val pdf = BookPdf.render(book, type, { pictures[it] }, null, "8 December 2026", marks = marks, extra = BookSample.cannonsExtra)
+        File("build/report-samples").apply { mkdirs() }.resolve("textbook.pdf").writeBytes(pdf)
+        assertTrue(String(pdf, Charsets.ISO_8859_1).startsWith("%PDF-"))
+        val html = BookHtml.render(book, GuideTestType.raw, faces, { null }, "8 December 2026", marks = marks, fallback = GuideTestType.fallback, extra = BookSample.cannonsExtra)
+        File("build/report-samples").resolve("textbook.html").writeText(html)
+        assertTrue("class=\"figure\"" in html && "class=\"math\"" in html, "the charts' marks and the formulas' bars are groups of their own")
+    }
+
+    @Test
+    fun aComputedChartDrawsTheAppsNumbers() {
+        val flow = BookFlow.of(faces, book, marks = BookMarks(card = { it }))
+        val chart = blocks().filterIsInstance<Block.Chart>().first { it.kind == "copies" }
+        val d = flow.block(chart).single().pieces.single().drawing
+        val words = d.flat().filterIsInstance<Drawing.Text>().map { it.text }
+        // Mulcharmy Fuwalos, three in forty: from one copy to six, five cards and six.
+        val expect = (1..6).map { com.kaiharimoto.mastertool.core.ai.report.book.BookCharts.whole(com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts.atLeast(1, it, 40, 5).p) }
+        expect.forEach { assertTrue(it in words, "$it in $words") }
+        assertTrue("Now" in words && "Computed" in words)
+        // The bars are the only shapes, inside the figure.
+        val loose = d.ops.filter { it !is Drawing.Text && it !is Drawing.Group }
+        assertTrue(loose.isEmpty(), "$loose")
+        assertTrue(d.ops.filterIsInstance<Drawing.Group>().all { it.kind == "figure" })
+    }
+
+    @Test
+    fun aWorkedExampleShowsWholeHandsAndItsResult() {
+        val flow = BookFlow.of(faces, book)
+        val worked = blocks().filterIsInstance<Block.Worked>().first { it.compute == "at-least-one" }
+        val items = flow.block(worked)
+        val words = items.flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }.joinToString(" ")
+        // Fourteen starters in forty: C(40,5) = 658,008 hands, C(26,5) = 65,780 with none.
+        assertTrue("658,008" in words && "65,780" in words, words)
+        assertTrue("90%" in words, words)
+        assertEquals(BookFlow.Gap.FIELD, items.last().gap, "the result stands apart by space, on the next field")
+    }
+
+    @Test
+    fun theCannonsTableIsWorkedOutFromTheExtraDeck() {
+        val c = com.kaiharimoto.mastertool.core.ai.report.book.Lookups.Cannons.of(BookSample.cannonsExtra, BookSample.cannonsStats)
+        assertEquals(setOf(2, 3, 4), c.ranks.keys, "two Xyz of each Rank")
+        assertEquals(setOf(1, 3, 5, 7), c.levels.keys)
+        assertEquals(5..15, c.totals)
+        // Eleven cards: Rank 2 with Level 7, Rank 3 with Level 5, Rank 4 with Level 3 — F + 2R = 11 each.
+        assertEquals(listOf(2 to 7, 3 to 5, 4 to 3), c.pairs(11))
+        // Their monster at 7: R = 11 − 7 = 4, F = 2 × 7 − 11 = 3, and both add as the card asks.
+        assertEquals(4 to 3, c.solve(11, 7))
+        assertNull(c.solve(11, 6), "R = 5: no Rank 5 pair")
+        // Every pair the table offers obeys F + 2R = N, and clears F + R.
+        val t = com.kaiharimoto.mastertool.core.ai.report.book.Lookups.cannons(c)!!
+        t.rowHeads.forEachIndexed { r, n ->
+            t.cells[r].forEachIndexed { j, cell ->
+                if (cell.main.isEmpty()) return@forEachIndexed
+                val rank = t.colHeads[j].removePrefix("Rank ").toInt()
+                assertEquals(n.toInt(), cell.main.toInt() + 2 * rank)
+                assertEquals("clears ${cell.main.toInt() + rank}", cell.under)
+            }
+        }
+    }
+
+    @Test
+    fun theStepperWalksOneBoardToTheAnswer() {
+        val flow = BookFlow.of(faces, book, marks = BookMarks(stats = BookSample.cannonsStats), extra = BookSample.cannonsExtra)
+        val st = blocks().filterIsInstance<Block.Stepper>().single()
+        val frames = flow.stepperFrames(st)
+        assertEquals(6, frames.size, frames.joinToString("\n") { it.words })
+        assertTrue(frames[1].math.endsWith("= 11"), frames[1].math)
+        assertTrue("R = N - T = 11 - 7 = 4" in frames[3].math && "F = 2T - N = 14 - 11 = 3" in frames[3].math, frames[3].math)
+        assertEquals(listOf("Four-Star Archer", "Four-Star Archer", "Three-Star Chimera"), frames[4].cards)
+        assertTrue(frames.last().them!!.field == 0, "their field banished")
+        val items = flow.block(st)
+        assertEquals(st.id, items.first().id)
+        assertEquals("${st.id}/frame/2", items[1].id, "a note on a frame keeps to it")
+        // Without the deck, one line says how to see it.
+        val bare = BookFlow.of(faces, book).block(st).single().pieces.single().drawing.flat().filterIsInstance<Drawing.Text>().joinToString(" ") { it.text }
+        assertTrue("open the guide with its deck" in bare, bare)
+    }
+
+    @Test
+    fun theFormulaLanguageReadsAndRefusesWithWhere() {
+        assertNull(BookMath.check("P = 1 - frac(binom(28, 5), binom(40, 5))"))
+        assertNull(BookMath.check("frac(98,280, 658,008) = 0.1494"))
+        val n = BookMath.parse("frac(98,280, 658,008)")
+        assertEquals(BookMath.Frac(BookMath.Words("98,280"), BookMath.Words("658,008")), n)
+        assertNotNull(BookMath.check("frac(1, 2"))
+        assertTrue(BookMath.check("binom(1, 2, 3)")!!.contains("takes 2 parts"))
+        assertEquals("P = 1 − C(28, 5)/C(40, 5)", BookMath.plain("P = 1 - frac(binom(28, 5), binom(40, 5))"))
+        assertEquals("a × b ≥ c", BookMath.symbols("a * b >= c"))
+    }
+
+    @Test
+    fun aFormulaHangsEveryCapitalOnTheEightPointGrid() {
+        val rec = RecordingInk()
+        val pen = Pen(faces, rec, "", BookGrid.PHONE)
+        val h = BookMath.set(pen, "P = 1 - frac(binom(28, 5), binom(40, 5)) + sum(j = 1, 3, sub(x, j))", 0f, 0f, BookGrid.PHONE.span(5))
+        assertNotNull(h)
+        assertEquals(0f, h % BookGrid.LINE)
+        val texts = rec.drawing(352f, h).flat().filterIsInstance<Drawing.Text>()
+        assertTrue(texts.size >= 8)
+        texts.forEach { t ->
+            val cap = faces.byWeight.getValue(t.weight).capHeight(t.size)
+            val off = ((t.baseline - cap) % 8f + 8f) % 8f
+            assertTrue(off < 0.01f || off > 7.99f, "“${t.text}” at ${t.size}: its capital ${t.baseline - cap}")
+            assertTrue(t.size in setOf(12f, 16f, 24f))
+        }
+        // Too wide for a phone in one row: broken at its "=", each row inside the room.
+        val long = "P(at least one) = 1 - frac(binom(26, 5), binom(40, 5)) = 1 - frac(65,780, 658,008) = 1 - 0.1000 = 0.9000"
+        val rows = BookMath.rows(pen, long, BookGrid.PHONE.span(5))
+        assertNotNull(rows)
+        assertTrue(rows.size > 1)
+        rows.forEach { (b, x) -> assertTrue(x + b.w <= BookGrid.PHONE.span(5) + 0.01f) }
+    }
+
+    @Test
+    fun theBookKeepsTheNewKindsAndAnOlderReadsThemAsUnknown() {
+        val text = GuideBook.write(book)
+        val again = assertNotNull(GuideBook.read(text))
+        assertEquals(book, again)
+        assertTrue(again.chapters.flatMap { it.sections }.flatMap { it.blocks }.any { it is Block.Chart })
+    }
+
+    @Test
+    fun theApparatusIsNumberedByOrderAndReadInTheWords() {
+        val flow = BookFlow.of(faces, book)
+        val refs = flow.refs
+        val maths = book.chapters.indexOfFirst { it.title == "The mathematics of the deck" } + 1
+        assertEquals("Figure $maths.1", refs.labels["fig-starters"])
+        assertEquals("Figure $maths.2", refs.labels["fig-copies"])
+        assertEquals("($maths.1)", refs.labels["eq-none"])
+        assertEquals("Chapter ${book.chapters.indexOfFirst { it.id == "choices" } + 1}", refs.labels["choices"])
+        // A reference reads as its number wherever it is written, and a note as its number set small.
+        assertEquals("Read Figure $maths.2 now", refs.resolve("Read [[#fig-copies]] now"))
+        assertEquals("three copies.¹", refs.resolve("three copies.[[^field]]"))
+        // Moved, it renumbers: the references follow the book's order, never a stored number.
+        val moved = book.copy(chapters = book.chapters.filter { it.title != "The mathematics of the deck" }.let { it.take(1) + book.chapters.first { c -> c.title == "The mathematics of the deck" } + it.drop(1) })
+        assertEquals("Figure 2.2", BookFlow.of(faces, moved).refs.labels["fig-copies"])
+    }
+
+    @Test
+    fun anAbstractOpensItsChapterAndTermsGoToTheGlossary() {
+        val flow = BookFlow.of(faces, book)
+        val ci = book.chapters.indexOfFirst { it.id == "argument" }
+        val ch = flow.chapter(ci, book.chapters[ci])
+        val opener = ch.opener.flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }
+        assertTrue("In this chapter" in opener, "$opener")
+        // Not drawn twice: the first section starts after it.
+        assertTrue(ch.sections.first().items.none { it.block is Block.Abstract })
+        // The glossary at the back: the book's own term and the sixteen's it uses, in the alphabet's order.
+        val glossary = flow.glossary().flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }
+        assertTrue("Glossary" in glossary && "Grind" in glossary, "$glossary")
+        assertTrue(glossary.any { it.startsWith("starter") || it == "starter" }, "a symbol's term the words use: $glossary")
+        // The term's first use in a later paragraph of its chapter is set in Medium.
+        val text = book.chapters[ci].sections[1].blocks.filterIsInstance<Block.Text>().single()
+        assertTrue("**grind**" in flow.refs.text(text), flow.refs.text(text))
+        // A book that defines nothing has no glossary, so a book written before prints as it did.
+        assertTrue(BookFlow.of(faces, BookSample.labrynth).glossary().isEmpty())
+    }
+
+    @Test
+    fun aChoiceCarriesTheAppsOddsForOneCopyMoreOrFewer() {
+        val flow = BookFlow.of(faces, book)
+        val choice = blocks().filterIsInstance<Block.Choice>().single()
+        val words = flow.block(choice).flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }.joinToString(" ")
+        val three = com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts.percent(com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts.atLeast(1, 3, 40, 5).p)
+        assertTrue("with 3, $three" in words && "Why three" in words && "Computed" in words, words)
+    }
+}

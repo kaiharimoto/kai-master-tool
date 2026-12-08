@@ -362,7 +362,12 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         val main = deck.main.mapNotNull { state.index.byId(it)?.name }
         // What a write is stamped with (1.0.99): the deck and Ai's notes it was written on, for the reader to check against.
         val notesHash = ReaderGuide.hashOf(ai.files.read(AiMemory.path(MemoryKind.GUIDE, deckId)).orEmpty())
-        val ctx = BookWriter.Context({ state.index.byName(it)?.name }, main, System.currentTimeMillis(), Ledger.fingerprint(deck, state.index::byId), notesHash)
+        val ctx = BookWriter.Context(
+            { state.index.byName(it)?.name }, main, System.currentTimeMillis(), Ledger.fingerprint(deck, state.index::byId), notesHash,
+            // What a lookup or a stepper is worked out from (TEXTBOOK.md §3.5): the Extra Deck, and what each card is.
+            extra = deck.extra.mapNotNull { state.index.byId(it)?.name },
+            stats = { n -> AiDocs.stats(state.index.byName(n)) },
+        )
         val w = BookWriter
         // A chapter's percentages and odds are the deck's facts or a check's (1.0.98, the evidence ledger), like the guide's.
         if (ToolArgs.string(i, "action") == "write_chapter") {
@@ -370,7 +375,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             val said = Evidence.sources(said(null, agent))
             val sources = said.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + facts + ai.files.entries(MemoryKind.GUIDE, deckId)
             val calculated = said.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content }
-            val unsourced = textsOf(ToolArgs.element(i, "chapter")).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, sources, calculated) }
+            // Every string, and a written chart's values as the percentages they are (TEXTBOOK.md §7).
+            val unsourced = BookWriter.numberTexts(ToolArgs.element(i, "chapter")).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, sources, calculated) }
             if (unsourced.isNotEmpty()) {
                 return fail(
                     "Not written: the book's numbers are the deck's facts (the facts action) or a check's, and nothing computed " +
@@ -417,14 +423,6 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             else -> "Read the guide"
         }
         return ok(if (marks.isBlank()) result.message else result.message + "\n\n" + marks, summary)
-    }
-
-    /** Every string in a chapter's JSON, for the number check. */
-    private fun textsOf(e: kotlinx.serialization.json.JsonElement?): List<String> = when (e) {
-        null -> emptyList()
-        is JsonObject -> e.values.flatMap { textsOf(it) }
-        is kotlinx.serialization.json.JsonArray -> e.flatMap { textsOf(it) }
-        is kotlinx.serialization.json.JsonPrimitive -> if (e.isString) listOf(e.content) else emptyList()
     }
 
     private suspend fun sessionReport(i: JsonObject): MetaAnswer {

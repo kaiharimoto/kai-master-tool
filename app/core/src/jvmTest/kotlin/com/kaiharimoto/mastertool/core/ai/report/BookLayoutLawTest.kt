@@ -31,6 +31,9 @@ class BookLayoutLawTest {
     fun aBookWrittenToBreakItKeepsItsSpace() = grids.forEach { (g, aside) -> check(stress, g, aside, "stress") }
 
     @Test
+    fun theTextbooksBlocksKeepTheirSpace() = grids.forEach { (g, aside) -> check(BookSample.textbook, g, aside, "textbook") }
+
+    @Test
     fun theSampleHasALineWhoseNameWraps() {
         // The case kai caught, kept in the sample so the studio and the HTML show it.
         val flow = BookFlow.of(faces, BookSample.labrynth)
@@ -71,7 +74,11 @@ class BookLayoutLawTest {
 
     /** Every piece the flow lays out for [book] on [g]: the cover's, each chapter's opener and sections, every board after a step. */
     private fun pieces(book: GuideBook, g: BookGrid, aside: Boolean): List<Pair<String, BookFlow.Piece>> {
-        val flow = BookFlow.of(faces, book, grid = g, aside = aside, marks = BookMarks(card = { it }), extra = listOf("Muckraker From the Underworld"), side = listOf("Dimension Shifter"))
+        // The Extra Deck the textbook's Cannons table and stepper are worked out from, with the cards' stats.
+        val flow = BookFlow.of(
+            faces, book, grid = g, aside = aside, marks = BookMarks(card = { it }, stats = BookSample.cannonsStats),
+            extra = listOf("Muckraker From the Underworld") + BookSample.cannonsExtra, side = listOf("Dimension Shifter"),
+        )
         val out = mutableListOf<Pair<String, BookFlow.Piece>>()
         out += "cover head" to flow.coverHead()
         out += "cover" to flow.coverTop(BookPdf.hero(book))
@@ -82,6 +89,7 @@ class BookLayoutLawTest {
             ch.opener.forEach { i -> i.pieces.forEach { out += "${ch.title}: opener" to it } }
             ch.sections.forEach { s -> s.items.forEach { i -> i.pieces.forEach { out += "${s.title}: ${i.block?.let { it::class.simpleName }}" to it } } }
         }
+        flow.glossary().forEach { i -> i.pieces.forEach { out += "glossary" to it } }
         book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Line>().filter { flow.hasBoard(it) }.forEach { b ->
             b.line.steps.indices.forEach { k -> flow.lineBoard(b, k).pieces.forEach { out += "${b.line.name}: board after ${k + 1}" to it } }
         }
@@ -122,6 +130,10 @@ class BookLayoutLawTest {
             is Drawing.Card -> Box("card ${o.name}", o.x, o.top, o.x + o.w, o.top + o.h)
             is Drawing.Artwork -> Box("art ${o.name}", o.x, o.top, o.x + o.w, o.top + o.h)
             is Drawing.FillRgb -> Box("a mark", o.x, o.top, o.x + o.w, o.top + o.h)
+            // A chart's bars and whiskers, a formula's bar (TEXTBOOK.md): inside the piece like everything else.
+            is Drawing.FillRect -> Box("a box", o.x, o.top, o.x + o.w, o.top + o.h)
+            is Drawing.StrokeRect -> Box("a box", o.x, o.top, o.x + o.w, o.top + o.h)
+            is Drawing.Line -> Box("a line", minOf(o.x1, o.x2), minOf(o.top1, o.top2), maxOf(o.x1, o.x2), maxOf(o.top1, o.top2))
             is Drawing.Fill -> shape("a shape", o.shape)
             is Drawing.Stroke -> shape("an edge", o.shape)
             else -> null
