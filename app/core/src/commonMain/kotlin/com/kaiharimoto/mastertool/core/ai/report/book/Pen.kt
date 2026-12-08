@@ -116,7 +116,12 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
         val medium = if (face.weight == Weight.REGULAR || face.weight == Weight.MONO) faces.medium else face
         l.runs.forEach { r ->
             when (r) {
-                is MarkedRun.Words -> ink.text(if (r.medium) medium else face, type.size, x + r.x, base, r.text, gray, tracking(type))
+                is MarkedRun.Words -> {
+                    val f = if (r.medium) medium else face
+                    ink.text(f, type.size, x + r.x, base, r.text, gray, tracking(type))
+                    // A reference: a place a reader can touch that goes where it names (the PDF links it, the page and the reader too).
+                    if (r.link != null) ink.tag("link:${r.link}", x + r.x, lineTop, f.width(r.text, type.size, tracking(type)), BookGrid.LINE)
+                }
                 is MarkedRun.Mark -> BookMarks.draw(ink, r.mark, x + r.x, base, face.capHeight(type.size))
             }
         }

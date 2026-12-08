@@ -22,6 +22,9 @@ class BookRefs(val book: GuideBook) {
     /** The terms the book defines, in order. */
     val terms: List<Block.Term>
 
+    /** A ref's id to the id of what it goes to: the captioned block, the formula, the chapter, the section's notes. */
+    val anchors: Map<String, String>
+
     /** A text block's id to its words with the defined terms' first uses in its chapter set in Medium. */
     private val firstUses: Map<String, String>
 
@@ -31,9 +34,13 @@ class BookRefs(val book: GuideBook) {
         val equations = HashMap<String, String>()
         val notes = HashMap<String, Int>()
         val terms = mutableListOf<Block.Term>()
+        val anchors = HashMap<String, String>()
         book.chapters.forEachIndexed { ci, c ->
             val n = ci + 1
-            if (c.id.isNotBlank()) labels[c.id] = "Chapter $n"
+            if (c.id.isNotBlank()) {
+                labels[c.id] = "Chapter $n"
+                anchors[c.id] = c.id
+            }
             var figures = 0
             var tables = 0
             var eqs = 0
@@ -45,17 +52,25 @@ class BookRefs(val book: GuideBook) {
                             val before = s.blocks.getOrNull(bi - 1)
                             val words = if (before != null && isTable(before)) "Table $n.${++tables}" else "Figure $n.${++figures}"
                             captions[b.id] = words
-                            if (b.ref.isNotBlank()) labels[b.ref] = words
+                            if (b.ref.isNotBlank()) {
+                                labels[b.ref] = words
+                                anchors[b.ref] = before?.id?.takeIf { it.isNotBlank() } ?: b.id
+                            }
                         }
                         is Block.Formula -> if (b.ref.isNotBlank()) {
                             val words = "($n.${++eqs})"
                             equations[b.id] = words
                             labels[b.ref] = words
+                            anchors[b.ref] = b.id
                         }
                         is Block.Note -> {
                             noteN++
                             notes[b.id] = noteN
-                            if (b.ref.isNotBlank()) notes[b.ref] = noteN
+                            if (b.ref.isNotBlank()) {
+                                notes[b.ref] = noteN
+                                // Where a section's notes stand: the flow's notes item, named by the section's first note.
+                                anchors["^${b.ref}"] = "${s.blocks.filterIsInstance<Block.Note>().first().id}/notes"
+                            }
                         }
                         is Block.Term -> terms += b
                         else -> Unit
@@ -68,6 +83,7 @@ class BookRefs(val book: GuideBook) {
         this.equations = equations
         this.notes = notes
         this.terms = terms
+        this.anchors = anchors
         this.firstUses = firstUses(book, terms)
     }
 
@@ -83,6 +99,13 @@ class BookRefs(val book: GuideBook) {
         }
     }
 
+    /** `[[#ref]]` or `[[^ref]]` (as [name], with its sign) as its words and the id it goes to; null for a name that is not one. */
+    fun link(name: String): Pair<String, String>? = when {
+        name.startsWith("#") -> name.drop(1).trim().let { k -> labels[k]?.let { it to (anchors[k] ?: "") } }
+        name.startsWith("^") -> name.drop(1).trim().let { k -> notes[k]?.let { superscript(it) to (anchors["^$k"] ?: "") } }
+        else -> null
+    }
+
     /** A text block's words with the first uses marked, else as written. */
     fun text(b: Block.Text): String = firstUses[b.id] ?: b.text
 
@@ -96,6 +119,9 @@ class BookRefs(val book: GuideBook) {
         fun isTable(b: Block): Boolean = b is Block.Table || b is Block.Matrix || b is Block.Lookup
 
         private val SUPER = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+
+        /** The superscript figures a note's number is set in. */
+        val SUPERSCRIPTS: Set<Char> = SUPER.toSet()
 
         /** [n] in superscript figures: a note's mark after a word. */
         fun superscript(n: Int): String = n.toString().map { SUPER[it - '0'] }.joinToString("")

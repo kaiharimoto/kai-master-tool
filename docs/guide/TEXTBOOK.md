@@ -339,8 +339,9 @@ web page and the reader (the reader's stepper one frame at a time, Back a step /
   phone, the desk and the slides' words), `BookWriterTest`, `OldDataTest`.
 
 Since: the prose pass (`reader_guide` revise_prose, `BookProse`: words only, every number, card, reference, quote, id and
-non-prose field held by code; `BookProseTest`), and `small-world`. Ticks on objectives are in the reader. Not yet: links on
-references and first uses, style measures on the pass (they come with `claude/ai-lab`'s `WritingStyle` once it is on `main`).
+non-prose field held by code; `BookProseTest`), and `small-world`. Ticks on objectives are in the reader. A reference is a link
+everywhere (the PDF to the page its block landed on, the page to the block's anchor, the reader to its row; a note's number
+to its section's notes). Not yet: links on a defined term's first use, style measures on the pass (they come with `claude/ai-lab`'s `WritingStyle` once it is on `main`).
 
 ## 9. Questions for kai (through the orchestrator)
 

@@ -127,6 +127,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
 import com.kaiharimoto.mastertool.core.ai.report.book.frameStates
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 
 /**
@@ -294,7 +295,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                         Box(Modifier.width(gap))
                     }
                     Box(Modifier.width(page).fillMaxHeight()) {
-                        CompositionLocalProvider(LocalCardLink provides open) {
+                        CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides jump) {
                             LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                                 items(rows, key = { it.id }) { row ->
                                     // A stepper shows one frame at a time (TEXTBOOK.md §3.6): the others take no room. Never a
@@ -452,7 +453,14 @@ private fun ItemView(
 ) {
     val item = row.item ?: return
     val b = item.block
-    val openTag: (String) -> Unit = { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
+    val jump = LocalBookJump.current
+    val openTag: (String) -> Unit = { tag ->
+        when {
+            tag.startsWith("card:") -> open(tag.substringAfter(':'))
+            // A reference in the words ("Figure 4.2", a note's number) goes where it names (TEXTBOOK.md §3.9).
+            tag.startsWith("link:") -> jump(tag.substringAfter(':'))
+        }
+    }
     val head = b != null && item.id == b.id
     val mark = if (head) notes.of(b!!.id) else null
     Column {
@@ -494,6 +502,9 @@ private fun ItemView(
         if (head) Marked(f, b!!.id, mark, z, cards, notes, keep)
     }
 }
+
+/** Where a reference in the book's words goes: the reader's jump to a row by its id, from any item. */
+private val LocalBookJump = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 /** Which frame each stepper shows, by the stepper's id (TEXTBOOK.md §3.6): one at a time, Back a step and Next step under it. */
 private object StepperFrames {

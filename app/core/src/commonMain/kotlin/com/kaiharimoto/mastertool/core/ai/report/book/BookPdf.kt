@@ -145,6 +145,10 @@ object BookPdf {
             p.drawing.tags().filter { it.tag.startsWith("chapter:") }.forEach { t ->
                 links += Triple(sheet.page, floatArrayOf(MARGIN + t.x, top + t.top, t.w, t.h), t.tag.removePrefix("chapter:"))
             }
+            // A reference in the words ("Figure 4.2", a note's number) goes to the page its block landed on (TEXTBOOK.md §3.9).
+            p.drawing.tags().filter { it.tag.startsWith("link:") }.forEach { t ->
+                links += Triple(sheet.page, floatArrayOf(MARGIN + t.x, top + t.top, t.w, t.h), t.tag.removePrefix("link:"))
+            }
         }
 
         fun land(id: String, at: Int = line) {
@@ -317,6 +321,8 @@ object BookPdf {
                     newPage(ci, title)
                     at = paper.line
                 }
+                // Where a block begins, for a reference that goes to it; a chapter's or section's own landing stays.
+                if (k == 0 && item.id.isNotBlank() && item.id !in paper.landed) paper.land(item.id, at)
                 paper.place(p, at, faces)
                 paper.line = at + p.lines
             }

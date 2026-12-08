@@ -56,13 +56,14 @@ class BookFlow(
     /** A chapter: its [number] (from 1), its opener's items, its sections. */
     class Chapter(val id: String, val number: Int, val title: String, val opener: List<Item>, val sections: List<Section>)
 
-    val pen = Pen(faces, RecordingInk(), book.title, grid).also { it.marks = marks }
-
     /** The apparatus read off the book as it is drawn (TEXTBOOK.md §3.9): numbers, references, first uses. */
     val refs = BookRefs(book)
 
-    /** Body words as drawn: the glossary's symbols marked, references read ("Figure 4.2", a note's number). */
-    private fun prose(text: String): String = refs.resolve(marks.body(text))
+    // The pen reads references as links: "Figure 4.2" where `[[#ref]]` is written, a tag over it to where it goes.
+    val pen = Pen(faces, RecordingInk(), book.title, grid).also { it.marks = marks.withRefs(refs::link) }
+
+    /** Body words as drawn: the glossary's symbols marked; references stay `[[#…]]`, which the pen reads as links. */
+    private fun prose(text: String): String = marks.body(text)
     private val T = grid.type
     private val L = BookGrid.LINE
 
@@ -285,7 +286,7 @@ class BookFlow(
     /** A claim argued (§3.7): its kind as a label, the claim at 24/32, then How, Evidence and What follows, each over its words. */
     private fun claim(b: Block.Claim): List<Item> {
         val kindWord = when (b.kind.lowercase()) { "thesis" -> "Thesis"; "weakness" -> "Weakness"; else -> "Strength" }
-        val out = mutableListOf(Item(listOf(piece { label(kindWord, c(2), 0f, w(2)) + set(Pen.clean(b.claim), c(2), L, w(2), T.big) }), block = b, id = b.id))
+        val out = mutableListOf(Item(listOf(piece { label(kindWord, c(2), 0f, w(2)) + set(Pen.clean(refs.resolve(b.claim)), c(2), L, w(2), T.big) }), block = b, id = b.id))
         listOf("How" to b.mechanism, "Evidence" to b.evidence, "What follows" to b.consequence).filter { it.second.isNotBlank() }.forEach { (word, text) ->
             out += Item(listOf(piece { label(word, c(2), 0f, w(2)) + set(prose(text), c(2), L, w(2), T.body) }))
         }

@@ -228,4 +228,25 @@ class BookTextbookTest {
             words.forEach { t -> assertTrue(t.baseline <= d.height && t.x >= 0f && t.x + faces.byWeight.getValue(t.weight).width(t.text, t.size) <= d.width + 0.5f, "${g.name}: ${t.text}") }
         }
     }
+
+    @Test
+    fun aReferenceIsALinkToWhatItNames() {
+        val flow = BookFlow.of(faces, book)
+        val chart = blocks().filterIsInstance<Block.Chart>().first { it.kind == "copies" }
+        val text = blocks().filterIsInstance<Block.Text>().first { "[[#fig-copies]]" in it.text }
+        val d = flow.block(text).single().pieces.first().drawing
+        val tag = d.tags().single { it.tag.startsWith("link:") }
+        assertEquals("link:${chart.id}", tag.tag, "a figure's reference goes to the figure, not its caption")
+        assertTrue(d.flat().filterIsInstance<Drawing.Text>().any { it.text.startsWith("Figure") })
+        // A note's number links to its section's notes, and sticks to the word before it.
+        val evidence = blocks().filterIsInstance<Block.Claim>().first { it.kind == "weakness" }
+        val ev = flow.block(evidence).flatMap { i -> i.pieces.flatMap { it.drawing.tags() } }.single { it.tag.startsWith("link:") }
+        assertTrue(ev.tag.endsWith("/notes"), ev.tag)
+        // The page links it to the block's own place; the PDF too.
+        val html = BookHtml.render(book, GuideTestType.raw, faces, { null }, fallback = GuideTestType.fallback)
+        assertTrue("href=\"#${chart.id}\"" in html && "id=\"${chart.id}\"" in html)
+        val pdf = String(BookPdf.render(book, type, { pictures[it] }, null), Charsets.ISO_8859_1)
+        val chapters = book.chapters.count { GuideBook.kept(it) }
+        assertTrue(Regex("/Subtype /Link").findAll(pdf).count() > chapters + 1, "the contents' links and the references'")
+    }
 }
