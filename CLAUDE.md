@@ -1275,11 +1275,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   that Pages builds (labrynth.info is `CORI-NAWCQ-Prep`'s `main`): `core/site/SitePublish`, `neue/site/SitePublisher`
   (`h.site`), the token in `SecretStore` and `<data>/site/` device-only. **Only the person's click puts it up, updates it
   or takes it down**: no action, tool or preference names it (`SiteLawTest`). Ai's code opens only the reader's dialog and
-  takes a deleted deck's guide down. The page never carries notes or Heavy Swarm's chapters. **The site's icons** (kai's
-  option B, from the Neue UI branch's mark) go up beside the page and stay when it comes down: the publisher writes only
-  `SitePublish.FILES`, a closed list (`putUrl` refuses any other path; `SiteLawTest`), and a file the app did not write
-  (`SiteState.written`, by blob) is replaced only when the confirm named it, at that blob. The operator's
-  `serverInfo.icons` are the same PNGs.
+  takes a deleted deck's guide down. The page never carries notes or Heavy Swarm's chapters.
 - **Claude at your desk** (Phase K, `docs/phases/K.md`, `NEUE.md` §4Ω): **the operator**, a second MCP server in Neue on the
   desk for Claude working for kai from outside the app — not Ai, sharing nothing with `AiTools`. **K.1 is the read side**
   (`desk_status`, `desk_files`, `desk_read`, `desk_log`, `desk_runs`, `desk_screenshot`, `desk_prefs`, all `readOnlyHint`);

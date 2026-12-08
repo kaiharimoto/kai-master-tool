@@ -308,12 +308,12 @@ The independent review of f47d7ded..b6cc8145, M1–M4 and L5–L13, in one commi
 - Built regardless: `McpIcon` and `McpServerCore(icons)`; the operator's `serverInfo.icons` (MCP 2025-11-25), from
   `resources/operator/icon.svg`, `icon-48/96/192/512.png` and their `icon-dark` forms when they exist, else the app's own
   `icons/neue.png`, as data URIs (`OperatorIcons`). Read by clients that read the protocol's field; claude.ai does not today.
-- **Decided: B**, built. The files are the Neue UI branch's mark (claude/neue-ui 6592235), in `files/mark/` under their
-  published names. `SitePublish.FILES` is the closed list the publisher writes (`putUrl` refuses the rest), on the person's
-  Publish or Update only; Take down leaves the icons. A file of the list the app did not write (`SiteState.written`, by
-  blob) is named in the confirm (`survey`, `replacing`) and replaced only at that blob; Settings' Update replaces none.
-  `serverInfo.icons` are the same four PNGs, and the `resources/operator/` seam is gone. Once kai publishes, claude.ai's
-  picture follows labrynth.info's `favicon.ico` (Google's cache may take days).
+- **Decided: B.** The site half (the publisher writing the mark's files beside `index.html` on kai's click, the head's
+  favicon and og tags) is the Neue UI branch's (claude/neue-ui 257c24c), never this branch's: two branches editing the
+  publisher would conflict. This branch has only the operator's half: `serverInfo.icons` are the mark's four PNGs
+  (`mark-48/96/192/512.png` of claude/neue-ui 6592235), kept as the operator's alone in `resources/operator/icon-<n>.png`
+  (desk only), held by `OperatorIconsTest` and `OperatorServerTest`. Once kai publishes, claude.ai's picture follows
+  labrynth.info's `favicon.ico` (Google's cache may take days).
 
 ## 4⅞+++++++. kai's own Update against neue.lock (successor, 2026-12-08)
 

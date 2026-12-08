@@ -65,8 +65,6 @@ object BookHtml {
         fallback: Map<Weight, ByteArray> = emptyMap(),
         extra: List<String>? = null,
         side: List<String>? = null,
-        /** More of the head, the caller's own markup: the site's icon links (`SitePublish.ICON_LINKS`), and nothing a book says. */
-        head: String = "",
     ): String {
         @Suppress("NAME_SHADOWING") val book = GuideBook.forExport(book, kept)
         val svg = SvgInk.Writer(faces, art, hero, back)
@@ -104,7 +102,7 @@ object BookHtml {
             append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">")
             append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
             append("<meta name=\"generator\" content=\"Neue Master Tool\">")
-            append("<title>").append(esc(book.title)).append(" · a guide</title>").append(head).append("<style>")
+            append("<title>").append(esc(book.title)).append(" · a guide</title><style>")
             // The book's one family, Regular and Medium; a figures' face handed in (an older caller's monospace) is left out.
             fonts.filterKeys { it == Weight.REGULAR || it == Weight.MEDIUM }.forEach { (w, bytes) -> face(SvgInk.FAMILY, w, bytes) }
             if (svg.fellBack) fallback.filterKeys { it == Weight.REGULAR || it == Weight.MEDIUM }.forEach { (w, bytes) -> face(SvgInk.FALLBACK, w, bytes) }

@@ -165,8 +165,6 @@ object AiDocs {
     suspend fun bookHtml(
         h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes(),
         extra: List<String>? = null, side: List<String>? = null,
-        /** More of the head: the site's icon links, from the publisher alone. */
-        head: String = "",
     ): String {
         val hero = BookPdf.hero(book)
         val pictures = HashMap<String, String>()
@@ -194,7 +192,7 @@ object AiDocs {
             }
         }
         return withContext(Dispatchers.Default) {
-            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back, fallback = fallback, extra = extra, side = side, head = head)
+            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back, fallback = fallback, extra = extra, side = side)
         }
     }
 

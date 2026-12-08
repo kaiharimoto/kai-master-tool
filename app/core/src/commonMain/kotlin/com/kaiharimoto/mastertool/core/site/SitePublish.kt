@@ -8,7 +8,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -37,11 +36,6 @@ data class SiteState(
     val bookAt: Long = 0,
     /** The SHA-256 of the page last written: an Update that would write the same page writes nothing. */
     val pageHash: String = "",
-    /**
-     * Each file the app wrote, by its path, with the blob GitHub gave back for it: what tells a file of the app's from one
-     * someone else put there ([SitePublish.wroteIt]). Empty in a state an older build kept.
-     */
-    val written: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -60,30 +54,8 @@ object SitePublish {
     /** The token, in `SecretStore`: never synced, never in a backup. */
     const val TOKEN = "site:github"
 
-    /** The page the app writes. Everything but [FILES] in the repository is the person's (the `CNAME`, a cleanup worker). */
+    /** The one file the app writes. Everything else in the repository is the person's (the `CNAME`, a cleanup worker). */
     const val PAGE = "index.html"
-
-    /**
-     * The site's icons (kai's option B, 2026-12): Ai's still mark as it stands outside the app, drawn by the Neue UI branch
-     * (`docs/neue-ui/mark/` there) and kept among the app's resources under these names ([resource]). They go up beside the
-     * page on the person's Publish or Update, and Take down leaves them.
-     */
-    val ICONS: List<String> = listOf("favicon.ico", "icon-48.png", "icon-96.png", "icon-192.png", "icon-512.png", "apple-touch-icon.png")
-
-    /** Every file the publisher may write, and no other: a closed list ([putUrl] refuses the rest; `SiteLawTest`). */
-    val FILES: List<String> = listOf(PAGE) + ICONS
-
-    /** Where the app keeps [name] among its resources. */
-    fun resource(name: String): String = "files/mark/$name"
-
-    /**
-     * The links in the page's head to [ICONS]: relative, so a project's page (`owner.github.io/name/`) finds them as the
-     * site's own root does. The ico holds 16, 32 and 48; the PNGs are the whole face, transparent; the touch icon is opaque.
-     */
-    val ICON_LINKS: String =
-        "<link rel=\"icon\" href=\"favicon.ico\" sizes=\"16x16 32x32 48x48\">" +
-            listOf(48, 96, 192, 512).joinToString("") { "<link rel=\"icon\" type=\"image/png\" sizes=\"${it}x$it\" href=\"icon-$it.png\">" } +
-            "<link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"apple-touch-icon.png\">"
 
     const val API = "https://api.github.com"
 
@@ -121,15 +93,6 @@ object SitePublish {
     fun contentsUrl(repo: String, path: String, branch: String? = null): String =
         "$API/repos/$repo/contents/$path" + (branch?.let { "?ref=$it" } ?: "")
 
-    /** The repository's top folder on [branch]: one call says which of [FILES] are there, and their blobs ([shasIn]). */
-    fun rootUrl(repo: String, branch: String): String = "$API/repos/$repo/contents?ref=$branch"
-
-    /** The address a write goes to: only ever one of [FILES]. */
-    fun putUrl(repo: String, path: String): String {
-        require(path in FILES) { "the site writes only its own files" }
-        return contentsUrl(repo, path)
-    }
-
     /** The headers every call carries: the token, GitHub's JSON and version, and a name (GitHub refuses a call with none). */
     fun headers(token: String): Map<String, String> = mapOf(
         "Authorization" to "Bearer $token",
@@ -159,84 +122,6 @@ object SitePublish {
 
     /** The file's `sha` in a contents answer: what an update must name. */
     fun shaIn(body: String): String? = field(body, "sha")?.takeIf { it.isNotBlank() }
-
-    /** Which of [FILES] the top folder's listing holds, each with its blob; anything else in it is not read. */
-    fun shasIn(body: String): Map<String, String> = runCatching {
-        JSON.parseToJsonElement(body).jsonArray.mapNotNull { e ->
-            val o = e.jsonObject
-            val name = o["path"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val sha = o["sha"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            if (name in FILES && o["type"]?.jsonPrimitive?.contentOrNull == "file") name to sha else null
-        }.toMap()
-    }.getOrDefault(emptyMap())
-
-    /** The blob GitHub gave a file it just wrote (the answer's `content.sha`). */
-    fun writtenSha(body: String): String? = runCatching {
-        JSON.parseToJsonElement(body).jsonObject["content"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
-    }.getOrNull()?.takeIf { it.isNotBlank() }
-
-    /**
-     * Whether the file at [path], whose blob in the repository is [sha], is one the app wrote: the blob it was given back
-     * when it wrote it, the very bytes it would write now ([mine], their blob), or — for the page, which builds before this
-     * kept blobs wrote — any page while one of the app's went up.
-     */
-    fun wroteIt(state: SiteState, path: String, sha: String, mine: String?): Boolean =
-        sha == mine || state.written[path] == sha || (path == PAGE && PAGE !in state.written && state.publishedAt > 0)
-
-    /** The files in the repository ([there], by blob) the app did not write: what the person's confirm names before it replaces them. */
-    fun foreign(state: SiteState, there: Map<String, String>, mine: Map<String, String>): Map<String, String> =
-        FILES.mapNotNull { path -> there[path]?.takeIf { !wroteIt(state, path, it, mine[path]) }?.let { path to it } }.toMap()
-
-    /**
-     * What a Publish or Update writes. [there] is the repository's blobs now, [mine] the blobs of what the app would write,
-     * [replace] the files the person was told it would replace, each at the blob it had then. A file already as the app
-     * would write it is left ([same]); a file the app did not write is written only if the person was told so at that very
-     * blob, and otherwise [kept] as it is.
-     */
-    data class Plan(val write: List<String>, val same: List<String>, val kept: List<String>) {
-        /** The page itself is someone else's and the person was not asked: nothing goes up. */
-        val pageRefused: Boolean get() = PAGE in kept
-    }
-
-    fun plan(state: SiteState, there: Map<String, String>, mine: Map<String, String>, replace: Map<String, String>): Plan {
-        val write = ArrayList<String>()
-        val same = ArrayList<String>()
-        val kept = ArrayList<String>()
-        FILES.filter { it in mine }.forEach { path ->
-            val sha = there[path]
-            when {
-                sha != null && sha == mine[path] -> same += path
-                sha == null || wroteIt(state, path, sha, mine[path]) || replace[path] == sha -> write += path
-                else -> kept += path
-            }
-        }
-        return Plan(write, same, kept)
-    }
-
-    /** [paths] in words: "favicon.ico", "favicon.ico and icon-48.png", "a, b and c". */
-    fun listed(paths: List<String>): String = when (paths.size) {
-        0 -> ""
-        1 -> paths[0]
-        else -> paths.dropLast(1).joinToString(", ") + " and " + paths.last()
-    }
-
-    /** What the confirm says before it replaces files the app did not write, or null when there are none. */
-    fun replacing(foreign: Collection<String>): String? = foreign.takeIf { it.isNotEmpty() }?.let {
-        "This replaces ${listed(it.toList())} in the repository: ${if (it.size == 1) "it was" else "they were"} not put there by the app."
-    }
-
-    /** What is said of files left as they were because the app did not write them, or null. */
-    fun keptWords(kept: List<String>): String? = kept.filter { it != PAGE }.takeIf { it.isNotEmpty() }?.let {
-        "${listed(it)} ${if (it.size == 1) "was" else "were"} left as ${if (it.size == 1) "it was" else "they were"}: the app " +
-            "did not put ${if (it.size == 1) "it" else "them"} there. Publish from the reader to replace ${if (it.size == 1) "it" else "them"}."
-    }
-
-    /** Why nothing went up when the page is someone else's. */
-    const val PAGE_NOT_OURS = "index.html in the repository was not written by the app, or was changed since: publish from the " +
-        "reader, which asks before it replaces it."
-
-    /** The commit's words for an icon. */
-    fun iconMessage(name: String): String = "The guide's icon: $name"
 
     /** A small file's text in a contents answer (its base64 `content`, wrapped at 60). */
     @OptIn(ExperimentalEncodingApi::class)
@@ -283,7 +168,6 @@ object SitePublish {
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Guide</title>
-        $ICON_LINKS
         <style>
           :root { color-scheme: light dark; --paper: #f7f6f2; --ink: #111; --ink70: #4a4a48; }
           @media (prefers-color-scheme: dark) { :root { --paper: #111; --ink: #f2f1ec; --ink70: #b4b3ae; } }

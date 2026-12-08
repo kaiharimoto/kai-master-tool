@@ -6560,24 +6560,8 @@ builds the site from. For kai that is `kaiharimoto/CORI-NAWCQ-Prep`, branch `mai
   (`failure`); the placeholder; and the state's shape.
 - `neue/site/SitePublisher` (`h.site`) makes the page and writes it. The page is the reader's own HTML (`AiDocs.bookHtml`),
   built from the deck in the library by card, never from what the builder has open.
-- It reads the repository's top folder once (`rootUrl`, `shasIn`), then PUTs each file that changed over the blob there.
-  A file already as the app would write it is left (its git blob, `SitePublisher.blob`, is GitHub's `sha`). The site's
-  address is read once from the repository's `CNAME`.
-
-**The site's icons** (kai's option B, 2026-12). Ai's still mark as it stands outside the app, drawn on the Neue UI branch
-(`docs/neue-ui/mark/` there, commit 6592235) and kept in the app's resources at `files/mark/`: `favicon.ico` (16, 32 and
-48), `icon-48/96/192/512.png` (the whole face, transparent) and `apple-touch-icon.png` (180, on paper).
-- They go up beside the page on the person's Publish or Update, and the page's head links them (`SitePublish.ICON_LINKS`,
-  relative, so a project's page finds them too). An exported HTML file links none. Take down leaves them, and the
-  placeholder links them as well.
-- **A closed list.** The publisher writes `SitePublish.FILES` (the page and the six icons) and nothing else: its one write
-  goes through `putUrl`, which refuses any other path, and it never deletes. `SiteLawTest` holds both.
-- **A file the app did not write is said first.** `SiteState.written` keeps the blob GitHub gave each file the app wrote.
-  The confirm reads the repository (`survey`) and names every file of the list there that the app did not write
-  (`replacing`), and the Publish replaces each only at the blob it named (`plan`). Settings' Update replaces none: such an
-  icon is left and said (`keptWords`), and a page that is not the app's stops it. A page the app put up before blobs were
-  kept is still the app's.
-- The operator's `serverInfo.icons` are the same four PNGs (`OperatorIcons`).
+- It reads the file's `sha`, then PUTs the page over it. A page the same as the last one written is not written again
+  (`pageHash`). The site's address is read once from the repository's `CNAME`.
 
 **Only the person's click.**
 - The reader's **Publish** opens `SitePublishDialog`. The dialog says where the guide goes, what it replaces, what goes up
@@ -6596,8 +6580,7 @@ builds the site from. For kai that is `kaiharimoto/CORI-NAWCQ-Prep`, branch `mai
 **What stays on this device.**
 - The token, a fine-grained GitHub token for that one repository with Contents: read and write, is kept in `SecretStore`
   (`site:github`).
-- The state is `<data>/site/site.json`: which repository and branch, which guide is up, when, the hash of the page, and the
-  blob of each file the app wrote.
+- The state is `<data>/site/site.json`: which repository and branch, which guide is up, when, and the hash of the page.
   `site/` is one of `InboundPath.DEVICE_FOLDERS`, so nothing arriving by sync or from a backup can point it elsewhere.
 
 **The host.** labrynth.info was moved off a Cloudflare Worker onto the repository's Pages.

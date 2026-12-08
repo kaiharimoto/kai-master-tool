@@ -58,8 +58,8 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
     val keep = { site.setRepo(repo, branch) }
     row(
         "Repository",
-        "The GitHub repository your host builds the site from, as owner/name, and its branch. The app writes index.html " +
-            "there and the site's icons beside it (${SitePublish.listed(SitePublish.ICONS)}); the rest of the repository is yours.",
+        "The GitHub repository your host builds the site from, as owner/name, and its branch. The app writes one file there, " +
+            "index.html; the rest of the repository is yours.",
         null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -124,8 +124,6 @@ fun SitePublishDialog(site: SitePublisher) {
     val c = Mu.colors
     val state = site.state
     val book by produceState<GuideBook?>(null, deckId) { value = site.book(deckId) }
-    // What stands in the repository that the app did not write: said before it is replaced, and replaced only at the blob said.
-    val survey by produceState<SitePublisher.Survey?>(null, deckId, state.repo, state.branch) { value = site.survey() }
     val close = { site.asking = null }
     val title = book?.title?.ifBlank { null } ?: "this guide"
     MuDialog(
@@ -136,7 +134,7 @@ fun SitePublishDialog(site: SitePublisher) {
             MuButton("Cancel", close, variant = BtnVariant.GHOST)
             MuButton(
                 if (state.deck == deckId) "Update it" else "Publish",
-                { site.publish(deckId, survey?.foreign.orEmpty()); close() },
+                { site.publish(deckId); close() },
                 variant = BtnVariant.PRIMARY,
                 enabled = site.ready && book != null && site.working == null,
                 reason = site.problem ?: site.working ?: if (book == null) "This deck has no guide yet" else null,
@@ -154,19 +152,7 @@ fun SitePublishDialog(site: SitePublisher) {
                     },
                 )
             }
-            if (site.problem == null) {
-                val s = survey
-                when {
-                    s == null -> Small("Looking at what is in the repository…", color = c.ink70)
-                    s.problem != null -> Small("The repository could not be read, so nothing the app did not write will be replaced: ${s.problem}", color = c.ink70)
-                    else -> SitePublish.replacing(s.foreign.keys)?.let { Body(it) }
-                }
-            }
-            Small(
-                "What goes: every chapter as the reader shows it, and every card in the artwork you chose. One page, fonts and " +
-                    "pictures inside it, and the site's icons beside it (Ai's mark, left there if you take the guide down).",
-                color = c.ink70,
-            )
+            Small("What goes: every chapter as the reader shows it, and every card in the artwork you chose. One page, fonts and pictures inside it.", color = c.ink70)
             Small("What stays here: your notes and highlights, and Heavy Swarm's chapters.", color = c.ink70)
             Small("Anyone with the address can read it. Where the guide quotes a course someone sells, check they are happy for it to be public.", color = c.ink70)
         }

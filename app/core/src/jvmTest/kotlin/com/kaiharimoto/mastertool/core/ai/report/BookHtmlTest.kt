@@ -52,15 +52,6 @@ class BookHtmlTest {
         assertTrue(Regex("border(-[a-z]+)?:").find(html.substringBefore("</style>").replace("box-sizing:border-box", "").replace("border:0;", "")) == null, "no rules")
     }
 
-    /** The site's icons (option B): the publisher hands its links to the head; an export carries none. */
-    @Test
-    fun theHeadLinksTheSitesIconsOnlyWhenTheSiteAsks() {
-        val site = BookHtml.render(book, raw, faces, art, head = com.kaiharimoto.mastertool.core.site.SitePublish.ICON_LINKS)
-        val head = site.substringBefore("</head>")
-        com.kaiharimoto.mastertool.core.site.SitePublish.ICONS.forEach { assertTrue("href=\"$it\"" in head, it) }
-        assertTrue("<link rel=\"icon\"" !in BookHtml.render(book, raw, faces, art).substringBefore("</head>"), "an exported page links no icon it does not carry")
-    }
-
     @Test
     fun theFallbackTravelsOnlyWhenAPageNeedsIt() {
         val plain = BookHtml.render(book, raw, faces, art, fallback = GuideTestType.fallback)
