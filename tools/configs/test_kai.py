@@ -184,6 +184,7 @@ class SeedTest(unittest.TestCase):
             self.assertEqual("Ai", prefs["ai"]["name"])  # kept: merged, never replaced
             self.assertTrue(prefs["sound"])
             self.assertEqual(1.25, prefs["scale"])
+            self.assertFalse(prefs["hdArt"])  # a soak measures kai's desk, not a first install's art download
             main, extended = db.execute("SELECT main, extendedJson FROM deckEntity WHERE id = 'kai-configs'").fetchone()
             self.assertEqual(40, len(main.split(",")))
             json.loads(extended)

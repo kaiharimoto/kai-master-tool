@@ -11,6 +11,7 @@
     "theme": "INK",
     "scale": 1.25,
     "foil": "off",
+    "hdArt": true,
     "slidesAutoplay": false,
     "groupArrangement": "FITTED",
     "groupsPanel": false,
@@ -45,6 +46,7 @@
       "theme": "INK",
       "scale": 1.25,
       "foil": "off",
+      "hdArt": false,
       "groupsPanel": true,
       "groupArrangement": "FITTED",
       "defaultDeckId": "kai-configs",
@@ -68,6 +70,7 @@
       },
       "slidesAutoplay": false
     },
+    "prefsWhy": "hdArt false: a fresh data folder downloads every card's full-size art, and while it does the art's progress is redrawn every 400 ms, so a soak measured a first install (about 320 frames a minute at rest until minute 23: the performance session, 2026-12-08; docs/releases/neue-v1.2.21-v1.4.96.md). kai's desk has the whole library (desk_prefs: hdArt true) and rests at 0. With it off the cards draw the small renders, so a soak's memory reads a little lower than kai's desk.",
     "deck": "lab.ydkx"
   },
   "needs": {
