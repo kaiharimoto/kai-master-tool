@@ -2,6 +2,7 @@ package com.kaiharimoto.neue
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -55,17 +56,30 @@ class AmbientLoopLawTest {
         }
         val out = ArrayList<Found>()
         for (m in loop.findAll(text)) {
-            // The body's brace: straight after `do`, else after the condition's or the count's parentheses.
-            val bodyOpen = if (m.value.startsWith("do")) m.range.last else {
+            // The body: its braces, straight after `do`, else after the condition's or the count's parentheses; or, without
+            // braces, the one statement that follows (`while (true) withFrameNanos { tick() }`, the takeover's loop, which the
+            // law did not read until 2026-12-08): to the end of its line, or of a lambda opened on it.
+            val body = if (m.value.startsWith("do")) {
+                val shut = close(m.range.last, '{', '}').takeIf { it >= 0 } ?: continue
+                text.substring(m.range.last, shut)
+            } else {
                 val paren = text.indexOf('(', m.range.first)
                 val shut = close(paren, '(', ')').takeIf { it >= 0 } ?: continue
                 var k = shut + 1
-                while (k < text.length && text[k].isWhitespace()) k++
-                if (k >= text.length || text[k] != '{') continue
-                k
+                while (k < text.length && text[k] == ' ') k++
+                if (k >= text.length) continue
+                if (text[k] == '{') {
+                    val end = close(k, '{', '}').takeIf { it >= 0 } ?: continue
+                    text.substring(k, end)
+                } else if (text[k] == '\n') {
+                    continue
+                } else {
+                    var end = text.indexOf('\n', k).let { if (it < 0) text.length else it }
+                    val lambda = text.indexOf('{', k)
+                    if (lambda in k until end) end = maxOf(end, close(lambda, '{', '}').takeIf { it >= 0 } ?: end)
+                    text.substring(k, end)
+                }
             }
-            val bodyClose = close(bodyOpen, '{', '}').takeIf { it >= 0 } ?: continue
-            val body = text.substring(bodyOpen, bodyClose)
             if (!sleeps.containsMatchIn(body)) continue
             val at = lineAt[m.range.first]
             val why = listOfNotNull(lines.getOrNull(at - 1), lines[at]).firstOrNull { marker in it }?.substringAfter(marker)?.trim()
@@ -86,6 +100,31 @@ class AmbientLoopLawTest {
         for (name in listOf("ChessyAmieLayer.kt", "GiftDrawer.kt", "DeskAvatar.kt")) {
             assertTrue(found.any { it.file.name == name && it.awaits }, "$name's ambient loop is read as resting")
         }
+    }
+
+    @Test
+    fun aLoopWithoutBracesIsRead() {
+        // The takeover's loop as 1.2.20 had it (TakeoverLayer.kt): it asked for every vsync while Ai's question waited.
+        val f = kotlin.io.path.createTempFile("Takeover", ".kt").toFile()
+        f.writeText(
+            """
+            fun TakeoverLayer() {
+                LaunchedEffect(run) {
+                    keyboard?.hide()
+                    while (true) withFrameNanos { tk.tick() }
+                }
+                for (i in 0 until 3) delay(10)
+                while (waiting) withFrameNanos {
+                    tick()
+                }
+                while (ready) step()
+            }
+            """.trimIndent(),
+        )
+        val found = loops(f)
+        f.delete()
+        assertEquals(listOf(4, 6, 7), found.map { it.line }, "the brace-less loops that sleep, and not the one that does not")
+        assertTrue(found.none { it.awaits || it.marked })
     }
 
     @Test

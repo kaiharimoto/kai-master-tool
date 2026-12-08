@@ -484,6 +484,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 window.minimumSize = Dimension(1024, 680)
                 window.background = if (h.neue.prefs.theme == NeueTheme.INK) java.awt.Color.BLACK else java.awt.Color.WHITE
                 // On screen and painted: the window it takes over from may go.
+                // not ambient: the new window's handover, waiting for it to be shown, once a window; it draws nothing itself
                 while (!window.isShowing) delay(16)
                 withFrameNanos { }
                 withFrameNanos { }
