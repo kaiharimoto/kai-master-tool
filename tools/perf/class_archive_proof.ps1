@@ -141,34 +141,31 @@ Say "- the marker: $(Get-Content (Join-Path $data 'updates\class-archive.json') 
 Run 'folder allowed again (writes)' | Out-Null
 Run 'uses it' | Out-Null
 
-# ---- A to B through desk_update's own script (Unattended.windows), A's exit a writing one -----------------------------------
-Table 'Update A to B through the real script, A''s exit writing (1, 5)'
+# ---- A to B through kai's own Update (Unattended.windowsManual, the script the bar's Install writes), A's exit a writing one --
+Table 'Update A to B through kai''s own Update script, A''s exit writing (1, 5)'
 Remove-Item $jsa -Force -ErrorAction SilentlyContinue
 $jars = (Get-ChildItem (AppDir) -Filter '*.jar' | ForEach-Object { $_.FullName }) -join ';'
 $updateLog = Join-Path $Proof 'update.log'
-$alive = Join-Path $data 'operator\alive.json'
-New-Item -ItemType Directory -Force (Split-Path $alive) | Out-Null
-Remove-Item $alive -Force -ErrorAction SilentlyContinue
+$quit = Join-Path $Proof 'quit'
 $update = {
     param($p)
     $jsh = Join-Path $Proof 'script.jsh'
-    $q = { param($s) '"' + ($s -replace '\\', '\\\\') + '"' }
-    $call = "com.kaiharimoto.mastertool.core.operator.Unattended.INSTANCE.windows($(& $q "$Proof\B.msi"), $(& $q "$Proof\A.msi"), $(& $q (Exe)), $(& $q $alive), `"$VersionB`", `"$VersionA`", $(& $q $updateLog), $($p.Id)L)"
-    # written by the script's own text, byte for byte as the app writes it for desk_update
+    # a Java string literal: each backslash doubled (in a .NET replacement a backslash is itself)
+    $q = { param($s) '"' + ($s -replace '\\', '\\') + '"' }
+    $call = "com.kaiharimoto.mastertool.core.operator.Unattended.INSTANCE.windowsManual($(& $q "$Proof\B.msi"), $(& $q (Exe)), $($p.Id)L, $(& $q $updateLog), $(& $q $quit))"
+    # written by the app's own code, byte for byte as the bar's Install writes it
     Set-Content $jsh "java.nio.file.Files.writeString(java.nio.file.Path.of($(& $q "$Proof\update.cmd")), $call);`n/exit"
     & "$env:JAVA_HOME\bin\jshell.exe" --class-path $jars -q $jsh
     Start-Process -FilePath cmd -ArgumentList @('/c', "`"$Proof\update.cmd`"") -WindowStyle Hidden | Out-Null
-    $script:updateAsked = Get-Date
 }
 $before = (Lines).Count
 Run "A ($VersionA), absent, updated as it closes" -WhileOpen $update | Out-Null
-# B starts from the script; the operator would write alive.json as its server starts (off here), so this does it on B's start.
+# The script waits for A to end (its archive written), installs B and starts it.
 $deadline = (Get-Date).AddMinutes(6)
 while ((Get-Date) -lt $deadline) {
     if (@(Lines | Select-Object -Skip $before) -match "started · Neue Master Tool $([regex]::Escape($VersionB))") { break }
     Start-Sleep -Seconds 1
 }
-Set-Content $alive "{`"version`":`"$VersionB`"}"
 Start-Sleep -Seconds 40
 Say "- the update's own log: $((Get-Content $updateLog -ErrorAction SilentlyContinue) -join ' / ')"
 $b = Get-Process -Name 'NeueMasterTool' -ErrorAction SilentlyContinue | Select-Object -First 1
