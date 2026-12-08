@@ -375,13 +375,6 @@ word on why, never deleted.
   said in its preview.
 - **Size**: S. **Release**: with the operator workflow release.
 
-### 38. The emulator walk tries again when Android never started the app
-- **What happened** (2026-12-07): the tablet walk failed with "Process crashed" and no tests run. The device log said
-  "timeout publishing content providers": the emulator was too slow to start the process. The crash log was empty.
-- **Change**: when no test started and the crash log is empty, the workflow runs the walk once more and says so in its
-  summary. A crash with a trace still fails at once.
-- **Size**: S. **Release**: none (CI).
-
 ### 39. Sources carry no invisible characters
 - **What happened** (2026-12-07): the review of Claude's line with Ai found that a line or paragraph separator, or an
   invisible format character, in a string can change what a reader sees against what runs.
@@ -448,3 +441,5 @@ word on why, never deleted.
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
   draws nothing with the studio holding it to 0. Not yet confirmed on kai's PC: private bytes flat for five hours is
   still owed.
+- **38** done 2026-12-08 (CI only, no release): the emulator walk is tried once more when no test began and the crash
+  log is empty (`tools/android/walk.sh`), after three such failures in one evening.
