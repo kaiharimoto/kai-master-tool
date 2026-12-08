@@ -31,6 +31,20 @@ class TakeRateTest {
     }
 
     @Test
+    fun theWordsRoundAsTheLogDoes() {
+        // the walk's log line writes "%.1f", which rounds: the words say the same number, never one a tenth lower
+        assertEquals("3.0", TakeRate.said(2.96, 1))
+        assertEquals("2.5", TakeRate.said(2.5148, 1))
+        assertEquals("12.0", TakeRate.said(12.0, 1))
+        assertEquals("0.05", TakeRate.said(0.049, 2))
+        assertTrue(TakeRate.judge(2.96, baseline = 3.0).words.startsWith("the take kept 3.0 pictures"))
+        // a take that fails by less than a tenth says by how much, never "kept 1.5 … must keep 1.5"
+        val v = TakeRate.judge(1.49, baseline = 3.0)
+        assertFalse(v.ok)
+        assertTrue(v.words.contains("kept 1.49") && v.words.contains("must keep 1.50"), v.words)
+    }
+
+    @Test
     fun theOldGreenRunsStillPass() {
         // the walks that passed the fixed floor: 8 to 15 a second, against a camera that made 15 alone
         for (take in listOf(8.1, 10.3, 15.1)) assertTrue(TakeRate.judge(take, baseline = 15.0).ok, "$take")
