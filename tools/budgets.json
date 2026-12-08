@@ -62,7 +62,9 @@
       "medianMs": 120,
       "p95Ms": 150,
       "heapMb": 120,
-      "restFps": 0
+      "restFps": 0,
+      "restFramesPerMinute": 1,
+      "restWhy": "The taskbar's clock, as on world: the time changes once a minute (Taskbar.kt taskbarClock), real content kept at rest because World is watched from beside it. Its turn clock is off on this page (--world-turn-clock=off); 70381bbf read the minute's one frame (48007263378)."
     },
     "chessy-kai": {
       "medianMs": 530,

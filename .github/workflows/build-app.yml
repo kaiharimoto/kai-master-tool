@@ -174,6 +174,8 @@ jobs:
     if: ${{ !inputs.soak }}
     name: Neue Master Tool
     runs-on: ubuntu-latest
+    # About 12 minutes as a rule (bb95fc9e: 08:05 to 08:17); a hang is a failure within the hour, never six (48014938598).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -203,11 +205,15 @@ jobs:
 
       # A real window, under Xvfb (docs/PERFORMANCE.md §2.2c): minimised, it draws nothing whatever asks, and comes back
       # whole. The run above skipped it (no display); this one must have run it.
+      # --rerun: the test task always runs here, never up to date or from the cache (NEUE_WINDOW_TESTS is no input of it).
+      # Ten minutes: the test takes seconds; its JVM's exit once deadlocked in libGLX for an hour (48014938598), which a
+      # step timeout turns into a failure in minutes (the test now draws in software, which loads no GLX).
       - name: The minimised stop, in a real window
         working-directory: app
+        timeout-minutes: 10
         run: |
           sudo apt-get install -y -qq xvfb
-          NEUE_WINDOW_TESTS=1 xvfb-run -a -s "-screen 0 1280x800x24" ./gradlew :neue:jvmTest --tests 'com.kaiharimoto.neue.platform.MinimisedStopTest' -Pmastertool.android=true --stacktrace
+          NEUE_WINDOW_TESTS=1 xvfb-run -a -s "-screen 0 1280x800x24" ./gradlew :neue:jvmTest --tests 'com.kaiharimoto.neue.platform.MinimisedStopTest' --rerun -Pmastertool.android=true --stacktrace
           report=neue/build/test-results/jvmTest/TEST-com.kaiharimoto.neue.platform.MinimisedStopTest.xml
           grep -q 'MINIMISED STOP: [0-9]' "$report"
           if grep -q '<failure' "$report"; then exit 1; fi

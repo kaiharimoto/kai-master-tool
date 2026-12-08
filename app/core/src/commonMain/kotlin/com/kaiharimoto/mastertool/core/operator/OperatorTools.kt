@@ -29,7 +29,7 @@ object OperatorTools {
     const val DIGEST = "desk_digest"
 
     /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. */
-    const val CONTRACT = 7
+    const val CONTRACT = 8
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -267,7 +267,7 @@ object OperatorTools {
             "Changes settings with a JSON merge-patch into the app's settings (NeuePreferences, Ai's under \"ai\"): " +
                 "objects merge, null resets a field, anything else replaces. Decoded whole before it is applied, so a field " +
                 "the settings do not have is refused, never half written. Refused: this server's own switches (it may only " +
-                "turn itself off: {\"operator\":{\"on\":false}}), world, mapperTrain, ai.connections, ai.courseBrowser.",
+                "turn itself off, {\"operator\":{\"on\":false}}, and set Keep Neue running, {\"operator\":{\"keepRunning\":true}} or false), world, mapperTrain, ai.connections, ai.courseBrowser.",
             schema { any("patch", "The merge-patch, an object.", required = true) },
             ToolGroup.APP, destructive = true,
         ),
