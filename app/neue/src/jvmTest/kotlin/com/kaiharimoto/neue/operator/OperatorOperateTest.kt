@@ -1,5 +1,13 @@
 package com.kaiharimoto.neue.operator
 
+import kotlin.test.assertNotNull
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.delay
+import java.net.http.HttpResponse
+import java.net.http.HttpRequest
+import java.net.http.HttpClient
+import java.net.URI
+import java.net.ServerSocket
 import kotlin.test.BeforeTest
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.neue.platform.Platform
@@ -137,5 +145,28 @@ class OperatorOperateTest {
             assertNull(duelContext(this).via)
         }
         Unit
+    }
+
+    /**
+     * REDTEAM R14: turning itself off from inside a call gets that call's whole answer out — the server stops a moment later
+     * (`OperatorCenter.applySoon`), never inside the request that asked, which once reset its own reply. Through the real
+     * server on a free port, as Claude's client calls it.
+     */
+    @Test
+    fun turningItselfOffFromACallGetsItsWholeAnswerOut() = runBlocking {
+        val h = TestHolders.make(scope)
+        val port = ServerSocket(0).use { it.localPort }
+        h.main { operator.update { it.copy(on = true, port = port) } }
+        withTimeout(15_000) { while (!h.operator.running) delay(20) }
+        val token = assertNotNull(h.operator.token, h.operator.problem)
+        val body = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"${OperatorTools.SET_PREFS}","arguments":{"patch":{"operator":{"on":false}}}}}"""
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/mcp")).header("Content-Type", "application/json")
+            .header("Authorization", "Bearer $token").POST(HttpRequest.BodyPublishers.ofString(body)).build()
+        val r = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, r.statusCode(), r.body())
+        assertTrue("this server closes now" in r.body(), r.body())
+        assertFalse(h.main { neue.prefs.operator.on })
+        // And then it does close.
+        withTimeout(15_000) { while (h.operator.running) delay(20) }
     }
 }
