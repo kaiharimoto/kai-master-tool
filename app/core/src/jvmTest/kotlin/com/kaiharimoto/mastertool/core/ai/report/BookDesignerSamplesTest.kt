@@ -68,6 +68,15 @@ class BookDesignerSamplesTest {
                 // kai's method (2026-12-08, round two): two inputs, N and the target's Level T; per Level, the totals that pay
                 // it and the pieces, R = N − T and F = 2T − N — the Extra Deck deciding which exist (Cannons.solve).
                 put("byTarget", byTarget(cannons, table.rowHeads.map { it.toInt() }))
+                // Round three (kai, 17:50Z): every split of every target by the card's arithmetic, and which this deck pays.
+                put("splits", splits(cannons))
+                // kai's own range (17:55Z), as Ranks and Levels only, never a card of kai's list: Xyz pairs at Ranks 2, 3, 4,
+                // 5 and 7, Fusions at Levels 1 to 5. The board draws its splits for targets 4, 6, 7, 8, 9 and 10.
+                put("range", buildJsonObject {
+                    put("ranks", JsonArray(RANGE.ranks.keys.sorted().map(::JsonPrimitive)))
+                    put("levels", JsonArray(RANGE.levels.keys.sorted().map(::JsonPrimitive)))
+                    put("splits", splits(RANGE))
+                })
                 // The same Extra Deck without its one Level 3 Fusion: the deck decides which Levels have a row (kai plays no
                 // Level 6 Fusion), so a panel for a Level nothing pays is drawn from code too.
                 val without = "Three-Star Chimera"
@@ -77,6 +86,7 @@ class BookDesignerSamplesTest {
                     put("ranks", JsonObject(fewer.ranks.mapKeys { it.key.toString() }.mapValues { (_, v) -> names(v) }))
                     put("levels", JsonObject(fewer.levels.mapKeys { it.key.toString() }.mapValues { (_, v) -> names(v) }))
                     put("byTarget", byTarget(fewer, fewer.totals!!.toList()))
+                    put("splits", splits(fewer))
                 })
                 put("board", buildJsonObject {
                     put("you", side(pos.you.hand, pos.you.monsters, pos.you.spells))
@@ -110,9 +120,24 @@ class BookDesignerSamplesTest {
         (6..8).forEach { level -> table.rowHeads.map { it.toInt() }.forEach { total -> cannons.solve(total, level)?.let { (rank, fusion) -> assertTrue(rank == total - level && fusion == 2 * level - total) } } }
     }
 
+    @Test
+    fun kaisRangePaysWhatTheLeadWorkedByHand() {
+        // The lead's hand count of kai's range (2026-12-08), held against the code: a target's paid totals, smallest first.
+        val paid = mapOf(4 to listOf(6, 7), 6 to listOf(8, 9, 10, 11), 7 to listOf(9, 10, 11, 12), 8 to listOf(11, 12, 13, 15),
+            9 to listOf(13, 14, 16), 10 to listOf(15, 17))
+        paid.forEach { (t, ns) -> assertEquals(ns, RANGE.splits(t).filter { it.paid }.map { it.n }, "Level or Rank $t") }
+        assertEquals("needs two Rank 6 Xyz", RANGE.splits(8).first { it.n == 14 }.needs, "Level 8's gap")
+    }
+
     private companion object {
         /** The target Levels that matter in this format (kai, 2026-12-08): led with, whether or not the deck reaches them. */
         val FORMAT = setOf(6, 7, 8)
+
+        /** kai's range as Ranks and Levels only (the repository is public: no card of kai's list), one stand-in name each. */
+        val RANGE = Lookups.Cannons(
+            ranks = listOf(2, 3, 4, 5, 7).associateWith { listOf("Rank $it Xyz" to 2) },
+            levels = (1..5).associateWith { listOf("Level $it Fusion" to 1) },
+        )
     }
 
     /** For each target Level, the totals that pay it and the pieces: R = N − T and F = 2T − N, from [c]'s Extra Deck. */
@@ -130,6 +155,30 @@ class BookDesignerSamplesTest {
                             put("level", fusion)
                             put("xyz", JsonArray(c.ranks.getValue(rank).flatMap { (name, k) -> List(k) { name } }.take(2).map(::JsonPrimitive)))
                             put("fusion", c.levels.getValue(fusion).first().first)
+                        })
+                    }
+                })
+            })
+        }
+    }
+
+    /** For every target Level or Rank, each total the card's arithmetic allows, its pieces, and what this deck lacks. */
+    private fun splits(c: Lookups.Cannons) = buildJsonArray {
+        (1..13).forEach { t ->
+            add(buildJsonObject {
+                put("t", t)
+                put("rows", buildJsonArray {
+                    c.splits(t).forEach { s ->
+                        add(buildJsonObject {
+                            put("n", s.n)
+                            put("rank", s.rank)
+                            put("level", s.level)
+                            put("paid", s.paid)
+                            s.needs?.let { put("needs", it) }
+                            if (s.paid) {
+                                put("xyz", JsonArray(c.ranks.getValue(s.rank).flatMap { (name, k) -> List(k) { name } }.take(2).map(::JsonPrimitive)))
+                                put("fusion", c.levels.getValue(s.level).first().first)
+                            }
                         })
                     }
                 })

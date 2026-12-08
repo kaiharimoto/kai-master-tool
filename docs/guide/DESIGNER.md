@@ -112,14 +112,16 @@ and the margin are ink.
 
 **Proposed (round two, kai 17:35Z): colour follows the card type.** The first round's blue, orange and aqua are dropped. A
 piece is coloured as the card it is: a Fusion Monster purple, an Xyz Monster black and slightly translucent, and their monster
-— assumed an Effect Monster — brown. Validated with the `dataviz` validator (`--pairs all`, 2026-12-08) against the guide's
+brown. In round two the brown was "an Effect Monster". kai (round three) dropped that word: it is "their monster", Level or Rank,
+because the card reads either. Validated with the `dataviz` validator (`--pairs all`, 2026-12-08) against the guide's
 own papers:
 
 | Role | Light (on `#ffffff`) | Dark (on `#000000`, the reader's ink paper) |
 |---|---|---|
 | Fusion Monster | `#9B78D6`, 3.47 : 1 | `#A98BDB`, 7.40 : 1 |
 | Xyz Monster | black at 85 % (`#262626` on white), 15.1 : 1 | **white at 38 %** (`#616161` on black), 3.39 : 1 |
-| their monster, an Effect Monster | `#A35E2B`, 5.01 : 1 | `#C8834F`, 6.82 : 1 |
+| their monster (Level or Rank) | `#A35E2B`, 5.01 : 1 | `#C8834F`, 6.82 : 1 |
+| A split the deck cannot pay (round three): the same colours, fainter | at 40 %; the faintest, the Fusion, 1.56 : 1 | at 50 %; the faintest, the Xyz, 1.61 : 1 |
 | Ink | `#000000` | `#ffffff` |
 
 - **Light:** every pair passes under every vision (worst all-pairs: Effect against Fusion, ΔE 22.6 deutan, 23.2 normal).
@@ -215,6 +217,113 @@ Level 6. They differ in how they draw a length:
 What all three keep: filled shapes and type only, no line and no box (§1). Words are 12 Medium, 16 or 24, in ink on paper,
 never on a fill. Every role is named in type: Xyz Monster, Fusion Monster, and their monster, an Effect Monster. Nothing is
 split by hand or field.
+
+## 6¾. Round three: every split, and the deck's own answer
+
+kai, 2026-12-08 ~17:50Z, on round two:
+
+- **Their monster is only "their monster".** It is not called an Effect Monster. Where the number is named, it is "Level or
+  Rank T".
+- **Leaving out combinations was a mistake.** Round two drew only the totals the sample Extra Deck pays. Round three draws
+  the whole range, and marks which rows this deck pays.
+
+**What the card says, read from the pool** (YGOPRODeck, 2026-12-08). Banish 1 Fusion Monster and 2 Xyz Monsters with the
+same Rank from your Extra Deck, whose combined Level and Ranks equal every card in both hands and on the field. Then you can
+return 1 Xyz and 1 Fusion of your banished monsters to the Extra Deck, whose combined Level and Rank equal the Level or Rank of
+one of their face-up monsters, and banish all cards they control. So the target is a Level or a Rank. The range's ends are the
+game's, not the deck's:
+
+- **Xyz Ranks run 0 to 13.** Rank 0 is real: five cards, Number F0: Utopic Future among them.
+- **Fusion Levels run 1 to 12.** The pool's one "Level 0 Fusion" is its "???" placeholder for an unrevealed card.
+
+**The range.** For a target T, R = N − T runs from 0 and F = 2T − N from 1, so every total from T to 2T − 1 has exactly one
+split. That is one total more at the low end than T + 1: N = T is two Rank 0 Xyz and a Level T Fusion. Level or Rank 8 is
+therefore 8 to 15:
+
+- 0 + 0 + 8, 1 + 1 + 7, 2 + 2 + 6, 3 + 3 + 5;
+- 4 + 4 + 4, 5 + 5 + 3, 6 + 6 + 2, 7 + 7 + 1.
+
+Past 12, F ≤ 12 starts the range higher: a Rank 13 target runs 14 to 25. Whether a deck has a Level 1 Fusion or a Rank 0 pair
+is the deck's matter, and the faint rows say so.
+
+**One more thing the text allows.** The pair returned may be *any* banished Xyz and Fusion of yours, not only the ones this
+Cannons just banished. kai's method — the pair from this resolution, R = N − T — is the case a player memorises. Pieces
+banished earlier can reach other targets.
+
+**In code:** `Lookups.Cannons.splits(t)` lists every split of a target, any Level or Rank, with `paid` and, where the deck lacks
+a piece, `needs` in words:
+
+- "needs a Level 6 Fusion";
+- "needs two Rank 5 Xyz";
+- "needs a second Rank 2 Xyz", where the deck holds one;
+- "needs two Rank 6 Xyz and a Level 2 Fusion".
+
+The game's ranges are `Cannons.XYZ_RANKS` and `FUSION_LEVELS`, both read from the pool. Nothing is stored.
+`BookTextbookTest.everySplitOfATargetIsTheCardsArithmeticAndTheDeckSaysWhichItPays` holds it:
+
+- kai's Level 8 row by row, and kai's examples (13: 5 + 5 + 3; 12: 4 + 4 + 4);
+- for every target 1 to 13, both sums and `paid` against the deck's own `solve`;
+- the words of what is missing.
+
+**The deck on the board is kai's range** (17:55Z), written as Ranks and Levels only, because the repository is public: Xyz
+pairs at Ranks 2, 3, 4, 5 and 7, and Fusions at Levels 1 to 5. In the app the rows come from the deck itself, through
+`Lookups`.
+
+**The targets are Levels or Ranks 4, 6, 7, 8, 9 and 10** (kai, 18:00Z). What the range pays, from
+`BookDesignerSamplesTest.kaisRangePaysWhatTheLeadWorkedByHand`:
+
+| Level or Rank | Totals paid |
+|---|---|
+| 4 | 6, 7 |
+| 6 | 8, 9, 10, 11 |
+| 7 | 9, 10, 11, 12 |
+| 8 | 11, 12, 13, 15 |
+| 9 | 13, 14, 16 |
+| 10 | 15, 17 |
+
+Level 8's gap at 14 needs two Rank 6 Xyz. The lead worked these by hand, and the code agrees.
+
+**The board: rods, every split.**
+
+- `designer/cannons3-rods.png`: the desktop composition at 1366, light and dark.
+- `designer/cannons3-rods-phone.png`: the phone's, a screen at a time, light and dark.
+
+Both open on the two inputs, the rule in one sentence, and a key: the three roles, and their fainter form for a split this
+Extra Deck cannot pay. Then:
+
+- **A table of totals by Level or Rank.** Totals run across, 4 to 19, and the six targets down. Every total in a target's
+  range has a mark: its two kinds of piece side by side, full colour where the deck pays it, fainter where it does not. A row
+  of the table is what a player memorises. Under it, the paid totals are written out in type.
+- **A panel for each target.** It lists every total from T to 2T − 1, smallest first. Each total shows its number, kai's
+  notation ("3 + 3 + 5") and the rods: the N cards as two Xyz and the Fusion end to end, one square a card.
+- **Their monster** is a full-height brown rod under the last two pieces, exactly as long. Round two drew it as a thin bar,
+  which read as a line.
+- **A row the deck pays** is in full colour, its number and notation in Medium, and "Pays it" at the right.
+- **A row it cannot pay** keeps the same shapes, fainter, and says in words what it needs ("Needs two Rank 6 Xyz"). Faint is
+  never the only carrier.
+- **The two Rank 0 Xyz** have no length, so the N = T row shows only the Fusion. Its notation ("0 + 0 + 8") and its words name
+  the Xyz.
+- **At the foot**, one line gives the other targets the range pays (3 at 5; 5 at 7, 8 and 9; 11 at 18; 12 at 19). Another
+  names the range itself.
+
+**Desktop** puts the table first, then the six panels three across in two rows (4, 6, 7, then 8, 9, 10). Each panel is two
+columns wide, and the squares shrink to fit 2T − 1 of them (14 px for Level 6, 11.6 for Level 10). It is 2,168 px tall at 1366.
+
+**Phone: a screen at a time,** the lead's first option. The table is the first screen (736 px): the six rows of totals are
+the whole lesson in one view, and the paid totals are written under it. Then comes one target a screen, each panel the full
+352 px wide with 20 px squares. Their heights run from 408 px for Level 4 to 960 for Level 10, the only one past a 400 × 866
+screen.
+
+The other option was a table with the shapes for the one Level in view. It needs a choice made by touch, which the PDF and a
+printed page cannot make. A screen a target reads the same in every painter: in the scroll they simply follow one another.
+
+**Rods only**, as the lead allowed:
+
+- **Towers** would stand up to 19 squares tall a row, ten rows to a panel.
+- **Sums** would repeat the rods' own notation without the lengths.
+
+**Not decided here:** whether N counts Cannons itself, face-up on the field as it resolves. Settling that is a ruling, and the
+visual says only what kai's method says.
 
 ## 7. What building it would take (when kai says so)
 
