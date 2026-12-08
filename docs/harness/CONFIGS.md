@@ -35,7 +35,7 @@ and `--leave=x,y` (out of the window there, two frames after arriving).
 (persona, theme, arrangement, interface scale, the panel), and warns when the reading is over 14 days old. A session with the operator
 refreshes it: save `desk_status`'s text and `desk_prefs`' JSON to files, then `tools/configs/kai.py observe --status F
 --prefs F` and commit.
-Only the fields the list keeps are written (os, renderer, page, display, theme, scale, foil, arrangement, persona, panel);
+Only the fields the list keeps are written (os, renderer, page, display, theme, scale, foil, the slides' autoplay, arrangement, persona, panel);
 the reading files stay out of the repository, which is public (DECISIONS.md 2026-12-08).
 
 ## What runs it

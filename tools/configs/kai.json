@@ -11,6 +11,7 @@
     "theme": "INK",
     "scale": 1.25,
     "foil": "off",
+    "slidesAutoplay": false,
     "groupArrangement": "FITTED",
     "groupsPanel": false,
     "persona": "chessy",
@@ -64,7 +65,8 @@
       },
       "start": {
         "seen": "99.0.0"
-      }
+      },
+      "slidesAutoplay": false
     },
     "deck": "lab.ydkx"
   },

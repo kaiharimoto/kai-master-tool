@@ -216,6 +216,11 @@ fun neueMain(args: Array<String>) {
                     scale = map["scale"]?.toFloat() ?: 1f,
                     filtersOpen = map["filters"] == "true",
                     poolWidth = map["pool"]?.toFloat() ?: it.poolWidth,
+                    // The Groups panel's slides turn every 6 s of real time while autoplay is on, so the slide a shot shows
+                    // depended on how long the run took: two shots of one commit differed 2.6-2.8 % (runs 47973471452 and
+                    // 47976189113), a false "moved" on the contact sheet. Held still unless asked, as kai has them
+                    // (desk_prefs, 2026-12-08); --slides-auto=true turns them again.
+                    slidesAutoplay = map["slides-auto"] == "true",
                 )
             }
             // --form=phone: Neue as a phone draws itself (v1.3.5), whatever the desk is.

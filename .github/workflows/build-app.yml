@@ -327,6 +327,14 @@ jobs:
           shoot --page=builder --name=builder-kai --theme=ink --groups=true --arrange=fitted --persona=chessy --select=main:3 --questions=demo
           ls -l "$out"
 
+      # The contact sheet's "moved" means something only if one commit shot twice matches: the Groups panel's slides turned
+      # by the clock and made two runs of one commit differ 2.6-2.8 % (runs 47973471452 and 47976189113). The builder again,
+      # as the Shoot step took it, held to under 0.05 % of its pixels (a face's breath).
+      - name: The same shot twice
+        run: |
+          tools/shoot.sh --out="$RUNNER_TEMP/again" --measure=true --page=builder --name=builder --groups=true
+          python3 tools/compare.py "$RUNNER_TEMP/studio" "$RUNNER_TEMP/again" "$RUNNER_TEMP/again-compare" --fail-over 0.05
+
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.
       - name: Refuse an empty page
         run: |

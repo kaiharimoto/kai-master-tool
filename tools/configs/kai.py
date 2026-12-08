@@ -524,7 +524,7 @@ def cmd_observe(cfg, argv):
     if prefs:
         p = json.loads(pathlib.Path(prefs).read_text())
         p = p.get("neue.ui", p)
-        for key, path in (("theme", ("theme",)), ("scale", ("scale",)), ("foil", ("foil",)), ("groupArrangement", ("groupArrangement",)),
+        for key, path in (("theme", ("theme",)), ("scale", ("scale",)), ("foil", ("foil",)), ("slidesAutoplay", ("slidesAutoplay",)), ("groupArrangement", ("groupArrangement",)),
                           ("groupsPanel", ("groupsPanel",)), ("persona", ("ai", "persona")), ("panelOpen", ("ai", "panelOpen"))):
             v = p
             for k in path:
