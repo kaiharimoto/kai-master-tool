@@ -73,6 +73,7 @@ import com.kaiharimoto.neue.builder.TapSurface
 import com.kaiharimoto.neue.builder.surfaceTaps
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.effects.goldfishDeck
@@ -414,7 +415,7 @@ private fun FirstRun(h: NeueHolders, phone: Boolean) {
 @Composable
 private fun StepBox(n: Int, title: String, line: String, actions: @Composable () -> Unit) {
     val c = Mu.colors
-    Row(Modifier.fillMaxWidth().border(1.dp, c.ink25).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Numeral(n, color = c.ink)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             H2(title)
@@ -472,7 +473,8 @@ private fun LibraryTab(h: NeueHolders, phone: Boolean, moment: Moment) {
 private fun UncountedNote(h: NeueHolders, phone: Boolean) {
     val c = Mu.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 10.dp).border(1.dp, c.ink).padding(12.dp),
+        // A note in words over the library, no box round it (Neue UI).
+        Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -749,7 +751,6 @@ private fun Heading(item: Item.Heading, phone: Boolean) {
     ) {
         Micro(item.title, color = c.ink)
         Mono(if (item.count == 1) "1 board" else "${item.count} boards", color = c.ink45)
-        Box(Modifier.weight(1f).height(1.dp).background(c.ink12))
     }
 }
 
@@ -800,10 +801,11 @@ private fun BoardTile(h: NeueHolders, r: BoardQuery.Ranked, i: Int, taps: TapSur
     val e = r.entry
     val selected = m.selected == e.key
     val leads = MapperView.leads(e.traits, m.query.weights)
-    Inverted(selected) {
+    Inverted(false) {
         val ci = Mu.colors
         Column(
-            Modifier.fillMaxWidth().background(ci.paper).border(1.dp, if (selected) ci.ink else c.ink12).boardTaps(h, taps, e).padding(14.dp),
+            // Chosen, the tile is outlined as a chosen card is (NEUE-UI §12): 2 dp of ink, never inverted.
+            Modifier.fillMaxWidth().then(if (selected) Modifier.border(2.dp, ci.ink) else Modifier).boardTaps(h, taps, e).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.Top) {
@@ -831,10 +833,11 @@ private fun OverviewTile(h: NeueHolders, r: BoardQuery.Ranked, i: Int, taps: Tap
     val e = r.entry
     val selected = m.selected == e.key
     val leads = MapperView.leads(e.traits, m.query.weights).let { if (m.order == MapperView.Order.ASKED) it.drop(1) else it }.take(2)
-    Inverted(selected) {
+    Inverted(false) {
         val ci = Mu.colors
         Column(
-            Modifier.fillMaxWidth().background(ci.paper).border(1.dp, if (selected) ci.ink else c.ink12).boardTaps(h, taps, e).padding(8.dp),
+            // Chosen, the tile is outlined as a chosen card is (NEUE-UI §12): 2 dp of ink, never inverted.
+            Modifier.fillMaxWidth().then(if (selected) Modifier.border(2.dp, ci.ink) else Modifier).boardTaps(h, taps, e).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             FieldStrip(h, e.cards, cardWidth = if (phone) 24.dp else 32.dp, most = if (phone) 3 else 5, words = false)
@@ -937,12 +940,14 @@ private fun BoardRows(h: NeueHolders, list: List<Item>) {
                         val r = row.r
                         val e = r.entry
                         val selected = m.selected == e.key
-                        Inverted(selected) {
+                        Inverted(false) {
                             val ci = Mu.colors
                             Row(
-                                Modifier.fillMaxWidth().background(ci.paper).boardTaps(h, taps, e).padding(horizontal = 24.dp, vertical = 6.dp),
+                                Modifier.fillMaxWidth().boardTaps(h, taps, e).padding(horizontal = 24.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                // The chosen row marked by the small triangle (NEUE-UI §6.6), never inverted.
+                                FocusMark(selected, Modifier.padding(end = 8.dp))
                                 Row(Modifier.width(40.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Numeral(row.at + 1, color = ci.ink45)
                                     if (r.front) Mono("◆", color = ci.ink)
@@ -1003,7 +1008,7 @@ private fun BoardPlot(h: NeueHolders, ranked: List<BoardQuery.Ranked>) {
                 Mono(maxY.toString())
                 Mono("0")
             }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().border(1.dp, c.ink25)) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                 val ink = c.ink
                 val faint = c.ink12
                 Canvas(
@@ -1045,7 +1050,8 @@ private fun BoardPlot(h: NeueHolders, ranked: List<BoardQuery.Ranked>) {
                 here.take(4).forEach { r ->
                     key(r.entry.key) {
                         val sel = r.entry.key == m.selected
-                        Box(Modifier.border(1.dp, if (sel) c.ink else c.ink12).boardTaps(h, taps, r.entry).padding(8.dp)) {
+                        // The chosen board's cards framed by one 2 dp ink line, as a selected card is (board 22); the rest bare.
+                        Box(Modifier.then(if (sel) Modifier.border(2.dp, c.ink) else Modifier).boardTaps(h, taps, r.entry).padding(8.dp)) {
                             FieldStrip(h, r.entry.cards, cardWidth = 30.dp, most = 6)
                         }
                     }
@@ -1075,7 +1081,7 @@ internal fun FieldStrip(h: NeueHolders, cards: BoardCards, cardWidth: Dp, most: 
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (shown.isEmpty()) {
             if (words) Small("Nothing on the field", color = Mu.colors.ink45)
-            else Box(Modifier.size(cardWidth, cardWidth / CARD_RATIO).border(1.dp, Mu.colors.ink12), contentAlignment = Alignment.Center) { Mono("—") }
+            else Box(Modifier.size(cardWidth, cardWidth / CARD_RATIO), contentAlignment = Alignment.Center) { Mono("—") }
         }
         shown.take(most).forEachIndexed { i, s -> key(i, s.id) { BoardCard(h, s, cardWidth) } }
         if (shown.size > most) Mono("+${shown.size - most}")
@@ -1103,7 +1109,7 @@ internal fun BoardCard(h: NeueHolders, s: Shown, width: Dp, rules: Boolean = fal
     else Modifier
     Box(menu) {
         when {
-            s.token != null || card == null -> Box(size.border(1.dp, c.ink25).padding(2.dp), contentAlignment = Alignment.Center) {
+            s.token != null || card == null -> Box(size.padding(2.dp), contentAlignment = Alignment.Center) {
                 Micro(s.token ?: "#${s.id}", color = c.ink70, maxLines = 3)
             }
             else -> {
@@ -1392,10 +1398,10 @@ private fun StarterRowView(h: NeueHolders, row: StarterTable.Row, phone: Boolean
     val groups = h.builder.groups
     val inStarters = row.cards.size == 1 && groups.groupOf(CardId(row.cards[0]))?.let { groups.byId(it)?.name }?.contains("starter", ignoreCase = true) == true
     val without = withoutWords(h, row, print)
-    Inverted(selected) {
+    Inverted(false) {
         val c = Mu.colors
         Row(
-            Modifier.fillMaxWidth().background(c.paper)
+            Modifier.fillMaxWidth()
                 .surfaceTaps(taps, onTap = {
                     m.starter = row.cards
                     if (phone) m.inspecting = true
@@ -1455,7 +1461,7 @@ private fun StarterInspector(h: NeueHolders, row: StarterTable.Row) {
             best.take(4).forEach { r ->
                 key(r.entry.key) {
                     Column(
-                        Modifier.fillMaxWidth().border(1.dp, c.ink12).cursorPointer(caption = "Read").muClickable { m.selected = r.entry.key; m.tab = MapperTab.LIBRARY }.padding(8.dp),
+                        Modifier.fillMaxWidth().cursorPointer(caption = "Read").muClickable { m.selected = r.entry.key; m.tab = MapperTab.LIBRARY }.padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         FieldStrip(h, r.entry.cards, cardWidth = 32.dp, most = 7)

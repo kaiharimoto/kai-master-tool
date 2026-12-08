@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.neue.cursor.FocusMark
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -239,7 +243,6 @@ fun FormatPage(
         } else {
             Row(Modifier.fillMaxSize()) {
                 WebList(webs, web, Modifier.width(248.dp).fillMaxHeight())
-                Box(Modifier.width(1.dp).fillMaxHeight().background(c.ink12))
                 if (web != null) {
                     WebBody(deps, webs, web, state, neue, reload, onOpenDeck, { openFile(it) }, ::importMenu, ::libraryMenu, ::exportMenu, { confirmDeleteWeb = it }, { w, s -> confirmRemove = w to s })
                 }
@@ -498,15 +501,13 @@ private fun FieldTile(
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, if (current) c.ink else c.ink25)
-            .background(animatedColor(if (hovered) c.ink06 else Color.Transparent))
             .onGloballyPositioned { tileAt = it.boundsInWindow().topLeft }
             .hoverable(source)
             .cursorPointer(caption = "Open")
             .onContextMenu { local -> onMenu(tileAt + local) }
             .clickable(interactionSource = source, indication = null, onClick = onOpen)
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(vertical = NuGrid.unit * 2),
+        verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -528,14 +529,11 @@ private fun FieldTile(
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            MuText(
-                stored.entry.name,
-                style = MuType.body(LocalMuFonts.current).copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                color = c.ink,
-                maxLines = 2,
-            )
-            Mono("${deck.main.size} · ${deck.extra.size} · ${deck.side.size}", color = c.ink45)
-            if (current) Small("On the builder", color = c.ink70)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FocusMark(current, Modifier.padding(end = NuGrid.unit * 2))
+                Words(stored.entry.name, medium = true, maxLines = 2)
+            }
+            Label("${deck.main.size} · ${deck.extra.size} · ${deck.side.size}" + if (current) " · on the builder" else "", quiet = !hovered)
         }
         if (touch) {
             var moreAt by remember { mutableStateOf(Offset.Zero) }
@@ -565,7 +563,6 @@ private fun WebNameField(value: String, onChange: (String) -> Unit) {
             .fillMaxWidth()
             .reportsTextFocus()
             .cursorPointer(caption = "Rename")
-            .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
             .padding(bottom = 4.dp),
     )
 }
@@ -579,7 +576,7 @@ internal fun NotesField(value: String, onChange: (String) -> Unit, placeholder: 
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .border(1.dp, c.ink25)
+            
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         if (value.isEmpty()) MuText(placeholder, style = MuType.body(f).copy(fontSize = 13.sp), color = c.ink45, maxLines = 2)

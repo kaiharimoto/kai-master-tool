@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.prep
 
+import com.kaiharimoto.neue.kit.Label
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,7 +63,7 @@ internal fun LedgerStrip(
     val read = ledger ?: return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            Micro("Counted", Modifier.padding(end = 4.dp), color = c.ink45)
+            Label("Counted", Modifier.padding(end = 4.dp), quiet = true)
             read.sources.forEach { s ->
                 key(s.source) {
                     if (s.people) {
@@ -87,7 +88,7 @@ internal fun LedgerStrip(
         val by = MatchupLedger.byVersion(practice).sortedByDescending { numbers[it.print] ?: 0 }
         if (by.size > 1 || (by.size == 1 && by.single().print != current)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Micro("Version", Modifier.padding(end = 4.dp), color = c.ink45)
+                Label("Version", Modifier.padding(end = 4.dp), quiet = true)
                 Tag("All", version == ALL_VERSIONS, { onVersion(ALL_VERSIONS) }, count = "${practice.size}", caption = "Every version")
                 by.forEach { v ->
                     key(v.print ?: "") {
@@ -138,15 +139,15 @@ internal fun WhatDecided(games: List<TestGame>, mine: StoredDeck?, version: Deck
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Micro("What decided games", color = c.ink70)
+        Label("What decided games")
         noStarter?.let { (f, s) -> TestStats.bricks(games, f, s)?.let { b -> Small(TestStats.brickWords(b) + ".", color = if (b.tooMany) c.ink else c.ink70) } }
             ?: Small("Ask the builder a question first (Opens: a starter in hand) and the bricks logged are read against its odds.", color = c.ink45)
         if (cards.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Micro("Card", Modifier.weight(1f), color = c.ink45)
-                    Micro("Opened", Modifier.width(if (phone) 72.dp else 120.dp), color = c.ink45)
-                    Micro("Decided", Modifier.width(if (phone) 72.dp else 120.dp), color = c.ink45)
+                    Label("Card", Modifier.weight(1f), quiet = true)
+                    Label("Opened", Modifier.width(if (phone) 72.dp else 120.dp), quiet = true)
+                    Label("Decided", Modifier.width(if (phone) 72.dp else 120.dp), quiet = true)
                 }
                 cards.forEach { r ->
                     key(r.card) {

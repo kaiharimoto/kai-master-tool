@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
@@ -31,6 +32,8 @@ fun PageHeader(
     numeral: Int?,
     title: String,
     subtitle: String? = null,
+    /** A line in Label after the subject in the bar (board `03-settings`: `Stored on this computer · v1.2`). */
+    detail: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val phone = LocalPhone.current
@@ -43,6 +46,7 @@ fun PageHeader(
                 verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
             ) {
                 if (subtitle != null) Words(subtitle, quiet = true)
+                if (detail != null) Label(detail, quiet = true)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(NuGrid.phoneGutter),
                     verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
@@ -52,7 +56,7 @@ fun PageHeader(
             }
             return@BoxWithConstraints
         }
-        if (barClaim(subtitle, actions)) return@BoxWithConstraints
+        if (barClaim(subtitle, actions, detail)) return@BoxWithConstraints
         // No bar to stand in (a page drawn alone): the same line, at the page's top.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = NuGrid.margin, vertical = NuGrid.unit * 3),

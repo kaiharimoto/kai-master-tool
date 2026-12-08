@@ -184,7 +184,7 @@ private fun SeminarRow(h: NeueHolders, e: Seminars.Entry) {
     val c = Mu.colors
     val sem = e.seminar
     var confirming by remember(sem.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MuText(sem.title.ifBlank { sem.deckName.ifBlank { "A seminar" } }, color = c.ink)
             Mono(Seminars.clock(sem.durationMs), color = c.ink70, size = 12.sp)

@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.mapper
 
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.cursor.FocusMark
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -262,7 +264,7 @@ private fun Curves(curves: TrainCurves) {
     val steps = curves.steps.filter { it.loss.isFinite() }
     val evals = curves.evals.filter { it.objective.isFinite() }
     if (steps.isEmpty() && evals.isEmpty()) {
-        Box(Modifier.fillMaxWidth().height(140.dp).border(1.dp, c.ink12), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) {
             Help("The curves draw as the trainer reports.", color = c.ink70)
         }
         return
@@ -276,7 +278,7 @@ private fun Curves(curves: TrainCurves) {
             Legend(line = true, "Training loss")
             Legend(line = false, "Held-out objective")
         }
-        Canvas(Modifier.fillMaxWidth().height(160.dp).border(1.dp, c.ink12).padding(8.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(160.dp).padding(8.dp)) {
             fun x(step: Int) = size.width * step / last
             fun y(v: Double) = (size.height * (1 - (v - lo) / (hi - lo).coerceAtLeast(1e-9))).toFloat()
             for (k in 1..3) drawLine(c.ink12, Offset(0f, size.height * k / 4), Offset(size.width, size.height * k / 4))
@@ -319,11 +321,8 @@ private fun Verdict(g: GateRecord) {
     val c = Mu.colors
     Column(Modifier.fillMaxWidth().border(1.dp, c.ink).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Inverted(g.promote) {
-                Box(Modifier.background(Mu.colors.paper).border(1.dp, Mu.colors.ink).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                    Mono(if (g.promote) "PASSED" else "NOT PASSED", color = Mu.colors.ink)
-                }
-            }
+            // The verdict in words, Medium when it passed (Neue UI: no inverted badge).
+            Label(if (g.promote) "Passed" else "Not passed", quiet = !g.promote)
             Small("Network ${g.candidate} against ${if (g.against == 0) "the hand-written order" else "network ${g.against}"}", color = c.ink)
         }
         Small(g.why, color = c.ink)
@@ -384,14 +383,17 @@ private fun Ladder(h: NeueHolders) {
 private fun LadderRow(h: NeueHolders, version: Int, name: String, rating: String, detail: String, inUse: Boolean, failed: Boolean) {
     val t = h.training
     val chosen = t.chosen == version && version > 0
-    Inverted(chosen) {
+    // Chosen is the triangle before the row, not an inverted row (Neue UI).
+    run {
         val c = Mu.colors
-        Column(
-            Modifier.fillMaxWidth().background(c.paper).border(1.dp, if (inUse || chosen) c.ink else c.ink12)
+        Row(
+            Modifier.fillMaxWidth()
                 .cursorPointer(caption = if (version == 0) null else "Its verdict", label = "$name, rated $rating")
-                .muClickable { if (version > 0) t.chosen = if (chosen) null else version }.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .muClickable { if (version > 0) t.chosen = if (chosen) null else version }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
         ) {
+        FocusMark(chosen, Modifier.padding(end = 8.dp, top = 4.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Small(name, color = c.ink)
                 Mono(rating, color = c.ink)
@@ -404,6 +406,7 @@ private fun LadderRow(h: NeueHolders, version: Int, name: String, rating: String
             }
             if (detail.isNotEmpty()) Help(detail, color = c.ink70)
             if (status.isNotEmpty()) Help(status, color = c.ink)
+        }
         }
     }
 }

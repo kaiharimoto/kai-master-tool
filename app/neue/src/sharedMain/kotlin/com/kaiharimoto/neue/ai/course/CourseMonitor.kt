@@ -71,7 +71,6 @@ fun CourseMonitor(ai: AiState) {
         if (m.thinking.isNotBlank()) {
             Column(
                 Modifier.fillMaxWidth().padding(top = 12.dp)
-                    .drawBehind { drawLine(c.ink25, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
                     .padding(top = 8.dp),
             ) {
                 Micro("Thinking", color = c.ink45)
@@ -120,7 +119,6 @@ private fun ColumnScope.Writing(m: StudyMonitor) {
         items(list) { w ->
             Column(
                 Modifier.fillMaxWidth()
-                    .drawBehind { drawLine(c.ink25, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
                     .padding(start = 10.dp),
             ) {
                 Micro(

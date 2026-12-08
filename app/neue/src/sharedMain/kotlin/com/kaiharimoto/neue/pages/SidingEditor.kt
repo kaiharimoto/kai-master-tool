@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.neue.cursor.FocusMark
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.NeueHolders
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -282,7 +287,7 @@ internal fun SidingEditor(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink12))
+        Space(height = NuGrid.unit * 3)
         creating.takeIf { it }?.let {
             OpponentDialog(null, state, { creating = false; webs.newOpponent = null }, typed = webs.newOpponent.orEmpty()) { n, covers ->
                 webs.newOpponent = null
@@ -433,7 +438,7 @@ internal fun SidingEditor(
                                 }
                                 ScrollbarFor(scroll)
                             }
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink12))
+                            Space(height = NuGrid.unit * 3)
                             CompositionLocalProvider(LocalCopyNote provides copyNote) {
                                 SidingBoard(
                                     myDeck, plan(turn), turn, state, showExtra, onShowExtra,
@@ -452,10 +457,9 @@ internal fun SidingEditor(
             } else {
                 Row(Modifier.fillMaxSize()) {
                     MatchupList(opponents, loose, siding, selected, web != null, { selected = it }, { creating = true }, Modifier.width(224.dp).fillMaxHeight(), coverage.deadCopies)
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(c.ink12))
                     body(Modifier.weight(1f).fillMaxHeight())
                     if (wide && showTheirs && selected != COVERAGE) {
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(c.ink12))
+                        Space(width = NuGrid.pane)
                         val scroll = rememberScrollState()
                         Box(Modifier.width(320.dp).fillMaxHeight()) {
                             Column(Modifier.fillMaxSize().verticalScroll(scroll)) { theirs(Modifier.fillMaxWidth()) }
@@ -586,16 +590,15 @@ private fun MatchupRow(name: String, marks: String, on: Boolean, onClick: () -> 
     Row(
         Modifier
             .fillMaxWidth()
-            .height(if (LocalTouchFirst.current) 44.dp else 36.dp)
-            .background(animatedColor(if (on) c.ink else if (hovered) c.ink06 else Color.Transparent))
+            .height(if (LocalTouchFirst.current) 44.dp else NuGrid.line + NuGrid.unit * 2)
             .hoverable(source)
             .cursorPointer(caption = if (on) null else "Side")
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MuText(name, Modifier.weight(1f), style = MuType.body(LocalMuFonts.current).copy(fontSize = 14.sp), color = if (on) c.paper else c.ink, maxLines = 1)
-        Mono(marks, color = if (on) c.paper else c.ink70)
+        FocusMark(on, Modifier.padding(end = NuGrid.unit * 2))
+        Words(name, Modifier.weight(1f), medium = on, maxLines = 1)
+        Label(marks, quiet = !on)
     }
 }
 
@@ -675,22 +678,21 @@ private fun TurnColumn(
     effect: String? = null,
 ) {
     val c = Mu.colors
-    Column(modifier.border(1.dp, if (active) c.ink else c.ink25)) {
+    Column(modifier) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(40.dp)
-                .background(animatedColor(if (active) c.ink else Color.Transparent))
+                .height(NuGrid.line + NuGrid.unit * 4)
                 .cursorPointer(caption = if (active) null else "Side this turn")
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPick)
-                .padding(horizontal = 12.dp),
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Micro(turn.title, Modifier.weight(1f), color = if (active) c.paper else c.ink)
-            Mono("${plan.out.size} out · ${plan.into.size} in · ${SidingMath.balanceWords(plan)}", color = if (active) c.paper else c.ink70)
+            FocusMark(active, Modifier.padding(end = NuGrid.unit * 2))
+            Words(turn.title, Modifier.weight(1f), medium = active, quiet = !active, maxLines = 1)
+            Label("${plan.out.size} out · ${plan.into.size} in · ${SidingMath.balanceWords(plan)}", quiet = !active)
         }
-        effect?.let { Small(it, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), color = c.ink, maxLines = 2) }
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        effect?.let { Words(it, Modifier.padding(top = NuGrid.unit), maxLines = 2) }
+        Row(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit * 3), horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
             if (art) {
                 PlanArt("Out", SidingMath.counted(plan.out), state, deck, strong = false, Modifier.weight(1f)) { onPlan(plan.minusOut(it)) }
                 PlanArt("In", SidingMath.counted(plan.into), state, deck, strong = true, Modifier.weight(1f)) { onPlan(plan.minusIn(it)) }
@@ -699,7 +701,7 @@ private fun TurnColumn(
                 PlanList("In", SidingMath.counted(plan.into), state, deck, strong = true, Modifier.weight(1f)) { onPlan(plan.minusIn(it)) }
             }
         }
-        Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+        Box(Modifier.padding(bottom = NuGrid.unit * 3)) {
             PlanNote(plan.note, { onPlan(plan.copy(note = it)) }, "Why: what this turn is afraid of, what it is for.")
         }
     }
@@ -730,8 +732,6 @@ private fun PlanList(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = if (LocalTouchFirst.current) 40.dp else 30.dp)
-                    .border(1.dp, if (strong) c.ink else c.ink25)
-                    .background(animatedColor(if (hovered) c.ink06 else Color.Transparent))
                     .hoverable(source)
                     .cursorPointer(caption = "Take back")
                     .clickable(interactionSource = source, indication = null) { onTakeBack(id) }
@@ -864,13 +864,9 @@ private fun TheirPlan(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Micro("How $name sides against you", color = c.ink70)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.background(c.ink).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                        MuText(if (turn == Turn.FIRST) "You go first" else "You go second", style = MuType.small(LocalMuFonts.current).copy(fontWeight = FontWeight.Bold), color = c.paper)
-                    }
-                    MuText("→", style = MuType.small(LocalMuFonts.current), color = c.ink)
-                    Box(Modifier.border(1.dp, c.ink).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                        MuText(if (turn.theirs == Turn.FIRST) "They go first" else "They go second", style = MuType.small(LocalMuFonts.current).copy(fontWeight = FontWeight.Bold), color = c.ink)
-                    }
+                    Words(if (turn == Turn.FIRST) "You go first" else "You go second", medium = true)
+                    Words("→")
+                    Words(if (turn.theirs == Turn.FIRST) "They go first" else "They go second")
                 }
                 Help("Follows the turn you are siding.")
             }
@@ -881,16 +877,13 @@ private fun TheirPlan(
                 CardGrid("They bring in", "what you will face", SidingMath.counted(plan.into), state, columns = 3, struck = false, art = art)
                 CardGrid("They take out", "less to play around", SidingMath.counted(plan.out), state, columns = 4, struck = true, art = art)
                 if (plan.note.isNotBlank()) {
-                    Row(Modifier.fillMaxWidth().background(c.ink06)) {
-                        Box(Modifier.width(2.dp).heightIn(min = 24.dp).background(c.ink))
-                        MuText("“${plan.note}”", Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MuType.small(LocalMuFonts.current), color = c.ink)
-                    }
+                    Words("“${plan.note}”")
                 }
             }
             // Their deck, by its groups: what they play, in the words they sorted it with.
             val groups = remember(opponent, state.deckId) { DeckGroupsCodec.read(webs.extendedOf(opponent, state)).groups }
             if (groups.groups.isNotEmpty()) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink12))
+                Space(height = NuGrid.unit * 3)
                 Micro("$name, by its groups", color = c.ink70)
                 val deck = webs.deckOf(opponent, state)
                 groups.ordered().forEach { g ->

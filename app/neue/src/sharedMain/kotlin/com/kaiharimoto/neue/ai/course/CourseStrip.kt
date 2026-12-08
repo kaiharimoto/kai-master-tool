@@ -49,7 +49,6 @@ fun CourseStrip(ai: AiState) {
     Column(
         Modifier
             .fillMaxWidth()
-            .drawBehind { drawLine(c.ink25, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

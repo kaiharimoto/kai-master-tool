@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyLine
 import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
@@ -179,6 +183,18 @@ private fun rows(
         }
         // Words the person queued while Ai worked (2026-12), where the run read them (`ChatTurn.personWords`).
         if (turn.role == Role.USER && turn.hasQueued) turn.personWords.forEach { add(Entry.Person(it, queued = true)) }
+    }
+}.joinSteps()
+
+/** Steps that went well, one after another, on one line joined by ` · `; a failed one stands alone, in ink. */
+private fun List<Entry>.joinSteps(): List<Entry> = buildList {
+    for (e in this@joinSteps) {
+        val last = lastOrNull()
+        if (e is Entry.Line && !e.isError && last is Entry.Line && !last.isError) {
+            set(size - 1, Entry.Line(last.summary + " · " + e.summary, false))
+        } else {
+            add(e)
+        }
     }
 }
 
@@ -363,16 +379,13 @@ private fun Suggestions(ai: AiState) {
 @Composable
 private fun PersonSays(ai: AiState, text: String, images: List<Part.Image>, queued: Boolean = false) {
     val c = Mu.colors
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Board `06-ai`: `You` over the words, in the column like Ai's — no grey box, no right edge (Neue UI).
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(NuGrid.unit)) {
         // Sent while Ai worked, and read here (2026-12): said, so the order on the page is the order it was read in.
-        if (queued) Mono("Read while it worked", color = c.ink70)
+        Label(if (queued) "You · read while it worked" else "You")
         // What they showed (1.0.55), above what they said, as they sent it.
         if (images.isNotEmpty()) SentPictures(ai, images)
-        if (text.isNotBlank()) {
-            Box(Modifier.fillMaxWidth(0.88f).background(c.ink06).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                SelectionContainer { MuText(text, style = MuType.row(LocalMuFonts.current), color = c.ink) }
-            }
-        }
+        if (text.isNotBlank()) SelectionContainer { Words(text) }
     }
 }
 
@@ -400,11 +413,10 @@ internal fun CheckLine(check: FactCheck.Check, against: String = "the card text"
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Mono(if (wrong) "✕" else if (check.unsure.isNotEmpty()) "?" else "✓", color = if (wrong) c.ink else c.ink70)
-            Mono(FactCheck.summary(check, against), color = animatedColor(if (hovered || wrong) c.ink else c.ink45))
+            Label(FactCheck.summary(check, against) + if (open) "" else "…", quiet = !(hovered || wrong), maxLines = Int.MAX_VALUE)
         }
         if (open) {
-            Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 check.claims.forEach { claim ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Mono(
@@ -459,7 +471,7 @@ private fun SummaryMark(summary: String, carried: Boolean) {
             Box(Modifier.weight(1f).height(1.dp).background(c.ink25))
         }
         if (open) {
-            Box(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp)) {
+            Box(Modifier.fillMaxWidth().padding(10.dp)) {
                 SelectionContainer { MuText(summary, style = MuType.row(LocalMuFonts.current), color = c.ink70) }
             }
         }
@@ -469,10 +481,8 @@ private fun SummaryMark(summary: String, carried: Boolean) {
 @Composable
 internal fun ActivityLine(summary: String, isError: Boolean) {
     val c = Mu.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-        Mono(if (isError) "✕" else "→", color = if (isError) c.ink else c.ink45)
-        MuText(summary, style = MuType.mono(LocalMuFonts.current), color = if (isError) c.ink else c.ink70)
-    }
+    // Board `06-ai`: what it did, in Label quiet; what failed, in ink and said so.
+    Label(if (isError) "Could not: $summary" else summary, quiet = !isError, maxLines = Int.MAX_VALUE)
 }
 
 /** Ai's words: its markdown in the app's type, and a chip for each card it named. */
@@ -483,8 +493,8 @@ internal fun ReplyView(ai: AiState, text: String, live: Boolean = false) {
     // While it streams only the end changes: the blocks before it are kept, the same objects (1.0.92).
     val memo = remember { MarkdownMemo() }
     val blocks = remember(text, live) { if (live) memo.parse(text, streaming = true) else ChatMarkdown.parse(text) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AiName(ai.name, c.ink45)
+    Column(verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+        AiName(ai.name, c.ink)
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { blocks.forEach { MarkdownBlock(ai, it) } }
         }
@@ -512,13 +522,11 @@ private fun CardChip(ai: AiState, card: com.kaiharimoto.mastertool.core.model.Ca
     }
     Box(
         Modifier
-            .border(1.dp, animatedColor(if (hovered) c.ink else c.ink25))
             .hoverable(source)
             .cursorPointer(caption = "Open")
-            .muClickable(interactionSource = source) { neue.viewing = Viewing(card, null, 0) }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .muClickable(interactionSource = source) { neue.viewing = Viewing(card, null, 0) },
     ) {
-        Small(card.name, color = c.ink, maxLines = 1)
+        Words(card.name, medium = hovered, maxLines = 1)
     }
 }
 
@@ -578,7 +586,7 @@ private fun BlockBody(ai: AiState, block: Block) {
     val c = Mu.colors
     val f = LocalMuFonts.current
     when (block) {
-        is Block.Heading -> InlineWords(ai, block.inlines, style = if (block.level <= 2) MuType.row(f).copy(fontWeight = FontWeight.Bold) else MuType.row(f).copy(fontWeight = FontWeight.Medium), color = c.ink)
+        is Block.Heading -> InlineWords(ai, block.inlines, style = MuType.row(f).copy(fontWeight = FontWeight.Medium), color = c.ink)
         is Block.Paragraph -> InlineWords(ai, block.inlines, style = MuType.row(f), color = c.ink)
         is Block.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             block.items.forEach { item ->
@@ -596,7 +604,7 @@ private fun BlockBody(ai: AiState, block: Block) {
                 }
             }
         }
-        is Block.Code -> Box(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(8.dp)) { Mono(block.text, color = c.ink) }
+        is Block.Code -> Box(Modifier.fillMaxWidth().padding(8.dp)) { Mono(block.text, color = c.ink) }
         is Block.Chart -> ChartBlock(block.chart)
         is Block.Cards -> CardsBlock(ai, block)
         is Block.Deck -> DeckBlock(ai, block)
@@ -623,7 +631,7 @@ internal fun styled(inlines: List<Inline>): AnnotatedString {
         inlines.forEach { i ->
             when (i) {
                 is Inline.Text -> append(i.text)
-                is Inline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(i.text) }
+                is Inline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(i.text) }
                 is Inline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(i.text) }
                 is Inline.Code -> withStyle(SpanStyle(fontFamily = mono)) { append(i.text) }
                 is Inline.Card -> if (known?.invoke(i.name) == true) {
@@ -631,7 +639,7 @@ internal fun styled(inlines: List<Inline>): AnnotatedString {
                     withLink(
                         androidx.compose.ui.text.LinkAnnotation.Clickable(
                             "card:${i.name}",
-                            androidx.compose.ui.text.TextLinkStyles(style = card, hoveredStyle = card.copy(fontWeight = FontWeight.Bold)),
+                            androidx.compose.ui.text.TextLinkStyles(style = card, hoveredStyle = card),
                         ) { link?.invoke(i.name) },
                     ) { append(i.name) }
                 } else if (link != null) {
@@ -639,7 +647,7 @@ internal fun styled(inlines: List<Inline>): AnnotatedString {
                     withLink(
                         androidx.compose.ui.text.LinkAnnotation.Clickable(
                             "card:${i.name}",
-                            androidx.compose.ui.text.TextLinkStyles(style = card, hoveredStyle = card.copy(fontWeight = FontWeight.Bold)),
+                            androidx.compose.ui.text.TextLinkStyles(style = card, hoveredStyle = card),
                         ) { link(i.name) },
                     ) { append(i.name) }
                 } else {
@@ -763,9 +771,8 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
     Column(
         modifier
             .fillMaxWidth()
-            .drawBehind { drawLine(c.ink, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(NuGrid.gutter),
+        verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
     ) {
         FaceStrip(ai, phone, compact)
         // Messages sent while it works (2026-12): each read at its next step, or sent when it finishes.
@@ -774,10 +781,8 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
         Box(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 40.dp, max = 160.dp)
-                .border(1.dp, animatedColor(if (focused) c.ink else c.ink25))
-                .cursor(CursorMode.TEXT, fontSize = style.fontSize, singleLine = false, focused = focused)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .heightIn(min = NuGrid.line, max = 160.dp)
+                .cursor(CursorMode.TEXT, fontSize = style.fontSize, singleLine = false, focused = focused),
         ) {
             if (ai.draft.isEmpty()) MuText("Ask ${ai.name}…", style = style, color = c.ink45)
             BasicTextField(
@@ -814,15 +819,10 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
                     },
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
             // A picture: chosen here, pasted, or dropped anywhere on the panel (1.0.55).
             Tip("Attach a picture — or paste one, or drop it on the panel", above = true) {
-                IconButton(
-                    com.kaiharimoto.neue.kit.Icons.Image,
-                    { pasteScope.launch { choosePicture(ai) } },
-                    size = button,
-                    label = "Attach",
-                )
+                Action("Picture", { pasteScope.launch { choosePicture(ai) } }, opens = true, caption = "Attach a picture")
             }
             // Speak instead of typing (1.0.57): the words go into the box to read over; talk mode sends them and answers aloud.
             Tip(
@@ -830,34 +830,21 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
                 kbd = DeskShortcuts.chordFor(DeskAction.AI_VOICE)?.let(DeskShortcuts::kbd),
                 above = true,
             ) {
-                IconButton(
-                    com.kaiharimoto.neue.kit.Icons.Mic,
+                Action(
+                    if (ai.hearing) "Stop" else "Speak",
                     { ai.toggleVoice() },
-                    size = button,
-                    toggled = ai.hearing || ai.transcribing,
-                    label = if (ai.hearing) "Stop" else "Speak",
+                    toggled = (ai.hearing || ai.transcribing).takeIf { it },
                     enabled = !ai.talkMode && ai.voiceDownload == null,
                     reason = if (ai.talkMode) "Talk mode is listening" else "The speech model is downloading",
                 )
             }
             Tip(if (ai.talkMode) "End talk mode" else "Talk mode: a conversation out loud — speak, hear the answer, speak again", above = true) {
-                IconButton(
-                    com.kaiharimoto.neue.kit.Icons.AudioLines,
-                    { ai.toggleTalk() },
-                    size = button,
-                    toggled = ai.talkMode,
-                    label = if (ai.talkMode) "End" else "Talk",
-                )
+                Action(if (ai.talkMode) "End talk" else "Talk", { ai.toggleTalk() }, toggled = ai.talkMode.takeIf { it })
             }
             // A phone's or a tablet's camera: a photo of a paper decklist or a board, straight to Ai.
             if (Platform.canTakePhoto) {
                 Tip("Take a photo for ${ai.name} to see", above = true) {
-                    IconButton(
-                        com.kaiharimoto.neue.kit.Icons.Camera,
-                        { pasteScope.launch { Platform.takePhoto()?.let(ai::attach) } },
-                        size = button,
-                        label = "Photo",
-                    )
+                    Action("Photo", { pasteScope.launch { Platform.takePhoto()?.let(ai::attach) } }, opens = true)
                 }
             }
             // A soft keyboard's Enter breaks the line, so on a finger with no keyboard the way to send is the button
@@ -866,27 +853,29 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
             Box(Modifier.weight(1f)) {
                 when {
                     ai.hearing -> VoiceMeter(ai)
-                    ai.voiceDownload != null -> Help("Downloading the speech model · ${((ai.voiceDownload ?: 0f) * 100).toInt()}%", maxLines = 1)
-                    ai.talkMode -> Help(if (ai.aloud) "Talk mode · speaking · the talk button ends it" else "Talk mode · the talk button ends it", maxLines = 1)
-                    else -> Help(
+                    ai.voiceDownload != null -> Label("Downloading the speech model · ${((ai.voiceDownload ?: 0f) * 100).toInt()}%", quiet = true)
+                    ai.talkMode -> Label(if (ai.aloud) "Talk mode · speaking · End talk ends it" else "Talk mode · End talk ends it", quiet = true)
+                    else -> Label(
                         when {
                             ai.running && enterSends -> "Enter queues it · Esc stops"
                             ai.running -> "${ai.name} is answering · Queue to add"
                             !enterSends && phone -> "Tap Send to send"
                             !enterSends -> "Tap Send to send · Enter for a new line"
                             phone -> "Enter sends"
-                            else -> "Enter sends · Shift Enter for a new line"
+                            else -> "Enter sends"
                         },
-                        maxLines = 1,
+                        Modifier.fillMaxWidth(),
+                        quiet = true,
+                        align = androidx.compose.ui.text.style.TextAlign.End,
                     )
                 }
             }
             if (ai.running) {
                 // Something typed while it works queues (2026-12); Stop gives the queue back to the box.
-                if (ai.draft.isNotBlank() || ai.attached.isNotEmpty()) MuButton("Queue", { ai.submit(ai.draft) }, variant = BtnVariant.PRIMARY, size = BtnSize.SM)
-                MuButton("Stop", ai::stop, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
+                if (ai.draft.isNotBlank() || ai.attached.isNotEmpty()) Action("Queue", { ai.submit(ai.draft) }, primary = true)
+                Action("Stop", ai::stop)
             } else {
-                MuButton("Send", { ai.send(ai.draft) }, variant = BtnVariant.PRIMARY, size = BtnSize.SM, enabled = ai.draft.isNotBlank() || ai.attached.isNotEmpty(), reason = "Write something first")
+                Action("Send", { ai.send(ai.draft) }, primary = true, enabled = ai.draft.isNotBlank() || ai.attached.isNotEmpty(), reason = "Write something first")
             }
         }
     }
@@ -955,16 +944,11 @@ private fun FaceStrip(ai: AiState, phone: Boolean, compact: Boolean = false) {
             pointer = { ai.h.cursor.position },
             name = ai.name,
         )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Micro(ai.name, color = c.ink)
-                androidx.compose.animation.Crossfade(face.kaomoji, animationSpec = androidx.compose.animation.core.tween(MuMotion.FAST), label = "kaomoji") {
-                    Mono(it, color = c.ink45)
-                }
-            }
-            androidx.compose.animation.Crossfade(status, animationSpec = androidx.compose.animation.core.tween(MuMotion.FAST), label = "status") { line ->
-                if (line != null) MuText(line, style = MuType.small(LocalMuFonts.current), color = c.ink70, maxLines = 1)
-            }
+        // Board `06-ai`: the name in Label, then the face it wears and what it is doing on one quiet line — changed at once,
+        // as chrome is (§5): `( ·_· ) waiting for you`.
+        Column(Modifier.weight(1f)) {
+            Label(ai.name)
+            Words(face.kaomoji + (status?.let { "  " + it.replaceFirstChar(Char::lowercaseChar) } ?: ""), quiet = true, maxLines = 1)
         }
     }
 }
@@ -1082,7 +1066,7 @@ private fun taskOn(ai: AiState, t: TaskView): String? {
 private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
     val c = Mu.colors
     val conversation = ai.session?.id
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Micro("Agents · ${crew.active.size} working of ${crew.tasks.size}", Modifier.weight(1f), color = c.ink45)
             if (crew.active.isNotEmpty()) MicroLink("Stop all", { ai.crews.stop(conversation) })
@@ -1115,7 +1099,7 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
         crew.asking?.let { Small(it, color = c.ink) }
         // The Questions tray (O.2b): an agent's call waiting for the person's yes, its own rows, never the panel's card.
         ai.crews.tray.filter { it.conversation == conversation }.forEach { row ->
-            Column(Modifier.fillMaxWidth().border(1.dp, c.ink25).padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Small("${row.who} asks: ${row.title}", color = c.ink)
                 if (row.detail.isNotBlank()) Small(row.detail, color = c.ink70, maxLines = 4)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1145,7 +1129,7 @@ private fun CrewReviewRows(ai: AiState, conversation: String) {
     val waiting = all.filter { it.pending }
     val rates = remember(all) { CrewReview.keepRate(all) }
     if (waiting.isEmpty() && rates.isEmpty()) return
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink25).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Micro("What the agents wrote · ${waiting.size} to review", color = c.ink45)
         CrewReview.byTask(waiting).forEach { (task, writes) ->
             Small(task + " · " + writes.first().role, color = c.ink70)
@@ -1180,7 +1164,7 @@ private fun CrewElsewhere(ai: AiState, conversation: String) {
         value = withContext(Dispatchers.IO) { ai.crews.elsewhere(conversation) }
     }
     if (histories.isEmpty()) return
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Micro("Agents on another device · history, read-only", color = c.ink45)
         histories.forEach { hst ->
             hst.tasks.forEach { t ->
@@ -1194,7 +1178,7 @@ private fun CrewElsewhere(ai: AiState, conversation: String) {
 @Composable
 private fun TodoView(items: List<String>) {
     val c = Mu.colors
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Micro("Plan", color = c.ink45)
         items.forEach { raw ->
             val t = raw.trim()

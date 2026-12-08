@@ -278,7 +278,7 @@ private fun SetupPreview(h: NeueHolders, alone: Boolean, phone: Boolean) {
     val c = Mu.colors
     val hand = remember(s.bench) { s.sampleHand() }
     if (hand.isEmpty()) return
-    Column(Modifier.widthIn(max = 760.dp).border(1.dp, c.ink25).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.widthIn(max = 760.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Micro("A hand looks like this", color = c.ink45)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             hand.forEachIndexed { i, id -> key(i, id) { HandCard(h, id, if (phone) 56.dp else 88.dp, role = s.roleOf(id)) } }
@@ -751,7 +751,7 @@ private fun HandCardFace(h: NeueHolders, id: Int, width: Dp, mark: String?, deci
     fun Modifier.marking(): Modifier = if (onMark == null) this else cursorPointer(caption = if (decided) "Unmark" else "Decided it").muClickable { onMark(id) }
     Box {
         if (card == null) {
-            Box(size.border(1.dp, c.ink25).marking(), contentAlignment = Alignment.Center) { Mono(id.toString()) }
+            Box(size.marking(), contentAlignment = Alignment.Center) { Mono(id.toString()) }
         } else {
             val unmarked = remember(card) { card.copy(tcgBanStatus = BanStatus.UNLIMITED, ocgBanStatus = BanStatus.UNLIMITED) }
             NeueCard(
@@ -861,12 +861,12 @@ private fun AnswerBox(thinking: Boolean, onAnswer: (Answer) -> Unit, a: Answer, 
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHotAsState()
     val label = ShootoutWords.label(a, alone)
-    Inverted(hovered) {
+    // Hovered is a heavier rule, not an inverted box (Neue UI).
+    run {
         val inner = Mu.colors
         Box(
             modifier
-                .background(animatedColor(if (hovered) inner.paper else c.paper))
-                .border(if (ai != null) 2.dp else 1.dp, c.ink)
+                .border(if (ai != null || hovered) 2.dp else 1.dp, c.ink)
                 .hoverable(source)
                 .cursorPointer(caption = label, showsWords = true, enabled = !thinking)
                 .muClickable(enabled = !thinking, interactionSource = source) { onAnswer(a) },

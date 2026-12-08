@@ -83,7 +83,7 @@ internal fun CoveragePanel(
                 coverage.illegal.forEach { p -> Small("✕ ${p.opponent}, ${p.turn.title.lowercase()}: ${p.words}.", color = c.ink) }
             }
             // A row per side card: its face, held and asked for, and a bar per turn of the field it meets.
-            Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Micro("Side card", Modifier.weight(1f), color = c.ink45)
                     Micro(if (phone) "Held" else "Held · asked", Modifier.width(if (phone) 76.dp else 104.dp), color = c.ink45)

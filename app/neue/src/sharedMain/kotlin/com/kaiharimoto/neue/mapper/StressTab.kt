@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.mapper
 
+import com.kaiharimoto.neue.cursor.FocusMark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -124,19 +125,23 @@ internal fun setWords(h: NeueHolders, s: StressSet): String = StressSuite.words(
 @Composable
 private fun SetRow(h: NeueHolders, s: StressSet, chosen: Boolean) {
     val m = h.mapper
-    Inverted(chosen) {
+    // Chosen is the triangle before the row, not an inverted row (Neue UI).
+    run {
         val c = Mu.colors
-        Column(
-            Modifier.fillMaxWidth().background(c.paper).border(1.dp, if (chosen) c.ink else c.ink12)
-                .cursorPointer(caption = "Show").muClickable { m.stressSet = s.key; m.stressStarter = null }.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            Modifier.fillMaxWidth()
+                .cursorPointer(caption = "Show").muClickable { m.stressSet = s.key; m.stressStarter = null }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
         ) {
+        FocusMark(chosen, Modifier.padding(end = 8.dp, top = 8.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 s.cards.forEach { id -> key(id) { BoardCard(h, Shown(id), 28.dp) } }
             }
             Small(setWords(h, s), color = c.ink, maxLines = 3)
             if (s.by == StressSet.AI) Help("Ai's: ${s.why.ifBlank { "proposed" }}", color = c.ink70)
             else if (s.why.isNotBlank()) Help(s.why, color = c.ink70)
+        }
         }
     }
 }
@@ -293,14 +298,15 @@ private fun HandRow(h: NeueHolders, s: StressSet, hand: StressRun.Hand, phone: B
     val m = h.mapper
     val chosen = m.stressStarter == hand.starter
     val r = hand.result
-    Inverted(chosen) {
+    run {
         val c = Mu.colors
         Row(
-            Modifier.fillMaxWidth().background(c.paper).border(1.dp, if (chosen) c.ink else c.ink12)
-                .cursorPointer(caption = "Read").muClickable { m.stressStarter = hand.starter }.padding(10.dp),
+            Modifier.fillMaxWidth()
+                .cursorPointer(caption = "Read").muClickable { m.stressStarter = hand.starter }.padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            FocusMark(chosen)
             if (!phone) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { hand.starter.forEach { id -> key(id) { BoardCard(h, Shown(id), 32.dp) } } }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Small(hand.starter.joinToString(" + ") { name(h, it) }, color = c.ink, maxLines = 2)

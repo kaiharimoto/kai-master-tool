@@ -153,7 +153,7 @@ internal fun CardsBlock(ai: AiState, block: Block.Cards) {
 @Composable
 internal fun DeckBlock(ai: AiState, block: Block.Deck) {
     val c = Mu.colors
-    BoxWithConstraints(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)) {
         // Ten across, as a decklist is read: a 40-card Main Deck is four rows.
         val w = cardWidth(maxWidth, 10, 28.dp, 60.dp)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -233,7 +233,7 @@ internal fun LineBlock(ai: AiState, block: Block.Line) {
 internal fun BoardBlock(ai: AiState, block: Block.Board) {
     val c = Mu.colors
     val b = block.board
-    BoxWithConstraints(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)) {
         // Six columns: the Field Zone, then the five zones of each row.
         val w = cardWidth(maxWidth, 6, 30.dp, 58.dp)
         val h = w / CARD_RATIO

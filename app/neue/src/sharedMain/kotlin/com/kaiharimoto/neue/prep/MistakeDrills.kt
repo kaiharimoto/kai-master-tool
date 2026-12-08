@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.prep
 
+import com.kaiharimoto.neue.kit.Label
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -92,7 +93,7 @@ internal fun MistakeDrill(prep: Prep, m: MistakeSource) {
         if (picked == null) {
             item.choices.forEachIndexed { i, ch ->
                 Row(
-                    Modifier.fillMaxWidth().border(1.dp, c.ink12)
+                    Modifier.fillMaxWidth()
                         .cursorPointer(caption = "Choose")
                         .muClickable {
                             chosen = ch
@@ -126,7 +127,7 @@ internal fun MistakeDrill(prep: Prep, m: MistakeSource) {
             }, variant = BtnVariant.PRIMARY, arrow = true)
         }
         HRule()
-        Micro("How your mistakes are going", color = c.ink70)
+        Label("How your mistakes are going")
         m.items.forEach { it ->
             val stat = prep.doc.drills[it.key]
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

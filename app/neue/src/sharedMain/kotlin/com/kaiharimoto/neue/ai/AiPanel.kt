@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import com.kaiharimoto.neue.kit.MicroLink
 import com.kaiharimoto.neue.kit.keepsPresses
@@ -129,16 +132,17 @@ private fun Head(ai: AiState, phone: Boolean) {
     val c = Mu.colors
     val connection = ai.prefs.connection
     val provider = Providers.byId(connection?.provider)
+    // Board `06-ai`: the name and the model's line in words, then the context's figure, Crew, Seminar and More… — no rule
+    // under it, no icons (Neue UI). What the icons were (brain, history, a new conversation, setup, close) is in More….
     Row(
         Modifier
             .fillMaxWidth()
-            .height(if (phone) 48.dp else 44.dp)
-            .drawBehind { drawLine(c.ink, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-            .padding(start = 16.dp, end = 8.dp),
+            .height(NuGrid.bar)
+            .padding(horizontal = NuGrid.gutter),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3),
     ) {
-        Column(Modifier.weight(1f)) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
             NameInHead(ai)
             val line = when {
                 ai.wizardOpen -> "Setting up"
@@ -172,75 +176,63 @@ private fun Head(ai: AiState, phone: Boolean) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        // one line, cut with …, and the ▾ kept beside it however long the model's name
-                        Mono(line, Modifier.weight(1f, fill = false), color = if (hovered) c.ink else c.ink45)
-                        Mono("▾", color = if (hovered) c.ink else c.ink45)
+                        // one line, cut with …: the model's settings are a press away
+                        Label(line + "…", Modifier.weight(1f, fill = false), quiet = !hovered)
                     }
                 }
             } else {
-                Mono(line, color = c.ink45)
+                Label(line, quiet = true)
             }
         }
-        val size = if (phone) 40.dp else if (LocalTouchFirst.current) TouchMetrics.ICON.dp else 28.dp
         // How full the model's window is (1.0.56); a click shows what fills it.
         if (!ai.wizardOpen && ai.configured) ContextGauge(ai)
-        if (!ai.wizardOpen && phone) {
-            // A phone's head keeps what is reached for (the red team, 2026-10): the brain, the history and a new
-            // conversation fold into ⋯, so the name and the model's line keep their room.
-            var moreAt by remember { mutableStateOf(Offset.Zero) }
-            Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-                Tip("${ai.name}'s brain, past conversations and a new one") {
-                    IconButton(Icons.More, { ai.h.neue.menu = MenuSpec(moreAt, headMenu(ai)) }, size = size, label = "More")
-                }
-            }
-        } else if (!ai.wizardOpen) {
-            // Its brain lives here, with it (1.0.63, kai: "the Ai button to see his brain should be in the Ai panel").
-            Tip("Look into ${ai.name}: read and edit what it knows and how it thinks") {
-                IconButton(Icons.Brain, { ai.memoryOpen = if (ai.memoryOpen != null) null else "USER.md" }, size = size, toggled = ai.memoryOpen != null, label = "Brain")
-            }
+        if (!ai.wizardOpen && !phone) {
             // A crew the person starts, under a profile and budget of theirs (O.2): the desk's alone.
             if (ai.crews.here && ai.configured) {
                 Tip("Start a crew: agents working at once, within a budget you set") {
-                    MicroLink("Crew", { ai.crewStartOpen = true })
+                    Action("Crew", { ai.crewStartOpen = true }, opens = true)
                 }
             }
             // A seminar (kai, 2026-12): what the person does and says, recorded for Ai to learn from; the desk's alone.
             if (ai.h.seminars.canRecord) {
                 val recording = ai.h.seminarRecording
                 Tip(if (recording) "Stop the seminar and keep it" else "Record a seminar: talk through the deck and play it, for ${ai.name} to learn from") {
-                    MicroLink(if (recording) "Stop seminar" else "Seminar", { ai.h.seminars.let { if (it.recording) it.stop() else it.asking = true } })
+                    Action(if (recording) "Stop seminar" else "Seminar", { ai.h.seminars.let { if (it.recording) it.stop() else it.asking = true } }, opens = !recording)
                 }
             }
-            Tip("Past conversations") {
-                IconButton(Icons.History, { ai.historyOpen = !ai.historyOpen }, size = size, toggled = ai.historyOpen, label = "History")
-            }
-            Tip("A new conversation, with memory as it stands now") {
-                IconButton(Icons.Plus, { ai.newChat() }, size = size, label = "New", enabled = ai.configured && !ai.running, reason = if (ai.running) "Answering" else "Set up first")
-            }
         }
-        Tip(if (ai.wizardOpen) "Back to the conversation" else "Connect ${ai.name} to a model") {
-            IconButton(Icons.Settings, { if (ai.wizardOpen) ai.wizardOpen = false else ai.openWizard() }, size = size, toggled = ai.wizardOpen, label = "Set up")
-        }
-        Tip("Close", kbd = DeskShortcuts.chordFor(DeskAction.AI_PANEL)?.let(DeskShortcuts::kbd)) {
-            IconButton(Icons.X, { ai.setOpen(false) }, size = size, label = "Close")
+        // Its brain lives here, with it (1.0.63, kai), with the history, a new conversation, the setup and Close: one word.
+        var moreAt by remember { mutableStateOf(Offset.Zero) }
+        Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+            Action("More", { ai.h.neue.menu = MenuSpec(moreAt, headMenu(ai)) }, opens = true, caption = "${ai.name}'s brain, past conversations, a new one")
         }
     }
 }
 
 /** The head's ⋯ on a phone: what the desk and the tablet show as buttons. */
-private fun headMenu(ai: AiState): List<MenuEntry> = listOf(
-    MenuEntry(if (ai.memoryOpen != null) "Close the brain" else "Brain", hint = "What ${ai.name} knows and how it thinks") {
-        ai.memoryOpen = if (ai.memoryOpen != null) null else "USER.md"
-    },
-    MenuEntry(if (ai.historyOpen) "Back to the conversation" else "Past conversations") { ai.historyOpen = !ai.historyOpen },
-    MenuEntry(
-        "New conversation",
-        enabled = ai.configured && !ai.running,
-        reason = if (ai.running) "Answering" else "Set up first",
-    ) { ai.newChat() },
-    // The seminars kept (kai, 2026-12): read, written out, deleted; the desk's alone.
-    *(if (ai.h.seminars.canRecord) arrayOf(MenuEntry("Seminars", hint = "What you recorded for ${ai.name} to learn from") { ai.h.seminars.listOpen = true }) else emptyArray()),
-)
+private fun headMenu(ai: AiState): List<MenuEntry> = if (ai.wizardOpen) {
+    listOf(
+        MenuEntry("Back to the conversation") { ai.wizardOpen = false },
+        MenuEntry("Close", hint = DeskShortcuts.chordFor(DeskAction.AI_PANEL)?.let(DeskShortcuts::kbd)) { ai.setOpen(false) },
+    )
+} else {
+    listOf(
+        MenuEntry(if (ai.memoryOpen != null) "Close the brain" else "Brain", hint = "What ${ai.name} knows and how it thinks") {
+            ai.memoryOpen = if (ai.memoryOpen != null) null else "USER.md"
+        },
+        MenuEntry(if (ai.historyOpen) "Back to the conversation" else "Past conversations") { ai.historyOpen = !ai.historyOpen },
+        MenuEntry(
+            "New conversation",
+            hint = "Memory as it stands now",
+            enabled = ai.configured && !ai.running,
+            reason = if (ai.running) "Answering" else "Set up first",
+        ) { ai.newChat() },
+        // The seminars kept (kai, 2026-12): read, written out, deleted; the desk's alone.
+        *(if (ai.h.seminars.canRecord) arrayOf(MenuEntry("Seminars", hint = "What you recorded for ${ai.name} to learn from") { ai.h.seminars.listOpen = true }) else emptyArray()),
+        MenuEntry("Set up…", hint = "Connect ${ai.name} to a model") { ai.openWizard() },
+        MenuEntry("Close", hint = DeskShortcuts.chordFor(DeskAction.AI_PANEL)?.let(DeskShortcuts::kbd)) { ai.setOpen(false) },
+    )
+}
 
 /**
  * The name at the top of the panel, renamed in place (1.0.46, kai: "let me change the name
@@ -351,18 +343,17 @@ private fun Tools(ai: AiState) {
     Row(
         Modifier
             .fillMaxWidth()
-            .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = NuGrid.gutter),
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (ai.tuning) {
             Tip(if (ai.refactoring || ai.writing) "Finish: every change to the guide, to keep or undo" else "Finish: its report, and what it learned to keep or undo") {
-                WordToggle("Finish", on = true, onClick = { ai.finishTuning() })
+                Action("Finish", { ai.finishTuning() }, opens = true, primary = true)
             }
             // The book as it is written (1.0.67): open it beside the session and watch the chapters land.
-            if (ai.writing) Tip("Read the guide as it is written") { WordToggle("Read", on = false, onClick = { ai.openBook() }) }
-            Mono(
+            if (ai.writing) Tip("Read the guide as it is written") { Action("Read", { ai.openBook() }, goes = true) }
+            Label(
                 when {
                     ai.profiling -> "Learning about you"
                     ai.refactoring -> "Refactoring ${ai.h.builder.deckName}'s guide"
@@ -370,17 +361,17 @@ private fun Tools(ai: AiState) {
                     ai.session?.mode == AiSession.MODE_RUBRIC -> "Writing the Shootout rubric"
                     else -> "Learning ${ai.h.builder.deckName}"
                 },
-                color = c.ink45,
+                quiet = true,
             )
         } else {
             Tip("Fine Tuning: teach ${ai.name} the open deck, let it study it, learn it from first principles, or refactor its guide") {
-                WordToggle("Teach", on = false, onClick = { ai.askTune() })
+                Action("Teach", { ai.askTune() }, opens = true)
             }
             Tip(if (saved) "${ai.name}'s guide to ${ai.h.builder.deckName}: kept across sessions, as a PDF too" else "Save the deck first: the guide belongs to a saved deck") {
-                WordToggle("Guide", on = ai.docOpen is LivingDoc.Guide, onClick = { ai.openGuide() })
+                Action("Guide", { ai.openGuide() }, toggled = (ai.docOpen is LivingDoc.Guide).takeIf { it })
             }
             Tip("Learn About You: ${ai.name} interviews you, and keeps your profile") {
-                WordToggle("About you", on = ai.docOpen == LivingDoc.Profile, onClick = { ai.profileAsk = true })
+                Action("About you", { ai.profileAsk = true }, opens = true, toggled = (ai.docOpen == LivingDoc.Profile).takeIf { it })
             }
         }
     }

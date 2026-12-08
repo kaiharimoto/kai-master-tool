@@ -23,7 +23,16 @@ import androidx.compose.ui.layout.positionInWindow
  * newest one alive is drawn: the page arriving wins, and the page leaving never takes the bar back by recomposing.
  */
 class BarSlot {
-    class Claim(val subject: String?, val actions: (@Composable RowScope.() -> Unit)?)
+    /**
+     * The page's [subject] in Title, a [detail] in Label after it (`Stored on this computer · v1.2`), what stands [after] it
+     * (Prep's tabs, board `08-prep`), and its [actions] on the right.
+     */
+    class Claim(
+        val subject: String?,
+        val actions: (@Composable RowScope.() -> Unit)?,
+        val detail: String? = null,
+        val after: (@Composable RowScope.() -> Unit)? = null,
+    )
 
     private val claims = mutableStateMapOf<Int, Claim>()
     private var serial = 0
@@ -53,10 +62,15 @@ val LocalBarSlot = staticCompositionLocalOf<BarSlot?> { null }
  * the caller draws them itself.
  */
 @Composable
-fun barClaim(subject: String?, actions: (@Composable RowScope.() -> Unit)?): Boolean {
+fun barClaim(
+    subject: String?,
+    actions: (@Composable RowScope.() -> Unit)?,
+    detail: String? = null,
+    after: (@Composable RowScope.() -> Unit)? = null,
+): Boolean {
     val slot = LocalBarSlot.current ?: return false
     val id = remember(slot) { slot.next() }
-    SideEffect { slot.put(id, BarSlot.Claim(subject, actions)) }
+    SideEffect { slot.put(id, BarSlot.Claim(subject, actions, detail, after)) }
     DisposableEffect(slot, id) { onDispose { slot.drop(id) } }
     return true
 }

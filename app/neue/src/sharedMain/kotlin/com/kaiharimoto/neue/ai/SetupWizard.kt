@@ -591,7 +591,7 @@ private fun ModelStep(w: WizardState) {
             else -> "The stronger the model, the better the decks and the plans — and the more each answer costs."
         },
     )
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
         offered.forEach { m ->
             val source = remember { MutableInteractionSource() }
             val hovered by source.collectIsHoveredAsState()
@@ -726,7 +726,7 @@ private fun CommandLine(command: String) {
     val c = Mu.colors
     var copied by remember(command) { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

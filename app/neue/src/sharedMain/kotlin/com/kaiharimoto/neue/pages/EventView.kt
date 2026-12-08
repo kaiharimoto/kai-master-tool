@@ -236,7 +236,7 @@ private fun EventRows(
                 }
             }
             if (phone) {
-                Column(Modifier.fillMaxWidth().border(1.dp, c.ink25).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     name(Modifier.fillMaxWidth())
                     Small("${l.share}% of the room" + (sourceWord(entry?.shareSource)?.let { " ($it)" } ?: "") + " · costs you ${round(l.cost).toInt()} points · $plans of 2 plans", color = c.ink70)
                     win(Modifier.fillMaxWidth())
@@ -275,7 +275,7 @@ private fun FieldBlock(state: DeckBuilderState) {
     val f = h.field
     LaunchedEffect(Unit) { f.load() }
     val read = f.read
-    Row(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Micro("What the field interrupts with", color = c.ink70)
             if (read == null) {

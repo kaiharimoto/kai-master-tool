@@ -175,7 +175,7 @@ fun MemoryDialog(ai: AiState) {
                     }
                     when {
                         path.startsWith("$BRAIN/") -> BrainPane(ai, path.removePrefix("$BRAIN/"), pane)
-                        loaded == null -> Box(Modifier.fillMaxWidth().height(pane).border(1.dp, c.ink12).padding(16.dp)) { Help("Reading…") }
+                        loaded == null -> Box(Modifier.fillMaxWidth().height(pane).padding(16.dp)) { Help("Reading…") }
                         editing -> {
                             if (loaded.paged) {
                                 // A very large file is edited a page of entries at a time; reading shows it whole.
@@ -212,7 +212,7 @@ fun MemoryDialog(ai: AiState) {
                             // Read: the file as a document, the way the chat draws Ai's answers — every entry its own row of a
                             // lazy list, so a guide of thousands of entries scrolls as lightly as one of ten.
                             LazyColumn(
-                                Modifier.fillMaxWidth().height(pane).border(1.dp, c.ink12),
+                                Modifier.fillMaxWidth().height(pane),
                                 contentPadding = PaddingValues(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -393,7 +393,7 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
         value = runCatching { ai.sleepResume(deck) }.getOrNull() ?: value
     }
     val list = items
-    Column(Modifier.fillMaxWidth().height(height).border(1.dp, c.ink12).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().height(height).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
             list == null -> Help("Reading…")
             list.isEmpty() -> Help("Nothing learned about this deck yet.")

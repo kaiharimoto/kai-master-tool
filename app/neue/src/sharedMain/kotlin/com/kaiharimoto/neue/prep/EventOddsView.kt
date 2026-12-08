@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.prep
 
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Label
 import androidx.compose.runtime.getValue
 import java.io.File
 import com.kaiharimoto.neue.platform.Platform
@@ -83,25 +87,25 @@ internal fun rememberEventOdds(ledger: LedgerRead?, event: PrepEvent, web: DeckW
 internal fun OddsBox(r: EventOdds.Reading?, event: PrepEvent) {
     val c = Mu.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro("Your odds at this event", color = c.ink70)
+        // Board `08-prep`: the figure in Title, its range and games in words beside it, then what it means, line by line.
+        Label("Your odds at this event")
         val i = r?.interval
         if (r == null || i == null) {
-            Small("Give the field's decks their shares on Format, and the match win to expect against it stands here with its range.", color = c.ink45)
+            Words("Give the field's decks their shares on Format, and the match win to expect against it stands here with its range.", quiet = true)
         } else {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Mono(EventOdds.pct(i.point), color = c.ink, size = 28.sp)
-                Small("${EventOdds.pct(i.low)}–${EventOdds.pct(i.high)} · ${r.games} ${if (r.games == 1) "game" else "games"}", color = c.ink70)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
+                Title(EventOdds.pct(i.point))
+                Words("${EventOdds.pct(i.low)}–${EventOdds.pct(i.high)} · ${r.games} ${if (r.games == 1) "game" else "games"}", Modifier.padding(bottom = NuGrid.unit / 2))
             }
-            RangeLine(i.low, i.point, i.high, Modifier.fillMaxWidth().height(10.dp))
             val cut = r.cut
             when {
-                cut != null -> Small("Top ${r.swiss?.topCut}: ${EventOdds.pct(cut)} at this rate. ${r.cutRecord}.", color = c.ink)
-                event.attendance == 0 -> Small("Give the expected players for the chance of making the cut.", color = c.ink45)
+                cut != null -> Words("Top ${r.swiss?.topCut}: ${EventOdds.pct(cut)} at this rate. ${r.cutRecord}.")
+                event.attendance == 0 -> Words("Give the expected players for the chance of making the cut.", quiet = true)
             }
-            r.next?.takeIf { it.gain >= 0.5 }?.let { Small("Practise next: ${PracticePlan.words(it)}.", color = c.ink) }
-            r.other?.let { Help("${it.share}% of the room is decks the web does not hold, at ${EventOdds.pct(it.matchWin)}.") }
-            if (event.countTime) Help("A match too long for the round counts as the loss it is.")
-            Help("Rounds are read as independent at one rate, which pairing by record is not quite: a planning number.")
+            r.next?.takeIf { it.gain >= 0.5 }?.let { Words("Practise next: ${PracticePlan.words(it)}.") }
+            r.other?.let { Words("${it.share}% of the room is decks the web does not hold, at ${EventOdds.pct(it.matchWin)}.", quiet = true) }
+            if (event.countTime) Words("A match too long for the round counts as the loss it is.", quiet = true)
+            Words("Rounds are read as independent at one rate, which pairing by record is not quite: a planning number.", quiet = true)
         }
     }
 }
@@ -162,12 +166,12 @@ private const val FEW = 5
 @Composable
 internal fun RateDots(rows: List<TestStats.Row>, calls: Map<String, TestStats.TurnCall>, phone: Boolean) {
     val c = Mu.colors
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Micro("Against", Modifier.weight(1f), color = c.ink45)
-            Micro(if (phone) "First" else "Going first", Modifier.width(if (phone) 96.dp else 160.dp), color = c.ink45)
-            Micro(if (phone) "Second" else "Going second", Modifier.width(if (phone) 96.dp else 160.dp), color = c.ink45)
-            if (!phone) Micro("Win the roll", Modifier.width(200.dp), color = c.ink45)
+            Label("Against", Modifier.weight(1f), quiet = true)
+            Label(if (phone) "First" else "Going first", Modifier.width(if (phone) 96.dp else 160.dp), quiet = true)
+            Label(if (phone) "Second" else "Going second", Modifier.width(if (phone) 96.dp else 160.dp), quiet = true)
+            if (!phone) Label("Win the roll", Modifier.width(200.dp), quiet = true)
         }
         rows.forEach { r ->
             key(r.opponent) {
@@ -212,7 +216,7 @@ internal fun CodeReadingsBox(deckId: String?) {
     }
     if (readings.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Micro("Readings of Ai's code · not part of your odds", color = c.ink70)
+        Label("Readings of Ai's code · not part of your odds")
         readings.forEach { r -> Small(r.words(), color = c.ink) }
     }
 }

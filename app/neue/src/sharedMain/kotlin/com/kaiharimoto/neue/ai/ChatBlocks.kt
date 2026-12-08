@@ -103,12 +103,11 @@ internal fun TableBlock(block: Block.Table, styled: @Composable (List<Inline>) -
         val full = maxWidth
         val room = with(density) { full.toPx() } - with(density) { 2.dp.toPx() }
         when (val fit = TableFit.fit(natural, minimum, room)) {
-            is TableLayout.Widths -> Column(Modifier.border(1.dp, c.ink12)) {
+            is TableLayout.Widths -> Column(Modifier) {
                 all.forEachIndexed { r, cells ->
                     Row(
                         Modifier
                             .let { if (r == 0) it.background(c.ink06) else it }
-                            .drawBehind { if (r > 0) drawLine(c.ink12, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
                             .padding(vertical = 6.dp),
                     ) {
                         (0 until columns).forEach { col ->
@@ -127,14 +126,13 @@ internal fun TableBlock(block: Block.Table, styled: @Composable (List<Inline>) -
                     }
                 }
             }
-            TableLayout.Stacked -> Column(Modifier.fillMaxWidth().border(1.dp, c.ink12)) {
+            TableLayout.Stacked -> Column(Modifier.fillMaxWidth()) {
                 // A row at a time: its first cell the title, each other one under its header.
                 val label = minOf(full * 0.38f, 132.dp)
                 block.rows.forEachIndexed { r, cells ->
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .drawBehind { if (r > 0) drawLine(c.ink12, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
@@ -178,7 +176,7 @@ internal fun ChartBlock(chart: ChatChart.Chart) {
     val measurer = rememberTextMeasurer()
     val mono = MuType.mono(f, 10.sp)
     val fills = listOf(c.ink, c.ink45, c.ink12, Color.Transparent)
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (chart.title.isNotBlank()) MuText(chart.title, style = MuType.small(f).copy(fontWeight = FontWeight.Medium), color = c.ink)
         val height: Dp = when (chart.type) {
             ChatChart.Type.HBAR -> (chart.labels.size * (14 + 8 * chart.series.size) + 8).coerceAtLeast(60).dp

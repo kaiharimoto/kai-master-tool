@@ -132,7 +132,11 @@ fun TitleBar(
             if (claim != null) {
                 // The subject takes what the actions leave, its words at its start: one weight in the row, so no share is
                 // left empty at the bar's end.
-                Box(Modifier.weight(1f)) { claim.subject?.let { Title(it) } }
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
+                    claim.subject?.let { Title(it, maxLines = 1) }
+                    claim.detail?.let { Label(it, quiet = true) }
+                    claim.after?.invoke(this)
+                }
                 claim.actions?.let { actions -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) { actions() } }
             } else {
                 content(narrow)

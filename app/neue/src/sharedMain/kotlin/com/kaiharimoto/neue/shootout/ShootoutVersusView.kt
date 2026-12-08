@@ -250,7 +250,7 @@ internal fun SubstituteChooser(h: NeueHolders) {
                 items(results, key = { it.id.value }) { card ->
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(CARD_RATIO)
-                            .border(1.dp, Mu.colors.ink12)
+                            
                             .cursorPointer(label = card.name)
                             .muClickable { v.chooseSubstitute(card.id.value) },
                     ) {

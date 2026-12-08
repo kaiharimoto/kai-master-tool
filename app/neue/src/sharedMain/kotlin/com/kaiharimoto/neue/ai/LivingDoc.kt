@@ -212,7 +212,7 @@ internal fun ScoresRow(r: SessionReport, log: List<SessionReport>) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     repeat(10) { k ->
-                        Box(Modifier.weight(1f).height(7.dp).let { if (k < (value + 5) / 10) it.background(c.ink) else it.border(1.dp, c.ink25) })
+                        Box(Modifier.weight(1f).height(7.dp).let { if (k < (value + 5) / 10) it.background(c.ink) else it })
                     }
                 }
                 Small(caption, color = c.ink45)

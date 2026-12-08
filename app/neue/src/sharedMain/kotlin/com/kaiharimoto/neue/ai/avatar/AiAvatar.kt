@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai.avatar
 
+import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.kit.MuText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -188,7 +191,7 @@ fun AiName(name: String, color: androidx.compose.ui.graphics.Color, modifier: Mo
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp),
     ) {
         AiMark(mark, name = name)
-        Micro(name, color = color)
+        MuText(name, Modifier, NuType.label(LocalMuFonts.current), color, 1)
     }
 }
 

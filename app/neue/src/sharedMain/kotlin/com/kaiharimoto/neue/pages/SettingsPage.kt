@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
@@ -163,7 +164,7 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
     val scroll = rememberScrollState()
     val touch = neue.touchFirst
     Column(Modifier.fillMaxSize()) {
-        PageHeader(null, "Settings", "Stored on this ${if (neue.phone) "phone" else if (touch) "tablet" else "computer"} · v${host.version}")
+        PageHeader(null, "Settings", "Settings", detail = "Stored on this ${if (neue.phone) "phone" else if (touch) "tablet" else "computer"} · v${host.version}")
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             // A phone's page keeps 16 at its edges, not 32: the words need the width (v1.3.5).
             val edge = if (maxWidth < 600.dp) 16.dp else 32.dp
@@ -890,7 +891,7 @@ private fun BackupsSection(b: BackupCenter) {
                 if (list.isEmpty()) Help("No backups on this device yet.")
                 list.forEach { e ->
                     Row(
-                        Modifier.fillMaxWidth().drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }.padding(vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -973,8 +974,8 @@ private fun SettingRow(label: String, help: String, helpLines: Int = 3, onToggle
     val stacked = maxWidth < 600.dp
     val row = Modifier.fillMaxWidth()
         .let { if (whole) it.defaultMinSize(minHeight = TouchMetrics.SETTING_ROW.dp).muClickable(onClick = onToggle!!).cursorPointer(showsWords = true) else it }
-        .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-        .padding(vertical = 12.dp)
+        // No rule between settings (board `03-settings`): a line of space, and the label's column, set them apart.
+        .padding(vertical = NuGrid.unit * 2)
     if (stacked) {
         Column(row, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -986,10 +987,12 @@ private fun SettingRow(label: String, help: String, helpLines: Int = 3, onToggle
     } else {
         Row(
             row,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            // The control on its label's line (board `03-settings`), its help under the label alone.
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
         ) {
-            Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Three modules for the label and its help, the control on the fourth (board `03-settings`).
+            Column(Modifier.width(NuGrid.span(3)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 RowText(label)
                 Help(help, maxLines = helpLines)
             }

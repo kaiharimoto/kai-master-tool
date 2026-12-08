@@ -1,5 +1,18 @@
 package com.kaiharimoto.neue.prep
 
+import androidx.compose.ui.text.style.TextAlign
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.cursor.cursorPointer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.Role
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.shell.barClaim
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.neue.effects.LocalEffectsHolders
@@ -151,10 +164,16 @@ internal fun PrepPage(prep: Prep, webs: Webs, state: DeckBuilderState, neue: Neu
     }
     val web = webs.library.byId(event.webId)
     val mine = library.firstOrNull { it.entry.id == event.deckId }
+    // Board `08-prep`: on the desk the event's name is the bar's subject, its tabs stand after it and New event on the
+    // right; the page starts with the event in one line.
+    val inBar = !phone && barClaim(
+        subject = event.name.ifBlank { "Untitled event" },
+        actions = { Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out") },
+        after = { Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab) },
+    )
     Row(Modifier.fillMaxSize()) {
         if (!phone) {
-            EventList(prep, event, { newEvent(prep, webs, state) }, Modifier.width(224.dp).fillMaxHeight())
-            Box(Modifier.width(1.dp).fillMaxHeight().background(c.ink12))
+            EventList(prep, event, { newEvent(prep, webs, state) }, inBar, Modifier.width(NuGrid.span(2) + NuGrid.margin).fillMaxHeight())
         }
         val scroll = rememberScrollState()
         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -168,10 +187,10 @@ internal fun PrepPage(prep: Prep, webs: Webs, state: DeckBuilderState, neue: Neu
                         Tag("+ Event", false, { newEvent(prep, webs, state) }, caption = "New")
                     }
                 }
-                EventHead(event, prep.today(), web, mine)
+                EventHead(event, prep.today(), web, mine, inBar)
                 // Five tabs run off a 360 dp phone: they scroll sideways (the red team, 2026-10).
-                Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                    MuTabs(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it })
+                if (!inBar) Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab)
                 }
                 when (prep.tab) {
                     PrepTab.PLAN -> PlanTab(prep, event, webs, web, mine, library, state, rulesOn)
@@ -196,35 +215,41 @@ private fun newEvent(prep: Prep, webs: Webs, state: DeckBuilderState) {
 }
 
 @Composable
-private fun EventList(prep: Prep, active: PrepEvent, onNew: () -> Unit, modifier: Modifier) {
-    val c = Mu.colors
+private fun EventList(prep: Prep, active: PrepEvent, onNew: () -> Unit, newInBar: Boolean, modifier: Modifier) {
     val scroll = rememberScrollState()
     Box(modifier) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Micro("Events", Modifier.padding(start = 8.dp, bottom = 8.dp), color = c.ink70)
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = NuGrid.margin, top = NuGrid.margin)) {
+            Label("Events")
             val today = prep.today()
             prep.doc.events.forEach { e ->
-                val days = IsoDate.daysBetween(today, e.date)
-                MenuRow(
-                    text = e.name.ifBlank { "Untitled event" },
-                    onClick = { prep.select(e.id) },
-                    hint = days?.let { if (it >= 0) "${it}d" else "past" },
-                    selected = e.id == active.id,
-                )
+                key(e.id) {
+                    val days = IsoDate.daysBetween(today, e.date)
+                    val open = e.id == active.id
+                    val name = e.name.ifBlank { "Untitled event" }
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = NuGrid.line)
+                            .cursorPointer(caption = if (open) null else "Open", label = name)
+                            .muClickable { prep.select(e.id) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
+                    ) {
+                        Words(name, Modifier.weight(1f), quiet = !open, maxLines = 1)
+                        days?.let { Label(if (it == 1L) "1 day" else if (it >= 0) "$it days" else "past", quiet = !open) }
+                    }
+                }
             }
-            MuButton("New event", onNew, Modifier.padding(top = 8.dp), variant = BtnVariant.GHOST, size = BtnSize.SM, icon = Icons.Plus)
+            if (!newInBar) Action("New event", onNew, Modifier.padding(top = NuGrid.unit * 2), opens = true)
         }
         ScrollbarFor(scroll)
     }
 }
 
 @Composable
-private fun EventHead(event: PrepEvent, today: String, web: DeckWeb?, mine: StoredDeck?) {
-    val c = Mu.colors
+private fun EventHead(event: PrepEvent, today: String, web: DeckWeb?, mine: StoredDeck?, nameInBar: Boolean) {
     val days = IsoDate.daysBetween(today, event.date)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        MuText(event.name.ifBlank { "Untitled event" }, style = MuType.h2(LocalMuFonts.current), color = c.ink, maxLines = 2)
-        Small(
+    Column(verticalArrangement = Arrangement.spacedBy(NuGrid.unit)) {
+        if (!nameInBar) Title(event.name.ifBlank { "Untitled event" }, maxLines = 2)
+        Label(
             listOfNotNull(
                 event.date.takeIf { it.isNotBlank() },
                 days?.let(IsoDate::words),
@@ -233,7 +258,7 @@ private fun EventHead(event: PrepEvent, today: String, web: DeckWeb?, mine: Stor
                 web?.name?.let { "field: $it" },
                 mine?.entry?.name?.let { "deck: $it" },
             ).joinToString(" · "),
-            color = c.ink70,
+            maxLines = 2,
         )
     }
 }
@@ -298,7 +323,7 @@ private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<St
         FieldLabel("Tier", hint = "Konami's")
         // Segments do not wrap: on a phone they scroll sideways rather than lose their last option (the red team, 2026-10).
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            Segmented(event.tier, TIERS, ::tierName, { put(event.copy(tier = it)) }, small = true)
+            Choice.row(event.tier, TIERS, ::tierName, { put(event.copy(tier = it)) })
         }
         FieldLabel("Players", hint = "expected")
         MuInput(event.attendance.takeIf { it > 0 }?.toString().orEmpty(), { v -> put(event.copy(attendance = v.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)) }, Modifier.fillMaxWidth(), placeholder = "64", mono = true)
@@ -318,7 +343,7 @@ private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<St
         }
         FieldLabel("The clock", hint = "§V.B: an unfinished match is a loss for both")
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            Segmented(event.countTime, listOf(false, true), { if (it) "Count long matches as losses" else "Leave the clock out" }, { put(event.copy(countTime = it)) }, small = true)
+            Choice.row(event.countTime, listOf(false, true), { if (it) "Count long matches as losses" else "Leave the clock out" }, { put(event.copy(countTime = it)) })
         }
         FieldLabel("Your deck")
         // The web's starred decks first, then the library.
@@ -329,15 +354,17 @@ private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<St
             put(event.copy(deckId = d?.entry?.id))
         }, Modifier.fillMaxWidth())
         FieldLabel("Decklist", hint = if (Policy.decklistRequired(event.tier)) "required" else "not required at Tier 1")
-        Segmented(event.decklist, METHODS, ::methodName, { put(event.copy(decklist = it)) }, small = true)
+        Choice.row(event.decklist, METHODS, ::methodName, { put(event.copy(decklist = it)) })
         FieldLabel("Decklist due", hint = "as the organiser wrote it")
         MuInput(event.deadline.orEmpty(), { put(event.copy(deadline = it.trim().ifBlank { null })) }, Modifier.fillMaxWidth(), placeholder = "2026-10-15", mono = true)
         FieldLabel("Check-in")
         MuInput(event.checkIn.orEmpty(), { put(event.copy(checkIn = it.ifBlank { null })) }, Modifier.fillMaxWidth(), placeholder = "Saturday 9:00, closes 9:45")
         FieldLabel("Notes")
         NotesField(event.notes, { put(event.copy(notes = it)) }, "The venue, the prize support, who you are going with.")
-        MuButton("Remove this event", { prep.removeEvent(event.id) }, Modifier.padding(top = 8.dp), variant = BtnVariant.GHOST, size = BtnSize.SM, icon = Icons.Trash)
-        Help("Its games stay in the log.", color = c.ink45)
+        Row(Modifier.padding(top = NuGrid.unit * 2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
+            Action("Remove this event", { prep.removeEvent(event.id) })
+            Words("Its games stay in the log.", quiet = true)
+        }
     }
 }
 
@@ -346,15 +373,14 @@ private fun CountdownBox(event: PrepEvent, today: String) {
     val c = Mu.colors
     val milestones = Countdown.milestones(event, today)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro("Countdown", color = c.ink70)
-        if (milestones.isEmpty()) Small("Give the event a date (yyyy-mm-dd) to count down to.", color = c.ink45)
+        Label("Countdown")
+        if (milestones.isEmpty()) Words("Give the event a date (yyyy-mm-dd) to count down to.", quiet = true)
         milestones.forEach { m ->
             val past = (m.days ?: 0) < 0
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(if (past) c.ink25 else c.ink))
-                MuText(m.label, Modifier.weight(1f).padding(start = 10.dp), style = MuType.body(LocalMuFonts.current).copy(fontSize = 14.sp), color = if (past) c.ink45 else c.ink, maxLines = 1)
-                Mono(m.date, color = c.ink45)
-                Mono(m.days?.let(IsoDate::words).orEmpty(), Modifier.width(96.dp).padding(start = 10.dp), color = if (past) c.ink45 else c.ink)
+                Words(m.label, Modifier.weight(1f), quiet = past, maxLines = 1)
+                Words(m.date, quiet = true, maxLines = 1)
+                Words(m.days?.let(IsoDate::words).orEmpty(), Modifier.width(NuGrid.module), quiet = past, maxLines = 1, align = TextAlign.End)
             }
         }
     }
@@ -364,29 +390,23 @@ private fun CountdownBox(event: PrepEvent, today: String) {
 private fun PolicyBox(event: PrepEvent) {
     val c = Mu.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro("What the policy means for it", color = c.ink70)
+        Label("What the policy means for it")
         if (event.attendance > 0) {
             val swiss = Policy.swiss(event.tier, event.attendance)
-            MuText(
+            Words(
                 buildString {
                     append("${swiss.rounds} rounds of Swiss")
                     if (swiss.twoDays) append(" (${swiss.day1} on Day 1, ${swiss.day2} on Day 2)")
                     if (swiss.topCut > 0) append(", then Top ${swiss.topCut}")
                     append(".")
                 },
-                style = MuType.body(LocalMuFonts.current).copy(fontWeight = FontWeight.Bold),
-                color = c.ink,
+                medium = true,
             )
-            Small(Policy.cutRecord(swiss, event.attendance) + ".", color = c.ink)
+            Words(Policy.cutRecord(swiss, event.attendance) + ".")
         } else {
-            Small("Say how many players to expect, and the rounds and the record the cut needs follow.", color = c.ink45)
+            Words("Say how many players to expect, and the rounds and the record the cut needs follow.", quiet = true)
         }
-        Policy.rules.forEach { r ->
-            Row {
-                Mono("·", Modifier.width(14.dp), color = c.ink45)
-                Small(r, color = c.ink70)
-            }
-        }
+        Policy.rules.forEach { r -> Words(r) }
         Help("KDE-US Tournament Policy v2.5. The event's own documents outrank it.")
     }
 }
@@ -398,9 +418,9 @@ typealias RulesOn = suspend (String) -> DeckRules
 private fun ReadyBox(event: PrepEvent, webs: Webs, mine: StoredDeck?, state: DeckBuilderState, rulesOn: RulesOn?) {
     val c = Mu.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Micro("Ready to register", color = c.ink70)
+        Label("Ready to register")
         if (mine == null) {
-            Small("Choose your deck, and it is checked here: its legality on the day and every siding plan.", color = c.ink45)
+            Words("Choose your deck, and it is checked here: its legality on the day and every siding plan.", quiet = true)
         } else {
             ReadyItems(event, webs, mine, state, rulesOn)
         }
@@ -427,11 +447,11 @@ private fun ReadyItems(event: PrepEvent, webs: Webs, mine: StoredDeck, state: De
         value = EventCheck.coverage(webs.coverage(mine, state)) { state.index.byId(it)?.name ?: "#${it.value}" }
     }
     (items + listOfNotNull(coverage)).forEach { item ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Mono(if (!item.ok) "✕" else if (item.warning) "·" else "✓", Modifier.width(14.dp), color = c.ink, size = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
+            Label(if (!item.ok) "Not yet" else if (item.warning) "To do" else "Done", Modifier.width(NuGrid.unit * 16).padding(top = NuGrid.unit / 2))
             Column(Modifier.weight(1f)) {
-                MuText(item.title, style = MuType.body(LocalMuFonts.current).copy(fontSize = 14.sp, fontWeight = if (item.ok) FontWeight.Normal else FontWeight.Bold), color = c.ink)
-                if (item.detail.isNotBlank()) Small(item.detail, color = c.ink45)
+                Words(item.title, medium = !item.ok)
+                if (item.detail.isNotBlank()) Words(item.detail, quiet = true)
             }
         }
     }
@@ -490,7 +510,7 @@ private fun PracticeTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?,
     // On a phone the answer comes first and the form waits behind "Log a game" (Phase G, G.5).
     var logging by remember(event.id) { mutableStateOf(false) }
     val logForm: @Composable () -> Unit = {
-        Micro("Log a game", color = c.ink70)
+        Label("Log a game")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             foes.forEach { f -> Tag(f.name, foe == f, { foe = if (foe == f) null else f }, count = f.share?.let { "$it%" }, caption = "Against") }
         }
@@ -514,7 +534,7 @@ private fun PracticeTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?,
             }
             if (sides.isEmpty()) Small("Choose your deck for the event, and its cards are listed here to pick from.", color = c.ink45)
             sides.forEach { (label, cards) ->
-                Micro(label, color = c.ink45)
+                Label(label, quiet = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     cards.forEach { (id, name) -> Tag(name, id in keys, { keys = if (id in keys) keys - id else keys + id }, caption = "Decided it") }
                 }
@@ -631,10 +651,10 @@ private fun Matrix(rows: List<TestStats.Row>, shares: Map<String, Int>, risk: Se
             )
         }
         val nameWeight = if (narrow) 1.4f else 2.2f
-        Column(Modifier.fillMaxWidth().border(1.dp, c.ink12)) {
+        Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().background(c.ink06).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                Micro("Against", Modifier.weight(nameWeight), color = c.ink70)
-                columns.forEach { (h, w, _) -> Micro(h, Modifier.weight(w), color = c.ink70) }
+                Label("Against", Modifier.weight(nameWeight))
+                columns.forEach { (h, w, _) -> Label(h, Modifier.weight(w)) }
             }
             rows.forEach { r ->
                 HRule()
@@ -651,7 +671,7 @@ private fun Matrix(rows: List<TestStats.Row>, shares: Map<String, Int>, risk: Se
 private fun RecentGames(prep: Prep, games: List<TestGame>) {
     val c = Mu.colors
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Micro("Recent games", color = c.ink70)
+        Label("Recent games")
         games.takeLast(12).reversed().forEach { g ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Mono(g.result, Modifier.width(22.dp), color = c.ink, size = 13.sp)
@@ -776,7 +796,7 @@ private fun SidingDrills(prep: Prep, webs: Webs, mine: StoredDeck?, state: DeckB
             }, variant = BtnVariant.PRIMARY, arrow = true)
         }
         HRule()
-        Micro("How each plan is going", color = c.ink70)
+        Label("How each plan is going")
         val now = System.currentTimeMillis()
         val narrowRows = LocalPhone.current
         plans.forEach { p ->
@@ -811,7 +831,7 @@ private fun SidingDrills(prep: Prep, webs: Webs, mine: StoredDeck?, state: DeckB
 private fun Copies(title: String, ids: List<CardId>, state: DeckBuilderState, strong: Boolean, modifier: Modifier) {
     val c = Mu.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro(title, color = c.ink70)
+        Label(title)
         if (ids.isEmpty()) Small("Nothing", color = c.ink45)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SidingMath.counted(ids).forEach { (id, n) ->
@@ -883,7 +903,7 @@ private fun DecklistTab(prep: Prep, event: PrepEvent, webs: Webs, mine: StoredDe
 @Composable
 private fun DecklistPreview(content: DecklistSheet.Content) {
     val c = Mu.colors
-    BoxWithConstraints(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
         val columns = listOf(
             "Monster" to content.monsters,
             "Spell" to content.spells,
@@ -898,7 +918,7 @@ private fun DecklistPreview(content: DecklistSheet.Content) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     row.forEach { (title, lines) ->
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row { Micro(title, Modifier.weight(1f), color = c.ink70); Mono(lines.sumOf { it.count }.toString(), color = c.ink70) }
+                            Row { Label(title, Modifier.weight(1f)); Mono(lines.sumOf { it.count }.toString(), color = c.ink70) }
                             HRule(strong = true)
                             if (lines.isEmpty()) Small("None", color = c.ink45)
                             lines.forEach { l ->
@@ -936,7 +956,7 @@ private fun DayTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, libr
         val wide = maxWidth >= 900.dp
         val list: @Composable (Modifier) -> Unit = { m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Micro("Bring and do", color = c.ink70)
+                Label("Bring and do")
                 Checklist.of(event).forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MuCheckbox(item.id in event.checked, { prep.check(event, item.id, it) })
@@ -947,7 +967,7 @@ private fun DayTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, libr
         }
         val log: @Composable (Modifier) -> Unit = { m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Micro("Rounds", color = c.ink70)
+                Label("Rounds")
                 val wins = rounds.count { it.result == TestGame.WIN }
                 val losses = rounds.count { it.result == TestGame.LOSS }
                 val draws = rounds.count { it.result == TestGame.DRAW }
@@ -1025,7 +1045,7 @@ private val DRILL_BOARD = 520.dp
 private fun PredictionsScored(s: Backtest.Score) {
     val c = Mu.colors
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro("What the odds said, scored", color = c.ink70)
+        Label("What the odds said, scored")
         if (s.n == 0) Help("Once a round is logged, the match win the games before it said is scored against how it went.")
         else ScoredRows(s)
     }

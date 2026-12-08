@@ -263,7 +263,7 @@ private fun LibraryRow(h: NeueHolders, e: FxEntry) {
     val words = remember(e, fx.revision) { fx.words(e.card) }
     val ask = fx.asked.of(e.card)
     val phone = LocalPhone.current
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CardArt(h, e.card, if (phone) 44.dp else 56.dp, dimmed = false, caption = "Open") { open(h, e.card) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -329,7 +329,7 @@ internal fun CardArt(h: NeueHolders, code: Int, width: Dp, dimmed: Boolean, capt
     val height = width / CARD_RATIO
     val tap = Modifier.cursorPointer(caption = caption).muClickable(onClick = onClick)
     if (card == null) {
-        Box(Modifier.width(width).height(height).border(1.dp, c.ink25).then(tap).padding(4.dp)) { Micro(code.toString(), color = c.ink45, maxLines = 3) }
+        Box(Modifier.width(width).height(height).then(tap).padding(4.dp)) { Micro(code.toString(), color = c.ink45, maxLines = 3) }
     } else {
         NeueCard(card, Modifier.width(width).alpha(if (dimmed) 0.45f else 1f).then(tap), format = h.builder.format, foil = "off")
     }

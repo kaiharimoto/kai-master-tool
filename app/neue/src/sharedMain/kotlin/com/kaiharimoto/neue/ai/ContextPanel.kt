@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.kit.Label
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
@@ -58,7 +59,7 @@ private fun Cells(share: Float, modifier: Modifier = Modifier, tall: androidx.co
                 Modifier
                     .weight(1f)
                     .height(tall)
-                    .let { if (k < filled) it.background(if (share >= 0.8f) c.ink else c.ink70) else it.border(1.dp, c.ink12) },
+                    .let { if (k < filled) it.background(if (share >= 0.8f) c.ink else c.ink70) else it },
             )
         }
     }
@@ -86,20 +87,14 @@ internal fun ContextGauge(ai: AiState) {
         append("Click to see what fills it.")
     }
     Tip(tip) {
+        // Board `06-ai`: the figure alone, in words; ink when nearly full or hovered (no cells, Neue UI).
         Column(
             Modifier
-                .width(64.dp)
                 .hoverable(source)
                 .cursorPointer(caption = "Context")
-                .muClickable(interactionSource = source) { ai.contextOpen = true }
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+                .muClickable(interactionSource = source) { ai.contextOpen = true },
         ) {
-            Mono(
-                (if (ai.contextMeasured) "" else "≈") + ContextWindows.words(used),
-                color = animatedColor(if (hovered || share >= 0.6f) c.ink else c.ink45),
-            )
-            Cells(share, Modifier.fillMaxWidth())
+            Label((if (ai.contextMeasured) "" else "≈") + ContextWindows.words(used), quiet = !(hovered || share >= 0.6f))
         }
     }
 }

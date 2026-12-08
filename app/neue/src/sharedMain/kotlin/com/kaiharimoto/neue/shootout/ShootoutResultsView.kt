@@ -280,7 +280,7 @@ private fun StrataStrip(h: NeueHolders, r: ShootoutResults, phone: Boolean) {
         Micro(if (alone) "How often a real hand does what the deck wants" else "Win rate over real hands, by their real odds", color = c.ink45)
         val tiles = r.strata + r.waiting.keys
         val rows = if (phone) tiles.chunked(2) else listOf(tiles)
-        Column(Modifier.border(1.dp, c.ink25)) {
+        Column(Modifier) {
             rows.forEachIndexed { i, row ->
                 key(i) {
                     if (i > 0) HRule()

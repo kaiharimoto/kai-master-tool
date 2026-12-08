@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.mapper
 
+import com.kaiharimoto.neue.cursor.FocusMark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -107,16 +108,20 @@ internal fun PuzzlesTab(h: NeueHolders, phone: Boolean) {
 @Composable
 private fun PuzzleRow(h: NeueHolders, p: MapPuzzle, chosen: Boolean) {
     val z = h.puzzles
-    Inverted(chosen) {
+    // Chosen is the triangle before the row, not an inverted row (Neue UI).
+    run {
         val c = Mu.colors
-        Column(
-            Modifier.fillMaxWidth().background(c.paper).border(1.dp, if (chosen) c.ink else c.ink12)
-                .cursorPointer(caption = "Show").muClickable { z.selected = p.id }.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            Modifier.fillMaxWidth()
+                .cursorPointer(caption = "Show").muClickable { z.selected = p.id }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            Small(p.title, color = c.ink, maxLines = 2)
-            Help(p.goal.words(z::name), color = c.ink70, maxLines = 2)
-            Mono(verdictTag(h, p))
+            FocusMark(chosen, Modifier.padding(end = 8.dp, top = 4.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Small(p.title, color = c.ink, maxLines = 2)
+                Help(p.goal.words(z::name), color = c.ink70, maxLines = 2)
+                Mono(verdictTag(h, p))
+            }
         }
     }
 }
@@ -220,12 +225,13 @@ internal fun SavePuzzleDialog(h: NeueHolders) {
             Micro("The goal, by the end of the turn", color = c.ink45)
             BoardGoals.kinds.forEach { k ->
                 key(k.key) {
-                    Inverted(k.key == kind.key) {
-                        val cc = Mu.colors
-                        Row(
-                            Modifier.fillMaxWidth().background(cc.paper).border(1.dp, if (k.key == kind.key) cc.ink else cc.ink12)
-                                .cursorPointer(caption = "Choose").muClickable { kind = k }.padding(horizontal = 10.dp, vertical = 8.dp),
-                        ) { Small(k.words.replace(" N ", " $count "), color = cc.ink) }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .cursorPointer(caption = "Choose").muClickable { kind = k }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FocusMark(k.key == kind.key, Modifier.padding(end = 8.dp))
+                        Small(k.words.replace(" N ", " $count "), color = c.ink)
                     }
                 }
             }

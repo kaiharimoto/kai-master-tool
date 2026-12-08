@@ -578,7 +578,7 @@ private fun Trust(h: NeueHolders, r: GoldfishResult) {
         r.warned.forEach { code ->
             key(code) {
                 val e = h.effects.entry(code)
-                Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CardArt(h, code, 36.dp, dimmed = false, caption = "Open") { openCard(h, code) }
                         Column(Modifier.weight(1f)) {
@@ -765,7 +765,7 @@ private fun PlaceEditor(h: NeueHolders, e: GoldfishRuns.Editing, p: BoardPlace) 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     when (val w = need.what) {
                         is Needed.Card -> CardArt(h, w.code, 36.dp, dimmed = false, caption = "Open") { openCard(h, w.code) }
-                        else -> Box(Modifier.size(36.dp, 52.dp).border(1.dp, c.ink25))
+                        else -> Box(Modifier.size(36.dp, 52.dp))
                     }
                     RowText(TargetDraft.needWords(need.copy(n = 1), name).removePrefix("1 "), Modifier.weight(1f), color = c.ink, maxLines = 2)
                     Stepper(need.n, { set(d.count(p, need.what, it)) }, min = 1, max = TargetDraft.MOST)
@@ -831,7 +831,7 @@ private fun CardThumb(h: NeueHolders, code: Int, width: Dp) {
     val c = Mu.colors
     val card = h.builder.index.byId(CardId(code))
     if (card == null) {
-        Box(Modifier.width(width).height(width / CARD_RATIO).border(1.dp, c.ink25))
+        Box(Modifier.width(width).height(width / CARD_RATIO))
     } else {
         NeueCard(card, Modifier.width(width), format = h.builder.format, foil = "off")
     }

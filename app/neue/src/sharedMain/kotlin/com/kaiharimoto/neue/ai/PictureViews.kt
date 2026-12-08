@@ -127,7 +127,7 @@ internal fun AttachedRow(ai: AiState) {
                     ) { Mono("×", color = c.paper) }
                 }
             }
-            if (ai.attaching) Box(Modifier.size(56.dp).border(1.dp, c.ink12), contentAlignment = Alignment.Center) { Micro("Reading", color = c.ink45) }
+            if (ai.attaching) Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { Micro("Reading", color = c.ink45) }
         }
         if (ai.attached.isNotEmpty() && ai.sight == Vision.Sight.NO) {
             Help("This model may not see pictures. Pick one that can in quick settings.", color = c.ink)

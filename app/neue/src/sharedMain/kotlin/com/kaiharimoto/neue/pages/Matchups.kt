@@ -143,7 +143,7 @@ internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, sta
                     }
                 }
                 if (phone) {
-                    Column(Modifier.fillMaxWidth().border(1.dp, c.ink25).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         who(Modifier.fillMaxWidth())
                         Summary("Going first", m?.first)
                         Summary("Going second", m?.second)
@@ -173,7 +173,7 @@ private fun Summary(turn: String?, plan: SidePlan?) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         turn?.let { Mono(it, color = c.ink70) }
         if (plan == null || !plan.sided && plan.note.isBlank()) {
-            Box(Modifier.border(1.dp, c.ink25).padding(horizontal = 8.dp, vertical = 3.dp)) { Small("Not sided yet", color = c.ink45) }
+            Box(Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) { Small("Not sided yet", color = c.ink45) }
         } else {
             Small(
                 buildString {
