@@ -11,6 +11,8 @@
     "theme": "INK",
     "scale": 1.25,
     "foil": "off",
+    "hdArt": true,
+    "slidesAutoplay": false,
     "groupArrangement": "FITTED",
     "groupsPanel": false,
     "persona": "chessy",
@@ -44,6 +46,7 @@
       "theme": "INK",
       "scale": 1.25,
       "foil": "off",
+      "hdArt": false,
       "groupsPanel": true,
       "groupArrangement": "FITTED",
       "defaultDeckId": "kai-configs",
@@ -64,9 +67,34 @@
       },
       "start": {
         "seen": "99.0.0"
-      }
+      },
+      "slidesAutoplay": false
     },
+    "prefsWhy": "hdArt false: a fresh data folder downloads every card's full-size art, and while it does the art's progress is redrawn every 400 ms, so a soak measured a first install (about 320 frames a minute at rest until minute 23: the performance session, 2026-12-08; docs/releases/neue-v1.2.21-v1.4.96.md). kai's desk has the whole library (desk_prefs: hdArt true) and rests at 0. With it off the cards draw the small renders, so a soak's memory reads a little lower than kai's desk.",
     "deck": "lab.ydkx"
+  },
+  "reference": {
+    "id": "kai-reference",
+    "what": "the builder at kai's raster with the studio's defaults",
+    "studio": [
+      "--page=builder",
+      "--width=2560",
+      "--height=1380",
+      "--density=1.25",
+      "--scale=1.25"
+    ],
+    "why": "IMPROVEMENTS #51: a timed check is judged against the same run. On one runner image the entries read 153-170 ms medians in run 48001603745 and 440-457 ms in 48007393004, nothing changed in the app between them: the runner. The plain builder at kai's raster (no groups, no Ai panel, no selection, the paper theme) is shot first and last in the same job, and each entry's frame times are read as a multiple of the two shots' mean; the shots' distance from each other says whether the runner held its speed. It draws the foil as the entries do (the base's needs)."
+  },
+  "ratio": {
+    "limits": {
+      "medianMs": 1.46
+    },
+    "from": [
+      "48011561490 (8328ce09): reference 182.5 ms, entries 0.97-1.11",
+      "48040632409 (7e9e20da): reference 143.8 ms, entries 1.11-1.17",
+      "48050923439 (b80eec4d): reference 264.5 ms, entries 1.02-1.10"
+    ],
+    "why": "The median's limit is the largest of three runs' readings times 1.25 (the orchestrator, 2026-12-08): kai-pointer-left-card at 1.167 times the reference in run 48040632409, so 1.46. The three runs' references read 143.8 to 264.5 ms, nearly twice apart, and the entries' ratios 0.97 to 1.17: the ratio carries the runner where milliseconds do not. The absolute budgets stay as a loose ceiling. p95 is not a ratio: of 30 frames it is the second-worst, so one stray frame moves it by half (kai-desk-parked, 1.54 times the reference at p95 and 1.11 at the median, run 48040632409); it is held only by the absolute 600 ms."
   },
   "needs": {
     "rest-away": {
@@ -177,13 +205,13 @@
         "flags": []
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
-      "budgetWhy": "Provisional frame time and heap: kai's raster is 1.7 times the studio's 1920x1080 (2560x1380), where kai-desk-idle measured 296.8 ms median and 52 MB in run 47970752663; set at about twice the first reading at kai's raster once one exists. awakeFps 16: an idle face steps at most every 66 ms (docs/PERFORMANCE.md §1, rule 2). restFps 0: the rest law.",
+      "budgetWhy": "Frame time and heap at kai's raster (2560x1380 at 125 %), set at about twice the largest of three CI readings of kai-desk-idle there: 171.4/187.3 ms (run 47973471452), 165.7/181.9 ms (47976189113) and, every entry, 265.2-283.6 ms median and 273.9-300.5 ms p95 with heaps of 51-52 MB (47986991246); runners differ by about 1.7 times. awakeFps 16: an idle face steps at most every 66 ms (docs/PERFORMANCE.md §1, rule 2); 2.8-3.2 measured. restFps 0: the rest law.",
       "soak": {
         "window": "normal",
         "minutes": 25,
@@ -214,9 +242,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0,
         "parkedRestFps": 0
@@ -261,9 +289,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -298,9 +326,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -334,9 +362,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -379,9 +407,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -420,9 +448,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -460,9 +488,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -489,6 +517,29 @@
         "needs": [
           "overnight-rest-test"
         ]
+      }
+    },
+    {
+      "id": "kai-crews-chessy-builder",
+      "state": "kai's window on the Builder, Chessy docked, while Ai runs crews one after another overnight and nobody is at the desk: eight crews in 30 minutes against a stand-in for DeepSeek on the machine (perf's SoakCrews), the takeover already seen, as on kai's PC.",
+      "seen": "docs/PERFORMANCE.md §2.2d: kai's log, 1.2.20, 2026-12-07, private bytes 1,166 → 1,465 MB over six crews with Chessy docked on the Builder; perf's crew soak, build-app 47980790413 (the orchestrator, 2026-12-08: the entry joins at checkpoint 3 with perf's SoakCrews)",
+      "pointer": {
+        "never": true,
+        "why": "nobody is at the desk while the crews run"
+      },
+      "soak": {
+        "window": "normal",
+        "minutes": 30,
+        "renderer": "auto",
+        "motion": "rest",
+        "crews": 8,
+        "budget": {
+          "growthMbPerS": 0.15,
+          "framesPerMinute": 900,
+          "faces": "chessy",
+          "page": "Builder"
+        },
+        "budgetWhy": "growthMbPerS 0.15: the runner's crews grew 0.045 MB/s from minute 2 to the fifth crew (47980790413, before the takeover's step that SoakCrews now prevents), about 5 MB a crew; kai's 70-90 MB a crew is about 0.5 MB/s, so 0.15 passes the runner three times over and fails kai's growth. framesPerMinute 900: Ai working keeps the app awake by design (docs/PERFORMANCE.md §1), so this is no rest law; it is the most a minute read there (897, with the HD art sweep on). It would not catch a loop that asks for every vsync on the runner's WARP adapter, which draws about 630 a minute flat out; the soak's measure is the growth. Set from one run: the first kai soak of this entry reads it again."
       }
     }
   ]

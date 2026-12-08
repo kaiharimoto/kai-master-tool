@@ -15,7 +15,7 @@ on:
       - 'tools/budgets.py'
       - 'tools/compare.py'
       - 'tools/configs/**'
-      - 'tools/harness/WinScripts.java'
+      - 'tools/harness/**'
       - 'tools/mapper-train/**'
       - '.github/workflows/build-app.yml'
   pull_request:
@@ -62,6 +62,16 @@ jobs:
           name: core-test-report
           path: app/core/build/reports/tests/jvmTest
           if-no-files-found: ignore
+
+      # A :core:jvmTest taken from the build cache brings back its reports but not the files a test writes beside them,
+      # so when the cache answered, that one test writes the scripts again (run 48001603745: FROM-CACHE, no scripts).
+      - name: Write the Windows scripts again if the cache answered the tests
+        working-directory: app
+        run: |
+          if [ ! -f core/build/windows-scripts/scripts.properties ]; then
+            ./gradlew :core:jvmTest -Pmastertool.android=false --tests 'com.kaiharimoto.mastertool.core.operator.WindowsScriptsExportTest' --rerun
+          fi
+          test -f core/build/windows-scripts/scripts.properties
 
       # This build's Windows scripts as WindowsScriptsExportTest wrote them, for the job that runs them on Windows.
       - name: Upload the Windows scripts
@@ -202,6 +212,33 @@ jobs:
       - name: Test and package
         working-directory: app
         run: ./gradlew :neue:jvmTest :neue:packageDeb :neue:assembleDebug -Pmastertool.android=true --stacktrace
+
+      # Neue's tests read from CI, as core's are (core-test-report): a review counts them here, not in a session's words.
+      # Before the minimised stop below, whose run of one test replaces these result files.
+      - name: Count the tests
+        if: always()
+        run: |
+          python3 - app/neue/build/test-results/jvmTest <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import pathlib, sys
+          import xml.etree.ElementTree as ET
+          n = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          files = sorted(pathlib.Path(sys.argv[1]).glob("TEST-*.xml"))
+          for f in files:
+              root = ET.parse(f).getroot()
+              for k in n:
+                  n[k] += int(root.get(k, 0))
+          print(f"### Neue's tests\n\n{n['tests']} tests in {len(files)} classes: {n['failures']} failures, {n['errors']} errors, {n['skipped']} skipped.")
+          PY
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neue-test-report
+          path: |
+            app/neue/build/reports/tests/jvmTest
+            app/neue/build/test-results/jvmTest/*.xml
+          if-no-files-found: ignore
 
       # A real window, under Xvfb (docs/PERFORMANCE.md §2.2c): minimised, it draws nothing whatever asks, and comes back
       # whole. The run above skipped it (no display); this one must have run it.
@@ -362,6 +399,14 @@ jobs:
           shoot --page=builder --name=reader-textbook-phone --form=phone --width=1080 --height=2400 --density=2.625 --ai=reader --book-sample=textbook --reader-at=chart
           ls -l "$out"
 
+      # The contact sheet's "moved" means something only if one commit shot twice matches: the Groups panel's slides turned
+      # by the clock and made two runs of one commit differ 2.6-2.8 % (runs 47973471452 and 47976189113). The builder again,
+      # as the Shoot step took it, held to under 0.05 % of its pixels (a face's breath).
+      - name: The same shot twice
+        run: |
+          tools/shoot.sh --out="$RUNNER_TEMP/again" --measure=true --page=builder --name=builder --groups=true
+          python3 tools/compare.py "$RUNNER_TEMP/studio" "$RUNNER_TEMP/again" "$RUNNER_TEMP/again-compare" --fail-over 0.05
+
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.
       - name: Refuse an empty page
         run: |
@@ -512,9 +557,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The list and its tests
+      - name: The list and its tests, and the harness's scripts' tests
         run: |
           python3 -m unittest discover -s tools/configs -p 'test_*.py'
+          python3 -m unittest discover -s tools/harness -p 'test_*.py'
           python3 tools/configs/kai.py check
 
       - uses: actions/setup-java@v4
