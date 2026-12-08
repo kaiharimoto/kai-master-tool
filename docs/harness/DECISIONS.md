@@ -129,3 +129,9 @@ decisions are at the top of each section, each with its date (UTC).
   in the margin), on the lead's recommendation. kai left the other two to the lead: on a phone the body is one column,
   and the outer margins are as board B draws them at 1920. `claude/guide-textbook` builds it; shots at 400, 1366 and 1920
   of a prose, a cards and a maths page come back before it reaches `main`. Only kai's click updates labrynth.info.
+
+- 2026-12-08 16:30Z · kai: the guide gets a **designer** for the cases that need one: a topic that wants a visual to
+  explain it (kai's example: Simultaneous Equation Cannons) or a section better served by a tailored layout. kai's
+  rules for what it draws: no lines and no boxes, structure stays invisible; it may draw with filled shapes (colour
+  only, no outlines) and type, "in the spirit of Brockmann". Every other section keeps the standard layout. Design and
+  samples first (`claude/guide-textbook`); nothing is built until kai has seen them.
