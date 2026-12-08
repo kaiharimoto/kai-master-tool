@@ -65,6 +65,19 @@ class BookDesignerSamplesTest {
                         })
                     }
                 })
+                // kai's method (2026-12-08, round two): two inputs, N and the target's Level T; per Level, the totals that pay
+                // it and the pieces, R = N − T and F = 2T − N — the Extra Deck deciding which exist (Cannons.solve).
+                put("byTarget", byTarget(cannons, table.rowHeads.map { it.toInt() }))
+                // The same Extra Deck without its one Level 3 Fusion: the deck decides which Levels have a row (kai plays no
+                // Level 6 Fusion), so a panel for a Level nothing pays is drawn from code too.
+                val without = "Three-Star Chimera"
+                val fewer = Lookups.Cannons.of(extra - without, stats)
+                put("without", buildJsonObject {
+                    put("card", without)
+                    put("ranks", JsonObject(fewer.ranks.mapKeys { it.key.toString() }.mapValues { (_, v) -> names(v) }))
+                    put("levels", JsonObject(fewer.levels.mapKeys { it.key.toString() }.mapValues { (_, v) -> names(v) }))
+                    put("byTarget", byTarget(fewer, fewer.totals!!.toList()))
+                })
                 put("board", buildJsonObject {
                     put("you", side(pos.you.hand, pos.you.monsters, pos.you.spells))
                     put("them", side(pos.them.hand, pos.them.monsters, pos.them.spells))
@@ -93,6 +106,35 @@ class BookDesignerSamplesTest {
         }
         File("build/report-samples").apply { mkdirs() }.resolve("designer.json").writeText(Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), json))
         assertTrue(n == f + 2 * r && t == f + r, "the board's sums: $n = $f + 2×$r, $t = $f + $r")
+        // Every piece the panels show is the solved pair's: R = N − T, F = 2T − N.
+        (6..8).forEach { level -> table.rowHeads.map { it.toInt() }.forEach { total -> cannons.solve(total, level)?.let { (rank, fusion) -> assertTrue(rank == total - level && fusion == 2 * level - total) } } }
+    }
+
+    private companion object {
+        /** The target Levels that matter in this format (kai, 2026-12-08): led with, whether or not the deck reaches them. */
+        val FORMAT = setOf(6, 7, 8)
+    }
+
+    /** For each target Level, the totals that pay it and the pieces: R = N − T and F = 2T − N, from [c]'s Extra Deck. */
+    private fun byTarget(c: Lookups.Cannons, range: List<Int>) = buildJsonArray {
+        (1..12).forEach { level ->
+            val totals = range.mapNotNull { total -> c.solve(total, level)?.let { (rank, fusion) -> Triple(total, rank, fusion) } }
+            if (totals.isEmpty() && level !in FORMAT) return@forEach
+            add(buildJsonObject {
+                put("t", level)
+                put("totals", buildJsonArray {
+                    totals.forEach { (total, rank, fusion) ->
+                        add(buildJsonObject {
+                            put("n", total)
+                            put("rank", rank)
+                            put("level", fusion)
+                            put("xyz", JsonArray(c.ranks.getValue(rank).flatMap { (name, k) -> List(k) { name } }.take(2).map(::JsonPrimitive)))
+                            put("fusion", c.levels.getValue(fusion).first().first)
+                        })
+                    }
+                })
+            })
+        }
     }
 
     private fun names(v: List<Pair<String, Int>>) = buildJsonArray { v.forEach { (name, k) -> add(buildJsonObject { put("name", name); put("copies", k) }) } }

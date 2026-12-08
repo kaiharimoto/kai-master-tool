@@ -110,23 +110,43 @@ of the small card thumbnails in the words (`GuideInk.kt` in the reader, `Drawing
 outside the art", frame A §6a). `MasterUiLawTest` allows colour in the reader's `GuideInk.kt` alone; words, charts, formulas
 and the margin are ink.
 
-**Proposed**: three roles, the reference palette's first three slots, which it documents as passing every pair in both
-modes; validated again here against the guide's own papers (`dataviz` validator, `--pairs all`, run 2026-12-08):
+**Proposed (round two, kai 17:35Z): colour follows the card type.** The first round's blue, orange and aqua are dropped. A
+piece is coloured as the card it is: a Fusion Monster purple, an Xyz Monster black and slightly translucent, and their monster
+— assumed an Effect Monster — brown. Validated with the `dataviz` validator (`--pairs all`, 2026-12-08) against the guide's
+own papers:
 
 | Role | Light (on `#ffffff`) | Dark (on `#000000`, the reader's ink paper) |
 |---|---|---|
-| 1, the first quantity a visual names (in the Cannons: the Fusion's Level) | `#257de0` | `#338ced` |
-| 2, the second (the Xyz's Rank) | `#f47230` | `#e76624` |
-| 3, what is matched (their monster) | `#00b894` | `#00a888` |
-| Ink, and a tint for what is gone | `#000000`, `#e6e6e6` | `#ffffff`, `#2b2b2b` |
+| Fusion Monster | `#9B78D6`, 3.47 : 1 | `#A98BDB`, 7.40 : 1 |
+| Xyz Monster | black at 85 % (`#262626` on white), 15.1 : 1 | **white at 38 %** (`#616161` on black), 3.39 : 1 |
+| their monster, an Effect Monster | `#A35E2B`, 5.01 : 1 | `#C8834F`, 6.82 : 1 |
+| Ink | `#000000` | `#ffffff` |
 
-Light: every check passes (worst pair under deuteranopia ΔE 12.6, normal vision 23.0); roles 2 and 3 sit below 3 : 1 on white
-(2.88, 2.54), so the label rule of §4 is what lets them carry anything — never colour alone. Dark: every check passes,
-contrast included. A role keeps its colour within a chapter; a visual names its colours in type every time. Granting colour
-to the guide is kai's call, as every colour grant has been: in code it would be one file in core naming the roles and one
-painter file (`GuideInk.kt`, already allowed), held by the law test.
+- **Light:** every pair passes under every vision (worst all-pairs: Effect against Fusion, ΔE 22.6 deutan, 23.2 normal).
+- **Dark:** every pair passes (worst: Effect against Xyz, ΔE 16.2 protan; Effect against Fusion, 19.5 normal), and so does
+  contrast.
+- **The Xyz is a neutral by design.** It fails the validator's chroma floor in both themes, and its lightness band in light.
+  It fails nothing else, and like every role it is named in type beside its marks (§4).
+- **The guide's frame colours fail.** Its thumbnail colours (`BookColors.FRAMES`: `#9C7FB5`, `#BC7A52`) were tried first and
+  fail the normal-vision floor: purple and brown are ΔE 14.4 apart. The ones above are those hues moved apart in lightness.
+  Whether the thumbnails take them too, so the guide has one set of card-type colours, is kai's call.
+
+**The dark theme, honestly.** A black Xyz on black paper is nothing, and kai named the problem. The other choices fail:
+
+- An outline would be a line, which the designer may not draw.
+- A light plate behind the figure would be a box, and it would also dodge the dark theme rather than solve it.
+
+**Chosen:** the Xyz keeps what it is in light, the darkest piece and a translucent one. On black, the same smoked glass is lit
+from behind: white at 38 %, a charcoal just over 3 : 1, darker than the purple and the brown beside it. Its name in type
+carries the rest.
+
+A role keeps its colour within a chapter, and a visual names its colours in type every time. Granting colour to the guide is
+kai's call, as every colour grant has been. In code it would be one file in core naming the roles and one painter file
+(`GuideInk.kt`, already allowed), held by the law test.
 
 ## 6. The samples
+
+Round one, below, was drawn in the palette that round two drops (§5). Its boards stay as the record, and round two is §6½.
 
 In `designer/`, drawn by `designer/tools/` from `build/report-samples/designer.json`, which `BookDesignerSamplesTest` writes
 from the app's `Lookups` and `GuideFacts` (and holds: the board's sums are the code's, the odds rise with every card seen):
@@ -147,6 +167,54 @@ from the app's `Lookups` and `GuideFacts` (and holds: the board's sums are the c
   a ladder, and the chart as six hundreds of hands, each hand with no starter in colour — so the 10, 6, 4, 2, 1 and 1 in a
   hundred are seen to shrink. Same words, numbers and blocks. At 1366: 1,184 px against today's 1,512 (78 %). At 400: about
   1,660 against 1,704 — the phone's own composition sets the hundreds in one row rather than shrinking the desktop's.
+
+## 6½. The Cannons visual, round two: kai's method
+
+kai, 2026-12-08 17:35Z: draw the method a player memorises.
+
+- **Two inputs only.** **N** is every card in both hands and on both fields, never split by hand, field or player. **T** is
+  the Level of the monster to hit.
+- **The pieces.** Per target Level, the totals that work, and for each total two numbers:
+  - **R = N − T**: two Xyz of that Rank;
+  - **F = 2T − N**: the Fusion's Level.
+- **kai's examples.** Level 8 at 13 cards is 5 + 5 + 3, and 5 + 3. At 12 it is 4 + 4 + 4, and 4 + 4.
+- **The Extra Deck decides which rows exist.** kai plays no Level 6 Fusion. `Lookups.Cannons.solve` decides here, and nothing
+  is typed.
+- **Levels 6, 7 and 8 lead,** each as its own small panel. Each panel shows the Level, the totals that pay it, and for each
+  total the pieces as lengths.
+
+Every number is `Cannons.solve` on the public sample, written by `BookDesignerSamplesTest` (`byTarget`, and the panel
+arithmetic R = N − T, F = 2T − N held for 6, 7 and 8):
+
+- Level 6 at 9 (3 + 3 + 3);
+- Level 7 at 9 (2 + 2 + 5) and 11 (4 + 4 + 3);
+- Level 8 at 11 (3 + 3 + 5).
+
+The other Levels it pays are one line of type under the panels, and the pieces' cards (the Extra Deck by Rank and Level) are
+another. The same test writes the sample Extra Deck less its one Level 3 Fusion (`without`). There Level 6 has no total, and
+the panel says so in words.
+
+Each composition opens on the two inputs and the rule in one sentence, then the key: a swatch and the name of every role. Each
+take is a desktop composition (704) and a phone one (352), in light and dark, with a third row on the Extra Deck that pays no
+Level 6. They differ in how they draw a length:
+
+- **`designer/cannons2-rods.png`, take 1, rods.** The N cards laid as three pieces end to end, one square a card: the two
+  Xyz, then the Fusion. Their monster's brown rod lies under the last two pieces, exactly as long. So the picture says N = R
+  + T, and the R that sticks out is N − T. kai's notation stands beside each total ("3 + 3 + 3"). Desktop: the three Levels
+  side by side as panels of two columns. Phone: one under another, the squares larger. **A true pair.**
+- **`designer/cannons2-sums.png`, take 2, sums.** kai's own notation is the figure. Each line is set at 24, "2 + 2 + 5" and
+  then "2 + 5", over a thin rod of its pieces. Their monster's rod lies under the second line's, as long. Each total is a
+  flashcard: its words name the Rank twice, the Fusion's Level and their monster's. Desktop: a Level a row, its label hung in
+  column 1 and two totals side by side. Phone: a Level at a time, two totals side by side where they fit. **A true pair.**
+- **`designer/cannons2-towers.png`, take 3, towers.** The pieces stand upright, like a bar chart a player can read across.
+  Each total is a tower with the Fusion at its foot and two Xyz on it, beside their monster's brown column. The column is
+  exactly as tall as the Fusion and one Xyz, so the top Xyz is what N has over T. Each piece's number stands beside its
+  height. Desktop: three panels across, with words under every column. Phone: the three panels still across, each as wide as
+  its towers need, and the words under the columns said once below them.
+
+What all three keep: filled shapes and type only, no line and no box (§1). Words are 12 Medium, 16 or 24, in ink on paper,
+never on a fill. Every role is named in type: Xyz Monster, Fusion Monster, and their monster, an Effect Monster. Nothing is
+split by hand or field.
 
 ## 7. What building it would take (when kai says so)
 
