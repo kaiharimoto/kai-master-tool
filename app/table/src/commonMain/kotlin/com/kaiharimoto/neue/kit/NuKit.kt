@@ -257,7 +257,9 @@ object Choice {
                     Modifier
                         .then(if (fill) Modifier.weight(1f) else Modifier)
                         .heightIn(min = lineHeight())
-                        .cursorPointer(caption = if (chosen) null else words, showsWords = true, enabled = enabled, reason = reason)
+                        // The option shows its words, so the cursor adds none (they were said twice beside it); they are its
+                        // name to a screen reader.
+                        .cursorPointer(label = words, showsWords = true, enabled = enabled, reason = reason)
                         .muClickable(enabled = enabled, role = role) { if (!chosen) onSelect(option) }
                         .semantics { selected = chosen }
                         .explainsWhenDisabled(enabled, reason)
