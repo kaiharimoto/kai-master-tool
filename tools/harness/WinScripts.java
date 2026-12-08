@@ -38,12 +38,17 @@ public class WinScripts {
     static int aliveSeconds, waitCeiling;
     static long pidToken;
     static Map<String, String> words = new java.util.HashMap<>();
+    /** The stand-in program, compiled once (StandIn.cs): each scene runs a copy under an image name of its own. */
+    static Path standInExe;
+    static final List<String> images = java.util.Collections.synchronizedList(new ArrayList<>());
 
     record Result(String name, boolean ok, boolean skipped, List<String> seen) {}
 
     /** One scenario's folder, files and observations. */
     static class Scene {
         final String name;
+        /** This scene's program name, the scripts' image: one a scene, so a script's `taskkill /IM` ends nothing of another's. */
+        final String image;
         final Path dir, bin;
         final List<String> seen = new ArrayList<>();
         final List<String> wrong = new ArrayList<>();
@@ -53,9 +58,13 @@ public class WinScripts {
 
         Scene(String name) throws IOException {
             this.name = name;
+            image = "neue-" + name.replaceAll("[^a-z0-9]+", "-");
+            images.add(image);
             dir = work.resolve(name);
             bin = dir.resolve("bin");
             Files.createDirectories(bin);
+            Files.copy(standInExe, dir.resolve(image + ".exe"));
+            Files.writeString(at("version"), version);
         }
 
         Path at(String f) { return dir.resolve(f); }
@@ -68,20 +77,27 @@ public class WinScripts {
         String script(String file, long pid) throws IOException {
             String s = Files.readString(scripts.resolve(file), StandardCharsets.ISO_8859_1)
                 .replace("@DIR@", dir.toString())
+                .replace("@IMAGE@", image)
                 .replace(Long.toString(pidToken), Long.toString(pid));
             Files.writeString(at(file), s, StandardCharsets.ISO_8859_1);
             return at(file).toString();
         }
 
-        /** The new build: notes its start and the quit file it found, deletes the quit file as the app does, and says it is alive (or not). */
-        void standIn(boolean alive) throws IOException {
-            String q = at("quit").toString();
-            cmd("neue.cmd",
-                ">>\"" + at("starts.log") + "\" echo started",
-                "if exist \"" + q + "\" (>>\"" + at("starts.log") + "\" type \"" + q + "\")",
-                "del /q \"" + q + "\" 2>nul",
-                alive ? ">\"" + at("alive.json") + "\" echo {\"version\":\"" + version + "\",\"at\":1}" : "rem silent: never says it is alive",
-                "exit");
+        /**
+         * The new build is this scene's program started plainly: it notes its start and its pid, and the quit file it found,
+         * deletes that file as the app does (unless [keepsQuit]), then says it is alive ("alive"), never says so and stays
+         * running as a hung build would ("hangs"), or just ends ("silent").
+         */
+        void standIn(String mode) throws IOException { standIn(mode, false); }
+
+        void standIn(String mode, boolean keepsQuit) throws IOException {
+            Files.writeString(at("mode"), mode);
+            if (keepsQuit) Files.writeString(at("keeps-quit"), "");
+        }
+
+        /** The pids the new build's starts noted, in order. */
+        List<Long> starts() throws IOException {
+            return read("starts.log").lines().filter(l -> l.startsWith("started ")).map(l -> Long.parseLong(l.substring(8).trim())).toList();
         }
 
         /** A msiexec ahead of the real one: notes its verb, its package and whether the keeper is held, and succeeds. */
@@ -99,9 +115,9 @@ public class WinScripts {
             Files.writeString(at(file), "@echo off\r\n" + String.join("\r\n", lines) + "\r\n", StandardCharsets.ISO_8859_1);
         }
 
-        /** The old build: a process that ends after [seconds] (or never, for the ceiling). */
+        /** The old build: this scene's program, so its image is the scripts', ending after [seconds] (or never, for the ceiling). */
         Process oldBuild(int seconds) throws IOException {
-            Process p = new ProcessBuilder("ping", "-n", Integer.toString(seconds + 1), "127.0.0.1")
+            Process p = new ProcessBuilder(at(image + ".exe").toString(), "--old", Integer.toString(seconds))
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
             p.onExit().thenRun(() -> pidEnded = Instant.now());
             return p;
@@ -168,11 +184,60 @@ public class WinScripts {
 
     static boolean has(String script) { return props.getProperty("scripts", "").contains(script); }
 
+    /**
+     * The stand-in, one program for both builds, so the old build's image is the one the scripts wait on and end by name
+     * (Unattended's wait by pid and image together, the review of G2). With `--old N` it is the old build and lives N
+     * seconds; started plainly it is the new build (Scene.standIn).
+     */
+    static final String STAND_IN = """
+        using System;
+        using System.Diagnostics;
+        using System.IO;
+        using System.Threading;
+
+        class StandIn {
+            static int Main(string[] a) {
+                if (a.Length == 2 && a[0] == "--old") { Thread.Sleep(int.Parse(a[1]) * 1000); return 0; }
+                string dir = AppDomain.CurrentDomain.BaseDirectory;
+                string log = Path.Combine(dir, "starts.log");
+                File.AppendAllText(log, "started " + Process.GetCurrentProcess().Id + "\\r\\n");
+                string quit = Path.Combine(dir, "quit");
+                if (File.Exists(quit)) {
+                    File.AppendAllText(log, "quit " + File.ReadAllText(quit).Trim() + "\\r\\n");
+                    if (!File.Exists(Path.Combine(dir, "keeps-quit"))) File.Delete(quit);
+                }
+                string mode = File.Exists(Path.Combine(dir, "mode")) ? File.ReadAllText(Path.Combine(dir, "mode")).Trim() : "alive";
+                if (mode == "alive") {
+                    string version = File.ReadAllText(Path.Combine(dir, "version")).Trim();
+                    File.WriteAllText(Path.Combine(dir, "alive.json"), "{\\\"version\\\":\\\"" + version + "\\\",\\\"serverAt\\\":1}");
+                }
+                if (mode == "hangs") Thread.Sleep(600000);
+                return 0;
+            }
+        }
+        """;
+
+    /** Compiles the stand-in with the .NET Framework's own compiler, which every Windows runner carries. */
+    static Path compileStandIn() throws Exception {
+        Path src = work.resolve("StandIn.cs"), exe = work.resolve("StandIn.exe");
+        Files.writeString(src, STAND_IN);
+        String windir = System.getenv().getOrDefault("WINDIR", "C:\\Windows");
+        for (String fw : List.of("Framework64", "Framework")) {
+            Path csc = Path.of(windir, "Microsoft.NET", fw, "v4.0.30319", "csc.exe");
+            if (!Files.exists(csc)) continue;
+            Process p = new ProcessBuilder(csc.toString(), "/nologo", "/out:" + exe, src.toString()).redirectErrorStream(true).start();
+            String said = new String(p.getInputStream().readAllBytes());
+            if (p.waitFor(120, TimeUnit.SECONDS) && p.exitValue() == 0 && Files.exists(exe)) return exe;
+            throw new IllegalStateException("csc could not compile the stand-in: " + said);
+        }
+        throw new IllegalStateException("no csc.exe under " + windir + "\\Microsoft.NET");
+    }
+
     // ---- the scenarios ----
 
     static Result updateAlive() throws Exception {
         Scene s = new Scene("update-alive");
-        s.standIn(true);
+        s.standIn("alive");
         s.stubMsiexec();
         Files.writeString(s.at("new.msi"), "stand-in");
         Process old = s.oldBuild(5);
@@ -184,14 +249,14 @@ public class WinScripts {
         s.expect(!log.contains(w("ROLLED_BACK")), "nothing rolled back");
         s.expect(s.read("msiexec.log").lines().anyMatch(l -> l.startsWith("/i new.msi")), "msiexec /i new.msi ran (the stand-in on PATH)");
         s.waitedForOld("msiexec.log");
-        s.expect(s.read("starts.log").lines().filter(l -> l.equals("started")).count() == 1, "the new build started once");
+        s.expect(s.starts().size() == 1, "the new build started once");
         s.heldAndLetGo();
         return s.result();
     }
 
     static Result updateSilent() throws Exception {
         Scene s = new Scene("update-silent");
-        s.standIn(false);
+        s.standIn("hangs");
         s.stubMsiexec();
         Process old = s.oldBuild(3);
         Duration took = s.run(s.script("update.cmd", old.pid()), aliveSeconds + 120, true);
@@ -201,7 +266,12 @@ public class WinScripts {
         s.expect(log.contains(w("ROLLED_BACK") + " " + version + " to " + from), "update.log says " + w("ROLLED_BACK") + " " + version + " to " + from);
         List<String> calls = s.read("msiexec.log").lines().map(l -> l.split(" hold=")[0]).toList();
         s.expect(calls.equals(List.of("/i new.msi", "/x new.msi", "/i kept.msi")), "msiexec: install, uninstall the new, install the kept: " + calls);
-        s.expect(s.read("starts.log").lines().filter(l -> l.equals("started")).count() == 2, "started twice: the new build, then the kept one");
+        List<Long> starts = s.starts();
+        s.expect(starts.size() == 2, "started twice: the new build, then the kept one");
+        s.expect(starts.size() == 2 && ProcessHandle.of(starts.get(0)).map(h -> !h.isAlive()).orElse(true),
+            "the new build that never said it was alive was ended by the script");
+        s.expect(starts.size() == 2 && ProcessHandle.of(starts.get(1)).map(ProcessHandle::isAlive).orElse(false),
+            "the kept build it started runs");
         if (hold != null) {
             s.expect(s.read("msiexec.log").lines().filter(l -> l.startsWith("/x")).allMatch(l -> l.endsWith("hold=" + hold)),
                 "held again before the kept build went back (the new build had let it go)");
@@ -212,7 +282,7 @@ public class WinScripts {
 
     static Result updateInstallerFails() throws Exception {
         Scene s = new Scene("update-installer-fails");
-        s.standIn(true);
+        s.standIn("alive");
         Files.writeString(s.at("new.msi"), "this is not an installer");
         Process old = s.oldBuild(2);
         Duration took = s.run(s.script("update.cmd", old.pid()), 150, false);
@@ -225,14 +295,14 @@ public class WinScripts {
         String log = s.read("update.log");
         s.expect(log.contains(w("FAILED") + " " + version), "update.log says " + w("FAILED") + " " + version + ": " + log.lines().filter(l -> l.contains(w("FAILED"))).findFirst().orElse("(no line)").trim());
         s.expect(!log.contains(w("ALIVE") + " " + version), "nothing claimed alive");
-        s.expect(s.read("starts.log").lines().filter(l -> l.equals("started")).count() == 1, "the old build started again, once");
+        s.expect(s.starts().size() == 1, "the old build started again, once");
         s.heldAndLetGo();
         return s.result();
     }
 
     static Result rollback() throws Exception {
         Scene s = new Scene("rollback");
-        s.standIn(true);
+        s.standIn("alive");
         s.stubMsiexec();
         Process old = s.oldBuild(4);
         Duration took = s.run(s.script("rollback.cmd", old.pid()), 90, true);
@@ -248,7 +318,7 @@ public class WinScripts {
 
     static Result restart() throws Exception {
         Scene s = new Scene("restart");
-        s.standIn(true);
+        s.standIn("alive");
         Process old = s.oldBuild(5);
         Duration took = s.run(s.script("restart.cmd", old.pid()), 90, false);
         s.expect(took != null, "the script ended");
@@ -260,7 +330,7 @@ public class WinScripts {
     static Result restartAfterPersonsQuit() throws Exception {
         Scene s = new Scene("restart-persons-quit");
         if (hold == null) return s.skip("no hold in this build: nothing to keep from it");
-        s.cmd("neue.cmd", ">>\"" + s.at("starts.log") + "\" echo started", "exit"); // a start that leaves the quit file, to see the script's own hands
+        s.standIn("alive", true); // a start that leaves the quit file, to see the script's own hands
         String quit = "1733600000000";
         Files.writeString(s.at("quit"), quit + "\r\n");
         Process old = s.oldBuild(3);
@@ -271,10 +341,35 @@ public class WinScripts {
         return s.result();
     }
 
+    /**
+     * The rule the wait by image exists for: a pid the system gave again to another program is neither waited on nor
+     * ended. Here a live `ping` holds the pid the restart is told to wait for.
+     */
+    static Result pidReused() throws Exception {
+        Scene s = new Scene("pid-reused");
+        if (!Files.readString(scripts.resolve("restart.cmd"), StandardCharsets.ISO_8859_1).contains("IMAGENAME")) {
+            return s.skip("this build's scripts wait on the pid alone (before the review of G2)");
+        }
+        s.standIn("alive");
+        Process other = new ProcessBuilder("ping", "-n", "150", "127.0.0.1")
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            Duration took = s.run(s.script("restart.cmd", other.pid()), 90, false);
+            s.expect(took != null && took.toSeconds() < 20, "it did not wait on another program under the pid: " + (took == null ? "never ended" : took.toSeconds() + " s"));
+            s.expect(other.isAlive(), "the other program under the pid was not ended");
+            s.expect(!s.starts().isEmpty(), "the app started");
+            s.expect(!s.read("update.log").contains("ended it by force"), "update.log says nothing was ended by force");
+            s.heldAndLetGo();
+        } finally {
+            other.destroyForcibly();
+        }
+        return s.result();
+    }
+
     static Result ceiling() throws Exception {
         Scene s = new Scene("ceiling");
         if (waitCeiling == 0) return s.skip("no ceiling in this build's scripts (before checkpoint 2)");
-        s.standIn(true);
+        s.standIn("alive");
         Process old = s.oldBuild(100000);
         Duration took = s.run(s.script("restart.cmd", old.pid()), waitCeiling + 90, false);
         s.expect(took != null && took.toSeconds() >= waitCeiling * 9 / 10 && took.toSeconds() <= waitCeiling + 60,
@@ -290,7 +385,7 @@ public class WinScripts {
     static Result manual() throws Exception {
         Scene s = new Scene("manual");
         if (!has("manual.cmd")) return s.skip("this build has no manual-update script");
-        s.standIn(true);
+        s.standIn("alive");
         s.stubMsiexec();
         Process old = s.oldBuild(4);
         Duration took = s.run(s.script("manual.cmd", old.pid()), 90, true);
@@ -314,7 +409,7 @@ public class WinScripts {
         }
         for (Case c : cases) {
             Scene s = new Scene("keeper/" + c.name.replaceAll("[^a-z0-9]+", "-"));
-            s.cmd("neue.cmd", ">>\"" + s.at("starts.log") + "\" echo started", "exit");
+            s.standIn("alive");
             if (c.quit != null) {
                 Files.writeString(s.at("quit"), c.quit + "\r\n");
                 Files.setLastModifiedTime(s.at("quit"), FileTime.from(Instant.now().minus(Duration.ofMinutes(c.ageMinutes))));
@@ -346,12 +441,13 @@ public class WinScripts {
             if (p.length == 2 && !p[1].equals("null")) words.put(p[0], p[1]);
         }
         Files.createDirectories(work);
+        standInExe = compileStandIn();
         record Named(String name, Callable<Result> run) {}
         List<Named> scenes = new ArrayList<>(List.of(
             new Named("update-alive", WinScripts::updateAlive), new Named("update-silent", WinScripts::updateSilent),
             new Named("update-installer-fails", WinScripts::updateInstallerFails), new Named("restart", WinScripts::restart),
             new Named("restart-persons-quit", WinScripts::restartAfterPersonsQuit), new Named("ceiling", WinScripts::ceiling),
-            new Named("manual", WinScripts::manual), new Named("keeper", WinScripts::keeper)));
+            new Named("manual", WinScripts::manual), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused)));
         if (has("rollback.cmd")) scenes.add(new Named("rollback", WinScripts::rollback));
         ExecutorService pool = Executors.newFixedThreadPool(scenes.size());
         List<Future<Result>> futures = new ArrayList<>();
@@ -365,8 +461,14 @@ public class WinScripts {
             }
         }
         pool.shutdownNow();
+        // What the scenes left running (the kept build a hung update started): each scene's image is its own.
+        for (String image : images) {
+            new ProcessBuilder("taskkill", "/F", "/IM", image + ".exe").redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start().waitFor(20, TimeUnit.SECONDS);
+        }
         StringBuilder md = new StringBuilder("### The Windows scripts, run on Windows\n\n");
         md.append("This build's scripts (alive window ").append(aliveSeconds).append(" s")
+            .append(Files.readString(scripts.resolve("restart.cmd"), StandardCharsets.ISO_8859_1).contains("IMAGENAME") ? ", the old process by pid and image" : ", the old process by pid")
             .append(waitCeiling > 0 ? ", wait ceiling " + waitCeiling + " s" : ", no wait ceiling")
             .append(hold != null ? ", hold '" + hold + "'" : ", no hold").append("), each started as the app hands off, with no console.\n\n");
         md.append("| scenario | verdict | what was seen |\n|---|---|---|\n");
