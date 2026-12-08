@@ -89,3 +89,6 @@ decisions are at the top of each section, each with its date (UTC).
   flow/rhythm should not be monotonous". It runs after a chapter's facts are settled, rewrites prose only, and code
   holds every number, card name, proof and non-prose block identical before and after. Style measures are reported,
   never gates; kai's pick decides, asked as "reads better" apart from "teaches better".
+- 2026-12-08 · kai: the writing style is part of Ai's harness, not only the book's. One source in core, owned by
+  `claude/ai-lab`, read by Ai's prompt for everything it writes at length, by the lab as a variant, and by the book's
+  prose pass (`claude/guide-textbook`). It never touches card names, numbers, tool inputs or the person's own words.
