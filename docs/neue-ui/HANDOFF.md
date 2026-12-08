@@ -141,6 +141,26 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   that happens, on kai's tablet and phone, unasked.
 - Shots: `docs/neue-ui/shots/slice-3h/` (the bar with Ai's logo, the basic one, Ai off, ink; Settings' row, and Ai off).
 
+**Slice 4a, the builder** (board `01-builder`; slice 4's first part):
+- **The pool's head** in three lines: the search with `/`, `Filters…` (Medium while out or in use), `Advanced…`, `Hide`;
+  the lists (`All cards`, each list, `New list`) with `Text` and `Side` as words that stay on; the count in Label (with
+  `Let go to remove` while a deck card is carried over it, the frame round the pool gone).
+- **The lens row**: `Groups`, the set (`Set 1…`), `Foil`, `Extra`, `Side` as words that stay on (the boxed buttons and the
+  foil glyph gone), the count and the first question in Label, `As is  Fitted  Separate`. The deck's name in the bar stands
+  on this row's first word (`barEdge()` moved here from the deck column).
+- **The Groups panel**: no rule beside it, no box round a group; `Questions`/`Groups` heads with `1st  2nd`, figures in their
+  columns, each group's `Edit cards  ↑ ↓  Delete` under it (kept on every group, so nothing shifts under the pointer —
+  the board shows them under the chosen one only), `New group…`; the draft's `Cancel  Save group` on one line; `Share of
+  the deck` as words and figures (no bars, no fade between slides); `Palette  Prism…` and its colours, open as lines.
+- **The inspector**: `Hide`, `Nothing here.` in Title, `Artwork 1 / 2  ‹ ›`, folds with a Label and `−`/`+`, the type and
+  the standing in Label (no ✕), `Copies in the deck`.
+- **The deck's marks** (board `22`): a group's name on its tab as written, in Label (no capitals); the selected card's mark
+  one 2 dp ink line 4 dp out (`NeueCard`).
+- Not yet: `CardViewer`, `SearchStudio`, the legality drawer's rules picker, `TallBuilder`'s dock, `Showcase` — slice 4b.
+- **Numbers**: this container restarted on another host mid-slice and draws slower, so the builder's repaint is compared on
+  the new host: slice 3½'s code 155.6 ms median, slice 4a's 150.3 (`docs/neue-ui/shots/slice-4/builder-plain-paper`).
+- The ratchet falls by 39 more entries.
+
 ## 3. What is decided, and why
 
 kai (via the coordinator), 2026-12-07:
