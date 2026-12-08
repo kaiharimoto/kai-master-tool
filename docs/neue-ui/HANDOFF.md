@@ -160,6 +160,61 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
 - **Numbers**: this container restarted on another host mid-slice and draws slower, so the builder's repaint is compared on
   the new host: slice 3½'s code 155.6 ms median, slice 4a's 150.3 (`docs/neue-ui/shots/slice-4/builder-plain-paper`).
 - The ratchet falls by 39 more entries.
+- **Its fix** (`581b355`): on the tablet's narrow pool, Hide, Filters and Advanced took the whole search row and left the
+  field no width, so the emulator walk's tap on the field opened the filters (android-smoke 47962131207, pixel_tablet).
+  `SearchLine` (in `PoolPane.kt`) keeps the field at least 120 dp wide on one line, else gives it a line of its own with
+  the words under it. The desk's pool head is unchanged to the pixel (the 1920 × 1080 shot compared). Its runs:
+  android-smoke 47965106368 green on both emulators, build-app 47965106335. The line is one composable, `PoolSearchLine`,
+  which PoolPane and `PoolSearchTargetTest` both use: at the tablet's (240, 256, 288 dp), the phone dock's (336, 392) and
+  the desk's (372) widths the field keeps ≥ `SEARCH_FIELD_MIN` (120 dp) across and, to a finger, ≥ `TouchMetrics.MIN_PITCH`
+  down, a finger's tap on its centre focuses it and presses nothing beside it, and the desk keeps one line. With 4a's
+  one-row layout put back it fails: "the field is 13.0 dp across at 256 dp on a tablet".
+
+**Slice 4b, the other pages** (boards `02-decks`, `03-settings`, `06-ai`, `08-prep`; the rest by the same rules):
+- **Decks** (board `02`): rows with their covers, the name and its standing, counts, tags in words, the date; the row's
+  actions in the tags' place on hover; `New deck →` and `Import…` in the bar, the search on the page's first line.
+- **Settings** (board `03`): the page's subject and where it is stored (`Stored on this computer · v…`) in the bar (a
+  claim's `detail`); rows with no rule between them, the label in a three-module column.
+- **Prep** (board `08`): the event's name in the bar, its five tabs after it (a claim's new `after`, `BarSlot.Claim`) and
+  `New event…` on the right; the events down the left in words (the open one in ink, the days left beside each), no rule
+  beside them; the plan's choices as word rows; the odds' figure in Title with its range and games in words (the range
+  line gone); the countdown without squares; the policy's rules as lines; each check of `Ready to register` with
+  `Not yet`, `To do` or `Done` before it. Its heads are Labels across the Practice, Drills, Decklist and Day tabs.
+- **The Ai panel** (board `06`): the head in words — the name with its mark, the model's line (a press opens quick
+  settings), the context's figure (`≈40k`, no cells), `Crew…`, `Seminar…`, `More…`; what were icons (the brain, the
+  history, a new conversation, the setup, Close) are in `More…` on every form. `Teach…  Guide  About you…` under it.
+  `You` and Ai's name over the words, both in the column (no grey box); what Ai did as one quiet line joined by ` · `,
+  a failed step in ink (`Could not: …`); the fact-check as a quiet line that opens; card names under a reply as words.
+  The foot has no rule: the face, its name and `( ·_· )  what it is doing` (changed at once, no crossfade), the field
+  without a box, `Picture…  Speak  Talk` and `Enter sends  Send`. `AiName` sets the name in Label everywhere.
+  Headings and bold words in replies are Medium (two weights).
+- **Every page's drawn boxes and lines** that were chrome went (44 hairline boxes, a dozen dividers across the Ai panels,
+  the Mapper, Shootout, Format, Siding, Prep, the seminar and effects views). **Chosen rows** are the triangle before the
+  row (`FocusMark`), never an inverted row: the Mapper's starters and lines, Stress sets and hands, Puzzles and their goal
+  chooser, Training's ladder; Training's verdict is `Passed`/`Not passed` in words; Shootout's answer boxes take a
+  heavier rule on hover instead of inverting; the phone dock's tabs are words with a 2 dp rule under the one in use.
+- **Kept, by board `22`**: marks on cards are plates (Siding's OUT/IN, Shootout's tags, the Mapper's `Set`), as the
+  duel's ATK/DEF plate is; the Mapper's share bars and plots are data, not chrome.
+- Not yet: Siding's and Format's own chrome beyond the boxes, the start screen, the reader's controls, `CardViewer`,
+  `Showcase`; `SearchStudio` and the dialogs are slice 5. The builder's panes wait for `LAYOUT.md` (§6).
+- **The caption's paper halo** (approved 2026-12-08): on a flat ground each glyph of the caption is stroked first in the
+  ground's colour, `TriangleCursor.HALO` (2 dp) outside the letter, then drawn in ink, so it reads over a dense column;
+  shaped by the letters, never a rectangle (`CursorLayer`, `CURSOR.md` §1). Over a card it is still paper edged in ink.
+- **The site, the coordinator's five conditions** (the publisher is this branch's since 3½):
+  1. a closed list of files: `SitePublish.FILES` is `index.html` and the mark's five; `SiteLawTest` pins the list, holds
+     every `upload` to the page or a mark file, one `http.put` and no delete, post or patch;
+  2. take-down leaves the icon files (it never deletes) and now says so: "The icon files stay, so the address keeps its
+     icon.";
+  3. a file there that the app did not write is named before Publish: each upload keeps git's blob hash of what it wrote
+     (`SiteState.written`, in `<data>/site/site.json`); the dialog reads the repository's hashes as it opens, and
+     `SitePublish.foreign` names each file Publish would write over that holds something else (a file an older build wrote
+     counts as the app's by `pageHash`/`assetsHash`), in the dialog's words before the person says yes (Publish waits for
+     the reading);
+  4. only the person's click (`SiteLawTest`, unchanged);
+  5. the icon links are relative and og:url and og:image are built from the site's own address (`SiteHeadTest`).
+- **Merged**: `main` at 28651ae (the 3DS port retired, the emulator walk's retry when Android never starts the app) and
+  `claude/neue-ui-material` at 6c42621 (`MATERIAL.md`, `LAYOUT.md`, their pages and tools); NEUE-UI §9.2 now points at
+  `docs/neue-ui/MATERIAL.md`.
 
 ## 3. What is decided, and why
 
@@ -256,6 +311,10 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
   target is its words plus a few pixels, no longer a box). The table's throw (668,635) held. Fix them from the job's
   `lounge-smoke` artifact (its numbered screenshots), and prove it locally: `./gradlew :guest:guestBundle
   -Pmastertool.android=true`, then `NODE_PATH=/opt/node-tools/node_modules tools/lounge/smoke.sh`.
+- **A word control's padding is part of its width** (`Action`, each option of `Choice.row`: `WORD_PAD` either side), so
+  in a column its words stand 8 dp in from the Label above them (Prep's plan, Settings), where the boards align them.
+  Moving the words back by an offset would also move their hit area and close up the bar's gaps; the fix wants the hit
+  area grown outside the layout bounds instead. Slice 5's, with the dialogs' fields.
 - `WindowHandoverTest.aHandoverCalledOffBringsTheTreeBack` is frame-timing and flaky on CI (failed once on `dbf48e2`, passed
   on its re-run and 3 of 3 locally). Re-run, don't chase it.
 

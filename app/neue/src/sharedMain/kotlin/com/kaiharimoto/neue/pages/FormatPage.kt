@@ -296,15 +296,15 @@ private fun WebList(webs: Webs, open: DeckWeb?, modifier: Modifier) {
                 Modifier
                     .fillMaxWidth()
                     .height(36.dp)
-                    .background(animatedColor(if (on) c.ink else if (hovered) c.ink06 else Color.Transparent))
                     .hoverable(source)
                     .cursorPointer(caption = if (on) null else "Open")
-                    .clickable(interactionSource = source, indication = null) { webs.selectedId = w.id }
-                    .padding(horizontal = 8.dp),
+                    .clickable(interactionSource = source, indication = null) { webs.selectedId = w.id },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MuText(w.name.ifBlank { "Untitled web" }, Modifier.weight(1f), style = MuType.body(LocalMuFonts.current).copy(fontSize = 14.sp), color = if (on) c.paper else c.ink, maxLines = 1)
-                Mono("${w.entries.size}", color = if (on) c.paper else c.ink45)
+                // The web open on the page: the triangle before it and its name in Medium, never an inverted row (Neue UI).
+                FocusMark(on, Modifier.padding(end = NuGrid.unit * 2))
+                Words(w.name.ifBlank { "Untitled web" }, Modifier.weight(1f), medium = on, maxLines = 1)
+                Label("${w.entries.size}", quiet = !on)
             }
         }
     }
@@ -530,7 +530,8 @@ private fun FieldTile(
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FocusMark(current, Modifier.padding(end = NuGrid.unit * 2))
+                // The deck on the builder has the triangle before its name; the others' names stand on the covers' edge.
+                if (current) FocusMark(true, Modifier.padding(end = NuGrid.unit * 2))
                 Words(stored.entry.name, medium = true, maxLines = 2)
             }
             Label("${deck.main.size} · ${deck.extra.size} · ${deck.side.size}" + if (current) " · on the builder" else "", quiet = !hovered)
