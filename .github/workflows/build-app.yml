@@ -14,6 +14,8 @@ on:
       - 'tools/budgets.json'
       - 'tools/budgets.py'
       - 'tools/compare.py'
+      - 'tools/configs/**'
+      - 'tools/harness/WinScripts.java'
       - 'tools/mapper-train/**'
       - '.github/workflows/build-app.yml'
   pull_request:
@@ -23,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       soak:
-        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}]. Empty: the build as always.'
+        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}], or kai for every entry of tools/configs/kai.json with a soak form. Empty: the build as always.'
         required: false
         default: ''
         type: string
@@ -60,6 +62,15 @@ jobs:
           name: core-test-report
           path: app/core/build/reports/tests/jvmTest
           if-no-files-found: ignore
+
+      # This build's Windows scripts as WindowsScriptsExportTest wrote them, for the job that runs them on Windows.
+      - name: Upload the Windows scripts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-scripts
+          path: app/core/build/windows-scripts
+          if-no-files-found: error
+          retention-days: 7
 
   # The Lounge's browser table (docs/LOUNGE.md) is the same code compiled to WebAssembly: :core's tests run
   # again on Node, where a JVM-only call or an order that leans on the JVM's HashMap shows, and the duel
@@ -376,7 +387,9 @@ jobs:
             echo "### Studio shots against the last release ($baseline)"
             echo
             echo '```'
-            python3 tools/compare.py "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/studio" "$RUNNER_TEMP/compare" || true
+            python3 tools/compare.py "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/studio" "$RUNNER_TEMP/compare" \
+              --sheet "$RUNNER_TEMP/sheet/contact-sheet.png" \
+              --title "Studio shots: ${GITHUB_SHA::8} on ${GITHUB_REF_NAME}, against the last release ($baseline)" || true
             echo '```'
             echo
             echo "The sheets (before | after, the difference ×12 under them) are the studio-compare artifact."
@@ -404,6 +417,130 @@ jobs:
           path: ${{ runner.temp }}/compare/*.png
           if-no-files-found: ignore
           retention-days: 14
+
+      # One picture for a reviewer (harness PLAN item 4: a slice was accepted unseen because a shot takes four minutes to
+      # make): every shot that moved or is new, labelled, before | after | difference, in an artifact of its own.
+      - name: Upload the contact sheet
+        id: sheet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-contact-sheet
+          path: ${{ runner.temp }}/sheet/contact-sheet.png
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Link the contact sheet
+        if: always() && steps.sheet.outputs.artifact-url
+        run: |
+          {
+            echo "**One picture of what moved:** [the contact sheet](${{ steps.sheet.outputs.artifact-url }}) (a single PNG; \`gh run download ${{ github.run_id }} -n studio-contact-sheet\`)."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The update, rollback, restart, manual-update and keeper scripts run on a real Windows machine (IMPROVEMENTS #36): every
+  # other test reads them as text, and 1.2.19's update waited no time because `timeout` needs a console, which text cannot
+  # show (kai's PC, 2026-12-07). Each is started as the app hands off to it (cmd /c from a process with no console, javaw),
+  # against stand-ins: a short-lived old build, a .cmd new build that writes alive.json or stays silent, a msiexec stand-in
+  # ahead of the real one, and the real msiexec given a file that is no installer. tools/harness/WinScripts.java says
+  # what each did. Windows minutes bill double: no Gradle here, the scripts come from the core tests' artifact.
+  windows-scripts:
+    if: ${{ !inputs.soak }}
+    name: Windows scripts
+    needs: core-tests
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/harness
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-scripts
+          path: ${{ runner.temp }}/scripts
+
+      - name: Run them as the app does
+        shell: pwsh
+        run: |
+          javac -d "$env:RUNNER_TEMP/harness" tools/harness/WinScripts.java
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Start-Process javaw -ArgumentList '-cp', "$env:RUNNER_TEMP/harness", 'WinScripts', "$env:RUNNER_TEMP/scripts", "$env:RUNNER_TEMP/work", "$env:RUNNER_TEMP/results.md" -Wait -PassThru
+          if (Test-Path "$env:RUNNER_TEMP/results.md") {
+            Get-Content "$env:RUNNER_TEMP/results.md" | Add-Content $env:GITHUB_STEP_SUMMARY
+            Get-Content "$env:RUNNER_TEMP/results.md"
+          } else {
+            Write-Host "::error::the harness wrote no results (exit $($p.ExitCode))"
+          }
+          exit $p.ExitCode
+
+      - name: Upload what the scripts did
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-scripts-run
+          path: ${{ runner.temp }}/work
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # kai's PC as kai leaves it (docs/harness/CONFIGS.md): every state in tools/configs/kai.json that the studio can put the app
+  # in, shot and held to the entry's own budget. The studio's pages at rest drew nothing while kai's PC drew 235 frames a
+  # second (1.2.20, DECISIONS 2026-12-08): they were never measured in kai's state. Its own job, beside the studio's, so that
+  # job's time is its own. The list's check fails an entry with no budget, or a flag the studio would ignore; an entry that
+  # waits on something the studio cannot do yet is said in the summary, and runs by itself once the studio's sources show it.
+  kai-configs:
+    if: ${{ !inputs.soak }}
+    name: kai's configurations
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The list and its tests
+        run: |
+          python3 -m unittest discover -s tools/configs -p 'test_*.py'
+          python3 tools/configs/kai.py check
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Week
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # The studio job's card pool and art, read only: that job saves the week's cache.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/mastertool-studio
+          key: studio-cache-${{ steps.week.outputs.week }}
+          restore-keys: studio-cache-
+
+      - name: Shoot each ready entry and hold it to its budget
+        run: python3 tools/configs/kai.py shoot --out "$RUNNER_TEMP/kai" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kai-configs
+          path: |
+            ${{ runner.temp }}/kai/*.png
+            ${{ runner.temp }}/kai/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   # The Windows memory soak, run only when a dispatch asks for it (docs/PERFORMANCE.md §1).
   soak:
