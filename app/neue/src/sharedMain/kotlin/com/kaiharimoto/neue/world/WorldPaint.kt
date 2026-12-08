@@ -71,12 +71,7 @@ import com.kaiharimoto.neue.ai.ChatCard
 import com.kaiharimoto.neue.ai.MarkdownBlock
 import com.kaiharimoto.neue.ai.cardNamed
 import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.world.type.Help
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.Mono
 import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.world.type.Small
-import com.kaiharimoto.neue.world.type.Body
 import com.kaiharimoto.neue.world.type.WorldType
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalKeepCase
@@ -768,3 +763,38 @@ private fun TablePaint(h: NeueHolders, table: WorldTable) {
         }
     }
 }
+
+/*
+ * The words the World's paint sets (NEUE-UI §11: Ai's computer, drawn as a picture of one): a board's notes, ticks and
+ * table cells here, and the avatar's plate in `desk/DeskAvatar.kt`, in the World's own tiers ([WorldType]). They live in
+ * the paint's own file, since content alone draws them.
+ * Content keeps its look, so these keep theirs. The World's chrome — the windows' bars, the taskbar, the launcher, every
+ * app's own rows — sets its words with Neue UI's kit (Words, Label, Title) and never these.
+ */
+
+/** Body: prose, a row's words, a table's cell. Ink by default. */
+@Composable
+internal fun Body(text: String, modifier: Modifier = Modifier, color: Color = Mu.colors.ink, maxLines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
+    MuText(text, modifier, WorldType.body(LocalMuFonts.current, LocalPhone.current), color, maxLines, align)
+
+/** Label: the line under a row — a source, a hint, a count. Ink-70 by default: read, but after the row. */
+@Composable
+internal fun Small(text: String, modifier: Modifier = Modifier, color: Color = Mu.colors.ink70, maxLines: Int = Int.MAX_VALUE) =
+    MuText(text, modifier, WorldType.label(LocalMuFonts.current, LocalPhone.current), color, maxLines)
+
+/** A hint, an empty state's words: the label tier (the kit's 11 sp help text is below the World's floor). */
+@Composable
+internal fun Help(text: String, modifier: Modifier = Modifier, color: Color = Mu.colors.ink70, maxLines: Int = Int.MAX_VALUE) =
+    MuText(text, modifier, WorldType.label(LocalMuFonts.current, LocalPhone.current), color, maxLines)
+
+/** A number in data, an address: [data] is the chart's tier, for ticks beside their marks. */
+@Composable
+internal fun Mono(text: String, modifier: Modifier = Modifier, color: Color = Mu.colors.ink70, data: Boolean = false, align: TextAlign? = null, maxLines: Int = 1) {
+    val f = LocalMuFonts.current
+    MuText(text, modifier, if (data) WorldType.data(f) else WorldType.mono(f, LocalPhone.current), color, maxLines, align)
+}
+
+/** A board's kind or a column's head, in the paint's small capitals. Never a sentence, never a file's name. */
+@Composable
+internal fun Micro(text: String, modifier: Modifier = Modifier, color: Color = Mu.colors.ink70, maxLines: Int = 1, align: TextAlign? = null) =
+    MuText(MicroCaps.of(text, LocalKeepCase.current), modifier, WorldType.micro(LocalMuFonts.current), color, maxLines, align)

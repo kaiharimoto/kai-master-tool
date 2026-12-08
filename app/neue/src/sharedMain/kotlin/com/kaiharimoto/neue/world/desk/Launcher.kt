@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -194,7 +195,7 @@ private fun Names(refs: List<AppRef>, h: NeueHolders, open: (AppRef) -> Unit) {
 
 /** A row of the launcher that opens something: a line high, its words its name (§6.1). */
 @Composable
-private fun LauncherRow(caption: String?, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun LauncherRow(caption: String?, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val touch = LocalTouchFirst.current
     Row(
         Modifier

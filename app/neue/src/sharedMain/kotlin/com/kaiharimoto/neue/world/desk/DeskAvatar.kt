@@ -63,8 +63,8 @@ import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuMotion
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.world.type.Small
+import com.kaiharimoto.neue.world.Mono
+import com.kaiharimoto.neue.world.Small
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlin.math.PI
