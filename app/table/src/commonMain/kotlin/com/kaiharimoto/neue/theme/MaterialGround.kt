@@ -566,14 +566,19 @@ internal fun DrawScope.drawGround(state: MaterialGroundState, paper: Color, alph
 /** The window's Material ground, for the kit's menus, tips, notes and dialogs (§10); null on a flat look. */
 val LocalMaterialGround = staticCompositionLocalOf<MaterialGroundState?> { null }
 
-/** How far a held rect's ground fades into the live ground round it: a 12 dp blur of the rect (§10). */
+/**
+ * How far a held rect's ground fades into the live ground round it (§10): a 12 dp blur, of the rect grown by the blur, so
+ * the ground is whole to the rect's edge (the menu's padding is on ground, as the flat looks' paper is) and fades out past it
+ * with no edge. A blur of the rect itself left the page's words at half strength under a menu's padding (the studio's
+ * `material-3/menu-shader`, before).
+ */
 private val HOLD_BLUR = 12.dp
 
 /**
  * A menu, a tip or a note on Material (§10): its rect held, so the ground's layers fade to the flat ground inside it over
- * 28 dp, and the ground drawn again over the page there, its alpha a 12 dp blur of the rect — the words stand on ground
- * with no edge. The blur is two gradients across and down (a blurred rectangle is the product of two blurred steps), made
- * once per size.
+ * 28 dp, and the ground drawn again over the page there, its alpha a 12 dp blur of the rect grown by 12 dp — the words and
+ * the menu's padding stand on whole ground with no edge. The blur is two gradients across and down (a blurred rectangle is
+ * the product of two blurred steps), made once per size.
  */
 @Composable
 fun Modifier.materialHold(state: MaterialGroundState): Modifier {
@@ -594,9 +599,10 @@ fun Modifier.materialHold(state: MaterialGroundState): Modifier {
         .drawWithCache {
             val w = size.width
             val h = size.height
-            val bounds = Rect(-blur, -blur, w + blur, h + blur)
-            val across = Brush.horizontalGradient(colorStops = profile(w, blur), startX = -blur, endX = w + blur)
-            val down = Brush.verticalGradient(colorStops = profile(h, blur), startY = -blur, endY = h + blur)
+            val reach = 2 * blur
+            val bounds = Rect(-reach, -reach, w + reach, h + reach)
+            val across = Brush.horizontalGradient(colorStops = profile(w, blur), startX = -reach, endX = w + reach)
+            val down = Brush.verticalGradient(colorStops = profile(h, blur), startY = -reach, endY = h + reach)
             val layer = Paint()
             onDrawBehind {
                 state.frame
@@ -611,18 +617,23 @@ fun Modifier.materialHold(state: MaterialGroundState): Modifier {
         }
 }
 
-/** One edge of a blurred rect, [len] long, its edges blurred [blur] either way: the stops of its alpha, smoothstep. */
+/**
+ * One edge of the held rect's blur, [len] long: the rect grown by [blur] each way and blurred [blur] either side of that,
+ * so the alpha is whole over the rect and falls to nothing 2 × [blur] past it, smoothstep. The stops run over the rect and
+ * that reach each way.
+ */
 private fun profile(len: Float, blur: Float): Array<Pair<Float, Color>> {
-    val total = len + 2 * blur
+    val reach = 2 * blur
+    val total = len + 2 * reach
     val xs = FloatArray(2 * (EDGE_STOPS + 1)) { i ->
         val t = (i % (EDGE_STOPS + 1)) / EDGE_STOPS.toFloat()
-        (if (i <= EDGE_STOPS) -blur else len - blur) + 2 * blur * t
+        (if (i <= EDGE_STOPS) -reach else len) + reach * t
     }
     xs.sort()
     fun edge(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
     return Array(xs.size) { i ->
         val x = xs[i]
-        ((x + blur) / total).coerceIn(0f, 1f) to Color.Black.copy(alpha = edge((x + blur) / (2 * blur)) * edge((len + blur - x) / (2 * blur)))
+        ((x + reach) / total).coerceIn(0f, 1f) to Color.Black.copy(alpha = edge((x + reach) / reach) * edge((len + reach - x) / reach))
     }
 }
 
