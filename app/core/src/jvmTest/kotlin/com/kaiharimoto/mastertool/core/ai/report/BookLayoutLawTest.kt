@@ -122,6 +122,24 @@ class BookLayoutLawTest {
                 assertTrue(b.b <= d.height + 0.01f, "$at: ${b.what} reaches ${b.b}, under the piece's ${d.height}")
                 assertTrue(b.r <= d.width + 0.5f && b.l >= -0.01f, "$at: ${b.what} runs from ${b.l} to ${b.r}, outside the piece's ${d.width}")
             }
+            // Nor above its top (2026-12-08): a formula's numerator drawn there would be lost under whatever stands above. A
+            // word by its capital's top (frame A hangs capitals from the line), anything drawn by its own edge.
+            d.flat().filterIsInstance<Drawing.Text>().forEach { t ->
+                val top = t.baseline - faces.byWeight.getValue(t.weight).capHeight(t.size)
+                assertTrue(top >= -0.5f, "$at: “${t.text}” starts at $top, above the piece's top")
+            }
+            // A name's mark and its art stand a little over the capital by design (BookMarks.draw), into the gap above; a
+            // figure's marks and a formula's bars and brackets (the "figure" and "math" groups) never do.
+            fun groups(ops: List<Drawing.Op>): List<Drawing.Op> = ops.flatMap { o ->
+                when {
+                    o is Drawing.Group && (o.kind == "figure" || o.kind == "math") -> o.ops
+                    o is Drawing.Group -> groups(o.ops)
+                    o is Drawing.Clip -> groups(o.ops)
+                    o is Drawing.Faded -> groups(o.ops)
+                    else -> emptyList()
+                }
+            }
+            drawn(Drawing(d.width, d.height, groups(d.ops))).forEach { b -> assertTrue(b.t >= -0.5f, "$at: ${b.what} starts at ${b.t}, above the piece's top") }
             assertTrue(d.flat().none { it is Drawing.Text && it.text.endsWith("…") }, "$at: a word cut with …")
         }
     }
@@ -187,6 +205,12 @@ class BookLayoutLawTest {
                     summary = "What it does, how often it starts, what it is made of, and what to check before you pass.",
                     sections = listOf(
                         GuideBook.Section(title = "The deck", blocks = listOf(Block.Cells(), Block.Text("A paragraph.", label = "Why"))),
+                        // A fraction whose numerator is a binomial with an expression on top, and one nested deeper (the
+                        // orchestrator, 2026-12-08: the phone's reader seemed to lose the first's numerator).
+                        GuideBook.Section(title = "Formulas stacked high", blocks = listOf(
+                            Block.Formula("P(at least one) = 1 - frac(binom(D - c, h), binom(D, h))", "Every hand that is not a hand with none."),
+                            Block.Formula("P(both) = 1 - frac(binom(D - a, h) + binom(D - b, h) - binom(D - a - b, h), binom(D, h))", "Inclusion and exclusion."),
+                        )),
                         GuideBook.Section(title = "A table too wide", blocks = listOf(Block.Table(
                             listOf("Choice", "When you have it", "When you do not", "Why it matters", "Odds"),
                             listOf(

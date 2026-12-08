@@ -217,6 +217,24 @@ class BookTextbookTest {
     }
 
     @Test
+    fun aFractionsNumeratorIsDrawnAboveItsBarOnEveryGrid() {
+        // The orchestrator, 2026-12-08: in the phone's reader the numerator of P(at least one) seemed missing. It is drawn —
+        // the reader's running head stood over it — and this holds it: on the phone and the desk, D − c above the bar.
+        listOf(BookGrid.PHONE, BookGrid.DESK).forEach { g ->
+            val flow = BookFlow.of(faces, book, grid = g)
+            val d = flow.block(Block.Formula("P(at least one) = 1 - frac(binom(D - c, h), binom(D, h))", "Every hand.", id = "f"))
+                .first().pieces.first().drawing
+            val words = d.flat().filterIsInstance<Drawing.Text>()
+            val bar = d.flat().filterIsInstance<Drawing.Line>().map { minOf(it.top1, it.top2) } + d.flat().filterIsInstance<Drawing.FillRect>().map { it.top }
+            val c = words.filter { it.text.trim() == "c" || it.text.contains("c") && it.text.contains("D") }
+            assertTrue(c.isNotEmpty(), "${g.name}: the numerator's D − c is drawn: ${words.joinToString { it.text }}")
+            assertTrue(bar.isNotEmpty(), "${g.name}: the fraction has its bar")
+            val barTop = bar.max()
+            assertTrue(c.all { it.baseline < barTop && it.baseline > 0f }, "${g.name}: D − c stands above the bar (${c.map { it.baseline }} against $barTop)")
+        }
+    }
+
+    @Test
     fun theContentsShowEveryTitleWholeAndRunOverPagesByMeasure() {
         val flow = BookFlow.of(faces, book)
         val piece = flow.contents(book.chapters, flow.back { "" }) { "9" }
