@@ -34,12 +34,12 @@ class BookTextbookTest {
     @Test
     fun theSampleTextbookDrawsAsAPdfAndAPage() {
         val marks = BookMarks(card = { n -> n.takeIf { pictures[it] != null } }, stats = BookSample.cannonsStats)
-        val pdf = BookPdf.render(book, type, { pictures[it] }, null, "8 December 2026", marks = marks, extra = BookSample.cannonsExtra)
+        val pdf = BookPdf.render(book, type, { pictures[it] }, null, "8 December 2026", deck = BookSample.textbookMain, marks = marks, extra = BookSample.cannonsExtra)
         File("build/report-samples").apply { mkdirs() }.resolve("textbook.pdf").writeBytes(pdf)
         assertTrue(String(pdf, Charsets.ISO_8859_1).startsWith("%PDF-"))
-        val slides = com.kaiharimoto.mastertool.core.ai.report.book.BookSlides.render(book, type, { pictures[it] }, null, "8 December 2026", marks = marks, extra = BookSample.cannonsExtra)
+        val slides = com.kaiharimoto.mastertool.core.ai.report.book.BookSlides.render(book, type, { pictures[it] }, null, "8 December 2026", deck = BookSample.textbookMain, marks = marks, extra = BookSample.cannonsExtra)
         File("build/report-samples").resolve("textbook-slides.pdf").writeBytes(slides)
-        val html = BookHtml.render(book, GuideTestType.raw, faces, { null }, "8 December 2026", marks = marks, fallback = GuideTestType.fallback, extra = BookSample.cannonsExtra)
+        val html = BookHtml.render(book, GuideTestType.raw, faces, { null }, "8 December 2026", deck = BookSample.textbookMain, marks = marks, fallback = GuideTestType.fallback, extra = BookSample.cannonsExtra)
         File("build/report-samples").resolve("textbook.html").writeText(html)
         assertTrue("class=\"figure\"" in html && "class=\"math\"" in html, "the charts' marks and the formulas' bars are groups of their own")
     }
@@ -214,6 +214,19 @@ class BookTextbookTest {
         val words = flow.block(choice).flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }.joinToString(" ")
         val three = com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts.percent(com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts.atLeast(1, 3, 40, 5).p)
         assertTrue("with 3, $three" in words && "Why three" in words && "Computed" in words, words)
+    }
+
+    @Test
+    fun theSamplesSmallWorldTableIsTheDecksOwn() {
+        // The sample deck as printed: every monster a DARK Fiend but Fuwalos, which shares only its Level with Arianna.
+        val main = BookSample.textbookMain
+        val lady = "Lady Labrynth of the Silver Castle"
+        val arianna = "Arianna the Labrynth Servant"
+        val fuwalos = "Mulcharmy Fuwalos"
+        val paths = Lookups.smallWorld(main, BookSample.cannonsStats, listOf(lady, arianna, fuwalos)).targets.toMap()
+        assertEquals(emptyList(), paths[lady], "two DARK Fiends share two things: no bridge reaches Lady")
+        assertEquals(listOf(Lookups.Route(arianna, fuwalos)), paths[arianna])
+        assertEquals(listOf(Lookups.Route(fuwalos, arianna)), paths[fuwalos])
     }
 
     @Test

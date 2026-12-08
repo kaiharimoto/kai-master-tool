@@ -75,9 +75,25 @@ object BookSample {
                         Block.Objectives(listOf("Say why each starter is in the deck, and what a copy fewer would cost.", "Read a choice's odds line and say what it changes.")),
                     ),
                 ),
+                GuideBook.Section(
+                    title = "Why the deck runs no Small World",
+                    blocks = listOf(
+                        Block.Text(
+                            "A card that searches by likeness wants a deck of unlike monsters, and this one is the opposite. Every monster in it " +
+                                "is a DARK Fiend but one, and two DARK Fiends already share two of the five things [[Small World]] compares: one " +
+                                "too many for it to cross. [[#tab-small-world]] is worked out from the deck's own cards. The single monster that is " +
+                                "not a Fiend opens the only routes there are, and they lead nowhere new.",
+                        ),
+                        Block.Lookup(Lookups.SMALL_WORLD, title = "Small World, in this deck", cards = listOf("Arianna the Labrynth Servant", "Mulcharmy Fuwalos")),
+                        Block.Caption("Only Fuwalos and Arianna share exactly one thing, their Level, so each can bring only a second copy of itself.", ref = "tab-small-world"),
+                    ),
+                ),
             ),
         )
     }
+
+    /** The sample's main deck, every copy, from its roles: what its Small World table and its counts are worked out from. */
+    val textbookMain: List<String> by lazy { textbook.roles.flatMap { r -> r.cards.flatMap { c -> List(c.copies) { c.card } } } }
 
     /**
      * A made-up Extra Deck for the Cannons chapter (the repository is public: nobody's list), every copy: two Xyz of Rank 2,
@@ -88,7 +104,10 @@ object BookSample {
         "One-Star Wisp", "Three-Star Chimera", "Five-Star Hydra", "Seven-Star Golem",
     )
 
-    /** What the made-up cards are: the Extra Deck's frames and Levels or Ranks, and the board's. */
+    /**
+     * What the sample's cards are: the made-up Extra Deck's frames and Levels or Ranks, the board's, and the sample deck's
+     * main-deck monsters as printed (for its Small World table).
+     */
     val cannonsStats: (String) -> CardStats? = { name ->
         when (name) {
             "Two-Star Sentry" -> CardStats("xyz", 2)
@@ -98,6 +117,16 @@ object BookSample {
             "Three-Star Chimera" -> CardStats("fusion", 3)
             "Five-Star Hydra" -> CardStats("fusion", 5)
             "Seven-Star Golem" -> CardStats("fusion", 7)
+            // The sample deck's main-deck monsters, as printed (YGOPRODeck's card data), for its Small World table.
+            "Arianna the Labrynth Servant" -> CardStats("effect", 4, "Fiend", "DARK", 1600, 2100)
+            "Labrynth Stovie Torbie" -> CardStats("effect", 2, "Fiend", "DARK", 0, 2000)
+            "Labrynth Chandraglier" -> CardStats("effect", 3, "Fiend", "DARK", 1500, 0)
+            "Lady Labrynth of the Silver Castle" -> CardStats("effect", 8, "Fiend", "DARK", 3000, 2900)
+            "Lovely Labrynth of the Silver Castle" -> CardStats("effect", 8, "Fiend", "DARK", 2900, 1900)
+            "Arias the Labrynth Butler" -> CardStats("effect", 6, "Fiend", "DARK", 1500, 2500)
+            "Labrynth Cooclock" -> CardStats("effect", 1, "Fiend", "DARK", 0, 0)
+            "Absolute King Back Jack" -> CardStats("effect", 1, "Fiend", "DARK", 0, 0)
+            "Mulcharmy Fuwalos" -> CardStats("effect", 4, "Winged Beast", "WIND", 100, 600)
             "Seven-Star Dragon" -> CardStats("effect", 7)
             "Two-Star Hound" -> CardStats("effect", 2)
             Lookups.CARD_NAME -> CardStats("trap")

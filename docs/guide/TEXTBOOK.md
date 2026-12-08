@@ -311,6 +311,12 @@ chapter with no `abstract` or no `objectives`.
    and a written one), `sample-3-cannons.png` (the Cannons table and the stepper's first frames), `sample-4-argument.png`
    (a thesis and a weakness argued, a note, a term, a card choice with its odds, objectives, the glossary).
    `BookSample.textbook` is the book they are drawn from; its cards show grey where the tests have no art.
+   After the corrections of 2026-12-08: `sample-5-maths-formula.png` (equation (11.1) numbered because the next line
+   refers to it, the one after unnumbered), `sample-6-maths-worked.png`, `sample-7-cannons-table.png` (every even total
+   "No pair makes it." — the made-up Fusions are all odd Levels), `sample-8-cannons-step.png` (step 3 cites (12.1)),
+   `sample-9-small-world.png` (worked out from the sample deck's printed monsters: one route each way, through the only
+   monster that is not a DARK Fiend), and `sample-10-links-desk.png` (the web page on the desk; "Table 10.1" in the
+   paragraph is an anchor over the words, landing on the table).
 2. `chart` (`figure` group), its tests, the stress book.
 3. `formula`, `worked`, `GuideFacts` (tests against `HandOdds`).
 4. `matrix`, `lookup` (`cannons`), `stepper`; the reader's Back and Next.

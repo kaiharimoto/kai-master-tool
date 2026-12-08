@@ -74,9 +74,11 @@ class BookLayoutLawTest {
 
     /** Every piece the flow lays out for [book] on [g]: the cover's, each chapter's opener and sections, every board after a step. */
     private fun pieces(book: GuideBook, g: BookGrid, aside: Boolean): List<Pair<String, BookFlow.Piece>> {
-        // The Extra Deck the textbook's Cannons table and stepper are worked out from, with the cards' stats.
+        // The Extra Deck the textbook's Cannons table and stepper are worked out from, with the cards' stats; the main deck its
+        // Small World table is (every copy of the book's roles).
+        val main = book.roles.flatMap { r -> r.cards.flatMap { c -> List(c.copies) { c.card } } }.ifEmpty { null }
         val flow = BookFlow.of(
-            faces, book, grid = g, aside = aside, marks = BookMarks(card = { it }, stats = BookSample.cannonsStats),
+            faces, book, main, grid = g, aside = aside, marks = BookMarks(card = { it }, stats = BookSample.cannonsStats),
             extra = listOf("Muckraker From the Underworld") + BookSample.cannonsExtra, side = listOf("Dimension Shifter"),
         )
         val out = mutableListOf<Pair<String, BookFlow.Piece>>()

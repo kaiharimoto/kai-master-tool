@@ -34,8 +34,8 @@ class BookFrameATest {
     private val book = BookSample.textbook
     private val marks = BookMarks(card = { n -> n.takeIf { it in book.cards() } }, stats = BookSample.cannonsStats)
 
-    private val phone by lazy { BookPdf.recorded(book, type, marks = marks, extra = BookSample.cannonsExtra) }
-    private val slides by lazy { BookSlides.recorded(book, type, marks, extra = BookSample.cannonsExtra) }
+    private val phone by lazy { BookPdf.recorded(book, type, marks = marks, extra = BookSample.cannonsExtra, deck = BookSample.textbookMain) }
+    private val slides by lazy { BookSlides.recorded(book, type, marks, extra = BookSample.cannonsExtra, deck = BookSample.textbookMain) }
 
     /**
      * Every word a page sets: outside any group, and inside a chart's or a formula's (`figure`, `math`), which are set by

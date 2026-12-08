@@ -75,9 +75,12 @@ object BookPdf {
     }
 
     /** Every page as drawn, for the tests: what each page recorded, its pieces placed where the PDF places them. */
-    internal fun recorded(book: GuideBook, type: BookType, notes: BookNotes = BookNotes(), marks: BookMarks = BookMarks.NONE, extra: List<String>? = null): List<Drawing> {
+    internal fun recorded(
+        book: GuideBook, type: BookType, notes: BookNotes = BookNotes(), marks: BookMarks = BookMarks.NONE, extra: List<String>? = null,
+        deck: List<String>? = null,
+    ): List<Drawing> {
         val shown = GuideBook.forExport(book, GuideBook::kept)
-        val flow = BookFlow.of(Faces.of(type), shown, null, null, marks, GRID, extra = extra)
+        val flow = BookFlow.of(Faces.of(type), shown, deck, null, marks, GRID, extra = extra)
         val paper = Paper(type, { null }, { null }, null, shown.title, recording = true)
         Layout(paper, shown, flow, "1 October 2026", null, notes).run()
         return paper.recordings()
