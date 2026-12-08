@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.swarm
 
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,13 +67,19 @@ fun SwarmJournalDialog(h: NeueHolders) {
                 scope.launch { said = s.reverse(e.campaign, e.n, JournalOutcome.UNDONE, DecidedBy.DESK, "") }
             }, onKeep = {
                 scope.launch { said = s.reverse(e.campaign, e.n, JournalOutcome.KEPT, DecidedBy.DESK, "") }
-            }, onAgree = { s.agree(e.campaign, e.n); said = "Marked as looked at." }) }
+            }, onAgree = { s.agree(e.campaign, e.n); said = "Marked as looked at." }, onTap = { kind ->
+                // One-tap feedback (AUTONOMY §3): the person's word on the decision, the loop's ground truth.
+                scope.launch {
+                    val kept = withContext(Dispatchers.IO) { h.ai.feedback.tap(Feedback.swarm(e.campaign, e.n), kind) } != null
+                    said = if (kept) "Marked ${if (kind == Feedback.GOOD) "good" else "not good"}." else "That could not be marked."
+                }
+            }) }
         }
     }
 }
 
 @Composable
-private fun EntryRow(e: JournalEntry, onUndo: () -> Unit, onKeep: () -> Unit, onAgree: () -> Unit) {
+private fun EntryRow(e: JournalEntry, onUndo: () -> Unit, onKeep: () -> Unit, onAgree: () -> Unit, onTap: (String) -> Unit) {
     val c = Mu.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Body("${e.n}. ${e.title}", maxLines = 2)
@@ -90,6 +97,8 @@ private fun EntryRow(e: JournalEntry, onUndo: () -> Unit, onKeep: () -> Unit, on
             if (e.outcome == JournalOutcome.KEPT || (e.outcome == JournalOutcome.HELD && e.undo.isNotEmpty())) MuButton("Undo", onUndo, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
             if (e.outcome == JournalOutcome.UNDONE || e.outcome == JournalOutcome.HELD) MuButton("Keep", onKeep, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
             MuButton("Agree", onAgree, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            MuButton("Good", { onTap(Feedback.GOOD) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            MuButton("Not good", { onTap(Feedback.NOT_GOOD) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
         }
     }
 }

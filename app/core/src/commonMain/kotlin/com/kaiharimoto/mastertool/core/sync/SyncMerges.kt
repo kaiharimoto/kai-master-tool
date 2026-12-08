@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.Archived
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.BrainMarks
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec
@@ -107,6 +108,10 @@ object SyncMerges {
      * Ai's predictions (Phase I, I.6): every one either side said, once each by its id — a copy one side settled over the
      * other's still open — in the order they were said. Never lost to the newer file, as two devices both add.
      */
+    /** The person's feedback (AUTONOMY §3): every tap either side was given, once each by id, oldest first. */
+    fun feedback(mine: ByteArray, theirs: ByteArray): ByteArray =
+        Feedback.write(Feedback.merge(Feedback.read(mine.decodeToString()), Feedback.read(theirs.decodeToString()))).encodeToByteArray()
+
     fun predictions(mine: ByteArray, theirs: ByteArray): ByteArray {
         val all = (Predictions.read(mine.decodeToString()) + Predictions.read(theirs.decodeToString()))
             .groupBy { it.id }.values.map { copies -> copies.firstOrNull { !it.open } ?: copies.first() }

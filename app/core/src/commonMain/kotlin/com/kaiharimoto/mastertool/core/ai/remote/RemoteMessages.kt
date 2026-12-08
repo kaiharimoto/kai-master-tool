@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.remote
 
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback as FeedbackTaps
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import kotlinx.serialization.SerialName
@@ -60,6 +61,15 @@ sealed interface RemoteMessage {
      * fingerprint as the phone was shown it (`Schedules.print`): signed, and a confirm is refused when the schedule has
      * changed since — a yes is to what the person saw.
      */
+    /**
+     * The person's one-tap feedback on a crew's change (AUTONOMY §3): good, not good or not now ([Feedback.KINDS]). Ground truth
+     * the loop is graded by, so signed like a Review, over the change as the phone showed it ([RemoteMessages.print]); the
+     * desk works the print out again before it keeps the tap.
+     */
+    @Serializable
+    @SerialName("feedback")
+    data class Feedback(val conversation: String, val change: String, val kind: String, val approval: Approval? = null, val print: String = "") : RemoteMessage
+
     @Serializable
     @SerialName("schedule")
     data class Schedule(val id: String, val op: String, val print: String = "", val approval: Approval? = null) : RemoteMessage
@@ -111,6 +121,9 @@ object RemoteMessages {
     val REPLIES = setOf(YES, NO, ASSUME)
     val SCHEDULE_OPS = setOf("pause", "resume", "confirm")
 
+    /** A tap's words on the phone's prompt. */
+    val FEEDBACK_WORDS: Map<String, String> = mapOf(FeedbackTaps.GOOD to "good", FeedbackTaps.NOT_GOOD to "not good", FeedbackTaps.NOT_NOW to "not now")
+
     /** Heavy Swarm's words (Phase X). */
     /** Reverse to keep or undo; "agree" marks a decision looked at and agreed with (§5.8), which counts for calibration. */
     val SWARM_TO = setOf("keep", "undo", "agree")
@@ -149,6 +162,8 @@ object RemoteMessages {
             (if (m.deckName.isBlank()) "" else " on ${m.deckName.trim().take(80)}") + ": ${m.brief.trim()}?"
         // What the change is goes on the prompt (2026-12): the person signs the change they read, one at a time.
         is RemoteMessage.Review -> (if (m.keep) "Keep this change of $name's" else "Undo this change of $name's") +
+            asked.trim().take(160).let { if (it.isBlank()) "?" else ": $it?" }
+        is RemoteMessage.Feedback -> "Mark this change of $name's " + (FEEDBACK_WORDS[m.kind] ?: "?") +
             asked.trim().take(160).let { if (it.isBlank()) "?" else ": $it?" }
         is RemoteMessage.Schedule -> when (m.op) {
             "pause" -> "Pause this schedule?"
@@ -198,6 +213,7 @@ object RemoteMessages {
         is RemoteMessage.Start -> "start" to "${m.profile}/${m.minutes}/${Sha256.hex(m.brief)}/${Sha256.hex(m.deck)}"
         // The change as the phone showed it is signed with its number (the review of slice 10).
         is RemoteMessage.Review -> "review" to "${m.conversation}/${m.change}/${if (m.keep) "keep" else "undo"}/${m.print}"
+        is RemoteMessage.Feedback -> "feedback" to "${m.conversation}/${m.change}/${m.kind}/${m.print}"
         is RemoteMessage.Schedule -> "schedule" to "${m.id}/${m.op}/${m.print}"
         // Heavy Swarm: every one is signed, over what its card showed.
         is RemoteMessage.SwarmReverse -> "swarm-reverse" to "${m.campaign}/${m.n}/${m.to}/${m.print}/${Sha256.hex(m.why)}" + (if (m.sampled) "/sampled" else "")
@@ -218,6 +234,7 @@ object RemoteMessages {
             is RemoteMessage.Answer -> listOf(m.conversation, m.question, m.print)
             is RemoteMessage.Review -> listOf(m.conversation, m.change, m.print)
             is RemoteMessage.Schedule -> listOf(m.id, m.op, m.print)
+            is RemoteMessage.Feedback -> listOf(m.conversation, m.change, m.kind, m.print)
             is RemoteMessage.Start, is RemoteMessage.Stop -> emptyList()
             is RemoteMessage.SwarmReverse -> listOf(m.campaign, m.to, m.print)
             is RemoteMessage.SwarmReverseBatch -> listOf(m.campaign, m.to, m.print)
@@ -242,6 +259,7 @@ object RemoteMessages {
             is RemoteMessage.Start -> m.approval
             is RemoteMessage.Review -> m.approval
             is RemoteMessage.Schedule -> m.approval
+            is RemoteMessage.Feedback -> m.approval
             is RemoteMessage.Stop -> null
             is RemoteMessage.SwarmReverse -> m.approval
             is RemoteMessage.SwarmReverseBatch -> m.approval
@@ -279,6 +297,12 @@ object RemoteMessages {
                 else -> null
             }
             is RemoteMessage.Schedule -> if (m.op !in SCHEDULE_OPS) "a schedule is paused, resumed or confirmed from the phone" else null
+            is RemoteMessage.Feedback -> when {
+                m.kind !in FeedbackTaps.KINDS -> "feedback is good, not good or not now"
+                m.change.toIntOrNull()?.takeIf { it > 0 } == null -> "a change is named by its number"
+                m.print.isBlank() -> "feedback is signed as the phone showed the change"
+                else -> null
+            }
             is RemoteMessage.SwarmReverse -> when {
                 m.to !in SWARM_TO -> "a decision is kept, undone or agreed with"
                 m.n <= 0 -> "a decision is named by its number"

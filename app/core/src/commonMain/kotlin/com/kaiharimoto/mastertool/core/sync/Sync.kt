@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
 import kotlinx.serialization.Serializable
@@ -129,6 +130,9 @@ enum class ConflictRule {
 
     /** Sleep's archive of a deck (2026-12): merged three ways by entry, an undo's removal kept ([SyncMerges.brainArchive]). */
     BRAIN_ARCHIVE,
+
+    /** The person's one-tap feedback (AUTONOMY §3): every tap either side was given, once each by id ([SyncMerges.feedback]). */
+    FEEDBACK,
 }
 
 /** This device's side of a sync: what it holds, and how it takes in what others changed. */
@@ -165,6 +169,7 @@ object Sync {
         path.startsWith("ai/playbooks/") && path.endsWith(".json") -> ConflictRule.PLAYBOOK
         path.startsWith("ai/evidence/") && path.endsWith(".json") -> ConflictRule.LEDGER
         path == "ai/" + Schedules.PATH -> ConflictRule.SCHEDULES
+        path == "ai/" + Feedback.FILE -> ConflictRule.FEEDBACK
         // The remote's letters and the desk's answers (2026-12): each file written by one device alone, so the newer is the one.
         path.startsWith("ai/mail/") -> ConflictRule.NEWER
         path.startsWith("ai/brain/") && path.endsWith("/items.json") -> ConflictRule.BRAIN_MARKS

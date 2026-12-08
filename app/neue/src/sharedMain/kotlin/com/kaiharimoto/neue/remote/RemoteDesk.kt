@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.remote
 
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback as FeedbackTaps
 import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
@@ -65,7 +66,7 @@ class RemoteDesk(private val ai: AiState) {
     }
 
     /** One waiting change as the phone is shown it, with its print ([RemoteMessages.print]). */
-    private fun change(conversation: String, w: CrewWrite): RemoteFeed.Change {
+    internal fun change(conversation: String, w: CrewWrite): RemoteFeed.Change {
         val what = when {
             w.entries.isNotEmpty() -> "${w.entries.size} playbook entries"
             w.added.isNotEmpty() || w.removed.isNotEmpty() -> "+${w.added.size} −${w.removed.size} entries"
@@ -128,6 +129,15 @@ class RemoteDesk(private val ai: AiState) {
             } else {
                 reviews.undo(m.conversation, n)?.let { error(it) } ?: "Undone."
             }
+        }
+        // The person's one-tap feedback from the phone (AUTONOMY §3): on the change their phone showed, kept as their word.
+        is RemoteMessage.Feedback -> {
+            val n = m.change.toIntOrNull() ?: error("A change is named by its number.")
+            val w = ai.crews.reviews.of(m.conversation).firstOrNull { it.n == n } ?: error("That change is not in this crew's review.")
+            if (change(m.conversation, w).print != m.print) error("That change is not the one your phone showed: open the review again.")
+            withContext(Dispatchers.IO) { ai.feedback.tap(FeedbackTaps.crew(m.conversation, n), m.kind, via = "phone:" + device.name.take(60)) }
+                ?: error("That could not be marked.")
+            "Marked ${RemoteMessages.FEEDBACK_WORDS[m.kind] ?: m.kind}."
         }
         is RemoteMessage.SwarmReverse, is RemoteMessage.SwarmReverseBatch, is RemoteMessage.SwarmSteer,
         is RemoteMessage.SwarmRoute, is RemoteMessage.SwarmClass, is RemoteMessage.SwarmStart -> swarm(device, m)

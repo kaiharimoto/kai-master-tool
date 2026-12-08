@@ -2374,6 +2374,20 @@ class OldDataTest {
     }
 
     /**
+     * AUTONOMY §3 (checkpoint 3): the person's feedback as its first build writes it, `ai/feedback.jsonl`, a line a tap.
+     * Every later build reads these lines whole; a line of a kind or target it does not know is passed by, never fatal.
+     */
+    @Test
+    fun feedbackTapsAsFirstWrittenAreRead() {
+        val text = """{"id":"9f2c","at":1765000000000,"target":"crew:c1/3","kind":"good"}""" + "\n" +
+            """{"id":"9f2d","at":1765000060000,"target":"swarm:camp1/12","kind":"not_good","via":"phone:Kai's phone"}""" + "\n"
+        val taps = com.kaiharimoto.mastertool.core.ai.feedback.Feedback.read(text)
+        assertEquals(listOf("9f2c", "9f2d"), taps.map { it.id })
+        assertEquals("desk", taps[0].via)
+        assertEquals("phone:Kai's phone", taps[1].via)
+    }
+
+    /**
      * G2: the decision log reads the stores as older builds wrote them. A crew's write kept before K6 (no `why`), a proposal
      * decided with no word of who, and a swarm entry with no `by`: each names no one, and is read as kai's, never as Claude's.
      */

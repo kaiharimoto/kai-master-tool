@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.operator
 
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
+import com.kaiharimoto.mastertool.core.ai.feedback.Tap
 import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.trace.RunTrace
@@ -29,6 +31,8 @@ data class DigestInput(
     val lastDigest: Long = 0,
     /** The newest release's paired measures ([PairedMeasures.latest]), or empty. */
     val measures: String = "",
+    /** The person's one-tap feedback, every tap kept ([Feedback]); null where it could not be read. */
+    val feedback: List<Tap>? = null,
 )
 
 /**
@@ -126,6 +130,8 @@ object OperatorDigest {
         append(". [crashes/, operator/alive.json]\n")
         // AUTONOMY §4.4: the release against the one before, on records the loop never writes; each deck's in desk_measures.
         if (d.measures.isNotBlank()) append("Measures: ").append(d.measures).append(" [operator/hours.json, crashes/, ai/traces/; desk_measures]\n")
+        // AUTONOMY §3 and A14: the person's taps in the window, and when they have been quiet, the sentence Claude reads.
+        d.feedback?.let { append(Feedback.digest(it, d.from, d.to)).append("\n") }
 
         // Missed check-ins (G3): a reader past the cadence it declared.
         CheckIns.missed(d.readers, d.to).forEach { append("Missed: ").append(CheckIns.words(it, time)).append(" [operator/readers.json]\n") }
