@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.lab
 
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -45,6 +46,11 @@ class LabReadingTest {
         assertEquals(1, r.pairs)
         assertEquals(1, r.leftOut)
         assertEquals("one pair: no interval", r.measures.first { it.name == "words" }.call)
+        // One pair has no interval, kept as none: the reading is written as JSON, which cannot hold ±∞ (the lab's first CI run).
+        assertTrue(r.measures.all { it.low == null && it.high == null })
+        val written = Json.encodeToString(LabReading.Reading.serializer(), r)
+        assertEquals(r, Json.decodeFromString(LabReading.Reading.serializer(), written))
+        assertTrue(r.words().any { "no interval" in it })
     }
 
     @Test

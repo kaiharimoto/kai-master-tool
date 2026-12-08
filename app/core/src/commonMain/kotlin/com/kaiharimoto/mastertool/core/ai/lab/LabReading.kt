@@ -20,8 +20,9 @@ object LabReading {
         val a: Double,
         val b: Double,
         val meanDiff: Double,
-        val low: Double,
-        val high: Double,
+        /** The 95 % interval of B − A; null with fewer than two pairs, where there is none (never ±∞, which JSON cannot hold). */
+        val low: Double? = null,
+        val high: Double? = null,
         /** Pairs where B was higher, and where A was. */
         val bUp: Int,
         val aUp: Int,
@@ -72,7 +73,7 @@ object LabReading {
                 )
             }
             measures.forEach { m ->
-                add("${m.name}: A ${num(m.a)}, B ${num(m.b)}; B − A ${num(m.meanDiff)} (${num(m.low)} to ${num(m.high)}), p ${fmt(m.p)} — ${m.call}.")
+                add("${m.name}: A ${num(m.a)}, B ${num(m.b)}; B − A ${num(m.meanDiff)} (${m.low?.let(::num) ?: "no interval"}${m.high?.let { " to ${num(it)}" } ?: ""}), p ${fmt(m.p)} — ${m.call}.")
             }
         }
     }
@@ -187,17 +188,18 @@ object LabReading {
     fun measure(name: String, pairs: List<Pair<Double, Double>>): Measure {
         val ok = pairs.filter { !it.first.isNaN() && !it.second.isNaN() }
         val n = ok.size
-        if (n == 0) return Measure(name, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, 1.0, 0, "nothing to read")
+        if (n == 0) return Measure(name, 0.0, 0.0, 0.0, null, null, 0, 0, 1.0, 0, "nothing to read")
         val d = ok.map { it.second - it.first }
         val mean = d.average()
         val sd = if (n > 1) sqrt(d.sumOf { (it - mean) * (it - mean) } / (n - 1)) else 0.0
-        val half = if (n > 1) t95(n - 1) * sd / sqrt(n.toDouble()) else Double.POSITIVE_INFINITY
-        val low = mean - half
-        val high = mean + half
+        // One pair has no interval: said so, and kept as none (2026-12-08: ±∞ here stopped the reading being written at all).
+        val half = if (n > 1) t95(n - 1) * sd / sqrt(n.toDouble()) else null
+        val low = half?.let { mean - it }
+        val high = half?.let { mean + it }
         val bUp = d.count { it > 0 }
         val aUp = d.count { it < 0 }
         val call = when {
-            n < 2 -> "one pair: no interval"
+            low == null || high == null -> "one pair: no interval"
             low > 0 -> "B higher, shown at 95 %"
             high < 0 -> "A higher, shown at 95 %"
             else -> "no difference shown"

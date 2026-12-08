@@ -408,9 +408,12 @@ class Labs(
     private fun armOf(runs: List<Pair<RunRecord, GuideMeasures>>, run: String): String =
         runs.firstOrNull { (r, _) -> "${r.seq.toString().padStart(2, '0')}-${r.arm}" == run }?.first?.arm ?: run.substringAfter('-')
 
+    /** The reading, kept beside the runs. A reading that cannot be written is logged, never the end of the trial that made it. */
     private fun writeReading(plan: TrialPlan) {
-        val r = reading(plan.id) ?: return
-        write(LabPaths.reading(plan.id), json.encodeToString(LabReading.Reading.serializer(), r))
+        runCatching {
+            val r = reading(plan.id) ?: return
+            write(LabPaths.reading(plan.id), json.encodeToString(LabReading.Reading.serializer(), r))
+        }.onFailure { log("error", plan.id, words = "the reading was not written: ${it.message ?: it::class.simpleName}") }
     }
 
     // ---- the judge and kai's pick ---------------------------------------------------------------------------------------
