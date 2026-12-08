@@ -179,13 +179,13 @@
         "flags": []
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
-      "budgetWhy": "Provisional frame time and heap: kai's raster is 1.7 times the studio's 1920x1080 (2560x1380), where kai-desk-idle measured 296.8 ms median and 52 MB in run 47970752663; set at about twice the first reading at kai's raster once one exists. awakeFps 16: an idle face steps at most every 66 ms (docs/PERFORMANCE.md §1, rule 2). restFps 0: the rest law.",
+      "budgetWhy": "Frame time and heap at kai's raster (2560x1380 at 125 %), set at about twice the largest of three CI readings of kai-desk-idle there: 171.4/187.3 ms (run 47973471452), 165.7/181.9 ms (47976189113) and, every entry, 265.2-283.6 ms median and 273.9-300.5 ms p95 with heaps of 51-52 MB (47986991246); runners differ by about 1.7 times. awakeFps 16: an idle face steps at most every 66 ms (docs/PERFORMANCE.md §1, rule 2); 2.8-3.2 measured. restFps 0: the rest law.",
       "soak": {
         "window": "normal",
         "minutes": 25,
@@ -216,9 +216,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0,
         "parkedRestFps": 0
@@ -263,9 +263,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -300,9 +300,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -336,9 +336,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -381,9 +381,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -422,9 +422,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },
@@ -462,9 +462,9 @@
         ]
       },
       "budget": {
-        "medianMs": 1000,
-        "p95Ms": 1100,
-        "heapMb": 160,
+        "medianMs": 570,
+        "p95Ms": 600,
+        "heapMb": 120,
         "awakeFps": 16,
         "restFps": 0
       },

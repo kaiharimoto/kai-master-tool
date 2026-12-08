@@ -17,7 +17,8 @@ in hand, no display rate. The Windows soak ran a fresh install with no deck, Ai'
   - **studio**: flags added to the list's base, which is kai's window as read on the desk (the Builder maximised,
     interface scale 1.25, Ink, groups Fitted, a card selected, Chessy docked with an empty chat). Its size, 2560×1380 at
     125 %, is an inference, not a reading: desk_prefs gives the maximised window as 2048×1104 dp, which is the work area of
-    a 2560×1440 display at 125 % above the taskbar. Frame budgets are provisional until the first reading at that size.
+    a 2560×1440 display at 125 % above the taskbar. Frame budgets there are 570/600 ms and 120 MB, about twice the
+    largest of three CI readings (runs 47973471452, 47976189113, 47986991246), since runners differ by about 1.7 times.
     `groups` stays on although desk_prefs reads `groupsPanel` false, on the 2026-12-07 screenshot's word;
   - **tests**: jvm tests by class name, held by the job that runs their module's tests. A display's rate (60, 144,
     240 Hz) is a test's, on a vsync grid: the studio's frames are bound by its software raster;
