@@ -176,3 +176,10 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08 19:55Z. "Changing the count" is written into kai's Cannons chapter by the lead's own hand (kai's notes only);
   one older sentence in Example 3 reworded to pass the writer's repeated-sentence check, told to kai. Crew 1054d497's 16
   playbook entries stay kai's own Keep (outside-sourced, no check): the operator's Keep was refused by law, as it should be.
+- 2026-12-08 21:10Z. Released neue-v1.2.23 / v1.4.98 from main 7661d589 (checkpoint: double-tap, Files crash, spacing B,
+  operator-loop b8459b61, perf a11cd7a1, guide boards). Sessions merge main before their next push.
+- 2026-12-08 21:15Z. kai: "lets have it so that you can approve everything and have power -- seek to change anything that
+  would halt our run". The lead decides what waited on kai (design choices among shown options, checkpoints, reviews) and
+  tells kai after. Taken under it: the Cannons visual is the six panels; a legal deck stays in words ("Legal in TCG").
+  NOT taken under it without kai's specific yes: loosening the app's own safety rules (the target lock's options 1 and 2,
+  the operator keeping unverified outside-sourced writes, K6), the site, and anything irreversible.
