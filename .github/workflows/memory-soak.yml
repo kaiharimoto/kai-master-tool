@@ -10,7 +10,7 @@ on:
   workflow_call:
     inputs:
       runs:
-        description: 'The runs as JSON: [{"renderer","minutes","motion","ambient"}, …]'
+        description: 'The runs as JSON: [{"renderer","minutes","motion","ambient"}, …], or kai: every entry of tools/configs/kai.json with a soak form'
         required: true
         type: string
   workflow_dispatch:
@@ -50,7 +50,11 @@ jobs:
         env:
           CALLED: ${{ inputs.runs }}
         run: |
-          if [ -n "${CALLED:-}" ] && [ "${CALLED#[}" != "$CALLED" ]; then
+          if [ "${CALLED:-}" = "kai" ]; then
+            # kai's configurations (docs/harness/CONFIGS.md): each run carries its entry's id and window.
+            python3 tools/configs/kai.py check
+            echo "runs=$(python3 tools/configs/kai.py soaks)" >> "$GITHUB_OUTPUT"
+          elif [ -n "${CALLED:-}" ] && [ "${CALLED#[}" != "$CALLED" ]; then
             echo "runs=$CALLED" >> "$GITHUB_OUTPUT"
           else
             echo 'runs=[{"renderer":"${{ inputs.renderer }}","minutes":"${{ inputs.minutes }}","motion":"${{ inputs.motion }}","ambient":"${{ inputs.ambient }}"}]' >> "$GITHUB_OUTPUT"
@@ -58,7 +62,7 @@ jobs:
 
   soak:
     needs: plan
-    name: Soak (${{ matrix.renderer }}, ${{ matrix.motion }}, ambient ${{ matrix.ambient }})
+    name: Soak (${{ matrix.id && format('{0}, ', matrix.id) || '' }}${{ matrix.renderer }}, ${{ matrix.motion }}, ambient ${{ matrix.ambient }})
     strategy:
       fail-fast: false
       matrix:
@@ -96,19 +100,43 @@ jobs:
           fi
           cat "$cfg"
 
+      # kai's configurations (docs/harness/CONFIGS.md): a first start makes the app's database, then the entry's deck and
+      # preferences go into it (Chessy docked on the Builder, as kai leaves it), and the first start's log is set aside.
+      - name: kai's configuration ${{ matrix.id }}
+        if: ${{ matrix.id }}
+        shell: pwsh
+        run: |
+          . tools/configs/windows.ps1
+          $exe = Get-ChildItem app/neue/build/compose/binaries/main/app/*/*.exe | Select-Object -First 1
+          $data = "$env:APPDATA/NeueMasterTool"
+          $p = Start-Process -FilePath $exe.FullName -PassThru
+          $w = Wait-AppWindow $p 180
+          $until = (Get-Date).AddSeconds(120)
+          while (-not (Get-ChildItem $data -Filter *.db -ErrorAction SilentlyContinue) -and (Get-Date) -lt $until) { Start-Sleep 2 }
+          Start-Sleep 20
+          Close-App $p $w
+          python tools/configs/kai.py seed --data "$data" --id "${{ matrix.id }}"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (Test-Path "$data/logs") { Move-Item "$data/logs" "$env:RUNNER_TEMP/first-start" }
+
       - name: Run and sample
         shell: pwsh
         env:
           MINUTES: ${{ matrix.minutes }}
           MOTION: ${{ matrix.motion }}
           RENDERER: ${{ matrix.renderer }}
+          WINDOW: ${{ matrix.window || 'normal' }}
         run: |
+          . tools/configs/windows.ps1
           $exe = Get-ChildItem app/neue/build/compose/binaries/main/app/*/*.exe | Select-Object -First 1
           if ($env:RENDERER -ne 'auto') { $env:SKIKO_RENDER_API = $env:RENDERER }
           $p = Start-Process -FilePath $exe.FullName -PassThru
           Add-Type -AssemblyName System.Windows.Forms
+          # The window as the run asks: minimised to the taskbar, or on screen behind another window (kai's states).
+          $w = Wait-AppWindow $p 180
+          if ($w) { Set-WindowState $w $env:WINDOW } else { Write-Host "::warning::no window found for the app" }
           $out = "$env:RUNNER_TEMP/samples.csv"
-          "seconds,privateMb,workingSetMb" | Out-File $out -Encoding ascii
+          "seconds,privateMb,workingSetMb,foreground,iconic" | Out-File $out -Encoding ascii
           $start = Get-Date
           $end = $start.AddMinutes([double]$env:MINUTES)
           $next = $start
@@ -129,7 +157,8 @@ jobs:
               $q = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
               if ($q) {
                 $t = [int]((Get-Date) - $start).TotalSeconds
-                "$t,$([int]($q.PrivateMemorySize64 / 1MB)),$([int]($q.WorkingSet64 / 1MB))" | Out-File $out -Append -Encoding ascii
+                $fg, $ic = Get-WindowState $w
+                "$t,$([int]($q.PrivateMemorySize64 / 1MB)),$([int]($q.WorkingSet64 / 1MB)),$fg,$ic" | Out-File $out -Append -Encoding ascii
               }
               $next = $next.AddSeconds(10)
             }
@@ -138,16 +167,22 @@ jobs:
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/soak" | Out-Null
           Copy-Item $out "$env:RUNNER_TEMP/soak/"
           Copy-Item "$env:APPDATA/NeueMasterTool/logs/*" "$env:RUNNER_TEMP/soak/" -ErrorAction SilentlyContinue
+          if (Test-Path "$env:RUNNER_TEMP/first-start") { Copy-Item "$env:RUNNER_TEMP/first-start" "$env:RUNNER_TEMP/soak/first-start" -Recurse }
           Get-ChildItem "$env:APPDATA/NeueMasterTool" -Filter "hs_err*" -Recurse -ErrorAction SilentlyContinue | Copy-Item -Destination "$env:RUNNER_TEMP/soak/"
 
       - name: Summary
         run: |
           python3 tools/perf/soak_summary.py "$RUNNER_TEMP/soak" \
-            "renderer=${{ matrix.renderer }} motion=${{ matrix.motion }} ambient=${{ matrix.ambient }} minutes=${{ matrix.minutes }}" \
+            "renderer=${{ matrix.renderer }} motion=${{ matrix.motion }} ambient=${{ matrix.ambient }} minutes=${{ matrix.minutes }} window=${{ matrix.window || 'normal' }}" \
             | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # An entry of kai's configurations is held to its own soak budget, and to the state it claims (its window, its faces).
+      - name: kai's configuration, held to its budget
+        if: ${{ matrix.id }}
+        run: python3 tools/configs/kai.py soak-verdict "$RUNNER_TEMP/soak" "${{ matrix.id }}" | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: memory-soak-${{ matrix.renderer }}-${{ matrix.motion }}-${{ matrix.ambient }}
+          name: memory-soak-${{ matrix.id || format('{0}-{1}-{2}', matrix.renderer, matrix.motion, matrix.ambient) }}
           path: ${{ runner.temp }}/soak

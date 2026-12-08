@@ -14,6 +14,7 @@ on:
       - 'tools/budgets.json'
       - 'tools/budgets.py'
       - 'tools/compare.py'
+      - 'tools/configs/**'
       - 'tools/mapper-train/**'
       - '.github/workflows/build-app.yml'
   pull_request:
@@ -23,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       soak:
-        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}]. Empty: the build as always.'
+        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}], or kai for every entry of tools/configs/kai.json with a soak form. Empty: the build as always.'
         required: false
         default: ''
         type: string
@@ -380,6 +381,60 @@ jobs:
           path: ${{ runner.temp }}/compare/*.png
           if-no-files-found: ignore
           retention-days: 14
+
+  # kai's PC as kai leaves it (docs/harness/CONFIGS.md): every state in tools/configs/kai.json that the studio can put the app
+  # in, shot and held to the entry's own budget. The studio's pages at rest drew nothing while kai's PC drew 235 frames a
+  # second (1.2.20, DECISIONS 2026-12-08): they were never measured in kai's state. Its own job, beside the studio's, so that
+  # job's time is its own. The list's check fails an entry with no budget, or a flag the studio would ignore; an entry that
+  # waits on something the studio cannot do yet is said in the summary, and runs by itself once the studio's sources show it.
+  kai-configs:
+    if: ${{ !inputs.soak }}
+    name: kai's configurations
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The list and its tests
+        run: |
+          python3 -m unittest discover -s tools/configs -p 'test_*.py'
+          python3 tools/configs/kai.py check
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Week
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # The studio job's card pool and art, read only: that job saves the week's cache.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/mastertool-studio
+          key: studio-cache-${{ steps.week.outputs.week }}
+          restore-keys: studio-cache-
+
+      - name: Shoot each ready entry and hold it to its budget
+        run: python3 tools/configs/kai.py shoot --out "$RUNNER_TEMP/kai" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kai-configs
+          path: |
+            ${{ runner.temp }}/kai/*.png
+            ${{ runner.temp }}/kai/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   # The Windows memory soak, run only when a dispatch asks for it (docs/PERFORMANCE.md §1).
   soak:

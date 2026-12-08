@@ -1,0 +1,161 @@
+{
+  "about": "The states kai's PC is really in (docs/harness/CONFIGS.md). Each entry is one state, where it was seen, how the studio and the Windows soak put the app in it, and its budget. tools/configs/kai.py checks the list, shoots every ready entry in build-app.yml's job \"kai's configurations\" and holds it with tools/budgets.py; a dispatch of build-app.yml with soak=kai soaks every entry with a soak form. An entry that needs something the studio or the soak cannot do yet waits on it by name (needs), is said in the summary, and runs by itself once the studio's sources show it (met). Change a budget only with a reason in the commit.",
+  "observed": {
+    "on": "2026-12-08",
+    "from": "DECISIONS.md 2026-12-08 (the configuration of record, from readings of kai's desk); docs/PERFORMANCE.md §1 (kai's PC, desk_screenshot 2026-12-07 at rest); build-app.yml f4826f1 (kai's window at rest, 2026-12-07)",
+    "os": "Windows 11",
+    "renderer": "DIRECT3D",
+    "displayHz": 240,
+    "page": "Builder",
+    "theme": "INK",
+    "groupArrangement": "FITTED",
+    "persona": "chessy",
+    "panelOpen": true,
+    "readings": [
+      "1.2.20, 2026-12-08: 235 frames a second with the window visible, 63 minimised (DECISIONS.md, Performance)",
+      "1.2.18, 2026-12-04 to 06: private bytes grew 6.0 MB/s unattended and died at 52 GB; 16.2 MB/s in use (docs/PERFORMANCE.md §1)",
+      "2026-12-07 at rest: Ai's panel docked, two live Chessy faces, the empty chat's and the composer's (docs/PERFORMANCE.md §1)"
+    ]
+  },
+  "base": {
+    "studio": ["--page=builder", "--theme=ink", "--groups=true", "--arrange=fitted", "--persona=chessy", "--ai=empty", "--select=main:3"],
+    "prefs": {
+      "theme": "INK",
+      "groupsPanel": true,
+      "groupArrangement": "FITTED",
+      "defaultDeckId": "kai-configs",
+      "ai": {
+        "persona": "chessy",
+        "panelOpen": true,
+        "introSeen": true,
+        "takeover": "seen",
+        "connections": [{"id": "kai-configs", "provider": "anthropic", "label": "kai's configurations (no key)", "model": "claude-opus-5-5"}],
+        "active": "kai-configs"
+      },
+      "start": {"seen": "99.0.0"}
+    },
+    "deck": "lab.ydkx"
+  },
+  "needs": {
+    "rest-away": {
+      "what": "the studio measures rest as nobody can see the window: Ambient.gone(), minimised or ten minutes away (--rest=away)",
+      "who": "claude/perf (on its branch since 2026-12-08; reaches main with checkpoint 2)",
+      "flags": ["rest"],
+      "met": "\"away\"[^\\n]*Ambient\\.gone\\(\\)"
+    },
+    "rest-unfocused": {
+      "what": "the studio measures rest as a window that lost focus with input fresh: Ambient.rest(), not restNow() (--rest=unfocused)",
+      "who": "the studio (claude/perf, or the harness with the orchestrator's word)",
+      "flags": ["rest"],
+      "met": "\"unfocused\"[^\\n]*Ambient\\.rest\\(\\)|Ambient\\.rest\\(\\)[^\\n]*\"unfocused\""
+    },
+    "held": {
+      "what": "the studio keeps Ambient.held as NeueEffects does (Ambient.held = h.showsWork()), so --ai-working is Ai at work to the rest rule; without it Ai working at rest is measured as plain rest",
+      "who": "the studio (claude/perf, or the harness with the orchestrator's word)",
+      "flags": [],
+      "met": "Ambient\\.held\\s*="
+    },
+    "hz": {
+      "what": "the studio paces frames at a display's rate (--hz=N); until then a page is measured at the studio's own pace, unthrottled",
+      "who": "claude/perf (its rest shots at 60, 144 and 240 Hz)",
+      "flags": ["hz"],
+      "met": "map\\[\"hz\"\\]",
+      "blocks": false
+    },
+    "keyless-model": {
+      "what": "the packaged app keeps Ai at work with no key and no network (a scripted connection), so a soak can leave Ai working overnight",
+      "who": "nobody yet: a candidate for docs/IMPROVEMENTS.md",
+      "flags": [],
+      "met": null
+    }
+  },
+  "configs": [
+    {
+      "id": "kai-desk-idle",
+      "state": "kai's window on the Builder: Ink, groups Fitted, a card selected, Chessy docked with an empty chat. Then nobody for a minute; the window keeps focus and Ai is not working.",
+      "seen": "DECISIONS.md 2026-12-08; docs/PERFORMANCE.md §1 (desk_screenshot at rest, 2026-12-07)",
+      "studio": {"flags": [], "needs": ["hz"]},
+      "budget": {"medianMs": 530, "p95Ms": 600, "heapMb": 120, "awakeFps": 16, "restFps": 0},
+      "budgetWhy": "Frame time and heap as builder-kai's (tools/budgets.json). awakeFps 16: an idle face steps at most every 66 ms (docs/PERFORMANCE.md §1, rule 2); builder-chessy measured 5.1 awake in run 47946468279. restFps 0: the rest law.",
+      "soak": {
+        "window": "normal",
+        "minutes": 25,
+        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "faces": "chessy", "page": "Builder"},
+        "budgetWhy": "1.2.18 grew 6.0 MB/s at rest; 0.05 MB/s is 180 MB an hour, a bound that still names a leak inside one soak. framesPerMinute 0: the rest law, held to the median of the minute lines from minute 3."
+      }
+    },
+    {
+      "id": "kai-desk-unfocused",
+      "state": "As kai-desk-idle, but kai has switched to another window: the app is on screen without focus.",
+      "seen": "DECISIONS.md 2026-12-08",
+      "studio": {"flags": ["--rest=unfocused"], "needs": ["rest-unfocused", "hz"]},
+      "budget": {"medianMs": 530, "p95Ms": 600, "heapMb": 120, "awakeFps": 16, "restFps": 0},
+      "budgetWhy": "As kai-desk-idle: focus lost is rest at once (docs/PERFORMANCE.md §1, the rest rule).",
+      "soak": {
+        "window": "unfocused",
+        "minutes": 25,
+        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "faces": "chessy", "page": "Builder"},
+        "budgetWhy": "As kai-desk-idle."
+      }
+    },
+    {
+      "id": "kai-desk-minimized",
+      "state": "As kai-desk-idle, minimised to the taskbar.",
+      "seen": "DECISIONS.md 2026-12-08: 63 frames a second minimised on 1.2.20",
+      "studio": {"flags": ["--rest=away"], "needs": ["rest-away", "hz"]},
+      "budget": {"medianMs": 530, "p95Ms": 600, "heapMb": 120, "awakeFps": 16, "restFps": 0},
+      "budgetWhy": "As kai-desk-idle; nobody can see a minimised window (checkpoint 2: minimised 0).",
+      "soak": {
+        "window": "minimized",
+        "minutes": 25,
+        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "faces": "chessy", "page": "Builder"},
+        "budgetWhy": "As kai-desk-idle."
+      }
+    },
+    {
+      "id": "kai-ai-working-idle",
+      "state": "A crew or a long answer at work; kai left the window focused on the Builder and went away more than a minute ago, under ten.",
+      "seen": "DECISIONS.md 2026-12-08 (left while Ai works; faces rest after a minute whether or not Ai works)",
+      "studio": {"flags": ["--ai-working=Working"], "needs": ["held", "hz"]},
+      "budget": {"medianMs": 530, "p95Ms": 600, "heapMb": 120, "awakeFps": 16, "restFps": 0},
+      "budgetWhy": "DECISIONS.md 2026-12-08: Ai working keeps only the work's own drawing awake. The studio's pretended turn streams nothing, so 0; if the work's own drawing asks for frames it is allowed by name (restFramesPerMinute with restWhy).",
+      "soak": {
+        "window": "normal",
+        "minutes": 25,
+        "needs": ["keyless-model"],
+        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "faces": "chessy", "page": "Builder"},
+        "budgetWhy": "As kai-desk-idle, under the same decision."
+      }
+    },
+    {
+      "id": "kai-ai-working-unfocused",
+      "state": "A crew at work while kai uses another window: the app on screen without focus.",
+      "seen": "DECISIONS.md 2026-12-08 (faces rest when unfocused, whether or not Ai works)",
+      "studio": {"flags": ["--ai-working=Working", "--rest=unfocused"], "needs": ["held", "rest-unfocused", "hz"]},
+      "budget": {"medianMs": 530, "p95Ms": 600, "heapMb": 120, "awakeFps": 16, "restFps": 0},
+      "budgetWhy": "As kai-ai-working-idle.",
+      "soak": {
+        "window": "unfocused",
+        "minutes": 25,
+        "needs": ["keyless-model"],
+        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "faces": "chessy", "page": "Builder"},
+        "budgetWhy": "As kai-desk-idle."
+      }
+    },
+    {
+      "id": "kai-overnight",
+      "state": "A crew left at work overnight: nobody there for more than ten minutes, often minimised.",
+      "seen": "DECISIONS.md 2026-12-08 (left overnight while Ai works, often minimised); docs/PERFORMANCE.md §1 (1.2.18 died at 8,829-8,861 s unattended)",
+      "studio": {"flags": ["--ai-working=Working", "--rest=away"], "needs": ["held", "rest-away", "hz"]},
+      "budget": {"medianMs": 530, "p95Ms": 600, "heapMb": 120, "awakeFps": 16, "restFps": 0},
+      "budgetWhy": "Away is rest whatever works (kit/Ambient.kt: held never past awayAfterMs).",
+      "soak": {
+        "window": "minimized",
+        "minutes": 25,
+        "needs": ["keyless-model"],
+        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "faces": "chessy", "page": "Builder"},
+        "budgetWhy": "As kai-desk-idle."
+      }
+    }
+  ]
+}
