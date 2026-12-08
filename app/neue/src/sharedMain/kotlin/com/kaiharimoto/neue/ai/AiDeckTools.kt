@@ -472,6 +472,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
     // ---- building ---------------------------------------------------------------
 
     private suspend fun waitFor(ms: Long = 5000, done: () -> Boolean): Boolean =
+        // not ambient: a tool waiting for its own work to finish, bounded by its timeout; it draws nothing
         withTimeoutOrNull(ms) { while (!done()) delay(40); true } ?: false
 
     /** Saves the open deck; a save that never says it is done is a failure said in words, never a tool that hangs (1.0.98). */

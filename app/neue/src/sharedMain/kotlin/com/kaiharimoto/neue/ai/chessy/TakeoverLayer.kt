@@ -81,9 +81,10 @@ fun TakeoverLayer(ai: AiState) {
         if (run.frozen != null) return@LaunchedEffect
         runCatching { focusManager.clearFocus(force = true) }
         keyboard?.hide()
-        // not ambient: the takeover's clock, only while it plays; at its end the picture holds still while Ai's question waits
-        // for an answer, so the loop stops there (it asked for every vsync until someone answered: a crew's fifth reply
-        // overnight started it with nobody there, and it drew all night; the crew soak, 2026-12-08). Skip restarts it.
+        // At its end the picture holds still while Ai's question waits for an answer, so the loop stops there: it asked for
+        // every vsync until someone answered, and a crew's fifth reply overnight started it with nobody there (the crew soak,
+        // 2026-12-08). Skip restarts it.
+        // not ambient: the takeover's clock, only while it plays, to its end; a cinematic someone set going is watched through
         while (tk.t < Takeover.END) {
             withFrameNanos { tk.tick() }
         }
