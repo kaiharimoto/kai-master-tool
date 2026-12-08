@@ -162,3 +162,11 @@ decisions are at the top of each section, each with its date (UTC).
   (design choices, releases that change stored data, the site, anything irreversible).
 - 2026-12-08 18:40Z. Cannons: the Fusion and the two Xyz are picked at resolution from the count then (kai). Labrynth
   Labyrinth is not a lever (a new chain after Cannons). "Cielo" in kai's notes is the Xyz, No More Bets!.
+- 2026-12-08 18:50Z. main is b1be5a9c: spacing B (976a1a55), the reader's margin-callout fix, the designer's docs and
+  `Lookups.Cannons.splits` (no caller yet). Build 48127692489 and walk 48127692683 green. Not released.
+- 2026-12-08 18:50Z. Correction to 17:55Z: the Cannons range for a target T is T to 2T-1, not T+1. Rank 0 Xyz exist
+  (the guide session checked the pool), so 0 + 0 + T is a real split. The lead's "no Rank 0" order was wrong and is
+  withdrawn.
+- 2026-12-08 18:50Z. Lock options 1 and 2 (a crew Claude started reads as light; a call attempted before the message
+  passes) are NOT built: the operator session's safety check refused the edit and the lead does not work round it.
+  They need kai's explicit word. The crew root's review (efad79d6) and REDTEAM C5 stand.
