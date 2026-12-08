@@ -191,6 +191,14 @@ fixes the frame:
   the pool every further tap adds again. The hold is the system's long-press
   delay, at least `DeskTouch.MIN_HOLD_MS` (`holdMs`), which honours Android's
   "touch and hold delay"; the pop-out's grid answers a tap at once.
+- **A second tap in the gap between two cards is still the first card's** (`gapTaps`, Neue UI, 2026-12-08). No card's
+  box reaches the gap, so a double-tap whose second tap drifted into it was lost: the tablet's emulator walk put it at
+  772 dp, in the 11 dp between columns eight and nine, and failed three runs running. Each deck section keeps a layer
+  behind its cards that counts a finger's taps there with the section's burst: within 24 dp and `DOUBLE_TAP_MS` of the
+  first card's tap it completes **that** card's double-tap and no other's (in Fitted and Separate, a gap between two
+  groups' pieces is a gap like any other); past either, or in another section, it is nothing; a first tap there starts
+  nothing; a mouse's click there is nothing. The rule is stated in `DeskTouch`, held by `DeskTouchTest` and `GapTapTest`.
+  The Siding board takes single taps only, so it has no gap to count.
 - **The carried card rides above the finger** (`core/input/CarryOffset`): at least
   64 dp wide, its bottom 12 dp over the fingertip, and the drop resolves at the
   **drawn** card's centre — the classic rule, "a drop lands where the card is

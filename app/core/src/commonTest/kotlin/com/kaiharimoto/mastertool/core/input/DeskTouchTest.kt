@@ -31,6 +31,30 @@ class DeskTouchTest {
         }
     }
 
+    /**
+     * A double-tap's second tap that drifts into the gap between two cards (the tablet's walk, 2026-12-08: column eight's card
+     * from 723 to 764.5 dp, the gap to 776.5, column nine from 777; the taps at 760 and 772) is the first card's double-tap,
+     * which is the right-click on that card and on no other; bounded by the burst's reach and its time, as on a card.
+     */
+    @Test
+    fun aDriftIntoTheGapIsTheFirstCardsDoubleTapAndNoFurther() {
+        // On the deck a double-tap is the right-click: removing a copy, of the card tapped first.
+        assertEquals(MouseAction.REMOVE, DeskTouch.resolve(MouseTarget.DECK, TouchGesture.DOUBLE_TAP))
+        assertEquals(DeskMouse.resolve(MouseTarget.DECK, MouseGesture.RIGHT_CLICK), DeskTouch.resolve(MouseTarget.DECK, TouchGesture.DOUBLE_TAP))
+        fun second(atX: Float, atY: Float, afterMs: Long): TapBurst.Kind {
+            val burst = TapBurst(repeats = false)
+            burst.press(0, 760f, 420f, 0)
+            burst.release(60)
+            burst.press(60 + afterMs, atX, atY, 0)
+            return burst.release(120 + afterMs).kind
+        }
+        assertEquals(TapBurst.Kind.DOUBLE_TAP, second(772f, 424f, 120), "the walk's drift into the gap")
+        // Past the burst's reach (24 dp), on the far side of the next card: a tap of its own, never a double-tap.
+        assertEquals(TapBurst.Kind.TAP, second(760f + TapBurst.SLOP_DP + 6f, 424f, 120), "a tap past the reach")
+        // Past the double-tap's time: a tap of its own.
+        assertEquals(TapBurst.Kind.TAP, second(772f, 424f, DeskTouch.DOUBLE_TAP_MS + 20), "a tap past the time")
+    }
+
     @Test
     fun noGestureMeansTwoThings() {
         DeskTouch.all.groupBy { it.target to it.gesture }.forEach { (key, rows) ->
