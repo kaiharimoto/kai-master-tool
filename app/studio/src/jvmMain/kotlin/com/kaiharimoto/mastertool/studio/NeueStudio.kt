@@ -257,6 +257,8 @@ fun neueMain(args: Array<String>) {
             if (map["ai-off"] == "true") h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
             // --touch=true: a tablet's touch idioms on the desk (a finger's switches, hints that say tap).
             map["touch"]?.let { h.neue.touchOverride = it == "true" }
+            // --settings-scroll=N: Settings scrolled N pixels, for a section below its first screen (The Lounge, the operator).
+            h.neue.studioSettingsScroll = map["settings-scroll"]?.toIntOrNull()
             // --lens=roles etc. is below; --dock=PEEK|HALF|FULL sets the phone's pool dock.
             map["dock"]?.let { d -> h.neue.update { it.copy(phoneDockStop = d.uppercase()) } }
             // --opponent=NAME with no web (slice 5): New opponent over the builder's own deck's Siding. The editor reads the

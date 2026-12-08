@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -110,6 +111,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 
 /** What Settings needs from outside the deck: the updater, the folders, the way to write back. */
 class SettingsHost(
@@ -152,6 +154,15 @@ class SettingsHost(
 fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
     val prefs = neue.prefs
     val scroll = rememberScrollState()
+    // The studio's picture of a section further down (`--settings-scroll=N`, a negative N counted back from the end); the
+    // app never sets it.
+    LaunchedEffect(Unit) {
+        neue.studioSettingsScroll?.let { n ->
+            // The page's length is known once it is laid out.
+            val max = snapshotFlow { scroll.maxValue }.first { it in 1 until Int.MAX_VALUE }
+            scroll.scrollTo(if (n < 0) (max + n).coerceAtLeast(0) else n.coerceAtMost(max))
+        }
+    }
     val touch = neue.touchFirst
     Column(Modifier.fillMaxSize()) {
         PageHeader(null, "Settings", "Settings", detail = "Stored on this ${if (neue.phone) "phone" else if (touch) "tablet" else "computer"} · v${host.version}")

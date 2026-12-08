@@ -356,6 +356,10 @@ class NeueState(
     /** The studio's way to draw a phone on the desk (`--form=phone`); null reads the window. */
     var formOverride: FormFactor? = null
 
+    /** The studio's way to show a part of Settings below its first screen (`--settings-scroll=N` pixels, a negative N from
+     *  the end); null in the app. */
+    var studioSettingsScroll: Int? = null
+
     /** Which way round the window is: on a phone, which builder is drawn. */
     var posture by mutableStateOf(Posture.WIDE)
 
