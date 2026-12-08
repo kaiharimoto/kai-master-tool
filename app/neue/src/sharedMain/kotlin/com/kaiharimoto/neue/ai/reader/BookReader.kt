@@ -228,7 +228,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         LaunchedEffect(rows.isNotEmpty()) {
             if (rows.isNotEmpty() && !placed) {
                 placed = true
-                val asked = ai.bookLanding.remove(deckId)?.let { id -> rows.indexOfFirst { it.id == id || it.item?.block?.id == id }.takeIf { it >= 0 } }
+                val asked = ai.bookLanding.remove(deckId)?.let { id -> rows.rowOf(id).takeIf { it >= 0 } }
                 val at = (asked ?: ai.bookPlaces[deckId] ?: 0).coerceIn(0, rows.lastIndex)
                 if (at > 0) {
                     snapshotFlow { headPx }.first { it > 0 }
@@ -239,7 +239,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         DisposableEffect(deckId) { onDispose { if (placed) ai.bookPlaces[deckId] = list.firstVisibleItemIndex } }
         val chapter by remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.chapter?.takeIf { it < Int.MAX_VALUE - 1 } ?: -1 } }
         val jump: (String) -> Unit = { id ->
-            val at = rows.indexOfFirst { it.id == id }
+            val at = rows.rowOf(id)
             if (at >= 0) scope.launch { list.scrollToItem(at, under(at)) }
             if (!wide) contents = false
         }
@@ -402,6 +402,14 @@ private class Row(
     /** Part of a chapter's opener: the running head waits until it has gone under it. */
     val opener: Boolean = false,
 )
+
+/**
+ * The row that shows [id]: its own, its block's, or the one a margin piece stands beside — on the wide desk a callout is not
+ * a row of its own (board B), and a landing or a reference on it goes to the row it stands by.
+ */
+private fun List<Row>.rowOf(id: String): Int = indexOfFirst { r ->
+    r.id == id || r.item?.block?.id == id || r.item?.side?.let { s -> s.id == id || s.block?.id == id } == true
+}
 
 /** The book as rows, spaced as the scroll spaces them (§2): whole lines from each section's start. */
 private fun rowsOf(f: BookFlow): List<Row> = buildList {
