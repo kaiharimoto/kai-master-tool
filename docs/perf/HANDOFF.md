@@ -175,6 +175,13 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
   packaged runtime has no base CDS archive, so shipping one needs a build step (proposed). Settings builds 6,748 composables
   at once. Pages' first openings cost 50–125 ms more than later ones.
 
+### Pushed, and waiting
+
+- 55244d4: F1 and the start-up log lines (CI green: build-app 47947942220, android-smoke 47947942217).
+- ccef977: the screen-count and Wi-Fi wake-ups (CI 47951417888, 47951417899).
+- Waiting for the coordinator: zen, the four ambient loops, the loop law (`tools/perf/proposals/`), AppCDS (blocked by
+  Compose stripping `bin/java`; `PERFORMANCE.md` §2.5), F2, the structural `TableKey`, ZGC.
+
 ### The tools this session added (measuring only, nothing shipped)
 
 | what | where | how |
