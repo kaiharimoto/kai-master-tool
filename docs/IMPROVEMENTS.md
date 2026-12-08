@@ -561,6 +561,22 @@ word on why, never deleted.
   measured: about 100 MB less at rest, more collections while working). kai's call, after a soak before and after.
 - **Size**: S. **Release**: desktop.
 
+### 66. A press just beside a selected card is lost (shipped in neue-v1.2.22 / v1.4.97)
+- **What happened** (2026-12-08): the selected card's 5 % raise scaled a layer that held its hover listeners, so they
+  reached about 2.7 px into the neighbour while the deck's press handler stayed on the card's own place; a press there was
+  heard by no card (tablet walk run 48092213271: "a drifting double-tap did not remove a copy"). The Neue UI session
+  reproduced it on `main` e97da760 with `SelectedCardHitTest` (1 of 2 failing).
+- **Change**: the hover listeners move out of the layer (`claude/neue-ui` b536ed46, two files); to `main` once its runs are
+  green, released at the next checkpoint.
+- **Size**: S. **Release**: both tracks.
+
+### 67. The remote's server takes up to 30 minutes to close a socket whose phone never hangs up
+- **What happened** (2026-12-08): `RemoteServerTest`'s teardown hung 24 minutes locally (a jstack by the Neue UI session):
+  the JDK's TLS close drains input until the peer's close_notify, timed by the socket's `soTimeout`, which `serve()` sets to
+  `IDLE_MS` (30 minutes). The same wait is in the app when the remote is turned off with a phone connected.
+- **Change**: in `RemoteServer.close()`, shorten each live socket's `soTimeout` before closing it. Not built.
+- **Size**: S. **Release**: desktop.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest

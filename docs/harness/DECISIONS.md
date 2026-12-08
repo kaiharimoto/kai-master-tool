@@ -75,6 +75,11 @@ decisions are at the top of each section, each with its date (UTC).
   hover listeners leave the scaled layer so a raised card is hit at its own bounds, with the desktop test (a touch 2 px
   into the neighbour of a selected card reaches the neighbour). One commit of its own, touching nothing else, and say in
   the report whether `main`'s card has the same layering: if it does, that commit goes to `main` ahead of Neue UI.
+- 2026-12-08 15:58Z · b536ed46 received. `main` has the same layering (the session ran the new test on e97da760), so
+  that commit goes to `main` by cherry-pick from the lead once its build and both walks are green; released at the next
+  checkpoint, not alone. The press trace stays until the tablet walk has been green three times on or after b536ed46,
+  then leaves in a commit of its own. Slice 5 is closed; slice 6 may start. The `RemoteServerTest` hang is IMPROVEMENTS
+  67, not this branch's.
 - A value that can be typed into must be told apart at rest from one that cannot, in type and spacing only. The model's name in the Ai panel's head is never cut with an ellipsis.
 
 ## Harness (`claude/harness`)
