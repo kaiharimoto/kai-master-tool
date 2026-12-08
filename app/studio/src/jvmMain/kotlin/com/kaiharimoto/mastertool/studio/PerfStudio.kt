@@ -38,20 +38,41 @@ internal object PerfStudio {
 
         override fun isTraceInProgress(): Boolean = on
 
+        /** By the innermost enclosing composable whose name [section] matches (Settings' sections), while [on]. */
+        val bySection = HashMap<String, Int>()
+        var section: Regex? = null
+        private val stack = ArrayList<String>()
+
         override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
             if (depth++ == 0) since = System.nanoTime()
             total++
             // "com.kaiharimoto.neue.builder.DeckColumn (DeckColumn.kt:250)" -> the function and its file.
-            byName.merge(info.substringBefore(" (").substringAfterLast('.') + " " + info.substringAfter(" (", "").substringBefore(":"), 1, Int::plus)
+            val fn = info.substringBefore(" (").substringAfterLast('.')
+            byName.merge(fn + " " + info.substringAfter(" (", "").substringBefore(":"), 1, Int::plus)
+            section?.let { r ->
+                // who runs the effects and animations: the nearest caller that is not Compose's own
+                if (fn in OWNED) {
+                    val owner = stack.lastOrNull { it !in OWNED && it.first().isUpperCase() && it !in COMPOSE } ?: "?"
+                    byOwner.merge("$fn in $owner", 1, Int::plus)
+                }
+                stack += fn
+                val owner = stack.lastOrNull { r.matches(it) } ?: "(outside a section)"
+                bySection.merge(owner, 1, Int::plus)
+            }
         }
+
+        val byOwner = HashMap<String, Int>()
+        private val OWNED = setOf("LaunchedEffect", "SideEffect", "DisposableEffect", "animateColorAsState", "animateValueAsState", "animateFloatAsState", "rememberUpdatedState")
+        private val COMPOSE = setOf("Box", "Row", "Column", "Layout", "BasicText", "Text", "Canvas", "Spacer", "ReusableComposeNode", "ComposeNode")
 
         override fun traceEventEnd() {
             if (depth > 0 && --depth == 0) composingNanos += System.nanoTime() - since
+            if (section != null && stack.isNotEmpty()) stack.removeAt(stack.size - 1)
         }
 
         fun install() = Composer.setTracer(this)
 
-        fun reset() { byName.clear(); total = 0; composingNanos = 0L; depth = 0 }
+        fun reset() { byName.clear(); bySection.clear(); byOwner.clear(); stack.clear(); total = 0; composingNanos = 0L; depth = 0 }
     }
 
     private class Lines(val name: String, val out: File) {
@@ -375,16 +396,22 @@ internal object PerfStudio {
     private suspend fun settings(l: Lines, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders) {
         Ambient.restNow()
         clock.run(30)
+        // Each composable counted against the innermost section it sits in (the `…Section` functions, and SettingsPage's own
+        // columns under "SettingsPage").
+        Recompositions.section = Regex(""".*Section|SettingsPage""")
         repeat(3) { round ->
             h.neue.page = Page.SETTINGS
             Recompositions.reset(); Recompositions.on = true
             val (first, frames, total) = settle(scene, clock)
             Recompositions.on = false
             l.add("open Settings (${if (round == 0) "first" else "again"}): first frame ${ms(first)} ms, composition ${ms(Recompositions.composingNanos / 1e6)} ms, ${Recompositions.total} composables; settled after $frames frames, ${ms(total)} ms")
+            if (round == 0) Recompositions.bySection.entries.sortedByDescending { it.value }.forEach { (nm, k) -> l.add("  by section: $nm ×$k") }
+            if (round == 0) Recompositions.byOwner.entries.sortedByDescending { it.value }.take(30).forEach { (nm, k) -> l.add("  run by: $nm ×$k") }
             if (round == 0) Recompositions.byName.entries.sortedByDescending { it.value }.take(40).forEach { (nm, k) -> l.add("  Settings composes: $nm ×$k") }
             h.neue.page = Page.BUILDER
             settle(scene, clock)
         }
+        Recompositions.section = null
     }
 
     // ---- 4. opening things ------------------------------------------------------------------------------------------------

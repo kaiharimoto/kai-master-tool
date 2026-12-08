@@ -170,6 +170,29 @@ object BookGlossary {
     private val bareRun = Regex("(?<![\\p{L}\\p{N}\\[])(" + bare.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}\\p{N}\\]])")
 
     /**
+     * What each of the sixteen means, for the glossary at the back (2026-12, TEXTBOOK.md §3.9): in our own words, never a
+     * rulebook's — short enough to read at a glance, exact enough to play by.
+     */
+    val definitions: Map<String, String> = mapOf(
+        "main-phase" to "The part of a turn in which its player summons, Sets and activates most of their cards. A turn has two, one each side of the Battle Phase.",
+        "battle-phase" to "The part of a turn in which its player's monsters may attack.",
+        "end-phase" to "The last part of a turn. What lasts until the end of the turn ends here, and some cards act in it.",
+        "hand" to "The cards a player holds, hidden from the other player.",
+        "deck" to "The Main Deck: the 40 to 60 cards a player draws from, face-down.",
+        "graveyard" to "Where used, destroyed and discarded cards go, face-up and open to both players. Written GY.",
+        "normal-summon" to "The one summon a turn a player may make from the hand by the rules alone, without a card's effect.",
+        "special-summon" to "A summon made by a card's effect or by a monster's own condition, as many a turn as the cards allow.",
+        "set" to "To place a card face-down: a Spell or Trap in its zone for later, or a monster in Defense Position.",
+        "search" to "To add a card from the Deck to the hand by a card's effect.",
+        "activate" to "To use a card or an effect. It waits on the chain while the other player may answer it.",
+        "negate" to "To stop a card's activation or its effect from doing what it says.",
+        "starter" to "A card that begins the deck's plays on its own from the opening hand.",
+        "extender" to "A card that carries the plays on once they have begun, or begins them again after they were stopped.",
+        "hand-trap" to "A card used from the hand on the other player's turn to stop their plays.",
+        "brick" to "A card that does nothing in the opening hand, or a hand that cannot begin the deck's plays.",
+    )
+
+    /**
      * [text] with each [bare] name outside `[[…]]` bracketed as a term, so it draws its symbol on its first mention in its
      * paragraph: for a block's body words only — never a title, a label, a head or a card's name.
      */

@@ -99,14 +99,63 @@ class BookWriterTest {
     }
 
     @Test
-    fun aReviewNamesWhatChanged() {
-        val before = GuideBook.write(BookSample.labrynth)
-        val book = BookSample.labrynth
-        val changed = book.copy(chapters = book.chapters.dropLast(1) + book.chapters.last().copy(sections = book.chapters.last().sections.map { it.copy(title = it.title + " now") }))
+    fun aReviewNamesWhatChangedAChapterAtATime() {
+        val book = BookSample.labrynth.withIds()
+        val before = GuideBook.write(book)
+        val last = book.chapters.last()
+        val changed = book.copy(chapters = book.chapters.dropLast(1) + last.copy(sections = last.sections.map { it.copy(title = it.title + " now") }))
         val (added, removed) = BookReview.diff(before, GuideBook.write(changed))
-        assertTrue(added.isNotEmpty() && added.all { it.startsWith("New:") }, added.toString())
-        assertTrue(removed.isNotEmpty())
+        assertEquals(1, added.size, added.toString())
+        assertTrue(added.single().startsWith("Reworded: ${last.title}"), added.toString())
+        assertTrue(removed.isEmpty(), removed.toString())
         assertEquals(Pair(emptyList(), emptyList()), BookReview.diff(before, before))
+
+        // A block added is a rewrite, named by its section.
+        val steps = last.sections.first().let { s -> s.copy(blocks = s.blocks + Block.Text("An added paragraph.", id = "added")) }
+        val rewritten = book.copy(chapters = book.chapters.dropLast(1) + last.copy(sections = listOf(steps) + last.sections.drop(1)))
+        val words = BookReview.diff(before, GuideBook.write(rewritten)).first.single()
+        assertEquals("Rewritten: ${last.title} — ${steps.title}", words)
+    }
+
+    @Test
+    fun anEntryUndoneTakesBackItsChapterAndNothingElse() {
+        val book = BookSample.labrynth.withIds()
+        val before = GuideBook.write(book)
+        val first = book.chapters.first()
+        val last = book.chapters.last()
+        val fresh = GuideBook.Chapter(id = "fresh", title = "A new chapter", sections = last.sections.take(1))
+        val run = book.copy(
+            chapters = listOf(first.copy(summary = first.summary + " Reworded."), fresh) + book.chapters.drop(1).dropLast(1),
+            bigIdea = "Another idea.",
+        )
+        val now = GuideBook.write(run)
+        val (added, removed) = BookReview.diff(before, now)
+        assertEquals(listOf(BookReview.FRONT, "Reworded: ${first.title}", "New: A new chapter"), added)
+        assertEquals(listOf(last.title), removed)
+
+        // Each entry alone: the new chapter goes, the rest of the run stays.
+        val noFresh = GuideBook.read(BookReview.revert(before, now, "New: A new chapter", added = true))!!
+        assertTrue(noFresh.chapters.none { it.id == "fresh" })
+        assertEquals("Another idea.", noFresh.bigIdea)
+        assertEquals(first.summary + " Reworded.", noFresh.chapters.first().summary)
+
+        // The removed chapter comes back where it stood, after the one before it.
+        val back = GuideBook.read(BookReview.revert(before, now, last.title, added = false))!!
+        assertEquals(last, back.chapters.last())
+        assertEquals(book.chapters[book.chapters.size - 2].id, back.chapters[back.chapters.size - 2].id)
+
+        // The front, and the reworded chapter, each as before.
+        assertEquals(book.bigIdea, GuideBook.read(BookReview.revert(before, now, BookReview.FRONT, added = true))!!.bigIdea)
+        assertEquals(first, GuideBook.read(BookReview.revert(before, now, "Reworded: ${first.title}", added = true))!!.chapters.first())
+
+        // Every entry undone in turn is the book as it was; an entry no longer listed changes nothing.
+        val all = (added.map { it to true } + removed.map { it to false }).fold(now as String?) { t, (e, a) -> BookReview.revert(before, t, e, a) }
+        assertEquals(book, GuideBook.read(all))
+        assertEquals(now, BookReview.revert(before, now, "New: Not a chapter", added = true))
+
+        // A book that was not there before goes when its last chapter does.
+        val alone = GuideBook.write(GuideBook("Fresh", chapters = listOf(fresh)))
+        assertEquals(null, BookReview.revert(null, alone, "New: A new chapter", added = true))
     }
 
     @Test
@@ -120,5 +169,143 @@ class BookWriterTest {
         val parsed = Json.parseToJsonElement(text).jsonObject
         assertTrue(parsed["chapters"]!!.jsonArray.isNotEmpty())
         assertTrue((parsed["chapters"]!!.jsonArray.first() as JsonObject)["sections"] != null)
+    }
+
+    // ---- the textbook's blocks (TEXTBOOK.md §7) -----------------------------------------------------------------------
+
+    private fun chapter(vararg blocks: String) = obj("""{"title":"Maths","sections":[{"title":"A","blocks":[${blocks.joinToString(",")}]}]}""")
+
+    private fun refused(vararg blocks: String): String {
+        val r = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(*blocks), ctx)
+        assertFalse(r.ok, "kept: ${blocks.toList()}")
+        return r.message
+    }
+
+    @Test
+    fun theTextbooksBlocksAreKeptWhenWhole() {
+        val r = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(
+            """{"type":"chart","kind":"copies","cards":["Ash Blossom & Joyous Spring"]}""",
+            """{"type":"chart","kind":"bars","unit":"%","source":"Logged games","bars":[{"label":"Maliss","value":62,"low":55,"high":69}]}""",
+            """{"type":"formula","math":"P = 1 - frac(binom(D - c, h), binom(D, h))"}""",
+            """{"type":"worked","compute":"at-least-one","cards":["Welcome Labrynth"]}""",
+            """{"type":"matrix","rows":{"label":"Them","heads":["A","B"]},"cols":{"label":"You","heads":["X","Y"]},"cells":[["1","2"],["3","4"]]}""",
+            """{"type":"lookup","of":"cannons"}""",
+        ), ctx)
+        assertTrue(r.ok, r.message)
+    }
+
+    @Test
+    fun aThinOrBrokenTextbookBlockIsRefusedWithWhatToFix() {
+        assertTrue("counts a role or cards" in refused("""{"type":"chart","kind":"copies"}"""))
+        assertTrue("says where its numbers come from" in refused("""{"type":"chart","kind":"bars","bars":[{"label":"Maliss","value":62}]}"""))
+        assertTrue("0 to 100" in refused("""{"type":"chart","kind":"bars","source":"x","bars":[{"label":"Maliss","value":162}]}"""))
+        assertTrue("kind is one of" in refused("""{"type":"chart","kind":"pie","role":"Starters"}"""))
+        assertTrue("does not read" in refused("""{"type":"formula","math":"frac(1, 2"}"""))
+        assertTrue("ends on its result" in refused("""{"type":"worked","steps":[{"math":"1 + 1 = 2"},{"math":"2 = 2"}]}"""))
+        assertTrue("computes one of" in refused("""{"type":"worked","compute":"magic","role":"Starters"}"""))
+        assertTrue("a row of cells for each" in refused("""{"type":"matrix","rows":{"heads":["A"]},"cols":{"heads":["X"]},"cells":[]}"""))
+        assertTrue("a lookup is one of" in refused("""{"type":"lookup","of":"dice"}"""))
+        assertTrue("starts from a position" in refused("""{"type":"stepper","of":"cannons"}"""))
+    }
+
+    @Test
+    fun aStepperIsHeldToWhatTheExtraDeckCanAnswer() {
+        val extra = BookSample.cannonsExtra
+        // The made-up Extra Deck's and board's names are cards here.
+        val c = BookWriter.Context({ it.trim() }, ctx.deck, 1000L, extra = extra, stats = BookSample.cannonsStats)
+        fun write(json: String) = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(json), c)
+        // Eleven cards has three pairs; sixteen has none (the totals run 5 to 15).
+        val ok = write("""{"type":"stepper","of":"cannons","target":"Seven-Star Dragon","position":{"you":{"hand":2,"spells":["Welcome Labrynth","Welcome Labrynth"]},"them":{"hand":4,"monsters":["Seven-Star Dragon","Arianna the Labrynth Servant"],"spells":["Welcome Labrynth"]}}}""")
+        assertTrue(ok.ok, ok.message)
+        val none = write("""{"type":"stepper","of":"cannons","position":{"you":{"hand":6,"spells":["Welcome Labrynth"]},"them":{"hand":9}}}""")
+        assertFalse(none.ok)
+        assertTrue("no pair for 16" in none.message, none.message)
+        val noExtra = BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"lookup","of":"cannons"}"""), BookWriter.Context(ctx.known, ctx.deck, 1000L, extra = listOf("Welcome Labrynth"), stats = BookSample.cannonsStats))
+        assertFalse(noExtra.ok)
+        assertTrue("two Xyz Monsters of one Rank" in noExtra.message, noExtra.message)
+    }
+
+    @Test
+    fun aWrittenChartsValuesAreReadAsThePercentagesTheyAre() {
+        val texts = BookWriter.numberTexts(chapter("""{"type":"chart","kind":"bars","unit":"%","source":"x","bars":[{"label":"Maliss","value":62,"low":55.5,"high":69}]}"""))
+        assertTrue("Maliss: 62%" in texts && "Maliss: 55.5%" in texts && "Maliss: 69%" in texts, "$texts")
+        val shares = BookWriter.numberTexts(chapter("""{"type":"chart","kind":"line","unit":"","source":"x","series":[{"name":"Five","points":[[1,0.125]]}]}"""))
+        assertTrue("Five: 12.5%" in shares, "$shares")
+        // A computed chart states nothing of the writer's.
+        val computed = BookWriter.numberTexts(chapter("""{"type":"chart","kind":"copies","role":"Starters"}"""))
+        assertTrue(computed.none { it.endsWith("%") }, "$computed")
+    }
+
+    @Test
+    fun aClaimWithoutItsMechanismOrEvidenceIsRefusedButAShortOneIsKept() {
+        // Short, concrete, grounded: kept. There is no length to reach.
+        val ok = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(
+            """{"type":"claim","kind":"strength","claim":"It wins long games.","mechanism":"[[Lady Labrynth of the Silver Castle]] sets a trap each turn.","evidence":"Three in five of its plays happen on their turn.","consequence":"Trade early."}""",
+        ), ctx)
+        assertTrue(ok.ok, ok.message)
+        assertTrue("needs its mechanism" in refused("""{"type":"claim","claim":"It is good.","evidence":"62% of games.","consequence":"Play it."}"""))
+        assertTrue("names nothing concrete" in refused("""{"type":"claim","claim":"It is good.","mechanism":"It is just very strong overall.","evidence":"See 2 games.","consequence":"Play it."}"""))
+        assertTrue("rests on nothing" in refused("""{"type":"claim","claim":"It is good.","mechanism":"[[Welcome Labrynth]] sets.","evidence":"Everyone knows it is good.","consequence":"Play it."}"""))
+        assertTrue("says the claim again" in refused("""{"type":"claim","claim":"The deck wins long grinding games easily","mechanism":"[[Welcome Labrynth]] means the deck wins long grinding games easily","evidence":"Two games.","consequence":"Play it."}"""))
+        assertTrue("kind is one of" in refused("""{"type":"claim","kind":"opinion","claim":"x","mechanism":"[[Welcome Labrynth]]","evidence":"2","consequence":"y"}"""))
+    }
+
+    @Test
+    fun aCardChoiceNeedsItsReasonAndTheReasonForItsCount() {
+        assertTrue("needs why it is in the deck" in refused("""{"type":"choice","card":"Welcome Labrynth","copies":3,"count":"Three, because two misses too often."}"""))
+        assertTrue("and not one fewer or more" in refused("""{"type":"choice","card":"Welcome Labrynth","copies":3,"why":"It starts the deck."}"""))
+        // The deck in the context runs three Welcome Labrynth.
+        assertTrue("the deck runs 3 Welcome Labrynth, not 2" in refused("""{"type":"choice","card":"Welcome Labrynth","copies":2,"why":"It starts.","count":"Two keep room for a hand trap."}"""))
+    }
+
+    @Test
+    fun aChapterThatSaysAThingTwiceOrPointsAtNothingIsRefused() {
+        val twice = "Set the trap first and pass the turn so that it is ready."
+        assertTrue("said twice" in refused("""{"type":"text","text":"$twice"}""", """{"type":"text","text":"Then: $twice"}"""))
+        assertTrue("names nothing" in refused("""{"type":"text","text":"See [[#nowhere]]."}"""))
+        // A reference to a caption in the same chapter is found.
+        val ok = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(
+            """{"type":"table","header":["A"],"rows":[["1"]]}""", """{"type":"caption","text":"A table.","ref":"t"}""", """{"type":"text","text":"As [[#t]] shows."}""",
+        ), ctx)
+        assertTrue(ok.ok, ok.message)
+    }
+
+    @Test
+    fun theOutlineListsWhatATextbookStillLacksAndNeverRefusesForIt() {
+        // A guide of the older kind is told nothing new.
+        assertFalse("Still to do for a textbook" in BookWriter.outline(BookSample.labrynth, ctx))
+        val r = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(
+            """{"type":"choice","card":"Welcome Labrynth","copies":3,"why":"It starts the deck.","count":"Two would miss a hand in four more."}""",
+        ), ctx)
+        assertTrue(r.ok, r.message)
+        val outline = BookWriter.outline(r.book, ctx)
+        assertTrue("Still to do for a textbook" in outline, outline)
+        assertTrue("Arianna the Labrynth Servant" in outline && "cards no \"choice\" explains yet" in outline, outline)
+        assertTrue("no \"abstract\" first: Maths" in outline && "no \"objectives\": Maths" in outline, outline)
+    }
+
+    @Test
+    fun aCopiesChartOfACardStopsAtWhatADeckMayRun() {
+        // Three of a card at most; four and more only for a role, charted as a group.
+        assertTrue("at most 3 of Ash Blossom & Joyous Spring" in refused("""{"type":"chart","kind":"copies","cards":["Ash Blossom & Joyous Spring"],"to":5}"""))
+        val role = BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"chart","kind":"copies","role":"Starters","to":16}"""), ctx)
+        assertTrue(role.ok, role.message)
+        // A card the list in force limits to one: one copy at most.
+        val limited = BookWriter.Context(ctx.known, ctx.deck, 1000L, stats = { n -> if (n == "Welcome Labrynth") com.kaiharimoto.mastertool.core.ai.report.book.CardStats("trap", limit = 1) else null })
+        val r = BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"chart","kind":"copies","cards":["Welcome Labrynth"],"to":2}"""), limited)
+        assertFalse(r.ok)
+        assertTrue("at most 1 of Welcome Labrynth" in r.message, r.message)
+    }
+
+    @Test
+    fun aBuildThatWouldNotKeepTheNewKindsNeverWritesThem() {
+        listOf("1.2.15", "1.2.20", "1.4.92", "1.4.95", "1.5.0", "2.0.0", "dev").forEach { assertTrue(BookWriter.keepsUnknownBlocks(it), it) }
+        listOf("1.2.14", "1.4.91", "1.3.40", "1.1.99").forEach { assertFalse(BookWriter.keepsUnknownBlocks(it), it) }
+        val old = BookWriter.Context(ctx.known, ctx.deck, 1000L, appVersion = "1.2.14")
+        val r = BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"abstract","text":"What it holds."}""", """{"type":"text","text":"Words."}"""), old)
+        assertFalse(r.ok)
+        assertTrue("older than neue-v1.2.15 / v1.4.92" in r.message, r.message)
+        // The older kinds are still written by it.
+        assertTrue(BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"text","text":"Words."}"""), old).ok)
     }
 }

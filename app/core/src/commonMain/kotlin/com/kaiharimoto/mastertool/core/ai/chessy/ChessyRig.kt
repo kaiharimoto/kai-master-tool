@@ -213,6 +213,12 @@ class ChessyRig(seed: Int = 1, private val still: Boolean = false, private val d
         bodyX: Float = 0f,
         bodyY: Float = 0f,
         words: SpeechText? = null,
+        /**
+         * Whether turning to where she is aimed counts as lively (stepped every frame): where she answers a hand at once,
+         * her room and the takeover. In the panel and the bar the aim is the pointer passing, and a pointer move alone never
+         * makes her lively (as Ai's face, IMPROVEMENTS #41): she still looks, at her own calm steps.
+         */
+        aimLively: Boolean = false,
     ): ChessyFrame {
         // up to a calm step's length (the performance pass steps her less often while she is calm), never a pause's
         val dt = dtMs.coerceIn(0f, MAX_STEP)
@@ -350,7 +356,8 @@ class ChessyRig(seed: Int = 1, private val still: Boolean = false, private val d
         val t = clock / 1000f
         f.roll = if (still) 0f else (-tx + sin(t * .23f + phase[3]) * ROLL_DRIFT + nod * ROLL_NOD) * ROLL * depth
         // her idle drift keeps her head close behind where it is going; a look (or a glance) moves it further
-        f.lively = talking || f.blink || blinkSoon() || abs(gx - tx) > LIVELY_TURN || abs(gy - ty) > LIVELY_TURN || sway > LIVELY_SWAY || abs(nod) > 1e-3f
+        val turning = abs(gx - tx) > LIVELY_TURN || abs(gy - ty) > LIVELY_TURN || sway > LIVELY_SWAY
+        f.lively = talking || f.blink || blinkSoon() || abs(nod) > 1e-3f || (turning && (idle || aimLively))
         return f
     }
 

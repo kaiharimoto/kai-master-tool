@@ -210,7 +210,7 @@ fun TakeoverLayer(ai: AiState) {
                     .contained({ tk.t }, c.paper, c.ink)
                     .chessyAura { tk.t },
             ) {
-                ChessyAvatar(mood, side, talking = talking, pointer = { val t = tk.t; if (Takeover.looksUp(t)) up else if (Takeover.facesYou(t)) facing else null })
+                ChessyAvatar(mood, side, talking = talking, pointer = { val t = tk.t; if (Takeover.looksUp(t)) up else if (Takeover.facesYou(t)) facing else null }, answersHand = true)
             }
         }
 

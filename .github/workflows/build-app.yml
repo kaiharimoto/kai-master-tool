@@ -25,13 +25,13 @@ on:
   workflow_dispatch:
     inputs:
       soak:
-        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}], or kai for every entry of tools/configs/kai.json with a soak form. Empty: the build as always.'
+        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}], or kai for every entry of tools/configs/kai.json with a soak form. Or class-archive: only the class archive''s proof on Windows (§2.5b); class-archive-relocation0 the same with -XX:ArchiveRelocationMode=0 on every start. Empty: the build as always.'
         required: false
         default: ''
         type: string
 
 concurrency:
-  group: build-app-${{ github.ref }}-${{ inputs.soak && 'soak' || 'build' }}
+  group: build-app-${{ github.ref }}-${{ inputs.soak && (startsWith(inputs.soak, 'class-archive') && 'class-archive' || 'soak') || 'build' }}
   cancel-in-progress: true
 
 jobs:
@@ -355,6 +355,11 @@ jobs:
           # left still over the deck; and Chessy in the bar alone. 1.2.20 drew every vsync for half an hour here (docs/PERFORMANCE.md §2.2b).
           shoot --page=builder --name=chessy-kai --groups=true --ai=empty --persona=chessy --ai-working=true --leave=960,540 --park=960,540
           shoot --page=builder --name=chessy-bar --groups=true --persona=chessy --leave=960,540
+          # The guide as a textbook in the reader (docs/guide/TEXTBOOK.md, 2026-12-08): the Cannons table worked out from the
+          # deck's Extra Deck on the desk, the mathematics chapter's chart on a phone. Held to rest like every page; no frame
+          # budget until three runs give one.
+          shoot --page=builder --name=reader-textbook --ai=reader --book-sample=textbook --reader-at=lookup:cannons
+          shoot --page=builder --name=reader-textbook-phone --form=phone --width=1080 --height=2400 --density=2.625 --ai=reader --book-sample=textbook --reader-at=chart
           ls -l "$out"
 
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.
@@ -550,7 +555,15 @@ jobs:
 
   # The Windows memory soak, run only when a dispatch asks for it (docs/PERFORMANCE.md §1).
   soak:
-    if: ${{ inputs.soak }}
+    if: ${{ inputs.soak && !startsWith(inputs.soak, 'class-archive') }}
     uses: ./.github/workflows/memory-soak.yml
     with:
       runs: ${{ inputs.soak }}
+
+  # The class archive's proof on Windows, run only when a dispatch asks for it (soak: class-archive; docs/PERFORMANCE.md §2.5b),
+  # or a variant of it (soak: class-archive-relocation0: every start with -XX:ArchiveRelocationMode=0).
+  class-archive:
+    if: ${{ startsWith(inputs.soak, 'class-archive') }}
+    uses: ./.github/workflows/class-archive.yml
+    with:
+      variant: ${{ inputs.soak }}

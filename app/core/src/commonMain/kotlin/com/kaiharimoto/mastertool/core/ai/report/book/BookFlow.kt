@@ -30,6 +30,8 @@ class BookFlow(
      */
     val extra: List<String>? = null,
     val side: List<String>? = null,
+    /** The main deck by name, every copy, when known: what a lookup over the main deck (Small World) is worked out from. */
+    val main: List<String>? = null,
 ) {
     /** A piece of a page: [drawing] from column 1's left edge and a line's top, [lines] whole lines tall. */
     class Piece(val drawing: Drawing, val lines: Int)
@@ -54,7 +56,14 @@ class BookFlow(
     /** A chapter: its [number] (from 1), its opener's items, its sections. */
     class Chapter(val id: String, val number: Int, val title: String, val opener: List<Item>, val sections: List<Section>)
 
-    val pen = Pen(faces, RecordingInk(), book.title, grid).also { it.marks = marks }
+    /** The apparatus read off the book as it is drawn (TEXTBOOK.md §3.9): numbers, references, first uses. */
+    val refs = BookRefs(book)
+
+    // The pen reads references as links: "Figure 4.2" where `[[#ref]]` is written, a tag over it to where it goes.
+    val pen = Pen(faces, RecordingInk(), book.title, grid).also { it.marks = marks.withRefs(refs::link) }
+
+    /** Body words as drawn: the glossary's symbols marked; references stay `[[#…]]`, which the pen reads as links. */
+    private fun prose(text: String): String = marks.body(text)
     private val T = grid.type
     private val L = BookGrid.LINE
 
@@ -89,6 +98,8 @@ class BookFlow(
             if (!c.written) h = (h + L).let { at -> at + set("Not written yet.", c(2), at, w(2), T.body) }
             h
         }), Gap.NONE, id = c.id)
+        // The chapter's abstract, when it opens the chapter: on the opener under the summary (TEXTBOOK.md §3.9).
+        openerAbstract(c)?.let { a -> opener += Item(listOf(abstractPiece(a)), Gap.LINE, a, a.id) }
         val field = field(c)
         if (field.isNotEmpty()) opener += field
         var lessons = 0
@@ -118,7 +129,7 @@ class BookFlow(
                 // The name may wrap: the plan stands under its last line, never over it.
                 val name = set(side.matchup, x, 0f, width - x - faces.medium.width(counts, T.body.size) - grid.gutter, T.body, faces.medium)
                 right(counts, width, 0f, T.body)
-                val words = if (side.plan.isNotBlank()) set(marks.body(side.plan), x, name, width - x, T.body) else 0f
+                val words = if (side.plan.isNotBlank()) set(prose(side.plan), x, name, width - x, T.body) else 0f
                 // A row keeps the field's rhythm (§2): it ends where the next field begins, a line at least under its words.
                 val need = maxOf(if (art != null) grid.linesOf(w(1, 2)) else 0, grid.linesOf(name + words) + 1, step)
                 ((need + step - 1) / step * step) * L
@@ -137,7 +148,9 @@ class BookFlow(
         if (!ownHead) items += Item(listOf(piece { set(s.title, c(2), 0f, w(2), T.big) }), Gap.FIELD, id = s.id)
         // What the section says already, a line under it need not say again: its title, its words.
         said = setOf(s.title.trim()) + s.blocks.filterIsInstance<Block.Text>().map { it.text.trim() }
+        val drawnOnOpener = if (si == 0) openerAbstract(c) else null
         s.blocks.forEachIndexed { bi, b ->
+            if (b === drawnOnOpener) return@forEachIndexed
             val its = block(b, s.title, if (b === first) ordinal else 0)
             its.forEachIndexed { k, item ->
                 // A section starts on a field; its first item is its head when it has no title of its own.
@@ -145,6 +158,9 @@ class BookFlow(
             }
         }
         said = emptySet()
+        // Its notes gathered at its end, numbered in the chapter's order (TEXTBOOK.md §3.9).
+        val notes = s.blocks.filterIsInstance<Block.Note>()
+        if (notes.isNotEmpty()) items += notesItem(notes)
         return Section(s.id, s.title, items)
     }
 
@@ -179,15 +195,52 @@ class BookFlow(
     }
 
     /** The contents: a line a chapter — its number (Medium) in column 1, its title in columns 2–5, its page right in column 6. */
-    fun contents(chapters: List<GuideBook.Chapter>, page: (GuideBook.Chapter) -> String): Piece = piece {
+    /**
+     * The contents: each chapter's number, its whole title (wrapped, never cut — "Why it is good, and where it is" was, on
+     * 2026-12-08) and its page on its first line, the whole entry a link; then the back matter. As tall as it takes: the
+     * PDF and the slides measure it ([Piece.lines]).
+     */
+    fun contents(chapters: List<GuideBook.Chapter>, back: List<Back> = emptyList(), page: (GuideBook.Chapter) -> String): Piece = piece {
+        var y = 0f
         chapters.forEachIndexed { i, ch ->
-            set(two(book.chapters.indexOf(ch).let { if (it < 0) i else it } + 1), c(1), i * L, w(1, 1), T.body, faces.medium)
-            set(ch.title, c(2), i * L, w(2, 5), T.body, max = 1)
-            right(page(ch), width, i * L, T.body)
-            ink.tag("chapter:${ch.id}", 0f, i * L, width, L)
+            set(two(book.chapters.indexOf(ch).let { if (it < 0) i else it } + 1), c(1), y, w(1, 1), T.body, faces.medium)
+            val h = maxOf(L, set(ch.title, c(2), y, w(2, 5), T.body))
+            right(page(ch), width, y, T.body)
+            ink.tag("chapter:${ch.id}", 0f, y, width, h)
+            y += h
         }
-        chapters.size * L
+        // The back matter (TEXTBOOK.md §3.9): no number, its title and its page, a link like a chapter's.
+        back.forEach { b ->
+            val h = maxOf(L, set(b.title, c(2), y, w(2, 5), T.body))
+            right(b.page, width, y, T.body)
+            ink.tag("chapter:${b.id}", 0f, y, width, h)
+            y += h
+        }
+        y
     }
+
+    /**
+     * [chapters] cut into runs whose contents each take at most [room] lines, in order — at least one chapter a run — and
+     * whether the back matter fits after the last: for a contents that runs over pages or slides.
+     */
+    fun contentsParts(chapters: List<GuideBook.Chapter>, back: List<Back>, room: Int): Pair<List<List<GuideBook.Chapter>>, Boolean> {
+        val parts = mutableListOf<List<GuideBook.Chapter>>()
+        var rest = chapters
+        while (rest.isNotEmpty()) {
+            var n = rest.size
+            while (n > 1 && contents(rest.take(n)) { "" }.lines > room) n--
+            parts += rest.take(n)
+            rest = rest.drop(n)
+        }
+        val backFits = parts.isNotEmpty() && back.isNotEmpty() && contents(parts.last(), back) { "" }.lines <= room
+        return parts to backFits
+    }
+
+    /** A line of the contents after the chapters: the glossary. */
+    data class Back(val id: String, val title: String, val page: String)
+
+    /** The back matter the contents list, by [page] of its id: the glossary when the book has one. */
+    fun back(page: (String) -> String): List<Back> = if (refs.hasGlossary) listOf(Back(GLOSSARY, "Glossary", page(GLOSSARY))) else emptyList()
 
     /** The cover's head: the subtitle as one label from column 1; a part after " · " from column 4, as kai's cover sets it. */
     fun coverHead(): Piece = piece {
@@ -201,7 +254,8 @@ class BookFlow(
     /** A page's running head: the chapter's number in column 1, its name in columns 2–5, the folio right in column 6. */
     fun runningHead(number: Int?, name: String, folio: String): Piece = piece {
         if (number != null) label(two(number), c(1), 0f, w(1, 1))
-        if (name.isNotBlank()) set(name, c(2), 0f, w(2, 5), T.label, max = 1)
+        // Cut where it still reads whole (the orchestrator, 2026-12-08: "Simultaneous Equation Cannons, from" was not).
+        if (name.isNotBlank()) set(whole(name) { lineCount(it, w(2, 5), T.label) <= 1 }, c(2), 0f, w(2, 5), T.label, max = 1)
         if (folio.isNotBlank()) right(folio, width, 0f, T.label)
         L
     }
@@ -210,7 +264,7 @@ class BookFlow(
     fun labelPiece(text: String, col: Int = 2): Piece = piece { label(text, c(col), 0f, width - c(col)) }
 
     /** Words at 16/24 from column 2: the person's note. */
-    fun wordsPiece(text: String, col: Int = 2, body: Boolean = false): Piece = piece { set(if (body) marks.body(text) else text, c(col), 0f, width - c(col), T.body) }
+    fun wordsPiece(text: String, col: Int = 2, body: Boolean = false): Piece = piece { set(if (body) prose(text) else text, c(col), 0f, width - c(col), T.body) }
 
     // ---- the blocks ------------------------------------------------------------------------------------------------
 
@@ -231,12 +285,436 @@ class BookFlow(
         is Block.Callout -> listOf(callout(b))
         is Block.Cells -> cells(b)
         is Block.Engine -> if (b.edges.isEmpty()) emptyList() else engine(b)
+        is Block.Chart -> chart(b)
+        is Block.Formula -> listOf(formula(b))
+        is Block.Worked -> worked(b)
+        is Block.Matrix -> matrix(b)
+        is Block.Lookup -> lookup(b)
+        is Block.Stepper -> stepper(b)
+        is Block.Claim -> claim(b)
+        is Block.Choice -> choice(b)
+        is Block.Abstract -> listOf(Item(listOf(abstractPiece(b)), block = b, id = b.id))
+        is Block.Objectives -> listOf(objectives(b))
+        is Block.Term -> listOf(term(b))
+        is Block.Caption -> listOf(caption(b))
+        is Block.Note -> emptyList()
+    }
+
+    // ---- the argument and the apparatus (TEXTBOOK.md §3.7–§3.9) ---------------------------------------------------------
+
+    /** A chapter's abstract when it is the first thing the chapter holds: drawn on its opener. */
+    fun openerAbstract(c: GuideBook.Chapter): Block.Abstract? = c.sections.firstOrNull()?.blocks?.firstOrNull() as? Block.Abstract
+
+    /** "In this chapter" as a label at column 2, the abstract's words under it. */
+    private fun abstractPiece(a: Block.Abstract): Piece = piece { label("In this chapter", c(2), 0f, w(2)) + set(prose(a.text), c(2), L, w(2), T.body) }
+
+    /** A claim argued (§3.7): its kind as a label, the claim at 24/32, then How, Evidence and What follows, each over its words. */
+    private fun claim(b: Block.Claim): List<Item> {
+        val kindWord = when (b.kind.lowercase()) { "thesis" -> "Thesis"; "weakness" -> "Weakness"; else -> "Strength" }
+        val out = mutableListOf(Item(listOf(piece { label(kindWord, c(2), 0f, w(2)) + set(Pen.clean(refs.resolve(b.claim)), c(2), L, w(2), T.big) }), block = b, id = b.id))
+        listOf("How" to b.mechanism, "Evidence" to b.evidence, "What follows" to b.consequence).filter { it.second.isNotBlank() }.forEach { (word, text) ->
+            out += Item(listOf(piece { label(word, c(2), 0f, w(2)) + set(prose(text), c(2), L, w(2), T.body) }))
+        }
+        return out
+    }
+
+    /**
+     * The theory of a card (§3.8): its art two columns at column 1, its name in Medium at column 3 with its copies right; then
+     * Why it is here, Why three, what one copy fewer or more changes (the app's numbers), and what was considered.
+     */
+    private fun choice(b: Block.Choice): List<Item> {
+        val n = if (b.copies > 0) b.copies else copies(b.card)
+        val out = mutableListOf(Item(listOf(piece {
+            square(b.card, c(1), 0f, w(1, 2))
+            val count = if (n > 0) "×$n" else ""
+            val cw = if (count.isEmpty()) 0f else faces.regular.width(count, T.body.size) + grid.gutter
+            val y = set(b.card, c(3), 0f, width - c(3) - cw, T.body, faces.medium)
+            if (count.isNotEmpty()) right(count, width, 0f, T.body)
+            maxOf(y, w(1, 2))
+        }), block = b, id = b.id))
+        if (b.why.isNotBlank()) out += Item(listOf(piece { label("Why it is here", c(2), 0f, w(2)) + set(prose(b.why), c(2), L, w(2), T.body) }))
+        if (b.count.isNotBlank()) out += Item(listOf(piece { label("Why ${numberWord(n)}", c(2), 0f, w(2)) + set(prose(b.count), c(2), L, w(2), T.body) }))
+        if (n > 0 && facts.deckSize > 0) {
+            val five = GuideFacts.sensitivity(n, facts.deckSize, 5).filter { it.first in 1..limitOf(b.card) }
+            val words = "At least one in five cards: " + five.joinToString("; ") { (k, c) -> "with $k, ${GuideFacts.percent(c.p)}" } + "."
+            out += Item(listOf(piece {
+                var y = label("One copy fewer or more", c(2), 0f, w(2))
+                y += set(words, c(2), y, w(2), T.body)
+                y + label("Computed", c(2), y, w(2))
+            }))
+        }
+        if (b.instead.isNotEmpty()) out += Item(listOf(piece {
+            label("Considered", c(2), 0f, w(2)) + set(b.instead.joinToString(", ") { "[[$it]]" }, c(2), L, w(2), T.body)
+        }))
+        return out
+    }
+
+    /**
+     * "You should now be able to" (or its title), each item numbered in column 1 as the checklist's (Done once the reader
+     * ticks it, [ticks]), its words at column 2.
+     */
+    fun objectives(b: Block.Objectives, ticks: Set<Int> = emptySet()): Item = Item(listOf(piece {
+        var y = label(b.title.ifBlank { "You should now be able to" }, c(2), 0f, w(2))
+        b.items.forEachIndexed { i, item ->
+            if (i in ticks) label("Done", c(1), y, w(1, 1)) else set((i + 1).toString(), c(1), y, w(1, 1), T.body, faces.medium)
+            val h = set(prose(item), c(2), y, w(2), T.body)
+            ink.tag("check:$i", 0f, y, width, h)
+            y += h + if (i < b.items.lastIndex) L else 0f
+        }
+        y
+    }), block = b, id = b.id)
+
+    /** A term defined where the book first needs it: "Term" as a label, the term in Medium, its definition under it. */
+    private fun term(b: Block.Term): Item = Item(listOf(piece {
+        var y = label("Term", c(2), 0f, w(2))
+        y += set(b.term, c(2), y, w(2), T.body, faces.medium)
+        y + set(prose(b.definition), c(2), y, w(2), T.body)
+    }), block = b, id = b.id)
+
+    /** The caption under the block before it: its number ("Figure 4.2") as a label at column 2, its words under it. */
+    private fun caption(b: Block.Caption): Item = Item(listOf(piece {
+        val number = refs.captions[b.id].orEmpty()
+        var y = if (number.isNotBlank()) label(number, c(2), 0f, w(2)) else 0f
+        y + set(prose(b.text), c(2), y, w(2), T.body)
+    }), block = b, id = b.id)
+
+    /** A section's notes at its end (§3.9): "Notes" as a label, each its number in column 1, its words, its source under them. */
+    private fun notesItem(notes: List<Block.Note>): Item = Item(listOf(piece {
+        var y = label("Notes", c(2), 0f, w(2))
+        notes.forEachIndexed { i, n ->
+            set((refs.notes[n.id] ?: (i + 1)).toString(), c(1), y, w(1, 1), T.body, faces.medium)
+            y += set(prose(n.text), c(2), y, w(2), T.body)
+            if (n.source.isNotBlank()) y += label(n.source, c(2), y, w(2))
+            if (i < notes.lastIndex) y += L
+        }
+        y
+    }), Gap.LINE, id = notes.first().id.let { "$it/notes" })
+
+    /**
+     * The glossary at the back (§3.9), a view never stored, when the book defines a term: "Glossary" at 24/32, then every term the book defines and every
+     * one of the glossary's symbols its words use, in the alphabet's order, each in Medium (a symbol before its name) with
+     * its definition under it.
+     */
+    fun glossary(): List<Item> {
+        // Only a book that defines terms of its own has one: a book written before the textbook prints as it did.
+        if (!refs.hasGlossary) return emptyList()
+        // Each entry: its sort key, its name as drawn, its definition, and its id (a defined term's is what its first uses link to).
+        val own = refs.terms.map { listOf(it.term, it.term, prose(it.definition), BookRefs.glossaryId(GuideBook.slug(it.term))) }
+        val used = usedSymbols().filter { t -> own.none { it[0].equals(t.name, ignoreCase = true) } }
+            .mapNotNull { t -> BookGlossary.definitions[t.id]?.let { d -> listOf(t.name, "[[${t.name}]]", d, "") } }
+        val all = (own + used).sortedBy { it[0].lowercase() }
+        if (all.isEmpty()) return emptyList()
+        val head = Item(listOf(piece { set("Glossary", c(2), 0f, w(2), T.big) }), Gap.NONE, id = GLOSSARY)
+        return listOf(head) + all.map { (_, name, definition, id) ->
+            Item(listOf(piece { set(name, c(2), 0f, w(2), T.body, faces.medium).let { it + set(definition, c(2), it, w(2), T.body) } }), id = id)
+        }
+    }
+
+    /** The glossary's terms the book's words use, by its own marking of them. */
+    private fun usedSymbols(): List<BookGlossary.Term> {
+        val words = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Text>().joinToString("\n") { BookGlossary.marked(it.text) }
+        return BookGlossary.terms.filter { t -> t.names.any { n -> "[[${n}]]".lowercase() in words.lowercase() } }
+    }
+
+    /** The copies of [card] a deck may run: three, or the list in force's limit when the painter knows it. */
+    fun limitOf(card: String): Int = (marks.statsOf(card)?.limit ?: MAX_COPIES).coerceIn(0, MAX_COPIES)
+
+    /** A number of copies in words: "three". */
+    private fun numberWord(n: Int): String = listOf("none", "one", "two", "three", "four", "five", "six").getOrElse(n) { n.toString() }
+
+    // ---- the textbook's blocks (TEXTBOOK.md) --------------------------------------------------------------------------
+
+    /**
+     * How many cards a role or a list of cards is, and what to call them in a sentence: a role by its name in lower case
+     * ("starters"; "going second cards" for a name that is not a plural), cards by their names as printed.
+     */
+    fun countOf(role: String, cards: List<String>): Named =
+        if (role.isNotBlank()) {
+            val n = facts.roles.firstOrNull { it.name.equals(role, ignoreCase = true) }?.count ?: 0
+            val low = role.trim().lowercase()
+            if (low.endsWith("s")) Named(n, low, GuideFacts.singular(low), "of the $low") else Named(n, "$low cards", "$low card", "of the $low cards")
+        } else {
+            val names = cards.distinct()
+            Named(names.sumOf { copies(it) }, names.joinToString(" and "), names.joinToString(" or "), names.joinToString(" or "))
+        }
+
+    /** A count of cards and its words: [many] ("starters", "Mulcharmy Fuwalos"), [one] ("starter") and [of] ("of the starters"). */
+    data class Named(val count: Int, val many: String, val one: String, val of: String)
+
+    /** A chart (§3.1): drawn by [BookCharts] from the deck's numbers or the writer's; nothing when it has nothing to draw. */
+    private fun chart(b: Block.Chart): List<Item> {
+        val named = countOf(b.role, b.cards)
+        // A card runs at most three copies, or fewer when the list in force limits it: a chart of named cards stops there.
+        // Only a role, labelled as a group, may chart four and more.
+        val most = if (b.role.isNotBlank()) facts.deckSize else b.cards.distinct().sumOf { limitOf(it) }
+        val m = BookCharts.model(b, facts.deckSize, named.count, named.of, most) ?: return emptyList()
+        return listOf(Item(listOf(piece { BookCharts.draw(this, m, 0f, width) }), block = b, id = b.id))
+    }
+
+    /** A formula (§3.2) from column 2, its words under it; one too wide for the page, or that does not read, in words. */
+    private fun formula(b: Block.Formula): Item = Item(listOf(piece {
+        // Numbered "(4.1)" right in column 6 on the formula's first row, when it has a ref; the formula keeps clear of it.
+        val number = refs.equations[b.id]
+        val room = if (number == null) w(2) else w(2) - faces.regular.width(number, T.body.size) - grid.gutter
+        if (number != null) runCatching { BookMath.rows(this, b.math, room)?.firstOrNull() }.getOrNull()?.let { (row, _) ->
+            right(number, width, kotlin.math.ceil(row.up / 8f - 1e-3f) * 8f - 8f, T.body)
+        }
+        var y = math(b.math, c(2), 0f, room)
+        if (b.words.isNotBlank()) y += set(prose(b.words), c(2), y, w(2), T.body)
+        y
+    }), block = b, id = b.id)
+
+    /** [text] set as a formula from [x] in [room]; in words when it cannot be (an older book, a hand-made file). */
+    private fun Pen.math(text: String, x: Float, top: Float, room: Float): Float =
+        runCatching { BookMath.set(this, text, x, top, room) }.getOrNull() ?: set(BookMath.plain(text), x, top, room, T.body)
+
+    /**
+     * A worked example (§3.3): "Worked example" (or its title) as a label, each step its number in column 1 and its working
+     * from column 2 with its words under it, then the result on the next field in the cover's figure form — not a box.
+     */
+    private fun worked(b: Block.Worked): List<Item> {
+        val (steps, result, computed) = if (b.compute.isNotBlank()) {
+            val a = countOf(b.role, b.cards)
+            val o = countOf(b.other, b.otherCards)
+            val w = GuideFacts.worked(b.compute, a.many, a.count, facts.deckSize, b.hand, b.k, o.count, o.many, a.one) ?: return emptyList()
+            Triple(w.steps.map { it.math to it.words }, w.value to w.words, true)
+        } else {
+            if (b.steps.isEmpty()) return emptyList()
+            Triple(b.steps.map { it.math to it.words }, b.result?.let { it.value to it.words }, false)
+        }
+        val pieces = steps.mapIndexed { i, (math, words) ->
+            piece {
+                var y = if (i > 0) L else 0f
+                if (i == 0) y += label(b.title.ifBlank { "Worked example" }, c(2), 0f, w(2))
+                val top = y
+                set((i + 1).toString(), c(1), top, w(1, 1), T.body, faces.medium)
+                if (math.isNotBlank()) y += math(math, c(2), y, w(2))
+                if (words.isNotBlank()) y += set(prose(words), c(2), y, w(2), T.body)
+                maxOf(y, top + L)
+            }
+        }
+        val out = mutableListOf(Item(pieces, block = b, id = b.id))
+        if (result != null) out += Item(listOf(piece {
+            set(result.first, c(1), 0f, w(1, 2), T.big)
+            val h = set(prose(result.second), c(3), 0f, w(3), T.body)
+            if (computed) h + label("Computed", c(3), h, w(3)) else h
+        }), Gap.FIELD, b, "${b.id}/result")
+        return out
+    }
+
+    /**
+     * A matrix (§3.4): its title and its columns' label as labels, then a table whose first column is the rows' heads in
+     * Medium and whose header is the columns' heads — the table's own layout, stacking a row at a time when too wide.
+     */
+    private fun matrix(b: Block.Matrix): List<Item> {
+        if (b.cols.heads.isEmpty() || b.cells.isEmpty()) return emptyList()
+        val t = Block.Table(listOf(b.rows.label) + b.cols.heads, b.cells.mapIndexed { r, row -> listOf(b.rows.heads.getOrElse(r) { "" }) + row }, b.id)
+        val heads = listOf(b.title, b.cols.label).filter { it.isNotBlank() }
+        val head = if (heads.isEmpty()) emptyList() else listOf(piece { heads.fold(0f) { y, h -> y + label(h, c(2), y, w(2)) } })
+        return listOf(Item(head + table(t).pieces, block = b, id = b.id))
+    }
+
+    /** The table [b] works out from the deck as it is drawn, or null without the Extra Deck or the cards' stats. */
+    fun lookupTable(b: Block.Lookup): Lookups.Table? = extra?.let { Lookups.of(b.of, it, marks::statsOf, b.from, b.to) }
+
+    /**
+     * A table worked out from the deck (§3.5): its title and its columns' label, the columns' heads over the cells, each
+     * row its head in column 1 (Medium) and a cell a column — the cell's words, its label under them; then how to read it,
+     * and the cards behind each head. Without the deck, one line saying so.
+     */
+    private fun lookup(b: Block.Lookup): List<Item> {
+        if (b.of == Lookups.SMALL_WORLD) return smallWorld(b)
+        val t = lookupTable(b) ?: return listOf(Item(listOf(piece {
+            var y = if (b.title.isNotBlank()) label(b.title, c(2), 0f, w(2)) else 0f
+            // Without the deck, how to see it; with a deck whose Extra Deck has no pair, that, in words (never "open the deck").
+            val words = if (extra == null) "Worked out from the deck's Extra Deck: open the guide with its deck to see it."
+            else "This Extra Deck has no Fusion Monster to banish beside two Xyz Monsters of one Rank: [[${Lookups.CARD_NAME}]] cannot resolve from it."
+            y += set(prose(words), c(2), y, w(2), T.body)
+            y
+        }), block = b, id = b.id))
+        val per = grid.columns - 1
+        val out = mutableListOf<Item>()
+        t.colHeads.indices.chunked(per).forEachIndexed { part, cols ->
+            val pieces = mutableListOf<Piece>()
+            pieces += piece {
+                var y = 0f
+                if (part == 0 && b.title.isNotBlank()) y += label(b.title, c(2), y, w(2))
+                y += label(t.colsLabel, c(2), y, w(2))
+                // What the small figure under a cell means, once, above the table (the orchestrator, 2026-12-08).
+                if (part == 0 && t.under.isNotBlank()) y += set(t.under, c(2), y, w(2), T.body) + L
+                label(t.rowsLabel, c(1), y, w(1, 1))
+                cols.forEachIndexed { k, j -> label(t.colHeads[j], c(2 + k), y, w(2 + k, 2 + k)) }
+                y + L
+            }
+            // A piece a few rows, so a page breaks between rows and never inside one.
+            t.rowHeads.indices.chunked(LOOKUP_ROWS).forEach { rows ->
+                pieces += piece {
+                    var top = 0f
+                    rows.forEach { r ->
+                        set(t.rowHeads[r], c(1), top, w(1, 1), T.body, faces.medium)
+                        // A total the Extra Deck cannot make says so in words (the orchestrator, 2026-12-08).
+                        if (t.cells[r].all { it.main.isBlank() }) set(t.none, c(2), top, w(2), T.body)
+                        // A row with a label under a cell takes two lines; one with nothing in it, one.
+                        val under = cols.any { j -> t.cells[r][j].under.isNotBlank() }
+                        cols.forEachIndexed { m, j ->
+                            val cell = t.cells[r][j]
+                            if (cell.main.isNotBlank()) set(cell.main, c(2 + m), top, w(2 + m, 2 + m), T.body)
+                            if (cell.under.isNotBlank()) label(cell.under, c(2 + m), top + L, w(2 + m, 2 + m))
+                        }
+                        top += if (under) 2 * L else L
+                    }
+                    top
+                }
+            }
+            out += Item(pieces, if (part == 0) Gap.LINE else Gap.TWO, b, if (part == 0) b.id else "${b.id}/part/${part + 1}")
+        }
+        if (t.note.isNotBlank()) out += Item(listOf(piece { label("How to read it", c(2), 0f, w(2)) + set(t.note, c(2), L, w(2), T.body) }))
+        t.key.forEach { k -> out += Item(listOf(counted(k.head, k.cards.sumOf { it.second }, k.cards))) }
+        return out
+    }
+
+    /**
+     * Small World's routes (§3.5), worked out from the main deck as it is drawn: for each card to find, "To find" over it,
+     * then each card you can reveal and the Deck's card it goes through, a line each, the cards marked; at most eight a
+     * card, the rest counted. Without the deck, one line saying so.
+     */
+    private fun smallWorld(b: Block.Lookup): List<Item> {
+        val deck = main
+        if (deck == null || b.cards.isEmpty()) return listOf(Item(listOf(piece {
+            var y = if (b.title.isNotBlank()) label(b.title, c(2), 0f, w(2)) else 0f
+            y += set("Worked out from the main deck: open the guide with its deck to see it.", c(2), y, w(2), T.body)
+            y
+        }), block = b, id = b.id))
+        val paths = Lookups.smallWorld(deck, marks::statsOf, b.cards)
+        return paths.targets.mapIndexed { i, (target, routes) ->
+            Item(listOf(piece {
+                var y = 0f
+                if (i == 0 && b.title.isNotBlank()) y += label(b.title, c(2), y, w(2))
+                y += label("To find", c(2), y, w(2))
+                y += set("[[$target]]", c(2), y, w(2), T.body, faces.medium)
+                if (routes.isEmpty()) y += set("No card of this deck reaches it.", c(2), y, w(2), T.body)
+                routes.take(SMALL_WORLD_ROUTES).forEach { r -> y += set("Reveal [[${r.reveal}]], through [[${r.bridge}]].", c(2), y, w(2), T.body) }
+                if (routes.size > SMALL_WORLD_ROUTES) y += label("and ${routes.size - SMALL_WORLD_ROUTES} more ways", c(2), y, w(2))
+                y
+            }), Gap.LINE, b, if (i == 0) b.id else "${b.id}/${i + 1}")
+        }
+    }
+
+    /** A stepper's frames: the app's, walked from its position through its lookup's method, or the writer's. */
+    fun stepperFrames(b: Block.Stepper): List<Block.Stepper.Frame> {
+        if (b.of.isBlank()) return b.frames
+        val pos = b.position ?: return emptyList()
+        val ed = extra ?: return emptyList()
+        return when (b.of) {
+            Lookups.CANNONS -> Lookups.cannonsFrames(Lookups.Cannons.of(ed, marks::statsOf), pos, b.target, marks::statsOf, b.equation).orEmpty()
+            else -> emptyList()
+        }
+    }
+
+    /**
+     * A stepper (§3.6): each frame an item — "Step 2 of 6" as a label, its words, its working, the cards it shows apart and,
+     * when the board changed, the board: their side over yours, each row a field named in column 1, a hand its count. Frame
+     * 1 has the block's id, the rest `<id>/frame/<n>`, so a note on a frame keeps to it.
+     */
+    private fun stepper(b: Block.Stepper): List<Item> {
+        val frames = stepperFrames(b)
+        if (frames.isEmpty()) {
+            // With the deck known, a board whose total the Extra Deck cannot make says so; without it, how to see it.
+            val pos = b.position
+            val words = if (b.of == Lookups.CANNONS && extra != null && pos != null) {
+                val n = pos.you.hand + pos.you.field + pos.them.hand + pos.them.field
+                "This board counts $n cards in both hands and on the field, and this Extra Deck has no pair that makes $n: " +
+                    "[[${Lookups.CARD_NAME}]] cannot resolve here."
+            } else "Walked through from the deck's Extra Deck: open the guide with its deck to see it."
+            return listOf(Item(listOf(piece {
+                var y = if (b.title.isNotBlank()) label(b.title, c(2), 0f, w(2)) else 0f
+                y += set(words, c(2), y, w(2), T.body)
+                y
+            }), block = b, id = b.id))
+        }
+        return frames.mapIndexed { i, f ->
+            Item(frame(b, i, frames.size, f), if (i == 0) Gap.LINE else Gap.TWO, b, frameId(b, i))
+        }
+    }
+
+    /** The id of [b]'s frame [i] (from 0): the block's own for the first. */
+    fun frameId(b: Block.Stepper, i: Int): String = if (i == 0) b.id else "${b.id}/frame/${i + 1}"
+
+    /** One frame's pieces: its words and working, then its cards, then its board. */
+    fun frame(b: Block.Stepper, i: Int, of: Int, f: Block.Stepper.Frame): List<Piece> {
+        val out = mutableListOf<Piece>()
+        out += piece {
+            var y = 0f
+            if (i == 0 && b.title.isNotBlank()) y += label(b.title, c(2), y, w(2))
+            y += label("Step ${i + 1} of $of", c(2), y, w(2))
+            if (f.words.isNotBlank()) y += set(prose(f.words), c(2), y, w(2), T.body)
+            f.math.split('\n').filter { it.isNotBlank() }.forEach { m -> y += math(m, c(2), y, w(2)) }
+            y
+        }
+        if (f.cards.isNotEmpty()) out += piece {
+            val zone = grid.column
+            val lines = grid.linesOf(zone * CARD)
+            var y = L
+            f.cards.take(grid.columns - 1).forEachIndexed { j, card ->
+                printed(card, c(2 + j), y, zone)
+                if (card in f.lit) label("New", c(2 + j), y + lines * L, zone)
+            }
+            y += lines * L + if (f.lit.any { it in f.cards }) L else 0f
+            y
+        }
+        if (f.you != null || f.them != null) out += sides(f.you ?: Block.Stepper.Side(), f.them ?: Block.Stepper.Side(), f.lit.toSet())
+        return out
+    }
+
+    /**
+     * Both sides of a duel's board (§3.6), their side over yours, each a piece so a page or a slide may break between them:
+     * their hand, their spells and traps, their monsters; then your monsters, your spells and traps, your hand.
+     */
+    private fun sides(you: Block.Stepper.Side, them: Block.Stepper.Side, lit: Set<String>): List<Piece> {
+        fun side(rows: List<Pair<String, List<String>>>, hand: Pair<String, Int>, handFirst: Boolean): Piece = piece {
+            val zone = grid.column
+            val cardLines = grid.linesOf(zone * CARD)
+            var y = L
+            fun hand() {
+                label(hand.first, c(1), y, w(1, 1))
+                set(if (hand.second == 1) "1 card" else "${hand.second} cards", c(2), y, w(2), T.body)
+                y += maxOf(L, setHeight(hand.first, w(1, 1), T.label))
+            }
+            if (handFirst) hand()
+            rows.forEachIndexed { k, (name, cards) ->
+                if (handFirst || k > 0) y += L
+                label(name, c(1), y, zone)
+                if (cards.isEmpty()) {
+                    y += maxOf(L, setHeight(name, zone, T.label))
+                    return@forEachIndexed
+                }
+                var lines = cardLines
+                cards.take(5).forEachIndexed { j, card ->
+                    val x = c(2 + ORDER[j])
+                    printed(card, x, y, zone)
+                    if (card in lit) {
+                        label("New", x, y + cardLines * L, zone)
+                        lines = cardLines + 1
+                    }
+                }
+                y += lines * L
+            }
+            if (!handFirst) {
+                y += L
+                hand()
+            }
+            y
+        }
+        return listOf(
+            side(listOf("Their spells & traps" to them.spells, "Their monsters" to them.monsters), "Their hand" to them.hand, handFirst = true),
+            side(listOf("Your monsters" to you.monsters, "Your spells & traps" to you.spells), "Your hand" to you.hand, handFirst = false),
+        )
     }
 
     /** Words: a label at column 2 above them, then each paragraph at 16/24 from column 2 (a few lines a piece). */
     private fun text(t: Block.Text): List<Item> {
         if (t.text.isBlank()) return emptyList()
-        val lines = pen.layout(marks.body(t.text), w(2), T.body)
+        val lines = pen.layout(prose(refs.text(t)), w(2), T.body)
         val chunks = lines.chunked(CHUNK)
         val pieces = chunks.mapIndexed { k, chunk ->
             piece {
@@ -346,7 +824,7 @@ class BookFlow(
         return Item(listOf(piece {
             var h = if (name != null) set(name, c(2), 0f, w(2), T.big) else 0f
             // The note one line under the name's last line: a name that wraps pushes it down (kai's formatting error, 4 Dec).
-            if (note != null) h = (if (h > 0f) h + L else 0f).let { at -> at + set(marks.body(note), c(2), at, w(2), T.body) }
+            if (note != null) h = (if (h > 0f) h + L else 0f).let { at -> at + set(prose(note), c(2), at, w(2), T.body) }
             h
         }), if (name == null && note == null) Gap.NONE else Gap.LINE, block = b, id = b.id)
     }
@@ -371,13 +849,13 @@ class BookFlow(
         ink.tag("step:$i", 0f, 0f, width, y)
         s.stoppedBy.takeIf { it.isNotEmpty() }?.let { stoppers ->
             val names = stoppers.joinToString(" or ") { "[[$it]]" }
-            y += set("**If $names:** ${marks.body(s.ifStopped)}".trim(), x, y, room, T.body)
+            y += set("**If $names:** ${prose(s.ifStopped)}".trim(), x, y, room, T.body)
         }
         y
     }
 
     /** A step's words: the card in Medium with its thumbnail, then the action. */
-    fun stepWords(s: ReaderGuide.Step): String = marks.body(s.action).let { a -> if (s.card.isBlank()) a else "**[[${s.card}]].** $a" }
+    fun stepWords(s: ReaderGuide.Step): String = prose(s.action).let { a -> if (s.card.isBlank()) a else "**[[${s.card}]].** $a" }
 
     /**
      * What a board after [step] marks New (the one rule for every painter, the coordinator, 2026-12-04): the cards the step
@@ -439,11 +917,11 @@ class BookFlow(
             }
             maxOf(y, if (art != null) w(1, 2) else 0f)
         }), block = b, id = b.id)
-        if (side.plan.isNotBlank()) out += Item(listOf(piece { label("Plan", c(2), 0f, w(2)) + set(marks.body(side.plan), c(2), L, w(2), T.body) }))
+        if (side.plan.isNotBlank()) out += Item(listOf(piece { label("Plan", c(2), 0f, w(2)) + set(prose(side.plan), c(2), L, w(2), T.body) }))
         listOf(Triple("In", side.sideIn, "+"), Triple("Out", side.sideOut, "\u2212")).forEach { (word, cards, sign) ->
             if (cards.isNotEmpty()) out += Item(listOf(counted(word, cards.size, GuideFacts.counted(cards), sign)))
         }
-        if (side.why.isNotBlank()) out += Item(listOf(piece { label("Why", c(2), 0f, w(2)) + set(marks.body(side.why), c(2), L, w(2), T.body) }))
+        if (side.why.isNotBlank()) out += Item(listOf(piece { label("Why", c(2), 0f, w(2)) + set(prose(side.why), c(2), L, w(2), T.body) }))
         return out
     }
 
@@ -483,7 +961,7 @@ class BookFlow(
             row.forEachIndexed { j, card -> printed(card, c(2 + j), y, zone) }
             y += rowLines * L
         }
-        if (words.isNotBlank()) y += set(marks.body(words), c(2), y, w(2), T.body)
+        if (words.isNotBlank()) y += set(prose(words), c(2), y, w(2), T.body)
         y
     }
 
@@ -493,7 +971,7 @@ class BookFlow(
         if (b.title.isNotBlank()) y += label(b.title, c(2), 0f, w(2))
         b.items.forEachIndexed { i, item ->
             if (i in ticks) label("Done", c(1), y, w(1, 1)) else set((i + 1).toString(), c(1), y, w(1, 1), T.body, faces.medium)
-            val h = set(marks.body(item), c(2), y, w(2), T.body)
+            val h = set(prose(item), c(2), y, w(2), T.body)
             ink.tag("check:$i", 0f, y, width, h)
             y += h + if (i < b.items.lastIndex) L else 0f
         }
@@ -567,7 +1045,7 @@ class BookFlow(
         val cw = if (copies.isEmpty()) 0f else faces.regular.width(copies, T.body.size) + grid.gutter
         var y = set(rc.card, c(3), 0f, width - c(3) - cw, T.body, faces.medium)
         if (copies.isNotEmpty()) right(copies, width, 0f, T.body)
-        y += set(marks.body(rc.note), c(3), y, width - c(3), T.body)
+        y += set(prose(rc.note), c(3), y, width - c(3), T.body)
         maxOf(y, w(1, 2))
     }), block = b, id = if (first) b.id else "")
 
@@ -585,7 +1063,7 @@ class BookFlow(
         if (b.card.isNotBlank()) square(b.card, c(1), 0f, w(1, 2))
         var y = label(kindWord, x, 0f, width - x)
         if (b.card.isNotBlank()) y += set(b.card, x, y, width - x, T.body, faces.medium)
-        y += set(marks.body(b.text), x, y, width - x, T.body)
+        y += set(prose(b.text), x, y, width - x, T.body)
         maxOf(y, if (b.card.isNotBlank()) w(1, 2) else 0f)
     }), block = b, id = b.id)
 
@@ -748,8 +1226,48 @@ class BookFlow(
     }
 
     companion object {
+        /** Words a running head never ends on: a cut there leaves a phrase hanging. */
+        private val DANGLING = setOf(
+            "a", "an", "the", "and", "or", "but", "nor", "of", "from", "to", "in", "on", "at", "by", "for", "with", "into", "onto",
+            "as", "if", "than", "that", "which", "who", "where", "when", "while", "its", "their", "your", "is", "are", "be", "it",
+        )
+
+        /**
+         * [name] as a running head that [fits] one line and still reads whole: all of it if it fits; else the part before its
+         * first comma, colon or dash when that fits ("Simultaneous Equation Cannons, from zero" → "Simultaneous Equation
+         * Cannons"); else as many whole words as fit, less any word a phrase cannot end on and any trailing punctuation.
+         */
+        fun whole(name: String, fits: (String) -> Boolean): String {
+            val text = name.trim()
+            if (fits(text)) return text
+            val clause = Regex("""^(.+?)\s*(,|:|;| — | – | - |\()""").find(text)?.groupValues?.get(1)?.trim()
+            if (!clause.isNullOrBlank() && fits(clause)) return trimmed(clause)
+            val words = text.split(Regex("""\s+"""))
+            var n = words.size
+            while (n > 1 && !fits(words.take(n).joinToString(" "))) n--
+            return trimmed(words.take(n).joinToString(" "))
+        }
+
+        private fun trimmed(phrase: String): String {
+            val words = phrase.trimEnd(',', ';', ':', '—', '–', '-', ' ').split(' ').toMutableList()
+            while (words.size > 1 && words.last().lowercase().trim(',', ';', ':', '.') in DANGLING) words.removeAt(words.lastIndex)
+            return words.joinToString(" ").trimEnd(',', ';', ':', '—', '–', '-', ' ')
+        }
+
         /** Lines of words a piece holds at most: a page may break between pieces. */
         const val CHUNK = 6
+
+        /** The glossary's id: where the contents and a link land. */
+        const val GLOSSARY = "glossary"
+
+        /** The copies of one card a deck may run. */
+        const val MAX_COPIES = 3
+
+        /** Small World's ways to one card, shown at most. */
+        const val SMALL_WORLD_ROUTES = 8
+
+        /** A lookup's rows a piece: a page breaks between rows, four at a time. */
+        const val LOOKUP_ROWS = 4
 
         /**
          * Where to break [word] so its first part and a hyphen fit: the longest cut leaving three letters each side between a
@@ -793,7 +1311,7 @@ class BookFlow(
                 ({ byName[it.lowercase()] ?: 0 })
             }
             val guessed = guessKind(book)
-            return BookFlow(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks, grid, aside, extra, side)
+            return BookFlow(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks, grid, aside, extra, side, deck)
         }
     }
 }
