@@ -7,6 +7,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import com.kaiharimoto.mastertool.core.look.material.MaterialCadence
+import com.kaiharimoto.mastertool.core.look.material.MaterialLadder
 import com.kaiharimoto.mastertool.core.look.material.MaterialSettings
 import com.kaiharimoto.mastertool.core.look.material.MaterialShaderInputs
 import com.kaiharimoto.mastertool.core.look.material.MaterialTile
@@ -26,8 +27,9 @@ import java.util.Locale
  * - **groundShaderCpuPct**: the shader path's CPU half alone — the clock, the field and the pointer's state
  *   (`stepForShader`), the field image written into its bitmap, the uniforms — as a share of one core at 15 steps a
  *   second (budget 3 %; `material.js` measured 2.4 % in V8).
- * - **groundCpuPct** and **rung**: the CPU path's step (the tile and its bitmap) at 15 steps a second, and the ladder's rung
- *   that cost puts it on. The ladder holds that path's budget at run time, so it is said, not budgeted.
+ * - **groundCpuPct** and **rung**: the CPU path's step (the tile and its bitmap) at kai's pixel, at 15 steps a second, and
+ *   the rung the app's own ladder ([MaterialLadder]) takes for that cost. The ladder holds that path's budget at run time,
+ *   so it is said, not budgeted.
  */
 fun materialCostShot(map: Map<String, String>, out: File, name: String) {
     val width = map["width"]?.toInt() ?: 1920
@@ -105,8 +107,11 @@ fun materialCostShot(map: Map<String, String>, out: File, name: String) {
     }
     val shaderPct = shaderStep * STEPS / 10.0
     val cpuPct = cpuStep * STEPS / 10.0
-    val rate = 0.10 / (cpuStep / 1000.0)
-    val rung = if (rate >= 15) 1 else if (rate >= 7.5) 2 else 3
+    // The rung the app's own ladder takes for this cost (MaterialLadder: 30 steps, then its hold).
+    val rung = MaterialLadder(0).let { ladder ->
+        repeat(MaterialLadder.WINDOW) { ladder.record((cpuStep * 1e6).toLong(), MaterialLadder.HOLD_NS + it) }
+        ladder.rung
+    }
     val json = "{\"name\":\"$name\",\"width\":$width,\"height\":$height,\"density\":$k," +
         "\"groundMs\":${ms(groundMs)},\"groundRepaintMs\":${ms(ground)},\"paperRepaintMs\":${ms(paper)}," +
         "\"groundShaderCpuPct\":${ms(shaderPct)},\"shaderStepMs\":${ms(shaderStep)}," +
