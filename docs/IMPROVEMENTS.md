@@ -658,6 +658,20 @@ word on why, never deleted.
   Until then it stays behind `-Dneue.restGiveBack=true`.
 - **Size**: S. **Release**: desktop.
 
+### 77. neue's tests share one test home across local runs
+
+- **Seen**: 2026-12-08, operator-loop: UnwatchedScopeTest failed locally after many runs. 3,166 scripted traces had piled up
+  in `build/test-home`, which the channel governor read as a spend spike. CI starts with an empty home.
+- **Change**: a home of its own for each run, or ai/traces and operator/ cleared for each test class.
+- **Size**: S. **Release**: none (tests).
+
+### 78. The phone's crew start has no "nothing from outside the app" switch
+
+- **Seen**: 2026-12-08, after #74: the desk's start dialog and desk_crew have it; the phone's start (RemoteDesk) uses
+  CrewForm's default (off).
+- **Change**: add the switch to the phone's start, signed with the rest of the start.
+- **Size**: S. **Release**: both tracks.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
