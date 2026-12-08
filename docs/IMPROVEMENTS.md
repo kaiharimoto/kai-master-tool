@@ -360,6 +360,86 @@ word on why, never deleted.
   cursor nodes (label and bounds) instead.
 - **Size**: M. **Release**: with the operator workflow release.
 
+### 36. The Windows update script runs on a real Windows machine in CI
+- **What happened** (2026-12-07): on kai's PC the script 1.2.18 wrote installed 1.2.19 and put 1.2.18 back ten seconds
+  later. It waited with `timeout`, which ends at once when there is no console, so the 120 s check waited no time. Every
+  test read the script as text; none ran it.
+- **Change**: a `windows-latest` job that runs the generated script with no console against a stand-in program that
+  writes `alive.json`, once alive and once silent, and reads `update.log` for "alive" and "rolled back".
+- **Size**: M. **Release**: with the operator workflow release.
+
+### 37. Claude can start the app's own update
+- **What happened** (2026-12-07): an update by Claude runs the installed version's script, so a fault in that script
+  cannot be fixed by Claude: kai had to press Update. The in-app updater has no action Claude can run.
+- **Change**: `desk_update` takes `via: "app"`, which runs the updater kai's button runs (no check, no rollback),
+  said in its preview.
+- **Size**: S. **Release**: with the operator workflow release.
+
+### 39. Sources carry no invisible characters
+- **What happened** (2026-12-07): the review of Claude's line with Ai found that a line or paragraph separator, or an
+  invisible format character, in a string can change what a reader sees against what runs.
+- **Change**: a law test refuses U+2028, U+2029 and format characters written raw in a `.kt` source; an escape is fine.
+- **Size**: S. **Release**: none (tests).
+
+### 40. The duel's automatic cues say who made them
+- **What happened** (2026-12-07): a crew carried on by the app is marked `by` "app:crew". The duel table's own cues to
+  Ai (a watch that fired, a turn's start) reach the log with no such mark, so a reader cannot tell them from kai's.
+- **Change**: those cues carry `by` "app:duel", and the misplay finder and the records read it.
+- **Size**: S. **Release**: any.
+
+### 41. Ai's face never asks for a frame because the pointer moved
+- **What happened** (2026-12-07): with the new cursor a sweep across Settings costs 26 frames for the cursor. The
+  window still repaints on most pointer moves while input is fresh: the asker is Ai's face in the bar (`FrameAskers`
+  names `AiAvatar.kt`), not the cursor.
+- **Change**: the face's steps follow its own clock only. A test sweeps the pointer and holds the frames asked to the
+  cursor's.
+- **Size**: S. **Release**: with the performance round.
+
+### 42. Settings builds a section when it is first shown
+- **What happened** (2026-12-07): Settings is the slowest page to open every time: 371 ms for its first frame, with
+  6,748 composables built at once.
+- **Change**: each section is built when it first comes into view. Same pixels.
+- **Size**: M. **Release**: with a performance round.
+
+### 43. The inspector rebuilds less when the card under the pointer changes
+- **What happened** (2026-12-07): a hover that changes the inspector's card costs 14 ms at the median and 38 to 53 ms at
+  worst. About 23 animated-colour controls and 25 texts re-run because the card changed.
+- **Change**: only what depends on the card re-runs; the controls keep their scope. Held by a count of composables a move.
+- **Size**: M. **Release**: with a performance round.
+
+### 44. The search keys a table by its fields, not its words
+- **What happened** (2026-12-07): in `TurnSearch` the text key takes 45 % of the time and 56 % of the allocation. A key
+  of the same fields without text measured 3.5 times faster with a sixth of the allocation.
+- **Change**: a structural key in memory, proven to split tables exactly as the text key does on the engine's 11,959
+  walk tables; stored files keep the text key.
+- **Size**: M. **Release**: with a performance round.
+
+### 45. The app starts from a class archive
+- **What happened** (2026-12-07): a cold start draws its first frame 3.3 s after the process begins. With a dynamic
+  class archive it measured 1.5 s. The packaged runtime cannot use one yet: the JDK's base archive was left out.
+- **Change**: the installers carry the base archive and the launcher writes and reads the app's own. Windows first,
+  proven across an update and with the archive unwritable or corrupt.
+- **Size**: M. **Release**: yes.
+
+### 46. A garbage collector that does not stop the window during a search
+- **What happened** (2026-12-07): during searches G1's pauses were 22.9 ms at the median and 39.6 ms at worst, and they
+  stop the window too. Generational ZGC measured 0.05 ms at worst, for 5.5 % less throughput and about three times the
+  committed heap.
+- **Change**: offered behind a preference and tried on kai's PC once the leak is confirmed gone. Never the default
+  before that.
+- **Size**: S. **Release**: yes. Needs kai's PC to judge.
+
+### 47. The mesh leak test measures native memory apart from everything else
+- **What happened** (2026-12-07): `ChessyMeshLeakTest` reads the whole process's resident memory. Run inside the full
+  suite on a small machine it failed two runs of three by 0.4 MB with no change to the code it tests, and passed alone.
+- **Change**: it runs in a process of its own, or reads Skia's own resource counts, so other tests' memory cannot move
+  it. Its limit stays where it is.
+- **Size**: S. **Release**: none (tests).
+
 ## Done
 
-(none yet)
+- **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
+  draws nothing with the studio holding it to 0. Not yet confirmed on kai's PC: private bytes flat for five hours is
+  still owed.
+- **38** done 2026-12-08 (CI only, no release): the emulator walk is tried once more when no test began and the crash
+  log is empty (`tools/android/walk.sh`), after three such failures in one evening.
