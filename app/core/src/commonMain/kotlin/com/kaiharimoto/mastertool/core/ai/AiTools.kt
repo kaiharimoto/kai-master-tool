@@ -1013,13 +1013,13 @@ object AiTools {
             "lanes, board, ledger, hands, checklist, table, cards, callout, claim, choice, chart, formula, worked, matrix, lookup, " +
             "stepper, abstract, objectives, term, caption, note; the write-guide skill has their fields). read_chapter by id: a page " +
             "of whole blocks from `from`, the last giving `base`; a written chapter is rewritten whole (write_chapter, revise_prose) " +
-            "only with that base. replace_block: one block (id, block, with), no base. plan_upgrade: what the textbook's blocks would " +
-            "add to older chapters; writes nothing. facts: the deck's odds and counts; quote these, never your own sums. What is " +
-            "not kept says what to fix.",
+            "only with that base. replace_block: one block (id, block, with), no base. add_section: a section (id, section, after, " +
+            "base), nothing else sent. plan_upgrade: what the textbook's blocks would add to older chapters. facts: the deck's " +
+            "odds and counts; quote these, never your own sums. What is not kept says what to fix.",
         schema {
             enum(
                 "action", "What to do",
-                listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "remove_chapter", "facts", "revise_prose", "plan_upgrade"),
+                listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose", "plan_upgrade"),
                 required = true,
             )
             objects("chapters", "set_outline: the chapters in order") {
@@ -1028,12 +1028,14 @@ object AiTools {
                 string("id", "Keep an existing chapter's id")
             }
             any("chapter", "write_chapter: the whole chapter, as an object. revise_prose: the chapter read to its end, only its words rewritten")
-            string("id", "read_chapter, replace_block, remove_chapter: the chapter's id or title. plan_upgrade: one chapter's title (none: the six textbook chapters)")
+            string("id", "read_chapter, replace_block, add_section, remove_chapter: the chapter's id or title. plan_upgrade: one chapter's title (none: the six textbook chapters)")
             integer("from", "read_chapter: the block to start the page at (the last page's next_from)", min = 0)
             string("for", "read_chapter: \"prose\" for the prose pass — its last page then gives the style to write to")
-            string("base", "write_chapter or revise_prose over a written chapter: the base its read's last page gave")
+            string("base", "write_chapter, revise_prose or add_section over a written chapter: the base its read's last page gave")
             string("block", "replace_block: the block's id")
             any("with", "replace_block: the new block, as an object with its \"type\"")
+            any("section", "add_section: the new section, {title, blocks}, its title a claim of its own")
+            string("after", "add_section: the id or title of the section it follows (none: at the chapter's end)")
             string("title", "set_front: the book's title, usually the deck's name")
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
             string("big_idea", "set_front: the one sentence to remember, under twenty words")

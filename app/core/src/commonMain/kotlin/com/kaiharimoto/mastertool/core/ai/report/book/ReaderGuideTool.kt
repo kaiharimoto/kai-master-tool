@@ -14,11 +14,12 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 object ReaderGuideTool {
     val ACTIONS = listOf(
-        "outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "remove_chapter", "facts", "revise_prose", "plan_upgrade",
+        "outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose",
+        "plan_upgrade",
     )
 
     /** The actions that change the book: the app's handler and the harness lab read this one list. */
-    val WRITES = setOf("set_outline", "set_front", "write_chapter", "replace_block", "remove_chapter", "revise_prose")
+    val WRITES = setOf("set_outline", "set_front", "write_chapter", "replace_block", "add_section", "remove_chapter", "revise_prose")
 
     /** How a refusal of a number nothing computed begins, for a reader that counts such refusals (the harness lab). */
     const val NUMBERS_REFUSAL = "Not written: the book's numbers"
@@ -46,18 +47,25 @@ object ReaderGuideTool {
         if (action == "write_chapter" || action == "revise_prose") {
             w.baseRefusal(book, ToolArgs.element(input, "chapter"), ToolArgs.string(input, "base"))?.let { return BookWriter.Result(book, it, false) }
         }
+        // A section is added to a written chapter by a writer who read it: the chapter's stamp, nothing more (IMPROVEMENTS #73).
+        if (action == "add_section") {
+            w.addBaseRefusal(book, ToolArgs.string(input, "id").orEmpty(), ToolArgs.string(input, "base"))?.let { return BookWriter.Result(book, it, false) }
+        }
         // A chapter's percentages and odds are the deck's facts or a check's (1.0.98, the evidence ledger), like the guide's;
         // every string, and a written chart's values as the percentages they are (TEXTBOOK.md §7). A number the chapter it
-        // replaces already held was judged when it was written, and passes again unchanged (IMPROVEMENTS #23).
-        if (action == "write_chapter" || action == "replace_block") {
-            val block = action == "replace_block"
-            val wrote = if (block) null else ToolArgs.element(input, "chapter") as? JsonObject
-            val id = if (block) ToolArgs.string(input, "id").orEmpty() else (wrote?.get("id") as? JsonPrimitive)?.content.orEmpty()
+        // replaces already held was judged when it was written, and passes again unchanged (IMPROVEMENTS #23); so does one the
+        // chapter a section is added to holds (#73).
+        if (action == "write_chapter" || action == "replace_block" || action == "add_section") {
+            val whole = action == "write_chapter"
+            val wrote = if (whole) ToolArgs.element(input, "chapter") as? JsonObject else null
+            val id = if (whole) (wrote?.get("id") as? JsonPrimitive)?.content.orEmpty() else ToolArgs.string(input, "id").orEmpty()
             val title = (wrote?.get("title") as? JsonPrimitive)?.content.orEmpty()
-            val replaced = book.chapters.firstOrNull { (id.isNotBlank() && it.id == id) || (title.isNotBlank() && it.title.equals(title, ignoreCase = true)) }
+            val replaced = if (whole) book.chapters.firstOrNull { (id.isNotBlank() && it.id == id) || (title.isNotBlank() && it.title.equals(title, ignoreCase = true)) }
+            else GuidePages.find(book, id)
             val carried = replaced?.let { w.numberTexts(GuideBook.json.encodeToJsonElement(GuideBook.Chapter.serializer(), it)) }.orEmpty()
             val all = sources() + w.facts(book, ctx) + carried
-            val unsourced = w.numberTexts(ToolArgs.element(input, if (block) "with" else "chapter")).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, all, calculated()) }
+            val sent = ToolArgs.element(input, when (action) { "replace_block" -> "with"; "add_section" -> "section"; else -> "chapter" })
+            val unsourced = w.numberTexts(sent).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, all, calculated()) }
             if (unsourced.isNotEmpty()) {
                 return BookWriter.Result(book, numbersRefusal(unsourced.map { it.written }), false)
             }
@@ -69,6 +77,7 @@ object ReaderGuideTool {
             "write_chapter" -> w.writeChapter(book, ToolArgs.element(input, "chapter"), ctx)
             "read_chapter" -> w.readChapter(book, ToolArgs.string(input, "id").orEmpty(), ToolArgs.int(input, "from") ?: 0, forProse = ToolArgs.string(input, "for") == "prose")
             "replace_block" -> w.replaceBlock(book, ToolArgs.string(input, "id").orEmpty(), ToolArgs.string(input, "block").orEmpty(), ToolArgs.element(input, "with"), ctx)
+            "add_section" -> w.addSection(book, ToolArgs.string(input, "id").orEmpty(), ToolArgs.string(input, "after"), ToolArgs.element(input, "section"), ctx)
             "remove_chapter" -> w.removeChapter(book, ToolArgs.string(input, "id").orEmpty())
             "facts" -> BookWriter.Result(book, w.facts(book, ctx))
             // The prose pass (DECISIONS 2026-12-08): the words only; every number, card and proof held as it was (BookProse).

@@ -93,7 +93,8 @@ object OperatorTools {
             "A deck's guide book (ai/guides/<deck>.book.json) read as words, never raw JSON. No deck: the decks that have a book. " +
                 "A deck: its chapters with each one's size. A deck and a chapter (id or title): that chapter a page at a time, whole " +
                 "blocks, each with its kind and id; the last page gives the chapter's base. To change it, use desk_ai_tool " +
-                "reader_guide (replace_block for one block, or write_chapter with that base) with the deck open.",
+                "reader_guide (replace_block for one block, add_section with that base for a new section, or write_chapter with that " +
+                "base) with the deck open.",
             schema {
                 string("deck", "The deck's id (desk_guide with none lists them).")
                 string("chapter", "A chapter's id or title.")

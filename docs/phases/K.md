@@ -282,7 +282,11 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   - `desk_runs brief:true` gives one line per task.
   - `desk_guide` reads the guide as words, a page of whole blocks at a time.
   - `reader_guide read_chapter` pages too. A written chapter is rewritten whole only with the `base` its read's last page
-    gave. `replace_block` changes one block.
+    gave. `replace_block` changes one block. `add_section` (IMPROVEMENTS #73) puts a new section after a named one with
+    that `base` alone, sending none of the chapter back; it is checked on the chapter it makes, and what the chapter
+    already held — a number, a problem, a sentence said twice before the check existed — passes again, while what the new
+    section gets wrong or says again is refused. A whole rewrite and the prose pass carry the chapter's repetitions the same
+    way, never one more copy.
   - A long `desk_ai_tool` answer is paged (`page_of`), never cut in the middle.
 - **The inbox (S4a).**
   - The app's own code says what Claude must hear: a crew's end, a task ended short of done, a tray question, a crash or
