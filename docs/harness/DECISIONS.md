@@ -85,3 +85,7 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08 · kai: "you are free to make any changes to the app or harness as you see fit", and "the ultimate goal is
   to build upon and refine this tool to be a tool that i can continually improve to be the best it can be". Autonomy
   A5 still holds: sessions never widen their own permissions, budgets or scope.
+- 2026-12-08 · kai: a prose pass, so the writing "doesn't feel overtly ai generated … eloquent and reading
+  flow/rhythm should not be monotonous". It runs after a chapter's facts are settled, rewrites prose only, and code
+  holds every number, card name, proof and non-prose block identical before and after. Style measures are reported,
+  never gates; kai's pick decides, asked as "reads better" apart from "teaches better".
