@@ -140,3 +140,9 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08 16:55Z · `main` is e8865fd3: the lost press beside a selected card (IMPROVEMENTS 66) is fixed there, with
   build 48105495070 and walk 48105509014 green on that commit. Every session merges `main` at its next push. No release
   yet: it rides the next checkpoint.
+- 2026-12-08 17:35Z · kai: spacing B goes to `main` as built. On the designer's Cannons samples, kai's own method is
+  the thing to draw: only two numbers matter, the total cards in both hands and on both fields (never split by hand or
+  field, or by player) and the Level of the monster to hit; the player remembers, per Level, which totals work and the
+  pieces that make them (Level 8 at 13 cards: 5 + 5 + 3, and 5 + 3; at 12 cards: 4 + 4 + 4, and 4 + 4). Levels 6, 7 and
+  8 are the ones that matter now. Colours follow the card type: Fusion purple, Xyz black (slightly translucent), the
+  other player's monster brown (an Effect Monster). The three-colour palette of the first samples is dropped.
