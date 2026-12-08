@@ -1,0 +1,29 @@
+--- a/docs/neue-ui/NEUE-UI.md
++++ b/docs/neue-ui/NEUE-UI.md
+@@ -405,11 +405,12 @@
+ all users. We can hold a separate design session that calls for me to provide feedback and directions for proposals."*
+ 
+ Material is **the in-between version**: neither light nor dark, a coloured, digital pixel matrix as the ground, subtle,
+-layered, alive. Its proposals are a design round of their own with kai (the session on `claude/neue-ui-material`), which
+-ends in `docs/neue-ui/material/MATERIAL.md`; this branch builds it from that spec. Its direction in round two
+-(2026-12-07) is **Tide**. Whether Material may relax `ink`'s 7 : 1 to 4.5 : 1 over its band is kai's to decide there;
+-until kai says, this section's 7 : 1 stands. **This system's type and grid are its
+-authority**: Material changes the ground, never the words, the sizes, the grid or the kit.
++layered, alive. Its proposals were a design round of their own with kai (the session on `claude/neue-ui-material`), which
++ended on 2026-12-08 in **`docs/neue-ui/MATERIAL.md`**, the spec this branch builds it from. kai chose round five's
++**Halftone** at their own settings, and kept `ink` at 7 : 1 and quiet at 62 %, proved over the band (MATERIAL.md §7).
++Material is drawn by a runtime shader where there is one, and by the CPU where there is not (MATERIAL.md §4).
++**This system's type and grid are its authority**: Material changes the ground, never the words, the sizes, the grid or
++the kit.
+ 
+ **Constraints every proposal meets** (engineering, not taste):
+ 
+@@ -421,7 +422,7 @@
+   never-do list below); it runs on a phone and in the browser (the Lounge's page); it is something a shader or a small
+   tile can draw, and it states its frame budget, which the studio's `tools/budgets.json` then holds.
+ - **It is two new exceptions on kai's word** — motion that is not a card, and colour in the chrome's ground — so it lives
+-  in its own file (`neue/theme/MaterialGround.kt`, or a shader beside it) with its own entry in the law (§13), as the foil
++  in its own file (`theme/MaterialGround.kt` in `:table`, its shader `material.sksl` beside it) with its own entry in the law (§13), as the foil
+   and zen's shadows have.
+ 
+ **The slots a ground fills.** The kit draws on a *ground*, not on white or black. Light and Dark are two flat grounds;
