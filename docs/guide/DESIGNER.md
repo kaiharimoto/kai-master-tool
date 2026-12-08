@@ -121,7 +121,6 @@ own papers:
 | Fusion Monster | `#9B78D6`, 3.47 : 1 | `#A98BDB`, 7.40 : 1 |
 | Xyz Monster | black at 85 % (`#262626` on white), 15.1 : 1 | **white at 38 %** (`#616161` on black), 3.39 : 1 |
 | their monster (Level or Rank) | `#A35E2B`, 5.01 : 1 | `#C8834F`, 6.82 : 1 |
-| A split the deck cannot pay (round three): the same colours, fainter | at 40 %; the faintest, the Fusion, 1.56 : 1 | at 50 %; the faintest, the Xyz, 1.61 : 1 |
 | Ink | `#000000` | `#ffffff` |
 
 - **Light:** every pair passes under every vision (worst all-pairs: Effect against Fusion, ΔE 22.6 deutan, 23.2 normal).
@@ -218,14 +217,16 @@ What all three keep: filled shapes and type only, no line and no box (§1). Word
 never on a fill. Every role is named in type: Xyz Monster, Fusion Monster, and their monster, an Effect Monster. Nothing is
 split by hand or field.
 
-## 6¾. Round three: every split, and the deck's own answer
+## 6¾. Round three: the whole range, and what the deck pays
 
 kai, 2026-12-08 ~17:50Z, on round two:
 
 - **Their monster is only "their monster".** It is not called an Effect Monster. Where the number is named, it is "Level or
   Rank T".
-- **Leaving out combinations was a mistake.** Round two drew only the totals the sample Extra Deck pays. Round three draws
-  the whole range, and marks which rows this deck pays.
+- **Leaving out combinations was a mistake.** Round two drew only the totals the sample Extra Deck pays. Round three
+  first drew the whole range, with the deck's rows in full colour and the rest faint.
+- **Then (18:55Z), only what the deck's range pays, and no faint rows.** The range lives in the rule's one sentence and in
+  `Lookups`; the picture is the deck's own answer.
 
 **What the card says, read from the pool** (YGOPRODeck, 2026-12-08). Banish 1 Fusion Monster and 2 Xyz Monsters with the
 same Rank from your Extra Deck, whose combined Level and Ranks equal every card in both hands and on the field. Then you can
@@ -243,12 +244,12 @@ therefore 8 to 15:
 - 0 + 0 + 8, 1 + 1 + 7, 2 + 2 + 6, 3 + 3 + 5;
 - 4 + 4 + 4, 5 + 5 + 3, 6 + 6 + 2, 7 + 7 + 1.
 
-**What the board draws** (the lead, 18:50Z, option ii): from T + 1. The 0 + 0 + T row needs two Rank 0 Xyz, which almost no
-deck runs, so a line under the rule says so. That row is drawn only for a deck that pays it, in full colour, and never faint.
-`Lookups` keeps the game's true range, Ranks 0 to 13; the board's filter is presentation (`round3.py`'s `SP`).
+**What the board draws** (kai, 18:55Z): only the splits the deck's range pays, so the 0 + 0 + T row appears only for a deck
+with two Rank 0 Xyz. `Lookups` keeps the game's true range (Ranks 0 to 13) and every split's `needs`; the board's filter is
+presentation (`round3.py`'s `SP`). The lead's 18:50Z option (from T + 1, a line about Rank 0, faint rows) is superseded.
 
 Past 12, F ≤ 12 starts the range higher: a Rank 13 target runs 14 to 25. Whether a deck has a Level 1 Fusion or a Rank 0 pair
-is the deck's matter, and the faint rows say so.
+is the deck's matter.
 
 **One more thing the text allows.** The pair returned may be *any* banished Xyz and Fusion of yours, not only the ones this
 Cannons just banished. kai's method — the pair from this resolution, R = N − T — is the case a player memorises. Pieces
@@ -292,55 +293,38 @@ pairs at Ranks 2, 3, 4, 5 and 7, and Fusions at Levels 1 to 5. In the app the ro
 
 Level 8's gap at 14 needs two Rank 6 Xyz. The lead worked these by hand, and the code agrees.
 
-**The board: rods, every split.**
+**The boards: rods, the splits the range pays.** Three compositions, light and dark:
 
-- `designer/cannons3-rods.png`: the desktop composition at 1366, light and dark.
-- `designer/cannons3-rods-phone.png`: the phone's, a screen at a time, light and dark.
+- `designer/cannons3-rods.png`: desktop at 1366, the table and six panels, 1,352 px tall.
+- `designer/cannons3-rods-one.png`: desktop at 1366, the table and the one target in view (7 by default, and 8 on a press),
+  992 px tall.
+- `designer/cannons3-rods-phone.png`: the phone at 400, the table and then the six panels in order, 2,440 px tall (under
+  three screens).
 
-Both open on the two inputs, the rule in one sentence, and a key: the three roles, and their fainter form for a split this
-Extra Deck cannot pay. Then:
+Each opens on the two inputs and the rule in one sentence: the range, T to 2T − 1, said once, and "Drawn here: only the
+splits this Extra Deck pays". A key names the three roles. Then:
 
-- **A table of totals by Level or Rank.** Totals run across, 4 to 19, and the six targets down. Every total in a target's
-  range has a mark: its two kinds of piece side by side, full colour where the deck pays it, fainter where it does not. A row
-  of the table is what a player memorises. Under it, the paid totals are written out in type.
-- **A panel for each target.** It lists every total from T + 1 to 2T − 1, smallest first. Each total shows its number, kai's
-  notation ("3 + 3 + 5") and the rods: the N cards as two Xyz and the Fusion end to end, one square a card.
+- **The table of totals by Level or Rank.** Totals run across, 6 to 17, and the six targets down. A mark stands at each
+  total the deck pays: its two kinds of piece side by side, and under it, in ink, its R·F (the Xyz's Rank · the Fusion's
+  Level, "2·5"). A row is what a player memorises; Level 8's missing 14 shows as a gap in its row.
+- **The panels.** Each paid total shows its number, kai's notation ("3 + 3 + 5") and the rods: the N cards as two Xyz and
+  the Fusion end to end, one square a card.
 - **Their monster** is a full-height brown rod under the last two pieces, exactly as long. Round two drew it as a thin bar,
   which read as a line.
-- **A row the deck pays** is in full colour, its number and notation in Medium, and "Pays it" at the right.
-- **A row it cannot pay** keeps the same shapes, fainter, and says in words what it needs ("Needs two Rank 6 Xyz"). Faint is
-  never the only carrier.
+- **One square size** for every target in a composition, so a 5 is as long at 10 as at 6.
 - **The two Rank 0 Xyz.** For a deck that pays the N = T row, it is drawn, but the two Rank 0 Xyz have no length, so it
   shows only the Fusion. Its notation ("0 + 0 + 8") names them.
 - **At the foot**, one line gives the other targets the range pays (3 at 5; 5 at 7, 8 and 9; 11 at 18; 12 at 19). Another
   names the range itself.
 
-**Desktop** puts the table first, then the six panels three across in two rows (4, 6, 7, then 8, 9, 10). Each panel is two
-columns wide, and the squares shrink to fit 2T − 1 of them (14 px for Level 6, 11.6 for Level 10). It is 2,168 px tall at 1366.
+**Desktop: six panels, or the one in view.** With faint rows gone, the six panels are short: 1,352 px with everything visible
+and no choice to make, in every painter. The one-in-view composition (the lead's question at 18:49Z) is 992 px: the table,
+then one panel across the width, its row in the table marked "below", with no box and no line. A press on a row chooses
+another target in the HTML and the reader; the slides make one slide per target. I now recommend the six panels: the saving
+is 360 px, and the one-in-view hides five targets behind a press the PDF and print cannot make. kai has the say.
 
-**Phone: a screen at a time,** the lead's first option. The table is the first screen (736 px): the six rows of totals are
-the whole lesson in one view, and the paid totals are written under it. Then comes one target a screen, each panel the full
-352 px wide with 20 px squares. Their heights run from 408 px for Level 4 to 960 for Level 10, the only one past a 400 × 866
-screen.
-
-The other option was a table with the shapes for the one Level in view. It needs a choice made by touch, which the PDF and a
-printed page cannot make. A screen a target reads the same in every painter: in the scroll they simply follow one another.
-
-**Desktop, the table and the one in view** (`designer/cannons3-rods-one.png`), drawn after seeing the six panels at size,
-the lead's four points in one composition:
-
-- **The table and one panel.** The table is what a player memorises: which totals pay each target, for this deck. A panel
-  teaches the lengths, and one panel teaches them as well as six do. So under the table there is one panel, across the
-  width, for the target in view: its notation in column 1, the rods from column 2, the words beside the rods.
-- **The target in view.** The default is Level or Rank 7, the one kai named as the current format's. A press on a row
-  chooses another in the HTML and the reader. Its row in the table says "below" beside its label, with no box and no line.
-  The slides make one slide per target; the PDF keeps the phone composition.
-- **One square size** for every target, so a 5 is as long at 10 as at 6. In the six panels, each shrank to fit.
-- **Tighter faint rows.** Words stand beside the rods, and less space follows a faint row than a paid one.
-- **R·F under each mark of the table.** The Xyz's Rank and the Fusion's Level, in ink ("2·5"), so the table reads without
-  the panel.
-
-It is 1,136 px tall against the six panels' 2,000, and I recommend it over them. kai has the say.
+**Phone.** The table first, then the six panels in order, each the full 352 px wide. Its table carries R·F too, so the first
+screen is the whole lesson.
 
 **Rods only**, as the lead allowed:
 

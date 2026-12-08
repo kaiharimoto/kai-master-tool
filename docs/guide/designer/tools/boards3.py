@@ -30,17 +30,15 @@ def board(name, title, rows, note):
     print(name, b.size)
 
 
-NOTE = ("The sample range, as Ranks and Levels only (Xyz pairs at 2, 3, 4, 5, 7; Fusions at Levels 1 to 5), every split from "
-        "Lookups.Cannons.splits (BookDesignerSamplesTest): full colour where it pays, fainter with what it needs where not.")
-board("cannons3-rods", "Cannons by the Level or Rank you hit, round three: desktop", [
+NOTE = ("The sample range, as Ranks and Levels only (Xyz pairs at 2, 3, 4, 5, 7; Fusions at Levels 1 to 5): only the splits it "
+        "pays (kai, 18:55Z), each from Lookups.Cannons.splits (BookDesignerSamplesTest).")
+board("cannons3-rods", "Cannons by the Level or Rank you hit, round three: desktop, the table and six panels", [
     [("Desktop composition, at 1366 · light", "r3-desk-light.png"), ("dark", "r3-desk-dark.png")],
-], NOTE)
-board("cannons3-rods-phone", "Cannons by the Level or Rank you hit, round three: the phone, a screen at a time", [
-    [("Phone at 400 · light: the table", "r3-phone-0-light.png")] + [(f"Level or Rank {t}", f"r3-phone-{i + 1}-light.png") for i, t in enumerate((4, 6, 7, 8, 9, 10))],
-    [("dark: the table", "r3-phone-0-dark.png")] + [(f"Level or Rank {t}", f"r3-phone-{i + 1}-dark.png") for i, t in enumerate((4, 6, 7, 8, 9, 10))],
-], "The table of totals by Level or Rank is the first screen; then one Level or Rank a screen (10, the longest, is 960 px tall).")
+], NOTE + " 1,352 px tall.")
 board("cannons3-rods-one", "Cannons by the Level or Rank you hit, round three: desktop, the table and the one in view", [
     [("Desktop at 1366 · light, Level or Rank 7 in view (the default)", "r3-desk1-7-light.png"), ("dark", "r3-desk1-7-dark.png")],
-    [("A press on the table's 8 · light", "r3-desk1-8-light.png"), ("dark", "r3-desk1-8-dark.png")],
-], "The table of every target with each total's R·F under its mark, then one panel across the width for the one in view, at one "
-   "square size for every target, its faint rows tighter. 1,136 px tall against the six panels' 2,000.")
+    [("A press on the table's 8 · light", "r3-desk1-8-light.png")],
+], NOTE + " The table, then one panel across the width for the target in view. 992 px tall.")
+board("cannons3-rods-phone", "Cannons by the Level or Rank you hit, round three: the phone", [
+    [("Phone composition, at 400 · light", "r3-phone-light.png"), ("dark", "r3-phone-dark.png")],
+], NOTE + " The table, then the six panels in order: 2,440 px, under three screens.")
