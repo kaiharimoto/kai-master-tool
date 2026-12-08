@@ -512,6 +512,32 @@ word on why, never deleted.
 - **Change**: find what the handover test races (it waits on a real clock) and give it a hand clock.
 - **Size**: S. **Release**: none (tests).
 
+### 59. Hiding the soft keyboard costs a 1.6 second frame on the tablet
+- **What happened** (2026-12-08): on the CI tablet emulator, hiding the keyboard was followed by a 1,607 ms frame (72
+  skipped) and then a 1,368 ms one while the deck re-fit to the taller window. A double-tap begun in that time landed its
+  second tap on another card, which read as a flaky walk for five runs.
+- **Change**: measure it on a real tablet first; if it is real, re-fit the deck once the keyboard is gone, not during.
+- **Size**: M. **Release**: both tracks if real.
+
+### 60. RemoteServerTest's teardown hangs when the whole suite runs locally
+- **What happened** (2026-12-08): a full local `:neue:jvmTest` stopped in `RemoteServer.close`, waiting on a TLS read over
+  loopback. CI has not hung there.
+- **Change**: close the socket before joining its reader, or give the read a timeout; a test for the close.
+- **Size**: S. **Release**: none unless the app's own close can wait the same way (then desktop).
+
+### 61. The crew soak, minimised
+- **What happened** (2026-12-08): kai's night of 7 December ran crews with the window minimised; CI's crew soak
+  (`kai-crews-chessy-builder`) runs with the window up.
+- **Change**: a minimised variant of the crew soak, judged on growth alone.
+- **Size**: S. **Release**: none (CI).
+
+### 62. A windowed test's JVM can hang at exit under Xvfb
+- **What happened** (2026-12-08): `MinimisedStopTest` passed and its JVM never ended (libGLX's finaliser against an X
+  error handler parked at the exit's safepoint); one build sat 56 minutes. The test now draws in software and the step and
+  job have timeouts, so the windowed stop is proved on the software path only.
+- **Change**: prove the stop on the OpenGL path where it cannot deadlock (a Windows runner), and give every job a timeout.
+- **Size**: S. **Release**: none (CI).
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
