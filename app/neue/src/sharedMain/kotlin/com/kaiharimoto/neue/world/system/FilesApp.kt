@@ -64,11 +64,13 @@ import com.kaiharimoto.neue.world.desk.deskPointer
  */
 
 /** One row of the tree: a root or folder heading, a file, or an app's code. */
-private data class TreeRow(val path: String, val name: String, val depth: Int, val folder: Boolean, val app: String? = null)
+internal data class TreeRow(val path: String, val name: String, val depth: Int, val folder: Boolean, val app: String? = null)
 
-private fun tree(files: List<String>): List<TreeRow> = buildList {
+internal fun tree(files: List<String>): List<TreeRow> = buildList {
     var open = emptyList<String>()
-    files.forEach { path ->
+    // In path order, so a folder's files stand together and the folder is named once: a world whose files came unsorted
+    // (a mount's beside the world's own) named `lib/` twice, and the list's keys then crashed the desktop (2026-12-08).
+    files.distinct().sorted().forEach { path ->
         val parts = path.split('/')
         val dirs = parts.dropLast(1)
         val shared = dirs.zip(open).takeWhile { (a, b) -> a == b }.size
