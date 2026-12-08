@@ -698,6 +698,21 @@ so every delete the care makes fails (AccessDeniedException; the way off's set-a
 proof's garbage case could not write its garbage for the same reason and tested nothing; and once a folder is marked
 unwritable, the start's line keeps saying so after it is writable again (`ClassArchiveCare` never probes it a second time).
 
+**Rejected for checkpoint 3 (the orchestrator, 2026-12-08), and off unless a build asks for it (`-Pneue.classArchive=true`).**
+It comes back only if a variant measures with no memory cost and no slow start. The first variant, measured by its proof:
+
+| `-XX:ArchiveRelocationMode=0` (48030399016, on 890da73b) | first frame | private |
+|---|---|---|
+| no archive (the way off) | 6.8–7.2 s | 762–774 MB |
+| the archive loaded | 3.9–5.2 s | 891–911 MB |
+| the start that writes it | 24.0–24.1 s | 766–953 MB |
+
+The same as without it: about 130 MB more on every run, the slow first start unchanged. The JVM took the option (it refuses
+to start on one it does not know); whether Windows let the archive map where it was dumped, or it was relocated anyway, the
+report cannot say, and it makes no difference to the bar. The other variant (the update script writing the archive before
+kai's start) can move the slow start to where nobody waits, an overnight update by the operator, but it does nothing for the
+memory, so it cannot meet the bar either and was not run.
+
 ### 2.7 Where the memory goes (kai's 1.2.21, and the same configuration measured on Linux)
 
 **kai's PC, 1.2.21** (logs/neue.log through Claude at your desk, read by the orchestrating session, 2026-12-08; Windows 11,
