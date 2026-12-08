@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.neue.platform.MinimisedStop
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -28,7 +29,7 @@ import org.jetbrains.skia.Surface
 /**
  * desk_screenshot's picture (`K.md` §3): the window's own drawing, recorded through a graphics layer for one frame as
  * [com.kaiharimoto.neue.Handover] keeps its last frame — the app's pixels, whatever covers the window on screen, on Windows
- * as on the Mac. A minimised window draws no frames: then it says so rather than wait for ever.
+ * as on the Mac. A minimised window draws nothing (`MinimisedStop`), so a grab lifts that for its frames.
  */
 object WindowGrab {
     private val waiting = ArrayList<CompletableDeferred<Image?>>()
@@ -41,10 +42,15 @@ object WindowGrab {
         if (surfaces == 0) return Result.failure(IllegalStateException("No window is open"))
         val answer = CompletableDeferred<Image?>()
         synchronized(waiting) { waiting += answer }
-        withContext(Dispatchers.Main) { asked++ }
-        val image = withTimeoutOrNull(WAIT_MS) { answer.await() }
+        // A minimised window draws nothing (MinimisedStop): the grab lifts that for the frames it waits on.
+        val image = withContext(Dispatchers.Main) {
+            MinimisedStop.drawing {
+                asked++
+                withTimeoutOrNull(WAIT_MS) { answer.await() }
+            }
+        }
         synchronized(waiting) { waiting -= answer }
-        image ?: return Result.failure(IllegalStateException("The window drew no frame in ${WAIT_MS / 1000} s: is it minimised?"))
+        image ?: return Result.failure(IllegalStateException("The window drew no frame in ${WAIT_MS / 1000} s"))
         return runCatching { JpegFit.fit(image, maxWidth) }
     }
 

@@ -72,6 +72,7 @@ import com.kaiharimoto.mastertool.ui.update.InstallOutcome
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.WindowFrames
 import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.CrashJournalWriter
@@ -480,9 +481,14 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 // Its frames counted where Skia draws them, and its render API, for the minute line (docs/PERFORMANCE.md §1).
                 WindowFrames.attach(window)
             }
-            // Minimised, nobody can see it: ambient motion stops at once, and the window's return wakes it (docs/PERFORMANCE.md §1).
+            // Minimised, nobody can see it: ambient motion stops at once, and the window's return wakes it (docs/PERFORMANCE.md §1);
+            // and nothing is drawn at all until it comes back, whatever asks (§2.2c).
             LaunchedEffect(shownState) {
-                snapshotFlow { shownState.isMinimized }.collect { if (it) Ambient.gone() else Ambient.input() }
+                snapshotFlow { shownState.isMinimized }.collect { down ->
+                    if (down) Ambient.gone()
+                    MinimisedStop.minimised(window, down)
+                    if (!down) Ambient.input()
+                }
             }
             if (mac) {
                 MacMenuBar(h)
