@@ -7,7 +7,6 @@
 - [ ] `:core` — logic, with a `commonTest`
 - [ ] `:ui` — Compose screens
 - [ ] `:androidApp` / `:desktopApp`
-- [ ] `3ds/`
 - [ ] Docs, CI or tooling only
 
 ## Checks
@@ -15,8 +14,6 @@
 - [ ] `cd app && ./gradlew :core:jvmTest -Pmastertool.android=false` passes
 - [ ] New logic has a test in `:core`, or there is no new logic
 - [ ] New gestures have both a touch idiom and a pointer/keyboard idiom
-- [ ] `make -C 3ds/test test` passes, or `3ds/` is untouched
-- [ ] Golden vectors regenerated in this same commit, if a `:core` rule moved
 
 ## Does this need a release?
 

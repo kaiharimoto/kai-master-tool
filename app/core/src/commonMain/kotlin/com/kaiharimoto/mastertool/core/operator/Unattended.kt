@@ -28,6 +28,9 @@ object Unattended {
     // ---- the update log: the scripts write words, the app reads the last outcome ----
     const val INSTALLING = "installing"
     const val ALIVE = "alive"
+
+    /** The installer ended well and the new build is being started: a line between "installing" and the outcome. */
+    const val INSTALLED = "installed"
     const val ROLLED_BACK = "rolled back"
     const val FAILED = "failed"
     const val STARTED = "started"
@@ -83,6 +86,13 @@ object Unattended {
 
     // ---- Windows ----
 
+    /**
+     * A wait of [seconds] in a Windows script. Never `timeout`: the script runs with no console and its input
+     * redirected, where `timeout` ends at once with an error. 1.2.18's check waited no time at all and put the old
+     * build back ten seconds after installing 1.2.19 (2026-12-07). `ping` waits about a second between echoes.
+     */
+    private fun pause(seconds: Int) = "ping -n ${seconds + 1} 127.0.0.1 >nul"
+
     /** A value inside a `set "NAME=value"` line: `%` doubled so cmd never expands it. */
     private fun cmdValue(v: String) = v.replace("%", "%%").replace("\"", "")
 
@@ -102,7 +112,7 @@ object Unattended {
         appendLine("set \"ALIVE=${cmdValue(alive)}\"")
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine(":wait")
-        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (timeout /t 1 /nobreak >nul & goto wait)")
+        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (${pause(1)} & goto wait)")
         appendLine(">>\"%LOG%\" echo %DATE% %TIME% $INSTALLING $version over $from")
         appendLine("del /q \"%ALIVE%\" 2>nul")
         appendLine("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
@@ -111,9 +121,10 @@ object Unattended {
         appendLine("  start \"\" \"%EXE%\"")
         appendLine("  goto end")
         appendLine(")")
+        appendLine(">>\"%LOG%\" echo %DATE% %TIME% $INSTALLED $version, starting it")
         appendLine("start \"\" \"%EXE%\"")
         appendLine("for /L %%i in (1,1,${ALIVE_SECONDS / STEP}) do (")
-        appendLine("  timeout /t $STEP /nobreak >nul")
+        appendLine("  ${pause(STEP)}")
         appendLine("  findstr /C:\"\\\"$version\\\"\" \"%ALIVE%\" >nul 2>&1 && goto ok")
         appendLine(")")
         appendLine("taskkill /IM \"$image\" /F >nul 2>&1")
@@ -144,7 +155,7 @@ object Unattended {
         appendLine("set \"EXE=${cmdValue(exe)}\"")
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine(":wait")
-        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (timeout /t 1 /nobreak >nul & goto wait)")
+        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (${pause(1)} & goto wait)")
         appendLine("start \"\" /wait msiexec /x \"%NEW%\" /passive /norestart")
         appendLine("start \"\" /wait msiexec /i \"%KEPT%\" /passive /norestart")
         appendLine(">>\"%LOG%\" echo %DATE% %TIME% $ROLLED_BACK $version to $to: ${cmdValue(why).replace("&", "and").replace("|", "/").replace(">", "").replace("<", "")}")
@@ -156,7 +167,7 @@ object Unattended {
     fun windowsRestart(exe: String, pid: Long): String = buildString {
         appendLine("@echo off")
         appendLine(":wait")
-        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (timeout /t 1 /nobreak >nul & goto wait)")
+        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (${pause(1)} & goto wait)")
         appendLine("start \"\" \"${cmdValue(exe)}\"")
     }
 

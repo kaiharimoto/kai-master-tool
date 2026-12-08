@@ -28,15 +28,14 @@ Kotlin Multiplatform + Compose Multiplatform. `app/README.md` has the modules.
   (`DeckBuilderState`, `AppDependencies`, updater seam, image loader, shader
   seam, card foil); files keep their `com.kaiharimoto.mastertool.ui.*` packages
 - `app/core/.../duel/` — the duel simulator's model, rules, log, views, words and command line
-  (1.0.74); **never `core/board`**, which is the classic play stage's, ported to the 3DS and frozen
-  by golden vectors
+  (1.0.74); **never `core/board`**, which is the classic play stage's, kept as it is
 - `app/neue/` — **Neue Master Tool**: every screen
 - `app/androidApp/` — the APK: one activity hosting Neue, the theme-free crash
   reporter, and `NeueSmokeTest` for the emulator
 - `app/studio/` — the headless renderer; `tools/shoot.sh`
-- `docs/NEUE.md` (the app), `docs/SYNC.md` (sync), `docs/classic/` (the tablet app and play stage),
-  `docs/PORT.md` (the 3DS)
-- `legacy/` — the archived original HTML tool; `3ds/` — the New 3DS rewrite
+- `docs/NEUE.md` (the app), `docs/SYNC.md` (sync), `docs/classic/` (the tablet app, the play stage
+  and the retired 3DS port)
+- `legacy/` — the archived original HTML tool
 - `ydk/`, `lab.ydkx` — sample deck files (YDKX = YDK + `#ydkx-extended` JSON)
 
 ## Development Workflow — read this before changing anything
@@ -1439,46 +1438,18 @@ finger on the felt and the card in the air, a gesture holds a card not a place�
 were each a bug first, and will be again in a new renderer that forgets them.
 
 `:core`'s play-stage packages (`render`, `scene`, `board`, `mat`, `tune`) stay:
-they are tested, the 3DS port's golden vectors are generated from them, and they
-are what play mode will be rebuilt on.
+they are tested, and they are what play mode will be rebuilt on.
 
-## There is a second console, and it is a rewrite
+## The 3DS port is retired
 
-`3ds/` is a New 3DS port, sideloaded as a `.cia`. **`docs/PORT.md` is the
-authority** — read it before touching anything in there. The short version:
+kai retired the New 3DS port on 2026-12-07. `3ds/`, `build-3ds.yml`, `release-3ds.yml`, `GoldenVectorExportTest` and the
+golden vectors are deleted; the record is `docs/classic/3DS-PORT.md` and the history before that commit. What stays:
 
-- **It shares no code with `app/`, and cannot.** There is no Kotlin/Native or
-  JVM target for Horizon OS, and the PICA200 has no programmable fragment
-  shader — only a fixed-function lighting stage driven by lookup tables. It is C
-  against libctru and citro3d, sharing the *arithmetic* and the *design*.
-- **The arithmetic crosses over proved, not by hand.** `GoldenVectorExportTest`
-  (in `:core`'s jvmTest source set) sweeps each ported function over a grid and
-  writes `3ds/test/vectors/`; `3ds/test/mt_test.c` compiles the C with the *host*
-  compiler and asserts against the same files. `make -C 3ds/test test` is a
-  second's work on any machine and is the port's whole safety net.
-- **The vectors are committed, and CI diffs them.** A change in `:core` that
-  moves a zone will fail the `vectors` job. That is not a bug — it means the
-  console's copy of the rules has to move too, and the regenerated file belongs
-  in the same commit so the change is visible in review.
-- **`3ds/src/core/` may never include a libctru header.** That one rule is what
-  keeps the above true. It is the same rule that keeps `:core` compiling in a
-  sandbox where `:ui` cannot.
-- **The port deletes rather than ports the projection layer.** `StagePlane`,
-  `CarryHeight` and `MatInput.handQuad` exist because Compose has no real 3D;
-  citro3d has matrices and the bottom screen is orthographic, so three of the six
-  load-bearing play-stage rules above become vacuous rather than translated.
-- **Its release track is separate**, on kai's instruction: `release-3ds.yml`,
-  tagged `3ds-v1.0.0` against Android's `v1.2.3`. That prefix is load-bearing —
-  `/releases/latest` returns the newest release of *any* tag shape and the
-  in-app APK updater reads exactly that endpoint, so `AppVersion.parse` is the
-  only thing keeping them apart. It could not until now: it read `3ds-v1.0.0` as
-  major version **3**, newer than any APK ever shipped and carrying none.
-- **Two numbers are permanent**, the same class as the Android `versionCode`
-  floor: `UniqueId` `0xFF4D7` in `3ds/app.rsf`, and the `3ds/VERSION` triple,
-  which may only go up. And a `.3dsx` inherits its host's permissions while a
-  `.cia` gets only what its RSF grants — a missing service is a black screen
-  after install, not a build error, which is why `app.rsf` already lists every
-  service the app will ever call.
+- **The published `3ds-v*` releases stay on GitHub**, so `AppVersion.parse` keeps telling `3ds-v1.0.0` apart from an APK's
+  `v1.2.3` (it once read it as major version **3**, newer than any APK). Never remove that handling.
+- **`:core`'s play-stage packages** (`render`, `scene`, `board`, `mat`, `tune`) stay, tested; nothing freezes them now but
+  their own tests. `MatGuide`'s `button` column is a record of the console's idioms.
+- Never reuse the `3ds-v*` tag shape, and never start that track again without kai's word.
 
 ## Cards can be searched by what they say, not only by what they are called
 
