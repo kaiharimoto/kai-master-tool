@@ -5,6 +5,10 @@ nothing here is app code. The rules they keep are `docs/NEUE.md` §3 ("every pix
 CLAUDE.md's builder rules, and `NEUE-UI.md`'s grid: panes in whole modules of 104 with gutters of 16, 32 between panes,
 margins 24, the bar 48, the deck fitted and never scrolled.
 
+**kai chose on 2026-12-08**: layout 2, One side column (*"Layout r1 · One side column · Desk 1920 × 1080 · groups on · pool
+shown · inspector shown · Ai docked · ground Light · main card 95 (today 82)"*). The build spec is `../LAYOUT.md`; its
+reference page is `layout-2.html`, with stills of every state in `layout-2/`.
+
 ## Round one (2026-12-08): where everything goes
 
 `round-1.html` is one page: pick a layout (keys 1–5), a window (desk 1920 × 1080, laptop 1366 × 768, phone 412 × 916
