@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.duel.ai.ComboCodec
@@ -38,6 +39,7 @@ object DeckLearning {
         AiMemory.path(MemoryKind.GUIDE, deckId),
         GuideBook.path(deckId),
         BookNotes.path(deckId),
+        BookSuggestions.path(deckId),
         ReportLog.path(deckId),
         ProposalPaths.of(deckId),
         Ledger.path(deckId),
@@ -63,13 +65,15 @@ object DeckLearning {
     }
 
     /**
-     * What a copy of a deck takes with it (`from` path to `to` path): its guide, reader's guide and marks, reports, proofs
+     * What a copy of a deck takes with it (`from` path to `to` path): its guide, reader's guide, marks and Editor
+     * Suggestions, reports, proofs
      * and playbook. Not its notes (they fold into a web), its proposals or its exams, which measured the deck itself.
      */
     fun carried(from: String, to: String): List<Pair<String, String>> = listOf(
         AiMemory.path(MemoryKind.GUIDE, from) to AiMemory.path(MemoryKind.GUIDE, to),
         GuideBook.path(from) to GuideBook.path(to),
         BookNotes.path(from) to BookNotes.path(to),
+        BookSuggestions.path(from) to BookSuggestions.path(to),
         ReportLog.path(from) to ReportLog.path(to),
         Ledger.path(from) to Ledger.path(to),
         PlaybookPaths.of(from) to PlaybookPaths.of(to),

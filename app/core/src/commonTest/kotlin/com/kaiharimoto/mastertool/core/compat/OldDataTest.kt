@@ -35,6 +35,7 @@ import com.kaiharimoto.mastertool.core.ai.course.StudyQueue
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFreshness
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.backup.BackupManifest
 import com.kaiharimoto.mastertool.core.backup.Backups
@@ -299,6 +300,34 @@ class OldDataTest {
         assertEquals(11, blocks.size)
         assertTrue(blocks.none { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.Unknown }, "$blocks")
         assertEquals(read, GuideBook.read(GuideBook.write(read)))
+    }
+
+    @Test
+    fun editorSuggestionsAsFirstWrittenReadAndRoundTrip() {
+        // 2026-12-08 (docs/formats/SUGGESTIONS.md): the person's suggestions on a reader's guide, as the build that first wrote
+        // them writes them — two passes, a suggestion of each kind, one cleared by a checked done, one declined, one withdrawn,
+        // threads with the person's words and the writer's, signed.
+        val old = """{"version":1,"passes":[{"id":"p1","name":"First read","at":1,"savedAt":60,"done":true,"doneAt":60},{"id":"p2","name":"Pass 2","at":70,"savedAt":70}],"items":[
+            {"id":"s1","pass":"p1","kind":"retitle","target":{"chapter":"lessons"},"title":"What decides games","was":"Lessons","at":10,"basis":"3k2j1","state":"CLEARED","stateAt":31,
+             "cleared":{"by":"ai","name":"Ai","model":"Model A","connection":"Anthropic","at":31},
+             "thread":[{"text":"","at":31,"by":"ai","kind":"done","name":"Ai","model":"Model A","connection":"Anthropic","changed":"lessons"}]},
+            {"id":"s2","pass":"p1","kind":"change","target":{"chapter":"lines","section":"lines/a","block":"lines/a/2"},"text":"Say why.","was":"Normal Summon Arianna","at":11,"basis":"9x8y"},
+            {"id":"s3","pass":"p1","kind":"move","order":["lines","lessons"],"at":12,"basis":"lessons,lines",
+             "thread":[{"text":"How it works teaches what Lines needs.","at":33,"by":"claude","kind":"declined","name":"Claude (operator)"}]},
+            {"id":"s4","pass":"p1","kind":"delete","target":{"chapter":"lines","section":"lines/b"},"text":"Again.","at":13,"basis":"7q","state":"WITHDRAWN","stateAt":50,
+             "thread":[{"text":"Fine as it is.","at":50,"kind":"withdrawn"}]},
+            {"id":"s5","pass":"p2","kind":"comment","target":{"chapter":"lines"},"text":"Long.","at":71,"basis":"5m",
+             "thread":[{"text":"Which part?","at":72,"by":"ai","name":"Chessy","model":"model-b","asked":true},{"text":"The second example.","at":73}]}]}"""
+        val s = BookSuggestions.read(old)
+        assertEquals(5, s.items.size)
+        assertTrue(s.unread.isEmpty())
+        assertEquals("p2", s.latest!!.id)
+        assertEquals(listOf("s2", "s3"), s.open("p1").map { it.id })
+        assertEquals(listOf("s1"), s.clearedIn("p1").map { it.id })
+        assertTrue(s.of("s3")!!.declined)
+        assertEquals("Chessy · model-b (asked for)", s.of("s5")!!.thread.first().signed!!.words)
+        assertEquals(listOf("The second example."), s.of("s5")!!.newForWriter().map { it.text })
+        assertEquals(s, BookSuggestions.read(BookSuggestions.write(s)))
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.duel.ai.ComboCodec
 import kotlin.test.Test
@@ -27,7 +28,7 @@ class DeckLearningTest {
         // Every store that keeps a file a deck under ai/: a new one joins this list and DeckLearning, or this fails.
         val stores = listOf(
             AiMemory.path(MemoryKind.DECK, deck), AiMemory.path(MemoryKind.GUIDE, deck), GuideBook.path(deck), BookNotes.path(deck),
-            ReportLog.path(deck), ProposalPaths.of(deck), Ledger.path(deck), PlaybookPaths.of(deck), ExamLog.path(deck),
+            BookSuggestions.path(deck), ReportLog.path(deck), ProposalPaths.of(deck), Ledger.path(deck), PlaybookPaths.of(deck), ExamLog.path(deck),
         )
         val listed = DeckLearning.paths(deck)
         stores.forEach { assertTrue(it in listed, "$it is not in DeckLearning.paths") }
@@ -56,7 +57,10 @@ class DeckLearningTest {
     fun aCopyTakesWhatItAlwaysTookAndForgetEverythingForgetsExams() {
         val carried = DeckLearning.carried("a", "b").map { it.first }
         assertEquals(
-            listOf(AiMemory.path(MemoryKind.GUIDE, "a"), GuideBook.path("a"), BookNotes.path("a"), ReportLog.path("a"), Ledger.path("a"), PlaybookPaths.of("a"), "playbooks/a.md"),
+            listOf(
+                AiMemory.path(MemoryKind.GUIDE, "a"), GuideBook.path("a"), BookNotes.path("a"), BookSuggestions.path("a"), ReportLog.path("a"), Ledger.path("a"),
+                PlaybookPaths.of("a"), "playbooks/a.md",
+            ),
             carried,
         )
         assertFalse(ExamLog.path("a") in carried, "an exam measured the deck itself")

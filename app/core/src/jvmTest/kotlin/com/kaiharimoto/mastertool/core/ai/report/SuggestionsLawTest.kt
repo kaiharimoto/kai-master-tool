@@ -1,0 +1,57 @@
+package com.kaiharimoto.mastertool.core.ai.report
+
+import com.kaiharimoto.mastertool.core.ai.AiTools
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Editor Suggestions' law (the lead, 2026-12-08; docs/formats/SUGGESTIONS.md): a suggestion's kind, target and words, the
+ * rounds' sending and the person's accepting, reopening and withdrawing come only from the person's own controls in the
+ * reader; the writer writes only its answers and Ready for review, through `reader_guide`; no tool, action or operator path
+ * writes a suggestion; and the site and the exports never carry them. Read from the shipped sources, core's and Neue's.
+ */
+class SuggestionsLawTest {
+    private fun sources(root: String) = File(root).takeIf { it.isDirectory }?.walkTopDown()?.filter { it.isFile && it.extension == "kt" }?.toList().orEmpty()
+    private val core = sources("src/commonMain/kotlin")
+    private val neue = listOf("sharedMain", "jvmMain", "androidMain").flatMap { sources("../neue/src/$it/kotlin") }
+    private val shipped = core + neue
+
+    private fun callers(pattern: Regex, except: Set<String> = setOf("BookSuggestions.kt")) =
+        shipped.filter { it.name !in except && pattern.containsMatchIn(it.readText()) }.map { it.name }.toSet()
+
+    @Test
+    fun onlyThePersonsControlsInTheReaderWriteASuggestion() {
+        assertTrue(neue.isNotEmpty(), "Neue's sources are beside core's")
+        assertEquals(PERSON, callers(Regex("""\bEditor\.(newPass|rename|save|markDone|suggest|edit|remove|comment|reopen|withdraw)\(""")), "who makes passes and suggestions and speaks in their threads")
+        assertEquals(WRITER, callers(Regex("""\bWriter\.(answer|comment)\(""")), "who answers and comments as the writer")
+        // The file is written by those, and merged by sync; nothing else writes it.
+        assertEquals(PERSON + setOf("SyncMerges.kt"), callers(Regex("""BookSuggestions\.(write|merge)\(""")), "who writes the file")
+        assertTrue(neue.filter { "/operator/" in it.invariantSeparatorsPath }.none { "BookSuggestions" in it.readText() }, "the operator never touches them")
+    }
+
+    @Test
+    fun noToolActionOrOperatorPathSuggests() {
+        assertTrue(AiTools.all.none { "suggest" in it.name }, "an Ai tool of its own: the writer's way is reader_guide's actions")
+        assertTrue(DeskAction.entries.none { "SUGGEST" in it.name }, "an action that would suggest for the person")
+        assertTrue(OperatorTools.all.none { "suggest" in it.name }, "an operator tool")
+    }
+
+    @Test
+    fun theSiteAndTheExportsNeverCarryThem() {
+        val exports = setOf("BookHtml.kt", "BookPdf.kt", "BookSlides.kt", "SitePublish.kt", "SitePublisher.kt", "AiDocs.kt")
+        val carriers = shipped.filter { it.name in exports && "BookSuggestions" in it.readText() }.map { it.name }
+        assertEquals(emptyList(), carriers)
+    }
+
+    private companion object {
+        /** The reader's controls for the person (slice b). */
+        val PERSON = emptySet<String>()
+
+        /** `reader_guide`'s answers and comments (slice c). */
+        val WRITER = emptySet<String>()
+    }
+}
