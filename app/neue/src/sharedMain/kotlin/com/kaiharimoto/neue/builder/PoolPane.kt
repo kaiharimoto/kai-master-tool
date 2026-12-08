@@ -13,7 +13,6 @@ import com.kaiharimoto.neue.kit.Breathe
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.kit.Gap
 import com.kaiharimoto.neue.cursor.cursorPointer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.imePadding
@@ -432,12 +431,9 @@ internal fun PoolSearchLine(
     SearchLine(
         minField = SEARCH_FIELD_MIN,
         gap = NuGrid.unit * 2,
-        lead = {
-            if (touch && !phone) {
-                Tip("Hide the pool") { Action("Hide", onHide, caption = "Hide the pool") }
-                Gap(width = 12.dp)
-            }
-        },
+        // A tablet's Hide is the first of the words, so in a narrow pool it wraps with them rather than standing beside
+        // two lines of them (slice 4c).
+        lead = {},
         field = {
             MuInput(
                 value = query,
@@ -450,6 +446,7 @@ internal fun PoolSearchLine(
             )
         },
     ) {
+        if (touch && !phone) Tip("Hide the pool") { Action("Hide", onHide, caption = "Hide the pool") }
         Keys("/")
         // The filters, out under the search (Medium while out or in use), and the search pop-out (1.0.19).
         Action(

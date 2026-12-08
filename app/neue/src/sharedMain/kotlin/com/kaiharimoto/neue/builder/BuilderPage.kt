@@ -237,6 +237,9 @@ fun BuilderPage(
 /** How tall the column's Groups part is: twelve lines and a blank and its gap, so the card part starts 360 down (§3). */
 private val GROUPS_PART = 360.dp
 
+/** The least a finger's card part keeps under the Groups part: the card, about 204 dp down, and its name. */
+private val CARD_PART_LEAST = 240.dp
+
 /**
  * The side column (LAYOUT.md §3–§4): Groups on top and the card being read under it; Groups alone where the width took the
  * card part; the card alone with groups off; or Ai, docked, in place of both.
@@ -253,9 +256,9 @@ private fun SideColumn(
     when (holds) {
         PaneBudget.Holds.AI -> ai(modifier)
         PaneBudget.Holds.GROUPS_AND_CARD -> BoxWithConstraints(modifier) {
-            // A finger's rows are twice the desk's: on touch the Groups part is as tall as it needs, up to half the
-            // column, and scrolls past that; on the desk it is the twelve lines of §3, so the card part never moves.
-            val part = if (neue.touchFirst) Modifier.heightIn(max = maxOf(GROUPS_PART, maxHeight / 2)) else Modifier.height(GROUPS_PART)
+            // A finger's rows are twice the desk's: on touch the Groups part is as tall as it needs, leaving the card part
+            // its card and name, and scrolls past that; on the desk it is the twelve lines of §3, so the card part never moves.
+            val part = if (neue.touchFirst) Modifier.heightIn(max = maxOf(GROUPS_PART, maxHeight - CARD_PART_LEAST)) else Modifier.height(GROUPS_PART)
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().then(part)) {
                     GroupsPanel(state, neue, Modifier.zenQuiet().chessySpot(ChessyPoint.GROUPS), column = true, onHide = hide)
