@@ -67,7 +67,7 @@ jobs:
 
   soak:
     needs: plan
-    name: Soak (${{ matrix.id && format('{0}, ', matrix.id) || '' }}${{ matrix.renderer }}, ${{ matrix.motion }}, ambient ${{ matrix.ambient }}${{ matrix.crews && format(', crews {0}', matrix.crews) || '' }})
+    name: Soak (${{ (matrix.as || matrix.id) && format('{0}, ', matrix.as || matrix.id) || '' }}${{ matrix.renderer }}, ${{ matrix.motion }}, ambient ${{ matrix.ambient }}${{ matrix.crews && format(', crews {0}', matrix.crews) || '' }})
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +129,15 @@ jobs:
           crews="${{ matrix.crews || '0' }}"
           if [ "$crews" != "0" ]; then
             sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-Dneue.soak.crews=$crews\njava-options=-Dneue.soak.server=http://127.0.0.1:18765/v1|" "$cfg"
+          fi
+          # What a crew leaves, split (docs/PERFORMANCE.md §2.2j), measuring only and never in a shipped start: a run's "gc"
+          # makes one full collection after each crew and at the rest, so the heap after the last collection is the live set;
+          # its "nmt" turns on Native Memory Tracking, read from inside after each crew (the soak's NMT lines say what it costs).
+          if [ "${{ matrix.gc || 'false' }}" = "true" ]; then
+            sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-Dneue.soak.gc=true|" "$cfg"
+          fi
+          if [ "${{ matrix.nmt || 'off' }}" = "summary" ]; then
+            sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-XX:NativeMemoryTracking=summary|" "$cfg"
           fi
           cat "$cfg"
 
@@ -198,12 +207,13 @@ jobs:
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       # An entry of kai's configurations is held to its own soak budget, and to the state it claims (its window, its faces).
+      # A run named apart ("as") seeds an entry's state for a measurement of its own (§2.2j), so no entry's verdict is its.
       - name: kai's configuration, held to its budget
-        if: ${{ matrix.id }}
+        if: ${{ matrix.id && !matrix.as }}
         run: python3 tools/configs/kai.py soak-verdict "$RUNNER_TEMP/soak" "${{ matrix.id }}" | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: memory-soak-${{ matrix.id || format('{0}-{1}-{2}-crews{3}', matrix.renderer, matrix.motion, matrix.ambient, matrix.crews || '0') }}
+          name: memory-soak-${{ matrix.as || matrix.id || format('{0}-{1}-{2}-crews{3}', matrix.renderer, matrix.motion, matrix.ambient, matrix.crews || '0') }}
           path: ${{ runner.temp }}/soak

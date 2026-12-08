@@ -84,6 +84,36 @@ def main(argv):
         if len(ends) >= 3:
             per = (ends[-1] - ends[1]) / (len(ends) - 2)
             print(f"\nPrivate bytes a minute after each crew: {', '.join(map(str, ends))} MB; after the second, {per:+.1f} MB a crew.")
+        # Per leg and per crew (§2.2j): the supervisor cues a crew on (CrewCarryOn), so a crew is several runs of the panel.
+        legs = [(m.group(1), m.group(2) or "", int(m.group(3))) for m in (re.search(
+            r"soak: crew (\d+) (?:leg (\d+) ended|ended|did not end)[^·]*·.*?process (?:private|resident) (\d+) MB", l) for l in crews) if m]
+        if any(leg for _, leg, _ in legs):
+            print("\nPrivate bytes at each leg's end and each crew's (a crew's last leg is its end):\n")
+            for n in sorted({c for c, _, _ in legs}, key=int):
+                mine = [(leg, mb) for c, leg, mb in legs if c == n]
+                print(f"- crew {n}: " + ", ".join(f"{mb}" for _, mb in mine) + f" MB ({len(mine)} {'leg' if len(mine) == 1 else 'legs'})")
+        # The live set after a full collection, and NMT's split, when the run asked for them (gc, nmt).
+        points = {}
+        for l in crews:
+            m = re.search(r"soak: the live set (.+?), after a full collection ·.*?process (?:private|resident) (\d+) MB.*?heap committed (\d+) MB \(after the last collection (\d+) MB\), non-heap (\d+) MB", l)
+            if m:
+                points.setdefault(m.group(1), {}).update(private=int(m.group(2)), committed=int(m.group(3)), live=int(m.group(4)), nonheap=int(m.group(5)))
+            m = re.search(r"soak: NMT (.+?) · the JVM's own (\d+) MB committed: (.*?) · NMT itself (\d+) KB", l)
+            if m:
+                points.setdefault(m.group(1), {}).update(nmt=int(m.group(2)), kinds=m.group(3), nmtOwn=int(m.group(4)))
+        if points:
+            print("\nThe live set (the heap in use after a full collection) and NMT's split, MB:\n")
+            print("| when | private | heap committed | live set | non-heap | the JVM's own (NMT) | not the JVM's | NMT itself, KB |")
+            print("|---|---|---|---|---|---|---|---|")
+            for when, v in points.items():
+                notjvm = v["private"] - v["nmt"] if "private" in v and "nmt" in v else None
+                print(f"| {when} | {v.get('private', '—')} | {v.get('committed', '—')} | {v.get('live', '—')} | {v.get('nonheap', '—')} | "
+                      f"{v.get('nmt', '—')} | {notjvm if notjvm is not None else '—'} | {v.get('nmtOwn', '—')} |")
+            kinds = [(w, v["kinds"]) for w, v in points.items() if "kinds" in v]
+            if kinds:
+                print("\nNMT's kinds, MB:\n")
+                for w, k in kinds:
+                    print(f"- {w}: {k}")
     if any(soak.glob("hs_err*")):
         print("\n**A native crash report was written** (hs_err in the artifact).")
     return 0

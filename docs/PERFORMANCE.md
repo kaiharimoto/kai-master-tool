@@ -525,19 +525,24 @@ The ratios also hold the heap smaller while working (286 against 466 here), so t
 minutes, with no launcher change. It changes no pixels. It is a JVM behaviour for kai's PC to decide, after a soak before and
 after.
 
-**What to add to the soak** (measuring only, nothing shipped):
-- **A crew is over when its crew is**, not when the panel's run ends. Log when `startCrew` refuses, put the crew's id on each
-  line, and report per crew and per leg apart, since kai's crews carry on too.
-- **The live set**: after each crew's minute-after line and at the end of the rest, the soak calls `System.gc()` once (behind
-  its own `-Dneue.soak.gc=true`) and writes a line. The heap in use then is the live set. Crew A's against crew B's says leak
-  or kept heap.
-- **The rest, split**: `-XX:NativeMemoryTracking=summary` in the soak's `.cfg`, read from inside through the
-  DiagnosticCommand MBean (`vmNativeMemory`, `summary`), so no `jcmd` is needed. That splits the JVM's own (GC structures,
-  threads, symbols, arenas) from what is not the JVM's (Skia, WARP or the driver, fonts).
-- **The give-back variant**: the same soak with `G1PeriodicGCInterval` and `MaxHeapFreeRatio=30` set, comparing private bytes
-  at rest and the collections' time during the crews.
-- For kai's PC, without a forced collection: the minute line could add the heap in use after the last collection
-  (`com.sun.management.GarbageCollectorMXBean.getLastGcInfo`), a cheaper stand-in for the live set.
+**What the soak adds** (measuring only; built 2026-12-08 on the orchestrator's word, the give-back variant left to kai):
+- **A crew is counted as a crew** (`perf/SoakCrews.kt`): it is over when its crew is (`CrewSnapshot.over`, or a limit), each
+  leg's end and the crew's are said with the crew's id ("soak: crew 1 leg 2 ended · crew <id> · …", "soak: crew 1 ended ·
+  crew <id>, 4 legs · …"), and a refused start is said and waited out. The summary lists private bytes leg by leg.
+- **The live set**: a run's `"gc": "true"` puts `-Dneue.soak.gc=true` in the soak's `.cfg` alone. One full collection follows
+  each crew's minute-after line, and another follows ten minutes of rest after the last crew, each with its line ("soak: the
+  live set after crew 1, after a full collection · …"). The minute line's heap after the last collection is then the live set.
+- **The rest, split**: a run's `"nmt": "summary"` puts `-XX:NativeMemoryTracking=summary` in the soak's `.cfg` alone, and after
+  each of those points the soak reads NMT's summary from inside through the DiagnosticCommand MBean (`vmNativeMemory`), with no
+  `jcmd`: the JVM's own committed total and each kind of it ("soak: NMT after crew 1 · the JVM's own N MB committed: Java Heap
+  …, Class …, GC … · NMT itself K KB"). Private bytes less that total is what is not the JVM's. NMT's own line is what tracking
+  costs.
+- **A run named apart**: `"as"` names the artifact and the job, and skips the entry's verdict, so one entry's state (`"id"`,
+  seeded as kai's) can be measured with another window or another flag without being held to that entry's budget.
+- **The give-back variant** (`G1PeriodicGCInterval` with `MaxHeapFreeRatio=30`) is kai's to decide; the table above goes to kai.
+- **The minute line** says the heap in use after the last collection: "heap committed C MB (after the last collection L MB)"
+  (`DiagnosticSystem`, `com.sun.management.GarbageCollectorMXBean.getLastGcInfo`). It is a cheaper stand-in for the live set on
+  kai's PC, with no forced collection, and it reaches kai only with a later release.
 
 ### 2.3 "Cards stutter": the pointer
 
