@@ -70,15 +70,15 @@ class BookDesignerSamplesTest {
                 put("byTarget", byTarget(cannons, table.rowHeads.map { it.toInt() }))
                 // Round three (kai, 17:50Z): every split of every target by the card's arithmetic, and which this deck pays.
                 put("splits", splits(cannons))
-                // kai's own range (17:55Z), as Ranks and Levels only, never a card of kai's list: Xyz pairs at Ranks 2, 3, 4,
+                // The sample range (17:55Z), as Ranks and Levels only, never a card name: Xyz pairs at Ranks 2, 3, 4,
                 // 5 and 7, Fusions at Levels 1 to 5. The board draws its splits for targets 4, 6, 7, 8, 9 and 10.
                 put("range", buildJsonObject {
                     put("ranks", JsonArray(RANGE.ranks.keys.sorted().map(::JsonPrimitive)))
                     put("levels", JsonArray(RANGE.levels.keys.sorted().map(::JsonPrimitive)))
                     put("splits", splits(RANGE))
                 })
-                // The same Extra Deck without its one Level 3 Fusion: the deck decides which Levels have a row (kai plays no
-                // Level 6 Fusion), so a panel for a Level nothing pays is drawn from code too.
+                // The same Extra Deck without its one Level 3 Fusion: the deck decides which Levels have a row, so a panel for
+                // a Level nothing pays is drawn from code too.
                 val without = "Three-Star Chimera"
                 val fewer = Lookups.Cannons.of(extra - without, stats)
                 put("without", buildJsonObject {
@@ -121,8 +121,8 @@ class BookDesignerSamplesTest {
     }
 
     @Test
-    fun kaisRangePaysWhatTheLeadWorkedByHand() {
-        // The lead's hand count of kai's range (2026-12-08), held against the code: a target's paid totals, smallest first.
+    fun theSampleRangePaysWhatTheLeadWorkedByHand() {
+        // The lead's hand count of the sample range (2026-12-08), held against the code: a target's paid totals, smallest first.
         val paid = mapOf(4 to listOf(6, 7), 6 to listOf(8, 9, 10, 11), 7 to listOf(9, 10, 11, 12), 8 to listOf(11, 12, 13, 15),
             9 to listOf(13, 14, 16), 10 to listOf(15, 17))
         paid.forEach { (t, ns) -> assertEquals(ns, RANGE.splits(t).filter { it.paid }.map { it.n }, "Level or Rank $t") }
@@ -133,7 +133,7 @@ class BookDesignerSamplesTest {
         /** The target Levels that matter in this format (kai, 2026-12-08): led with, whether or not the deck reaches them. */
         val FORMAT = setOf(6, 7, 8)
 
-        /** kai's range as Ranks and Levels only (the repository is public: no card of kai's list), one stand-in name each. */
+        /** The sample range, as Ranks and Levels only (the repository is public: no card names), one stand-in name each. */
         val RANGE = Lookups.Cannons(
             ranks = listOf(2, 3, 4, 5, 7).associateWith { listOf("Rank $it Xyz" to 2) },
             levels = (1..5).associateWith { listOf("Level $it Fusion" to 1) },
