@@ -18,6 +18,7 @@ import com.kaiharimoto.neue.present.PropsTab
  * - `--present-tab=SLIDE|ELEMENT|ANIMATE|DECK|THEME` the panel's tab;
  * - `--present-select=N` the Nth thing on the slide in view selected (0 the first);
  * - `--present-camera=custom` the slide's camera picked in a box of its own (`=big` is set before, a Big camera slide);
+ * - `--present-guides=true` two snapping guides on the canvas, `--present-marquee=true` a box being dragged (both show only mid-drag);
  * - `--present-insert=row|chart|table|number` something inserted as the bar inserts it, on the stage beside the camera;
  * - `--present-zoom=2` the slide zoomed round its middle;
  * - `--present-picks=1,2,3` slides picked in the sorter, the first in view;
@@ -76,6 +77,15 @@ internal suspend fun studioEditor(h: NeueHolders, map: Map<String, String>, cloc
             println("[neue-studio] present: camera ${present.slide?.camera} at ${present.slide?.cameraBox}")
         }
     }
+    // The canvas's marks that show only mid-drag (the coordinator, 2026-12-08, for kai to see all eight): --present-guides=true
+    // two snapping guides through the slide's middle, --present-marquee=true a box being dragged.
+    if (map["present-guides"] == "true") {
+        present.guides = listOf(
+            com.kaiharimoto.mastertool.core.present.edit.Guide(vertical = true, at = 960f, from = 80f, to = 1000f),
+            com.kaiharimoto.mastertool.core.present.edit.Guide(vertical = false, at = 540f, from = 120f, to = 1800f),
+        )
+    }
+    if (map["present-marquee"] == "true") present.marquee = Box(360f, 260f, 720f, 420f)
     map["present-tab"]?.let { t -> PropsTab.entries.firstOrNull { it.name == t.uppercase() }?.let { present.tab = it } }
     map["present-confirm"]?.let { if (it == "groups") present.confirmFromGroups = true }
     clock.run(30)

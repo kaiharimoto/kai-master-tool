@@ -43,6 +43,13 @@ class NeueUiLawTest {
      */
     private val cardMarks = setOf("CardMarks.kt")
 
+    /**
+     * The editor's marks over a slide (§12, the coordinator, 2026-12-08), named: `present/SlideMarks.kt` may draw the safe
+     * margin, a selected element's outline, the resize and turning handles, the picked camera's frame, the snapping guides,
+     * the marquee and a slide's edge on the page, in ink and paper and their alphas there alone. kai decides whether they stay.
+     */
+    private val slideMarks = setOf("SlideMarks.kt")
+
     /** The kit's grounds (§6.9, §6.10): the only `.background(` chrome has. */
     private val grounds = setOf("Grounds.kt")
 
@@ -57,7 +64,7 @@ class NeueUiLawTest {
     private class Law(val name: String, val pattern: Regex, val allowed: (File) -> Boolean = { false })
 
     private val laws: List<Law> = listOf(
-        Law("boxes and lines", Regex("""\.border\(|\bBorderStroke\(|\bdrawRect\(|\bdrawLine\(|\bdrawOutline\(|\bdrawPath\(|\bdrawRoundRect\(|\bdrawCircle\(|\bdrawArc\(|\bHRule\(|\bVRule\(""")) { it.unit in playMarks || it.unit in cardMarks },
+        Law("boxes and lines", Regex("""\.border\(|\bBorderStroke\(|\bdrawRect\(|\bdrawLine\(|\bdrawOutline\(|\bdrawPath\(|\bdrawRoundRect\(|\bdrawCircle\(|\bdrawArc\(|\bHRule\(|\bVRule\(""")) { it.unit in playMarks || it.unit in cardMarks || it.unit in slideMarks },
         Law("fills", Regex("""\.background\(""")) { it.unit in grounds || it.unit in cardMarks },
         // Paper painted straight onto the page: on Material it hides the ground. A surface stands on `hold()` or `recede()`,
         // or on nothing (the coordinator, 2026-12-08; MATERIAL.md §10). The screenshot's picture and Chessy's layers are content.
@@ -66,7 +73,7 @@ class NeueUiLawTest {
         Law("one family", Regex("""FontFamily\.Monospace|\bjetbrainsmono_|\bMuType\.mono\(|\bMono\(|\.mono\b""")) { it.unit in theme },
         Law("two weights", Regex("""FontWeight\.(Bold|SemiBold|ExtraBold|Black|Thin|ExtraLight|Light|W[0-9]00)\b""")) { it.unit in theme },
         Law("three sizes", Regex("""\b(?!(?:12|14|20)\.sp\b)\d+(?:\.\d+)?f?\.sp\b|\bTextStyle\(""")) { it.unit in theme },
-        Law("two fills, one quiet", Regex("""\.ink(25|12|06)\b|\.copy\(\s*alpha\s*=|\bInverted\(""")) { it.unit in theme || it.unit in grounds || it.unit in cardMarks },
+        Law("two fills, one quiet", Regex("""\.ink(25|12|06)\b|\.copy\(\s*alpha\s*=|\bInverted\(""")) { it.unit in theme || it.unit in grounds || it.unit in cardMarks || it.unit in slideMarks },
         Law("no capitals", Regex("""\.uppercase\(\)|MicroCaps\.of\(""")),
         Law("Master UI's kit", Regex("""\b(MuButton|MicroLink|MuInput|MuSelect|Segmented|WordToggle|MuSwitch|MuCheckbox|MuSlider|Stepper|MuTabs|MuDialog|MuDrawer|ToastBox|Kbd|Badge|Progress|Meter|Hatch|Breathe|Micro|MenuColumn)\(""")),
     )

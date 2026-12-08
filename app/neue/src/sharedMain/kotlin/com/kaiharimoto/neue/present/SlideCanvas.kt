@@ -4,7 +4,6 @@ import com.kaiharimoto.neue.kit.LocalPhone
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,11 +35,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -79,7 +75,6 @@ import com.kaiharimoto.mastertool.core.present.Para
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.Slide
 import com.kaiharimoto.mastertool.core.present.SlideLayouts
-import com.kaiharimoto.mastertool.core.present.edit.Guide
 import com.kaiharimoto.mastertool.core.present.edit.PresentEdits
 import com.kaiharimoto.mastertool.core.present.edit.RichText
 import com.kaiharimoto.mastertool.core.present.edit.SlideZoom
@@ -150,8 +145,8 @@ internal fun SlideCanvas(h: NeueHolders, p: Presentation, slide: Slide, ctx: Sli
     val zone = show.zone(index)
     val stage = show.stage(index)
     val keys = remember(p.deck) { p.deck?.let { d -> DeckStage.copies(d).map { it.key } }.orEmpty() }
-    var guides by remember { mutableStateOf<List<Guide>>(emptyList()) }
-    var marquee by remember { mutableStateOf<CanvasBox?>(null) }
+    var guides by present::guides
+    var marquee by present::marquee
     var windowAt by remember { mutableStateOf(Offset.Zero) }
     var dropOver by remember { mutableStateOf(false) }
     val latestSlide by rememberUpdatedState(slide)
@@ -220,57 +215,25 @@ internal fun SlideCanvas(h: NeueHolders, p: Presentation, slide: Slide, ctx: Sli
                     val placed = measurables.map { it.measure(Constraints.fixed(w, hh)) }
                     layout(constraints.maxWidth, constraints.maxHeight) { placed.forEach { it.place(ox.roundToInt(), oy.roundToInt()) } }
                 }
-                // The selection, the guides and the box being dragged.
+                // The selection, the guides and the box being dragged: the editor's marks over the slide, drawn by their own
+                // named file (SlideMarks.kt).
                 Canvas(Modifier.fillMaxSize()) {
                     translate(ox, oy) {
-                        // The safe margin in paper under ink, so it reads on a dark slide and a light one (R5).
-                        val safe = WebcamLayout.safe
-                        val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
-                        drawRect(c.paper.copy(alpha = 0.5f), Offset(safe.x * s, safe.y * s), Size(safe.w * s, safe.h * s), style = Stroke(2.5f))
-                        drawRect(c.ink.copy(alpha = 0.45f), Offset(safe.x * s, safe.y * s), Size(safe.w * s, safe.h * s), style = Stroke(1f, pathEffect = dash))
+                        val m = SlideMarks(c.ink, c.paper, s)
+                        safeMargin(m)
                         val selected = slide.elements.filter { it.id in present.selection }
-                        for (e in selected) {
-                            val b = Geometry.box(e, stage)
-                            rotate(e.rotation, Offset(b.cx * s, b.cy * s)) {
-                                drawRect(c.paper, Offset(b.x * s - 1f, b.y * s - 1f), Size(b.w * s + 2f, b.h * s + 2f), style = Stroke(3f))
-                                drawRect(c.ink, Offset(b.x * s - 1f, b.y * s - 1f), Size(b.w * s + 2f, b.h * s + 2f), style = Stroke(1.5f))
-                            }
-                        }
-                        val hs = 9f
-                        fun handlesOf(b: CanvasBox, rotation: Float) {
-                            for (handle in Transform.Handle.entries) {
-                                val (hx, hy) = Transform.handlePoint(b, rotation, handle)
-                                drawRect(c.paper, Offset(hx * s - hs / 2f, hy * s - hs / 2f), Size(hs, hs))
-                                drawRect(c.ink, Offset(hx * s - hs / 2f, hy * s - hs / 2f), Size(hs, hs), style = Stroke(1.5f))
-                            }
-                        }
+                        for (e in selected) selectionOutline(m, Geometry.box(e, stage), e.rotation)
                         if (selected.size == 1 && !selected[0].locked && present.editingText == null) {
                             val e = selected[0]
                             val b = Geometry.box(e, stage)
-                            handlesOf(b, e.rotation)
-                            val (rx, ry) = rotateHandle(b, e.rotation, s)
-                            val (tx, ty) = Transform.handlePoint(b, e.rotation, Transform.Handle.TOP)
-                            drawLine(c.ink, Offset(tx * s, ty * s), Offset(rx * s, ry * s), 1.5f)
-                            drawCircle(c.paper, 7f, Offset(rx * s, ry * s))
-                            drawCircle(c.ink, 7f, Offset(rx * s, ry * s), style = Stroke(1.5f))
+                            resizeHandles(m, b, e.rotation)
+                            turnHandle(m, Transform.handlePoint(b, e.rotation, Transform.Handle.TOP), rotateHandle(b, e.rotation, s))
                         }
                         // The camera picked: framed and handled like an element, without the turn.
                         val z = zone
-                        if (present.cameraPicked && z != null) {
-                            drawRect(c.paper, Offset(z.x * s - 1f, z.y * s - 1f), Size(z.w * s + 2f, z.h * s + 2f), style = Stroke(3f))
-                            drawRect(c.ink, Offset(z.x * s - 1f, z.y * s - 1f), Size(z.w * s + 2f, z.h * s + 2f), style = Stroke(1.5f, pathEffect = dash))
-                            handlesOf(z, 0f)
-                        }
-                        for (g in guides) {
-                            val a = if (g.vertical) Offset(g.at * s, g.from * s) else Offset(g.from * s, g.at * s)
-                            val zz = if (g.vertical) Offset(g.at * s, g.to * s) else Offset(g.to * s, g.at * s)
-                            drawLine(c.paper, a, zz, 3f)
-                            drawLine(c.ink, a, zz, 1f)
-                        }
-                        marquee?.let { m ->
-                            drawRect(c.ink.copy(alpha = 0.08f), Offset(m.x * s, m.y * s), Size(m.w * s, m.h * s))
-                            drawRect(c.ink, Offset(m.x * s, m.y * s), Size(m.w * s, m.h * s), style = Stroke(1f))
-                        }
+                        if (present.cameraPicked && z != null) cameraFrame(m, z)
+                        snapGuides(m, guides)
+                        marquee?.let { marqueeBox(m, it) }
                     }
                 }
                 Box(
@@ -674,14 +637,6 @@ private fun CanvasHeader(h: NeueHolders, slide: Slide, zone: CanvasBox?, dropOve
     }
 }
 
-/**
- * A slide's edge wherever it stands on the page (the canvas, the list of slides, the presenter's two, the library, an
- * export's preview): a slide is content, and one of paper — the default look's — has no other edge on a page of paper.
- * One line, 1 dp, quiet, or ink for the slide in view and those picked ([chosen]). The one place Present draws it, beside
- * the canvas's own marks: the editor's marks on a slide, for the law's named files to take as one (NEUE-UI §12).
- */
-@Composable
-internal fun Modifier.slideEdge(chosen: Boolean = false): Modifier = this.border(1.dp, if (chosen) Nu.colors.ink else Nu.colors.quiet)
 
 /** Where the turning handle stands: above the top edge's middle, turned with the box. */
 private fun rotateHandle(b: CanvasBox, rotation: Float, s: Float): Pair<Float, Float> {

@@ -72,7 +72,7 @@ internal sealed interface Thought {
     data class Said(val text: String) : Thought
 
     /** An action: its kind's mark (data, never drawn: the words say what it did), its words, and what it made. */
-    data class Did(val glyph: String, val words: String, val isError: Boolean, val goes: Goes?) : Thought
+    data class Did(val kind: String, val words: String, val isError: Boolean, val goes: Goes?) : Thought
 }
 
 /** Where an action's row goes on a click. */
@@ -113,18 +113,19 @@ internal fun thoughts(turns: List<ChatTurn>, filter: ThoughtsFilter = ThoughtsFi
 internal fun action(r: Part.ToolResult, input: JsonObject?): Thought.Did {
     val words = r.summary.ifBlank { r.name.replace('_', ' ') }
     fun s(k: String) = input?.let { ToolArgs.string(it, k) }
-    val (glyph, goes) = when (r.name) {
-        "world_write" -> "✎" to s("path")?.let { Goes.File(it) }
-        "world_read" -> "◔" to s("path")?.let { Goes.File(it) }
-        "world_run" -> "▶" to (s("path")?.let { Goes.File(it) } ?: Goes.App(BuiltInApp.TERMINAL.ref))
-        "world_tool" -> "▶" to Goes.App(BuiltInApp.TERMINAL.ref)
-        "world_show" -> "◧" to s("id")?.let { Goes.Page(WorldAddress.Board(it).format()) }
-        "world_app" -> "⊞" to s("slug")?.let { Goes.App(AppRef.Made(it)) }
-        "world_open" -> "↗" to s("address")?.let { Goes.Page(it) }
-        "world_new", "world_state" -> "○" to null
-        else -> "→" to null
+    // What kind of thing it did, in a word (Neue UI: the marks ✎ ◔ ▶ ◧ ⊞ ○ were a font's glyphs the family lacks).
+    val (kind, goes) = when (r.name) {
+        "world_write" -> "Wrote" to s("path")?.let { Goes.File(it) }
+        "world_read" -> "Read" to s("path")?.let { Goes.File(it) }
+        "world_run" -> "Ran" to (s("path")?.let { Goes.File(it) } ?: Goes.App(BuiltInApp.TERMINAL.ref))
+        "world_tool" -> "Ran" to Goes.App(BuiltInApp.TERMINAL.ref)
+        "world_show" -> "Showed" to s("id")?.let { Goes.Page(WorldAddress.Board(it).format()) }
+        "world_app" -> "Made" to s("slug")?.let { Goes.App(AppRef.Made(it)) }
+        "world_open" -> "Opened" to s("address")?.let { Goes.Page(it) }
+        "world_new", "world_state" -> "Looked" to null
+        else -> "Did" to null
     }
-    return Thought.Did(glyph, words, r.isError, goes)
+    return Thought.Did(kind, words, r.isError, goes)
 }
 
 /** Thoughts' window body. */
@@ -191,7 +192,7 @@ fun ThoughtsApp(h: NeueHolders, modifier: Modifier = Modifier) {
                     }
                 }
                 if (live && words && ai.reasoning.isNotBlank()) item { Box(Modifier.widthIn(max = column).fillMaxWidth()) { ReasoningView(ai, ai.reasoning, live = true, opened) } }
-                if (live && filter != ThoughtsFilter.WORDS) items(ai.activity) { Box(Modifier.widthIn(max = column).fillMaxWidth()) { DidRow(h, Thought.Did("→", it.summary.ifBlank { it.name }, it.isError, null)) } }
+                if (live && filter != ThoughtsFilter.WORDS) items(ai.activity) { Box(Modifier.widthIn(max = column).fillMaxWidth()) { DidRow(h, Thought.Did("Did", it.summary.ifBlank { it.name }, it.isError, null)) } }
                 if (live && words && ai.streaming.isNotEmpty()) item { Box(Modifier.widthIn(max = column).fillMaxWidth()) { ReplyView(ai, ai.streaming, live = true) } }
             }
             ScrollbarFor(list)

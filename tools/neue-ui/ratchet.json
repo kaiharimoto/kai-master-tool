@@ -42,7 +42,6 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/MistakeDrills.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/PrepPage.kt": 7,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/PresentPage.kt": 3,
-    "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/SlideCanvas.kt": 16,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/QrDialog.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/seminar/SeminarViews.kt": 3,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutAxis.kt": 8,
@@ -266,7 +265,6 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingEditor.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/EventOddsView.kt": 5,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/PrepPage.kt": 1,
-    "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/SlideCanvas.kt": 3,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/play/PresentStage.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutAxis.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutBar.kt": 2,
@@ -465,7 +463,6 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/MistakeDrills.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutPage.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/StartScreen.kt": 3,
-    "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/apps/ThoughtsApp.kt": 7,
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt": 2
   }
 }
