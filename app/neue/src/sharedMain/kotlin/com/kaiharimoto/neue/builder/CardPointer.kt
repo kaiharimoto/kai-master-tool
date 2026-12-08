@@ -555,7 +555,7 @@ private suspend fun AwaitPointerEventScope.spend() {
  * tap there is the first card's double-tap; a first tap there is nobody's, and leaves no card to answer the next. Only a
  * finger: a mouse's click in a gap stays nothing, and nothing here is consumed, so the deck's pinch still sees it.
  */
-fun Modifier.gapTaps(taps: TapSurface): Modifier = composed {
+fun Modifier.gapTaps(taps: TapSurface, trace: ((String) -> Unit)? = null): Modifier = composed {
     val at = remember { FloatArray(2) }
     this
         .onGloballyPositioned {
@@ -567,14 +567,20 @@ fun Modifier.gapTaps(taps: TapSurface): Modifier = composed {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 if (!down.byFinger) return@awaitEachGesture
+                val p = (Offset(at[0], at[1]) + down.position) / density
+                // What the gap heard, for the emulator's walk to say when a double-tap is lost (the tablet, 2026-12-08).
+                trace?.invoke("gap down ${p.x.toInt()},${p.y.toInt()} at ${down.uptimeMillis % 100_000}")
                 val up = waitForUpOrCancellation()
                 if (up == null) {
+                    trace?.invoke("gap cancelled")
                     taps.burst.reset()
                     return@awaitEachGesture
                 }
-                val p = (Offset(at[0], at[1]) + down.position) / density
+                trace?.invoke("gap up at ${up.uptimeMillis % 100_000}, ${taps.burst}")
                 taps.burst.press(down.uptimeMillis, p.x, p.y, 0)
-                if (taps.burst.release(up.uptimeMillis).kind == TapBurst.Kind.TAP) {
+                val kind = taps.burst.release(up.uptimeMillis).kind
+                trace?.invoke("gap $kind anchor=${taps.anchor != null}")
+                if (kind == TapBurst.Kind.TAP) {
                     taps.anchor = null
                 } else {
                     LateTap.clear()

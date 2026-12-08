@@ -64,6 +64,10 @@ class TapBurst(
         return Result(Kind.TAP, downKey)
     }
 
+    /** The burst as it stands, for a trace: its anchor's place and the last lift, in dp and ms. */
+    override fun toString(): String =
+        "burst(anchor=${anchorKey != null} at ${anchorX.toInt()},${anchorY.toInt()} up ${lastUp % 100_000} taps $taps)"
+
     /** Forget the burst: a drag, a hold or a second finger ended it. */
     fun reset() {
         anchorKey = null

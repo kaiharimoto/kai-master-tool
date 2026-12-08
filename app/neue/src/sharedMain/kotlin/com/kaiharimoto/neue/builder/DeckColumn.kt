@@ -1186,7 +1186,7 @@ private fun DeckSectionPane(
 
                 // Behind the cards, the gaps between them: a finger's second tap that drifts there is still the first
                 // card's double-tap (the section's taps, `gapTaps`). Drawing up a group, each tap is its own card's.
-                if (state.groupDraft == null) Box(Modifier.matchParentSize().gapTaps(taps))
+                if (state.groupDraft == null) Box(Modifier.matchParentSize().gapTaps(taps) { neue.noteAction(it) })
 
                 // Each card keyed by its passcode and which copy it is (1.0.92), so what a card
                 // remembers (its press, its art, its glide) stays with it when the deck is edited.
