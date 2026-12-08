@@ -165,6 +165,8 @@ in-app updater installs from. Two hard-learned rules:
 
 ## Neue Master Tool — the app
 
+How each feature below came to be, release by release, is `docs/HISTORY.md`; the rules stay here.
+
 `app/neue/` is **Neue Master Tool**, the deck builder for a mouse, a keyboard
 and a large display — and for a finger on a tablet — drawn in **Master UI** (`kaiharimoto/Master-UI`,
 `kit/MASTER-UI.md`): paper and ink, zero radius, no shadows, Inter, `01`
@@ -376,17 +378,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   anything that asks `Webs.side`). Siding sides the deck asked for, else the builder's;
   a deck in no web is sided against opponents made there — a name and three cards
   (`OpponentDialog`, `Matchup.covers`), a library decklist linked later (1.0.42).
-  **Siding is visual** (1.0.49): the deck to side from is laid out like the builder
-  (`SidingBoard`, every copy, marked OUT/IN on itself), **Art | List**
-  (`NeuePreferences.sidingView`) shows the plans as a picture per copy or as counted rows,
-  and the PDF guide follows it (`GuideStyle`); a new opponent's name suggests its cards
-  (`OpponentGuess`), and a matchup's actions are buttons, not a ⋯ menu.
-  **The deck to side from fits the window** (1.0.51, `BoardFit`): plans above, capped at half
-  the height; below, the Main Deck ten across with the Side Deck beside it, no scrolling; the
-  Extra Deck behind a toggle (`sidingExtra`) offered only when the Side Deck holds Extra Deck cards.
-  **The board has the builder's groups** (2026-10, `SidingLayout`: Groups on, As is / Fitted / Separate, `sidingGroups`,
-  `sidingArrangement`), **a click marks that copy** (`SidePlan.outCopies`/`inCopies`, `SidingMarks`), and How they side
-  against you is a switch (`sidingTheirs`, off).
   `NEUE.md` §3, §4j.
 - **Format** (1.0.33, `04`, `NEUE.md` §4i): **webs of decks** — the field expected
   at an event, yours starred. `DeckWeb`/`WebLibrary` (core; the page is Format, the
@@ -398,16 +389,8 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   any deck of a web sided against any other, a plan per turn with its why, under
   the deck's own `siding` key (`SidingCodec`, core — legacy `sidingPatterns` read,
   never written); matchups link web decks by id, remapped when a `.ydkw` opens.
-  Beside the plan, **how they side against you**: the opponent's own plan for the
-  answering turn, as pictures. The web's page lists your matchups (`MatchupTable`).
   An edit to the builder's open deck goes into its payload too
   (`DeckBuilderState.putExtended`), or its next save would write the old plan back.
-  **The siding guide** (1.0.36) is a PDF written by our own `core/pdf` (`PdfDocument`,
-  `TrueType`: the app's Inter and JetBrains Mono embedded whole, real text with a
-  `ToUnicode` map, RGB pictures) laid out by `SidingGuide` (core, tested) to kai's
-  mockup: at a glance, then two matchups a page with both turns and **their plan**.
-  `GuideExport` gathers the pictures (the chosen artworks) and `deliverFile` saves and
-  opens it on the desk, shares it on Android. `tools/shoot.sh --guide=path` writes one.
 - **Prep** (1.0.50, `05`, `NEUE.md` §4l): tournament preparation, designed from Konami's
   KDE-US Tournament Policy v2.5 (`core/prep/Policy.kt` cites each rule by section): an event
   (date, tier, players, the field's web, your deck), its countdown and what the policy means
@@ -434,12 +417,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   so nothing downstream knows about crops. `NEUE.md` §4c–§4d.
 - **The library** duplicates and exports a deck from its row, tags each deck from
   its cards (`DeckTags`) and finds a deck by a card in it (`DeckSearch`).
-  **Auto save** waits on `DeckBuilderState.dirty`. The arrow keys walk the
-  selection (`GridStep`); `↑`/`↓` are the pool's results keys too, and walk the
-  results only in the search field or with nothing selected. Each group's name
-  is written once, on the longest top edge of its pieces (`labelEdge`, 1.0.22;
-  `NAME_TAB`, declared to the fitter), and
-  the lens row stays put when the wheel shrinks the deck. `NEUE.md` §3, §4, §4f.
 - **Finding cards** (1.0.19): the pool and inspector hide from their own
   buttons and leave a strip to bring them back. `FilterPanel` is shared by the
   pool and the **search pop-out** (`SearchStudio`, `Ctrl Shift F`), and carries
@@ -532,20 +509,10 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   `FieldBuilder` clusters them into strategies by a rarity-weighted Jaccard — never a
   staple cut-off, which strips a popular deck of its own engine — and the
   `format-webs` skill builds a web from that on its own.
-  **Fine Tuning** (1.0.45): **Tune** in the panel's head starts an interview
-  (`AiSession.MODE_TUNE`, `ask_user` chips) that writes to memory as it goes; **Finish**
-  shows the change entry by entry (`MemoryReview`, `ReviewDialog`) to keep or undo. A
-  conversation left after four messages is reflected on once (`AiState.reflect`, API
-  connections only, `AiSession.reflected`), its memory writes undoable from a note.
-  **The first setup takes the whole window** (`AiSetupScreen`, while `NeueState.aiSetup`:
-  Ai asked for with no connection), its words in `SetupGuide` (core, tested per
-  provider). **On the builder Ai takes the inspector's place** (`NeueState.aiDocked`).
   **Its name is never set in capitals** (`MicroCaps`, `LocalKeepCase`): "Ai", not "AI".
   **Replies draw tables, ```chart blocks (`ChatChart`, drawn in ink by `ChartBlock`) and
   ```cards strips** (1.0.46). A CLI's output lines are never dropped (the old `trySend`
   buffer was the "typos"), and Claude Code's answer is committed from its snapshots.
-  Setup ends on **Start chatting** and **What can you do?** (`AiDemo`); the name renames in
-  place from the panel's head; the panel docks in immersive mode too.
   **Queued messages and the served model** (2026-12, `NEUE.md` §4k): the composer's send while Ai works queues (`AiState.submit`,
   `AiQueue.kt`, `QueuedRows`), read at the next step — on the last tool result's `queued` field, added to its content on the
   wire (the turn stays all results; never a new `Part`), or on Claude Code through stdin (stream-json, verified on 2.1.336) —
@@ -558,25 +525,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   helper loop). `RulesPrimer` is always in the prompt, in our own words — never copy
   Konami's rulebook. The loop retries, caps results and compacts (`Compaction`, a stored
   `AiSession.summary`), and reasoning streams into `Part.Reasoning` (display only).
-  **1.0.48, Fine Tuning is about the deck**: `TuneLauncher` — the person teaches it
-  (`fine-tuning`) or it studies the deck itself (`self-study`), at a `TuneIntensity` — both
-  writing the deck's guide (`MemoryKind.GUIDE`, `guides/<id>.md`), read while it is open.
-  **Any OpenAI-compatible provider with a key** (1.0.53, `Providers.compatible`, presets in
-  `compatiblePresets`): address, key and the person's own name per connection, many side by side.
   **On a phone or tablet a local model is on a computer across the Wi-Fi** — the APK permits
   cleartext (`network_security_config.xml`; `Providers.plainHttpAllowed` keeps it local) and the
   server step never starts from `localhost` there (`Providers.isThisDevice`).
-  **1.0.54, what it learns, written down**: **Learn it from first principles** (`MODE_PRINCIPLES`,
-  skill `first-principles`: card text and rules only; `AiTools.FIRST_PRINCIPLES_BARRED` neither
-  offered nor answered); every deck session ends with `session_report` (`SessionReport`: learned,
-  insights, questions asked, and understanding / playing / mirror scores out of 100 with why),
-  kept in `<data>/ai/reports/<deck>.json` (`ReportLog`) and deleted with the deck; **the living
-  guide** (`GuideDoc` sorts the guide by its labels; `LivingDocDialog`) and each report as Master
-  UI PDFs (`ReportPdf`, core, on `core/pdf`; `AiDocs`); **Learn About You** (`MODE_PROFILE`,
-  `learn-about-you`, into `USER.md`, now 5000 characters); **quick settings** from the model's
-  name in the panel's head (`QuickSettings`); **its brain** (`MemoryDialog`) from the bar's name
-  button beside the marquee, which is only a line now; and **the face answers a hand**
-  (`AvatarPlay`: taps, a double tap, poking, petting, holding, staring).
   **1.0.55, pictures in and cards out**: a picture attached, pasted, dropped or photographed
   (`Attachments`, `PictureFit`) is `Part.Image`, a file under `<data>/ai/images/<session>/` whose
   base64 is `@Transient` and put in only when sent (`AiFiles.hydrate`) — never store bytes in a
@@ -585,58 +536,31 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   `NameMatch`) and the `deck-from-picture` skill read a decklist off a picture. Replies draw
   ```deck, ```compare, ```line and ```board blocks as card art (`CardLayouts.kt`), and `[[Card]]`
   in words opens the card.
-  **1.0.56, context**: the loop reports each call's usage (`AgentEvent.Round`), kept as
-  `AiSession.context`; `Usage.read` is the whole on every wire (OpenAI's cached tokens split out
-  as Anthropic's are); the window is `ContextWindows` unless `AiConnection.window` says; the gauge
-  in the panel's head opens `ContextPanel` (`ContextBreakdown`, Compact now, Clear old tool
-  results via `clearedBefore`, Start fresh via `carriedFrom`); Ai has `context_status`, `compact`
-  and `recall` (`Recall`). The estimate counts the tool specs.
   **1.0.57, voice**: `platform/Voice` (expect): on the desk Java Sound + Whisper on the computer
   (`whisper-jni`, the model a checked download into `<data>/voice`, `VoiceModel`, `VoiceDialog`),
   on Android the system's recogniser and text-to-speech (`RECORD_AUDIO` through
   `Platform.attach(permission = …)`); `SpeechGate`, `Hints`, `Spoken` and `Pcm` in `core/ai/voice`,
   tested. The mic (`AI_VOICE`, `Ctrl Shift Space`) fills the box; talk mode (`AI_TALK`, `Ctrl Shift
   T`) listens, sends, answers aloud, listens again. `DeskAction.AI` is never `run_action`'s.
-  `VoiceProbeTest` transcribes a real recording when `NEUE_WHISPER_MODEL`/`NEUE_WHISPER_WAV` are set.
   **1.0.58, the fact-check pass**: after an answer that names cards or talks rulings or odds,
   a look-only helper (`FactCheck.CHECKER`, tools `card_info`/`rulings`/`calculate`/`hand_odds`)
   checks every claim; the result is `AiSession.checks` (a field, never a new `Part`), a line
   under the answer, and — if a claim was wrong — a context-only turn asking for a short
   **Correction:**, never an edit to the answer. `ai.factCheck`. `NEUE.md` §4k has the roadmap
   of what would take Ai further (goldfish simulator first).
-  **1.0.59**: **a player's lists** — the deck API cannot filter by player, so `ygopro_player` reads
-  the site's player search, the player's page and `/deck/<number>` (`PlayerPages`, tested on captures;
-  `YgoProDeckLiveTest` behind `NEUE_LIVE_YGOPRODECK`), and `ygopro_deck` reads any number. **Setup asks
-  nothing twice**: with a connection made the wizard opens on Your connections (use one, add, close),
-  a key given before is filled in, saved OpenAI-compatible services are presets under **Yours**, and a
-  connection set up again replaces its twin (`SavedConnections`). **On Android the bar's Ai is
-  `AiBadge`** — face and name in a box, no running line; held, it opens the brain.
-  **1.0.60**: a player search that matches one player is **a 303 to their page**, not a list — read
-  as that player (`YgoProDeckDecks.players` keeps where a request lands); the list is capped at 25.
-  **1.0.61**: the chat follows only a reader at the end (`ChatFollow`), and a thought watched open
-  stays open when filed; **while Ai works on Android, `AiWorkService`** (a data-sync foreground
-  service with a wake lock, through `Platform.working`) keeps the answer alive out of sight, and
-  "Ai answered" is posted when it lands there; `Unreachable` words a failed lookup.
   **1.0.62, a deck from a video**: `watch_video` hands a YouTube address to Gemini, which watches it
   on Google's side (frames and sound) and reports the decklist, plan, lines, choices and siding
   (`AiVideo`; `YouTube`, `GeminiVideo` in core) — never scrape YouTube (bot checks, per-session caption
   tokens; NewPipeExtractor is GPL and this app is MIT). The key is the person's own (`video:gemini` in
   `SecretStore`) or a Gemini connection's, and with none its box stands in the chat (`VideoKeyCard`).
-  The `deck-from-video` skill writes the guide from it.
   **1.0.63**: what is typed in answer to Ai's question lives on the `Question` (never a lazy row's
   `remember`), and a question closed unanswered hands it to the message box (`keepUnsent`); the bar's
   Ai is `AiBadge` on every platform (the running `AiMarquee` and `AiBrainButton` are deleted), and the
   brain opens from an icon in the panel's head.
-  **1.0.64**: the bar's Ai is the face alone, and `AiMark` (the art, drawn still) stands by every
-  mention of Ai's name (`AiName`).
   **1.0.65**: tables are laid out to the panel by `TableFit` (fit, wrap, or stack a row at a time —
   never scrolled); `ask_user` has `heard`, shown as "What I heard", and interviews read back with it;
   Learn About You opens on `ProfileCoverage` and the person's own evidence (decks, event, webs, recent
   chats); the guide (`MemoryKind.GUIDE`) is `UNBOUNDED`, one entry at most 5,000 characters.
-  **1.0.66**: one Fine Tuning run may add `TuneIntensity.guideBudget` to the guide (Deep 20,000;
-  `GuideBudget`); **Refactor guide** (`MODE_REFACTOR`, skill `refactor-guide`) rewrites the whole guide
-  with the memory tool's `rewrite` (`GuideRewrite`, only in that mode), reviewed on Finish. The reader's
-  guide went through two explorations; kai kept the lessons cover and the board after each play.
   **1.0.67, the reader's guide is a book** (`NEUE.md` §4k): `GuideBook` (core `ai/report/book/`,
   chapters → sections → typed `Block`s, any length, stable ids, `guides/<deck>.book.json`, deleted
   with the deck). **One layout, three painters**: pictures are laid out once on an `Ink` (`Pen`,
@@ -651,16 +575,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   **Phase H, H.6**: the book as one HTML page (`BookHtml`; pictures the same `Drawing`s as SVG by `SvgInk`, fonts and art
   inside) and the person's marks (`BookNotes`, `guides/<deck>.notes.json`, by block id; a mark a rewrite orphans waits, never
   dropped; Ai reads, never writes them). A new place that deletes or copies a deck's book does the same for its notes.
-  **Its look is frame A** (2026-12, `docs/guide/FORMAT.md`, the boards in `docs/guide/frame-a/` win): Instrument Sans in
-  three sizes on `BookGrid`, laid out once by `BookFlow` for the PDF, the slides, the HTML and the reader; anything drawn but
-  words goes inside `Ink.group("card"|"mark"|"edges")`, or `BookFrameATest` fails.
-  **The web page has two layouts** (4 Dec): the phone's grid and `BookGrid.DESK`, a contents button in the sticky head, a rail
-  from 1232 px; the deck list is every copy as printed cards, Extra and Side Decks after the roles. **Nothing in a piece may
-  overlap or reach outside it**: `BookLayoutLawTest` (a new block or layout goes into its stress book).
-  **The interactive book** (1.1.87): a puzzle hand's answer waits for Show the answer and is graded by the person, checklist
-  ticks are kept, odds switch between five and six cards — ticks and grades are marks too (`Mark.ticks`, `got`, `missed`).
-  `tools/shoot.sh --ai=panel|empty|wizard|setup|tune|review|chart|demo|reason|teach|study|guide|refactor|end|brain|quick|profile|about|petted|picture|visual|attach|summarised|context|listening|talk|voice|checked|reader|reader-lines|reader-lessons|reader-roles|reader-empty --ai-step=KEY:anthropic` photographs it; `--book=pdf|json` writes the sample book.
-
 - **Sync: bring your cloud** (1.0.68, `docs/SYNC.md`, `NEUE.md` §4m): Settings › Sync meets the other
   devices in a synced **folder** (desk path, or an Android `OpenDocumentTree` grant), **WebDAV**, or
   **Google Drive**'s app folder (OAuth PKCE through the browser and
@@ -702,42 +616,22 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   and draws a `DuelMirror`; `DuelHost.resolve` refuses a ref the guest was never shown; `Wire` over a TCP socket
   (`DuelLink`), paired by `PairCode` (LAN address, port, secret) or its QR; response windows per player
   (`Windows`), take-backs asked of the other player. A relay (R5) is next, on the same messages.
-  **1.0.78, a roomier table** (kai's notes): the duel's row is the window's bar (`DuelBarItems`, folds in immersive;
-  `TitleBar(switches = false)` on Duel), no seat bars — names, LP and the turn in the score column (`DuelLayout.score`),
-  `DuelPrefs.facing` turns their cards round, the inspector is art and text with the keys pinned, verbs stand beside
-  the selected card (`VerbStrip`), open piles lie in rows over the field (`DuelFrames.stripGrid`, ≥ 80 % of each card)
-  and close on a press outside or a card carried out, and a press on the table releases a text field (`releasesTyping`).
   **1.0.79, the line does what it says** (Ai's playtest; `DuelFeedbackTest`): `DuelCommand.lookup` reaches your own cards
   where a player would and lists an ambiguous name instead of guessing; a zone named is where the card goes (`PLACE`,
   `MOVE`); `emz left/right` are the actor's own (`el`/`er` stay absolute for old combos); `DuelVerbs.resolve` sends a
   Normal Spell/Trap to the GY; token ATK/DEF; a search reveals; `Propose`/`Decline` for the other seat's phase asks;
   `DuelTally` and `Lock`s; house rulings (`duel/rulings.json`, `duel_ruling`); Ai reads results through its knowledge
   setting and moves only its own seat (`aiBothSeats`).
-  **1.0.80, Ai in the log**: the log's box is the duel's conversation with Ai (`AiSession.MODE_DUEL`, `AiState.sendDuel`,
-  `DuelLog.kt`), Ai reading the table only when cued (`cueAi`: Your move, Catch up, No response, Respond/Done, Over to you;
-  `Duels.aiRead`), its thinking behind a switch (`aiThinking`), its questions in the log's foot with No response; Insert
-  here (`Duels.insertPast`, `Past`, `duel_act` `at`), Save as combo from two picked lines, a finished duel logged to Prep.
   **1.0.81, private stays private**: a card Set from the hand forgets who knew it and takes a fresh veil
   (`DuelRules.hidesOnSet`; from the Deck or GY it stays known), and Ai's words in the log never name its hidden cards
   (`Secrets.redact`, the original behind Thinking). **1.0.82**: a hand is its owner's alone (`DuelSight`): a search or a
   reveal names a card in the log for that moment, never after; what was seen of a card is forgotten as it enters a hand.
-  The chain resolves whole: a resolved link's card waits (`DuelState.resolved`) and the chain's Normal Spells and Traps go
-  to the GY together with the last link (`DuelVerbs.resolve`, `Keep`). **1.0.83**: attacks by drag in the Battle Phase
-  (onto their monster, or their hand for a direct attack; `DuelAction.Attack`, `DuelState.attacks`, a heavy arrow).
-  **1.0.84**: New duel clears Ai's side of the log too, and **New topic** (the log's head) starts Ai afresh mid-game,
-  keeping the table's moves (`Duels.newTopic`, `sendDuel(fresh = true)`).
   **1.0.85, response triggers**: Ai leaves watches (`duel_watch`, `core/duel/ai/DuelTriggers`) for what its hand could answer;
   `Duels.act` checks the person's moves against them and wakes Ai only on a hit (`cueTriggered`), the person's move waiting
   (Don't wait) and a watched phase change held (`Duels.held`). A duel conversation gets `AiTools.DUEL` only and its own lean
   prompt (`PromptBuilder.duel`, the duel-table skill written in), and every cue carries the table. The red team's fixes are held
   by `DuelRedTeamTest` (guest reveals, turn and window checks, take-back, rejoin, ordered wire, Ai's knowledge cap, hand
   veils, per-viewer tally).
-  **1.0.86** (three feature agents beside two red teams): attack is a verb (`DuelVerb.ATTACK`, `Shift A`, `Duels.attacking`,
-  `DropSpot.Score`) with a battle chip (`DuelBattle`, a suggestion only); the phone's phases fold to Next / End (`DuelLayout.phasesCompact`);
-  another seat's open pile is Target-only (`DuelSeats`); Ai's cues by key (`Y`, `Shift Y`, Esc stops, 1–6 answer; `AiCue.primary`);
-  undo skips talk (`DuelGame.undoMove`); the table draws for a turn (`TurnStart`, `DuelPrefs.autoDraw`; to Main 1 by itself until 1.0.93); token uids and lock
-  ids are stamped on commit (`DuelIds`), dice keyed to the roll (`forRoll`); the log folded once (`DuelFolds`); `Secrets` covers
-  short names and Ai's questions. The second red-team pass on 1.0.85 is in `DuelRedTeamTest` and `DuelTriggersTest`.
   **1.0.87, Command mode** (kai: "like Magnus Carlsen … I can win with just typing too and not a mouse"): a duel played by
   keys, typing or voice alone, each complete without the others. **Table notation** (`DuelNotation`: `h1…`, `m1–5`, `s1–5`,
   `e1/e2` absolute, `fz`, `gy3`; theirs `o…`, their hand in veil order everywhere — typed, drawn and labelled), verb letters
@@ -753,40 +647,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   (`DuelVoice`, `Mic`, `SpeechGate.pushToTalk`, Whisper sized to the clip by `CommandTuning`, `CommandClip` against what
   Whisper invents), `DuelSpeech` normalize → classify, **shown, then confirmed** ("yes"/Enter; `DuelPrefs.voiceConfirm`),
   read back with `DuelPrefs.speak`; the `VOICE` start step. A combo plays by name, either copy (`anyCopy`).
-  `--duel-focus=`, `--duel-coords`, `--duel-spot=attack|s_h2_m3`, `--duel-spot-state=listening|answer|many`, `--duel-heard=`.
-  **kai's table notes (1.0.87)**: a hand monster's effect reveals it while the chain stands (`DuelSight.onChain`) unless its
-  text pays with it (`DuelCardInfo.handCost`); the Deck is backs; top / shuffled in / bottom (K, Alt K, Shift K; the Deck's
-  thirds, `DeckPart`); chance is `DuelAction.Pick` (`discard random`, `random oh to gy`); a monster dropped on a monster goes
-  on top (`Move.over`); the ATK/DEF plate sits inside the card's foot (`StatPlate`); the inspector's art fills its column.
-  **The opening roll (1.0.88)**: two 3D dice a seat, dragged and thrown (`core/duel/dice`: `DiceSim` rigid bodies, plain
-  `Double` maths so host and guest agree; `DieFaces.relabel` puts the stamped value on the face physics left up — the values
-  are `DuelRandom`'s, stamped on commit with the throw in `OpeningRoll`); higher sum chooses (`GoFirst`), a tie rolls again;
-  `DuelState.opening` holds the turn back until then; the log names numbers only once the dice land (`Duels.diceRolling`);
-  Shift R / `roll`; `DuelPrefs.openingRoll`. `--duel-dice=rest|flying|settled|choose`.
-  **The chain by keys, several cards at once (1.0.90)**: `Shift Q` resolves the whole chain (`DuelVerbs.resolveAll`); the chain
-  well is a focus cell (`DuelFocus.Slot.Link`, ↑/↓ walk links) and Enter on a link offers Resolve / Negate / Target with it / Read
-  (`ChainMenu`); `DuelAction.Negate` marks `ChainLink.negated` (an activated Spell/Trap to the GY with it); Y with no Ai is No
-  response (`DUEL_PASS`, `DeskAction.WITHOUT_AI`). **Selection** (`core/duel/DuelSelection`): Ctrl/⌘ click toggles, Shift click a
-  run, Shift Space the focus, a finger's hold starts select mode; badges "2/4", the bar over the hand offers the verbs every card
-  takes (a card the eyes cannot see only `blindVerbs`), one verb one group; K / Shift K on several opens the **ordering strip**
-  (top first as they will stand; Alt ←/→, drag, R random, Alt K shuffle in). Typed: `g gy1 h2 ban1`, `k gy1 gy3` (gy1 on top),
-  `kb …`, `negate 2`, `resolve all`. `--duel-multi=true`, `--duel-order=top|bottom`, `--duel-chain-focus=N --duel-chain-menu=true`.
-  **kai's table notes (1.0.93)**: the table draws for a turn and the phases are the player's (`TurnStart` makes the draw
-  alone); no hand is seen before the opening roll is decided (`DuelSight.sees`, `beforeTurnOne`); a Main Deck card goes to the
-  Extra Deck only face-up (`CardInst.extraDeck` from the deal, `DuelRules.MAIN_TO_EXTRA`; the drop and verb only for a
-  Pendulum); a card facing the other seat wears its plate at its own foot; a set card wears its back at half opacity; a card
-  over the Deck shrinks and fades (`overDeck`); one button puts the log and the card away together (`DuelPrefs.logShown`).
-  **The hand held (1.0.94)**: the near hand's card is 1.25× the field's on the window's bottom edge with a fifth below it
-  (`DuelLayouter.HAND_SCALE`/`HAND_CUT`, `DuelLayout.handCard`; the table stands on the bottom edge), overlapping and riffling
-  round the card under the pointer or the keys (`DuelFrames.held`, `riffle`); the life-point pad closes on a press outside.
-  **1.0.95**: their hand is held the same at the top edge (`farHandCard`, `held(fromTop)`); the card back wears the foil
-  (`LocalCardFoil`); a face-up Normal Trap's Default is Set, and the word is **Default**; a card joining the chain lifts and
-  shines a holo star (`drawFoilStar`, `TableCard.flash`); the opening dice rest on the S/T row in crop marks (`RestMarks`) and
-  roll over the middle row (`DiceSim.INNER`).
-  **1.0.96, a die and a coin at the table**: each seat's beside its Extra Deck (`DiceStage.home`); click to roll or flip from
-  the corner, drag to carry and throw (`TableChance`, `fling`); `DiceSim.Shape.COIN`, `Toss`, `TossRuns`; `Dice`/`Coin` carry
-  an optional `toss` stamped after the value, `DuelState.chance` holds where they landed until the next move (`DuelChanceTest`).
-  **1.1.9**: put back by a carry home, a double-click, Alt R or `stow` (`DuelAction.Stow`, social); a hand's throw crosses onto their field (`Toss.reach` = `DiceSim.ACROSS`, none = `INNER`; the opening roll keeps `INNER`), folded onto what a window draws (`DiceStage.shown`); the opening dice draw over their panel; the chain well's words are `DuelFrames.Z_CHAIN`, under every window.
   **Phase C, the measured duel** (`docs/phases/C.md`): every entry carries who made it (`DuelEntry.by`, `Provenance`: person,
   Ai, guest or table; Ai's seat and knowledge; the person's eyes; for Ai's moves a hash of the `DuelView` it acted on, never
   the view), stamped on commit — **a new way into the log passes a `by`**. A finished duel is a `DuelResult` in
@@ -806,11 +666,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   player's note names its author, a limit is won on life points, and a seat's conversation is **append-only** (a new page
   when long, never an edited history — Opus 5.5 refuses an edited one). The other seat is asked on summons, attacks and
   phases (`Windows.FULL`, `end` through the End Phase), and an activation's targets and words join it (`MatchCommunicationTest`).
-  **Shortcut at the table** (Phase D step 2, `D.md` §5¾.14): the Shortcut window is the table's `Chooser`, asking by replay
-  (`ShortcutAsking`; words and placement `text/ShortcutWindow`, `PositionGlyphs`; `DuelShortcuts` part, `DeskScope.SHORTCUT_WINDOW`),
-  handed written effects at `Duels.writtenEffects` (`FxSamples` in the reserved range until the library); `--duel-shortcut=which|…|declare`.
-  `tools/shoot.sh --page=duel --duel=two --duel-play=true [--duel-replay=N] [--duel-facing=true] [--duel-select=near]`;
-  `--duel-match=dialog|live|over` for Ai vs Ai.
   **Solve this turn** (Phase E, E.2, `E.md` §4.2; `Alt S`, Table ▾, the replay bar): `TurnSolve` searches a fork of the table as
   the turn player sees it (`TurnSearch` on `MapMoves`, `BattlePlan` by printed numbers, `TurnValue` v0), and the line opens as
   an unsaved replay of the fork. A fork's header keeps its starting table (`DuelHeader.start`, null for a dealt duel), so
@@ -865,15 +720,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   matchup, `fromGames` on the ledger's games with opening hands) — never a number a card does not have; Siding's "Choose for
   the field…", Play them out (`Series.field(…, bPlans)`), `side_choose`. An `Expect` names what measured it (`kind`), and
   `measured_by: series` fills it from the run (`SeriesExpect`), never from Ai's words.
-  **Suggestions scored, past formats** (G2.3, `G2.md` §7): `ProposalScore` holds every applied proposal with a win-rate range to
-  the games since (eight a side; held, and Brier of "it helps"), Test scores' last section and `proposals_scored`; every field
-  read is kept by its day (`FieldArchive`, `<data>/field/archive/`, device-only) and a past day re-reads its own copy;
-  `past_format`.
-  **The ratios searched** (G2.4, `G2.md` §8): `RatioSearch` — ±1 swaps between engine cards only (a hand trap of your own
-  has no opponent to answer), the same hands each, fixed before, called by Holm over the family (`calls`); `FieldHold` puts
-  the suite's field cards in the other seat's hand at share × opening chance, drawn from seed and hand (paired), and
-  `CompareSetup.against` asks such a hand again through it (`StressSearch.test`, `MapCache.stressed`). The Mapper's Search the
-  ratios (`RatioDialog`), `deck_ratios`.
 - **Present** (1.0.70, `06`, `Ctrl 6`, `NEUE.md` §4o; kai: deck profiles for YouTube creators, "a slideshow
   presentation creator that's animated and interactive … record in app using a webcam"): `core/present` is
   the model (`Presentation`, `Slide`, one flat `Element`, `DeckFocus`, `DeckSnapshot` — the deck kept inside,
@@ -914,8 +760,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   `EncoderPick`: the OS's H.264, else VP9 + Opus, always MP4 — **never the bundled OpenH264**. Takes live in
   `<data>/present/<id>/takes/` and **never sync or back up** (`TakePaths.syncs`); `NeuePreferences.record` is
   device-only. `-Dneue.camera=synthetic` stands in for a camera; `TakeRenderTest` renders a real MP4.
-  `tools/shoot.sh --page=present --present=demo …` photographs it (`--present-mode=restyle` the dialog,
-  `--present-record=setup|countdown|bar|paused|takes|rendering|render` recording).
 
 - **Ai World** (1.0.97, `08`, `Ctrl 8`, `NEUE.md` §4r; kai: "a free environment to build using coding tools … that the
   user can see and watch live"): Ai's own computer. `core/world` is the model (`World`, `Board` — its kind kept as its
@@ -951,11 +795,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   plans — else *waiting*, never game-one hands), `ShootoutRun` (a session; the picker at its tuned settings, `STOP` ±5), **the turn's draw rated apart from the opening
   five** (2026-10, kai: `Hand.draw`, `Layout.drawn`, `StoredTrial.sixth`; a drawn card never moves its five's number),
   `ShootoutResults` (every number opens its trials, `Behind`), `ShootoutWords` (keys 1–5 best to worst, the phone's swipe).
-  `core/shootout/store`: `<data>/shootout/<deck>/alone.json` and `<opponent deck>.json`, an append-only versioned
-  `ShootoutLog` keeping Ai's fields (`judge`, `sawAi`, `ai`) and plan fingerprints from day one (`OldDataTest`); synced,
-  backed up, deleted with the deck. `neue/shootout/Shootouts` (lazy, `h.shootout`) runs every fit off the frame thread and
-  writes each answer as it is given. Keys `DeskScope.SHOOTOUT`; mouse and finger `ShootoutMouse`/`ShootoutTouch`.
-  `tools/shoot.sh --page=shootout --shootout=demo --shootout-target=matchup --shootout-view=trial|results`.
   **Stage 3, Ai learns to judge** (`core/shootout/teach`, S.md §6½, `NEUE.md` §4t): what Ai is handed with each hand —
   the **rubric** (`<deck>/<matchup>.rubric.md`, reviewed like the guide, numbers through `Evidence.judge`), the **example
   bank** (`Similarity`: cards, roles, turn, the opponent's interaction; only the person's answers given *before* the hand)
@@ -986,9 +825,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   the person's 20 newest blind answers held out, Ai judging each with everything and without the rubric, the similar hands or
   the prediction; agreement, Brier of `sure`, McNemar against everything — **never trials** (`<deck>/<target>.ablation.json`),
   run only on Run. Shootout's requests (`shootoutRequest`) run on a plan's CLI through `ownMcp` too.
-  S4.5 **each plan its own deck** (1.1.93): an older plan's sided hands are read as that plan's — its own starting-point
-  offset and reading of each card it changed (`ModelSpec.plans`, `Layout.planCard`, `Trial.plan`, `PlanPrint.delta`) — so a
-  changed plan's old hands never speak for the new one's changed cards (`ShootoutPlansTest`).
   **Card against card** (2026-10, `NEUE.md` §4t): a card of the deck and a substitute in every copy's place (`BenchInput.swap`,
   `Swap`), hands from either deck about half each (`VersusRun`), read as the card on its own, beside each card and the deck
   overall (`VersusResults`); its own log, `<deck>/versus/…` (`ShootoutPaths.versus`), never the deck's ratings.
@@ -1034,16 +870,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   **1.1.48**: people chat in the lobby, the room and the log (`ChatStrip`, `TableHost.roomChat`); the page reconnects by
   itself under its token for the seat's three held minutes; an ended duel is a `lounge` record (`DuelResults.lounge`, never
   Ai's against kai); *Test the address* (`/api/ping`, `LoungeProbe`) says what is wrong between Cloudflare and the door.
-  **1.1.49**: a room plays the best of three (`Room.bestOf`, `MatchScore`, `LoungeMatch`: siding card for card, the loser
-  choosing, `SidingStrip`); decks are checked by kai's builder rules (`LoungeLegality`, `DeckInfo.issues`, a room's
-  `legalOnly`); the page's editor has `FilterPanel` (now in `:table`).
-  **1.1.49**, too: Ai's answers stream into the log (`AgentPlayer.onText`, `Talk.streaming`); a deck kai brings from the library
-  keeps its id (`Kept.library`, kai's saves only) and Ai playing it reads its guide, combos and playbook for its own seat;
-  `Room.aiStrength` (Fast/Strong/Max); kai's *Just me* on the Duel page (`LoungeAiHears`); `LoungeLivePlaytest` runs only
-  with `NEUE_LIVE_LOUNGE=1` and a key.
-  **1.1.50**: Concede is a button (the page's bar, your own LP pad, Table ▾; `ConcedeButton`, `Duels.canConcede`), an ended
-  duel says so over the table (`DuelOverBar`), `DuelView.conceded` reaches guests; every room says where Ai stands
-  (`AiRow`, `Lounge.aiOff`), and the log's box says why Ai is absent (`TableHost.aiHint`).
 - **Gameplay Mapper** (Phase M, `10`, `Ctrl Shift M`, `NEUE.md` §4y, `docs/phases/M.md`): the end boards a deck can make,
   measured and never ranked in advance (kai's decision): `core/duel/mapper` maps hands (`MapSearch`, `StarterTable`,
   `Mapper.run` counting dealt hands by kind of board), the library keeps each field's best board and only grows
@@ -1062,7 +888,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   as puzzle with what the person saw of the other seat (`knows`); its goal (`BoardGoal`, named in `BoardGoals`) is solved by
   `TurnSearch` valued by `GoalValue`, the other seat answering with every card the solver sees: solved, no solution (a proof
   within `PuzzleSolve.ASSUMES`), or not found. `<data>/duel/puzzles/`; `h.puzzles`; Ai's `mapper_solve`; `--puzzles=demo`.
-  **Lingering negation** is `Op.NegateEffects` (`FxState.negated`, `FxTable.negated`, `FxLink.life`).
   **Training** (I.10, M.md §10 M3; the Training tab, `N`, the desk's alone): core's `core/duel/mapper/train` — `NetPrior`
   (the network over the `PriorNet` seam, reading as the trainer reads, **only ever reordering**), `GateSet`/`GateRun` (held-out
   hands from `GATE_SEED`, never a round's: `HeldOut` by engine cards, audited on every round's records), `TrainLoop` (map a
@@ -1155,9 +980,6 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   **The goldfish in the app** (step 4, agent (c)): the Effects app's Goldfish tab (`GoldfishPane`, `Effects.goldfishRuns`,
   targets edited by `TargetDraft`, every number's hands by `GoldfishBrowse`); a hand opens as an unsaved replay
   (`Duels.openGame`, `Replay.kept`) — never write one the person did not Keep.
-  **Cards that play themselves** (`DuelPrefs.autoEffects`, off by default, `D.md` §5½ 4): an Activate default becomes the
-  card's Shortcut only through `DuelVerbs.defaultWith` (`FxTrust.playsItself`: trusted, no open warning, played by you); with
-  the switch off `DuelVerbs.default` is untouched (`AutoEffectsTest`).
 - **Card truth** (1.1.0, Phase B, `docs/phases/B.md`, `NEUE.md` §4s): **count copies by card, never by passcode** —
   `CardIdentity` (an alternate artwork is the same card); a new count of copies or "does the deck hold X" goes through it.
   **Legality is region and date too** (`Legality`, from each card's `formats`/`tcgDate`/`ocgDate`, schema 4); missing
@@ -1496,10 +1318,6 @@ the classic play stage's rules below still apply to it.
 
 The plan, phased, one shipped release per phase:
 
-1. **Neue first** (done): `:builder` extracted so Neue needs nothing of the
-   tablet's look; `:desktopApp` deleted (never released — Neue is the desktop
-   app); the tablet and play-stage docs moved to `docs/classic/`; README and this
-   file lead with Neue.
 2. **`:neue` builds for Android**, desktop unchanged: an `androidTarget`, a
    `sharedMain` source set between `jvmMain` and `androidMain` (both are JVM, so
    `java.io`/`java.time`/`String.format` are fine there), and one portable seam
@@ -1507,11 +1325,6 @@ The plan, phased, one shipped release per phase:
    `TooltipArea`, the desktop scrollbar, the AWT cursor, `java.net.http`, Skia
    in the name masks, zen's blur and the screenshot, classpath fonts.
    `MasterUiLawTest` scans every source set.
-3. **Neue is the APK** (v1.3.0, done), tablet landscape first: `MainActivity`
-   renders `NeueRoot` on the same database; touch has its own table beside
-   `DeskMouse`, and every hover-only affordance a touch equivalent; `:ui` and the
-   studio's tablet task are deleted; an emulator smoke test runs in CI. A phone
-   layout for Neue is a later phase.
 4. **The Mac, faithfully** (1.0.21, done) — still unsigned, on kai's word: Apple
    silicon and Intel `.dmg`s, the native menu bar read off the tables
    (`DeskMenuBar`, with `ActionEcho` so an accelerator and the window never both
@@ -1519,8 +1332,7 @@ The plan, phased, one shipped release per phase:
    updater that installs over itself (`MacInstall`), and a signing/notarization
    switch that stays off: kai decided (2026-10-11) the Mac builds stay unsigned. `NEUE.md` §5a.
 
-A phone layout for the APK shipped in v1.3.5 (`NEUE.md` §1c). Next: play mode
-rebuilt inside Neue.
+Phases 1 and 3, both done, and what came after them are in `docs/HISTORY.md`.
 
 ## Classic — the tablet app and its play stage
 
