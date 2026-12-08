@@ -538,10 +538,10 @@ class Labs(
      * guide, through the shipped tool's checks — card names as printed, every number proven by what the run itself computed or
      * by the deck's facts — under the book's lock, re-read before writing. A new chapter is added; a chapter the guide has is
      * replaced only while it is still the one the run was handed (kai's own edits since are never written over). Never on a
-     * deck changed since the trial, never over a book this build cannot read. Undo ([undoKeep]) puts back what was there.
+     * deck changed since the trial, never over a book this build cannot read. Undo ([undoDraft]) puts back what was there.
      * Returns why not, or null when it stands in the guide.
      */
-    internal suspend fun adopt(trialId: String, run: String, chapterId: String): String? = withContext(Dispatchers.IO) {
+    internal suspend fun keepDraft(trialId: String, run: String, chapterId: String): String? = withContext(Dispatchers.IO) {
         val plan = trial(trialId) ?: return@withContext "No trial $trialId."
         val snap = snapshot(trialId) ?: return@withContext "Trial $trialId has no snapshot."
         val dir = "${LabPaths.trial(trialId)}/runs/$run"
@@ -599,7 +599,7 @@ class Labs(
      * kai's Undo of a Keep (a tap alone, like Keep): the guide's chapter put back as it was before — or taken out, if the Keep
      * added it — only while it is still exactly as kept; kai's own edits since are never lost. Returns why not, or null.
      */
-    internal suspend fun undoKeep(trialId: String, run: String, title: String): String? = withContext(Dispatchers.IO) {
+    internal suspend fun undoDraft(trialId: String, run: String, title: String): String? = withContext(Dispatchers.IO) {
         val plan = trial(trialId) ?: return@withContext "No trial $trialId."
         val k = LabKept.standing(kept(), trialId, run, title) ?: return@withContext "Nothing of this run is kept to undo."
         val path = GuideBook.path(plan.deckId)

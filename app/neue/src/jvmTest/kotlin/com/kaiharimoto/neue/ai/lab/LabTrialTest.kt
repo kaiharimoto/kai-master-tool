@@ -344,28 +344,28 @@ class LabTrialTest {
         val offered = labs.adoptable(plan.id, run)
         assertEquals(listOf("Lines"), offered.map { it.title })
         // kai's tap: the chapter in the real guide, checked as the guide checks every chapter.
-        assertNull(labs.adopt(plan.id, run, offered.single().id))
+        assertNull(labs.keepDraft(plan.id, run, offered.single().id))
         val real = GuideBook.read(h.ai.files.read(GuideBook.path(deckId)))!!
         assertTrue(real.chapters.any { it.title == "Lines" && it.written }, real.chapters.toString())
         assertEquals("The real book", real.title, "the rest of kai's book as it was")
         assertTrue(labs.adopted(plan.id, run, "Lines"))
         // Never twice.
-        assertTrue(labs.adopt(plan.id, run, offered.single().id)!!.contains("in your guide already"))
+        assertTrue(labs.keepDraft(plan.id, run, offered.single().id)!!.contains("in your guide already"))
         // Undo puts back what was there (here: nothing), only while the chapter is as kept.
-        assertNull(labs.undoKeep(plan.id, run, "Lines"))
+        assertNull(labs.undoDraft(plan.id, run, "Lines"))
         assertTrue(GuideBook.read(h.ai.files.read(GuideBook.path(deckId)))!!.chapters.none { it.title == "Lines" })
         assertFalse(labs.adopted(plan.id, run, "Lines"))
-        assertNotNull(labs.undoKeep(plan.id, run, "Lines"), "nothing left to undo")
+        assertNotNull(labs.undoDraft(plan.id, run, "Lines"), "nothing left to undo")
         // Kept again, then changed by kai: Undo refuses to lose kai's words.
-        assertNull(labs.adopt(plan.id, run, offered.single().id))
+        assertNull(labs.keepDraft(plan.id, run, offered.single().id))
         val mine = GuideBook.read(h.ai.files.read(GuideBook.path(deckId)))!!
         h.ai.files.write(GuideBook.path(deckId), GuideBook.write(mine.copy(chapters = mine.chapters.map { if (it.title == "Lines") it.copy(summary = "kai's own words") else it })))
-        assertTrue(labs.undoKeep(plan.id, run, "Lines")!!.contains("You changed"))
+        assertTrue(labs.undoDraft(plan.id, run, "Lines")!!.contains("You changed"))
         // The other draft of the same chapter is never written over kai's edited one.
         val second = labs.runs(plan.id).last().first.let { "${it.seq.toString().padStart(2, '0')}-${it.arm}" }
-        assertTrue(labs.adopt(plan.id, second, labs.adoptable(plan.id, second).single().id)!!.contains("changed since this trial"))
+        assertTrue(labs.keepDraft(plan.id, second, labs.adoptable(plan.id, second).single().id)!!.contains("changed since this trial"))
         // Never on a deck changed since the trial.
         h.deps.deckRepository.save(deckId, "Lab deck", Deck(List(3) { pot } + List(3) { raigeki } + List(33) { ash } + listOf(pot), emptyList(), List(3) { ash }))
-        assertTrue(labs.adopt(plan.id, second, labs.adoptable(plan.id, second).single().id)!!.contains("deck changed"))
+        assertTrue(labs.keepDraft(plan.id, second, labs.adoptable(plan.id, second).single().id)!!.contains("deck changed"))
     }
 }

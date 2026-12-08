@@ -76,9 +76,9 @@ fun LabPickDialog(labs: Labs, trialId: String, onDismiss: () -> Unit) {
                     Small(chapter.title, color = c.ink)
                     if (labs.adopted(trialId, run, chapter.title)) {
                         Small("Kept", color = c.ink70)
-                        MuButton("Undo", { scope.launch { problem = labs.undoKeep(trialId, run, chapter.title); version++ } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        MuButton("Undo", { scope.launch { problem = labs.undoDraft(trialId, run, chapter.title); version++ } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
                     } else {
-                        MuButton("Keep in my guide", { scope.launch { problem = labs.adopt(trialId, run, chapter.id); version++ } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        MuButton("Keep in my guide", { scope.launch { problem = labs.keepDraft(trialId, run, chapter.id); version++ } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
                     }
                 }
             }
