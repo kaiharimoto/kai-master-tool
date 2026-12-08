@@ -243,7 +243,21 @@ fun Field(
     // The field keeps its own selection; the text is the caller's. A text changed from
     // outside (a cleared search) puts the caret at its end.
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
+    // Not being typed in, a field shows its start: a single line keeps its caret in view, and a caret at the end of a name
+    // laid out once in a narrower box left it scrolled there for good (the column read "abrynth engine", Material part one).
+    val shown = when {
+        !focused -> TextFieldValue(value, TextRange.Zero)
+        field.text == value -> field
+        else -> TextFieldValue(value, TextRange(value.length))
+    }
+    // Focused by a key or by code (the search's `/`), the caret goes to the end as it always has; focused by a press, it is
+    // where the press put it.
+    val pressing = remember { BooleanArray(1) }
+    LaunchedEffect(focused) {
+        if (focused && !pressing[0]) field = TextFieldValue(value, TextRange(value.length))
+        // Spent by this change of focus: a press that focused nothing (the field was already focused) counts for no later one.
+        pressing[0] = false
+    }
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(value)
     val lineHeight = if (dense) NuGrid.line else if (LocalTouchFirst.current) 48.dp else 28.dp
@@ -263,6 +277,8 @@ fun Field(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull() ?: continue
+                        // A press about to focus the field: some platforms focus it on the release, so it is spent by the focus.
+                        if (event.type == PointerEventType.Press) pressing[0] = true
                         if (event.type == PointerEventType.Press && event.isPrimaryPress) {
                             val near = (change.position - lastPos).getDistance() < TRIPLE_SLOP
                             count = if (change.uptimeMillis - lastAt < TRIPLE_MS && near) count + 1 else 1

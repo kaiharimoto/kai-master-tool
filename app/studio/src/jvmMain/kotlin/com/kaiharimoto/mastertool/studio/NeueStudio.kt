@@ -219,6 +219,9 @@ fun neueMain(args: Array<String>) {
                     // --look=material: Material's ground (docs/neue-ui/MATERIAL.md), written as the app writes it (theme Dark).
                     theme = if (map["theme"] == "ink" || map["look"] == "material") NeueTheme.INK else NeueTheme.PAPER,
                     look = map["look"]?.takeIf { it == "material" },
+                    // --material-motion=false: Material's first step held still (time 0, no pointer), which is material.js's
+                    // first step for the same window: laid beside `tools/neue-ui-material/still.js`'s picture of it.
+                    materialMotion = map["material-motion"] != "false",
                     scale = map["scale"]?.toFloat() ?: 1f,
                     filtersOpen = map["filters"] == "true",
                     poolWidth = map["pool"]?.toFloat() ?: it.poolWidth,
@@ -1474,105 +1477,8 @@ fun neueMain(args: Array<String>) {
                 file.writeBytes(shot)
                 println("[neue-studio] ${file.name}  ${shot.size / 1024} KiB  $missing without a picture")
             }
-            // --measure-open=settings|dialog|menu (Neue UI, slice 2): the first frame after opening Settings from the builder,
-            // a dialog (the delete confirmation) or a menu (Export's, over Settings), timed 9 times after one to warm; the
-            // first (cold) and the median of the rest, and how many frames it took to fall idle (at most 40). Written as
-            // <name>-open-<what>.json beside the picture.
-            map["measure-open"]?.split(",")?.filter { it.isNotBlank() }?.forEach { what ->
-                fun close() {
-                    h.neue.menu = null
-                    h.neue.confirmDelete = null
-                    if (what == "settings") h.neue.page = Page.BUILDER
-                }
-                fun open() {
-                    when (what) {
-                        "settings" -> h.neue.page = Page.SETTINGS
-                        "dialog" -> h.neue.confirmDelete = "studio" to "lab"
-                        "menu" -> h.neue.menu = MenuSpec(Offset(width * 0.45f, height * 0.3f), CardActions.exportMenu(h.builder, h.neue))
-                        else -> error("--measure-open=$what: settings, dialog or menu")
-                    }
-                }
-                if (what != "settings") { h.neue.page = Page.SETTINGS; clock.run(30) }
-                val firsts = mutableListOf<Double>()
-                val settles = mutableListOf<Int>()
-                repeat(6) {
-                    close(); clock.run(20)
-                    open()
-                    firsts += clock.timed() / 1e6
-                    var n = 1
-                    while (scene.hasInvalidations() && n < 40) { clock.timed(); n++ }
-                    settles += n
-                }
-                val cold = firsts.first()
-                val warm = firsts.drop(1).sorted()
-                fun ms(x: Double) = "%.1f".format(java.util.Locale.ROOT, x)
-                val json = "{\"name\":\"$name\",\"open\":\"$what\",\"coldMs\":${ms(cold)},\"medianMs\":${ms(warm[warm.size / 2])}," +
-                    "\"worstMs\":${ms(warm.last())},\"framesToIdle\":${settles.drop(1).sorted()[settles.size / 2 - 1]}}"
-                File(out, "$name-open-$what.json").writeText(json + "\n")
-                println("[neue-studio] opened $what: $json")
-                close(); h.neue.page = Page.SETTINGS
-                clock.run(20)
-            }
-            // --sweep=true (Neue UI, slice 2): the pointer swept across the page in 8 px steps, row after row, as a mouse
-            // crosses it; after each move, whether the window asks for a frame (each one is the window repainted) and
-            // whether the cursor's target changed. The cursor's budget (`docs/neue-ui/CURSOR.md`): no frame for a move that
-            // stays on its target, one for a target entered. Written as <name>-sweep.json.
-            if (map["sweep"] == "true") {
-                // --cursor=system: as where the platform shows the triangle as its own pointer (the app draws the caption
-                // alone); --cursor=drawn: as where it cannot (the app draws the pointer too, in its own layer).
-                map["cursor"]?.let { h.cursor.drawsTriangle = it != "system" }
-                var moves = 0
-                var asked = 0
-                var changes = 0
-                var entered = 0
-                var lastTarget: Any? = h.cursor.debugTarget()
-                val waiters = sortedMapOf<String, Int>()
-                val cursorBefore = h.cursor.framesAsked
-                var last: Any? = h.cursor.debugResolve()
-                clock.run(10)
-                val rows = (map["sweep-rows"] ?: "4").toInt()
-                for (r in 0 until rows) {
-                    val y = height * (0.08f + 0.84f * r / (rows - 1).coerceAtLeast(1))
-                    val xs = generateSequence(8f) { it + 8f }.takeWhile { it < width - 8f }.toList()
-                    for (x in if (r % 2 == 0) xs else xs.reversed()) {
-                        scene.sendPointerEvent(PointerEventType.Move, Offset(x, y))
-                        moves++
-                        val now = h.cursor.debugResolve()
-                        if (now != last) { changes++; last = now }
-                        val target = h.cursor.debugTarget()
-                        if (target !== lastTarget) { entered++; lastTarget = target }
-                        // A frame the window would draw (FrameAskers.wantsFrame: not a coroutine waking from a delay), and who
-                        // waited for it: the cursor's own are counted by the cursor (NeueCursor.framesAsked).
-                        if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) {
-                            asked++
-                            FrameAskers.of(scene).ifEmpty { listOf("no frame waiter: state read in a draw or a layout") }.forEach { waiters.merge(it, 1, Int::plus) }
-                            clock.timed()
-                        }
-                    }
-                }
-                val cursorFrames = h.cursor.framesAsked - cursorBefore
-                val who = waiters.entries.sortedByDescending { it.value }.take(6).joinToString(",") { (k, v) -> "\"" + k.replace("\"", "'") + "\":" + v }
-                val json = "{\"name\":\"$name\",\"cursor\":\"${if (h.cursor.drawsTriangle) "drawn" else "system"}\",\"moves\":$moves,\"framesAsked\":$asked," +
-                    "\"cursorFrames\":$cursorFrames,\"cursorChanges\":$changes,\"targetsEntered\":$entered,\"waiters\":{$who}}"
-                File(out, "$name-sweep.json").writeText(json + "\n")
-                println("[neue-studio] swept: $json")
-                scene.sendPointerEvent(PointerEventType.Exit, Offset(-1f, -1f))
-                clock.run(10)
-            }
-            // --open=menu|dialog (Neue UI, slice 2): Export's menu over the page, or the delete confirmation, left open for the picture.
-            // --open-at=x,y (fractions): where the menu opens, to put it over the densest words of a page.
-            val openAt = map["open-at"]?.split(",")?.map { it.toFloat() }?.let { (fx, fy) -> Offset(fx * width, fy * height) } ?: Offset(width * 0.45f, height * 0.3f)
-            when (map["open"]) {
-                "menu" -> { h.neue.menu = MenuSpec(openAt, CardActions.exportMenu(h.builder, h.neue)); clock.run(10) }
-                "dialog" -> { h.neue.confirmDelete = "studio" to "lab"; clock.run(20) }
-            }
-            // --point=x,y (fractions): the pointer there at the end, for the cursor and its caption in the picture.
-            map["point"]?.let { spec ->
-                val (fx, fy) = spec.split(",").map { it.toFloat() }
-                scene.sendPointerEvent(PointerEventType.Move, Offset(fx * width, fy * height))
-                clock.run(4)
-                println("[neue-studio] pointer at $spec: ${h.cursor.debugResolve()} ${h.cursor.pointer}")
-            }
+            // Neue UI's own measures and the picture's last touches (moved out: the main function passed the JVM's 64 KB).
+            neueUiShot(map, scene, clock, h, width, height, out, name)
             // --perf=zen|pointer|open: the performance work's measures (PerfStudio), written to <name>-<kind>.perf.txt.
             map["perf"]?.let { PerfStudio.run(it, scene, clock, h, width, height, out, name, rounds = map["perf-rounds"]?.toIntOrNull() ?: 20) }
             // --measure: the page's frame and memory budget (Phase I, I.7; F5). Once settled: whether it still asks for frames
@@ -2771,5 +2677,111 @@ private fun studioReview(h: NeueHolders, g: DuelGame, at: Int, how: String) {
         }
         h.duel.saveReplay("Studio duel")
         h.duel.libraryOpen = true
+    }
+}
+
+/**
+ * Neue UI's studio flags (slices 2–4c): `--measure-open`, `--sweep`, `--open`, `--open-at`, `--point`. Their own function: with
+ * main's `--perf` beside them, `neueMain`'s body passed the JVM's 64 KB method limit (the merge of checkpoint 2).
+ */
+private suspend fun neueUiShot(map: Map<String, String>, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders, width: Int, height: Int, out: File, name: String) {
+    // --measure-open=settings|dialog|menu (Neue UI, slice 2): the first frame after opening Settings from the builder,
+    // a dialog (the delete confirmation) or a menu (Export's, over Settings), timed 9 times after one to warm; the
+    // first (cold) and the median of the rest, and how many frames it took to fall idle (at most 40). Written as
+    // <name>-open-<what>.json beside the picture.
+    map["measure-open"]?.split(",")?.filter { it.isNotBlank() }?.forEach { what ->
+        fun close() {
+            h.neue.menu = null
+            h.neue.confirmDelete = null
+            if (what == "settings") h.neue.page = Page.BUILDER
+        }
+        fun open() {
+            when (what) {
+                "settings" -> h.neue.page = Page.SETTINGS
+                "dialog" -> h.neue.confirmDelete = "studio" to "lab"
+                "menu" -> h.neue.menu = MenuSpec(Offset(width * 0.45f, height * 0.3f), CardActions.exportMenu(h.builder, h.neue))
+                else -> error("--measure-open=$what: settings, dialog or menu")
+            }
+        }
+        if (what != "settings") { h.neue.page = Page.SETTINGS; clock.run(30) }
+        val firsts = mutableListOf<Double>()
+        val settles = mutableListOf<Int>()
+        repeat(6) {
+            close(); clock.run(20)
+            open()
+            firsts += clock.timed() / 1e6
+            var n = 1
+            while (scene.hasInvalidations() && n < 40) { clock.timed(); n++ }
+            settles += n
+        }
+        val cold = firsts.first()
+        val warm = firsts.drop(1).sorted()
+        fun ms(x: Double) = "%.1f".format(java.util.Locale.ROOT, x)
+        val json = "{\"name\":\"$name\",\"open\":\"$what\",\"coldMs\":${ms(cold)},\"medianMs\":${ms(warm[warm.size / 2])}," +
+            "\"worstMs\":${ms(warm.last())},\"framesToIdle\":${settles.drop(1).sorted()[settles.size / 2 - 1]}}"
+        File(out, "$name-open-$what.json").writeText(json + "\n")
+        println("[neue-studio] opened $what: $json")
+        close(); h.neue.page = Page.SETTINGS
+        clock.run(20)
+    }
+    // --sweep=true (Neue UI, slice 2): the pointer swept across the page in 8 px steps, row after row, as a mouse
+    // crosses it; after each move, whether the window asks for a frame (each one is the window repainted) and
+    // whether the cursor's target changed. The cursor's budget (`docs/neue-ui/CURSOR.md`): no frame for a move that
+    // stays on its target, one for a target entered. Written as <name>-sweep.json.
+    if (map["sweep"] == "true") {
+        // --cursor=system: as where the platform shows the triangle as its own pointer (the app draws the caption
+        // alone); --cursor=drawn: as where it cannot (the app draws the pointer too, in its own layer).
+        map["cursor"]?.let { h.cursor.drawsTriangle = it != "system" }
+        var moves = 0
+        var asked = 0
+        var changes = 0
+        var entered = 0
+        var lastTarget: Any? = h.cursor.debugTarget()
+        val waiters = sortedMapOf<String, Int>()
+        val cursorBefore = h.cursor.framesAsked
+        var last: Any? = h.cursor.debugResolve()
+        clock.run(10)
+        val rows = (map["sweep-rows"] ?: "4").toInt()
+        for (r in 0 until rows) {
+            val y = height * (0.08f + 0.84f * r / (rows - 1).coerceAtLeast(1))
+            val xs = generateSequence(8f) { it + 8f }.takeWhile { it < width - 8f }.toList()
+            for (x in if (r % 2 == 0) xs else xs.reversed()) {
+                scene.sendPointerEvent(PointerEventType.Move, Offset(x, y))
+                moves++
+                val now = h.cursor.debugResolve()
+                if (now != last) { changes++; last = now }
+                val target = h.cursor.debugTarget()
+                if (target !== lastTarget) { entered++; lastTarget = target }
+                // A frame the window would draw (FrameAskers.wantsFrame: not a coroutine waking from a delay), and who
+                // waited for it: the cursor's own are counted by the cursor (NeueCursor.framesAsked).
+                if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) {
+                    asked++
+                    FrameAskers.of(scene).ifEmpty { listOf("no frame waiter: state read in a draw or a layout") }.forEach { waiters.merge(it, 1, Int::plus) }
+                    clock.timed()
+                }
+            }
+        }
+        val cursorFrames = h.cursor.framesAsked - cursorBefore
+        val who = waiters.entries.sortedByDescending { it.value }.take(6).joinToString(",") { (k, v) -> "\"" + k.replace("\"", "'") + "\":" + v }
+        val json = "{\"name\":\"$name\",\"cursor\":\"${if (h.cursor.drawsTriangle) "drawn" else "system"}\",\"moves\":$moves,\"framesAsked\":$asked," +
+            "\"cursorFrames\":$cursorFrames,\"cursorChanges\":$changes,\"targetsEntered\":$entered,\"waiters\":{$who}}"
+        File(out, "$name-sweep.json").writeText(json + "\n")
+        println("[neue-studio] swept: $json")
+        scene.sendPointerEvent(PointerEventType.Exit, Offset(-1f, -1f))
+        clock.run(10)
+    }
+    // --open=menu|dialog (Neue UI, slice 2): Export's menu over the page, or the delete confirmation, left open for the picture.
+    // --open-at=x,y (fractions): where the menu opens, to put it over the densest words of a page.
+    val openAt = map["open-at"]?.split(",")?.map { it.toFloat() }?.let { (fx, fy) -> Offset(fx * width, fy * height) } ?: Offset(width * 0.45f, height * 0.3f)
+    when (map["open"]) {
+        "menu" -> { h.neue.menu = MenuSpec(openAt, CardActions.exportMenu(h.builder, h.neue)); clock.run(10) }
+        "dialog" -> { h.neue.confirmDelete = "studio" to "lab"; clock.run(20) }
+    }
+    // --point=x,y (fractions): the pointer there at the end, for the cursor and its caption in the picture.
+    map["point"]?.let { spec ->
+        val (fx, fy) = spec.split(",").map { it.toFloat() }
+        scene.sendPointerEvent(PointerEventType.Move, Offset(fx * width, fy * height))
+        clock.run(4)
+        println("[neue-studio] pointer at $spec: ${h.cursor.debugResolve()} ${h.cursor.pointer}")
     }
 }
