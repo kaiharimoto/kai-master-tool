@@ -666,6 +666,7 @@ fun neueMain(args: Array<String>) {
                     "library" -> { h.present.close(); clock.run(60) }
                     "new" -> { h.present.creating = true; clock.run(60) }
                     "restyle" -> { h.present.restyling = true; clock.run(40) }
+                    "brief" -> { h.present.briefing = true; clock.run(40) }
                     // A module's dialog open (1.1.x): --present-add=COMBO|PERFORMERS|ODDS|….
                     "add" -> { h.present.addingModule = map["present-add"]?.uppercase() ?: Modules.COMBO; clock.run(90) }
                     "style" -> { h.present.restyleBefore = h.present.open; clock.run(20) }

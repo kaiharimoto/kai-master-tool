@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.pages
 
 import com.kaiharimoto.neue.cursor.FocusMark
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Words
@@ -10,7 +11,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,9 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -82,7 +80,6 @@ import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Tag
-import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.kit.reportsTextFocus
@@ -257,11 +254,11 @@ fun FormatPage(
             width = 420.dp,
             description = "The web and its ${target.entries.size} decks will be removed from this ${if (neue.touchFirst) "device" else "computer"}. Export it as a .ydkw first to keep a copy. This cannot be undone.",
             footer = {
-                MuButton("Cancel", { confirmDeleteWeb = null }, variant = BtnVariant.GHOST)
-                MuButton("Delete", {
+                Action("Cancel", { confirmDeleteWeb = null })
+                Action("Delete the web", {
                     confirmDeleteWeb = null
                     webs.delete(target.id) { neue.note = Note("Deleted “${target.name}”") }
-                }, variant = BtnVariant.PRIMARY)
+                }, primary = true)
             },
         ) {}
     }
@@ -272,11 +269,11 @@ fun FormatPage(
             width = 420.dp,
             description = "The deck leaves ${target.name} and is deleted: a web's decks are nowhere else. Copy it to your library first to keep it. This cannot be undone.",
             footer = {
-                MuButton("Cancel", { confirmRemove = null }, variant = BtnVariant.GHOST)
-                MuButton("Remove", {
+                Action("Cancel", { confirmRemove = null })
+                Action("Remove the deck", {
                     confirmRemove = null
                     webs.remove(target.id, stored.entry.id) { neue.note = Note("Removed “${stored.entry.name}”") }
-                }, variant = BtnVariant.PRIMARY)
+                }, primary = true)
             },
         ) {}
     }

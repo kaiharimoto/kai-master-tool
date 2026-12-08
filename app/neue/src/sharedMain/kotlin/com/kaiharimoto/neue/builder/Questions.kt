@@ -1,20 +1,23 @@
 package com.kaiharimoto.neue.builder
 
 import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.theme.NuGrid
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -31,19 +34,11 @@ import com.kaiharimoto.mastertool.core.world.Goals
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Icons
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.Mu
 import kotlin.math.roundToInt
@@ -147,7 +142,6 @@ private val QUESTION_FIGURE = 32.dp
 @Composable
 internal fun GoalDialog(state: DeckBuilderState) {
     val goal = state.editingGoal ?: return
-    val c = Mu.colors
     val stored = state.goals.byId(goal.id) != null
     val problem = remember(goal, state.deck, state.groups) { GoalCount.problem(goal, state.deck.main, state.groups, state::nameOf) }
     val odds = remember(goal, state.deck, state.groups) { if (problem == null) runCatching { GoalCount.odds(goal, state.deck.main, state.groups, state::nameOf) }.getOrNull() else null }
@@ -157,44 +151,48 @@ internal fun GoalDialog(state: DeckBuilderState) {
         width = 560.dp,
         description = "What an opening hand must hold, counted exactly over the Main Deck going first (five cards) and going second (six).",
         footer = {
-            MuButton("Save", { state.saveGoal() }, variant = BtnVariant.PRIMARY, enabled = !goal.isEmpty && problem == null, reason = problem ?: "Ask something of a group, or write a condition")
-            if (stored) MuButton("Delete", { state.deleteGoal() }, variant = BtnVariant.SUBTLE, icon = Icons.Trash)
-            MuButton("Cancel", { state.cancelGoal() }, variant = BtnVariant.GHOST)
+            if (stored) Action("Delete the question", { state.deleteGoal() })
+            Action("Cancel", { state.cancelGoal() })
+            Action("Save the question", { state.saveGoal() }, primary = true, enabled = !goal.isEmpty && problem == null, reason = problem ?: "Ask something of a group, or write a condition")
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuInput(goal.name, state::setGoalName, Modifier.fillMaxWidth(), placeholder = "Name it: “Opens”, “No brick”")
+        // Board `04-dialog`: a form, its parts a line apart; each group's ask a choice in its row (§6.5 A).
+        Form {
+            Field(goal.name, state::setGoalName, Modifier.fillMaxWidth(), label = "Name", placeholder = "“Opens”, “No brick”")
             val groups = state.groups.ordered()
             if (groups.isNotEmpty()) {
-                Micro("Each group", color = c.ink45)
-                (groups.map { it.id to it.name } + (HandGoal.UNGROUPED to GoalCount.UNGROUPED)).forEach { (id, name) ->
-                    key(id) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RowText(name, Modifier.weight(1f), color = c.ink)
-                            Segmented(goal.ask(id), Ask.entries, { it.label }, { state.setGoalAsk(id, it) }, small = true)
+                Labelled("Each group") {
+                    (groups.map { it.id to it.name } + (HandGoal.UNGROUPED to GoalCount.UNGROUPED)).forEach { (id, name) ->
+                        key(id) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Words(name, Modifier.weight(1f), maxLines = 1)
+                                Choice.row(goal.ask(id), Ask.entries, { it.label }, { state.setGoalAsk(id, it) })
+                            }
                         }
                     }
                 }
             }
-            Micro("Or a condition, for overlap, or and at most", color = c.ink45)
-            MuInput(goal.condition, state::setGoalCondition, Modifier.fillMaxWidth(), placeholder = Goals.EXAMPLE, mono = true)
-            if (groups.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    groups.forEach { g ->
-                        key(g.id) {
-                            Tag(g.name, false, {
-                                val clause = "\"${g.name}\">=1"
-                                state.setGoalCondition(if (goal.condition.isBlank()) clause else "${goal.condition.trimEnd()} & $clause")
-                            }, caption = "Add")
+            Column {
+                Field(goal.condition, state::setGoalCondition, Modifier.fillMaxWidth(), label = "Or a condition, for overlap, or and at most", placeholder = Goals.EXAMPLE)
+                if (groups.isNotEmpty()) {
+                    // Each group's name adds it to the condition, the first flush with the field above.
+                    FlowRow(Modifier.flushStart()) {
+                        groups.forEach { g ->
+                            key(g.id) {
+                                Action(g.name, {
+                                    val clause = "\"${g.name}\">=1"
+                                    state.setGoalCondition(if (goal.condition.isBlank()) clause else "${goal.condition.trimEnd()} & $clause")
+                                }, caption = "Add")
+                            }
                         }
                     }
+                    Words("A group's name adds it; write | for or, <=1 for at most, a card by its name, any(a, b)>=1 for either.", quiet = true)
                 }
-                Help("A chip adds its group; write | for or, <=1 for at most, a card by its name, any(a, b)>=1 for either.", color = c.ink45)
             }
             when {
-                problem != null -> Small(problem, color = c.ink)
-                odds != null && !goal.isEmpty -> RowText("${pctFull(odds.first)} going first · ${pctFull(odds.second)} going second", color = c.ink)
-                else -> Small("Ask something to see what it comes out at.", color = c.ink45)
+                problem != null -> Words(problem)
+                odds != null && !goal.isEmpty -> Words("${pctFull(odds.first)} going first · ${pctFull(odds.second)} going second", medium = true)
+                else -> Words("Ask something to see what it comes out at.", quiet = true)
             }
         }
     }

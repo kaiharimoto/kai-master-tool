@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.theme.LocalMaterialGround
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.theme.Nu
@@ -17,7 +19,6 @@ import com.kaiharimoto.neue.remote.RemotePanel
 import com.kaiharimoto.neue.ai.crew.CrewStartDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.neue.versions.VersionsDialog
 import com.kaiharimoto.neue.versions.carryMeasurements
 import com.kaiharimoto.neue.versions.forgetVersions
@@ -37,7 +38,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,17 +65,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
-import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
-import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.data.PoolProgress
 import com.kaiharimoto.mastertool.core.haptics.DeskEvent
 import com.kaiharimoto.mastertool.core.input.DeskAction
@@ -136,7 +131,6 @@ import com.kaiharimoto.neue.shootout.ShootoutBarItems
 import com.kaiharimoto.neue.duel.DuelPage
 import com.kaiharimoto.neue.prep.rememberMistakes
 import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.LocalDeviceTilt
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.LocalKeepCase
@@ -147,11 +141,8 @@ import com.kaiharimoto.neue.kit.LocalTextFocus
 import com.kaiharimoto.neue.kit.LocalTilt
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuLayer
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.OverlayLayer
-import com.kaiharimoto.neue.kit.Progress
 import com.kaiharimoto.neue.kit.ProvideTextMenus
 import com.kaiharimoto.neue.kit.ToastBox
 import com.kaiharimoto.neue.operator.OperatorBadge
@@ -574,12 +565,12 @@ private fun ShellIn(h: NeueHolders) {
                             width = 384.dp,
                             description = "${h.ai.name}'s memory, the skills it wrote and every conversation will be deleted. Its connections stay. This cannot be undone.",
                             footer = {
-                                MuButton("Cancel", { h.ai.forgetAsked = false }, variant = BtnVariant.GHOST)
-                                MuButton("Forget", {
+                                Action("Cancel", { h.ai.forgetAsked = false })
+                                Action("Forget everything", {
                                     h.ai.forgetAsked = false
                                     h.ai.forgetEverything()
                                     neue.note = Note("${h.ai.name} forgot everything")
-                                }, variant = BtnVariant.PRIMARY)
+                                }, primary = true)
                             },
                         ) {}
                     }
@@ -602,12 +593,12 @@ private fun ShellIn(h: NeueHolders) {
                         width = 384.dp,
                         description = "Your picture for “${card.name}” will be deleted from this ${if (neue.touchFirst) "tablet" else "computer"}. This cannot be undone.",
                         footer = {
-                            MuButton("Cancel", { neue.confirmRemoveArt = null }, variant = BtnVariant.GHOST)
-                            MuButton("Remove", {
+                            Action("Cancel", { neue.confirmRemoveArt = null })
+                            Action("Remove the picture", {
                                 neue.confirmRemoveArt = null
                                 neue.chooseArt(card, card.id.value)
                                 h.customArt.remove(card.id.value, k)
-                            }, variant = BtnVariant.PRIMARY)
+                            }, primary = true)
                         },
                     ) {}
                 }
@@ -620,8 +611,8 @@ private fun ShellIn(h: NeueHolders) {
                         width = 384.dp,
                         description = "“$name” will be removed from this computer. This cannot be undone.",
                         footer = {
-                            MuButton("Cancel", { neue.confirmDelete = null }, variant = BtnVariant.GHOST)
-                            MuButton("Delete", {
+                            Action("Cancel", { neue.confirmDelete = null })
+                            Action("Delete the deck", {
                                 neue.confirmDelete = null
                                 scope.launch {
                                     h.deps.deckRepository.delete(id)
@@ -645,7 +636,7 @@ private fun ShellIn(h: NeueHolders) {
                                     }
                                     h.decksReload++
                                 }
-                            }, variant = BtnVariant.PRIMARY)
+                            }, primary = true)
                         },
                     ) {}
                 }
@@ -808,7 +799,6 @@ private fun Toasts(h: NeueHolders, modifier: Modifier) {
 @Composable
 private fun UpdateDialog(updates: NeueUpdates) {
     val update = updates.available ?: return
-    val c = Mu.colors
     val inPlace = update.installer != null && Platform.os == DesktopOs.WINDOWS
     MuDialog(
         title = "Neue Master Tool ${update.versionName}",
@@ -822,15 +812,15 @@ private fun UpdateDialog(updates: NeueUpdates) {
             else -> "The installer downloads and opens."
         },
         footer = {
-            MuButton("Later", { updates.dialogOpen = false }, variant = BtnVariant.GHOST)
-            MuButton("Release page", updates::openReleasePage, variant = BtnVariant.SUBTLE)
+            Action("Later", { updates.dialogOpen = false })
+            Action("Release page", updates::openReleasePage, goes = true)
             if (update.installer != null) {
-                MuButton(
+                Action(
                     if (updates.downloading) "Downloading" else if (inPlace) "Install" else "Download",
                     updates::install,
-                    variant = BtnVariant.PRIMARY,
-                    arrow = true,
+                    primary = true,
                     enabled = !updates.downloading,
+                    reason = "Downloading",
                 )
             }
         },
@@ -840,15 +830,12 @@ private fun UpdateDialog(updates: NeueUpdates) {
                 Body(
                     update.release.notes.ifBlank { "No notes for this release." },
                     Modifier.verticalScroll(rememberScrollState()),
-                    color = c.ink70,
                 )
             }
         }
         if (updates.downloading) {
-            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Progress(updates.progress)
-                Mono(updates.progress?.let { "${(it * 100).toInt()}%" } ?: "Starting")
-            }
+            // Words and a figure, the bar gone (§6.15).
+            Working("Downloading", updates.progress?.let { "${(it * 100).toInt()}%" } ?: "Starting", Modifier.padding(top = NuGrid.line))
         }
     }
 }

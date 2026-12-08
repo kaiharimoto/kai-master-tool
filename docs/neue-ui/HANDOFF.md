@@ -422,8 +422,18 @@ burst's three tests failed (`TapBurst`: gap, place, the anchor).
   ai-end,ai-guide,ai-wizard,replays}-{paper,before}`, `ai-brain-ink`; `--open=replays`. The ratchet: the kit 1,779 →
   1,705, one family 388 → 370, fills 246 → 238, two fills one quiet 284 → 280, boxes and lines 505 → 502, three sizes
   134 → 131, icons 184 → 182, two weights 12 → 10.
-- **`TrustDialog`** (Test scores) is a page of numbered sections in a dialog; it is the next batch on its own.
-- Next: the other ~50 `MuDialog` sites and 31 menu files, board by board, with shots.
+- **Test scores** (`TrustDialog`, `ShootoutAblationSection`): each section's head a number quiet and its title in Title, two
+  lines above where the strong rule stood; the sets a line apart; a score is a Title; the verdict a Label (`Do it yourself`
+  in ink, the others quiet; no badge); busy is `Working` (no breathing square); the ladder's and the puzzles' scales stay,
+  as data (§6.19). Shots `slice-5/{ai-trust,ai-ladder}-{paper,before}`, `ai-trust-ink`.
+- **The app's own confirms** (forget everything, remove your picture, delete the deck; Format's delete the web and remove
+  the deck; the Decks page's keep the unsaved deck), each a verb with its object; **the update dialog** (Release page goes,
+  the download is words and a figure, §6.15); **the covers picker** (the card's own count mark says its place, no box of
+  our own); **the goal editor** (a form: the name, each group's ask a choice in its row, the condition with the groups'
+  names as words that add them). Shots `slice-5/{delete-deck,update,goal}-{paper,before}`.
+- **Present's Restyle and Build with Ai**: forms; the ideas and modules words that stay on while chosen; the switches
+  `Toggle`s, flush. Shots `slice-5/{restyle,brief}-{paper,before}`; the studio's `--present-mode=brief`.
+- Next: the other ~40 `MuDialog` sites and 31 menu files, board by board, with shots.
 
 ## 3. What is decided, and why
 

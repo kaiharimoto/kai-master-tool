@@ -11,18 +11,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import com.kaiharimoto.mastertool.core.ydk.YdkDocument
 import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.kit.IconButton
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import androidx.compose.foundation.layout.imePadding
 import com.kaiharimoto.neue.cursor.cursorPointer
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,13 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import com.kaiharimoto.neue.kit.MuDialog
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.library.DeckCovers
 import com.kaiharimoto.mastertool.core.library.DeckSearch
@@ -67,7 +57,6 @@ import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.Tag
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,22 +68,12 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Numeral
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 
 /**
  * `02 Decks`: every saved deck as a ruled list, newest first. The deck on the
@@ -359,18 +338,18 @@ fun DecksPage(
             onDismiss = { unsavedBeforeOpen = null },
             description = "“${state.deckName.ifBlank { "Untitled Deck" }}” has never been saved. Opening another deck replaces it on the builder.",
             footer = {
-                MuButton("Discard", {
+                Action("Discard it", {
                     unsavedBeforeOpen = null
                     state.load(id)
                     neue.go(Page.BUILDER)
-                }, variant = BtnVariant.GHOST)
-                MuButton("Save", {
+                })
+                Action("Save it", {
                     unsavedBeforeOpen = null
                     state.save(quiet = true) {
                         state.load(id)
                         neue.go(Page.BUILDER)
                     }
-                }, variant = BtnVariant.PRIMARY)
+                }, primary = true)
             },
         ) {}
     }
@@ -396,8 +375,8 @@ private fun CoverPicker(stored: StoredDeck, state: DeckBuilderState, neue: NeueS
         scrolls = false,
         description = "Pick up to three, in the order they should stand. With none, the deck shows its most-played card.",
         footer = {
-            MuButton("Clear", { neue.update { it.copy(covers = it.covers - id) } }, variant = BtnVariant.GHOST, enabled = chosen.isNotEmpty(), reason = "No covers picked")
-            MuButton("Done", onDismiss, variant = BtnVariant.PRIMARY)
+            Action("Clear", { neue.update { it.copy(covers = it.covers - id) } }, enabled = chosen.isNotEmpty(), reason = "No covers picked")
+            Action("Done", onDismiss, primary = true)
         },
     ) {
         val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -422,13 +401,8 @@ private fun CoverPicker(stored: StoredDeck, state: DeckBuilderState, neue: NeueS
                                 neue.update { p -> p.copy(covers = p.covers + (id to DeckCovers.toggle(p.covers[id].orEmpty(), raw.value))) }
                             },
                     ) {
-                        if (card != null) NeueCard(card, Modifier.fillMaxSize(), foil = "off", selected = order >= 0)
-                        else Box(Modifier.fillMaxSize().background(c.ink06))
-                        if (order >= 0) {
-                            Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(c.ink).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                Mono("${order + 1}", color = c.paper)
-                            }
-                        }
+                        // A cover's place in the order is the card's own count mark, as the card picker's is; no box of our own.
+                        if (card != null) NeueCard(card, Modifier.fillMaxSize(), foil = "off", selected = order >= 0, copies = if (order >= 0) order + 1 else 0)
                     }
                 }
             }
