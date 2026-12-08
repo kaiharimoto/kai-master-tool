@@ -289,6 +289,18 @@ private fun NeueCardFace(
 
     Box(
         modifier
+            // The hover's listeners on the card's own place, outside the layer that raises it: a layer's scale moves hit
+            // testing with the picture, and a selected card raised 5 % above its neighbours took a finger's press 2 px into
+            // the next card and spent nothing, so neither heard it (the tablet's drifting double-tap, 2026-12-08,
+            // `SelectedCardHitTest`). The light the pointer casts reads the place, not the raised picture.
+            .onPointer(PointerEventType.Enter) { hovered = true }
+            .onPointer(PointerEventType.Exit) { hovered = false; feel = null }
+            .onPointer(PointerEventType.Move) { event ->
+                val p = event.changes.first().position
+                val w = size.width.coerceAtLeast(1)
+                val h = size.height.coerceAtLeast(1)
+                feel = Offset((p.x / w) * 2f - 1f, (p.y / h) * 2f - 1f)
+            }
             .let { base ->
                 if (motion == null && !selected && !raised) base else base.graphicsLayer {
                     val pose = leanPose.value ?: LeanPose.REST
@@ -331,15 +343,7 @@ private fun NeueCardFace(
             }
             .alpha(if (dimmed) 0.35f else 1f)
             .background(c.ink06)
-            .clipToBounds()
-            .onPointer(PointerEventType.Enter) { hovered = true }
-            .onPointer(PointerEventType.Exit) { hovered = false; feel = null }
-            .onPointer(PointerEventType.Move) { event ->
-                val p = event.changes.first().position
-                val w = size.width.coerceAtLeast(1)
-                val h = size.height.coerceAtLeast(1)
-                feel = Offset((p.x / w) * 2f - 1f, (p.y / h) * 2f - 1f)
-            },
+            .clipToBounds(),
     ) {
         val shown = art == ArtState.READY || original == ArtState.READY
         if (!shown) {
