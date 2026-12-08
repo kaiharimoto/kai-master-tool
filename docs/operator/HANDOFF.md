@@ -349,8 +349,10 @@ rediscover:
   through `DeckBuilderState.peekHistory`, a step onto another deck skipped.
 - **Trace 13**: `desk_set_prefs` on `ai.active` cannot reach `newChat()` during a run. Only `AiConnections.use()` and
   `connect()` call it, and nothing listens on `ai.active`. No change.
-- **Unknown taint is taint**, which reads every conversation begun before this build as "not begun on this desk": their
-  messages hold in full and their writes wait for kai. Fail-closed on purpose.
+- **What the desk does not know** was first built as taint for every reader, which changed kai's own crews (writes in older
+  conversations waiting for Keep) and made every Heavy Swarm draft outside-sourced (its unit's conversation was never
+  marked). The orchestrator decided (b): `Unwatched` is its own value, read only where Claude reads or decides; crew review
+  and Heavy Swarm read real reads, as on 1.2.20; every conversation the app makes is marked before anything can spawn.
 - **The turn's end is in Ai's store** (`ai_turn_end`), not the app's ring: the lock reads Ai's store alone and keeps reads
   of Ai's messages alone, so a ring notice would have held a refused turn for ever. Found by the neue test, not the review.
 - **G14 confirmed both halves**: the holder replayed one `connected` line to a joining door, and a drop with no index

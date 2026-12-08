@@ -28,13 +28,10 @@ object Taint {
     const val PROVIDER_WEB = "the provider's own web search"
 
     /**
-     * Unknown is tainted (the review of G2, C): the record of a conversation's outside reads could not be read; its root was
-     * not watched by this desk from its start (begun on another device, or before this build kept the mark); or its file
-     * arrived from another device, where what it read was never written here.
+     * A record of a conversation's outside reads that could not be read is tainted for every reader (the review of G2, C(c)):
+     * what it held is not known. Where a conversation began is another value ([Unwatched]), read by Claude at the desk alone.
      */
     const val UNREADABLE = "unknown: its record of outside reads could not be read"
-    const val NOT_WATCHED = "unknown: not begun on this desk"
-    const val ARRIVED = "unknown: it arrived from another device"
 
     /**
      * Whether a tool the provider ran on its own side ([name] as the run saw it, `ToolSeen`) read outside the app. Fails closed

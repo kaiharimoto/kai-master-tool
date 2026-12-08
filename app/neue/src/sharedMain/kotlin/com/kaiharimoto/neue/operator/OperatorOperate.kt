@@ -13,7 +13,6 @@ import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.operator.DecisionLaw
 import com.kaiharimoto.neue.ai.answerClaude
-import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
 import com.kaiharimoto.mastertool.core.operator.DecisionLog
@@ -328,10 +327,13 @@ class OperatorOperate(private val h: NeueHolders) {
                         var why = "Claude, for you at the desk"
                         if (op == "keep") {
                             val write = withContext(Dispatchers.IO) { ai.crews.reviews.of(conversation).firstOrNull { it.n == n } }
-                            if (write != null && write.tainted) {
+                            // What this desk does not know of the write's conversation is Claude's to weigh (the review of G2,
+                            // C (b)): begun before this build or arrived from another device, the write is verified first.
+                            val unknown = withContext(Dispatchers.IO) { ai.crews.reviews.unknownOf(conversation) }
+                            if (write != null && (write.tainted || unknown.isNotEmpty())) {
                                 val deck = write.resource.substringAfter(':')
                                 val ledger = withContext(Dispatchers.IO) { Ledger.read(ai.files.read(Ledger.path(deck))) }
-                                val verdict = OperatorKeep.crewWrite(write, ledger, printsOf(deck))
+                                val verdict = OperatorKeep.crewWrite(write, ledger, printsOf(deck), unknown)
                                 if (!verdict.ok) return Operated(verdict.said, true)
                                 OperatorKeep.readFirst(setOf("crew:$conversation"), write.at, h.operator.calls())?.let { return Operated(OperatorCodes.say(OperatorCodes.LAW, it), true) }
                                 why = verdict.journal
@@ -397,7 +399,7 @@ class OperatorOperate(private val h: NeueHolders) {
             val id = ai.session?.id.orEmpty()
             // The turn's hold first (the review of G2, D), written by code before Ai's answer can stream anywhere you could
             // read it: Keep, a crew's Start and kai's own moves wait until its answer, or the notice that none came, is read.
-            val taint = withContext(Dispatchers.IO) { ai.crews.reviews.outsideOf(id, CrewEntry.ROOT) }
+            val taint = withContext(Dispatchers.IO) { ai.crews.reviews.forClaude(id) }
             h.operator.holdTurn(id, turn.at, taint)
             if (!ai.answerClaude(id)) {
                 h.operator.turnEnded(id, turn.at, "the person spoke in the panel before Ai began.")

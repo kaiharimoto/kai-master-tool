@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
+import com.kaiharimoto.mastertool.core.ai.crew.Unwatched
 import com.kaiharimoto.mastertool.core.operator.InboxMessage
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.mastertool.core.operator.OperatorLock
@@ -146,38 +147,52 @@ class OperatorTurnHoldTest {
     }
 
     @Test
-    fun whatIsNotKnownToHaveStayedInsideIsTainted() = runBlocking {
+    fun realReadsAndWhatIsNotKnownAreTwoValues() = runBlocking {
         val h = TestHolders.make(scope)
         val reviews = h.ai.crews.reviews
         val tag = System.nanoTime()
-        // Begun on this desk, nothing read outside: clean.
+        // Begun on this desk, nothing read outside: nothing for anyone.
         val here = "s-here-$tag"
         reviews.begunHere(here)
         assertEquals(emptyList(), reviews.outsideOf(here, CrewEntry.ROOT))
-        // No record at all (an older conversation, or one written elsewhere): unknown, so tainted.
-        assertEquals(listOf(Taint.NOT_WATCHED), reviews.outsideOf("s-old-$tag", CrewEntry.ROOT))
-        // A record an older build wrote (no word of where it began): what it says, and unknown besides.
+        assertEquals(emptySet(), reviews.unknownOf(here))
+        assertEquals(emptyList(), reviews.forClaude(here))
+        // No record (an older conversation): crew review reads nothing, as on 1.2.20; Claude reads it as not begun here.
+        val old = "s-old-$tag"
+        assertEquals(emptyList(), reviews.outsideOf(old, CrewEntry.ROOT))
+        assertEquals(setOf(Unwatched.NOT_BEGUN_HERE), reviews.unknownOf(old))
+        assertEquals(listOf(Unwatched.NOT_BEGUN_HERE.words), reviews.forClaude(old))
+        // A record an older build wrote: its reads for every reader, the unknown for Claude beside them.
         val older = "s-older-$tag"
         File(h.ai.files.root, "crews/$older/outside.json").also { it.parentFile.mkdirs(); it.writeText("""{"root":["web: example.org"]}""") }
-        assertEquals(listOf("web: example.org", Taint.NOT_WATCHED), reviews.outsideOf(older, CrewEntry.ROOT))
-        // A record that cannot be read: unknown, and left as it is.
+        assertEquals(listOf("web: example.org"), reviews.outsideOf(older, CrewEntry.ROOT))
+        assertEquals(listOf("web: example.org", Unwatched.NOT_BEGUN_HERE.words), reviews.forClaude(older))
+        // A record that cannot be read: tainted for every reader, and left as it is.
         val broken = "s-broken-$tag"
         val brokenFile = File(h.ai.files.root, "crews/$broken/outside.json").also { it.parentFile.mkdirs(); it.writeText("{not json") }
         assertEquals(listOf(Taint.UNREADABLE), reviews.outsideOf(broken, CrewEntry.ROOT))
         reviews.taint(broken, CrewEntry.ROOT, listOf("web: example.com"))
+        reviews.arrived(broken)
         assertEquals("{not json", brokenFile.readText(), "never written over: a fresh map would forget what it held")
-        // Start fresh carries what the last conversation read.
+        // Start fresh carries each, as its own value.
         reviews.taint(here, CrewEntry.ROOT, listOf("web: example.com"))
         val next = "s-next-$tag"
         reviews.begunHere(next)
         reviews.carry(here, next)
         assertEquals(listOf("web: example.com"), reviews.outsideOf(next, CrewEntry.ROOT))
-        // A conversation that arrives through sync is unknown, though it was begun here once.
+        assertEquals(emptySet(), reviews.unknownOf(next))
+        val after = "s-after-$tag"
+        reviews.begunHere(after)
+        reviews.carry(old, after)
+        assertEquals(emptyList(), reviews.outsideOf(after, CrewEntry.ROOT), "crew review: nothing was read")
+        assertEquals(setOf(Unwatched.NOT_BEGUN_HERE), reviews.unknownOf(after), "Claude: the summary came from a conversation not begun here")
+        // A conversation that arrives through sync, though begun here once: unknown to Claude, nothing to crew review.
         val synced = "s-synced-$tag"
         reviews.begunHere(synced)
         val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L }
         NeueSyncLocal(h, seen).apply("ai/sessions/$synced.json", """{"id":"$synced","turns":[]}""".encodeToByteArray())
-        assertTrue(Taint.ARRIVED in reviews.outsideOf(synced, CrewEntry.ROOT), reviews.outsideOf(synced, CrewEntry.ROOT).toString())
+        assertEquals(setOf(Unwatched.ARRIVED), reviews.unknownOf(synced))
+        assertEquals(emptyList(), reviews.outsideOf(synced, CrewEntry.ROOT))
     }
 
     private companion object {

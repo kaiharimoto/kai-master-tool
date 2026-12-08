@@ -6,6 +6,8 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
+import com.kaiharimoto.mastertool.core.ai.crew.Unwatched
+import java.util.concurrent.ConcurrentHashMap
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -83,6 +85,13 @@ class CrewReviews(private val ai: AiState) {
 
     /** The record's key that says this desk watched the conversation from its start ([begunHere]). */
     private val DESK = "@desk"
+    /** The record's key for what this desk does not know of the conversation ([Unwatched] names): kept apart from any task's. */
+    private val UNKNOWN = "@unknown"
+    /**
+     * Conversations begun here in this run of the app, marked the moment they are made (the review of G2, C): before anything
+     * can spawn, while the record's `@desk` is still being written off the frame thread.
+     */
+    private val here: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val taintSer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
 
     private fun taintPath(conversation: String) = "${CrewLog.FOLDER}/${AiMemory.safeId(conversation)}/outside.json"
@@ -97,34 +106,72 @@ class CrewReviews(private val ai: AiState) {
     }
 
     /**
-     * What [task] read from outside the app so far, or nothing. Unknown is tainted (the review of G2, C): an unreadable record
-     * reads as such for every task; and the root of a conversation this desk did not watch from its start — begun on another
-     * device, before this build, or arrived by sync — reads as such too, since what it read elsewhere was never written here.
+     * What [task] read from outside the app so far, or nothing: its real reads, as on 1.2.20, which crew review and Heavy Swarm
+     * read. A record that cannot be read is tainted for every task (the review of G2, C(c)). Where the conversation began is
+     * not here: that is [unknownOf], Claude's alone.
      */
     fun outsideOf(conversation: String, task: String): List<String> {
         val all = read(conversation) ?: return listOf(Taint.UNREADABLE)
-        val mine = all[task].orEmpty()
-        return if (task == CrewEntry.ROOT && DESK !in all) Taint.add(mine, listOf(Taint.NOT_WATCHED)) else mine
+        return all[task].orEmpty()
     }
 
-    /** [conversation] was begun on this desk: its root's outside reads are all written here from now ([outsideOf]). */
-    fun begunHere(conversation: String) = synchronized(lock) {
-        val all = read(conversation) ?: return@synchronized
-        if (DESK in all) return@synchronized
-        ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (DESK to emptyList())))
+    /**
+     * What this desk does not know of [conversation] (the review of G2, C, scope (b)): not begun here, or arrived from another
+     * device (carried on by Start fresh). Read only where Claude at the desk reads or decides — [forClaude] and the operator's
+     * Keep — never by crew review or Heavy Swarm.
+     */
+    fun unknownOf(conversation: String): Set<Unwatched> {
+        val all = read(conversation)
+        val begun = conversation in here || (all != null && DESK in all)
+        val marked = all?.get(UNKNOWN).orEmpty().mapNotNull { Unwatched.named(it) }
+        return buildSet {
+            if (!begun) add(Unwatched.NOT_BEGUN_HERE)
+            addAll(marked)
+        }
+    }
+
+    /** What Claude at the desk reads as [conversation]'s taint: its root's real reads, then what this desk does not know. */
+    fun forClaude(conversation: String): List<String> = Unwatched.forClaude(outsideOf(conversation, CrewEntry.ROOT), unknownOf(conversation))
+
+    /**
+     * [conversation] was begun on this desk, said the moment it is made (the review of G2, C): in memory at once, so a spawn
+     * that follows already sees it; [begunHere] writes the record's mark, off the frame thread.
+     */
+    fun markHere(conversation: String) {
+        here += conversation
+    }
+
+    /** [conversation] was begun on this desk: marked at once ([markHere]) and in its record, which every later run reads. */
+    fun begunHere(conversation: String) {
+        here += conversation
+        synchronized(lock) {
+            val all = read(conversation) ?: return
+            if (DESK in all) return
+            ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (DESK to emptyList())))
+        }
     }
 
     /**
      * [to] carries a summary of [from] (Start fresh, `carriedFrom`): what [from]'s root had read from outside is [to]'s root's
-     * too, unknown included (the review of G2, C(b)).
+     * too, and what this desk does not know of [from] is not known of [to] either (the review of G2, C(b)), each its own value.
      */
     fun carry(from: String, to: String) {
         taint(to, CrewEntry.ROOT, outsideOf(from, CrewEntry.ROOT))
+        unknown(to, unknownOf(from))
     }
 
     /** [conversation]'s file arrived from another device: what was read there is not known here (the review of G2, C(a)). */
     fun arrived(conversation: String) {
-        taint(conversation, CrewEntry.ROOT, listOf(Taint.ARRIVED))
+        unknown(conversation, setOf(Unwatched.ARRIVED))
+    }
+
+    private fun unknown(conversation: String, more: Set<Unwatched>) = synchronized(lock) {
+        if (more.isEmpty()) return@synchronized
+        // An unreadable record is left as it is: it is tainted for every reader already.
+        val all = read(conversation) ?: return@synchronized
+        val now = (all[UNKNOWN].orEmpty() + more.map { it.name }).distinct()
+        if (now == all[UNKNOWN]) return@synchronized
+        ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (UNKNOWN to now)))
     }
 
     /** [task] read [sources] from outside: every write it makes from now waits for the person's Keep. */
@@ -142,7 +189,7 @@ class CrewReviews(private val ai: AiState) {
      */
     @Volatile var onTaint: ((conversation: String, sources: List<String>) -> Unit)? = null
 
-    /** [task] read the reports of [read] (its own agents): their outside sources are its too, unknown included. */
+    /** [task] read the reports of [read] (its own agents): their outside sources are its too, an unreadable record's included. */
     fun inherit(conversation: String, task: String, read: List<String>) {
         taint(conversation, task, read.flatMap { outsideOf(conversation, it) })
     }
