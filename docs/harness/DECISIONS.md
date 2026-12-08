@@ -135,3 +135,5 @@ decisions are at the top of each section, each with its date (UTC).
   rules for what it draws: no lines and no boxes, structure stays invisible; it may draw with filled shapes (colour
   only, no outlines) and type, "in the spirit of Brockmann". Every other section keeps the standard layout. Design and
   samples first (`claude/guide-textbook`); nothing is built until kai has seen them.
+- 2026-12-08 16:40Z · kai: the designer considers desktop and phone both, every time; where one drawing does not serve
+  both, it makes two versions (a desktop one and a phone one), and where one does, it says it was checked at both.
