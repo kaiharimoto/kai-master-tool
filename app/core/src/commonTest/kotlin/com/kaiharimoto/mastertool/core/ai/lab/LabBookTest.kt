@@ -3,9 +3,9 @@ package com.kaiharimoto.mastertool.core.ai.lab
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
-import com.kaiharimoto.mastertool.core.ai.report.book.BookCall
 import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -131,10 +131,14 @@ class LabBookTest {
         assertEquals(LabBook.NUMBERS, LabBook.run(unproven, written, f.ctx, emptyList(), emptyList()).refused)
         val plain = f.obj("""{"action":"replace_block","id":"${chapter.id}","block":"$blockId","with":{"type":"text","text":"Open [[Arianna the Labrynth Servant]] first."}}""")
         val fixed = LabBook.run(plain, written, f.ctx, emptyList(), emptyList())
-        assertEquals(BookCall.run(written, plain, f.ctx).ok, fixed.result.ok, fixed.result.message)
-        // Every action the shipped tool has, and nothing else.
-        assertEquals(BookCall.ACTIONS, LabBook.ACTIONS)
-        assertTrue("replace_block" in LabBook.ACTIONS)
-        assertEquals("Actions: ${BookCall.ACTIONS.joinToString()}.", LabBook.run(f.obj("""{"action":"replace_everything"}"""), GuideBook("Deck"), f.ctx, emptyList(), emptyList()).result.message)
+        assertEquals(ReaderGuideTool.run(written, plain, f.ctx).ok, fixed.result.ok, fixed.result.message)
+        // Every action the shipped tool has, and nothing else; its writes are the shipped list (the prose pass included).
+        assertEquals(ReaderGuideTool.ACTIONS, LabBook.ACTIONS)
+        assertEquals(ReaderGuideTool.WRITES, LabBook.WRITES)
+        assertTrue("replace_block" in LabBook.ACTIONS && "revise_prose" in LabBook.WRITES && "plan_upgrade" !in LabBook.WRITES)
+        assertEquals("Actions: ${ReaderGuideTool.ACTIONS.joinToString()}.", LabBook.run(f.obj("""{"action":"replace_everything"}"""), GuideBook("Deck"), f.ctx, emptyList(), emptyList()).result.message)
+        // A written chart's values are numbers the check reads, as the shipped tool reads them (TEXTBOOK.md §7).
+        val chart = f.obj("""{"title":"Odds","blocks":[{"type":"chart","kind":"bars","unit":"%","source":"Logged games","bars":[{"label":"Maliss","value":62,"low":55,"high":69}]}]}""")
+        assertTrue(LabBook.unsourced(chart, LabBook.Proofs(emptyList(), emptyList())).isNotEmpty())
     }
 }

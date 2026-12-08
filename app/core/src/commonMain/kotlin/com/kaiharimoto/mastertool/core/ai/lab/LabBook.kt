@@ -4,16 +4,16 @@ import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Numbers
-import com.kaiharimoto.mastertool.core.ai.report.book.BookCall
 import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * `reader_guide` in a lab run: the shipped tool's actions and checks (`AiMemoryTools.readerGuide`, `BookWriter`) on the run's
+ * `reader_guide` in a lab run: the shipped tool ([ReaderGuideTool], which `AiMemoryTools.readerGuide` runs) on the run's
  * own book, which the lab keeps in its own folder. Pure: the caller stores what comes back.
  *
  * Two differences, both a lab's: a run has no person, so the words of its first message never prove a number (the shipped
@@ -27,8 +27,8 @@ object LabBook {
 
     class Outcome(val result: BookWriter.Result, val refused: String? = null, val keptSections: Int = 0, val sentSections: Int = 0)
 
-    /** The shipped tool's actions ([BookCall]): a lab run is handed the very tool a shipped run is. */
-    val ACTIONS = BookCall.ACTIONS
+    /** The shipped tool's actions ([ReaderGuideTool]): a lab run is handed the very tool a shipped run is. */
+    val ACTIONS = ReaderGuideTool.ACTIONS
 
     /**
      * One `reader_guide` call: [input] as the model sent it, on [book], judged with [ctx] (the run's deck, its print and its
@@ -47,10 +47,10 @@ object LabBook {
     ): Outcome {
         val action = ToolArgs.string(input, "action")
         val proven = proofs(book, ctx, transcript, notes, appFacts)
-        // The shipped tool (`BookCall`, until checkpoint 3 makes it `ReaderGuideTool.run`): its base check, its number check,
-        // its action. The lab's own part is only what it is handed: the run's proofs, never the person's words.
-        val r = BookCall.run(book, input, ctx, { proven.sources }, { proven.calculated })
-        val numbers = !r.ok && r.message.startsWith(BookCall.NUMBERS_REFUSAL)
+        // The shipped tool: its base check, its number check, its action. The lab's own part is only what it is handed: the
+        // run's proofs, never the person's words.
+        val r = ReaderGuideTool.run(book, input, ctx, { proven.sources }, { proven.calculated })
+        val numbers = !r.ok && r.message.startsWith(ReaderGuideTool.NUMBERS_REFUSAL)
         // H5: a chapter refused for its numbers keeps the sections that pass.
         if (action == "write_chapter" && partial && numbers) return partially(book, ToolArgs.element(input, "chapter") as? JsonObject, ctx, proven)
         val sent = if (action == "write_chapter") sections(ToolArgs.element(input, "chapter")).size else 0
@@ -63,7 +63,7 @@ object LabBook {
     }
 
     /** The actions that change the book. */
-    val WRITES = BookCall.WRITES
+    val WRITES = ReaderGuideTool.WRITES
 
     /** What a number in the book may be proven by in this run: tools' answers (never the lab's own first message), the facts, the notes. */
     class Proofs(val sources: List<String>, val calculated: List<String>)
@@ -76,13 +76,11 @@ object LabBook {
         )
     }
 
-    /** The numbers in [chapter] nothing computed, estimates left alone: the shipped check. */
+    /** The numbers in [chapter] nothing computed, estimates left alone: the shipped check, a written chart's values included. */
     fun unsourced(chapter: JsonElement?, p: Proofs): List<Numbers.Claimed> =
-        BookCall.textsOf(chapter).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, p.sources, p.calculated) }
+        BookWriter.numberTexts(chapter).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, p.sources, p.calculated) }
 
-    private fun refusal(written: List<String>) =
-        "Not written: the book's numbers are the deck's facts (the facts action) or a check's, and nothing computed " +
-            written.distinct().joinToString { "“$it”" } + ". Compute it first, or leave the number out, or mark the line “(estimate)”."
+    private fun refusal(written: List<String>) = ReaderGuideTool.numbersRefusal(written)
 
     /** H5: the sections that pass kept, the rest named with what to fix. None passing is the whole refusal, as shipped. */
     private fun partially(book: GuideBook, chapter: JsonObject?, ctx: BookWriter.Context, p: Proofs): Outcome {
@@ -102,7 +100,7 @@ object LabBook {
         }
         val kept = all.filterIndexed { i, _ -> i !in problems }
         if (kept.isEmpty()) {
-            val numbersOnly = problems.values.all { list -> list.all { it.startsWith("Not written") } }
+            val numbersOnly = problems.values.all { list -> list.all { it.startsWith(ReaderGuideTool.NUMBERS_REFUSAL) } }
             return Outcome(
                 BookWriter.Result(book, "Not kept — fix these and write it again:\n" + problems.values.flatten().joinToString("\n") { "- $it" }, false),
                 if (numbersOnly) NUMBERS else CHECK, sentSections = all.size,
@@ -116,12 +114,18 @@ object LabBook {
         return Outcome(BookWriter.Result(r.book, r.message + left), if (problems.isEmpty()) null else partialKind(problems), kept.size, all.size)
     }
 
-    private fun partialKind(problems: Map<Int, List<String>>) = if (problems.values.all { l -> l.all { it.startsWith("Not written") } }) NUMBERS else CHECK
+    private fun partialKind(problems: Map<Int, List<String>>) =
+        if (problems.values.all { l -> l.all { it.startsWith(ReaderGuideTool.NUMBERS_REFUSAL) } }) NUMBERS else CHECK
 
     private fun sections(chapter: JsonElement?): List<JsonElement> = ((chapter as? JsonObject)?.get("sections") as? JsonArray).orEmpty()
 
     private fun titleOf(s: JsonElement): String = ((s as? JsonObject)?.get("title") as? JsonPrimitive)?.content.orEmpty().ifBlank { "untitled" }
 
-    /** Every string in [e], for the number check (as the shipped tool reads a chapter). */
-    fun textsOf(e: JsonElement?): List<String> = BookCall.textsOf(e)
+    /** Every string in [e]: the words a measure reads (the numbers a check reads are [BookWriter.numberTexts]). */
+    fun textsOf(e: JsonElement?): List<String> = when (e) {
+        null -> emptyList()
+        is JsonObject -> e.values.flatMap { textsOf(it) }
+        is JsonArray -> e.flatMap { textsOf(it) }
+        is JsonPrimitive -> if (e.isString) listOf(e.content) else emptyList()
+    }
 }

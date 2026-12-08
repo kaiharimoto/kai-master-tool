@@ -23,11 +23,13 @@ import com.kaiharimoto.mastertool.core.ai.skills.Skills
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.AiBanlist
 import com.kaiharimoto.neue.ai.AiDeckTools
+import com.kaiharimoto.neue.ai.AiDocs
 import com.kaiharimoto.neue.ai.AiHarness
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.AiMemoryTools
 import com.kaiharimoto.neue.ai.AiWebs
 import com.kaiharimoto.neue.ai.MetaAnswer
+import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -74,13 +76,7 @@ internal class LabHost(
     private val memoryTools by lazy { AiMemoryTools(h, ai, ai.host) }
 
     private val ctx: BookWriter.Context
-        get() = BookWriter.Context(
-            { n -> h.builder.index.byName(n)?.name },
-            snap.main,
-            System.currentTimeMillis(),
-            snap.deckPrint,
-            ReaderGuide.hashOf(notes),
-        )
+        get() = labBookContext(h, snap.main, snap.extra, System.currentTimeMillis(), snap.deckPrint, ReaderGuide.hashOf(notes))
 
     override suspend fun run(call: Part.ToolUse): Part.ToolResult {
         val name = call.name.removePrefix("mcp__neue__")
@@ -188,3 +184,16 @@ internal class LabHost(
         val DECK_READS = setOf("get_deck", "hand_odds", "get_siding")
     }
 }
+
+/**
+ * A chapter's context as the shipped handler builds it (`AiMemoryTools.readerGuide`): the deck by name, its Extra Deck and
+ * what each card is (what a lookup or a stepper is worked out from), the app's version. A lab run, kai's Keep and the
+ * measures all judge a chapter with it, so the lab's `reader_guide` is the one a shipped run meets.
+ */
+internal fun labBookContext(h: NeueHolders, main: List<String>, extra: List<String>, now: Long, print: String, notesHash: String = ""): BookWriter.Context =
+    BookWriter.Context(
+        { n -> h.builder.index.byName(n)?.name }, main, now, print, notesHash,
+        extra = extra,
+        stats = { n -> AiDocs.stats(h.builder.index.byName(n), h.builder.limits) },
+        appVersion = Platform.version,
+    )

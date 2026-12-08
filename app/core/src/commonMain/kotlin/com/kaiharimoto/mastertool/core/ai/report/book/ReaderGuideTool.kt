@@ -17,6 +17,17 @@ object ReaderGuideTool {
         "outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "remove_chapter", "facts", "revise_prose", "plan_upgrade",
     )
 
+    /** The actions that change the book: the app's handler and the harness lab read this one list. */
+    val WRITES = setOf("set_outline", "set_front", "write_chapter", "replace_block", "remove_chapter", "revise_prose")
+
+    /** How a refusal of a number nothing computed begins, for a reader that counts such refusals (the harness lab). */
+    const val NUMBERS_REFUSAL = "Not written: the book's numbers"
+
+    /** The refusal of [written], numbers nothing computed, in the words Ai meets. */
+    fun numbersRefusal(written: List<String>): String =
+        "$NUMBERS_REFUSAL are the deck's facts (the facts action) or a check's, and nothing computed " +
+            written.distinct().joinToString { "“$it”" } + ". Compute it first, or leave the number out, or mark the line “(estimate)”."
+
     /**
      * [input]'s action on [book]. [sources] are what tools computed and the notes on the deck say (read only for a write);
      * [calculated] the answers of tools whose whole answer is a number (`Numbers.BARE_TOOLS`).
@@ -48,12 +59,7 @@ object ReaderGuideTool {
             val all = sources() + w.facts(book, ctx) + carried
             val unsourced = w.numberTexts(ToolArgs.element(input, if (block) "with" else "chapter")).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, all, calculated()) }
             if (unsourced.isNotEmpty()) {
-                return BookWriter.Result(
-                    book,
-                    "Not written: the book's numbers are the deck's facts (the facts action) or a check's, and nothing computed " +
-                        unsourced.distinctBy { it.written }.joinToString { "“${it.written}”" } + ". Compute it first, or leave the number out, or mark the line “(estimate)”.",
-                    false,
-                )
+                return BookWriter.Result(book, numbersRefusal(unsourced.map { it.written }), false)
             }
         }
         return when (action) {

@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.TuneIntensity
 import com.kaiharimoto.mastertool.core.ai.evidence.Numbers
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
+import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.style.WritingStyle
 import kotlinx.serialization.Serializable
@@ -149,10 +150,12 @@ data class GuideMeasures(
             val inDeck = deck.all
             val played = played(book).filter { it.isNotBlank() && it.lowercase() !in inDeck }.distinct()
             val claims = blocks.flatMap { b -> stepsOf(b) }.flatMap { s -> stepClaims(s, deck, text) }
-            val strings = LabBook.textsOf(GuideBook.json.encodeToJsonElement(GuideBook.serializer(), book))
+            val whole = GuideBook.json.encodeToJsonElement(GuideBook.serializer(), book)
+            val strings = LabBook.textsOf(whole)
             // Every card the reader meets: the blocks' own and every [[Card]] in any words (a step's action included).
             val named = (book.cards() + strings.flatMap { s -> BRACKETS.findAll(s).map { it.groupValues[1].trim() } }).map { it.lowercase() }.toSet()
-            val numbers = strings.flatMap { s -> Numbers.claimed(s).map { c -> s to c } }
+            // The numbers as the shipped check reads them: every string and a written chart's values.
+            val numbers = BookWriter.numberTexts(whole).flatMap { s -> Numbers.claimed(s).map { c -> s to c } }
             val proven = proofs.sources.flatMap { Numbers.values(it) } + proofs.calculated.flatMap { Numbers.values(it, bare = true) }
             val estimate = numbers.count { (s, _) -> Numbers.isEstimate(s) }
             val provenCount = numbers.count { (s, c) -> !Numbers.isEstimate(s) && Numbers.found(c, proven) }

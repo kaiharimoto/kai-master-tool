@@ -32,7 +32,6 @@ import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
-import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
@@ -54,13 +53,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
-import com.kaiharimoto.mastertool.core.ai.report.book.BookCall
 import com.kaiharimoto.neue.ai.BookLocks
 import com.kaiharimoto.neue.ai.bookChanged
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import com.kaiharimoto.mastertool.core.ai.lab.LabKept
 import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
+import com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool
 import java.io.File
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -366,7 +365,7 @@ class Labs(
 
     private fun measures(plan: TrialPlan, snap: LabSnapshot, record: RunRecord, book: GuideBook, turns: List<ChatTurn>, notes: String): GuideMeasures {
         val index = h.builder.index
-        val ctx = BookWriter.Context({ n -> index.byName(n)?.name }, snap.main, record.ended, snap.deckPrint)
+        val ctx = labBookContext(h, snap.main, snap.extra, record.ended, snap.deckPrint)
         val proofs = LabBook.proofs(book, ctx, turns, AiMemory.parse(notes).entries)
         return GuideMeasures.of(book, snap.deck, snap.field, record, proofs, plan.intensity) { n -> index.byName(n)?.description }
     }
@@ -564,7 +563,10 @@ class Labs(
             return@withContext "Your chapter “${had.title}” changed since this trial was made: nothing is written over it."
         }
         val notesHash = ReaderGuide.hashOf(ai.files.read(AiMemory.path(MemoryKind.GUIDE, plan.deckId)).orEmpty())
-        val ctx = BookWriter.Context({ index.byName(it)?.name }, stored.deck.main.mapNotNull { index.byId(it)?.name }, System.currentTimeMillis(), plan.deckPrint, notesHash)
+        val ctx = labBookContext(
+            h, stored.deck.main.mapNotNull { index.byId(it)?.name }, stored.deck.extra.mapNotNull { index.byId(it)?.name },
+            System.currentTimeMillis(), plan.deckPrint, notesHash,
+        )
         // What the run itself computed is what proves the chapter's numbers, as it proved them in the run.
         val turns = read("$dir/transcript.json")?.let { runCatching { json.decodeFromString(ListSerializer(ChatTurn.serializer()), it) }.getOrNull() }.orEmpty()
         val runNotes = read("$dir/notes.md")?.let { AiMemory.parse(it).entries }.orEmpty()
@@ -575,7 +577,7 @@ class Labs(
             mapOf("action" to JsonPrimitive("write_chapter"), "chapter" to body) +
                 (had?.let { mapOf("base" to JsonPrimitive(GuidePages.stamp(it))) } ?: emptyMap()),
         )
-        val result = BookCall.run(real, input, ctx, { proofs.sources }, { proofs.calculated })
+        val result = ReaderGuideTool.run(real, input, ctx, { proofs.sources }, { proofs.calculated })
         if (!result.ok) return@withContext result.message
         val now = result.book.chapters.firstOrNull { it.title.equals(chapter.title, ignoreCase = true) && it.written }
             ?: return@withContext "The chapter did not land in the book: nothing is written."

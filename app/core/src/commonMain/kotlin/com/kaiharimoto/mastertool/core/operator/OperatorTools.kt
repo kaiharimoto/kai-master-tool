@@ -29,8 +29,8 @@ object OperatorTools {
     const val DECISIONS = "desk_decisions"
     const val DIGEST = "desk_digest"
 
-    /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. */
-    const val CONTRACT = 8
+    /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. 11: `desk_lab`. */
+    const val CONTRACT = 11
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"

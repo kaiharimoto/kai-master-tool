@@ -71,10 +71,11 @@ with the arm's edits; the shipped first message (`WriteBrief`, shared with `AiTu
 shipped tool list under kai's tiers, edited; `AgentLoop` with the arm's numbers on a backend of its own (`newBackend`, closed
 after); traced (`tracedFor`, mode `lab`).
 
-Its `reader_guide` runs as the shipped handler does (`BookCall`: checkpoint 2's actions, `read_chapter`'s pages,
-`replace_block`, the base a rewrite needs, the numbers a replaced chapter lends). `BookCall` is a stand-in with the signature of
-`claude/guide-textbook`'s `ReaderGuideTool.run`: at checkpoint 3 the lab calls `ReaderGuideTool.run`, the one home of that
-logic, and `BookCall` is deleted.
+Its `reader_guide` is the shipped tool, `ReaderGuideTool.run` (checkpoint 3): the same actions (the prose pass and the
+upgrade plan included), `read_chapter`'s pages, the base a rewrite needs, the numbers a replaced chapter lends, a written
+chart's values read as numbers. Its context is the shipped handler's (`labBookContext`: the Extra Deck, what each card is, the
+app's version), so a stepper or a lookup is judged in a lab run, in kai's Keep and in the measures as Ai meets it. The lab
+hands it only the run's own proofs.
 
 Its tools are answered by `LabHost`, deny by default — never `AiHost.run`, whose policy reads the panel's conversation, face
 and crews:

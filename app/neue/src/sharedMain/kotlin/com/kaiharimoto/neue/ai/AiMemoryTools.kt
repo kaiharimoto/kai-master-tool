@@ -456,7 +456,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 }
 
 /** `reader_guide`'s actions that write the book. */
-private val BOOK_WRITES = setOf("set_outline", "set_front", "write_chapter", "replace_block", "remove_chapter", "revise_prose")
+private val BOOK_WRITES = ReaderGuideTool.WRITES
 
 /**
  * Whether the desk writes [deckId]'s book now (the X.3 review): on a phone or tablet, the desk's feed — live, or as it last
