@@ -1004,8 +1004,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   and reaching outside the app each Allow, Ask me first or Off (`AiPrefs.tiers`, a guard). A connection may carry a limit of its own
   (`AiConnection.ceiling`, `TierCeiling`, 1.1.87) that only lowers them, judged on the connection a run began on
   (`AiState.runConnection`); Ai never switches `ai.active` onto one that may do more (`ToolTiers.switchRefusal`). A new tool that reaches outside
-  the app joins `ToolTiers.OUTWARD`; one that only talks with the person, `CONVERSATION`; `ToolTiersTest` holds the lists to
-  real tools.
+  the app joins `ToolTiers.OUTWARD`; one that only talks with the person, `CONVERSATION`; an action of a changing tool that
+  only reads joins `ToolTiers.READING_ACTIONS` (reader_guide's outline, read_chapter and facts: judged by Reading alone, so
+  a look-only crew reads its guide); `ToolTiersTest` holds the lists to real tools.
 - **The red team on F, G part two, S and H** (I.8, `docs/SECURITY.md`):
   - **What only the person does is `DeskAction.PERSON_ONLY`** (Shootout's answers and marks, moves and choices at the
     table, the World editor's Run). `run_action` never runs it, so a new action that answers or moves for the person goes
