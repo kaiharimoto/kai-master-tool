@@ -210,6 +210,17 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
 - The carry guard: `--carry-measure=true` (`PerfStudio.carryComposables`), `carryMost` in `tools/budgets.py`; the pickup is
   counted apart (`carryPickup`), being once a carry.
 - Read `docs/harness/DECISIONS.md` on `claude/lucid-franklin-yc4auk` before every push; it outranks messages.
+- **Checkpoint 2's performance half is b789453f** (build-app 47972753113, android-smoke 47972753150, both green on the first
+  run), plus 7ba9b419 (the minute line's JVM fields and CrewMemoryTest), cherry-picked by the coordinator.
+- After it, on the branch (ships with the next checkpoint): d9f56834 the carried card on a restarted gesture
+  (`CarryCancelTest`), 7bd6fb38 `FrameLoopExitLawTest`, d6c6ee16 Ai's face one frame a step at 60/144/240 Hz
+  (`FaceCadenceTest`), 21a78ec7 the Mac labelled not measured, 7cdee384 a pointer never makes Chessy lively in the panel
+  (`answersHand` for her room and the takeover), 89eac8f8 the Windows crew soak (`perf/SoakCrews.kt`,
+  `tools/perf/fake_deepseek.py`, memory-soak.yml `crews`; dispatched as build-app 47980790413), 70973fdb the studio's
+  Settings attribution.
+- Open: the crew memory (`PERFORMANCE.md` §2.2d: not the crew's code, not the wire on Linux; the soak and kai's next log
+  will say heap committed vs the rest); Settings (proposal sent: the kit's idle animations, not sections); the class
+  archive.
 - Proposed, not pushed: the glyph's step rounding (2 ms slack; it changes the lively glyph's cadence, 20 → 30 steps a
   second, so it waits for a yes). Chessy's rig turns to the pointer as Ai's did (left to the coordinator).
 - Next, in the coordinator's order: the rest of F2 (the inspector's composition and its text fit); Settings built a section
