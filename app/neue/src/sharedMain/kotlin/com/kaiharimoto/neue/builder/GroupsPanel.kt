@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Glyph
 import com.kaiharimoto.neue.kit.Label
@@ -102,7 +105,18 @@ val GROUPS_PANEL: Dp = 288.dp
  */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = Modifier, fillWidth: Boolean = false) {
+fun GroupsPanel(
+    state: DeckBuilderState,
+    neue: NeueState,
+    modifier: Modifier = Modifier,
+    fillWidth: Boolean = false,
+    /**
+     * The side column's Groups part (kai's layout 2, LAYOUT.md §3): from the column's top, on its own edge, `Hide` at the
+     * questions' line end ([onHide]), and Share of the deck and the palettes in `More…` at the end of `New group…`.
+     */
+    column: Boolean = false,
+    onHide: (() -> Unit)? = null,
+) {
     val c = Mu.colors
     // Centred down the column (kai, 1.0.16): the column is taller than its groups, and
     // their top edge under the window's bar is where a reach for a row brought the bar
@@ -117,8 +131,8 @@ fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
     BoxWithConstraints(
         modifier
             // On a phone (v1.3.5) the panel is the dock's second tab, the width of the window.
-            .let { if (fillWidth) it.fillMaxWidth() else it.width(GROUPS_PANEL) }
-            .fillMaxHeight()
+            .let { if (fillWidth || column) it.fillMaxWidth() else it.width(GROUPS_PANEL) }
+            .let { if (column) it else it.fillMaxHeight() }
             .onGloballyPositioned { neue.groupsPanel = it.boundsInWindow() }
             // A group's name being typed stays above the soft keyboard (touch swarm, rec 10).
             .imePadding(),
@@ -127,9 +141,8 @@ fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .heightIn(min = maxHeight)
-            .padding(start = NuGrid.gutter, end = NuGrid.gutter, top = NuGrid.margin, bottom = NuGrid.margin),
-        verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2, Alignment.CenterVertically),
+            .let { if (column) it else it.heightIn(min = maxHeight).padding(start = NuGrid.gutter, end = NuGrid.gutter, top = NuGrid.margin, bottom = NuGrid.margin) },
+        verticalArrangement = Arrangement.spacedBy(if (column) 0.dp else NuGrid.unit * 2, if (column) Alignment.Top else Alignment.CenterVertically),
     ) {
         val draft = state.groupDraft
         if (draft != null) {
@@ -181,7 +194,14 @@ fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
         // Which set these are, once the deck has more than one (2026-10); on a phone, whose deck
         // row has no room for it, the sets button itself.
         // The deck's questions first (Phase G, G.3): what the groups are for.
-        QuestionsStrip(state, neue)
+        QuestionsStrip(state, neue, trailing = onHide?.let { hide ->
+            {
+                Tip("Hide the column", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_INSPECTOR)?.let(DeskShortcuts::kbd)) {
+                    Action("Hide", hide, Modifier.padding(start = NuGrid.unit * 2), caption = "Hide the column")
+                }
+            }
+        })
+        if (column) Space(height = NuGrid.line)
         if (neue.phone) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
                 Label("Groups")
@@ -200,8 +220,12 @@ fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
         if (groups.isEmpty()) {
             Words("No groups yet. Press N, or hold a card in the deck and choose New group from this card.", quiet = true)
         }
+        // In the side column the actions stand under the chosen group alone (LAYOUT.md §3): the one isolated, else the
+        // selected card's; every group's row still has them on its right-click and hold menu.
+        val chosenKey = if (!column) null else state.isolatedKey ?: neue.selection?.card?.let { state.groups.groupOf(it.id) }
         groups.forEachIndexed { i, group ->
             GroupRow(
+                actions = !column || group.id == chosenKey,
                 state = state,
                 neue = neue,
                 group = group,
@@ -214,15 +238,36 @@ fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
                 index = i,
             )
         }
-        // A button, not a link (kai, 1.0.16): making a group is what this column is for.
-        Tip("Name a group, then click its cards in the main deck", kbd = "N") {
-            Action("New group", { state.startGroupDraft() }, opens = true)
+        // A button, not a link (kai, 1.0.16): making a group is what this column is for. In the side column `More…` stands at
+        // the line's end, Groups' own menu: Share of the deck and the palettes (LAYOUT.md §3).
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Tip("Name a group, then click its cards in the main deck", kbd = "N") {
+                Action("New group", { state.startGroupDraft() }, opens = true)
+            }
+            if (column) {
+                Box(Modifier.weight(1f))
+                var moreAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+                Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft }) {
+                    Action("More", { neue.menu = MenuSpec(moreAt, groupsMore(neue, moreAt)) }, opens = true, caption = "Share of the deck, the palettes")
+                }
+            }
         }
-        if (groups.isNotEmpty()) Words(DeskWords.groupsHelp(LocalTouchFirst.current), quiet = true)
-        GroupSlides(state, neue, Modifier.padding(top = NuGrid.margin))
-        PalettePicker(neue, Modifier.padding(top = NuGrid.unit * 2))
+        if (!column) {
+            if (groups.isNotEmpty()) Words(DeskWords.groupsHelp(LocalTouchFirst.current), quiet = true)
+            GroupSlides(state, neue, Modifier.padding(top = NuGrid.margin))
+            PalettePicker(neue, Modifier.padding(top = NuGrid.unit * 2))
+        }
     }
 }
+}
+
+/** Groups' own menu in the side column (LAYOUT.md §3): Share of the deck…, and the seven palettes, the one in use chosen. */
+private fun groupsMore(neue: NeueState, at: androidx.compose.ui.geometry.Offset): List<MenuEntry> = buildList {
+    add(MenuEntry("Share of the deck", hint = "Each group's count and share") { neue.sharesAt = at })
+    add(MenuEntry("Palette: ${GroupMarkers.byId(neue.prefs.groupPalette).name}", separatorBefore = true))
+    GroupMarkers.palettes.forEach { palette ->
+        add(MenuEntry(palette.name, chosen = neue.prefs.groupPalette == palette.id) { neue.update { it.copy(groupPalette = palette.id) } })
+    }
 }
 
 /** One group, editable where it stands. */
@@ -238,6 +283,8 @@ private fun GroupRow(
     first: Boolean,
     last: Boolean,
     index: Int,
+    /** Its `Edit cards  ↑ ↓  Delete` line under it: every group beside the deck, the chosen one alone in the side column. */
+    actions: Boolean = true,
 ) {
     val c = Mu.colors
     val isolated = state.isolatedKey == group.id
@@ -350,7 +397,7 @@ private fun GroupRow(
         }
         if (touch && swatchesOut) swatches()
         // Its actions under its name, as words (board `01-builder`: `Edit cards  ↑ ↓  Delete`), from the name's edge.
-        Row(Modifier.padding(start = square + NuGrid.unit * 2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (touch) NuGrid.unit * 2 else 0.dp)) {
+        if (actions) Row(Modifier.padding(start = square + NuGrid.unit * 2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (touch) NuGrid.unit * 2 else 0.dp)) {
             if (!touch && swatchesOut) swatches() else {
                 Action("Edit cards", { state.editGroup(group) })
                 Glyph("↑", { state.updateGroups { it.reorder(group.id, index - 1) } }, label = "Move up", enabled = !first, reason = "Already first")

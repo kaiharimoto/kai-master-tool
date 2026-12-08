@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.builder.GroupSlides
+import com.kaiharimoto.mastertool.core.layout.PaneBudget
+import com.kaiharimoto.neue.kit.AnchoredBox
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.ai.swarm.SwarmJournalDialog
 import com.kaiharimoto.neue.ai.swarm.SwarmStartDialog
@@ -430,7 +435,7 @@ private fun ShellIn(h: NeueHolders) {
                                     if (neue.prefs.ai.enabled) h.ai.carryLearning(from, to)
                                     h.carryMeasurements(from, to)
                                 })
-                                Page.BUILDER -> BuilderPage(state, neue, h.drag, h::setSearchEffects)
+                                Page.BUILDER -> BuilderPage(state, neue, h.drag, h::setSearchEffects, ai = { m -> AiPanel(h, m, edge = false) })
                                 Page.SIDING -> SidingPage(h.webs, state, neue, h.decksReload, onSave = { h.run(DeskAction.SAVE) }, holders = h)
                                 Page.FORMAT -> FormatPage(h.deps, h.webs, state, neue, h.decksReload, onOpenDeck = h::openDeck)
                                 Page.PREP -> PrepPage(h.prep, h.webs, state, neue, h.decksReload, { day -> h.legalityRules(neue.prefs.copy(legalAsOf = day), state.format) }, rememberMistakes(h))
@@ -468,7 +473,8 @@ private fun ShellIn(h: NeueHolders) {
                     }
                     // Ai's panel (1.0.43): docked beside every page, the page re-fitting beside it —
                     // in immersive mode too (1.0.46); on a phone it is a sheet.
-                    if (neue.aiDocked) {
+                    // On the builder Ai is docked in the side column's place, at whole modules (LAYOUT.md §4): BuilderPage draws it.
+                    if (neue.aiDocked && neue.page != Page.BUILDER) {
                         AiPanel(h, Modifier.width((neue.prefs.ai.panelWidth / neue.prefs.scale).dp).fillMaxHeight())
                     }
                 }
@@ -683,6 +689,12 @@ private fun ShellIn(h: NeueHolders) {
             // A presentation playing, over everything but its own menus (1.0.70).
             PresentOverlay(h)
             MenuLayer(neue.menu) { neue.menu = null }
+            // Groups' Share of the deck, beside the menu it came from (LAYOUT.md §3).
+            neue.sharesAt?.let { at ->
+                AnchoredBox(at, { neue.sharesAt = null }) {
+                    Box(Modifier.width(PaneBudget.COLUMN.dp).hold().padding(NuGrid.gutter)) { GroupSlides(state, neue) }
+                }
+            }
             OverlayLayer(h.overlays)
 
             // On an upright phone a toast stands clear of the tabs: there its Undo lay over Shootout and Settings, and a

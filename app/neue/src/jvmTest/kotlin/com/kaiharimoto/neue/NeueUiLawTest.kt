@@ -50,6 +50,9 @@ class NeueUiLawTest {
     private val laws: List<Law> = listOf(
         Law("boxes and lines", Regex("""\.border\(|\bBorderStroke\(|\bdrawRect\(|\bdrawLine\(|\bdrawOutline\(|\bdrawPath\(|\bdrawRoundRect\(|\bdrawCircle\(|\bdrawArc\(|\bHRule\(|\bVRule\(""")) { it.unit in playMarks },
         Law("fills", Regex("""\.background\(""")) { it.unit in grounds },
+        // Paper painted straight onto the page: on Material it hides the ground. A surface stands on `hold()` or `recede()`,
+        // or on nothing (the coordinator, 2026-12-08; MATERIAL.md §10). The screenshot's picture and Chessy's layers are content.
+        Law("paper on the page", Regex("""\.background\(\s*(?:\w+\.)*\w*\.?paper\b""")) { it.unit in grounds },
         Law("icons", Regex("""\bImageVector\b|\bIcons\.[A-Z]|\bMuIcon\(|\bpainterResource\(|\bIcon\(|\bIconButton\(""")),
         Law("one family", Regex("""FontFamily\.Monospace|\bjetbrainsmono_|\bMuType\.mono\(|\bMono\(|\.mono\b""")) { it.unit in theme },
         Law("two weights", Regex("""FontWeight\.(Bold|SemiBold|ExtraBold|Black|Thin|ExtraLight|Light|W[0-9]00)\b""")) { it.unit in theme },

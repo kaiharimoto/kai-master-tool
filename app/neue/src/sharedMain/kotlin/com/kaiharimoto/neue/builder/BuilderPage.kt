@@ -1,5 +1,11 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.keepsPresses
+import com.kaiharimoto.neue.kit.hold
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.Spacer
 import com.kaiharimoto.neue.effects.LocalEffectsHolders
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
@@ -120,6 +126,8 @@ fun BuilderPage(
     neue: NeueState,
     drag: NeueDrag,
     onSearchEffects: (Boolean) -> Unit,
+    /** Ai's panel, docked in the side column's place on the builder (LAYOUT.md §4); the shell docks it on every other page. */
+    ai: @Composable (Modifier) -> Unit = {},
 ) {
     // Immersive: the bar folds out when the pointer reaches the top edge, so the
     // page keeps a strip of paper under it — the deck's first row is not the edge.
@@ -144,68 +152,146 @@ fun BuilderPage(
     }
     val phone = neue.phone
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val panes = PaneBudget.solve(
-        window = maxWidth.value * scale,
-        touch = neue.touchFirst,
-        railOut = false,
-        groupsOn = groupsOn(state),
-        poolVisible = neue.prefs.poolVisible,
-        // Ai open takes the inspector's place (1.0.45).
-        inspectorVisible = neue.prefs.inspectorVisible && !neue.aiDocked,
-        poolPref = neue.prefs.poolWidth,
-        inspectorPref = neue.prefs.inspectorWidth,
-        // A phone lying down: the pool and the deck, no inspector, the groups a tab of the pool's.
-        phone = phone,
-    )
     fun physical(w: Float) = (w / scale).dp
-    Row(Modifier.fillMaxSize().padding(top = if (neue.immersive) IMMERSIVE_TOP else 0.dp)) {
-        if (!neue.prefs.poolVisible) {
-            // A hidden pane leaves its handle where it stood (kai, 1.0.19): a narrow strip
-            // at its edge with the one button that brings it back — past the rail's gutter,
-            // so reaching for it does not bring the rail out instead.
-            val gutter = if (neue.railPinned && !neue.immersive) 0.dp else 32.dp
-            HiddenPane(
-                Modifier.zenQuiet().padding(start = gutter),
-                Icons.PanelLeftOpen,
-                "Show the pool",
-                kbd(DeskAction.TOGGLE_POOL),
-            ) { neue.update { it.copy(poolVisible = true) } }
-            VRule(Modifier.zenQuiet(), color = Mu.colors.ink12)
+    if (phone) {
+        // A phone lying down (v1.3.5): the pool and the deck, no column — a tap opens the card large — and the groups a
+        // tab of the pool's.
+        val phonePanes = PaneBudget.phone(maxWidth.value * scale, railOut = false, poolVisible = neue.prefs.poolVisible)
+        Row(Modifier.fillMaxSize().padding(top = if (neue.immersive) IMMERSIVE_TOP else 0.dp)) {
+            if (neue.prefs.poolVisible) {
+                Box(Modifier.width(physical(phonePanes.pool)).fillMaxHeight()) {
+                    PhonePool(state, neue, drag, onSearchEffects, Modifier.fillMaxSize())
+                    ZenShield(asleep)
+                }
+                Box(Modifier.fillMaxHeight().zIndex(1f)) {
+                    ResizeRule("Pool", phonePanes.pool, scale, neue.touchFirst) { delta -> neue.update(debounce = true) { it.copy(poolWidth = it.poolWidth + delta) } }
+                    ZenShield(asleep)
+                }
+            }
+            DeckColumn(state, neue, drag, Modifier.weight(1f).fillMaxHeight().zIndex(if (asleep) 1f else 0f), groupsBeside = false)
         }
-        if (neue.prefs.poolVisible) {
-            Box(Modifier.width(physical(panes.pool)).fillMaxHeight()) {
-                // A tablet too narrow for the Groups panel beside the deck has it as the pool's tab (the red team, 2026-10).
-                if (phone || panes.groupsInPool) PhonePool(state, neue, drag, onSearchEffects, Modifier.fillMaxSize())
-                else PoolPane(state, neue, drag, onSearchEffects, Modifier.fillMaxSize())
-                ZenShield(asleep)
+        return@BoxWithConstraints
+    }
+    // kai's layout 2, One side column (LAYOUT.md): the pool at the left margin, the side column at the right, the deck
+    // between, on the grid; below the deck's floor the panes give way in PaneBudget's order and the last two become layers.
+    val panes = PaneBudget.solve(
+        width = (maxWidth.value * scale).toInt(),
+        height = (maxHeight.value * scale).toInt(),
+        touch = neue.touchFirst,
+        groupsOn = groupsOn(state),
+        aiDocked = neue.aiDocked,
+        poolHidden = !neue.prefs.poolVisible,
+        columnHidden = !neue.prefs.inspectorVisible,
+    )
+    SideEffect { neue.builderPanes = panes }
+    DisposableEffect(Unit) {
+        onDispose {
+            neue.builderPanes = null
+            neue.poolOut = false
+            neue.columnOut = false
+        }
+    }
+    // A layer goes when the width brings its pane back beside the deck.
+    if (!panes.poolLayer && neue.poolOut) SideEffect { neue.poolOut = false }
+    if (!panes.columnLayer && neue.columnOut) SideEffect { neue.columnOut = false }
+    val margin = physical(PaneBudget.MARGIN.toFloat())
+    val gap = physical(PaneBudget.PANE_GAP.toFloat())
+    val hideColumn = {
+        neue.columnOut = false
+        neue.update { it.copy(inspectorVisible = false) }
+    }
+    Box(Modifier.fillMaxSize().padding(top = if (neue.immersive) IMMERSIVE_TOP else 0.dp)) {
+        Row(Modifier.fillMaxSize().padding(horizontal = margin)) {
+            if (panes.pool > 0) {
+                Box(Modifier.width(physical(panes.pool.toFloat())).fillMaxHeight()) {
+                    PoolPane(state, neue, drag, onSearchEffects, Modifier.fillMaxSize())
+                    ZenShield(asleep)
+                }
+                Spacer(Modifier.width(gap))
             }
-            Box(Modifier.fillMaxHeight().zIndex(1f)) {
-                ResizeRule("Pool", panes.pool, scale, neue.touchFirst) { delta -> neue.update(debounce = true) { it.copy(poolWidth = it.poolWidth + delta) } }
-                ZenShield(asleep)
+            DeckColumn(state, neue, drag, Modifier.weight(1f).fillMaxHeight().zIndex(if (asleep) 1f else 0f), groupsBeside = false)
+            if (panes.column > 0) {
+                Spacer(Modifier.width(gap))
+                Box(Modifier.width(physical(panes.column.toFloat())).fillMaxHeight().releasesTypingOnFinger()) {
+                    SideColumn(state, neue, panes.holds, ai, hideColumn, Modifier.fillMaxSize())
+                    ZenShield(asleep)
+                }
             }
         }
-        DeckColumn(state, neue, drag, Modifier.weight(1f).fillMaxHeight().zIndex(if (asleep) 1f else 0f), groupsBeside = !phone && !panes.groupsInPool)
-        if (panes.inspector > 0f) {
-            Box(Modifier.fillMaxHeight().zIndex(1f)) {
-                ResizeRule("Inspector", panes.inspector, scale, neue.touchFirst) { delta -> neue.update(debounce = true) { it.copy(inspectorWidth = it.inspectorWidth - delta) } }
-                ZenShield(asleep)
+        // The panes the width hid, out over the deck as layers when asked for: the deck is not re-fitted, so no card jumps.
+        if (neue.poolOut && panes.poolLayer) {
+            PaneLayer(Alignment.TopStart, physical(panes.poolLayerWidth.toFloat()), margin, onDismiss = { neue.poolOut = false }) {
+                PoolPane(state, neue, drag, onSearchEffects, Modifier.fillMaxSize())
             }
-            Box(Modifier.width(physical(panes.inspector)).fillMaxHeight().releasesTypingOnFinger()) {
-                Inspector(state, neue, Modifier.fillMaxSize())
-                ZenShield(asleep)
-            }
-        } else if (panes.inspectorYielded || phone || neue.aiDocked) {
-            // A phone has no inspector: a tap opens the card large (v1.3.5).
-            // On touch the inspector gave its room to the Groups panel or to the
-            // deck's floor; reading a card is the hold's job there (the viewer).
-            // With Ai open the panel beside the page is in the inspector's place.
-        } else {
-            VRule(Modifier.zenQuiet(), color = Mu.colors.ink12)
-            HiddenPane(Modifier.zenQuiet(), Icons.PanelRightOpen, "Show the inspector", kbd(DeskAction.TOGGLE_INSPECTOR)) {
-                neue.update { it.copy(inspectorVisible = true) }
+        }
+        if (neue.columnOut && panes.columnLayer) {
+            PaneLayer(Alignment.TopEnd, physical(panes.columnLayerWidth.toFloat()), margin, onDismiss = { neue.columnOut = false }) {
+                SideColumn(state, neue, panes.holds, ai, hideColumn, Modifier.fillMaxSize())
             }
         }
     }
+    }
+}
+
+/** How tall the column's Groups part is: twelve lines and a blank and its gap, so the card part starts 360 down (§3). */
+private val GROUPS_PART = 360.dp
+
+/**
+ * The side column (LAYOUT.md §3–§4): Groups on top and the card being read under it; Groups alone where the width took the
+ * card part; the card alone with groups off; or Ai, docked, in place of both.
+ */
+@Composable
+private fun SideColumn(
+    state: DeckBuilderState,
+    neue: NeueState,
+    holds: PaneBudget.Holds,
+    ai: @Composable (Modifier) -> Unit,
+    hide: () -> Unit,
+    modifier: Modifier,
+) {
+    when (holds) {
+        PaneBudget.Holds.AI -> ai(modifier)
+        PaneBudget.Holds.GROUPS_AND_CARD -> Column(modifier) {
+            Box(Modifier.fillMaxWidth().height(GROUPS_PART)) {
+                GroupsPanel(state, neue, Modifier.zenQuiet().chessySpot(ChessyPoint.GROUPS), column = true, onHide = hide)
+            }
+            CardPart(state, neue, Modifier.fillMaxWidth().weight(1f))
+        }
+        PaneBudget.Holds.GROUPS -> GroupsPanel(state, neue, modifier.zenQuiet().chessySpot(ChessyPoint.GROUPS), column = true, onHide = hide)
+        PaneBudget.Holds.CARD -> CardPart(state, neue, modifier, hide = hide)
+        PaneBudget.Holds.NONE -> Unit
+    }
+}
+
+/**
+ * A pane out over the deck as a layer (LAYOUT.md §2): on paper, at its own edge of the page, until Esc, a press outside it,
+ * or its word or key again. It keeps its presses, so the deck under it hears none.
+ */
+@Composable
+private fun BoxScope.PaneLayer(edge: Alignment, width: Dp, margin: Dp, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.matchParentSize().pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.type == androidx.compose.ui.input.pointer.PointerEventType.Press) {
+                        event.changes.forEach { it.consume() }
+                        onDismiss()
+                    }
+                }
+            }
+        },
+    )
+    Box(
+        Modifier
+            .align(edge)
+            .fillMaxHeight()
+            .width(width + margin * 2)
+            .hold()
+            .keepsPresses()
+            .padding(horizontal = margin),
+    ) {
+        content()
     }
 }
 

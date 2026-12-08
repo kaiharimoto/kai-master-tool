@@ -151,6 +151,22 @@ class NeueState(
     var drawer by mutableStateOf<Drawer?>(null)
     var menu by mutableStateOf<MenuSpec?>(null)
 
+    /**
+     * Groups' `Share of the deck…` (LAYOUT.md §3): the shares as words standing on `hold` where the More… menu was, until a
+     * press outside. Null while shut.
+     */
+    var sharesAt by mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)
+
+    /**
+     * A builder pane the width hid, brought out over the deck as a layer (LAYOUT.md §2) by its word on the deck's row or its
+     * key; it goes on Esc, a press outside it, or the same word or key. Never re-fits the deck.
+     */
+    var poolOut by mutableStateOf(false)
+    var columnOut by mutableStateOf(false)
+
+    /** The builder's panes as last laid out: the deck's row reads which `Show …` words it offers. Null off the builder. */
+    var builderPanes by mutableStateOf<com.kaiharimoto.mastertool.core.layout.PaneBudget.Panes?>(null)
+
     /** The card opened large, if one is. */
     var viewing by mutableStateOf<Viewing?>(null)
 

@@ -267,10 +267,17 @@ fun NeueHolders.run(action: DeskAction) {
         // Ai stands in the inspector's place (1.0.45): asking for the inspector puts Ai away.
         DeskAction.TOGGLE_INSPECTOR -> if (neue.aiDocked && neue.page == Page.BUILDER) {
             neue.update { it.copy(inspectorVisible = true, ai = it.ai.copy(panelOpen = false)) }
+        } else if (neue.builderPanes?.columnLayer == true && neue.prefs.inspectorVisible) {
+            // The width made the side column a layer: its key brings it out over the deck and puts it away (LAYOUT.md §2).
+            neue.columnOut = !neue.columnOut
         } else {
             neue.update { it.copy(inspectorVisible = !it.inspectorVisible) }
         }
-        DeskAction.TOGGLE_POOL -> neue.update { it.copy(poolVisible = !it.poolVisible) }
+        DeskAction.TOGGLE_POOL -> if (neue.builderPanes?.poolLayer == true && neue.prefs.poolVisible) {
+            neue.poolOut = !neue.poolOut
+        } else {
+            neue.update { it.copy(poolVisible = !it.poolVisible) }
+        }
         DeskAction.TOGGLE_FILTERS -> neue.update { it.copy(filtersOpen = !it.filtersOpen, poolVisible = true) }
         DeskAction.NEW_GROUP -> state.startGroupDraft(seed = (neue.selection as? Selection.InDeck)?.card?.id)
         DeskAction.GROUPS -> setGroups(true)

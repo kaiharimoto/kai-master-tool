@@ -92,7 +92,7 @@ private class Since {
 
 /** The questions over the groups: each going first and second, what the last step did to it, and a new one. */
 @Composable
-internal fun QuestionsStrip(state: DeckBuilderState, neue: NeueState) {
+internal fun QuestionsStrip(state: DeckBuilderState, neue: NeueState, trailing: (@Composable () -> Unit)? = null) {
     val c = Mu.colors
     val odds = remember(state.deck, state.groups, state.goals, state.index) { goalOdds(state) }
     val since = remember { Since() }
@@ -110,6 +110,8 @@ internal fun QuestionsStrip(state: DeckBuilderState, neue: NeueState) {
                 Label("1st", Modifier.width(QUESTION_FIGURE), quiet = true, align = TextAlign.End)
                 Label("2nd", Modifier.width(QUESTION_FIGURE), quiet = true, align = TextAlign.End)
             }
+            // The side column's own Hide, at the end of its first line (LAYOUT.md §3).
+            trailing?.invoke()
         }
         if (odds.isEmpty()) {
             Words("Ask what an opening hand must hold — a starter and a hand trap, no more than one brick — and it is counted on every edit.", quiet = true)

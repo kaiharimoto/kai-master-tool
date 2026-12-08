@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.builder
 
+import androidx.compose.runtime.SideEffect
 import com.kaiharimoto.neue.kit.Label
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -206,21 +207,23 @@ fun PhonePool(
     onHeader: ((Int) -> Unit)? = null,
 ) {
     val groups = groupsOn(state)
-    var groupsTab by remember { mutableStateOf(groups) }
-    // The groups turned on, or a group being drawn up, is the Groups tab; off, the cards.
-    LaunchedEffect(groups, state.groupDraft != null) { groupsTab = groups }
+    // The dock's tabs (LAYOUT.md §7): Cards, Groups while the groups are on, and Card — the card part, keeping the last
+    // card read. The groups turned on, or a group being drawn up, is the Groups tab; off, the cards.
+    var tab by remember { mutableStateOf(if (groups) DockPane.GROUPS else DockPane.CARDS) }
+    LaunchedEffect(groups, state.groupDraft != null) { tab = if (groups) DockPane.GROUPS else if (tab == DockPane.GROUPS) DockPane.CARDS else tab }
+    var lastRead by remember { mutableStateOf<com.kaiharimoto.mastertool.core.model.Card?>(null) }
+    neue.inspected?.let { if (it != lastRead) SideEffect { lastRead = it } }
     Column(modifier) {
-        if (groups) {
-            Row(Modifier.fillMaxWidth().height(DOCK_TABS).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                DockTab("Cards", !groupsTab, Modifier.weight(1f)) { groupsTab = false }
-                DockTab("Groups", groupsTab, Modifier.weight(1f), count = state.groups.groups.size) { groupsTab = true }
-            }
+        Row(Modifier.fillMaxWidth().height(DOCK_TABS).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            DockTab("Cards", tab == DockPane.CARDS, Modifier.weight(1f)) { tab = DockPane.CARDS }
+            if (groups) DockTab("Groups", tab == DockPane.GROUPS, Modifier.weight(1f), count = state.groups.groups.size) { tab = DockPane.GROUPS }
+            DockTab("Card", tab == DockPane.CARD, Modifier.weight(1f)) { tab = DockPane.CARD }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            if (groups && groupsTab) {
-                GroupsPanel(state, neue, Modifier.fillMaxSize(), fillWidth = true)
-            } else {
-                PoolPane(state, neue, drag, onSearchEffects, Modifier.fillMaxSize(), onHeader = onHeader)
+            when {
+                tab == DockPane.GROUPS && groups -> GroupsPanel(state, neue, Modifier.fillMaxSize(), fillWidth = true)
+                tab == DockPane.CARD -> CardPart(state, neue, Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), shown = lastRead)
+                else -> PoolPane(state, neue, drag, onSearchEffects, Modifier.fillMaxSize(), onHeader = onHeader)
             }
         }
     }
@@ -244,3 +247,6 @@ private fun DockTab(label: String, active: Boolean, modifier: Modifier, count: I
         if (count != null) Label("  $count", quiet = true)
     }
 }
+
+/** The phone dock's three tabs (LAYOUT.md §7). */
+private enum class DockPane { CARDS, GROUPS, CARD }

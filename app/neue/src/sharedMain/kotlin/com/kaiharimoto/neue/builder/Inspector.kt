@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.mastertool.core.model.Attribute
+import androidx.compose.foundation.layout.width
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Glyph
 import com.kaiharimoto.neue.kit.Label
@@ -148,25 +150,7 @@ private fun InspectedCard(card: Card, state: DeckBuilderState, neue: NeueState) 
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 24.dp)) {
             // A picture dropped on the card is its own art, cropped in (1.0.34).
             val custom = LocalCustomArt.current
-            val fetching = androidx.compose.runtime.rememberCoroutineScope()
-            val drop = remember(card) {
-                object : androidx.compose.ui.draganddrop.DragAndDropTarget {
-                    override fun onDrop(event: androidx.compose.ui.draganddrop.DragAndDropEvent): Boolean {
-                        val picked = com.kaiharimoto.neue.platform.droppedPicture(event)
-                        if (picked != null) {
-                            neue.cropping = ArtCropping(card, picked)
-                            return true
-                        }
-                        // An image dragged out of a browser is its address: fetched, then cropped in (1.0.89).
-                        val link = com.kaiharimoto.neue.platform.droppedLink(event) ?: return false
-                        fetching.launch {
-                            com.kaiharimoto.neue.platform.fetchPicture(link)?.let { neue.cropping = ArtCropping(card, it) }
-                                ?: run { neue.note = com.kaiharimoto.neue.Note("That picture could not be fetched. Save it, then drop the file") }
-                        }
-                        return true
-                    }
-                }
-            }
+            val drop = rememberArtDrop(card, neue)
             // In zen the card stays a moment longer than what is written about it.
             TextFirstCard(
                 room = room,
@@ -212,6 +196,125 @@ private fun InspectedCard(card: Card, state: DeckBuilderState, neue: NeueState) 
     }
 }
 
+
+/** A picture dropped on a card is its own art, cropped in (1.0.34); an image dragged out of a browser is fetched first (1.0.89). */
+@Composable
+internal fun rememberArtDrop(card: Card, neue: NeueState): androidx.compose.ui.draganddrop.DragAndDropTarget {
+    val fetching = androidx.compose.runtime.rememberCoroutineScope()
+    return remember(card) {
+        object : androidx.compose.ui.draganddrop.DragAndDropTarget {
+            override fun onDrop(event: androidx.compose.ui.draganddrop.DragAndDropEvent): Boolean {
+                val picked = com.kaiharimoto.neue.platform.droppedPicture(event)
+                if (picked != null) {
+                    neue.cropping = ArtCropping(card, picked)
+                    return true
+                }
+                val link = com.kaiharimoto.neue.platform.droppedLink(event) ?: return false
+                fetching.launch {
+                    com.kaiharimoto.neue.platform.fetchPicture(link)?.let { neue.cropping = ArtCropping(card, it) }
+                        ?: run { neue.note = com.kaiharimoto.neue.Note("That picture could not be fetched. Save it, then drop the file") }
+                }
+                return true
+            }
+        }
+    }
+}
+
+/**
+ * The side column's card part (kai's layout 2, `docs/neue-ui/LAYOUT.md` §3): the card under the pointer or the selected
+ * one, as the inspector was — the card 140 wide at the column's edge, `Copies in the deck` and `Artwork` beside it from
+ * 156, its name, kind and figures under it, then its text, and the inspector's folds after; the part scrolls alone.
+ * The art's switch stays on the card (`A`, the chip): the column lets go of a card before the pointer reaches it, so
+ * `Artwork` here is words (the coordinator, 2026-12-08). [hide] stands at its first line's end when groups are off.
+ */
+@Composable
+internal fun CardPart(
+    state: DeckBuilderState,
+    neue: NeueState,
+    modifier: Modifier = Modifier,
+    hide: (() -> Unit)? = null,
+    /** The card to show in place of the one under the pointer or selected: the phone's Card tab keeps the last one read. */
+    shown: Card? = null,
+) {
+    val card = shown ?: neue.inspected
+    val scroll = rememberScrollState()
+    Box(modifier.zenDeep().chessySpot(ChessyPoint.INSPECTOR)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+            if (hide != null) {
+                Row(Modifier.fillMaxWidth().zenQuiet(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f))
+                    Tip("Hide the column", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_INSPECTOR)?.let(DeskShortcuts::kbd)) {
+                        Action("Hide", hide, caption = "Hide the column")
+                    }
+                }
+            }
+            if (card == null) {
+                Title("Nothing here.", Modifier.zenQuiet())
+                Words(DeskWords.inspectorEmpty(LocalTouchFirst.current), Modifier.zenQuiet(), quiet = true)
+                return@Column
+            }
+            val custom = LocalCustomArt.current
+            val drop = rememberArtDrop(card, neue)
+            Row {
+                NeueCard(
+                    card = card,
+                    modifier = Modifier.width(CARD_PART_CARD).aspectRatio(CARD_RATIO).let { base ->
+                        if (custom == null) base else base.dragAndDropTarget(shouldStartDragAndDrop = { com.kaiharimoto.neue.platform.mayBePicture(it) }, target = drop)
+                    },
+                    format = state.format,
+                    marks = state.marks,
+                    foil = neue.prefs.foil,
+                )
+                Column(Modifier.zenQuiet().padding(start = NuGrid.gutter), verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                    val limit = DeckEditor.copyLimit(card, state.format, state.limits)
+                    Column {
+                        Label("Copies in the deck")
+                        Words("${state.copiesInDeck(card.id)} of $limit", maxLines = 1)
+                    }
+                    val own = custom?.version
+                    val arts = remember(card, own) { neue.artChoices(card) }
+                    val chosen = neue.prefs.arts[card.id.value]?.takeIf { it in arts } ?: card.id.value
+                    Column {
+                        Label("Artwork")
+                        Words(if (arts.size > 1) "${arts.indexOf(chosen) + 1} / ${arts.size}" else "1 / 1", maxLines = 1)
+                    }
+                }
+            }
+            Column(Modifier.zenQuiet(), verticalArrangement = Arrangement.spacedBy(NuGrid.unit)) {
+                Words(card.name, maxLines = 3)
+                val kind = listOfNotNull(
+                    card.race?.takeIf { it.isNotBlank() },
+                    card.attribute.takeIf { it != Attribute.UNKNOWN }?.let { a -> a.name.lowercase().replaceFirstChar { it.uppercase() } },
+                    card.level?.let { (if (card.frameType.contains("xyz")) "Rank " else "Level ") + it },
+                    card.linkValue?.let { "Link $it" },
+                ).ifEmpty { listOf(card.type) }
+                Label(kind.joinToString(" · "), maxLines = 2)
+                state.standingOf(card)?.let { Label(it.words, quiet = !it.blocked, maxLines = 2) }
+                if (card.category == CardCategory.MONSTER) {
+                    Words(listOfNotNull("ATK ${card.atk ?: "?"}", if (card.linkValue == null) "DEF ${card.def ?: "?"}" else null).joinToString("  "), maxLines = 1)
+                }
+            }
+            Box(Modifier.zenQuiet()) { SelectionContainer { Words(card.description.ifBlank { "No card text." }) } }
+            Column(Modifier.zenQuiet().padding(top = NuGrid.unit * 2)) {
+                Fold("Details", "details", neue) { CardTags(card, state) }
+                Fold("In the deck", "deck", neue) {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Copies(card, state)
+                        InThisDeck(card, state)
+                        CardWorth(card, state)
+                    }
+                }
+                val holders = LocalEffectsHolders.current
+                if (holders != null && neue.prefs.ai.enabled) Fold("Effect as code", "effects", neue) { CardEffects(holders, card, FxFrom.INSPECTOR) }
+                Fold("Artwork", "art", neue) { ArtSwitch(card, neue) }
+            }
+        }
+        Box(Modifier.matchParentSize().zenQuiet()) { ScrollbarFor(scroll) }
+    }
+}
+
+/** The card part's card: 140 wide (LAYOUT.md §3), its words standing from 156. */
+internal val CARD_PART_CARD = 140.dp
 
 /**
  * Which of a card's artworks is drawn, for a card printed with more than one

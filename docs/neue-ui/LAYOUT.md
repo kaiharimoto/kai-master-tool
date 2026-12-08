@@ -147,14 +147,33 @@ Today's builder at 1920 × 1080 measures 82 (the slice-2 shot: 80), and 33 at 13
   the deck's width and height as integers, with no tolerance. Its desk constants (440, 400, 288, the 7 px rules) go.
 - **Groups off within half a pixel.** `DeckFitter.plan` with the deck's box and §5's sections solves the same linear
   equation the page solves, so it reproduces the figure to its rounding.
-- **Groups on: never above the table's figure + 0.5, and never below 90 % of the groups-off figure for the same state.**
+- **Groups on: never above the table's figure + 0.5, and never below the app's own figure recorded in
+  `tools/budgets.json` (`builderCards`); a drop fails, and the share of the plain card is printed, never required.**
+  *Amended 2026-12-08 (the coordinator's decision (a)):* the 90 % this line first asked for cannot be met under kai's
+  Fitted rule — copy sets whole, a block at most four rows (1.0.37–1.0.38) — because the page's largest cards break it
+  (at 1920 its 101.8 lays Labrynth engine as one block 11 wide, splitting sets of three). 90 % was always `GroupBands`'
+  cost (`AS_IS_SHARE`), never a floor. Measured with the board's deck (main card with groups on, dp; share of the plain
+  card in the same box):
+
+  | Window | Groups on | With Ai docked |
+  |---|---|---|
+  | Desk 1920 × 1080 | 92.6 (82.7 %) | 92.6 (92.6 %) |
+  | Desk 1600 × 900 | 73.1 (91.4 %) | 64.7 (95.2 %) |
+  | Desk 1440 × 900 | 64.7 (101 %) | 55.1 (106 %) |
+  | Laptop 1366 × 768 | 52.2 (92.1 %) | 52.2 (92.1 %) |
+  | Laptop 1280 × 720 | 53.6 (89.3 %) | 53.6 (89.3 %) |
+  | Tablet 1280 × 800 | 52.9 (88.2 %) | 52.9 (88.2 %) |
+  | Tablet 800 × 1280 | 80.9 (107.6 %) | 80.9 (107.6 %) |
+  | Phone 412 × 916 | 29.1 (76.6 %) | 29.1 (76.6 %) |
+
   It cannot be held to a pixel, and this is why:
   - The page solves Fitted by trying every block shape and every way of breaking the groups into bands, and keeps the
     largest card.
   - The app's `GroupBands` also weighs how the blocks read: about a glance wide, copy sets kept whole, the cost of a set
     moved up a line, the shapes it had before. So it may choose a slightly smaller card. At today's geometry the page
     measured 82 where the app drew 80.
-  - 90 % of the plain deck's card is `GroupBands`' own floor (`AS_IS_SHARE`).
+  - 90 % of the plain deck's card is `GroupBands`' own cost (`AS_IS_SHARE`), which it pays below, not a floor it can
+    always reach (amended 2026-12-08, above).
   - The test records the app's own figure in `tools/budgets.json`, so any change to it is seen.
 
 ## 7. The phone (upright)

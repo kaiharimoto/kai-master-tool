@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Action
@@ -84,7 +85,13 @@ import kotlinx.coroutines.withContext
  * setup wizard or the list of past conversations. [phone] draws it full screen.
  */
 @Composable
-fun AiPanel(h: NeueHolders, modifier: Modifier = Modifier, phone: Boolean = false) {
+fun AiPanel(
+    h: NeueHolders,
+    modifier: Modifier = Modifier,
+    phone: Boolean = false,
+    /** The rule to drag for its width: not in the builder's column, whose width is whole modules (LAYOUT.md §4). */
+    edge: Boolean = true,
+) {
     val ai = h.ai
     val c = Mu.colors
     // The history's lines read ahead, off the main thread, so the list opens at once (1.0.92).
@@ -97,7 +104,7 @@ fun AiPanel(h: NeueHolders, modifier: Modifier = Modifier, phone: Boolean = fals
             .keepsPresses()
             .then(if (com.kaiharimoto.neue.ai.chessy.LocalChessy.current != null) Modifier.chessySpot(com.kaiharimoto.neue.ai.chessy.ChessyCrew.PANEL) else Modifier),
     ) {
-        if (!phone) PanelEdge(h)
+        if (!phone && edge) PanelEdge(h)
         // A phone's soft keyboard takes half the screen: the field and Send keep it (the red team, 2026-10), so the
         // tools under the head step aside and the face shrinks to its glyph while it is up.
         val typing = phone && softKeyboardVisible()
@@ -134,6 +141,10 @@ private fun Head(ai: AiState, phone: Boolean) {
     val provider = Providers.byId(connection?.provider)
     // Board `06-ai`: the name and the model's line in words, then the context's figure, Crew, Seminar and More… — no rule
     // under it, no icons (Neue UI). What the icons were (brain, history, a new conversation, setup, close) is in More….
+    // The model is the line's word and is never cut (the coordinator, 2026-12-08): the provider gives way to it, and on a
+    // narrow panel Crew and Seminar fold into More… first.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val roomy = maxWidth >= HEAD_ROOMY
     Row(
         Modifier
             .fillMaxWidth()
@@ -144,24 +155,26 @@ private fun Head(ai: AiState, phone: Boolean) {
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
             NameInHead(ai)
+            // The model by name, and the one the provider says answered when that differs (2026-12, kai: "It's not clear
+            // which models I'm using"); the provider only where no model is named.
+            val model = connection?.model?.takeIf { it.isNotBlank() }?.let { ModelNames.shortLabel(it, connection.provider) }
+            val who = (model ?: provider?.label.orEmpty()) +
+                (ai.served?.takeIf { (id, setting, ran) -> connection != null && id == connection.id && setting == connection.model && ran != setting }
+                    ?.let { " → " + ModelNames.shortLabel(it.third) } ?: "")
             val line = when {
                 ai.wizardOpen -> "Setting up"
                 provider == null -> "Not connected"
-                ai.profiling -> "Learn About You · " + provider.label
-                ai.refactoring -> "Refactor guide · " + provider.label
-                ai.writing -> "Reader's guide · " + provider.label
+                ai.profiling -> "Learn About You · $who"
+                ai.refactoring -> "Refactor guide · $who"
+                ai.writing -> "Reader's guide · $who"
                 // A mode with a heading of its own (the duel table, Ai World, writing effects, Shootout's interview): AiModes.
-                ai.session?.mode?.let { AiModes.of(it).heading } != null -> AiModes.of(ai.session!!.mode).heading + " · " + provider.label
+                ai.session?.mode?.let { AiModes.of(it).heading } != null -> AiModes.of(ai.session!!.mode).heading + " · $who"
                 ai.tuning -> "Fine Tuning · " + when (ai.session?.mode) {
                     AiSession.MODE_STUDY -> "studying"
                     AiSession.MODE_PRINCIPLES -> "first principles"
                     else -> "being taught"
-                } + " · " + provider.label
-                // The model by name, and the one the provider says answered when that differs (2026-12, kai: "It's not
-                // clear which models I'm using").
-                else -> provider.label + (connection?.model?.takeIf { it.isNotBlank() }?.let { " · " + ModelNames.shortLabel(it, connection.provider) } ?: "") +
-                    (ai.served?.takeIf { (id, setting, ran) -> connection != null && id == connection.id && setting == connection.model && ran != setting }
-                        ?.let { " → " + ModelNames.shortLabel(it.third) } ?: "")
+                } + " · $who"
+                else -> who
             }
             // The model's name is the way to its settings (1.0.54): model, effort and the rest, without the setup.
             if (provider != null && !ai.wizardOpen) {
@@ -176,8 +189,8 @@ private fun Head(ai: AiState, phone: Boolean) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        // one line, cut with …: the model's settings are a press away
-                        Label(line + "…", Modifier.weight(1f, fill = false), quiet = !hovered)
+                        // the model's settings are a press away; the model is never cut
+                        Label("$line…", quiet = !hovered)
                     }
                 }
             } else {
@@ -186,7 +199,7 @@ private fun Head(ai: AiState, phone: Boolean) {
         }
         // How full the model's window is (1.0.56); a click shows what fills it.
         if (!ai.wizardOpen && ai.configured) ContextGauge(ai)
-        if (!ai.wizardOpen && !phone) {
+        if (!ai.wizardOpen && !phone && roomy) {
             // A crew the person starts, under a profile and budget of theirs (O.2): the desk's alone.
             if (ai.crews.here && ai.configured) {
                 Tip("Start a crew: agents working at once, within a budget you set") {
@@ -204,20 +217,31 @@ private fun Head(ai: AiState, phone: Boolean) {
         // Its brain lives here, with it (1.0.63, kai), with the history, a new conversation, the setup and Close: one word.
         var moreAt by remember { mutableStateOf(Offset.Zero) }
         Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-            Action("More", { ai.h.neue.menu = MenuSpec(moreAt, headMenu(ai)) }, opens = true, caption = "${ai.name}'s brain, past conversations, a new one")
+            Action("More", { ai.h.neue.menu = MenuSpec(moreAt, headMenu(ai, folded = !roomy && !phone)) }, opens = true, caption = "${ai.name}'s brain, past conversations, a new one")
         }
+    }
     }
 }
 
-/** The head's ⋯ on a phone: what the desk and the tablet show as buttons. */
-private fun headMenu(ai: AiState): List<MenuEntry> = if (ai.wizardOpen) {
+/** Under this width the head folds Crew and Seminar into More…, so the model's name keeps its room. */
+private val HEAD_ROOMY = 400.dp
+
+/** The head's More…: the brain, the history, a new conversation, the setup and Close; on a narrow head Crew and Seminar too. */
+private fun headMenu(ai: AiState, folded: Boolean = false): List<MenuEntry> = if (ai.wizardOpen) {
     listOf(
         MenuEntry("Back to the conversation") { ai.wizardOpen = false },
         MenuEntry("Close", hint = DeskShortcuts.chordFor(DeskAction.AI_PANEL)?.let(DeskShortcuts::kbd)) { ai.setOpen(false) },
     )
 } else {
-    listOf(
-        MenuEntry(if (ai.memoryOpen != null) "Close the brain" else "Brain", hint = "What ${ai.name} knows and how it thinks") {
+    listOfNotNull(
+        // Folded in from a narrow head: a crew and a seminar, the desk's alone.
+        if (folded && ai.crews.here && ai.configured) MenuEntry("Crew…", hint = "Agents working at once, within a budget you set") { ai.crewStartOpen = true } else null,
+        if (folded && ai.h.seminars.canRecord) {
+            if (ai.h.seminarRecording) MenuEntry("Stop seminar") { ai.h.seminars.stop() } else MenuEntry("Seminar…", hint = "Talk through the deck and play it") { ai.h.seminars.asking = true }
+        } else {
+            null
+        },
+        MenuEntry(if (ai.memoryOpen != null) "Close the brain" else "Brain", hint = "What ${ai.name} knows and how it thinks", separatorBefore = folded) {
             ai.memoryOpen = if (ai.memoryOpen != null) null else "USER.md"
         },
         MenuEntry(if (ai.historyOpen) "Back to the conversation" else "Past conversations") { ai.historyOpen = !ai.historyOpen },

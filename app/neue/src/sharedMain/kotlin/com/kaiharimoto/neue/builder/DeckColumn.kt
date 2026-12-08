@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.mastertool.core.layout.PaneBudget
+import com.kaiharimoto.mastertool.core.layout.DeckBox
 import com.kaiharimoto.neue.shell.barEdge
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.kit.Action
@@ -149,7 +153,7 @@ import com.kaiharimoto.neue.theme.MuMotion
  * a piece, [PIECE_GAP] between two, each piece outlined [FRAME] wide in its
  * group's colour in the gap round it ([drawPieces]).
  */
-private val PIECE_GAP = 28.dp
+private val PIECE_GAP = DeckBox.BAND_GAP.dp
 private val FRAME = 5.dp
 
 /**
@@ -158,8 +162,10 @@ private val FRAME = 5.dp
  * (touch swarm, rec 26); 17dp at the desk's text size.
  */
 @Composable
-private fun nameTab(): Dp = with(LocalDensity.current) { maxOf(17.dp, 10.sp.toDp() * 1.3f + 4.dp) }
-private val LENS_ROW = 40.dp
+private fun nameTab(): Dp = with(LocalDensity.current) { maxOf(DeckBox.NAME_LINE.dp, 10.sp.toDp() * 1.3f + 4.dp) }
+
+/** The deck's row over it (LAYOUT.md §1): a line and a gap on the desk, a touch row and a gap on a tablet. */
+private fun lensRow(neue: NeueState): Dp = (if (neue.touchFirst) PaneBudget.TOUCH_ROW else PaneBudget.ROW).dp
 private val LABEL_ROW = 24.dp
 private val LABEL_GUTTER = 104.dp
 
@@ -168,15 +174,15 @@ private val LABEL_GUTTER = 104.dp
  * deck doesn't get too close to the bottom edge for visual focus"). Not on a phone,
  * whose deck ends at the pool's dock.
  */
-private val BOTTOM_SAFE = 28.dp
-private val GRID_PAD = 6.dp
+private val BOTTOM_SAFE = (PaneBudget.FOOT / 2).dp
+private val GRID_PAD = 0.dp
 
 /**
  * Breathing room each side of the rule between two sections (1.0.41, kai: "the extra
  * deck and side deck are too close to each other and the main deck"), over the grid's
  * own [GRID_PAD]: on the desk the rows of two sections stand 33 dp apart, not 13.
  */
-private fun air(phone: Boolean) = if (phone) 5.dp else 10.dp
+private fun air(phone: Boolean) = if (phone) 5.dp else (DeckBox.SECTION_GAP / 2).dp
 
 /** Paper over a section's grid: its pad, and air when a section stands above it. */
 private fun padTop(section: DeckSection, phone: Boolean) = GRID_PAD + if (section == DeckSection.MAIN) 0.dp else air(phone)
@@ -186,8 +192,9 @@ private fun padBottom(phone: Boolean) = GRID_PAD + air(phone)
 
 /** All the height a section spends on other than its cards: its paper and its rule. */
 private fun chromeOf(section: DeckSection, phone: Boolean) = padTop(section, phone) + padBottom(phone) + RULE
-private val SIDE_PAD = 16.dp
-private val RULE = 1.dp
+// The deck runs from pane edge to pane edge (LAYOUT.md §5), and sections stand a gap apart with no rule between them.
+private val SIDE_PAD = 0.dp
+private val RULE = 0.dp
 
 /** The narrowest the main deck's row is drawn, whatever the deck's width: room for every button (1.0.38). */
 private val ROW_LEAST = 720.dp
@@ -438,7 +445,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         // The lens row stands still over the deck whatever the wheel does (kai, 1.0.18):
         // it is laid out once at the top, and the deck is fitted to what is below it.
         val bottomSafe = if (neue.phone) 0.dp else BOTTOM_SAFE
-        val deckHeight = maxHeight - LENS_ROW - bottomSafe
+        val deckHeight = maxHeight - lensRow(neue) - bottomSafe
         // The main deck in bands of group blocks (1.0.37, `GroupBands`) while the groups are out
         // Fitted or Separate. As the groups close the last bands are kept, so the cards go back
         // into their reading order on the bands' width before the deck is plain again.
@@ -513,7 +520,8 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                     spacing = 0f,
                     chromeHeight = chromeOf(section, neue.phone).toPx(),
                     extraWidth = fitted.spanX * gapX(section) * crack,
-                    extraHeight = fitted.spanY * gapY(section) * crack + (if (fitted.pieces > 1) nameTab.toPx() * crack else 0f),
+                    // A name line over each band (LAYOUT.md §5); one over a plain deck's pieces.
+                    extraHeight = fitted.spanY * gapY(section) * crack + (if (fitted.pieces > 1) nameTab.toPx() * crack * (if (section == DeckSection.MAIN) bandCount(bands) else 1) else 0f),
                 )
             }
             // The extra and side decks carry no names or counts (1.0.41, kai: "players know
@@ -598,7 +606,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
             }
         }
         Column(
-            Modifier.padding(top = LENS_ROW, bottom = bottomSafe).fillMaxSize()
+            Modifier.padding(top = lensRow(neue), bottom = bottomSafe).fillMaxSize()
                 .let { if (scrolls) it.onGloballyPositioned { coords -> val b = coords.boundsInWindow(); viewport[0] = b.top; viewport[1] = b.bottom; viewport[2] = b.left; viewport[3] = b.right }.verticalScroll(scroll) else it },
             // Immersive: past the page's fixed strip at the top (IMMERSIVE_TOP), whatever
             // height the deck does not need is shared above and below it, so the deck sits
@@ -700,7 +708,7 @@ private fun measureDeckHeight(state: DeckBuilderState, neue: NeueState, width: D
             },
             labelled = sections.map { false },
         )
-        placed.fit.totalHeight.toDp() + LENS_ROW + 2.dp
+        placed.fit.totalHeight.toDp() + lensRow(neue) + 2.dp
     }
 }
 
@@ -731,7 +739,7 @@ private fun standing(fraction: Float): Arrangement.Vertical = when (fraction) {
 @Composable
 private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, outOfRange: Boolean, refused: Boolean, inset: Dp) {
     val c = Mu.colors
-    BoxWithConstraints(Modifier.zenQuiet().fillMaxWidth().height(LENS_ROW).padding(start = inset, end = inset)) {
+    BoxWithConstraints(Modifier.zenQuiet().fillMaxWidth().height(lensRow(neue)).padding(start = inset, end = inset)) {
     // A narrow deck (the rail pinned, the pool, the inspector and the groups all out)
     // gives up the section's name first, then the tabs' long words, and never a tab.
     val narrow = maxWidth < 860.dp
@@ -743,6 +751,13 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, out
         horizontalArrangement = Arrangement.spacedBy(if (tight) 8.dp else 12.dp),
     ) {
         val open = groupsOn(state)
+        // A pane hidden or a layer is brought out by a word on this row (LAYOUT.md §2): Show cards at its start.
+        val panes = neue.builderPanes
+        if (panes != null && (panes.poolLayer || !neue.prefs.poolVisible)) {
+            Tip("The pool", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_POOL)?.let(DeskShortcuts::kbd)) {
+                Action("Show cards", { showPool(neue) }, caption = "The pool")
+            }
+        }
         Tip(if (open) "Hide the groups: the plain deck" else "Your groups: the deck in pieces, and each group to edit beside it", kbd = "K") {
             BoxToggle("Groups", open) {
                 if (open) {
@@ -786,8 +801,29 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, out
         // for groups instead"): As is, Fitted or Separate, where the tabs were. Chosen with the
         // groups off, it brings them out. On a phone, one button and the three in its menu.
         if (neue.phone) ArrangementMenu(state, neue) else ArrangementSwitch(state, neue)
+        // And the column's word at its end: Show groups, Show card or Show Ai.
+        if (panes != null && (panes.columnLayer || (panes.holds == PaneBudget.Holds.NONE && !neue.prefs.inspectorVisible))) {
+            val word = when {
+                panes.holds == PaneBudget.Holds.AI -> "Show Ai"
+                open -> "Show groups"
+                else -> "Show card"
+            }
+            Tip("The side column", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_INSPECTOR)?.let(DeskShortcuts::kbd)) {
+                Action(word, { showColumn(neue) }, caption = "The side column")
+            }
+        }
     }
     }
+}
+
+/** The pool back: out over the deck when the width made it a layer, else beside the deck again (the person's own Hide undone). */
+internal fun showPool(neue: NeueState) {
+    if (neue.builderPanes?.poolLayer == true && neue.prefs.poolVisible) neue.poolOut = !neue.poolOut else neue.update { it.copy(poolVisible = true) }
+}
+
+/** The side column back, as [showPool] brings the pool. */
+internal fun showColumn(neue: NeueState) {
+    if (neue.builderPanes?.columnLayer == true && neue.prefs.inspectorVisible) neue.columnOut = !neue.columnOut else neue.update { it.copy(inspectorVisible = true) }
 }
 
 /** The three ways the groups stand, as a switch: faint while the groups are off. */
@@ -1311,3 +1347,5 @@ private class PaneLayout {
     var restOrigin: Offset? = null
 }
 
+/** How many bands the main deck stands in with groups on: each carries a name line (LAYOUT.md §5). */
+private fun bandCount(bands: BandLayout?): Int = bands?.blocks?.map { it.band }?.distinct()?.size?.coerceAtLeast(1) ?: 1

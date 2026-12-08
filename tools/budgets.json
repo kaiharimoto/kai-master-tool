@@ -45,5 +45,24 @@
       "heapMb": 120,
       "restFps": 0
     }
+  },
+  "builderCards": {
+    "about": "The builder's main-deck card with groups on (Fitted), in dp, as DeckBox.fitted lays out the board's deck in each window of LAYOUT.md §6 (LayoutWidthsTest). A drop below a figure fails the test; a rise is printed, to be recorded here.",
+    "desk-1920": 92.6,
+    "desk-1920-ai": 92.6,
+    "desk-1600": 73.1,
+    "desk-1600-ai": 64.7,
+    "desk-1440": 64.7,
+    "desk-1440-ai": 55.1,
+    "laptop-1366": 52.2,
+    "laptop-1366-ai": 52.2,
+    "laptop-1280": 53.6,
+    "laptop-1280-ai": 53.6,
+    "tablet-1280": 52.9,
+    "tablet-1280-ai": 52.9,
+    "tablet-800": 80.9,
+    "tablet-800-ai": 80.9,
+    "phone-412": 29.1,
+    "phone-412-ai": 29.1
   }
 }

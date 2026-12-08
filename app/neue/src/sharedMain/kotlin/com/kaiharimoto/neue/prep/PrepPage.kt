@@ -377,10 +377,13 @@ private fun CountdownBox(event: PrepEvent, today: String) {
         if (milestones.isEmpty()) Words("Give the event a date (yyyy-mm-dd) to count down to.", quiet = true)
         milestones.forEach { m ->
             val past = (m.days ?: 0) < 0
+            // A value one can type into stands in Text on a line of its own under its Label (the form); a value one cannot
+            // stands in a row, its figures in Label: what tells them apart at rest, in type and spacing alone (the
+            // coordinator's ask, 2026-12-08; board `08-prep` sets them by place).
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Words(m.label, Modifier.weight(1f), quiet = past, maxLines = 1)
-                Words(m.date, quiet = true, maxLines = 1)
-                Words(m.days?.let(IsoDate::words).orEmpty(), Modifier.width(NuGrid.module), quiet = past, maxLines = 1, align = TextAlign.End)
+                Label(m.date, quiet = true)
+                Label(m.days?.let(IsoDate::words).orEmpty(), Modifier.width(NuGrid.module), quiet = past, align = TextAlign.End)
             }
         }
     }
