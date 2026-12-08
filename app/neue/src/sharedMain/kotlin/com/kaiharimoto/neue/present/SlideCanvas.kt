@@ -1,14 +1,11 @@
 package com.kaiharimoto.neue.present
 
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -47,7 +44,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
-import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.isAltPressed
@@ -96,17 +92,9 @@ import com.kaiharimoto.mastertool.core.present.stage.SlideCamera
 import com.kaiharimoto.mastertool.core.present.stage.WebcamLayout
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.WordToggle
-import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.kit.byFinger
 import com.kaiharimoto.neue.kit.releasesTyping
 import com.kaiharimoto.neue.kit.reportsTextFocus
@@ -118,11 +106,16 @@ import com.kaiharimoto.neue.present.paint.editingText
 import com.kaiharimoto.neue.present.paint.fitOf
 import com.kaiharimoto.neue.present.paint.roleLook
 import com.kaiharimoto.neue.present.paint.styledText
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.theme.Nu
+import androidx.compose.foundation.layout.heightIn
 
 /** What a press on the canvas turned into. */
 private sealed interface Drag {
@@ -151,7 +144,8 @@ private enum class Landed { HANDLE, ROUND_HANDLE, CAMERA, CAMERA_HANDLE, ELEMENT
 @Composable
 internal fun SlideCanvas(h: NeueHolders, p: Presentation, slide: Slide, ctx: SlideContext, show: CompiledShow, modifier: Modifier) {
     val present = h.present
-    val c = Mu.colors
+    // The editor's marks over the slide (the selection, its handles, the guides) in the two tokens, ink and paper.
+    val c = Nu.colors
     val index = present.slideIndex
     val zone = show.zone(index)
     val stage = show.stage(index)
@@ -188,12 +182,12 @@ internal fun SlideCanvas(h: NeueHolders, p: Presentation, slide: Slide, ctx: Sli
         }
     }
 
-    Column(modifier.background(c.ink06)) {
-        CanvasHeader(h, slide, zone)
+    // The slide stands on the page itself (no well under it); a picture carried over it is said in the header (§6.17).
+    Column(modifier) {
+        CanvasHeader(h, slide, zone, dropOver)
         BoxWithConstraints(
             Modifier.weight(1f).fillMaxWidth().clipToBounds()
                 .dragAndDropTarget(shouldStartDragAndDrop = { mayBePicture(it) }, target = drop)
-                .border(2.dp, animatedColor(if (dropOver) c.ink else androidx.compose.ui.graphics.Color.Transparent))
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
         ) {
             val wPx = constraints.maxWidth.toFloat()
@@ -207,11 +201,12 @@ internal fun SlideCanvas(h: NeueHolders, p: Presentation, slide: Slide, ctx: Sli
             val ox = view.originX(wPx, hPx)
             val oy = view.originY(wPx, hPx)
             Box(Modifier.fillMaxSize().onGloballyPositioned { windowAt = it.positionInWindow() }) {
-                // The slide at its zoomed size, where the view puts it: SlideView fits it to the box it is given.
+                // The slide at its zoomed size, where the view puts it: SlideView fits it to the box it is given. Its edge
+                // a quiet line, as everywhere a slide stands on the page ([slideEdge]).
                 Layout(
                     content = {
                         SlideView(
-                            ctx, slide, zone, stage, Modifier.fillMaxSize(),
+                            ctx, slide, zone, stage, Modifier.fillMaxSize().slideEdge(),
                             deck = if (slide.deck != null) ({ show.deckFrame(index) }) else null,
                             deckKeys = keys,
                             hidden = setOfNotNull(present.editingText),
@@ -640,14 +635,17 @@ private suspend fun AwaitPointerEventScope.twoFingers(present: Presentations, pr
     }
 }
 
-/** Above the slide: what a click does here, a finger's two switches, and the zoom. */
+/**
+ * Above the slide: what a click does here, a finger's two switches, and the zoom, `−  82%  +`. While a picture is carried
+ * over the slide ([dropOver]) its words say so in Medium, where the slide's edge used to darken (§6.17).
+ */
 @Composable
-private fun CanvasHeader(h: NeueHolders, slide: Slide, zone: CanvasBox?) {
+private fun CanvasHeader(h: NeueHolders, slide: Slide, zone: CanvasBox?, dropOver: Boolean) {
     val present = h.present
-    val c = Mu.colors
     val touch = LocalTouchFirst.current
     val click = if (touch) "Tap" else "Click"
     val hint = when {
+        dropOver -> "Drop the picture to add it to this slide"
         present.cameraPicked -> "The camera on this slide: drag it or its corners. Delete hides it here; the Slide tab puts it back."
         present.editingText != null -> "Typing on the slide. Esc when done."
         slide.deck != null && present.selection.isEmpty() -> "$click a card to talk about it on this slide, or not. Drag across the slide to select."
@@ -655,27 +653,35 @@ private fun CanvasHeader(h: NeueHolders, slide: Slide, zone: CanvasBox?) {
         zone != null -> "$click something to change it. The camera stands in its frame: ${click.lowercase()} it to move it on this slide."
         else -> "$click something to change it, or drag a box round several."
     }
-    // On a phone the hint had no width and the zoom fell off the row: there the controls scroll sideways, and
-    // a finger's zoom is an icon's 40 dp (the red team, 2026-10).
+    // On a phone the hint had no width and the zoom fell off the row: there the controls scroll sideways, and a
+    // finger's zoom is a finger's 48 (the kit's glyphs; the red team, 2026-10).
     val phone = LocalPhone.current
-    val icon = if (touch) TouchMetrics.ICON.dp else 24.dp
     Row(
-        Modifier.fillMaxWidth().height(if (touch) 44.dp else 32.dp).padding(horizontal = if (phone) 12.dp else 20.dp)
+        Modifier.fillMaxWidth().heightIn(min = if (touch) 48.dp else 32.dp).padding(horizontal = if (phone) 12.dp else 20.dp)
             .let { if (phone) it.horizontalScroll(rememberScrollState()) else it },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (!phone) Help(hint, Modifier.weight(1f), maxLines = 1)
+        if (!phone) Words(hint, Modifier.weight(1f), medium = dropOver, quiet = !dropOver, maxLines = 1)
+        else if (dropOver) Words(hint, medium = true, maxLines = 1)
         if (touch) {
-            WordToggle("Select several", present.selectSeveral) { present.selectSeveral = !present.selectSeveral }
-            WordToggle("Keep shape", present.keepShape) { present.keepShape = !present.keepShape }
+            Toggle(present.selectSeveral, { present.selectSeveral = it }, name = "Select several", bar = true)
+            Toggle(present.keepShape, { present.keepShape = it }, name = "Keep shape", bar = true)
         }
-        IconButton(Icons.Minus, { present.zoomBy(1f / SlideZoom.STEP) }, size = icon, enabled = present.zoom.zoom > SlideZoom.MIN, label = "Zoom out", reason = "The whole slide shows")
-        Box(Modifier.widthIn(min = 40.dp), contentAlignment = Alignment.Center) { Mono("${present.zoom.percent}%", color = c.ink70) }
-        IconButton(Icons.Plus, { present.zoomBy(SlideZoom.STEP) }, size = icon, enabled = present.zoom.zoom < SlideZoom.MAX, label = "Zoom in", reason = "As close as it goes")
-        if (!present.zoom.isFitted) MicroLink("Fit", { present.zoomBy(null) })
+        Glyph("−", { present.zoomBy(1f / SlideZoom.STEP) }, label = "Zoom out", enabled = present.zoom.zoom > SlideZoom.MIN, reason = "The whole slide shows")
+        Words("${present.zoom.percent}%", Modifier.widthIn(min = 40.dp), maxLines = 1, align = TextAlign.Center)
+        Glyph("+", { present.zoomBy(SlideZoom.STEP) }, label = "Zoom in", enabled = present.zoom.zoom < SlideZoom.MAX, reason = "As close as it goes")
+        if (!present.zoom.isFitted) Action("Fit", { present.zoomBy(null) })
     }
 }
+
+/**
+ * A slide's edge wherever it stands on the page (the canvas, the list of slides, the presenter's two, the library, an
+ * export's preview): a slide is content, and one of paper — the default look's — has no other edge on a page of paper.
+ * One line, 1 dp, quiet, or ink for the slide in view and those picked ([chosen]). The one place Present draws it, beside
+ * the canvas's own marks: the editor's marks on a slide, for the law's named files to take as one (NEUE-UI §12).
+ */
+@Composable
+internal fun Modifier.slideEdge(chosen: Boolean = false): Modifier = this.border(1.dp, if (chosen) Nu.colors.ink else Nu.colors.quiet)
 
 /** Where the turning handle stands: above the top edge's middle, turned with the box. */
 private fun rotateHandle(b: CanvasBox, rotation: Float, s: Float): Pair<Float, Float> {

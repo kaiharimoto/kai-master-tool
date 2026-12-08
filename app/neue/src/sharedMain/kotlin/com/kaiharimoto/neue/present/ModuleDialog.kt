@@ -48,7 +48,6 @@ import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.platform.PICTURE_EXTENSIONS
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.pastedPicture
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.launch
 
@@ -64,7 +63,6 @@ internal fun ModuleDialog(h: NeueHolders) {
     val type = present.addingModule ?: return
     val p = present.open ?: return
     val scope = rememberCoroutineScope()
-    val c = Mu.colors
     var input by remember(type) { mutableStateOf(ModuleInput()) }
     var matchups by remember(type) { mutableStateOf<List<SideMatchup>>(emptyList()) }
     var chosen by remember(type) { mutableStateOf<Set<String>>(emptySet()) }
@@ -220,7 +218,6 @@ private fun whyNot(type: String, input: ModuleInput): String = when (type) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DeckPicker(h: NeueHolders, p: Presentation, mark: (Int) -> String?, onClick: (Int) -> Unit) {
-    val c = Mu.colors
     val deck = p.deck ?: run { Words("This presentation has no deck.", quiet = true); return }
     // Each card with its name under it (I3): at 52 dp and faded, a picker of art alone was a guessing game.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

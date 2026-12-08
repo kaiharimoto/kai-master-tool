@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.present
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -48,21 +46,14 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
@@ -71,12 +62,11 @@ import com.kaiharimoto.neue.present.paint.SlideContext
 import com.kaiharimoto.neue.present.paint.SlideView
 import com.kaiharimoto.neue.present.paint.ThemeSwatch
 import com.kaiharimoto.neue.present.paint.rememberSlideFonts
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.theme.NuGrid
 import java.text.SimpleDateFormat
 import java.util.Date
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.theme.Nu
 
 /** The drawing context for [p], from the window's holders: its cards, pictures, faces and foil. */
 @Composable
@@ -118,7 +108,6 @@ fun PresentPage(h: NeueHolders) {
 @Composable
 private fun PresentLibrary(h: NeueHolders) {
     val present = h.present
-    val c = Mu.colors
     if (!present.loaded) return
     val all = present.library
     if (all.isEmpty()) {
@@ -126,19 +115,17 @@ private fun PresentLibrary(h: NeueHolders) {
             "No presentations yet.",
             "Make a deck profile: the whole deck dimmed with what you talk about lit, a slide per card or group, or the deck built up as you go — with room for your webcam, your notes, and any slide you like.",
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("New deck profile", { present.creating = true }, variant = BtnVariant.PRIMARY, icon = Icons.Plus)
-            }
+            Action("New deck profile", { present.creating = true }, Modifier.flushStart(), primary = true, opens = true)
         }
         return
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                MuText("Presentations", style = MuType.h2(LocalMuFonts.current), color = c.ink)
-                Small("${all.size} · deck profiles and anything else you present", color = c.ink70)
+                Title("Presentations")
+                Words("${all.size} · deck profiles and anything else you present")
             }
-            MuButton("New deck profile", { present.creating = true }, variant = BtnVariant.PRIMARY, icon = Icons.Plus)
+            Action("New deck profile", { present.creating = true }, primary = true, opens = true)
         }
         LazyVerticalGrid(
             GridCells.Adaptive(260.dp),
@@ -154,14 +141,13 @@ private fun PresentLibrary(h: NeueHolders) {
 @Composable
 private fun LibraryTile(h: NeueHolders, p: Presentation) {
     val present = h.present
-    val c = Mu.colors
     val ctx = rememberSlideContext(h, p)
     val show = remember(p) { CompiledShow(p) }
     val first = p.slides.firstOrNull()
     val source = remember { MutableInteractionSource() }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f).border(1.dp, c.ink25)
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).slideEdge()
                 .hoverable(source)
                 .cursorPointer(label = "Open ${p.name}")
                 .muClickable(interactionSource = source) { present.openIt(p) },
@@ -170,8 +156,8 @@ private fun LibraryTile(h: NeueHolders, p: Presentation) {
                 SlideView(ctx, first, show.zone(0), show.stage(0), Modifier.fillMaxSize(), deck = { show.deckFrame(0) }, deckKeys = emptyList())
             }
         }
-        MuText(p.name, style = MuType.body(LocalMuFonts.current), color = c.ink, maxLines = 1)
-        Small(
+        Words(p.name, medium = true, maxLines = 1)
+        Words(
             listOfNotNull(
                 p.deck?.name?.takeIf { it.isNotBlank() },
                 Presentation.styleName(p.style),
@@ -179,16 +165,16 @@ private fun LibraryTile(h: NeueHolders, p: Presentation) {
                 if (p.webcam.enabled) "camera" else null,
                 SimpleDateFormat("d MMM").format(Date(p.updatedAt)),
             ).joinToString(" · "),
-            color = c.ink45,
+            quiet = true,
             maxLines = 1,
         )
         var moreAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            MuButton("Open", { present.openIt(p) }, size = BtnSize.SM)
-            MuButton("Present", { present.openIt(p); present.present() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+        Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+            Action("Open", { present.openIt(p) })
+            Action("Present", { present.openIt(p); present.present() })
             // Its foot, in pixels: a fixed 30 px fell inside the button on a dense phone (the red team, 2026-10).
             Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft }) {
-                IconButton(Icons.More, {
+                Action("More", {
                     h.neue.menu = MenuSpec(
                         androidx.compose.ui.geometry.Offset(moreAt.x, moreAt.y + 4f),
                         listOf(
@@ -196,7 +182,7 @@ private fun LibraryTile(h: NeueHolders, p: Presentation) {
                             MenuEntry("Delete", danger = true, separatorBefore = true) { present.confirmDelete = p },
                         ),
                     )
-                }, label = "More")
+                }, opens = true)
             }
         }
     }
@@ -231,7 +217,6 @@ private fun NewPresentationDialog(h: NeueHolders) {
     var preset by remember { mutableStateOf(prefs.webcamPreset) }
     var creator by remember { mutableStateOf(prefs.creator) }
     var name by remember { mutableStateOf("") }
-    val c = Mu.colors
 
     fun create(blank: Boolean, withAi: Boolean = false) {
         val chosen = deck
@@ -345,10 +330,14 @@ private fun StyleChoice(style: String, selected: Boolean, onClick: () -> Unit, m
     }
 }
 
+/**
+ * A style drawn as a tiny diagram of what it does: the deck's cards as blocks, those talked about in ink and the rest in
+ * quiet (a picture of content, as a chart is; NEUE-UI §6.19). No well under it: the blocks are the picture.
+ */
 @Composable
 internal fun StyleDiagram(style: String, modifier: Modifier) {
-    val c = Mu.colors
-    androidx.compose.foundation.Canvas(modifier.background(c.ink06)) {
+    val c = Nu.colors
+    androidx.compose.foundation.Canvas(modifier) {
         val cols = 10
         val rows = 4
         val pad = size.width * 0.08f
@@ -364,13 +353,13 @@ internal fun StyleDiagram(style: String, modifier: Modifier) {
                 for (i in 0 until 14) {
                     val x = pad * 2 + (i % 7) * cw * 1.3f
                     val y = pad * 2 + (i / 7) * ch * 1.3f
-                    drawRect(if (i >= 10) c.ink25 else c.ink, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(cw * 1.1f, ch * 1.1f))
+                    drawRect(if (i >= 10) c.quiet else c.ink, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(cw * 1.1f, ch * 1.1f))
                 }
             }
             else -> {
                 for (r in 0 until rows) for (k in 0 until cols) {
                     val lit = r == 1 && k in 2..5
-                    drawRect(if (lit) c.ink else c.ink25, androidx.compose.ui.geometry.Offset(pad + k * cw + 1f, pad + r * ch + 1f), androidx.compose.ui.geometry.Size(cw - 2f, ch - 2f))
+                    drawRect(if (lit) c.ink else c.quiet, androidx.compose.ui.geometry.Offset(pad + k * cw + 1f, pad + r * ch + 1f), androidx.compose.ui.geometry.Size(cw - 2f, ch - 2f))
                 }
             }
         }

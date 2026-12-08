@@ -1,15 +1,12 @@
 package com.kaiharimoto.neue.present.record
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,7 +23,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.PresentAction
@@ -37,12 +33,6 @@ import com.kaiharimoto.mastertool.core.present.record.CameraFit
 import com.kaiharimoto.mastertool.core.present.record.TakeNames
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.platform.Capture
 import com.kaiharimoto.neue.platform.LiveCamera
@@ -50,9 +40,13 @@ import com.kaiharimoto.neue.platform.TakeVideo
 import com.kaiharimoto.neue.present.Presentations
 import com.kaiharimoto.neue.present.rememberSlideContext
 import com.kaiharimoto.neue.present.wantArt
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.holdOver
+import com.kaiharimoto.neue.theme.NuGrid
+import androidx.compose.foundation.layout.heightIn
 
 /**
  * The camera's picture filling its zone (1.1.13): cropped to the zone's shape ([CameraFit]), mirrored as people expect
@@ -83,7 +77,8 @@ fun liveCamera(camera: LiveCamera?, mirror: Boolean): (@Composable () -> Unit)? 
 /**
  * The recording bar over the presenter's slide (1.1.13): Record while nothing records; the count-in; then the light,
  * the take's time, Pause or Carry on, Mark and Stop. The presenter's alone — the audience's window never draws it —
- * and never in the video, which is drawn afterwards. Away while the pointer rests ([idle]) unless recording.
+ * and never in the video, which is drawn afterwards. Away while the pointer rests ([idle]) unless recording. It stands
+ * over the slide on the ground held for it, no edge (§6.9).
  */
 @Composable
 fun RecordBar(present: Presentations, modifier: Modifier = Modifier, idle: Boolean = false) {
@@ -92,29 +87,27 @@ fun RecordBar(present: Presentations, modifier: Modifier = Modifier, idle: Boole
     if (!Capture.canRecord || present.playing == null) return
     val rec = takes.recording
     if (rec == null && idle) return
-    val c = Mu.colors
     fun kbd(a: DeskAction) = keyFor(a, com.kaiharimoto.mastertool.core.input.DeskScope.PRESENTING)
     Row(
-        modifier.background(c.paper).border(1.dp, c.ink).padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier.holdOver().padding(horizontal = NuGrid.unit * 2, vertical = NuGrid.unit),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.unit),
     ) {
         when {
             rec == null -> Tip("Record a take from here: your camera, your voice and every click", kbd = kbd(DeskAction.PRESENT_RECORD)) {
-                MuButton("Record", { takes.record(h) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
+                Action("Record", { takes.record(h) }, primary = true)
             }
             rec.phase == Recording.Phase.COUNTING -> {
-                Micro("Recording in ${rec.countdown}", color = c.ink)
-                MuButton("Not now", { takes.stopRecording(h, thenShow = false) }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Label("Recording in ${rec.countdown}", Modifier.padding(horizontal = NuGrid.unit * 2))
+                Action("Not now", { takes.stopRecording(h, thenShow = false) })
             }
             else -> {
-                RecordLight(takes, h, paused = rec.phase == Recording.Phase.PAUSED)
-                Mono(TakeNames.length(rec.shownMs), color = c.ink, size = 13.sp)
                 // What stopped mid-take is said here, as it happens: the take goes on without it (the red team, 2026-10).
                 val soundStopped = rec.hasSound && rec.mic?.error?.value != null
                 val cameraStopped = rec.hasCamera && rec.camera?.error?.value != null
-                Micro(
-                    when {
+                RecordLight(
+                    takes, h, paused = rec.phase == Recording.Phase.PAUSED,
+                    words = when {
                         rec.phase == Recording.Phase.PAUSED -> "Paused"
                         soundStopped && cameraStopped -> "Recording the slides: the camera and the sound stopped"
                         soundStopped -> "Recording without sound · ${rec.mic?.error?.value}"
@@ -123,16 +116,16 @@ fun RecordBar(present: Presentations, modifier: Modifier = Modifier, idle: Boole
                         !rec.hasSound -> "Recording, no sound"
                         else -> "Recording"
                     },
-                    color = if (soundStopped || cameraStopped) c.ink else c.ink70,
                 )
+                Words(TakeNames.length(rec.shownMs), maxLines = 1)
                 Tip(if (rec.phase == Recording.Phase.PAUSED) "Carry on recording" else "Pause: the take stops until you carry on", kbd = kbd(DeskAction.PRESENT_RECORD)) {
-                    MuButton(if (rec.phase == Recording.Phase.PAUSED) "Carry on" else "Pause", { takes.record(h) }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                    Action(if (rec.phase == Recording.Phase.PAUSED) "Carry on" else "Pause", { takes.record(h) })
                 }
                 Tip("A chapter here, for the video's description", kbd = kbd(DeskAction.PRESENT_MARK)) {
-                    MuButton("Mark", { takes.mark(h) }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                    Action("Mark", { takes.mark(h) })
                 }
                 Tip("Stop and keep the take; the show goes on", kbd = kbd(DeskAction.PRESENT_RECORD_STOP)) {
-                    MuButton("Stop", { takes.stopRecording(h, thenShow = false) }, size = BtnSize.SM, variant = BtnVariant.SECONDARY)
+                    Action("Stop", { takes.stopRecording(h, thenShow = false) })
                 }
             }
         }
@@ -140,17 +133,14 @@ fun RecordBar(present: Presentations, modifier: Modifier = Modifier, idle: Boole
 }
 
 /**
- * The recording light: a filled square while recording, an open one while paused. A click (a tap) pauses or carries
- * on; a right-click (a held finger) marks a chapter — `PresentMouse`/`PresentTouch`'s rows, read by
- * [PresentGestures.classify].
+ * The recording light, in words (§6.5): what is being recorded in Medium ink while it records, `Paused` quiet while it
+ * waits — the word a light was. A click (a tap) pauses or carries on; a right-click (a held finger) marks a chapter —
+ * `PresentMouse`/`PresentTouch`'s rows, read by [PresentGestures.classify].
  */
 @Composable
-private fun RecordLight(takes: TakeLibrary, h: NeueHolders, paused: Boolean) {
-    val c = Mu.colors
+private fun RecordLight(takes: TakeLibrary, h: NeueHolders, paused: Boolean, words: String) {
     Box(
-        Modifier.size(14.dp)
-            .background(if (paused) c.paper else c.ink)
-            .border(2.dp, c.ink)
+        Modifier.heightIn(min = NuGrid.line)
             .cursorPointer(caption = if (paused) "Carry on" else "Pause")
             .pointerInput(takes) {
                 awaitPointerEventScope {
@@ -179,27 +169,33 @@ private fun RecordLight(takes: TakeLibrary, h: NeueHolders, paused: Boolean) {
                         }
                     }
                 }
-            },
-    )
+            }
+            .padding(horizontal = NuGrid.unit * 2),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Words(words, medium = !paused, quiet = paused, maxLines = 1)
+    }
 }
 
 /** [action]'s key in [scope], as the help prints it: R while presenting, Ctrl Shift R in the editor. */
 internal fun keyFor(action: DeskAction, scope: com.kaiharimoto.mastertool.core.input.DeskScope): String? =
     DeskShortcuts.all.firstOrNull { it.action == action && it.scope == scope }?.chord?.let(DeskShortcuts::kbd)
 
-/** The count-in, large over the slide: 3, 2, 1. The presenter's alone, like the bar. */
+/**
+ * The count-in over the slide: 3, 2, 1. The presenter's alone, like the bar. The figure is the one figure here, in Title
+ * (§3), on the ground held for it over the slide, no edge (§6.9).
+ */
 @Composable
 fun CountIn(present: Presentations, modifier: Modifier = Modifier) {
     val rec = present.takes.recording ?: return
     if (rec.phase != Recording.Phase.COUNTING || rec.countdown <= 0) return
-    val c = Mu.colors
     Column(
-        modifier.background(c.paper).border(1.dp, c.ink).padding(horizontal = 40.dp, vertical = 24.dp),
+        modifier.holdOver().padding(horizontal = 40.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        MuText("${rec.countdown}", style = MuType.mono(LocalMuFonts.current, 96.sp), color = c.ink)
-        Micro("Recording ${rec.name.takeIf { it != "Take" }?.let { "$it " } ?: ""}begins", color = c.ink70)
+        Title("${rec.countdown}")
+        Words("Recording ${rec.name.takeIf { it != "Take" }?.let { "$it " } ?: ""}begins")
     }
 }
 

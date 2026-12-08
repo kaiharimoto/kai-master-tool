@@ -57,7 +57,7 @@ class PresentOutput {
 }
 
 /**
- * Present ▾'s entries for where the slides go (the desk only: a phone or tablet has one screen and no
+ * Ways to present…'s entries for where the slides go (the desk only: a phone or tablet has one screen and no
  * window to give them): the slides in a window of their own, for a screen recorder.
  */
 internal fun presentOutputEntries(h: NeueHolders): List<MenuEntry> {

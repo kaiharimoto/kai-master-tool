@@ -3,8 +3,6 @@ package com.kaiharimoto.neue.present
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,22 +28,23 @@ import com.kaiharimoto.mastertool.core.present.play.Cursor
 import com.kaiharimoto.mastertool.core.ydk.JvmZlib
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.Progress
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.platform.deliverFile
 import com.kaiharimoto.neue.platform.encodeJpeg
 import com.kaiharimoto.neue.platform.encodePng
 import com.kaiharimoto.neue.present.paint.SlidePreview
 import com.kaiharimoto.neue.present.paint.SlideRender
 import com.kaiharimoto.neue.present.paint.rememberSlideShot
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.recede
 
 /**
  * What is being exported: a PDF of the slides, pictures of them, or a YouTube thumbnail of one. [sink]
@@ -82,7 +81,6 @@ internal fun ExportOverlay(h: NeueHolders) {
     val shot = rememberSlideShot()
     var at by remember(job) { mutableIntStateOf(0) }
     val shots = remember(job) { ArrayList<ImageBitmap>() }
-    val c = Mu.colors
     val index = job.slides.getOrNull(at) ?: return
     if (show.slides.getOrNull(index) == null) return
     val last = (show.builds.getOrNull(index)?.count ?: 1) - 1
@@ -111,19 +109,21 @@ internal fun ExportOverlay(h: NeueHolders) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(c.overlay), contentAlignment = Alignment.Center) {
+    // Words on the veil, as a dialog is (§6.10): the page recedes, and the preview, how far and Stop are the only ink.
+    Box(Modifier.fillMaxSize().recede(), contentAlignment = Alignment.Center) {
         // The slide at its full size, offscreen; what shows is a preview of it fitted to the window.
         SlideRender(shot, ctx, show, Cursor(index, last), job.width, job.height)
         Column(
             // Fits a phone lying down: as wide as it may be, up to 360, and scrolling, so Stop is never off the screen.
-            Modifier.padding(12.dp).widthIn(max = 360.dp).background(c.paper).border(1.dp, c.ink).verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.padding(12.dp).widthIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SlidePreview(shot, job.width, job.height, Modifier.fillMaxWidth().aspectRatio(job.width / job.height.toFloat()).border(1.dp, c.ink25))
-            Micro(if (job.kind == ExportJob.PDF) "Writing the PDF" else "Saving pictures", color = c.ink)
-            Small("Slide ${at + 1} of ${job.slides.size}: waiting for its art, then caught", color = c.ink70)
-            Progress((at + 1f) / job.slides.size)
-            MuButton("Stop", { present.exporting = null })
+            SlidePreview(shot, job.width, job.height, Modifier.fillMaxWidth().aspectRatio(job.width / job.height.toFloat()).slideEdge())
+            Title(if (job.kind == ExportJob.PDF) "Writing the PDF" else "Saving pictures")
+            // How far, a figure in words (§6.15), and what it waits on.
+            Working("Slide", "${at + 1} of ${job.slides.size}")
+            Words("Each waits for its art, then is caught.", quiet = true)
+            Action("Stop", { present.exporting = null }, Modifier.flushStart())
         }
     }
 }

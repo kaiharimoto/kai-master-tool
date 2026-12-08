@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.present.record
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,16 +45,16 @@ import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.Capture
 import com.kaiharimoto.neue.platform.LiveMic
 import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
+import com.kaiharimoto.neue.kit.holdOver
 
 /**
- * The takes of the open presentation (1.1.13, Present ▾ › Takes, Ctrl Alt R): each with its length and when it was
+ * The takes of the open presentation (1.1.13, Ways to present… › Takes, Ctrl Alt R): each with its length and when it was
  * recorded, rendered into a video or not; Render (again), Play, Save a copy, Show in folder, the YouTube chapters
  * copied, Rename and Delete. A render runs here with its picture and the time left, and can be stopped.
  */
@@ -64,7 +63,6 @@ import java.util.Date
 fun TakesDialog(h: NeueHolders) {
     val takes = h.present.takes
     val p = h.present.open
-    val c = Mu.colors
     LaunchedEffect(p?.id) { p?.let { takes.load(it.id) } }
     MuDialog(
         "Takes${p?.let { " of ${it.name}" } ?: ""}",
@@ -110,7 +108,6 @@ fun TakesDialog(h: NeueHolders) {
 @Composable
 private fun TakeRow(h: NeueHolders, t: Take) {
     val takes = h.present.takes
-    val c = Mu.colors
     val video = remember(t.rendered, t.renderedAt) { takes.video(t) }
     val size by produceState(0L, t.id, t.renderedAt) { value = withContext(Dispatchers.IO) { takes.size(t) } }
     val rendering = takes.rendering?.take?.id == t.id
@@ -161,15 +158,16 @@ private fun TakeRow(h: NeueHolders, t: Take) {
 /** The render running: the frame just made, how far, the time left, and Stop. */
 @Composable
 private fun RenderPanel(h: NeueHolders, task: RenderTask) {
-    val c = Mu.colors
     val pr = task.progress
     // The render as a part: its name in Medium, the frame just made beside how far it is — a figure, not a meter (§6.19).
     Column(Modifier.fillMaxWidth()) {
         Words("Rendering ${task.take.name}", medium = true)
         Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter), verticalAlignment = Alignment.CenterVertically) {
-            // At most 240 wide, and under half the row on a phone, so the progress keeps its room at 360 dp.
-            Box(Modifier.fillMaxWidth(0.45f).widthIn(max = 240.dp).aspectRatio(16f / 9f).background(c.ink12)) {
-                pr?.preview?.let { img -> CameraPicture({ img }, mirror = false) }
+            // At most 240 wide, and under half the row on a phone, so the progress keeps its room at 360 dp. The frame is
+            // content; until the first arrives its room says so in words, with no ground drawn for it.
+            Box(Modifier.fillMaxWidth(0.45f).widthIn(max = 240.dp).aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
+                val frame = pr?.preview
+                if (frame != null) CameraPicture({ frame }, mirror = false) else Words("The first frame…", quiet = true)
             }
             Column(Modifier.weight(1f)) {
                 val fraction = pr?.let { if (it.total > 0) it.done.toFloat() / it.total else null }
@@ -186,7 +184,7 @@ private fun RenderPanel(h: NeueHolders, task: RenderTask) {
 }
 
 /**
- * Camera and microphone (1.1.13; Present ▾, the Takes dialog, the start step): which of each, the camera's picture
+ * Camera and microphone (1.1.13; Ways to present…, the Takes dialog, the start step): which of each, the camera's picture
  * live and the microphone's level, the count-in, the frame rate, and the camera shown while presenting. This
  * computer's own (`NeuePreferences.record`).
  */
@@ -213,7 +211,6 @@ fun RecordSetupDialog(h: NeueHolders) {
 @Composable
 fun RecordDevices(h: NeueHolders, preview: Boolean) {
     val takes = h.present.takes
-    val c = Mu.colors
     val prefs = h.neue.prefs.record
     fun put(next: (RecordPrefs) -> RecordPrefs) = h.neue.update { it.copy(record = next(it.record)) }
     if (!Capture.canRecord) {
@@ -240,12 +237,13 @@ fun RecordDevices(h: NeueHolders, preview: Boolean) {
                     onDispose { takes.releaseCamera("setup") }
                 }
                 val mirror = h.present.open?.webcam?.mirror ?: true
-                // The camera's picture is content; the quiet ground under it is where it will be while it opens. No frame.
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(c.ink12)) {
+                // The camera's picture is content; while it opens, its room says so in words. No frame, no ground under it.
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
                     val cam = takes.camera
                     if (cam != null) {
                         CameraPicture({ cam.picture.value }, mirror)
-                        cam.error.value?.let { Words(it, Modifier.align(Alignment.Center).background(c.paper).padding(8.dp)) }
+                        // Words over the picture stand on the ground held for them (§6.9).
+                        cam.error.value?.let { Words(it, Modifier.align(Alignment.Center).holdOver().padding(8.dp)) }
                     } else {
                         Words(takes.cameraProblem ?: "Opening the camera…", Modifier.align(Alignment.Center).padding(16.dp), quiet = true)
                     }

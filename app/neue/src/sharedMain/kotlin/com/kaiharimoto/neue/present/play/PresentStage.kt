@@ -2,7 +2,6 @@ package com.kaiharimoto.neue.present.play
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,25 +55,20 @@ import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.input.CursorMode
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.present.Playing
 import com.kaiharimoto.neue.present.Presentations
 import com.kaiharimoto.neue.present.paint.SlideContext
 import com.kaiharimoto.neue.present.paint.SlideView
-import com.kaiharimoto.neue.present.paint.DeckLayer
 import com.kaiharimoto.neue.present.paint.drawInk
 import com.kaiharimoto.neue.present.paint.drawLaser
 import com.kaiharimoto.neue.present.paint.drawThemeBackground
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlin.math.min
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.holdOver
 
 /** How long the whole-deck view takes to come and go. */
 private const val OVERVIEW_MS = 650
@@ -425,7 +419,6 @@ private fun OverviewLayer(
  */
 @Composable
 private fun NotesPanel(pl: Playing, modifier: Modifier) {
-    val c = Mu.colors
     val slide = pl.show.slides.getOrNull(pl.cursor.slide) ?: return
     val next = pl.show.next(pl.cursor)?.let { if (it.slide != pl.cursor.slide) pl.show.slides.getOrNull(it.slide) else null }
     var now by remember { mutableLongStateOf(System.nanoTime()) }
@@ -437,27 +430,27 @@ private fun NotesPanel(pl: Playing, modifier: Modifier) {
         }
     }
     val elapsed = (now.coerceAtLeast(pl.startedAt) - pl.startedAt) / 1_000_000_000
+    // Over the slide on the ground held for it, no edge (§6.9): the notes are the presenter's, the slide under them content.
     Column(
-        modifier.fillMaxWidth(0.9f).padding(bottom = 24.dp).background(c.paper.copy(alpha = 0.96f)).border(1.dp, c.ink).padding(20.dp),
+        modifier.fillMaxWidth(0.9f).padding(bottom = 24.dp).holdOver().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Micro("Slide ${pl.cursor.slide + 1} of ${pl.show.slides.size}", color = c.ink70)
-            Micro(slide.title.ifBlank { "Untitled" }, Modifier.weight(1f), color = c.ink)
-            Mono("%d:%02d".format(elapsed / 60, elapsed % 60), color = c.ink)
+            Label("Slide ${pl.cursor.slide + 1} of ${pl.show.slides.size}", quiet = true)
+            Label(slide.title.ifBlank { "Untitled" }, Modifier.weight(1f))
+            Words("%d:%02d".format(elapsed / 60, elapsed % 60), medium = true, maxLines = 1)
         }
         Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
-            MuText(
+            Words(
                 slide.notes.ifBlank { slide.deck?.note?.ifBlank { null } ?: "No notes on this slide." },
-                style = MuType.body(LocalMuFonts.current),
-                color = if (slide.notes.isBlank()) c.ink45 else c.ink,
+                quiet = slide.notes.isBlank(),
             )
         }
-        if (next != null) Small("Next: ${next.title.ifBlank { "slide ${pl.show.slides.indexOf(next) + 1}" }}", color = c.ink45)
-        Small(
-            if (Platform.os != DesktopOs.ANDROID) "On the slide, so a screen recording shows these. Recording with OBS? Present ▾ › Slides in a window keeps notes out of it."
+        if (next != null) Words("Next: ${next.title.ifBlank { "slide ${pl.show.slides.indexOf(next) + 1}" }}", quiet = true)
+        Words(
+            if (Platform.os != DesktopOs.ANDROID) "On the slide, so a screen recording shows these. Recording with OBS? Ways to present… › Slides in a window keeps notes out of it."
             else "On the slide, so a screen recording shows these.",
-            color = c.ink45,
+            quiet = true,
         )
     }
 }
