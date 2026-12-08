@@ -1,10 +1,10 @@
 package com.kaiharimoto.neue.pages
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -30,15 +31,14 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.present.SEARCH_DEBOUNCE_MS
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -58,7 +58,6 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OpponentDialog(start: Matchup?, state: DeckBuilderState, onDismiss: () -> Unit, typed: String = "", onSave: (String, List<CardId>) -> Unit) {
-    val c = Mu.colors
     var name by remember { mutableStateOf(start?.name ?: typed) }
     var covers by remember { mutableStateOf(start?.covers.orEmpty()) }
     var query by remember { mutableStateOf("") }
@@ -100,51 +99,58 @@ internal fun OpponentDialog(start: Matchup?, state: DeckBuilderState, onDismiss:
         width = 640.dp,
         description = "A name, and three cards to know the deck by: the name suggests them. Link its decklist later, if you get one.",
         footer = {
-            MuButton("Cancel", onDismiss, variant = BtnVariant.GHOST)
-            MuButton(
-                if (start == null) "Add" else "Save",
+            Action("Cancel", onDismiss)
+            Action(
+                if (start == null) "Add the opponent" else "Save",
                 { onSave(name.trim(), taken(now = true)) },
-                variant = BtnVariant.PRIMARY,
+                primary = true,
                 enabled = name.isNotBlank(),
                 reason = "Name the deck first",
             )
         },
     ) {
-        FieldLabel("Name")
-        MuInput(name, { name = it }, Modifier.fillMaxWidth(), placeholder = "Snake-Eye, Yubel, Ryzeal…")
-        if (suggested.isNotEmpty()) {
-            FieldLabel("Suggested for “${suggestion.name}”", hint = "click to pick")
-            CardChoices(suggested, covers, full, width) { covers = it }
-        } else if (name.isNotBlank() && suggestion.name == guess) {
-            Small("No archetype in that name: search the pool below.", color = c.ink45)
-        }
-        FieldLabel("Its cards", hint = "${covers.size} of ${SidingCodec.COVERS}")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            repeat(SidingCodec.COVERS) { i ->
-                val id = covers.getOrNull(i)
-                val card = id?.let(state.index::byId)
-                Box(
-                    Modifier
-                        .width(width)
-                        .aspectRatio(CARD_RATIO)
-                        .border(1.dp, if (card == null) c.ink25 else c.ink)
-                        .let { base ->
-                            if (card == null) base else base
-                                .cursorPointer(caption = "Remove")
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { covers = covers - id }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (card != null) NeueCard(card, Modifier.fillMaxSize(), foil = "off") else Small("${i + 1}", color = c.ink45)
+        // Board `04-dialog`: a form, each part a Label with what it holds under it, a line apart.
+        Form {
+            Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Name", placeholder = "Snake-Eye, Yubel, Ryzeal…")
+            if (suggested.isNotEmpty()) {
+                Labelled("Suggested for “${suggestion.name}”") { CardChoices(suggested, covers, full, width) { covers = it } }
+            } else if (name.isNotBlank() && suggestion.name == guess) {
+                Words("No archetype in that name: search the pool below.", quiet = true)
+            }
+            Labelled("Its cards, ${covers.size} of ${SidingCodec.COVERS}") {
+                // The cards picked, and nothing where none is: the label counts them (no empty boxes, NEUE-UI §3.1).
+                if (covers.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        covers.mapNotNull { id -> state.index.byId(id)?.let { id to it } }.forEach { (id, card) ->
+                            key(id) {
+                                Box(
+                                    Modifier
+                                        .width(width)
+                                        .aspectRatio(CARD_RATIO)
+                                        .cursorPointer(caption = "Remove")
+                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { covers = covers - id },
+                                ) { NeueCard(card, Modifier.fillMaxSize(), foil = "off") }
+                            }
+                        }
+                    }
+                }
+                if (covers.isEmpty() && taken.isNotEmpty()) {
+                    Words("Nothing picked: Add the opponent takes the first three suggestions.", quiet = true)
                 }
             }
+            Column {
+                Field(
+                    query,
+                    { query = it },
+                    Modifier.fillMaxWidth(),
+                    label = "Or search the pool",
+                    placeholder = "A card of theirs, by name",
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                )
+                if (query.isNotBlank() && results.isEmpty()) Words("No card by that name.", quiet = true)
+                CardChoices(results, covers, full, width) { covers = it }
+            }
         }
-        if (covers.isEmpty() && taken.isNotEmpty()) {
-            Small("Nothing picked: Add takes the first three suggestions.", color = c.ink45)
-        }
-        MuInput(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Or search the pool for its cards", imeAction = androidx.compose.ui.text.input.ImeAction.Search)
-        if (query.isNotBlank() && results.isEmpty()) Small("No card by that name.", color = c.ink45)
-        CardChoices(results, covers, full, width) { covers = it }
     }
 }
 

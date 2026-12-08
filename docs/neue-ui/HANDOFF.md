@@ -384,7 +384,27 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
 - **`flushStart()`**: a form's first word control flush with its Label (board `04-dialog`), laid out 8 dp narrower and
   placed 8 dp to the start, its press reaching past the column's edge; only the line's first word control takes it (a field
   has no inset). `FlushStartTest`. The dialogs' bodies take it as they are redone.
-- Next: the 72 `MuDialog` sites (52 files) and 31 menu files onto the form grammar, board by board, with shots.
+- **The pilot, `OpponentDialog`** (board `04-dialog`), and the grammar every dialog body after it takes:
+  - **`Form { }`** (kit, `NuKit.kt`): the body's parts a line (24) apart, the only separation (§6.13). `MuDialog`'s body has
+    none of its own: until a dialog says `Form` its parts touch. Left so on purpose — spacing every dialog at once mid-slice
+    would have spread the not-yet-redone ones apart around their old `FieldLabel`s.
+  - **`Labelled(label) { }`**: a part that is not typed into, its `Label` over what it holds (§6.11); `Field(…, label =)` is
+    the typed kind.
+  - Old to new: `FieldLabel(x)` + `MuInput(…)` → `Field(…, label = x)`; a `FieldLabel` hint → into the label's words
+    (`Its cards, 2 of 3`) or a quiet `Words` under the part; `Small`/`Help` → `Words` (`ink45` → `quiet = true`; `ink70`
+    is ink); `Micro` head → `Label`; `Mono`/a shown figure → `Label` in its row; `Segmented` → `Choice.row(…,
+    Modifier.flushStart())`; `MuSelect` → `Choice.menu` (already flush); `MuSwitch` → `Toggle`; `MicroLink`/`MuButton` →
+    `Action` (`primary` the last of the footer, a verb with its object; `opens` for `…`, `goes` for `→`; no icons, no
+    sizes); `HRule` → doubled space (`Space()` inside a `Form`); a `.border` box → nothing (a selected thing says so in
+    Medium or by its badge); `Mu.colors` goes. A row of actions under a part takes `Modifier.flushStart()` on the row.
+  - Shots `slice-5/opponent-{paper,ink,before-paper}` (`--opponent=Labrynth`: the studio has Labrynth's art, not Snake-Eye's).
+- **Redone on it** (this push): `QrDialog`, `VersionsDialog` (a version is its words, `Now` in Medium), `SideChoice`, the
+  group set's rename, `CardPicker` (no picked border; its order badge says it), Solve this turn, `CourseMonitor`, Heavy
+  Swarm's journal, `VoiceDialog` with `VoiceModelChoice`/`VoiceSettings` (so Settings and the start screen take them too),
+  and `QuickSettings`. Shots `slice-5/{qr,versions,rename-set,journal,solve,quick,voice}-{paper,before}`, `quick-ink`;
+  `--open=qr|versions|rename-set|journal` in the studio. The ratchet with the pilot: the kit 1,833 → 1,779, boxes and lines
+  510 → 505, one family 393 → 388, two fills one quiet 287 → 284.
+- Next: the other ~60 `MuDialog` sites and 31 menu files, board by board, with shots.
 
 ## 3. What is decided, and why
 
@@ -430,8 +450,9 @@ Started in slice 2: `NeueUiLawTest` counts each law's breaches by file (chrome o
 are outside) and fails when any count rises above `tools/neue-ui/ratchet.json`; a count that falls is printed for the file
 to follow. After slice 2 (with main merged): boxes and lines 630, fills 318, icons 279, one family 445, two weights 21,
 three sizes 145, two fills one quiet 435, no capitals 63, Master UI's kit 1,965 (its names, the forwarders' own
-definitions included), glyphs the family lacks 111. Lower it with `-Dneue.ratchet.write=true` on `:neue:jvmTest`, or by
-hand. Slice 8 sets every count to zero and it refuses. `MasterUiLawTest` keeps running until then.
+definitions included), glyphs the family lacks 111. Lower it with `-Dneue.ratchet.write=true` on `:neue:jvmTest` (the
+test task hands the property on since slice 5; before, it never reached the test), or by hand. The write puts the laws in
+the test's own order, so a hand edit that adds a law keeps that order or the next write moves its block. Slice 8 sets every count to zero and it refuses. `MasterUiLawTest` keeps running until then.
 
 ## 5. How the boards are made
 

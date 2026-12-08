@@ -1,48 +1,30 @@
 package com.kaiharimoto.neue.builder
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.theme.NuGrid
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
-import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.RequestFocusOnce
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Mu
 
 /**
  * The deck's sets of groups, beside the Groups button (kai, 2026-10: "open a new way of
@@ -52,9 +34,6 @@ import com.kaiharimoto.neue.theme.Mu
  */
 @Composable
 internal fun GroupSetButton(state: DeckBuilderState, neue: NeueState, nameWidth: Dp) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
     var at by remember { mutableStateOf(Offset.Zero) }
     val on = groupsOn(state)
     val sets = state.groupSets
@@ -114,10 +93,10 @@ internal fun GroupSetRenameDialog(state: DeckBuilderState, neue: NeueState) {
         width = 384.dp,
         description = "A name for this way of grouping the deck",
         footer = {
-            MuButton("Cancel", { neue.renamingSet = null }, variant = BtnVariant.SUBTLE)
-            MuButton("Rename", { submit() }, variant = BtnVariant.PRIMARY, enabled = name.isNotBlank(), reason = "Give it a name")
+            Action("Cancel", { neue.renamingSet = null })
+            Action("Rename the set", { submit() }, primary = true, enabled = name.isNotBlank(), reason = "Give it a name")
         },
     ) {
-        MuInput(name, { name = it }, Modifier.fillMaxWidth(), focusRequester = focus, onSubmit = { submit() })
+        Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Name", focusRequester = focus, onSubmit = { submit() })
     }
 }

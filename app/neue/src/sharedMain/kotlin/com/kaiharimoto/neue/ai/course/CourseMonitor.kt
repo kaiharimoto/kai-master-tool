@@ -23,14 +23,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuButton
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.theme.NuGrid
 
 /**
  * The study, watched (kai, 2026-10: "the user sees what the Ai is writing live in comparison to what it's reading"):
@@ -43,7 +42,6 @@ fun CourseMonitor(ai: AiState) {
     val studies = ai.courses
     val m = studies.monitor
     if (!m.open) return
-    val c = Mu.colors
     // The exam watched is said as the exam (1.1.47: the dialog said "Studying" and the study's line through a sitting).
     val exam = ai.exams.running
     MuDialog(
@@ -52,7 +50,7 @@ fun CourseMonitor(ai: AiState) {
         width = 1180.dp,
         description = (if (exam) ai.exams.line else studies.line).ifBlank { "Ready" },
         scrolls = false,
-        footer = { MuButton("Close", { m.open = false }, variant = BtnVariant.GHOST) },
+        footer = { Action("Close", { m.open = false }) },
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide = maxWidth >= 720.dp
@@ -69,12 +67,8 @@ fun CourseMonitor(ai: AiState) {
             }
         }
         if (m.thinking.isNotBlank()) {
-            Column(
-                Modifier.fillMaxWidth().padding(top = 12.dp)
-                    .padding(top = 8.dp),
-            ) {
-                Micro("Thinking", color = c.ink45)
-                Help(m.thinking.takeLast(420).trim(), maxLines = 4)
+            Labelled("Thinking", Modifier.fillMaxWidth().padding(top = NuGrid.line)) {
+                Words(m.thinking.takeLast(420).trim(), quiet = true, maxLines = 4)
             }
         }
     }
@@ -82,46 +76,42 @@ fun CourseMonitor(ai: AiState) {
 
 @Composable
 private fun ColumnScope.Reading(m: StudyMonitor) {
-    val c = Mu.colors
     val r = m.reading
-    Micro("Reading" + (r?.ref?.let { " · $it" } ?: ""), color = c.ink45)
+    Label("Reading" + (r?.ref?.let { " · $it" } ?: ""))
     if (r == null) {
-        Help("Nothing read yet. What the study opens appears here as it reads it.")
+        Words("Nothing read yet. What the study opens appears here as it reads it.", quiet = true)
         return
     }
-    Small(r.title, color = c.ink, maxLines = 2)
+    Words(r.title, medium = true, maxLines = 2)
     m.picture?.let { bitmap ->
         Image(bitmap, contentDescription = m.pictureCaption, modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(vertical = 6.dp), contentScale = ContentScale.Fit)
-        if (m.pictureCaption.isNotBlank()) Help(m.pictureCaption)
+        if (m.pictureCaption.isNotBlank()) Words(m.pictureCaption, quiet = true)
     }
     val scroll = rememberScrollState()
     // A new reading starts at its top.
     LaunchedEffect(r.at) { scroll.scrollTo(0) }
     SelectionContainer(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(top = 6.dp)) {
-        Body(r.text, color = c.ink70)
+        Body(r.text)
     }
 }
 
 @Composable
 private fun ColumnScope.Writing(m: StudyMonitor) {
-    val c = Mu.colors
-    Micro("Writing", color = c.ink45)
+    Label("Writing")
     val list = m.written
     if (list.isEmpty()) {
-        Help("Nothing written yet. Notes, playbook entries and the guide appear here as they are written.")
+        Words("Nothing written yet. Notes, playbook entries and the guide appear here as they are written.", quiet = true)
         return
     }
     val state = rememberLazyListState()
     // Follow the newest, as it is written.
     // Keyed on the newest, never the count: past its cap the count stops changing (1.1.47).
     LaunchedEffect(list.lastOrNull()?.at, list.size) { state.animateScrollToItem(list.size - 1) }
-    LazyColumn(Modifier.weight(1f, fill = false), state = state, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // A line between the entries, each its label over its words, flush with the column (§6.13).
+    LazyColumn(Modifier.weight(1f, fill = false), state = state, verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
         items(list) { w ->
-            Column(
-                Modifier.fillMaxWidth()
-                    .padding(start = 10.dp),
-            ) {
-                Micro(
+            Column(Modifier.fillMaxWidth()) {
+                Label(
                     when (w.kind) {
                         "notes" -> "Notes · ${w.ref}"
                         "guide" -> "Guide"
@@ -129,10 +119,10 @@ private fun ColumnScope.Writing(m: StudyMonitor) {
                         "exam" -> "Exam · ${w.ref}"
                         else -> "Playbook · ${w.ref}"
                     },
-                    color = if (w.kind == "refused") c.ink else c.ink45,
+                    quiet = w.kind != "refused",
                 )
-                if (w.title.isNotBlank()) Small(w.title, color = c.ink, maxLines = 2)
-                SelectionContainer { Body(w.text.take(6_000), color = c.ink70) }
+                if (w.title.isNotBlank()) Words(w.title, medium = true, maxLines = 2)
+                SelectionContainer { Body(w.text.take(6_000)) }
             }
         }
     }

@@ -254,6 +254,9 @@ fun neueMain(args: Array<String>) {
             map["touch"]?.let { h.neue.touchOverride = it == "true" }
             // --lens=roles etc. is below; --dock=PEEK|HALF|FULL sets the phone's pool dock.
             map["dock"]?.let { d -> h.neue.update { it.copy(phoneDockStop = d.uppercase()) } }
+            // --opponent=NAME with no web (slice 5): New opponent over the builder's own deck's Siding. The editor reads the
+            // name once, as it is first composed, so it is typed before the page is chosen.
+            if (map["ydkw"] == null) map["opponent"]?.let { h.webs.newOpponent = it }
             h.neue.page = when (map["page"]) {
                 "decks" -> Page.DECKS
                 "siding" -> Page.SIDING
@@ -2784,6 +2787,12 @@ private suspend fun neueUiShot(map: Map<String, String>, scene: ImageComposeScen
     when (map["open"]) {
         "menu" -> { h.neue.menu = MenuSpec(openAt, CardActions.exportMenu(h.builder, h.neue)); clock.run(10) }
         "dialog" -> { h.neue.confirmDelete = "studio" to "lab"; clock.run(20) }
+        // Slice 5's dialogs, each as the app opens it: the deck as QR codes, its versions (with --save=true, so it has an
+        // id), the group set renamed, Heavy Swarm's journal.
+        "qr" -> { CardActions.showQr(h.builder.deckName, h.builder.document(), emptyList(), h.neue); clock.run(30) }
+        "versions" -> { h.builder.deckId?.let { h.neue.versionsOf = it to h.builder.deckName }; clock.run(90) }
+        "rename-set" -> { h.neue.renamingSet = h.builder.groupSets.current.id; clock.run(20) }
+        "journal" -> { h.swarm.journalOpen = true; clock.run(60) }
     }
     // --point=x,y (fractions): the pointer there at the end, for the cursor and its caption in the picture.
     map["point"]?.let { spec ->

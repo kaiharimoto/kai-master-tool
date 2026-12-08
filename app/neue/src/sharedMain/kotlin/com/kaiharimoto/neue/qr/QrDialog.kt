@@ -20,11 +20,10 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.ydk.DeckQr
 import com.kaiharimoto.mastertool.core.ydk.DeckQrCode
 import com.kaiharimoto.mastertool.core.ydk.DeckQrGrid
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuButton
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.Words
 
 /**
  * A deck shown as a QR code (1.0.30): its name for the title, its counts, the
@@ -76,13 +75,13 @@ fun QrDialog(shown: QrShown, onCopy: () -> Unit, onDismiss: () -> Unit) {
                 "Scan it with Neue Master Tool on a phone or tablet: Import, then Scan a QR code."
             },
             footer = {
-                MuButton("Copy the YDKe code", onCopy, variant = BtnVariant.GHOST)
-                MuButton("Done", onDismiss, variant = BtnVariant.PRIMARY)
+                Action("Copy the YDKe code", onCopy)
+                Action("Done", onDismiss, primary = true)
             },
         ) {
             val code = shown.code
             if (code == null || matrices.isEmpty() || matrices.any { it == null }) {
-                Help("This deck is too large to show as QR codes. Share its .ydkx file instead.")
+                Words("This deck is too large to show as QR codes. Share its .ydkx file instead.", quiet = true)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                     matrices.chunked(cols).forEachIndexed { row, line ->
@@ -90,15 +89,15 @@ fun QrDialog(shown: QrShown, onCopy: () -> Unit, onDismiss: () -> Unit) {
                             line.forEachIndexed { i, matrix ->
                                 Column(Modifier.width(side)) {
                                     QrPicture(matrix!!, Modifier.size(side))
-                                    if (count > 1) Micro("${row * cols + i + 1} of $count", Modifier.padding(top = 6.dp))
+                                    if (count > 1) Label("${row * cols + i + 1} of $count", Modifier.padding(top = 6.dp), quiet = true)
                                 }
                             }
                         }
                     }
                 }
-                Help("Carries ${inWords(code.carries)}.", Modifier.padding(top = 12.dp))
+                Words("Carries ${inWords(code.carries)}.", Modifier.padding(top = 12.dp), quiet = true)
                 if (code.leftOut.isNotEmpty()) {
-                    Help("Too much even for ${DeckQr.MAX_PARTS} codes: ${inWords(code.leftOut)} stayed behind. The .ydkx file carries everything.", Modifier.padding(top = 4.dp))
+                    Words("Too much even for ${DeckQr.MAX_PARTS} codes: ${inWords(code.leftOut)} stayed behind. The .ydkx file carries everything.", Modifier.padding(top = 4.dp), quiet = true)
                 }
             }
         }
