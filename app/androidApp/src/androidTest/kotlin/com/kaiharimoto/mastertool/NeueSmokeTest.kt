@@ -604,7 +604,8 @@ class NeueSmokeTest {
 
     /**
      * The synthetic camera's work alone for [ms], pictures a second: each made ([SyntheticCamera.frame]), put in a bitmap
-     * and encoded as a take's camera encodes it (JPEG at 82), at the camera's thirty a second at most. The take's baseline.
+     * and encoded as a take's camera encodes it (JPEG at 82), at the camera's thirty a second at most. Said beside the take's
+     * verdict, never judged (TakeRate).
      */
     private fun cameraAlone(ms: Long): Double {
         val w = SyntheticCamera.WIDTH
@@ -668,8 +669,8 @@ class NeueSmokeTest {
             // The camera open first, so the take has it from its first moment.
             on { it.neue!!.present.takes.wantCamera("smoke", SYNTHETIC) }
             assertTrue("the synthetic camera gave no picture", until(15) { on { it.neue!!.present.takes.camera?.picture?.value != null } })
-            // The run's baseline: the synthetic camera's own work, a picture made and encoded as a take encodes it, at the
-            // camera's pace, timed alone on this emulator just before the take (TakeRate: the emulator's busyness is not the app's).
+            // The synthetic camera's own work timed alone just before the take: said beside the verdict, never judged (TakeRate:
+            // on the same emulator it read 7.8 one run and 28.0 the next while the take kept the same).
             val baseline = cameraAlone(2_000)
             // Only this walk's take counts, whatever an earlier run left on the device.
             val began = System.currentTimeMillis()
@@ -693,13 +694,13 @@ class NeueSmokeTest {
             val dir = on { it.neue!!.present.takes.folderOf(take) }
             val stamps = CameraFrames.Reader(File(dir, Take.CAMERA_FRAMES)).use { r -> r.entries.map { it.atMs } }
             // The emulator's CPU is not a phone's: each picture is a JPEG made on the camera's own thread, and CI's emulator
-            // keeps 2 to 15 a second where a phone keeps 30, by how busy its own services are. What the walk holds is the file:
-            // pictures all through the take, at least half what the camera alone made a moment before (TakeRate), each at its
-            // own moment on the take's clock, none past its end.
-            val rate = TakeRate.rate(stamps.size, take.durationMs)
-            val verdict = TakeRate.judge(rate, baseline)
-            Log.i("NeueSmoke", "the camera kept ${stamps.size} pictures in ${take.durationMs} ms (${"%.1f".format(rate)} a second); ${verdict.words}")
-            assertTrue("the camera kept ${stamps.size} pictures in ${take.durationMs} ms: ${verdict.words}", verdict.ok)
+            // keeps 2 to 15 a second where a phone keeps 30, by how busy its own services are. What the walk holds is what an
+            // emulator can tell (TakeRate): a camera that runs, at least one picture a second and never a second between two,
+            // each at its own moment on the take's clock, none past its end. How much of the CPU the app's own work during a
+            // take takes from the camera is a question for kai's PC and the Windows soak, never this emulator.
+            val verdict = TakeRate.judge(stamps, take.durationMs, baseline)
+            Log.i("NeueSmoke", verdict.words)
+            assertTrue(verdict.words, verdict.ok)
             assertTrue("the camera's moments do not rise: ${stamps.take(12)}", stamps.zipWithNext().all { (a, b) -> b > a })
             assertTrue("a picture past the take's end: ${stamps.last()} of ${take.durationMs} ms", stamps.last() <= take.durationMs + 100)
 
