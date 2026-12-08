@@ -81,6 +81,45 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   `FrameAskers`), `--open=menu|dialog`, `--open-at=`, `--point=`.
 - **Shots**: `docs/neue-ui/shots/slice-2/`. **Numbers**: §8.
 
+**Slice 3** (the shell and bars, chessy's line; its run of record in §8):
+- **The bar** (`shell/Shell.kt` `TitleBar`, board `01-builder`): two lines on paper, no rule. From the margin, where you are
+  (`Place`: the numeral in Label, the name in Text; a press opens the index, as the logo did); the page's subject in Title
+  on the deck's edge (`toEdge`: the deck column's `barEdge()`, else margin + three modules + a pane's gap, never more than
+  a third of the bar); actions in groups two gutters apart (`BarGap`, nothing between two gutters); work as `Working`, the
+  update as `Update 1.x…` in Medium, Ai's face, `Full screen`. The Mark box and the wordmark are gone from the bar (§16
+  puts Ai's mark there in 3½).
+- **A page's head is the bar's** (`shell/BarSlot.kt`): `PageHeader` on the desk puts its subtitle (the subject) and its
+  actions in the bar through `barClaim`, newest claim alive wins (two pages are composed while one fades into the next);
+  it draws nothing in the page. On a phone it stays the page's first lines.
+- **The builder's part**: the deck's name in Title with no underline; its standing in words in Label (`Legal in TCG`,
+  `2 issues · …`; no ✓ ✕); `Undo Redo History`, `TCG OCG Genesys`, `Import… Export… Picture…`, `Auto save` (a bar
+  `Toggle`) and `Save`/`Saved`; the web switch's menu marks the open deck chosen and yours `· yours` (no ★ ✓).
+- **The rail** in words (numeral Label, name Text, the page in Medium; no rules, no inverted row, no sliding arrow; Search,
+  Settings, `Dark`/`Light`, Keys, Pin, the version quiet); **the tablet's strip** in Label (`?`, Search, Settings, the look).
+- **The phone** (board `09`): the bar's name in Title over its standing, `Undo Redo`, Ai's face, `More`; the tab bar on
+  paper, numeral over name in Label, the page in ink and the rest quiet, each tab as wide as its name plus an equal share.
+- **The palette** (board `11`): on the veil, no box; the field and `Esc`; groups named once in Label; the keys' row marked
+  by `FocusMark` (`table/…/cursor/FocusMark.kt`, the cursor's small triangle); no blinking arrow (ambient motion gone).
+- **Drawers**: an issue is `Failed` in ink or `Note` quiet, `Show →`; no inverted row. **Zen's corner**: `Action`s and bar
+  `Toggle`s.
+- **chessy's line** (NEUE-UI §15, treatment D, still): core `ai/chessy/ChessyLine` (the spec's `ChessyFaces` name is her
+  sheet faces' already) — the twenty moods' emoticons, `line(mood, short)`; `ChessyLineTest` holds every glyph to both
+  JetBrains Mono cuts. `neue/ai/chessy/ChessyLineText.kt` draws it (14, or 12 Medium in a byline; the phone's short form);
+  `ChessyLook.mood` feeds it `AiState.face`. It replaces her ears and name in `AiBadge`, `ChessyTag`, `AiName`, and `AiMark`
+  (her emoticon alone there); the chat's greeting writes `chessy` lower case in JetBrains Mono, still glitching, no ears.
+- **The ratchet** fell by 40 entries (`tools/neue-ui/ratchet.json`).
+- **Shots**: `docs/neue-ui/shots/slice-3/` — the builder in paper and ink, with chessy, with the rail pinned; the palette
+  in both; Decks and Settings with their heads in the bar; the phone's builder in both, with chessy, and its Decks.
+  **Numbers** against slice 2 (the studio, software Skia, `*.measure.json`): Settings' repaint 6.2 → 5.4 ms; its first
+  frames: opening it, median 219.5 → 193.5 (cold 244 → 289, which ranged 276–306 before slice 2), a dialog 20.7 → 20.1, a
+  menu 12.1 → 8.7; the builder 103.1 → 105.9 (paper) and 106.7 → 109.2 (ink) median, p95 138 → 111 and 146 → 117; the
+  phone's builder 90.8 → 96.7 (slice 1 read it anywhere from 123 to 161); nothing asks for frames at rest on any page.
+- `ChessyMeshLeakTest.drawingTheMeshLeaksNothing` is intermittent in this container when it runs inside the whole suite:
+  on slice 3's tree it failed two full runs of three (drawMesh "grew" 8,888 and 8,768 KB against a limit of ~8,400) and
+  passed the third (−5,152 KB) and alone (−6,332 KB); with only the UI tests beside it, the indexed call it uses as its
+  control grew 96 KB of an expected 84,375. It reads the whole process's resident memory, and no code of this slice runs
+  in it. CI is the arbiter; re-run before chasing it.
+
 ## 3. What is decided, and why
 
 kai (via the coordinator), 2026-12-07:
@@ -143,12 +182,17 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 
 ## 6. What is next, in order
 
-1. **Report slice 1** to the coordinator if not yet done (§8 has the CI state at writing).
-2. Slice 2 is done (§2) and green (§8).
-3. Slice 3 (the shell and bars, Chessy's line), 3½ (the app's logo is Ai, with a setting; one mark for outside the app —
-   NEUE-UI §16–§17, from kai's notes of 2026-12-07), then 4–6 (pages, dialogs, Duel/World/Present chrome; subagents allowed
-   once 3 is green), 7 (the Lounge page), 8 (the law switched over; `Mono` stays for chessy and code), 8½ (Material from
-   its spec), 9 (docs).
+1. Slices 1 and 2 are reported and green (§8). Slice 3 is built (§2); its run of record is in §8.
+2. 3½: the outside mark's files are done (`docs/neue-ui/mark/`, `make_mark.py`); what is left is the app's side — the
+   `logo` setting (`"ai"`/`"basic"`, a string, synced, `AiSettings`, `OldDataTest`), Ai's mark where the logo stands (the
+   bar's place opens the index today, with no mark), the window and Dock icon live, Android's two launcher aliases, the
+   basic logo when Ai is disabled, and the site's head and asset files (`SitePublish`, `SitePublishTest`; publishing stays
+   kai's click).
+3. Then 4–6 (pages, dialogs, Duel/World/Present chrome; subagents allowed now that 3 is built and once it is green), 7 (the
+   Lounge page), 8 (the law switched over; `Mono` stays for chessy and code), 8½ (Material from its spec), 9 (docs).
+   Slice 4 inherits from 3: the builder's lens row (boxed Groups/Extra/Side), the Questions and Groups panels, the pool's
+   head and the Decks page's rows are still Master UI's; a page whose head is in the bar may want its search on its first
+   line instead (board `02-decks`).
 
 ## 7. Things a successor would otherwise rediscover
 
