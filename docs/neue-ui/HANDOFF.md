@@ -345,7 +345,25 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   a hold or recede changes, with no time passing. `LocalMaterialGround` is provided round the window's content.
   `MaterialOverPageTest`: a menu and a dialog, through the kit, on both paths: 100.0 % of pixels the port's held and
   receded tiles, within 2 of 255.
-- Not yet: rung four, Part on a phone's tilt, `MaterialAllocTest`, the `groundMs` and `groundShaderCpuPct` budgets.
+- **Part follows a phone's tilt** (§12): `MaterialTile.tilt` is the parallax's target (`MaterialTiltTest`); on a phone the
+  sensor (`rememberDeviceTilt`) is listened to only while the ground may move, and read by the worker once a step. Light and
+  Wake still follow the finger.
+- **Nothing native per step** (`MaterialAllocTest`): the ground's bitmaps come through one counted maker; a second of
+  steps makes none on either path.
+- **The budgets** (`tools/budgets.json`'s `materialGround`, read by `tools/budgets.py`): the studio's `--material-cost=true`
+  measures the ground on its own into `material.ground.json`. `groundMs` is whole 1920 × 1080 repaints of the ground alone
+  less flat paper, at most 2 ms. `groundShaderCpuPct` is the shader path's CPU half at 15 steps a second, at most 3 % of a
+  core. The CPU path's share and rung are printed, not budgeted: its ladder holds it. The studio job measures it
+  (`build-app.yml`). A page's median with Material on less off would bury 2 ms in its own noise (about 16 ms here).
+- **The desk's bitmap is in Skia's native order** (`GroundPixels.jvm`, `ColorType.N32`, BGRA on every shipped desk). The
+  first measure put the ground's draw at **2.19 ms a frame**, over its budget: the RGBA bitmap was converted pixel by pixel on
+  every frame. In the native order it is **0.02 ms**; the worker swaps red and blue once a step as it writes. The pixels are
+  the same (`MaterialGroundPathTest`: the CPU path 100.0000 %, 0 of 255 apart).
+- Measured here (my word only, software Skia, 1920 × 1080): the ground's draw −0.83 to 0.02 ms a frame, within this machine's
+  noise of the paper's; the shader path's CPU 1.38–1.51 % of a core (`material.js` in V8: 2.4 %); the CPU path's step 26.5 to
+  27.9 ms, 40 % of a core at 15 steps. Its ladder holds it on rung 3, 5 steps a second, which is **13.9 %, still over its
+  10 %**. That is rung four's work (§4.4 predicts the desk lands there, about 3 %), and it is not built.
+- Not yet: rung four.
 
 ## 3. What is decided, and why
 

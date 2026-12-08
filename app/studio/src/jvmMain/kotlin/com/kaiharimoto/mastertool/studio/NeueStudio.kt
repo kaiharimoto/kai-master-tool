@@ -202,6 +202,8 @@ fun neueMain(args: Array<String>) {
     if (map["chessy"] != null) return chessyShot(map, out, if (map["name"] != null) name else "chessy")
     // --kit=specimen: the kit on one page, no app around it (Neue UI, slice 2; KitStudio)
     if (map["kit"] != null) return kitShot(map, out, if (map["name"] != null) name else "kit")
+    // --material-cost=true: Material's ground measured on its own, for tools/budgets.py's materialGround (MaterialStudio)
+    if (map["material-cost"] == "true") return materialCostShot(map, out, if (map["name"] != null) name else "material")
 
     // --material-shader=true: Material's ground by its shader (MATERIAL.md §4.3), run by Skia in software here, pixel by pixel,
     // to photograph the path a GPU desk draws; without it the studio draws the CPU path, as a software desk does.

@@ -96,5 +96,10 @@
     "tablet-800-ai": 85.7,
     "phone-412": 29.1,
     "phone-412-ai": 29.1
+  },
+  "materialGround": {
+    "about": "Material's ground on its own (docs/neue-ui/MATERIAL.md \u00a74.3, \u00a74.4), measured by the studio's --material-cost=true into material.ground.json: groundMs, the frame thread's cost of the ground a frame (whole 1920x1080 repaints of the ground alone less flat paper, software Skia); groundShaderCpuPct, the shader path's CPU half (the field, the pointer, the field image, the uniforms) as a share of one core at 15 steps a second. The CPU path's own share and rung are printed, not budgeted: its ladder holds it at run time.",
+    "groundMs": 2,
+    "groundShaderCpuPct": 3
   }
 }
