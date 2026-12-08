@@ -1025,6 +1025,7 @@ object AiTools {
             }
             any("chapter", "write_chapter: the whole chapter, as an object. revise_prose: a written chapter as read_chapter gave it, only its words rewritten")
             string("id", "read_chapter, remove_chapter: the chapter's id or title")
+            string("for", "read_chapter: \"prose\" for the prose pass — the chapter, then the style to write it to")
             string("title", "set_front: the book's title, usually the deck's name")
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
             string("big_idea", "set_front: the one sentence to remember, under twenty words")

@@ -62,6 +62,22 @@ object BookProse {
         }
     }
 
+    /**
+     * A chapter's prose as paragraphs, in reading order: the summary, then each section's title and its blocks' prose
+     * fields. What the style measures read ([BookStyle.measure]); a block this build cannot read gives none.
+     */
+    fun paragraphs(c: GuideBook.Chapter): List<String> = buildList {
+        if (c.summary.isNotBlank()) add(c.summary)
+        c.sections.forEach { s ->
+            s.blocks.forEach { b ->
+                if (b is Block.Unknown) return@forEach
+                val j = GuideBook.json.encodeToJsonElement(Block.serializer(), b) as? JsonObject ?: return@forEach
+                val kind = (j["type"] as? JsonPrimitive)?.content.orEmpty()
+                PROSE[kind].orEmpty().forEach { f -> addAll(proseOf(j, f)) }
+            }
+        }
+    }.filter { it.isNotBlank() }
+
     /** [after] as [before] would be kept: every id and stamp the chapter had, the prose rewritten. */
     fun kept(before: GuideBook.Chapter, after: GuideBook.Chapter): GuideBook.Chapter = after.copy(
         id = before.id,

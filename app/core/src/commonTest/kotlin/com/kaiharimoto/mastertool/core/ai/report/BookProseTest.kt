@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.ai.report
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookProse
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
+import com.kaiharimoto.mastertool.core.ai.report.book.BookStyle
 import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import kotlinx.serialization.json.JsonObject
@@ -78,5 +79,26 @@ class BookProseTest {
         // And only a chapter already written can be reworded.
         assertFalse(BookWriter.reviseProse(GuideBook("x", chapters = listOf(GuideBook.Chapter(title = "Planned"))), json(GuideBook.Chapter(title = "Planned")), ctx).ok)
         assertTrue(claim.claim.isNotBlank())
+    }
+
+    @Test
+    fun aPassReadsTheOneStyleAndReportsItsMeasuresNeverGatesOnThem() {
+        // The pass's read: the chapter, then what to do; the style follows once Ai's one style is in the build.
+        val read = BookWriter.readChapter(book, chapter.id, forProse = true)
+        assertTrue(read.ok && read.message.startsWith("{") && "revise_prose" in read.message, read.message)
+        assertEquals(BookWriter.readChapter(book, chapter.id).message, read.message.substringBefore("\n\nRewrite"))
+        if (BookStyle.full().isBlank()) assertFalse("The style" in read.message) else assertTrue(BookStyle.full() in read.message)
+
+        // Paragraphs are prose only: the claim's words, never a card count or a chart's data.
+        val paragraphs = BookProse.paragraphs(chapter)
+        assertTrue(claim.claim in paragraphs && claim.mechanism in paragraphs, paragraphs.toString())
+        assertTrue(paragraphs.none { it.startsWith("{") })
+
+        // A kept pass says how it measures (or that the measures are not in this build), and is kept either way.
+        val reworded = withMechanism("Each trap that resolves brings the next: [[Lady Labrynth of the Silver Castle]] sets one from the Deck whenever a Normal Trap leaves the field.")
+        val r = BookWriter.reviseProse(book, json(reworded), ctx)
+        assertTrue(r.ok, r.message)
+        assertTrue("Style measures" in r.message, r.message)
+        if (BookStyle.measure(paragraphs) != null) assertTrue("style v${BookStyle.version}" in r.message, r.message)
     }
 }

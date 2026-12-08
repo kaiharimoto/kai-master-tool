@@ -666,7 +666,8 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   `caption`, `note`; `[[#ref]]` and `[[^note]]` numbered by order when drawn (`BookRefs`). A chart's marks and a formula's bar
   are inside `Ink.group("figure"|"math")`. Their numbers are `GuideFacts`' (exact, tested against `HandOdds`) or the writer's
   checked ones (`BookWriter.numberTexts`). `BookWriter` refuses thin, never short; the prose pass (`revise_prose`,
-  `BookProse`) changes words only, code holding every number, card, reference, quote, id and non-prose field.
+  `BookProse`) changes words only, code holding every number, card, reference, quote, id and non-prose field. Its review keeps or undoes a chapter at a time (`BookReview.revert`); the style it writes to is Ai's one
+  (`WritingStyle`, `claude/ai-lab`) through `BookStyle`, never a second text (`docs/guide/STYLE.md` is the book's part only).
   `tools/shoot.sh --ai=panel|empty|wizard|setup|tune|review|chart|demo|reason|teach|study|guide|refactor|end|brain|quick|profile|about|petted|picture|visual|attach|summarised|context|listening|talk|voice|checked|reader|reader-lines|reader-lessons|reader-roles|reader-empty --ai-step=KEY:anthropic` photographs it; `--book=pdf|json` writes the sample book.
 
 - **Sync: bring your cloud** (1.0.68, `docs/SYNC.md`, `NEUE.md` §4m): Settings › Sync meets the other

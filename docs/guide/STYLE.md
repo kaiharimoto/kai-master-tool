@@ -1,0 +1,84 @@
+# How the guide reads — the book's part of the style
+
+kai, 2026-12-08: the writing must not "feel overtly ai generated, it should be eloquent and reading flow/rhythm should not
+be monotonous or bore the user", and "this writing style should probably be a part of the harness as well".
+
+**The style is one text, and it is not this file.** It is `core/ai/style/WritingStyle` (owned by `claude/ai-lab`): its
+`TEXT` is in every prompt where Ai writes at length, its `BOOK` part in the write and refactor prompts, and `full()` is what
+the prose pass writes to. The book reaches it through one seam, `BookStyle` (`core/ai/report/book/BookStyle.kt`), which is
+a stub until the style is on `main`. Nothing below restates it. This file holds only what is the book's own: how a
+textbook chapter uses its figures, numbers and references, and what the prose pass may touch.
+
+## 1. The register
+
+A chapter reads like a good textbook: it states a thing, shows why, and says what follows for the player. Each paragraph
+has one job, and its first sentence says what that job is. The argument is carried by the blocks — a `claim` names its
+mechanism, its evidence and its consequence; a `choice` gives a card's count and the reason for that count — and the prose
+around them connects one to the next. It never repeats them.
+
+Length is welcome when it teaches (kai: "don't be afraid of lengthy prose as long as the material isn't wasteful of time").
+A sentence that could be cut without the reader losing anything is cut. `BookWriter` refuses a chapter that is thin and
+never one that is merely short.
+
+## 2. Figures, tables and equations
+
+- **Refer to a figure by its reference**, `[[#ref]]`, which the book numbers when it is drawn ("Figure 3.2"). Never "the
+  chart below" or "as you can see": the page may break between them, and the slides put them on different screens.
+- **A caption says what to read in the figure**, not what the figure is. "The bars fall fastest between one copy and two:
+  the second copy buys more than the third" — not "A chart of the odds by copies".
+- **An equation is numbered only when the text refers to it.** Write `[[#eq-name]]` where you lean on it; an equation
+  nobody refers to stands unnumbered.
+- **A stepper's frames each stand alone.** A frame that uses an equation names it by reference, so a reader who jumps to
+  step three can still follow it.
+
+## 3. Numbers
+
+- A number in prose is one the deck's facts give (`reader_guide` facts), one a tool computed in the conversation, or one
+  marked "(estimate)". The app refuses the rest.
+- **Do not narrate a figure's numbers.** The chart shows them; the prose says what they mean. One number quoted to make a
+  point is enough.
+- Say a probability the way a player thinks of it when it helps ("a little over four hands in five"), and keep the exact
+  figure beside it where the reader will check it.
+
+## 4. Cards and terms
+
+- A card is `[[its printed name]]`, every time. Never a nickname in brackets; a nickname may follow in plain words.
+- A defined term (`term` block) is linked at its first use in the chapter. Define a term once, where the reader first
+  needs it, not in a list at the start.
+
+## 5. The prose pass
+
+After a chapter's facts are settled, Ai reads it back (`reader_guide` read_chapter, for "prose") and rewrites only how it
+reads (`revise_prose`). `BookProse` holds everything else identical: every block in its place with its id, every number,
+`[[card]]`, `[[#ref]]`, `[[^note]]`, quote and "(estimate)" as often as before, and every field that is not prose. A pass
+that changes one is refused with what it changed. Each pass is one chapter, put before the person in the review: kept or
+undone a chapter at a time.
+
+The pass reports the chapter's style measures before and after (`BookStyle.report`, from `WritingStyle.measure`) with the
+style's version. **They are reported, never gates**: whether a pass reads better is kai's pick, asked as "reads better"
+apart from "teaches better".
+
+### Before and after (the sample deck)
+
+Before — every sentence the same length and shape, the point at the end:
+
+> Labrynth plays a lot of traps. The traps are Normal Traps. The deck wants to set them every turn. Lady Labrynth sets
+> one from the Deck when a Normal Trap leaves the field. This means the deck does not run out of traps.
+
+After — the point first, the rhythm varied, the same facts and cards:
+
+> The deck never runs out of traps. Each Normal Trap that leaves the field lets [[Lady Labrynth of the Silver Castle]]
+> set another from the Deck, so a turn spent trapping pays for the next one.
+
+Before — a figure narrated:
+
+> As you can see in the chart below, the chance to open a card goes from 12.5% with one copy to 23.7% with two and 33.8%
+> with three.
+
+After — the figure read:
+
+> Each copy adds a little less than the one before ([[#fig-copies]]), but not by much: the third still adds about ten
+> points, which is why a card the deck must see runs three.
+
+(The first pair is the sample's own claim, rewritten. The second pair's numbers are a forty-card deck's five-card hands:
+one copy 5/40, two 1 − (35·34)/(40·39), three 1 − (35·34·33)/(40·39·38).)

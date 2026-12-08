@@ -45,7 +45,7 @@ object ReaderGuideTool {
             "set_outline" -> w.setOutline(book, ToolArgs.objects(input, "chapters"))
             "set_front" -> w.setFront(book, input, ctx)
             "write_chapter" -> w.writeChapter(book, ToolArgs.element(input, "chapter"), ctx)
-            "read_chapter" -> w.readChapter(book, ToolArgs.string(input, "id").orEmpty())
+            "read_chapter" -> w.readChapter(book, ToolArgs.string(input, "id").orEmpty(), forProse = ToolArgs.string(input, "for") == "prose")
             "remove_chapter" -> w.removeChapter(book, ToolArgs.string(input, "id").orEmpty())
             "facts" -> BookWriter.Result(book, w.facts(book, ctx))
             // The prose pass (DECISIONS 2026-12-08): the words only; every number, card and proof held as it was (BookProse).

@@ -99,14 +99,63 @@ class BookWriterTest {
     }
 
     @Test
-    fun aReviewNamesWhatChanged() {
-        val before = GuideBook.write(BookSample.labrynth)
-        val book = BookSample.labrynth
-        val changed = book.copy(chapters = book.chapters.dropLast(1) + book.chapters.last().copy(sections = book.chapters.last().sections.map { it.copy(title = it.title + " now") }))
+    fun aReviewNamesWhatChangedAChapterAtATime() {
+        val book = BookSample.labrynth.withIds()
+        val before = GuideBook.write(book)
+        val last = book.chapters.last()
+        val changed = book.copy(chapters = book.chapters.dropLast(1) + last.copy(sections = last.sections.map { it.copy(title = it.title + " now") }))
         val (added, removed) = BookReview.diff(before, GuideBook.write(changed))
-        assertTrue(added.isNotEmpty() && added.all { it.startsWith("New:") }, added.toString())
-        assertTrue(removed.isNotEmpty())
+        assertEquals(1, added.size, added.toString())
+        assertTrue(added.single().startsWith("Reworded: ${last.title}"), added.toString())
+        assertTrue(removed.isEmpty(), removed.toString())
         assertEquals(Pair(emptyList(), emptyList()), BookReview.diff(before, before))
+
+        // A block added is a rewrite, named by its section.
+        val steps = last.sections.first().let { s -> s.copy(blocks = s.blocks + Block.Text("An added paragraph.", id = "added")) }
+        val rewritten = book.copy(chapters = book.chapters.dropLast(1) + last.copy(sections = listOf(steps) + last.sections.drop(1)))
+        val words = BookReview.diff(before, GuideBook.write(rewritten)).first.single()
+        assertEquals("Rewritten: ${last.title} — ${steps.title}", words)
+    }
+
+    @Test
+    fun anEntryUndoneTakesBackItsChapterAndNothingElse() {
+        val book = BookSample.labrynth.withIds()
+        val before = GuideBook.write(book)
+        val first = book.chapters.first()
+        val last = book.chapters.last()
+        val fresh = GuideBook.Chapter(id = "fresh", title = "A new chapter", sections = last.sections.take(1))
+        val run = book.copy(
+            chapters = listOf(first.copy(summary = first.summary + " Reworded."), fresh) + book.chapters.drop(1).dropLast(1),
+            bigIdea = "Another idea.",
+        )
+        val now = GuideBook.write(run)
+        val (added, removed) = BookReview.diff(before, now)
+        assertEquals(listOf(BookReview.FRONT, "Reworded: ${first.title}", "New: A new chapter"), added)
+        assertEquals(listOf(last.title), removed)
+
+        // Each entry alone: the new chapter goes, the rest of the run stays.
+        val noFresh = GuideBook.read(BookReview.revert(before, now, "New: A new chapter", added = true))!!
+        assertTrue(noFresh.chapters.none { it.id == "fresh" })
+        assertEquals("Another idea.", noFresh.bigIdea)
+        assertEquals(first.summary + " Reworded.", noFresh.chapters.first().summary)
+
+        // The removed chapter comes back where it stood, after the one before it.
+        val back = GuideBook.read(BookReview.revert(before, now, last.title, added = false))!!
+        assertEquals(last, back.chapters.last())
+        assertEquals(book.chapters[book.chapters.size - 2].id, back.chapters[back.chapters.size - 2].id)
+
+        // The front, and the reworded chapter, each as before.
+        assertEquals(book.bigIdea, GuideBook.read(BookReview.revert(before, now, BookReview.FRONT, added = true))!!.bigIdea)
+        assertEquals(first, GuideBook.read(BookReview.revert(before, now, "Reworded: ${first.title}", added = true))!!.chapters.first())
+
+        // Every entry undone in turn is the book as it was; an entry no longer listed changes nothing.
+        val all = (added.map { it to true } + removed.map { it to false }).fold(now as String?) { t, (e, a) -> BookReview.revert(before, t, e, a) }
+        assertEquals(book, GuideBook.read(all))
+        assertEquals(now, BookReview.revert(before, now, "New: Not a chapter", added = true))
+
+        // A book that was not there before goes when its last chapter does.
+        val alone = GuideBook.write(GuideBook("Fresh", chapters = listOf(fresh)))
+        assertEquals(null, BookReview.revert(null, alone, "New: A new chapter", added = true))
     }
 
     @Test

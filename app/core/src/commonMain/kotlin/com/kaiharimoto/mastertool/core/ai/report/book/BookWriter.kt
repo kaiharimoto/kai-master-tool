@@ -157,12 +157,25 @@ object BookWriter {
         val kept = BookProse.kept(was, read)
         val changed = was.sections.zip(kept.sections).sumOf { (a, b) -> a.blocks.zip(b.blocks).count { (x, y) -> x != y } + if (a.title != b.title) 1 else 0 }
         val next = book.copy(chapters = book.chapters.toMutableList().also { it[at] = kept }, updatedAt = ctx.now)
-        return Result(next, "Kept the rewritten words of \"${was.title}\": $changed of its blocks and titles reworded, every number, card, reference and quote as before.")
+        // Reported, never a gate (DECISIONS 2026-12-08): how the words measure before and after, with the style's version.
+        val style = BookStyle.report(BookProse.paragraphs(was), BookProse.paragraphs(kept))
+        return Result(next, "Kept the rewritten words of \"${was.title}\": $changed of its blocks and titles reworded, every number, card, reference and quote as before.\n$style")
     }
 
-    fun readChapter(book: GuideBook, id: String): Result {
+    /**
+     * A chapter as JSON, to rewrite. With [forProse] (the prose pass's read), the style it writes to follows the chapter —
+     * Ai's one style ([BookStyle.full]), never a second text — and how its words measure now.
+     */
+    fun readChapter(book: GuideBook, id: String, forProse: Boolean = false): Result {
         val c = book.chapters.firstOrNull { it.id == id || it.title.equals(id, ignoreCase = true) } ?: return Result(book, "No chapter $id. ${outline(book)}", false)
-        return Result(book, GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), c))
+        val json = GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), c)
+        if (!forProse) return Result(book, json)
+        val style = BookStyle.full()
+        return Result(
+            book,
+            json + "\n\nRewrite its words for how they read, then revise_prose with the whole chapter: every block, id, number, card, " +
+                "reference and quote as it is here." + (if (style.isBlank()) "" else "\n\nThe style (v${BookStyle.version}):\n$style"),
+        )
     }
 
     fun removeChapter(book: GuideBook, id: String): Result {
@@ -614,19 +627,83 @@ object BookWriter {
     }
 }
 
-/** What changed between two versions of a book, section by section, for the person to keep or undo. */
+/**
+ * What a run changed in the reader's guide, told and undone **a chapter at a time** (kai, 2026-12-08: the prose pass goes
+ * through the review "so kai keeps or undoes a chapter at a time"). A chapter is matched by its id (its title in a book
+ * written before ids), so a chapter moved keeps its entry; one whose words alone changed — what [BookProse.check] lets
+ * through — is "Reworded", any other change "Rewritten", with the sections it touched named.
+ *
+ * [revert] puts one entry back and nothing else, from the review's text: what the run found (`before`) and what the file
+ * holds now, so a chapter another hand wrote meanwhile stays. Pure.
+ */
 object BookReview {
+    /** One entry: its words, the chapter it is (null for the front), and whether the review lists it as added. */
+    data class Change(val entry: String, val chapter: String?, val added: Boolean)
+
     fun diff(before: String?, after: String?): Pair<List<String>, List<String>> {
+        val all = changes(before, after)
+        return all.filter { it.added }.map { it.entry } to all.filterNot { it.added }.map { it.entry }
+    }
+
+    fun changes(before: String?, after: String?): List<Change> {
         val was = GuideBook.read(before)
         val now = GuideBook.read(after)
-        fun entries(b: GuideBook?): Map<String, String> = b?.chapters.orEmpty().flatMap { c ->
-            if (!c.written) listOf("${c.title} (planned)" to "") else c.sections.map { s -> "${c.title} › ${s.title}" to GuideBook.json.encodeToString(GuideBook.Section.serializer(), s) }
-        }.toMap()
-        val a = entries(was)
-        val b = entries(now)
-        val added = b.filter { (k, _) -> a[k] == null }.keys.map { "New: $it" } + b.filter { (k, v) -> a[k] != null && a[k] != v }.keys.map { "Rewritten: $it" }
-        val removed = a.keys.filter { it !in b }
-        val front = if (was != null && now != null && (was.bigIdea != now.bigIdea || was.roles != now.roles || was.title != now.title)) listOf("The front: title, big idea and roles") else emptyList()
-        return (front + added) to removed
+        val a = was?.chapters.orEmpty().associateBy(::key)
+        val b = now?.chapters.orEmpty().associateBy(::key)
+        val front = if (was != null && now != null && front(was) != front(now)) listOf(Change(FRONT, null, true)) else emptyList()
+        val added = b.values.mapNotNull { c ->
+            val old = a[key(c)]
+            when {
+                old == null -> Change(if (c.written) "New: ${c.title}" else "Planned: ${c.title}", key(c), true)
+                old == c -> null
+                else -> Change(changed(old, c), key(c), true)
+            }
+        }
+        val removed = a.values.filter { key(it) !in b }.map { Change(if (it.written) it.title else "${it.title} (planned)", key(it), false) }
+        return front + added + removed
+    }
+
+    /**
+     * The file's text with [entry] put back as [before] had it: a new chapter taken out, a changed one returned whole, a
+     * removed one put back where it stood, the front returned. Null when no chapter is left of a book that was not there
+     * before — the file goes, as Undo all did. An entry the texts no longer list leaves [now] as it is.
+     */
+    fun revert(before: String?, now: String?, entry: String, added: Boolean): String? {
+        val change = changes(before, now).firstOrNull { it.entry == entry && it.added == added } ?: return now
+        val was = GuideBook.read(before)
+        val book = GuideBook.read(now) ?: return now
+        val put = when {
+            change.chapter == null -> was?.let { book.copy(title = it.title, subtitle = it.subtitle, bigIdea = it.bigIdea, roles = it.roles) } ?: book
+            else -> {
+                val old = was?.chapters?.firstOrNull { key(it) == change.chapter }
+                val at = book.chapters.indexOfFirst { key(it) == change.chapter }
+                when {
+                    old == null -> book.copy(chapters = book.chapters.filterNot { key(it) == change.chapter })
+                    at >= 0 -> book.copy(chapters = book.chapters.toMutableList().also { it[at] = old })
+                    else -> {
+                        // Where it stood: after the chapter that came before it then, if that one is still here.
+                        val i = was.chapters.indexOf(old)
+                        val after = was.chapters.getOrNull(i - 1)?.let { p -> book.chapters.indexOfFirst { key(it) == key(p) } } ?: -1
+                        val place = if (after >= 0) after + 1 else i.coerceAtMost(book.chapters.size)
+                        book.copy(chapters = book.chapters.toMutableList().also { it.add(place, old) })
+                    }
+                }
+            }
+        }
+        return if (before == null && put.chapters.isEmpty()) null else GuideBook.write(put)
+    }
+
+    const val FRONT = "The front: title, big idea and roles"
+
+    private fun key(c: GuideBook.Chapter) = c.id.ifBlank { c.title }
+
+    private fun front(b: GuideBook) = listOf(b.title, b.subtitle, b.bigIdea, b.roles.toString())
+
+    private fun changed(old: GuideBook.Chapter, now: GuideBook.Chapter): String {
+        val sections = now.sections.filter { s -> old.sections.firstOrNull { it.id == s.id && it.id.isNotEmpty() } != s }.map { it.title } +
+            old.sections.filter { s -> now.sections.none { it.id == s.id && it.id.isNotEmpty() } }.map { "${it.title} (taken out)" }
+        val reworded = now.written && old.written && BookProse.check(old, now).isEmpty()
+        val which = sections.distinct().take(4).joinToString(", ").let { if (sections.size > 4) "$it, and ${sections.size - 4} more" else it }
+        return (if (reworded) "Reworded: " else "Rewritten: ") + now.title + (if (which.isEmpty()) "" else " — $which")
     }
 }
