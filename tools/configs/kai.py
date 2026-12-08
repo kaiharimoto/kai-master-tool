@@ -39,7 +39,10 @@ RULE_KEYS = {"restFramesPerMinute", "restWhy"}
 # in the job (`reference`); each entry's frame times are read as a multiple of their mean, and the absolute ms budgets
 # stay only as a loose ceiling. Runs on the same runner image read 153-170 ms and 440-457 ms medians (48001603745,
 # 48007393004): the runner, not the app.
-RATIO_KEYS = ("medianMs", "p95Ms")
+# The median only (the orchestrator, 2026-12-08): a p95 of 30 frames is the second-worst frame, so one stray frame moves it
+# by half (kai-desk-parked read 1.54 times the reference at p95 and 1.11 at the median in run 48040632409); p95 stays only
+# in the absolute ceiling.
+RATIO_KEYS = ("medianMs",)
 # The reference's two shots further apart than this, and the runner changed speed inside the job: the ratios are said
 # to be less sure, never failed for it.
 REFERENCE_DRIFT = 1.25
@@ -470,6 +473,7 @@ def cmd_soaks(cfg, src):
         soak = next(c["soak"] for c in cfg["configs"] if c["id"] == r["id"])
         runs.append({"id": r["id"], "renderer": soak.get("renderer", "auto"), "minutes": str(soak.get("minutes", 25)),
                      "motion": soak.get("motion", "rest"), "ambient": "normal", "window": soak.get("window", "normal"),
+                     "crews": str(soak.get("crews", 0)),
                      "pointer": pointer_word(next(c for c in cfg["configs"] if c["id"] == r["id"]).get("pointer", {}))})
     print(json.dumps(runs))
     return 0 if runs else 1

@@ -95,24 +95,10 @@ jobs:
         run: ./gradlew :neue:createDistributable -Pmastertool.android=true --stacktrace
         working-directory: app
 
-      - name: Options
-        run: |
-          cfg=$(ls app/neue/build/compose/binaries/main/app/*/app/*.cfg | head -1)
-          echo "cfg: $cfg"
-          if [ "${{ matrix.ambient }}" = "always" ]; then
-            # jpackage's launcher reads its Java options from this file, one a line
-            sed -i 's/^\[JavaOptions\]$/[JavaOptions]\njava-options=-Dneue.ambient=always/' "$cfg"
-          fi
-          # A soak's crews (docs/PERFORMANCE.md §2.2d): the app sets itself up as kai's PC is at night and runs them against
-          # tools/perf/fake_deepseek.py on this machine, started with the app below. Measuring only.
-          crews="${{ matrix.crews || '0' }}"
-          if [ "$crews" != "0" ]; then
-            sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-Dneue.soak.crews=$crews\njava-options=-Dneue.soak.server=http://127.0.0.1:18765/v1|" "$cfg"
-          fi
-          cat "$cfg"
-
       # kai's configurations (docs/harness/CONFIGS.md): a first start makes the app's database, then the entry's deck and
       # preferences go into it (Chessy docked on the Builder, as kai leaves it), and the first start's log is set aside.
+      # Before the options: a soak's crews in the launcher's options would start on the first start, with no stand-in
+      # server yet to answer them.
       - name: kai's configuration ${{ matrix.id }}
         if: ${{ matrix.id }}
         shell: pwsh
@@ -129,6 +115,22 @@ jobs:
           python tools/configs/kai.py seed --data "$data" --id "${{ matrix.id }}"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (Test-Path "$data/logs") { Move-Item "$data/logs" "$env:RUNNER_TEMP/first-start" }
+
+      - name: Options
+        run: |
+          cfg=$(ls app/neue/build/compose/binaries/main/app/*/app/*.cfg | head -1)
+          echo "cfg: $cfg"
+          if [ "${{ matrix.ambient }}" = "always" ]; then
+            # jpackage's launcher reads its Java options from this file, one a line
+            sed -i 's/^\[JavaOptions\]$/[JavaOptions]\njava-options=-Dneue.ambient=always/' "$cfg"
+          fi
+          # A soak's crews (docs/PERFORMANCE.md §2.2d): the app sets itself up as kai's PC is at night and runs them against
+          # tools/perf/fake_deepseek.py on this machine, started with the app below. Measuring only.
+          crews="${{ matrix.crews || '0' }}"
+          if [ "$crews" != "0" ]; then
+            sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-Dneue.soak.crews=$crews\njava-options=-Dneue.soak.server=http://127.0.0.1:18765/v1|" "$cfg"
+          fi
+          cat "$cfg"
 
       - name: Run and sample
         shell: pwsh

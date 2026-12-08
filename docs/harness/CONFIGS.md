@@ -22,7 +22,8 @@ in hand, no display rate. The Windows soak ran a fresh install with no deck, Ai'
     `groups` stays on although desk_prefs reads `groupsPanel` false, on the 2026-12-07 screenshot's word;
   - **tests**: jvm tests by class name, held by the job that runs their module's tests. A display's rate (60, 144,
     240 Hz) is a test's, on a vsync grid: the studio's frames are bound by its software raster;
-  - **soak**: the window (`normal`, `unfocused`, `minimized`) and the soak's own budget (private bytes' growth, frames a
+  - **soak**: the window (`normal`, `unfocused`, `minimized`), for a crew soak how many crews run (`crews`, perf's
+    `SoakCrews` against a stand-in for DeepSeek on the runner), and the soak's own budget (private bytes' growth, frames a
     minute at rest by the median and, where set, at most in any minute, and the faces and page the app's minute line
     must name, so a soak in the wrong state fails);
 - its budget, inline, with the reason for each number (`budgetWhy`). Its keys are whatever `tools/budgets.py` holds (read
@@ -32,9 +33,11 @@ in hand, no display rate. The Windows soak ran a fresh install with no deck, Ai'
 **Against the same run** (IMPROVEMENTS #51). On one runner image the entries read 153–170 ms medians in run
 48001603745 and 440–457 ms in 48007393004 with nothing changed in the app between them: the runner. So the job also
 shoots `reference`, the builder at kai's raster with the studio's defaults (no groups, no Ai panel, no selection, the
-paper theme), first and last, and reads each entry's median and p95 as a multiple of the two shots' mean. That multiple
-is what kai's configuration costs over the plain page, whatever the runner. The two shots' distance from each other says
-whether the runner held its speed; past 1.25 times the summary says the ratios are less sure. `ratio.limits` are set
+paper theme), first and last, and reads each entry's median as a multiple of the two shots' mean. That multiple is what
+kai's configuration costs over the plain page, whatever the runner. p95 is not a ratio: of 30 frames it is the
+second-worst, so one stray frame moves it by half (kai-desk-parked read 1.54 times the reference at p95 and 1.11 at the
+median in run 48040632409); it is held only by the absolute 600 ms. The two shots' distance from each other says
+whether the runner held its speed; past 1.25 times the summary says the ratios are less sure. The median's limit is set
 from at least three runs' readings (`kai-ratios.json` in each run's *kai-configs* artifact), named in `ratio.from`;
 until then the summary prints every ratio and fails none. The absolute budgets above stay as a loose ceiling.
 

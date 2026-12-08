@@ -111,7 +111,7 @@ class CheckTest(unittest.TestCase):
 
     def test_a_met_need_lets_its_form_run_by_itself(self):
         rows = {r["id"]: r for r in kai.plan(self.cfg, sources(ALL, ALL_FILES))}
-        self.assertTrue(all(not r["studio"]["waits"] for r in rows.values()))
+        self.assertTrue(all(not r["studio"]["waits"] for r in rows.values() if "studio" in r))
         self.assertEqual([], rows["kai-pointer-left-card"]["tests"]["waits"])
         self.assertIn("--foil=off", rows["kai-desk-idle"]["studio"]["flags"])
         self.assertIn("--leave=0.3,0.25", rows["kai-pointer-left-card"]["studio"]["flags"])
@@ -227,9 +227,9 @@ class RatioTest(unittest.TestCase):
     def setUp(self):
         self.cfg = kai.load()
 
-    def with_limits(self, median, p95, runs):
+    def with_limits(self, median, runs):
         cfg = copy.deepcopy(self.cfg)
-        cfg["ratio"]["limits"] = {"medianMs": median, "p95Ms": p95}
+        cfg["ratio"]["limits"] = {"medianMs": median}
         cfg["ratio"]["from"] = runs
         return cfg
 
@@ -244,22 +244,28 @@ class RatioTest(unittest.TestCase):
         self.assertTrue(any("reference: the studio does not read --sparkle" in e for e in errors(cfg)))
 
     def test_a_limit_needs_three_runs(self):
-        self.assertTrue(any("at least 3 runs" in e for e in errors(self.with_limits(1.5, 1.6, ["1", "2"]))))
-        self.assertEqual([], errors(self.with_limits(1.5, 1.6, ["1", "2", "3"])))
-        self.assertTrue(any("positive multiple" in e for e in errors(self.with_limits(0, 1.6, ["1", "2", "3"]))))
+        self.assertTrue(any("at least 3 runs" in e for e in errors(self.with_limits(1.5, ["1", "2"]))))
+        self.assertEqual([], errors(self.with_limits(1.5, ["1", "2", "3"])))
+        self.assertTrue(any("positive multiple" in e for e in errors(self.with_limits(0, ["1", "2", "3"]))))
+
+    def test_p95_is_no_ratio(self):
+        # Of 30 frames, p95 is the second-worst: one stray frame moved it by half (run 48040632409).
+        cfg = self.with_limits(1.5, ["1", "2", "3"])
+        cfg["ratio"]["limits"]["p95Ms"] = 1.6
+        self.assertTrue(any("ratio.limits names each of medianMs" in e for e in errors(cfg)))
 
     def test_the_same_runner_speed_twice_is_the_same_ratio(self):
         # The two runs that read 153-170 and 440-457 ms: a runner 2.7 times slower moves the ratio by nothing.
         for scale in (1.0, 2.7):
             reading, _, breaches = kai.judge_ratios(
-                self.with_limits(1.5, 1.6, ["1", "2", "3"]),
+                self.with_limits(1.5, ["1", "2", "3"]),
                 [{"medianMs": 150 * scale, "p95Ms": 160 * scale}, {"medianMs": 150 * scale, "p95Ms": 160 * scale}],
                 {"kai-desk-idle": {"medianMs": 165 * scale, "p95Ms": 180 * scale}})
-            self.assertEqual({"medianMs": 1.1, "p95Ms": 1.125}, reading["entries"]["kai-desk-idle"])
+            self.assertEqual({"medianMs": 1.1}, reading["entries"]["kai-desk-idle"])
             self.assertEqual([], breaches)
 
     def test_an_entry_over_its_ratio_fails_and_says_both_numbers(self):
-        _, lines, breaches = kai.judge_ratios(self.with_limits(1.5, 1.6, ["1", "2", "3"]),
+        _, lines, breaches = kai.judge_ratios(self.with_limits(1.5, ["1", "2", "3"]),
                                               [{"medianMs": 100, "p95Ms": 110}, {"medianMs": 100, "p95Ms": 110}],
                                               {"kai-desk-idle": {"medianMs": 200, "p95Ms": 150}})
         self.assertEqual(["kai-desk-idle: medianMs 2.00 times the reference, over 1.5"], breaches)

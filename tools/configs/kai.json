@@ -87,11 +87,10 @@
   },
   "ratio": {
     "limits": {
-      "medianMs": null,
-      "p95Ms": null
+      "medianMs": null
     },
     "from": [],
-    "why": "Each limit is set from at least three runs' readings (kai-ratios.json in each run's kai-configs artifact), named in from. Until then the job prints every ratio and holds only the absolute budgets, which stay as a loose ceiling."
+    "why": "The median's limit is set from at least three runs' readings (kai-ratios.json in each run's kai-configs artifact), named in from. Until then the job prints every ratio and holds only the absolute budgets, which stay as a loose ceiling. p95 is not a ratio: of 30 frames it is the second-worst, so one stray frame moves it by half (kai-desk-parked, 1.54 times the reference at p95 and 1.11 at the median, run 48040632409); it is held only by the absolute 600 ms."
   },
   "needs": {
     "rest-away": {
@@ -514,6 +513,29 @@
         "needs": [
           "overnight-rest-test"
         ]
+      }
+    },
+    {
+      "id": "kai-crews-chessy-builder",
+      "state": "kai's window on the Builder, Chessy docked, while Ai runs crews one after another overnight and nobody is at the desk: eight crews in 30 minutes against a stand-in for DeepSeek on the machine (perf's SoakCrews), the takeover already seen, as on kai's PC.",
+      "seen": "docs/PERFORMANCE.md §2.2d: kai's log, 1.2.20, 2026-12-07, private bytes 1,166 → 1,465 MB over six crews with Chessy docked on the Builder; perf's crew soak, build-app 47980790413 (the orchestrator, 2026-12-08: the entry joins at checkpoint 3 with perf's SoakCrews)",
+      "pointer": {
+        "never": true,
+        "why": "nobody is at the desk while the crews run"
+      },
+      "soak": {
+        "window": "normal",
+        "minutes": 30,
+        "renderer": "auto",
+        "motion": "rest",
+        "crews": 8,
+        "budget": {
+          "growthMbPerS": 0.15,
+          "framesPerMinute": 900,
+          "faces": "chessy",
+          "page": "Builder"
+        },
+        "budgetWhy": "growthMbPerS 0.15: the runner's crews grew 0.045 MB/s from minute 2 to the fifth crew (47980790413, before the takeover's step that SoakCrews now prevents), about 5 MB a crew; kai's 70-90 MB a crew is about 0.5 MB/s, so 0.15 passes the runner three times over and fails kai's growth. framesPerMinute 900: Ai working keeps the app awake by design (docs/PERFORMANCE.md §1), so this is no rest law; it is the most a minute read there (897, with the HD art sweep on). It would not catch a loop that asks for every vsync on the runner's WARP adapter, which draws about 630 a minute flat out; the soak's measure is the growth. Set from one run: the first kai soak of this entry reads it again."
       }
     }
   ]
