@@ -452,6 +452,18 @@ class NeueSmokeTest {
             tap(760f, 180f)
             Thread.sleep(800)
             assertTrue("a tap on the deck kept the keyboard", until { !on { it.neue!!.textFocus.any } })
+            // The field lets go at once; the keyboard goes on the system's time, and the deck re-fits to the taller window
+            // once it has gone. A double-tap begun before then had its first tap on one card and its second, queued behind a
+            // 1.6 s frame as the keyboard went, on another (0a09952's tablet: SELECT @7, then SELECT @37 1,785 ms later; the
+            // keyboard's onHidden between them in the logcat). So the walk waits for the keyboard, then for the re-fit.
+            fun keyboardUp() = on { a ->
+                a.window.decorView.rootWindowInsets?.let {
+                    androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(it, a.window.decorView)
+                        .isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())
+                } == true
+            }
+            assertTrue("the keyboard stayed up after the field let go", until { !keyboardUp() })
+            Thread.sleep(1500)
 
             // v1.3.3: a double-tap that drifts onto the neighbour is still the first card's, and
             // removes a copy; two fingers tapped together undo it, and three redo it.
@@ -476,7 +488,8 @@ class NeueSmokeTest {
             // What the deck heard, as the phone's says it (two reds in a row on the tablet, 2026-12-08, the screens pixel-identical
             // to the green run's): the gestures, the gap's presses (gapTaps), whether a field still held the keys, and whether the
             // viewer opened instead. Kept in the run's files whether it passed or not, so a green run says what it heard too.
-            val heard = on { "focus=${it.neue!!.textFocus.any} viewing=${it.neue!!.neue.viewing != null} " + it.neue!!.neue.viewTrace.joinToString(" | ") }
+            val heard = on { "focus=${it.neue!!.textFocus.any} viewing=${it.neue!!.neue.viewing != null} " + it.neue!!.neue.viewTrace.joinToString(" | ") } +
+                " keyboard=${keyboardUp()}"
             File(app.getExternalFilesDir(null), "double-tap-trace.txt").writeText("before=$before after=$removed\n$heard\n")
             assertEquals("a drifting double-tap did not remove a copy: $heard", before - 1, removed)
             // Clear of the double-tap's window, so the next fingers start a gesture of their own.
