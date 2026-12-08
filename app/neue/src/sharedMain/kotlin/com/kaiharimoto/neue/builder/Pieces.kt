@@ -190,7 +190,7 @@ internal fun DrawScope.drawGroupLabel(
     tabOf: (LabelEdge) -> Float = { labels.tab },
 ) {
     val pad = labels.tab * 0.4f
-    val name = labels.nameOf(key).uppercase()
+    val name = labels.nameOf(key)
     val style = labels.style.copy(color = if (color.luminance() > 0.5f) Color.Black else Color.White)
     val whole = labels.measurer.measure(name, style, maxLines = 1).size.width + pad * 2 - frame * 2
     val edge = edgeOf(whole / cardWidth.coerceAtLeast(1f)) ?: return

@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.shell.barEdge
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
 import com.kaiharimoto.neue.ai.chessy.chessySpot
 import com.kaiharimoto.mastertool.core.input.CarryOffset
@@ -732,7 +737,8 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, out
     val narrow = maxWidth < 860.dp
     val tight = maxWidth < 720.dp
     Row(
-        Modifier.fillMaxSize(),
+        // The deck's name in the bar stands on this row's first word, so the name, Groups and the deck share one edge.
+        Modifier.fillMaxSize().barEdge(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (tight) 8.dp else 12.dp),
     ) {
@@ -762,20 +768,20 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, out
         Tip(if (neue.prefs.sideVisible) "Hide the side deck" else "Show the side deck") {
             BoxToggle(if (tight) "Si" else "Side", flashed(DeckSection.SIDE, neue.prefs.sideVisible)) { neue.update { it.copy(sideVisible = !it.sideVisible) } }
         }
-        if (!narrow) Micro("Main deck", color = c.ink70)
-        // At its tightest the row keeps the count only when it is something to act on.
-        if (!tight || outOfRange) Mono(if (outOfRange) "✕ $count" else count, color = if (outOfRange) c.ink else c.ink70)
+        Box(Modifier.weight(1f))
+        // The count and the deck's first question in Label (board `01-builder`: `40 cards · opens 99%`), ink when the
+        // count is out of range. At its tightest the row keeps the count only when it is something to act on.
+        if (!tight || outOfRange) Label(if (outOfRange) "$count · out of range" else count, quiet = !outOfRange)
         // The deck's first question, the one number that moves as you edit (Phase G, G.3).
         if (!tight) {
             val first = remember(state.deck, state.groups, state.goals, state.index) { headline(state) }
             first?.let { words ->
                 Tip("Your first question: going first · going second. Edit it over the groups") {
-                    Mono(words, color = c.ink)
+                    Label(words, quiet = true)
                 }
             }
         }
-        Box(Modifier.weight(1f))
-        if (refused) Micro("✕ Not allowed here", color = c.ink)
+        if (refused) Label("Not allowed here")
         // How the groups stand (1.0.42, kai: the lens tabs went unused — "repurpose that area
         // for groups instead"): As is, Fitted or Separate, where the tabs were. Chosen with the
         // groups off, it brings them out. On a phone, one button and the three in its menu.
@@ -800,23 +806,17 @@ private fun ArrangementMenu(state: DeckBuilderState, neue: NeueState) {
     val c = Mu.colors
     var at by remember { mutableStateOf(Offset.Zero) }
     val now = neue.prefs.arrangement
-    Row(
-        Modifier
-            .height(32.dp)
-            .border(1.dp, if (groupsOn(state)) c.ink else c.ink25)
-            .onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }
-            .cursorPointer(caption = "Arrange")
-            .muClickable {
+    Box(Modifier.onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+        Action(
+            com.kaiharimoto.neue.arrangementWords(now),
+            {
                 neue.menu = MenuSpec(at, GroupArrangement.entries.map { a ->
-                    MenuEntry(com.kaiharimoto.neue.arrangementWords(a), hint = if (a == now) "Now" else null) { arrange(state, neue, a) }
+                    MenuEntry(com.kaiharimoto.neue.arrangementWords(a), chosen = a == now) { arrange(state, neue, a) }
                 })
-            }
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Micro(com.kaiharimoto.neue.arrangementWords(now), color = if (groupsOn(state)) c.ink else c.ink45)
-        Micro("▾", color = c.ink70)
+            },
+            opens = true,
+            caption = "Arrange",
+        )
     }
 }
 
@@ -834,39 +834,12 @@ private fun arrange(state: DeckBuilderState, neue: NeueState, a: GroupArrangemen
 internal fun groupsOn(state: DeckBuilderState): Boolean = state.lens == Lens.ROLES || state.groupDraft != null
 
 
-/**
- * The foil on every card face, on or off: a boxed button the size of Groups
- * beside it, carrying a small card in the foil itself (`FoilGlyph`), whose light
- * follows the pointer over the button as a card's does.
- */
-@OptIn(ExperimentalComposeUiApi::class)
+/** The foil on every card face, on or off: the word `Foil`, as its neighbours (board `01-builder`). */
 @Composable
 private fun FoilToggle(neue: NeueState) {
-    val c = Mu.colors
     val on = neue.prefs.foil != Foils.OFF
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
-    var feel by remember { mutableStateOf<Offset?>(null) }
     Tip(if (on) "Foil off: plain card faces" else "Foil on: the holographic border on every card") {
-        Box(
-            Modifier
-                .size(28.dp)
-                .background(animatedColor(if (hovered) c.ink06 else Color.Transparent))
-                .border(1.dp, c.ink)
-                .hoverable(source)
-                .onPointer(PointerEventType.Move) { e ->
-                    val p = e.changes.first().position
-                    feel = Offset(p.x / size.width * 2f - 1f, p.y / size.height * 2f - 1f)
-                }
-                .onPointer(PointerEventType.Exit) { feel = null }
-                .cursorPointer(caption = if (on) "Foil off" else "Foil on")
-                .muClickable(interactionSource = source) {
-                    neue.update { it.copy(foil = if (on) Foils.OFF else Foils.HOLO) }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            FoilGlyph(on, feel, ink = c.ink, paper = c.paper, modifier = Modifier.size(12.dp, 17.dp))
-        }
+        BoxToggle("Foil", on) { neue.update { it.copy(foil = if (on) Foils.OFF else Foils.HOLO) } }
     }
 }
 
@@ -889,25 +862,13 @@ private fun rememberRing(state: DeckBuilderState): androidx.compose.runtime.Stat
     return ring
 }
 
-/** A boxed button that stays pressed: ink when on, a ruled box when off. */
+/**
+ * A word that stays on (NEUE-UI §6.5, board `01-builder`: `Groups  Foil  Extra  Side`): Medium ink when on, quiet when off,
+ * its Medium width kept either way. It was a boxed button, ink when on.
+ */
 @Composable
 private fun BoxToggle(label: String, on: Boolean, onClick: () -> Unit) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
-    Box(
-        Modifier
-            .height(28.dp)
-            .background(animatedColor(if (on) c.ink else if (hovered) c.ink06 else Color.Transparent))
-            .border(1.dp, c.ink)
-            .hoverable(source)
-            .cursorPointer(showsWords = true)
-            .muClickable(interactionSource = source, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Micro(label, color = if (on) c.paper else c.ink)
-    }
+    Toggle(on, { onClick() }, name = label, bar = true)
 }
 
 @Composable
@@ -955,7 +916,9 @@ private fun DeckSectionPane(
     val placer = PiecePlacer(fit.columns, fit.cardWidth, fit.cardHeight, gapPx, pieces, crack, rolePieces, zenGapPx, zenAbove, labelRoom, gapY = gapYPx)
     // Room for every group's name twice over: zen measures them on every frame it floats.
     val measurer = rememberTextMeasurer(cacheSize = 48)
-    val tabStyle = MuType.micro(LocalMuFonts.current).copy(fontSize = 10.sp)
+    // A group's name on its tab in Label, as it was written (board `22-play-marks`: never capitals), a size down so it
+    // keeps the tab's height the fitter was told of.
+    val tabStyle = NuType.label(LocalMuFonts.current).copy(fontSize = 11.sp, lineHeight = 14.sp)
     // Kept while nothing it is placed from changes (the red team, 2026-10): every recomposition built it afresh.
     val restPlaces = remember(fit.columns, fit.cardWidth, fit.cardHeight, gapPx, gapYPx, pieces, crack, rolePieces, zenGapPx, zenAbove, labelRoom, ids.size) {
         List(ids.size) { placer.rest(it) }

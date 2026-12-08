@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.theme.NuGrid
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
@@ -55,22 +58,10 @@ internal fun GroupSetButton(state: DeckBuilderState, neue: NeueState, nameWidth:
     var at by remember { mutableStateOf(Offset.Zero) }
     val on = groupsOn(state)
     val sets = state.groupSets
+    // Board `01-builder`: `Set 1…`, the set in use as a word that opens the sets' menu; quiet while the groups are off.
     Tip("Sets of groups: other ways of grouping this deck, one in use at a time") {
-        Row(
-            Modifier
-                .height(28.dp)
-                .background(animatedColor(if (hovered) c.ink06 else Color.Transparent))
-                .border(1.dp, if (on) c.ink else c.ink25)
-                .hoverable(source)
-                .onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }
-                .cursorPointer(caption = "Sets")
-                .muClickable(interactionSource = source) { neue.menu = MenuSpec(at, groupSetMenu(state, neue)) }
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Micro(sets.current.name, Modifier.widthIn(max = nameWidth), color = if (on) c.ink else c.ink45)
-            Micro("▾", color = c.ink70)
+        Box(Modifier.widthIn(max = nameWidth + NuGrid.gutter).onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+            Action(sets.current.name, { neue.menu = MenuSpec(at, groupSetMenu(state, neue)) }, opens = true, caption = "Sets", toggled = if (on) null else false)
         }
     }
 }

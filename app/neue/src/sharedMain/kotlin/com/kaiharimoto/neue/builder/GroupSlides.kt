@@ -1,5 +1,11 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.theme.NuGrid
+import androidx.compose.foundation.layout.heightIn
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -80,70 +86,34 @@ fun GroupSlides(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
         Ambient.awaitAwake()
         at = (at + 1) % slides.size
     }
+    // Board `01-builder`: `Share of the deck  1 / 4  ‹ ›  Auto`, then the slide as lines of words and figures — no box, no
+    // bars (NEUE-UI §6.15: figures, not meters), and the next slide in at once rather than through a fade.
+    val slide = slides[at]
     Column(
         modifier
             .fillMaxWidth()
-            .border(1.dp, c.ink25)
-            .hoverable(source)
-            .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .hoverable(source),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        // The controls have a row of their own and the words the panel's whole width
-        // (1.0.24): sharing one row, the title was cut short ("Across the de…").
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Mono("${at + 1}/${slides.size}", Modifier.weight(1f), color = c.ink70)
-            IconButton(Icons.ChevronLeft, { at = (at - 1 + slides.size) % slides.size }, size = 24.dp, label = "Previous")
-            IconButton(Icons.ChevronRight, { at = (at + 1) % slides.size }, size = 24.dp, label = "Next")
-            AutoToggle(auto) { neue.update { it.copy(slidesAutoplay = !it.slidesAutoplay) } }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+            Label(slide.title, Modifier.weight(1f), maxLines = 2)
+            Label("${at + 1} / ${slides.size}", quiet = true)
+            Glyph("‹", { at = (at - 1 + slides.size) % slides.size }, label = "Previous")
+            Glyph("›", { at = (at + 1) % slides.size }, label = "Next")
+            Toggle(auto, { on -> neue.update { it.copy(slidesAutoplay = on) } }, name = "Auto", bar = true)
         }
-        Crossfade(at, animationSpec = tween(MuMotion.SLOW, easing = MuMotion.ease), label = "slide") { i ->
-            val slide = slides[i]
-            Column(Modifier.padding(end = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Micro(slide.title, color = c.ink, maxLines = 2)
-                slide.rows(report).forEach { BarRow(it) }
-                Small(slide.note, color = c.ink45)
-            }
-        }
+        slide.rows(report).forEach { BarRow(it) }
+        Words(slide.note, Modifier.padding(top = NuGrid.unit), quiet = true)
     }
 }
 
+/** One line of a slide: what it is, then its figure; the second figure (going second), quiet, when there is one. */
 @Composable
 private fun BarRow(bar: Bar) {
-    val c = Mu.colors
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = NuGrid.line), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
         // A long group name wraps rather than ending in an ellipsis; the number keeps its line.
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Small(bar.label, Modifier.weight(1f), color = c.ink, maxLines = 3)
-            Mono(bar.value, color = c.ink70)
-        }
-        Box(Modifier.fillMaxWidth().height(6.dp).background(c.ink06)) {
-            Box(Modifier.fillMaxWidth(bar.share.coerceIn(0f, 1f)).height(6.dp).background(bar.color ?: c.ink25))
-        }
-        bar.second?.let { second ->
-            Box(Modifier.fillMaxWidth().height(6.dp).background(c.ink06)) {
-                Box(Modifier.fillMaxWidth(second.coerceIn(0f, 1f)).height(6.dp).background((bar.color ?: c.ink25).copy(alpha = 0.45f)))
-            }
-        }
-    }
-}
-
-@Composable
-private fun AutoToggle(on: Boolean, onClick: () -> Unit) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
-    Box(
-        Modifier
-            .height(20.dp)
-            .background(animatedColor(if (on) c.ink else if (hovered) c.ink06 else Color.Transparent))
-            .border(1.dp, c.ink)
-            .hoverable(source)
-            .cursorPointer(caption = if (on) "Stop" else "Play")
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Micro("Auto", color = if (on) c.paper else c.ink)
+        Words(bar.label, Modifier.weight(1f), maxLines = 3)
+        Words(bar.value, maxLines = 1)
     }
 }
 

@@ -316,17 +316,14 @@ private fun NeueCardFace(
                 // Drawn wider than the small render: ask for the original now, not in its turn.
                 if (px.width > SMALL_WIDTH && hd == null) library?.want(card)
             }
-            // The selection's frame, outside the card's edge and over its neighbours (the deck
-            // draws a selected card above them): a paper hairline, then a band of ink, so it
-            // reads against any artwork and any neighbour. Drawn before the clip, in the lift.
+            // The selection's mark, outside the card's edge and over its neighbours (the deck draws a selected card above
+            // them): one 2 dp line of ink 4 dp out (NEUE-UI §12, board `22-play-marks`). Drawn before the clip, in the lift.
             .drawWithContent {
                 drawContent()
                 if (selected) {
-                    val gap = 1.5.dp.toPx()
-                    val band = 3.dp.toPx()
-                    drawRect(c.paper, topLeft = Offset(-gap / 2, -gap / 2), size = Size(size.width + gap, size.height + gap), style = Stroke(gap))
-                    val out = gap + band / 2
-                    drawRect(c.ink, topLeft = Offset(-out, -out), size = Size(size.width + 2 * out, size.height + 2 * out), style = Stroke(band))
+                    val line = 2.dp.toPx()
+                    val out = 4.dp.toPx() + line / 2
+                    drawRect(c.ink, topLeft = Offset(-out, -out), size = Size(size.width + 2 * out, size.height + 2 * out), style = Stroke(line))
                 }
             }
             .alpha(if (dimmed) 0.35f else 1f)

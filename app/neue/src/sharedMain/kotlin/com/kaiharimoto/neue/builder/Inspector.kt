@@ -1,5 +1,11 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
 import com.kaiharimoto.neue.ai.chessy.chessySpot
 import com.kaiharimoto.mastertool.core.duel.effects.FxFrom
@@ -110,24 +116,15 @@ fun Inspector(state: DeckBuilderState, neue: NeueState, modifier: Modifier = Mod
             Box(Modifier.fillMaxSize().zenQuiet(), contentAlignment = if (touch) Alignment.BottomStart else Alignment.TopEnd) {
                 Tip("Hide the inspector", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_INSPECTOR)?.let(DeskShortcuts::kbd)) {
                     // 20 px, 2 in from the corner: inside the 24 px margin, clear of the art.
-                    IconButton(
-                        Icons.PanelRightClose,
-                        { neue.update { it.copy(inspectorVisible = false) } },
-                        Modifier.padding(if (touch) 8.dp else 2.dp),
-                        size = if (touch) 32.dp else 20.dp,
-                        label = "Hide inspector",
-                    )
+                    Action("Hide", { neue.update { it.copy(inspectorVisible = false) } }, Modifier.padding(if (touch) 8.dp else 2.dp), caption = "Hide the inspector")
                 }
             }
         }
         if (card == null) {
             hide()
             Column(Modifier.zenQuiet().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                MuText("Nothing here.", style = MuType.h1(LocalMuFonts.current))
-                Body(
-                    DeskWords.inspectorEmpty(LocalTouchFirst.current),
-                    color = c.ink70,
-                )
+                Title("Nothing here.")
+                Words(DeskWords.inspectorEmpty(LocalTouchFirst.current), quiet = true)
             }
         } else {
             InspectedCard(card, state, neue)
@@ -231,8 +228,8 @@ internal fun ArtSwitch(card: Card, neue: NeueState, modifier: Modifier = Modifie
     val arts = remember(card, own) { neue.artChoices(card) }
     val chosen = neue.prefs.arts[card.id.value]?.takeIf { it in arts } ?: card.id.value
     Row(modifier.fillMaxWidth().height(if (neue.touchFirst) 40.dp else 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Micro("Art", color = c.ink70)
-        Mono(if (arts.size > 1) "${arts.indexOf(chosen) + 1} of ${arts.size}" else "1", Modifier.weight(1f), color = c.ink)
+        Label("Artwork")
+        Words(if (arts.size > 1) "${arts.indexOf(chosen) + 1} / ${arts.size}" else "1", Modifier.weight(1f), maxLines = 1)
         // A card whose reprints share its passcode has one picture in the pool; the
         // person may add their own (1.0.18, `CustomArt`).
         // On a tablet Remove is on the card's hold menu, not beside the arrows; either way
@@ -240,16 +237,15 @@ internal fun ArtSwitch(card: Card, neue: NeueState, modifier: Modifier = Modifie
         val touch = neue.touchFirst
         if (custom != null) {
             if (chosen < 0 && !touch) {
-                MicroLink("Remove", { neue.confirmRemoveArt = card to -chosen })
+                Action("Remove", { neue.confirmRemoveArt = card to -chosen }, opens = true)
             }
             // A picture picked, dropped or pasted, cropped into the art box or kept whole (1.0.34).
             val add = { neue.cropping = ArtCropping(card) }
-            if (touch) MuButton("+ Your own", add, variant = BtnVariant.GHOST, size = BtnSize.SM) else MicroLink("+ Your own", add)
+            Action("Your own", add, opens = true)
         }
         if (arts.size > 1) {
-            val arrow = if (touch) TouchMetrics.ICON.dp else 28.dp
-            IconButton(Icons.ChevronLeft, { neue.stepArt(card, -1) }, size = arrow, label = "Previous art")
-            IconButton(Icons.ChevronRight, { neue.stepArt(card, 1) }, size = arrow, label = "Next art")
+            Glyph("‹", { neue.stepArt(card, -1) }, label = "Previous art")
+            Glyph("›", { neue.stepArt(card, 1) }, label = "Next art")
         }
     }
 }
@@ -265,11 +261,11 @@ private fun Fold(title: String, key: String, neue: NeueState, modifier: Modifier
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHotAsState()
     Column(modifier.fillMaxWidth()) {
-        HRule(color = c.ink25)
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(36.dp)
+                .padding(top = NuGrid.unit * 3)
+                .height(NuGrid.line)
                 .hoverable(source)
                 .cursorPointer(caption = if (open) "Fold" else "Unfold")
                 .clickable(interactionSource = source, indication = null) {
@@ -277,10 +273,10 @@ private fun Fold(title: String, key: String, neue: NeueState, modifier: Modifier
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Micro(title, Modifier.weight(1f), color = if (hovered) c.ink else c.ink70)
-            Mono(if (open) "−" else "+", color = if (hovered) c.ink else c.ink70)
+            Label(title, Modifier.weight(1f))
+            Label(if (open) "−" else "+", quiet = true)
         }
-        if (open) Box(Modifier.fillMaxWidth().padding(bottom = 20.dp)) { content() }
+        if (open) Box(Modifier.fillMaxWidth().padding(bottom = NuGrid.unit * 2)) { content() }
     }
 }
 
@@ -298,8 +294,9 @@ internal fun CardHeading(card: Card, large: Boolean = false, standing: DeckRules
         } else {
             H2(card.name, maxLines = 3)
         }
-        Micro(card.type, color = c.ink70, maxLines = 2)
-        if (standing != null) Micro((if (standing.blocked) "✕ " else "") + standing.words, color = if (standing.blocked) c.ink else c.ink45, maxLines = 2)
+        Label(card.type, quiet = true, maxLines = 2)
+        // In words, ink when it keeps the card out and quiet when not (no ✕, NEUE-UI §3.3).
+        if (standing != null) Label(standing.words, quiet = !standing.blocked, maxLines = 2)
         if (card.category == CardCategory.MONSTER) {
             Row(horizontalArrangement = Arrangement.spacedBy(if (large) 40.dp else 28.dp), modifier = Modifier.padding(top = 4.dp)) {
                 card.level?.let { Stat(if (card.frameType.contains("xyz")) "Rank" else "Level", it.toString()) }
@@ -343,8 +340,8 @@ internal fun Copies(card: Card, state: DeckBuilderState) {
     val total = state.copiesInDeck(card.id)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Micro("Copies", Modifier.weight(1f))
-            Mono("$total of $limit", color = if (total > limit) c.ink else c.ink70)
+            Label("Copies in the deck", Modifier.weight(1f))
+            Words("$total of $limit", medium = total > limit, maxLines = 1)
         }
         listOf(home, DeckSection.SIDE).forEach { section ->
             val count = state.copiesIn(card.id, section)
@@ -371,7 +368,7 @@ internal fun Copies(card: Card, state: DeckBuilderState) {
         val groups = state.groups.ordered()
         if (groups.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Micro("Group", Modifier.weight(1f))
+                Label("Group", Modifier.weight(1f))
                 val current = state.groups.groupOf(card.id)
                 Box(Modifier.background(current?.let { id -> state.groups.byId(id) }?.let { GroupMarkers.hue(it.color) } ?: c.paper).padding(start = 4.dp)) {
                     MuSelect(

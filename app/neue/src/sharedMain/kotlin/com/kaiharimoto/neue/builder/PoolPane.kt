@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
 import com.kaiharimoto.neue.ai.chessy.chessySpot
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
@@ -129,7 +134,7 @@ fun PoolPane(
             .onGloballyPositioned { drag.registerPool(it.boundsInWindow()) }
             .chessySpot(ChessyPoint.POOL)
             // A deck card carried over the pool is let go here: the pool says so (touch swarm, rec 12).
-            .then(if (drag.overPool) Modifier.border(2.dp, c.ink) else Modifier)
+            // (said in the count's line: `Let go to remove`, no frame round the pool)
             // aria-busy: the pool is the region that is working while the card pool syncs.
             .let { if (state.isSyncing) it.cursor(CursorMode.BUSY) else it }
             .padding(start = gutter),
@@ -137,17 +142,15 @@ fun PoolPane(
         Column(
             Modifier.zenQuiet()
                 .let { m -> if (onHeader != null) m.onSizeChanged { onHeader(it.height) } else m }
-                .padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = NuGrid.unit * 3),
+            verticalArrangement = Arrangement.spacedBy(NuGrid.unit),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // On a tablet the field stands between the two icons, so a tap beside
-                // Advanced search never hides the pool (touch swarm, rec 17).
-                // A phone's dock is put away by its grabber, not hidden (v1.3.5).
+            // Board `01-builder`, three lines: the search with `Filters…  Hide`; the lists with `Text  Side`; the count.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                // On a tablet Hide stands before the field, so a tap beside Advanced never hides the pool (touch swarm,
+                // rec 17). A phone's dock is put away by its grabber, not hidden (v1.3.5).
                 if (touch && !neue.phone) {
-                    Tip("Hide the pool") {
-                        IconButton(Icons.PanelLeftClose, { neue.update { it.copy(poolVisible = false) } }, size = TouchMetrics.ICON.dp, label = "Hide pool")
-                    }
+                    Tip("Hide the pool") { Action("Hide", { neue.update { it.copy(poolVisible = false) } }, caption = "Hide the pool") }
                     Gap(width = 12.dp)
                 }
                 MuInput(
@@ -165,62 +168,49 @@ fun PoolPane(
                     modifier = Modifier.weight(1f),
                     imeAction = androidx.compose.ui.text.input.ImeAction.Search,
                 )
-                Kbd("/")
-                // The search pop-out (1.0.19): the window given over to finding cards.
+                Keys("/")
+                // The filters, out under the search (Medium while out or in use), and the search pop-out (1.0.19).
+                val facets = state.filter.activeFacetCount
+                Action(
+                    if (facets > 0) "Filters $facets" else "Filters",
+                    { neue.update { it.copy(filtersOpen = !it.filtersOpen) } },
+                    opens = true,
+                    toggled = neue.prefs.filtersOpen || facets > 0,
+                    caption = if (neue.prefs.filtersOpen) "Fold the filters" else "Every filter, under the search",
+                )
                 Tip("Advanced search: every filter, and the card read large", kbd = DeskShortcuts.chordFor(DeskAction.ADVANCED_SEARCH)?.let(DeskShortcuts::kbd)) {
-                    IconButton(Icons.Search, { neue.studio = Studio(focus = !neue.touchFirst) }, size = if (touch) TouchMetrics.ICON.dp else 28.dp, label = "Advanced search")
+                    Action("Advanced", { neue.studio = Studio(focus = !neue.touchFirst) }, opens = true, caption = "Advanced search")
                 }
                 // Hidden from where it stands (kai, 1.0.19), rather than from the window's bar.
                 if (!touch) {
                     Tip("Hide the pool", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_POOL)?.let(DeskShortcuts::kbd)) {
-                        IconButton(Icons.PanelLeftClose, { neue.update { it.copy(poolVisible = false) } }, label = "Hide pool")
+                        Action("Hide", { neue.update { it.copy(poolVisible = false) } }, caption = "Hide the pool")
                     }
                 }
             }
-            ListsRow(neue)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val shown = state.results.size
-                val meta = buildString {
-                    append(if (shown < state.matchCount) "$shown of ${"%,d".format(state.matchCount)}" else "%,d".format(state.matchCount))
-                    if (state.searchEffects && state.effectMatchCount > 0) append(" · ${state.effectMatchCount} by text")
-                    // Side mode can be seen, not only the word's shade (rec 17).
-                    if (touch && neue.prefs.poolToSide) append(" · double-tap adds to side")
-                }
-                // The pool's size lives here since the title bar gave it up, and so does its sync.
-                if (state.isSyncing) Breathe(running = true)
-                Mono(if (drag.overPool) "Let go to remove" else meta, Modifier.weight(1f), color = if (drag.overPool) c.ink else c.ink70)
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                Box(Modifier.weight(1f)) { ListsRow(neue) }
+                // Also the words printed on the card, and a pool that adds to the side deck (kai, 1.0.14): each a word that
+                // stays on, Medium while on (NEUE-UI §6.5).
                 Tip("Also match the words printed on the card. Prefix name: or text: to choose one") {
-                    // On a tablet the word and its switch are one target (rec 17).
-                    Row(
-                        Modifier.let { if (touch) it.muClickable { onSearchEffects(!state.searchEffects) }.cursorPointer(showsWords = true).padding(vertical = 12.dp) else it },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Micro("Text", color = c.ink45)
-                        MuSwitch(state.searchEffects, onSearchEffects)
-                    }
+                    Toggle(state.searchEffects, onSearchEffects, name = "Text", bar = true)
                 }
-                // kai, 1.0.14: a pool that adds to the side deck, for siding a whole list in.
                 Tip(if (neue.prefs.poolToSide) "Adding to the side deck. Shift adds to the main" else "Add to the side deck with right-click and Enter. Shift adds to the main") {
-                    Row(
-                        Modifier.let { if (touch) it.muClickable { neue.update { p -> p.copy(poolToSide = !p.poolToSide) } }.cursorPointer(showsWords = true).padding(vertical = 12.dp) else it },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Micro(if (touch && neue.prefs.poolToSide) "To side" else "Side", color = if (neue.prefs.poolToSide) c.ink else c.ink45)
-                        MuSwitch(neue.prefs.poolToSide, { on -> neue.update { it.copy(poolToSide = on) } })
-                    }
+                    Toggle(neue.prefs.poolToSide, { on -> neue.update { it.copy(poolToSide = on) } }, name = if (touch && neue.prefs.poolToSide) "To side" else "Side", bar = true)
                 }
-                val facets = state.filter.activeFacetCount
-                MicroLink(
-                    if (facets > 0) "Filters ($facets)" else "Filters",
-                    { neue.update { it.copy(filtersOpen = !it.filtersOpen) } },
-                    color = if (neue.prefs.filtersOpen || facets > 0) c.ink else c.ink45,
-                )
             }
+            val shown = state.results.size
+            val meta = buildString {
+                append(if (shown < state.matchCount) "$shown of ${"%,d".format(state.matchCount)}" else "%,d".format(state.matchCount))
+                if (state.searchEffects && state.effectMatchCount > 0) append(" · ${state.effectMatchCount} by text")
+                // Side mode can be seen, not only the word's shade (rec 17).
+                if (touch && neue.prefs.poolToSide) append(" · double-tap adds to side")
+                // The pool's sync lives here since the title bar gave it up.
+                if (state.isSyncing) append(" · syncing")
+            }
+            Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
         }
         if (neue.prefs.filtersOpen) {
-            HRule(Modifier.zenQuiet())
             // Every facet is a long panel: it scrolls within the upper part of the pool,
             // and the results keep the rest.
             val scroll = rememberScrollState()
@@ -231,8 +221,6 @@ fun PoolPane(
                 ScrollbarFor(scroll)
             }
         }
-        HRule(Modifier.zenQuiet(), color = c.ink)
-
         val grid = rememberLazyGridState()
         // A finger scrolling the results is done typing (touch swarm, rec 10).
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -423,7 +411,7 @@ private fun ListsRow(neue: NeueState) {
                 )
             }
         }
-        MicroLink("+ List", { neue.showList(neue.newList()) }, Modifier.padding(horizontal = 6.dp), color = c.ink45)
-        if (showing != null) MicroLink("Add cards →", { neue.studio = Studio(showing.id, focus = !neue.touchFirst) }, Modifier.padding(start = 6.dp), color = c.ink)
+        Action("New list", { neue.showList(neue.newList()) })
+        if (showing != null) Action("Add cards", { neue.studio = Studio(showing.id, focus = !neue.touchFirst) }, goes = true)
     }
 }

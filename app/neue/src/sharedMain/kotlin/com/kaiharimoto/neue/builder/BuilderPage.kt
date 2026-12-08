@@ -14,7 +14,6 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.shell.BarGap
-import com.kaiharimoto.neue.shell.barEdge
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.collectIsHotAsState
@@ -185,7 +184,7 @@ fun BuilderPage(
                 ZenShield(asleep)
             }
         }
-        DeckColumn(state, neue, drag, Modifier.weight(1f).fillMaxHeight().zIndex(if (asleep) 1f else 0f).barEdge(), groupsBeside = !phone && !panes.groupsInPool)
+        DeckColumn(state, neue, drag, Modifier.weight(1f).fillMaxHeight().zIndex(if (asleep) 1f else 0f), groupsBeside = !phone && !panes.groupsInPool)
         if (panes.inspector > 0f) {
             Box(Modifier.fillMaxHeight().zIndex(1f)) {
                 ResizeRule("Inspector", panes.inspector, scale, neue.touchFirst) { delta -> neue.update(debounce = true) { it.copy(inspectorWidth = it.inspectorWidth - delta) } }

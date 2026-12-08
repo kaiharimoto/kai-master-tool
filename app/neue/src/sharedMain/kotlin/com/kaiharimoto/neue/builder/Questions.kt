@@ -1,5 +1,12 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.theme.NuGrid
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -94,35 +101,44 @@ internal fun QuestionsStrip(state: DeckBuilderState, neue: NeueState) {
         since.now = odds.associate { it.first.id to it.second }
         since.deck = state.deck
     }
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // Board `01-builder`: `Questions  1st 2nd`, each question a line of its name and its two figures (the step its last
+    // edit moved it beside them, quiet), then `New question…`. No box round a question: a press on it opens it.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Micro("Questions", Modifier.weight(1f), color = c.ink70)
-            if (odds.isNotEmpty()) Micro("1st · 2nd", color = c.ink45)
+            Label("Questions", Modifier.weight(1f))
+            if (odds.isNotEmpty()) {
+                Label("1st", Modifier.width(QUESTION_FIGURE), quiet = true, align = TextAlign.End)
+                Label("2nd", Modifier.width(QUESTION_FIGURE), quiet = true, align = TextAlign.End)
+            }
         }
         if (odds.isEmpty()) {
-            Small("Ask what an opening hand must hold — a starter and a hand trap, no more than one brick — and it is counted on every edit.", color = c.ink45)
+            Words("Ask what an opening hand must hold — a starter and a hand trap, no more than one brick — and it is counted on every edit.", quiet = true)
         }
         odds.forEach { (goal, o) ->
             key(goal.id) {
                 Row(
-                    Modifier.fillMaxWidth().border(1.dp, c.ink25).cursorPointer(caption = "Edit").muClickable { state.openGoal(goal.id) }.padding(horizontal = 8.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().heightIn(min = NuGrid.line).cursorPointer(caption = "Edit", showsWords = true).muClickable { state.openGoal(goal.id) },
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(NuGrid.unit),
                 ) {
-                    RowText(goal.name.ifBlank { "A question" }, Modifier.weight(1f), color = c.ink, maxLines = 1)
+                    Words(goal.name.ifBlank { "A question" }, Modifier.weight(1f), maxLines = 1)
                     if (o == null) {
-                        Mono("--", color = c.ink45)
+                        Words("–", Modifier.width(QUESTION_FIGURE * 2), quiet = true, align = TextAlign.End)
                     } else {
                         val step = moved(o.first, since.before[goal.id]?.first)
-                        if (step.isNotEmpty()) Mono(step, color = c.ink70)
-                        Mono(pair(o), color = c.ink)
+                        if (step.isNotEmpty()) Label(step, quiet = true)
+                        Words(pctBare(o.first), Modifier.width(QUESTION_FIGURE), maxLines = 1, align = TextAlign.End)
+                        Words(pctBare(o.second), Modifier.width(QUESTION_FIGURE), maxLines = 1, align = TextAlign.End)
                     }
                 }
             }
         }
-        MuButton("New question", { state.newGoal() }, variant = BtnVariant.GHOST, size = BtnSize.SM, icon = Icons.Plus, modifier = Modifier.fillMaxWidth())
+        Action("New question", { state.newGoal() }, opens = true)
     }
 }
+
+/** A figure's column under `1st` and `2nd`, as the Groups panel's. */
+private val QUESTION_FIGURE = 32.dp
 
 /** The goal open in the editor: its name, an ask per group, a condition, and what it comes out at as it is written. */
 @OptIn(ExperimentalLayoutApi::class)
