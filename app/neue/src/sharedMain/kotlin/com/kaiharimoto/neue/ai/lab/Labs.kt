@@ -261,7 +261,7 @@ class Labs(
     }
 
     fun day(): LabBudget.Day = read(LabPaths.SPEND)?.let { runCatching { json.decodeFromString(LabBudget.Day.serializer(), it) }.getOrNull() }
-        ?.takeIf { it.date == today() } ?: LabBudget.Day(today())
+        ?.let { LabBudget.on(it, today()) } ?: LabBudget.Day(today())
 
     private fun today() = LocalDate.now().toString()
 
@@ -570,7 +570,7 @@ class Labs(
 
     /** kai's budget, from Settings › Lab alone (`LabLawTest`): never Ai's, never the operator's (`OperatorReach`). */
     internal fun setBudget(p: LabPrefs) {
-        h.neue.update { it.copy(lab = LabPrefs(p.runTokens.coerceAtLeast(0), p.runCents.coerceAtLeast(0), p.dayTokens.coerceAtLeast(0), p.dayCents.coerceAtLeast(0), p.allowed)) }
+        h.neue.update { it.copy(lab = LabPrefs(p.runTokens.coerceAtLeast(0), p.runCents.coerceAtLeast(0), p.dayTokens.coerceAtLeast(0), p.dayCents.coerceAtLeast(0), p.allowed, p.totalCents.coerceAtLeast(0))) }
     }
 
     /** The lab in a few lines: what runs, the day's spend, each trial and where it stands. */
@@ -579,6 +579,7 @@ class Labs(
         val d = day()
         appendLine("Lab: ${running?.let { "running ${it.first}, run ${it.second}" } ?: "nothing running"}${said.takeIf { it.isNotBlank() }?.let { " · last: $it" } ?: ""}")
         appendLine("Today: ${d.tokens} of ${prefs.dayTokens} tokens, ${"%.2f".format(d.cents / 100)} of ${"%.2f".format(prefs.dayCents / 100.0)} dollars at list price; a run may take ${prefs.runTokens} tokens or ${"%.2f".format(prefs.runCents / 100.0)} dollars.")
+        appendLine("In all: ${"%.2f".format(d.allCents / 100)} of kai's ${"%.2f".format(prefs.totalCents / 100.0)} dollars (${d.allTokens} tokens).")
         appendLine("Variants: ${variants().joinToString { it.id }}")
         trials().forEach { t ->
             val rs = runs(t.id)

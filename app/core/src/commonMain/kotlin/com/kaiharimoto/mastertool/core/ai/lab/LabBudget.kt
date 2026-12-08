@@ -26,12 +26,15 @@ data class LabPrefs(
      * default: no run starts without it ([LabBudget.startRefusal]), and only Settings › The harness lab turns it on.
      */
     val allowed: Boolean = false,
+    /** The most the lab may spend in all, at list price, in US cents: kai's $20 for the trials (2026-12-08). */
+    val totalCents: Int = TOTAL_CENTS,
 ) {
     companion object {
         const val RUN_TOKENS = 8_000_000L
         const val RUN_CENTS = 200
         const val DAY_TOKENS = 60_000_000L
         const val DAY_CENTS = 1_000
+        const val TOTAL_CENTS = 2_000
     }
 }
 
@@ -45,9 +48,9 @@ object LabBudget {
     /** Why nothing runs before kai's yes ([LabPrefs.allowed]). */
     const val NOT_ALLOWED = "kai has not allowed trials on this computer yet: Settings › The harness lab › Allow trials. Nothing runs before that."
 
-    /** A day's spend so far, kept in `lab/spend.json` by local date. */
+    /** A day's spend so far, kept in `lab/spend.json` by local date, and everything the lab has spent ([allTokens], [allCents]), never reset. */
     @Serializable
-    data class Day(val date: String = "", val tokens: Long = 0, val cents: Double = 0.0)
+    data class Day(val date: String = "", val tokens: Long = 0, val cents: Double = 0.0, val allTokens: Long = 0, val allCents: Double = 0.0)
 
     /**
      * Why a run may not start now, or null: the day's spend with one more whole run would pass the day's cap. A run is
@@ -59,6 +62,9 @@ object LabBudget {
             "The lab's day: ${grouped(day.tokens)} of ${grouped(prefs.dayTokens)} tokens spent, and a run may take ${grouped(prefs.runTokens)}. It waits for tomorrow, or kai's Settings."
         day.cents + prefs.runCents > prefs.dayCents ->
             "The lab's day: ${dollars(day.cents)} of ${dollars(prefs.dayCents.toDouble())} spent at list price, and a run may take ${dollars(prefs.runCents.toDouble())}. It waits for tomorrow, or kai's Settings."
+        // kai's total: a run is reserved whole, so the lab never ends over it.
+        day.allCents + prefs.runCents > prefs.totalCents ->
+            "The lab's total: ${dollars(day.allCents)} of ${dollars(prefs.totalCents.toDouble())} spent at list price, and a run may take ${dollars(prefs.runCents.toDouble())}. Nothing more runs unless kai raises it in Settings."
         else -> null
     }
 
@@ -71,9 +77,15 @@ object LabBudget {
 
     /** [day] with [spent] added, rolled over to [today] when the date changed. */
     fun add(day: Day, today: String, spent: Usage, cents: Double?): Day {
-        val base = if (day.date == today) day else Day(today)
-        return base.copy(tokens = base.tokens + tokens(spent), cents = base.cents + (cents ?: 0.0))
+        val base = if (day.date == today) day else Day(today, allTokens = day.allTokens, allCents = day.allCents)
+        return base.copy(
+            tokens = base.tokens + tokens(spent), cents = base.cents + (cents ?: 0.0),
+            allTokens = base.allTokens + tokens(spent), allCents = base.allCents + (cents ?: 0.0),
+        )
     }
+
+    /** What a day's record reads as on [today]: its day's spend once the date has passed, the lab's whole spend always. */
+    fun on(day: Day, today: String): Day = if (day.date == today) day else Day(today, allTokens = day.allTokens, allCents = day.allCents)
 
     private fun grouped(n: Long): String = n.toString().reversed().chunked(3).joinToString(",").reversed()
 

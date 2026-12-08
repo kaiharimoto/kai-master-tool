@@ -47,6 +47,7 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
     var runD by remember(prefs.runCents) { mutableStateOf(dollars(prefs.runCents)) }
     var dayM by remember(prefs.dayTokens) { mutableStateOf((prefs.dayTokens / 1_000_000).toString()) }
     var dayD by remember(prefs.dayCents) { mutableStateOf(dollars(prefs.dayCents)) }
+    var allD by remember(prefs.totalCents) { mutableStateOf(dollars(prefs.totalCents)) }
     val keep = {
         labs.setBudget(
             LabPrefs(
@@ -55,6 +56,7 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
                 dayTokens = (dayM.toLongOrNull() ?: (prefs.dayTokens / 1_000_000)) * 1_000_000,
                 dayCents = cents(dayD) ?: prefs.dayCents,
                 allowed = prefs.allowed,
+                totalCents = cents(allD) ?: prefs.totalCents,
             ),
         )
     }
@@ -68,8 +70,9 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
     }
     row(
         "Its budget",
-        "The most one run and one day of the lab may spend: millions of tokens of every kind (cached ones count), and dollars " +
-            "at list price where the app knows the model's. A run is stopped at its budget; a day's is checked before each run.",
+        "The most one run, one day and all the trials together may spend: millions of tokens of every kind (cached ones count), " +
+            "and dollars at list price where the app knows the model's. A run is stopped at its budget; a day's and the total are " +
+            "checked before each run, a whole run at a time.",
         null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -85,8 +88,13 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
                 Small("M tokens, dollars", color = c.ink70)
                 MuInput(dayD, { dayD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), mono = true, dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
             }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Small("In all, dollars", color = c.ink70)
+                MuInput(allD, { allD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), mono = true, dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
+            }
             val d = labs.day()
             Small("Spent today: ${d.tokens / 1_000_000.0} M tokens, " + dollars(d.cents.toInt()) + " dollars", color = c.ink70)
+            Small("Spent in all: " + dollars(d.allCents.toInt()) + " of " + dollars(prefs.totalCents) + " dollars", color = c.ink70)
         }
     }
 

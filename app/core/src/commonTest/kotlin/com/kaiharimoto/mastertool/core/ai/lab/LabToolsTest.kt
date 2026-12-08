@@ -59,13 +59,22 @@ class LabToolsTest {
         assertNull(LabBudget.startRefusal(prefs, LabBudget.Day("2026-12-08", 1_999, 0.0)))
         assertNotNull(LabBudget.startRefusal(prefs, LabBudget.Day("2026-12-08", 2_001, 0.0)))
         assertNotNull(LabBudget.startRefusal(prefs, LabBudget.Day("2026-12-08", 0, 51.0)))
+        // kai's total (2026-12-08: $20 for the trials): a run is reserved whole against it, and it carries across days.
+        assertEquals(2_000, LabPrefs().totalCents)
+        val roomy = prefs.copy(dayCents = 100_000, totalCents = 1_000)
+        assertNull(LabBudget.startRefusal(roomy, LabBudget.Day("2026-12-08", allCents = 950.0)))
+        assertTrue(LabBudget.startRefusal(roomy, LabBudget.Day("2026-12-08", allCents = 951.0))!!.startsWith("The lab's total"))
+        val spent = LabBudget.add(LabBudget.Day("2026-12-07", 5, 40.0, 5, 40.0), "2026-12-08", com.kaiharimoto.mastertool.core.ai.Usage(input = 10), 2.0)
+        assertEquals(LabBudget.Day("2026-12-08", 10, 2.0, 15, 42.0), spent)
+        assertEquals(LabBudget.Day("2026-12-09", allTokens = 15, allCents = 42.0), LabBudget.on(spent, "2026-12-09"))
         assertNull(LabBudget.stopRefusal(prefs, Usage(input = 500, output = 100), 10.0))
         assertNotNull(LabBudget.stopRefusal(prefs, Usage(input = 500, output = 100, cacheRead = 400), 10.0))
         assertNotNull(LabBudget.stopRefusal(prefs, Usage(input = 1), 50.0))
         // Unpriced: the tokens alone hold.
         assertNull(LabBudget.stopRefusal(prefs, Usage(input = 1), null))
         val day = LabBudget.add(LabBudget.Day("2026-12-07", 2_500, 90.0), "2026-12-08", Usage(input = 10, cacheRead = 5), 1.5)
-        assertEquals(LabBudget.Day("2026-12-08", 15, 1.5), day)
-        assertEquals(LabBudget.Day("2026-12-08", 30, 3.0), LabBudget.add(day, "2026-12-08", Usage(output = 15), 1.5))
+        // A new day starts the day's count afresh; the lab's whole spend goes on counting (here from a record kept before it).
+        assertEquals(LabBudget.Day("2026-12-08", 15, 1.5, 15, 1.5), day)
+        assertEquals(LabBudget.Day("2026-12-08", 30, 3.0, 30, 3.0), LabBudget.add(day, "2026-12-08", Usage(output = 15), 1.5))
     }
 }

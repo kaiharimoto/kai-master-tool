@@ -183,6 +183,8 @@ class OldDataTest {
         assertEquals(com.kaiharimoto.mastertool.core.ai.lab.LabPrefs(1000, 5, 9000, 50), lab.lab)
         // A budget written before kai's yes existed is a budget without it: no trial runs until kai turns it on.
         assertFalse(lab.lab.allowed)
+        // kai's total ($20, 2026-12-08) applies to a budget stored before it.
+        assertEquals(2_000, lab.lab.totalCents)
     }
 
     @Test
