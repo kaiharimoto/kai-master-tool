@@ -67,7 +67,7 @@ jobs:
 
   soak:
     needs: plan
-    name: Soak (${{ matrix.id && format('{0}, ', matrix.id) || '' }}${{ matrix.renderer }}, ${{ matrix.motion }}, ambient ${{ matrix.ambient }}${{ matrix.crews && format(', crews {0}', matrix.crews) || '' }})
+    name: Soak (${{ (matrix.as || matrix.id) && format('{0}, ', matrix.as || matrix.id) || '' }}${{ matrix.renderer }}, ${{ matrix.motion }}, ambient ${{ matrix.ambient }}${{ matrix.crews && format(', crews {0}', matrix.crews) || '' }})
     strategy:
       fail-fast: false
       matrix:
@@ -130,6 +130,15 @@ jobs:
           if [ "$crews" != "0" ]; then
             sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-Dneue.soak.crews=$crews\njava-options=-Dneue.soak.server=http://127.0.0.1:18765/v1|" "$cfg"
           fi
+          # What a crew leaves, split (docs/PERFORMANCE.md §2.2j), measuring only and never in a shipped start: a run's "gc"
+          # makes one full collection after each crew and at the rest, so the heap after the last collection is the live set;
+          # its "nmt" turns on Native Memory Tracking, read from inside after each crew (the soak's NMT lines say what it costs).
+          if [ "${{ matrix.gc || 'false' }}" = "true" ]; then
+            sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-Dneue.soak.gc=true|" "$cfg"
+          fi
+          if [ "${{ matrix.nmt || 'off' }}" = "summary" ]; then
+            sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-XX:NativeMemoryTracking=summary|" "$cfg"
+          fi
           cat "$cfg"
 
       - name: Run and sample
@@ -141,6 +150,7 @@ jobs:
           CREWS: ${{ matrix.crews || '0' }}
           WINDOW: ${{ matrix.window || 'normal' }}
           POINTER: ${{ matrix.pointer || 'never' }}
+          NMT: ${{ matrix.nmt || 'off' }}
         run: |
           . tools/configs/windows.ps1
           $exe = Get-ChildItem app/neue/build/compose/binaries/main/app/*/*.exe | Select-Object -First 1
@@ -162,8 +172,32 @@ jobs:
           $next = $start
           $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $i = 0
+          # NMT at each point the soak asks for it (docs/PERFORMANCE.md §2.2j): the app's runtime is jlink'd, and its
+          # DiagnosticCommand bean offers JFR.configure alone, so this JDK's jcmd reads the app's own JVM (the second process,
+          # its pid in its log) from outside while the app holds still.
+          $nmtOut = "$env:RUNNER_TEMP/nmt.txt"
+          $appLog = "$env:APPDATA/NeueMasterTool/logs/neue.log"
+          $nmtSeen = 0
+          $nmtNext = Get-Date
+          $appPid = $null
           while ((Get-Date) -lt $end) {
             if ($p.HasExited) { Write-Host "::error::the app ended after $(((Get-Date) - $start).TotalSeconds) s"; break }
+            if ($env:NMT -eq 'summary' -and (Get-Date) -ge $nmtNext -and (Test-Path $appLog)) {
+              $nmtNext = (Get-Date).AddSeconds(2)
+              $asked = @(Select-String -Path $appLog -Pattern 'soak: NMT read here, (.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+              if ($asked.Count -gt $nmtSeen) {
+                if (-not $appPid) {
+                  $m = Select-String -Path $appLog -Pattern 'started .*? process (\d+) ' | Select-Object -First 1
+                  if ($m) { $appPid = $m.Matches[0].Groups[1].Value }
+                }
+                foreach ($at in $asked[$nmtSeen..($asked.Count - 1)]) {
+                  "=== $at ===" | Out-File $nmtOut -Append -Encoding utf8
+                  if ($appPid) { & "$env:JAVA_HOME/bin/jcmd.exe" $appPid VM.native_memory summary 2>&1 | Out-File $nmtOut -Append -Encoding utf8 }
+                  else { "(no process in the app's log)" | Out-File $nmtOut -Append -Encoding utf8 }
+                }
+                $nmtSeen = $asked.Count
+              }
+            }
             if ($env:MOTION -eq 'moving') {
               $i++
               $x = [int]($screen.Width * (0.2 + 0.6 * (($i % 200) / 200.0)))
@@ -187,6 +221,7 @@ jobs:
           if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/soak" | Out-Null
           Copy-Item $out "$env:RUNNER_TEMP/soak/"
+          if (Test-Path $nmtOut) { Copy-Item $nmtOut "$env:RUNNER_TEMP/soak/" }
           Copy-Item "$env:APPDATA/NeueMasterTool/logs/*" "$env:RUNNER_TEMP/soak/" -ErrorAction SilentlyContinue
           if (Test-Path "$env:RUNNER_TEMP/first-start") { Copy-Item "$env:RUNNER_TEMP/first-start" "$env:RUNNER_TEMP/soak/first-start" -Recurse }
           Get-ChildItem "$env:APPDATA/NeueMasterTool" -Filter "hs_err*" -Recurse -ErrorAction SilentlyContinue | Copy-Item -Destination "$env:RUNNER_TEMP/soak/"
@@ -198,12 +233,13 @@ jobs:
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       # An entry of kai's configurations is held to its own soak budget, and to the state it claims (its window, its faces).
+      # A run named apart ("as") seeds an entry's state for a measurement of its own (§2.2j), so no entry's verdict is its.
       - name: kai's configuration, held to its budget
-        if: ${{ matrix.id }}
+        if: ${{ matrix.id && !matrix.as }}
         run: python3 tools/configs/kai.py soak-verdict "$RUNNER_TEMP/soak" "${{ matrix.id }}" | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: memory-soak-${{ matrix.id || format('{0}-{1}-{2}-crews{3}', matrix.renderer, matrix.motion, matrix.ambient, matrix.crews || '0') }}
+          name: memory-soak-${{ matrix.as || matrix.id || format('{0}-{1}-{2}-crews{3}', matrix.renderer, matrix.motion, matrix.ambient, matrix.crews || '0') }}
           path: ${{ runner.temp }}/soak

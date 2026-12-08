@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.lang.management.ManagementFactory
 import java.net.URI
 
 /**
@@ -28,11 +29,26 @@ import java.net.URI
  *
  * Off in every shipped start: both options are needed, and a server anywhere but this machine (127.0.0.1, localhost) is
  * refused, so nothing it sets up can send a word off the computer.
+ *
+ * A crew is counted as a crew (`docs/PERFORMANCE.md` §2.2j): since the supervisor cues a root on when it runs out of rounds
+ * (`CrewCarryOn`), one crew is several runs of the panel, its legs, and `AiState.startCrew` refuses while one is under way.
+ * So a crew is over when its crew is (`CrewSnapshot.over`, or a limit), each leg and each crew is said with the crew's id,
+ * and a refused start is said and waited out. With `-Dneue.soak.gc=true` (the soak's own, never a shipped start) one full
+ * collection follows each crew's minute-after line and the rest at the end, so the minute line's heap after the last
+ * collection is the live set. With `-XX:NativeMemoryTracking=summary` in the soak's `.cfg`, each of those points says "soak:
+ * NMT read here" and holds still while the runner's jcmd reads NMT's summary: the JVM's own native memory by kind.
  */
 internal object SoakCrews {
     private val crews: Int = System.getProperty("neue.soak.crews")?.toIntOrNull()?.coerceIn(0, 50) ?: 0
     private val server: String? = System.getProperty("neue.soak.server")
         ?.takeIf { url -> runCatching { URI(url).let { it.scheme == "http" && it.host in setOf("127.0.0.1", "localhost") } }.getOrDefault(false) }
+
+    private val gc: Boolean = System.getProperty("neue.soak.gc") == "true"
+
+    /** Native Memory Tracking is on in this JVM (the soak's `.cfg` alone turns it on). */
+    private val nmt: Boolean = runCatching {
+        ManagementFactory.getRuntimeMXBean().inputArguments.any { it.startsWith("-XX:NativeMemoryTracking=") && !it.endsWith("=off") }
+    }.getOrDefault(false)
 
     /** Whether this start was asked to run a soak's crews. */
     val asked: Boolean get() = crews > 0 && server != null
@@ -62,21 +78,91 @@ internal object SoakCrews {
         DiagnosticLog.event("soak: settled")
         // not ambient: the soak's crews one after another, only under -Dneue.soak.crews; it draws nothing and ends with them
         for (n in 1..crews) {
-            withContext(Dispatchers.Main) {
+            val id = start(h, n) ?: continue
+            DiagnosticLog.event("soak: crew $n started · crew $id")
+            // Its legs: each ends with the panel's run, and the supervisor may cue the root on at once (CrewCarryOn).
+            var leg = 0
+            // not ambient: a soak crew's legs, one panel run each, only under -Dneue.soak.crews; it ends with the crew
+            while (true) {
+                delay(3_000)
+                val ended = withTimeoutOrNull(15 * 60_000L) { snapshotFlow { h.ai.running }.first { !it } } != null
+                leg++
+                // The cue comes at the root's answer: the next leg is under way within moments, or the crew is over.
+                withTimeoutOrNull(20_000) { snapshotFlow { h.ai.running || over(h, id) }.first { it } }
+                val goesOn = ended && h.ai.running && !over(h, id) && leg < LEGS_MOST
+                if (goesOn) {
+                    DiagnosticLog.event("soak: crew $n leg $leg ended · crew $id · ${DiagnosticSystem.memory()}")
+                    continue
+                }
+                val how = when {
+                    !ended -> "did not end in 15 minutes"
+                    over(h, id) -> "ended"
+                    else -> "ended (its crew not over, nothing under way)"
+                }
+                DiagnosticLog.event("soak: crew $n $how · crew $id, $leg ${if (leg == 1) "leg" else "legs"} · ${DiagnosticSystem.memory()}")
+                break
+            }
+            delay(60_000)
+            DiagnosticLog.event("soak: a minute after crew $n · crew $id · ${DiagnosticSystem.memory()}")
+            measure("after crew $n")
+        }
+        DiagnosticLog.event("soak: every crew ended")
+        if (gc) {
+            // The rest: what stays with nothing to do, read again once it has stood a while.
+            delay(REST_MS)
+            DiagnosticLog.event("soak: at rest, ${REST_MS / 60_000} minutes after the last crew · ${DiagnosticSystem.memory()}")
+            measure("at rest")
+        }
+    }
+
+    /** Starts crew [n], waiting out a run under way (startCrew refuses one); its conversation, or null when it never started. */
+    private suspend fun start(h: NeueHolders, n: Int): String? {
+        // not ambient: a soak crew's start, tried three times while a run is under way, only under -Dneue.soak.crews
+        repeat(3) { attempt ->
+            val id = withContext(Dispatchers.Main) {
                 h.ai.startCrew(
                     "Soak crew $n: look the deck's cards up one by one and say what each does.",
                     RunProfile.preset(RunProfile.LOOK_ONLY).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 10).sanitised()),
                     by = "soak",
                 )
             }
-            DiagnosticLog.event("soak: crew $n started")
-            // Its answer done: the panel's run ends when the root has answered (its 24 rounds, at the stand-in's pace).
-            delay(3_000)
-            val ended = withTimeoutOrNull(15 * 60_000L) { snapshotFlow { h.ai.running }.first { !it } } != null
-            DiagnosticLog.event("soak: crew $n ${if (ended) "ended" else "did not end in 15 minutes"} · ${DiagnosticSystem.memory()}")
-            delay(60_000)
-            DiagnosticLog.event("soak: a minute after crew $n · ${DiagnosticSystem.memory()}")
+            if (id != null) return id
+            DiagnosticLog.event("soak: crew $n refused (try ${attempt + 1}): the panel's run is under way, so it waits for it to end")
+            withTimeoutOrNull(15 * 60_000L) { snapshotFlow { h.ai.running }.first { !it } }
+            delay(5_000)
         }
-        DiagnosticLog.event("soak: every crew ended")
+        DiagnosticLog.event("soak: crew $n never started")
+        return null
     }
+
+    /** The crew in [conversation] is over: finished, stopped, or at a limit (as `Crews.tellEnds` says its end). */
+    private fun over(h: NeueHolders, conversation: String): Boolean =
+        h.ai.crews.shown[conversation]?.let { it.over || it.limit != null } == true
+
+    /**
+     * With `-Dneue.soak.gc=true`, one full collection and then the minute line, whose heap after the last collection is then
+     * the live set; and NMT's summary when the soak's `.cfg` turned it on. Measuring only.
+     */
+    private suspend fun measure(at: String) {
+        if (gc) {
+            withContext(Dispatchers.Default) { System.gc() }
+            DiagnosticLog.event("soak: the live set $at, after a full collection · ${DiagnosticSystem.memory()}")
+        }
+        if (nmt) {
+            // The packaged runtime's DiagnosticCommand bean offers JFR.configure alone (its jlink'd modules; measured
+            // 2026-12-08), so NMT is read from outside by the runner's own jcmd: this line asks, and the app holds still.
+            DiagnosticLog.event("soak: NMT read here, $at")
+            delay(NMT_HOLD_MS)
+        }
+    }
+
+    /** At most this many legs a crew: CrewCarryOn's own ceiling is 40 cues. */
+    private const val LEGS_MOST = 41
+
+    /** How long the app holds still after asking for NMT, for the runner's jcmd to read it. */
+    private const val NMT_HOLD_MS = 15_000L
+
+    /** How long the soak lets the app stand after its last crew before reading the rest. */
+    private const val REST_MS = 10 * 60_000L
+
 }

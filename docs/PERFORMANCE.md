@@ -454,6 +454,155 @@ rise, none past the take's end). The camera alone is still timed and said beside
 CPU the app's own work during a take takes from the camera is not an emulator's question**: it is kai's PC's and the Windows
 soak's. `TakeRateTest` holds every reading above with its count to the rule (each passes), and a stall at 30 a second to failing.
 
+### 2.2j What a crew leaves, split (the harness's crew soak 48063425900)
+
+Two soaks on `windows-latest` (2026-12-08, `claude/harness` bed1215a): kai-seeded, Chessy docked on the Builder, the stand-in
+paced at 0.15 s a chunk, `-Dneue.soak.crews=8`, ambient as shipped; one minimised, one with its window normal. **Direct3D on
+a hosted runner is WARP**, Microsoft's software rasterizer inside the process, not a GPU driver. Read from the app's own
+minute lines: the soak's `samples.csv` reads jpackage's launcher (1 MB private in every sample), as the class archive's first
+proof did (§2.5b), so the summary rightly reads the app's lines first.
+
+**The eight "crews" are two.** Since G1 (`CrewCarryOn`, f47d7ded, which the first crew soak's code at 89eac8f8 did not have)
+the supervisor cues a crew's root on when it runs out of rounds. The soak waits for the panel's run to end and starts its
+next crew a minute later, but `AiState.startCrew` refuses while a run is under way (`if (!crews.here || running) return
+null`), and the cued run still was. Each log names one crew for the soak's crews 1–4 and another for 5–8, cued after the
+first, second and third leg and "stopped cueing: 3 cues in a row changed nothing (out of rounds)" after the fourth. So the
+summary's "per crew" is per leg of a crew whose conversation, sent whole every round, keeps growing. A whole crew cost 41 and
+59 MB minimised, 190 and 102 MB with the window: the order of kai's 70–90.
+
+Private bytes split by the minute line's own fields: the heap committed, non-heap (metaspace, class space, compiled code),
+and the rest (the JVM's GC structures, thread stacks and symbols, and everything that is not the JVM's: Skia, WARP, fonts,
+the C runtime). The heap in use is in brackets. With no collection at rest it is garbage and live together, so it is an upper
+bound on the live set.
+
+| MB | a minute in | after crew A (4 legs) | after crew B (4 legs) | 13 min at rest, 0 frames |
+|---|---|---|---|---|
+| **minimised**: private | 717 | 758 | 817 | 817 |
+| — heap committed (in use) | 148 (116) | 204 (98) | 246 (92) | 246 (98–99) |
+| — non-heap | 120 | 126 | 126 | 126 |
+| — the rest | 449 | 428 | 445 | 445 |
+| **window normal**: private | 730 | 920 | 1,022 | 1,020 |
+| — heap committed (in use) | 160 (101) | 248 (125) | 304 (138) | 304 (145–146) |
+| — non-heap | 123 | 136 | 139 | 139 |
+| — the rest | 447 | 536 | 579 | 577 |
+
+1. **With nothing drawn, a crew's memory is the Java heap G1 committed.** From a minute in to the end the heap committed rose
+   98 MB of the 100. Non-heap rose 6 MB, and the rest is flat (449 → 445). Threads come back to 21 (35 during a crew) and
+   direct buffers to 9 MB. The heap in use at rest is at most 99 MB, after crew A and after crew B alike. So whatever the
+   crews keep alive (sessions, transcripts, logs) is inside that bound, while 147 MB of committed heap sits unused.
+2. **Drawn, it adds two things.** The heap committed rose 144 MB against 98: drawing makes garbage (Compose's frames, the
+   panel laying out streamed answers), and G1 grew to meet it. The rest rose 130 MB against nothing. It rose 56 MB in the
+   minute crew A began streaming into the drawn panel and 11 more by its first leg's end, then by steps: +5, +10 and +7 a
+   leg, +41 at crew B's first, then 575, 551 and 579. It falls as well as rises and holds flat at 0 frames, so it reads as
+   caches filling toward a size and being trimmed. A leak per frame like Chessy's mesh (§1) would have shown as a slope over
+   the 15,000 or so frames drawn during the crews. On WARP those caches are Skia's (glyphs, text blobs, pictures) and WARP's
+   own; on kai's card they are the GPU resource cache and the driver's. Which of them it is, the run cannot say.
+3. **"Flat, not returned" is a kept heap, not a leak, as far as these lines can tell.** Both at rest hold more than half of
+   their committed heap unused, and the unused part is what private bytes keep. A leak would show as **the heap in use right
+   after a full collection (the live set) rising from crew to crew**: that is the reading that tells them apart, and it is
+   not in the log. For the rest, the same applies: after a second, identical crew, a cache has stopped growing and a leak
+   grows by the same again.
+
+**What G1 gives back, measured** (JDK 21 here on Linux, `-Xmx4g`, the initial heap 256 MB as on a 16 GB machine; 90 arrays of
+1 MB kept, each filling a 2 MB region, so 181 MB live settled; eight bursts of about 1.2 GB of garbage that each keep one more
+array; then a minute idle; the live set at the end 197 MB):
+
+| setting | committed after the eighth burst | committed at rest, after a collection |
+|---|---|---|
+| as shipped (no collection at rest: in use stays 413) | 502 | 502 |
+| `-XX:G1PeriodicGCInterval=15000` | 466 | 466 (collected: in use 197) |
+| the same and `-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30` | 286 | 286 |
+| `System.gc()` once at rest | 524 | 524 |
+| `System.gc()` and the ratios 10/30 | 444 | 284 |
+
+A collection gives committed heap back only when more than `MaxHeapFreeRatio` of it is free afterwards (70 % unless set), so
+G1 keeps up to about 3.3 times the live set however often it collects. The soaks' heaps (246 and 304 MB over at most 99 and
+146 live) are inside that, which is why nothing came back and why a periodic collection alone would not give it back either.
+With 30 % it keeps about 1.4 times the live set: about 140 MB minimised and 210 MB with the window, 100 MB less each at rest.
+The ratios also hold the heap smaller while working (286 against 466 here), so they cost collections then.
+`G1PeriodicGCInterval` and both ratios are `manageable`: the app could set them from inside through
+`HotSpotDiagnosticMXBean.setVMOption` (the packaged runtime has `jdk.management`), for example once Ambient has rested a few
+minutes, with no launcher change. It changes no pixels. It is a JVM behaviour for kai's PC to decide, after a soak before and
+after.
+
+**The soak's answer, with crews counted as crews** (48077019605 on 8f82ae09, 2026-12-08; `windows-latest`, so WARP; seeded as
+kai-crews-chessy-builder; three crews of four legs each; `gc` on; read from the app's own lines):
+
+| MB | a minute in | after crew 1 | after crew 2 | after crew 3 | 10 min at rest |
+|---|---|---|---|---|---|
+| **minimised**: private | 733 | 792 | 807 | 825 | 825 |
+| — the live set (after a full collection) | — | 80 | 80 | 81 | 81 |
+| — heap committed | 160 | 230 | 254 | 256 | 256 |
+| — non-heap | 120 | 126 | 127 | 128 | 128 |
+| — the rest | 453 | 436 | 426 | 441 | 441 |
+| **window normal**: private | 707 | 876 | 965 | 1,014 | 926 |
+| — the live set | — | 81 | 81 | 81 | 81 |
+| — heap committed | 144 | 232 | 288 | 294 | 294 |
+| — non-heap | 121 | 133 | 136 | 138 | 138 |
+| — the rest | 442 | 511 | 541 | 582 | 494 |
+
+- **No leak in the Java heap.** The live set is 80–81 MB after every crew and at rest, in both runs.
+- **What grows is committed heap G1 keeps.** It ends at 256 and 294 MB over a live set of 81, about 3.2 and 3.6 times it, near
+  the 3.3 times that `MaxHeapFreeRatio`'s 70 % allows. Each crew adds less than the one before: private bytes at each crew's
+  end rose 52, 38 and 2 MB minimised, and 169, 90 and 49 MB with the window. The heap is reaching the size the crews' garbage
+  asks of it, not growing by a crew's share for ever.
+- **Drawn, the native part is memory dead Java objects held.** It rose with each crew (511 → 541 → 582). Within a minute of
+  the last crew's forced collection it fell 88 MB (582 → 494; private bytes 1,014 → 926), with the heap committed and
+  non-heap unchanged. In the harness's run, with no collection at rest, it stayed at 577–579 for 13 minutes. The likely holders
+  are Skia's wrappers (the paragraphs, pictures and images laid out as answers stream into the panel), whose native memory goes
+  only when the collector finds them dead (an inference; NMT's run below shows it is outside the JVM and freed by
+  collections); G1 does not collect at rest. **A collection alone frees that part**, whatever the
+  free ratio, so a periodic collection while idle would give back the drawn native memory even with the default ratios. The
+  committed heap needs `MaxHeapFreeRatio` lowered as well. Minimised, the native part stays flat (453 → 441). One more drop of
+  19 MB came there at 14:57 with nothing running, unexplained.
+
+**NMT's split** (48089193633 on efeffa25, the window normal, the same setup with `"nmt": "summary"`; NMT read by the runner's
+`jcmd` within 15 s of each point; `nmt.txt` in the artifact):
+
+| MB | after crew 1 | after crew 2 | after crew 3 | 10 min at rest |
+|---|---|---|---|---|
+| private | 909 | 996 | 953 | 945 |
+| the live set | 80 | 80 | 80 | 80 |
+| **the JVM's own, by NMT** | 486 | 518 | 512 | 513 |
+| — the Java heap (committed) | 250 | 288 | 280 | 280 |
+| — metaspace, class space and compiled code | 130 | 134 | 137 | 137 |
+| — the rest of the JVM's (GC 46–47, symbols 36, arenas, threads, NMT) | 106 | 96 | 95 | 96 |
+| **not the JVM's** (private less NMT's total: Skia, WARP, fonts, AWT, the C runtime) | 423 | 478 | 441 | 432 |
+| NMT itself | 4.9 | 5.0 | 5.0 | 5.0 |
+
+- **The JVM's own native memory does not grow with crews.** Beyond the heap and its metadata it holds at 95–106 MB: no
+  threads left behind (2 MB of stacks), no direct buffers, no arenas kept.
+- **What moves is outside the JVM, and collections free it.** Within the crews the minute line's rest rose while the panel drew
+  streamed answers (to 622 MB at 15:24:49). Each large fall came with a collection, since G1 resizes the heap only at one:
+  622 → 506 as the heap committed went 270 → 304, 618 → 591 as it went 288 → 280, and 602 → 524 as it went 290 → 312 →
+  288. After the last crew, what is not the JVM's stood at 432 MB, near where crew 1 left it (423). With 48077019605's drop
+  after its forced collection, two runs now show that **the drawn native memory is held by Java objects and freed when they
+  are collected**. Which library owns it NMT cannot say, since it tracks only the JVM's own. Skia's wrappers stay the likely
+  holders, an inference.
+- **NMT's cost is small here**: about 5 MB of its own. Private bytes stayed within the spread of the run without it (909, 996,
+  953, 945 against 876, 965, 1,014, 926). In this run the forced collection after crew 3 gave back only 8 MB (953 → 945),
+  because collections during the crew had already freed most of it.
+
+**What the soak adds** (measuring only; built 2026-12-08 on the orchestrator's word, the give-back variant left to kai):
+- **A crew is counted as a crew** (`perf/SoakCrews.kt`): it is over when its crew is (`CrewSnapshot.over`, or a limit), each
+  leg's end and the crew's are said with the crew's id ("soak: crew 1 leg 2 ended · crew <id> · …", "soak: crew 1 ended ·
+  crew <id>, 4 legs · …"), and a refused start is said and waited out. The summary lists private bytes leg by leg.
+- **The live set**: a run's `"gc": "true"` puts `-Dneue.soak.gc=true` in the soak's `.cfg` alone. One full collection follows
+  each crew's minute-after line, and another follows ten minutes of rest after the last crew, each with its line ("soak: the
+  live set after crew 1, after a full collection · …"). The minute line's heap after the last collection is then the live set.
+- **The rest, split**: a run's `"nmt": "summary"` puts `-XX:NativeMemoryTracking=summary` in the soak's `.cfg` alone. At each
+  of those points the app says "soak: NMT read here, <point>" and holds still 15 s, and the runner's own `jcmd` reads NMT's
+  summary from the app's JVM into `nmt.txt`. The app cannot read it from inside: its jlink'd runtime's DiagnosticCommand bean
+  offers `JFR.configure` alone (measured on a runtime of the same modules: one operation, against 49 in the JDK), so the first
+  run (48077019605) read none. The summary gives the JVM's own committed total and its kinds; private bytes less that total is
+  what is not the JVM's, and NMT's own kind is what tracking costs.
+- **A run named apart**: `"as"` names the artifact and the job, and skips the entry's verdict, so one entry's state (`"id"`,
+  seeded as kai's) can be measured with another window or another flag without being held to that entry's budget.
+- **The give-back variant** (`G1PeriodicGCInterval` with `MaxHeapFreeRatio=30`) is kai's to decide; the table above goes to kai.
+- **The minute line** says the heap in use after the last collection: "heap committed C MB (after the last collection L MB)"
+  (`DiagnosticSystem`, `com.sun.management.GarbageCollectorMXBean.getLastGcInfo`). It is a cheaper stand-in for the live set on
+  kai's PC, with no forced collection, and it reaches kai only with a later release.
+
 ### 2.3 "Cards stutter": the pointer
 
 Measured in the studio in kai's look (Ink, groups Fitted, Chessy, a card selected), 120 real pointer moves a sweep. A
@@ -755,8 +904,9 @@ Two things in the code bear on it:
   nothing stops it growing to that as pages and decks are visited.
 - **G1 keeps the heap it grew to.** Without `G1PeriodicGCInterval` (JEP 346: off unless set), an idle G1 returns committed heap
   only when a collection happens to shrink it, so a spike (a crew, a download, a search) stays in private bytes at rest. That
-  fits the crews' growth "partly released after" (§2.2d). A periodic collection while idle would give it back; it changes no
-  pixels, but it is a JVM option that wants a soak before and after.
+  fits the crews' growth "partly released after" (§2.2d). **A periodic collection alone does not give it back** (measured in
+  §2.2j): a collection shrinks the heap only when more than `MaxHeapFreeRatio` (70 %) of it is free, so it needs that ratio
+  lowered too. It changes no pixels, but it is a JVM behaviour that wants a soak before and after.
 
 **The updater does not hold a download in memory.** Both the bar's Update and the operator's `desk_update` (the kept installer
 and the new one, `h.updates.fetch`) go through `NeueUpdates.download` → `httpDownload`, which streams the body into
@@ -792,8 +942,67 @@ waited for work to settle.
 | The engine's text key and its allocation | Fixed (1fb9a04): searches 1.56 times as fast, half the allocation, the same partition proven |
 | G1's pauses during searches | Measured; ZGC is an option with a memory cost, not a default (§2.4a) |
 
-## 3. The language question
+## 3. The language question (the decision's material, 2026-12-08)
 
-Answered in `docs/perf/LANGUAGE.md`: stay with Kotlin and Compose, and fix what was measured. A faithful Rust port of the
-duel's physics is 1.1–2 times as fast and uses a tenth of the memory for the same job. But none of kai's three complaints
-comes from the language, and the engine's biggest cost is an algorithm that would cost the same in Rust.
+The full study is `docs/perf/LANGUAGE.md`: the engine in Kotlin and in Rust, the collector's pauses, every option. This
+section is the material for kai's decision in one place, with what has been measured since. **m** = measured (the run or test
+is named), **e** = estimated (how is said).
+
+### 3.1 What was measured, and what the language caused
+
+| Problem | Measured | Cause | The language's part |
+|---|---|---|---|
+| 1.2.18 grew to 52 GB and died 17 times | m: 6.0 MB a second at rest on kai's PC; `ChessyMeshLeakTest`: 84,288 KB for 2,000 `drawVertices` calls, none since the fix | a leak in Skia's C++ under a Java call (Skiko 0.144.6) | **none**: native drawing code; anything that draws through Skia can have it |
+| Frames with nobody there | m: 33+ a second on 1.2.18, about 235 a second on 1.2.20 (the cursor); 0 a minute at rest on 1.2.21 (kai's minute lines) | loops that never rested, the cursor's clock | **none**: app design, fixed |
+| Memory a crew leaves | m: 70–90 MB a crew on kai's PC (1.2.20). On the runner the live set is flat at 80–81 MB after every crew, the heap G1 keeps is 256–294 MB, and native memory held by dead objects goes at a collection (§2.2j: 48077019605, 48089193633) | the collector keeps committed heap; Java objects hold native drawing memory until they are collected | **yes, the runtime's**: a collected runtime frees late, Rust frees when a value is dropped. The JVM's own settings answer most of it (§2.2j's proposal: about 260 MB back at rest on the runner after crews, e from the measured parts) |
+| The memory floor | m: beyond the heap, the JVM's native memory is 95–106 MB, and its metadata and code 130–137 MB (NMT, 48089193633). The engine benchmark's process is 453–578 MB for a job Rust does in 34–36 MB (`LANGUAGE.md` §8) | the JVM itself | **yes**: about 230 MB the JVM carries whatever the app does (m), plus the heap it keeps |
+| Searches bog the PC down | m: 44 KB allocated an engine move, the text key 45 % of a search. The structural key: 1.56 times the moves a second, half the allocation (1fb9a04) | the algorithm | **mostly not**: the same key costs the same in Rust (m). Rust's physics is 1.1–1.9 times as fast (m) |
+| Pauses during a search | m: G1, 34 pauses in 24 searches, median 17.9 ms, worst 40.3 ms. Generational ZGC: worst 0.05 ms, at about three times the heap | the collector | **yes, the runtime's**. A JVM flag answers it, at a memory cost |
+| Cards stutter | m: Compose's own work 14 ms crossing onto a card (the inspector) and 10.7 ms carrying one (F1: 1.8 ms); the inspector's lookup of a new card 8.8 → 4.5 ms median (7d727b3). kai's PC drew about 235 whole frames a second on 1.2.20, so a frame there costs at most about 4 ms (m, an upper bound from the count) | screens recomposing too much; every frame repaints the whole window, by Compose's design | **no** for the spikes (app code). The whole-window repaint is the toolkit's, and cheap on kai's card |
+| Opening is slow | m: first frame 3.3–3.5 s (Linux, packaged), 6.3–7.2 s on a Windows runner (WARP's own start included). About half is class loading: with an archive, 1.5–2.1 s on Linux and 3.0–5.2 s on Windows | the JVM loading and checking classes | **yes, the runtime's**: about 2 s of a start (m, Linux). The archive that removes it cost 16.5 s on each version's first start and 130–140 MB on every run (m, §2.5b), so it was rejected |
+
+**So the JVM caused four measured things:**
+- a floor of about 230 MB;
+- the heap it keeps and native memory it frees late, about 260 MB at rest after crews on the runner (e);
+- collector pauses of 18–40 ms during searches;
+- about 2 s of each start.
+
+It caused none of the crash, the frames at rest, or the stutter's spikes.
+
+### 3.2 The three options
+
+The UI toolkit assumed for a full rewrite is **Slint**. It is the one Rust toolkit that today covers Neue's three places: the
+desktop, Android and the browser (WebAssembly). It has its own renderers, Skia among them. It was not measured here.
+
+| | A. Kotlin and Compose, with the fixes | B. Kotlin with a Rust engine and search | C. A full Rust rewrite on Slint |
+|---|---|---|---|
+| **Memory at rest** | m: about 1,230–1,255 MB private on kai's PC (1.2.21, Settings, two Chessy faces). §2.2j's proposal would give back about 260 MB after crews (e, from the runner's parts; kai's yes needed). The floor of about 230 MB stays (m) | e: unchanged. The engine does not run at rest; the floor, the kept heap and the drawing memory are the window's and Ai's, which stay Kotlin | e: about 700–750 MB on kai's PC instead of 1,255. That is today's private less the JVM's heap (288, m), its metadata and code (148, m) and its other native memory (about 100, m on the runner). The drawing memory (Skia, the driver, decoded card art) stays |
+| **Frame cost** | m: a frame costs at most about 4 ms on kai's card. The spikes are fixed screen by screen (F1, the inspector's lookup) | e: unchanged; fewer collector pauses while a search runs | Not measured. The pixels to paint are the same, and Slint's renderer replaces Compose's composition. With a frame already under about 4 ms on kai's card (m), there is little to win there |
+| **Start-up** | m: 3.3–3.5 s (Linux). e: JDK 25's ahead-of-time cache (JEP 483, JEP 515) is the next way to cut class loading. It needs a JDK upgrade and a proof like the archive's, with its first-start and memory costs measured | e: unchanged, plus loading a native library | e: a native start of a fraction of a second, plus reading the pool and preferences as today |
+| **The engine's speed** | m: 50,524 engine moves a second. The next ceiling is the interpreter's allocation (m, the profile) | m: the ported slice 1.1–1.9 times (physics) and 1.9 times (the structural key). e: a whole search 1.4–2 times, since the effects interpreter is not ported (Amdahl on the measured shares) | e: about twice, from the slice's ratios |
+| **What it costs** | Changes one at a time; nothing rewritten | The engine is `core/duel`: 40,549 lines (m), with 19,841 lines and 887 tests of its own (m). What a search needs is about 25,000–30,000 of them (e). Also a JNI or FFM boundary with a call back for every choice the engine asks (`Chooser`, the Shortcut window), and native builds for Windows, two Macs, Linux and three Android ABIs | Everything: about 308,600 lines of program (m: `:core` 163,373, `:neue` 117,652, `:table` 16,736, `:studio` 6,511, `:builder` 2,798, `:guest` 774, `:androidApp` 736) and about 114,400 lines of tests, 5,436 tests (m). Every library replaced: Compose and its Android host, the foil's Skia shaders, CameraX, ZXing, Rhino, JavaCV and FFmpeg, ONNX Runtime, the Anthropic SDK, Ktor, SQLDelight, kotlinx.serialization, whisper-jni. The Android app (`androidMain` 3,096 lines) and the browser's table (`:table`) rebuilt on Slint's Android and WebAssembly backends |
+| **Risk to stored data** | Lowest: every change is held by the existing tests and `OldDataTest` | The duel log, replays, puzzles, maps and combos get a second reader and writer, in another language | Highest. About 744 `@Serializable` declarations (m, a count), the SQLite schema at 4, the `.ydkx` payload kept as equal JSON, and the 117 `OldDataTest` cases of older shapes (m), all read again by new serializers whose defaults and unknown keys behave differently. A mistake is kai's progress lost on an update |
+| **Risk to the three platforms** | None new | The browser (the Lounge's guest) keeps the Kotlin physics, because the Lounge allows no npm or bundler. So **two engines must agree for ever**: every rule change made twice and proven equal. The trace harness shows it can be done (11,959 tables equal, m), not that it stays done. The law tests do not read Rust | Slint's Android and web backends are younger than its desktop (e). Master UI's law tests, the family cursor, the foil, Chessy's mesh and the duel table's portability would all be built and proven again |
+
+### 3.3 The recommendation, judged on the finished program over years
+
+**A: stay with Kotlin and Compose, keep fixing what is measured, and use the JVM's own levers for the four things the
+runtime causes:**
+- **The memory it keeps:** §2.2j's rest proposal, a periodic collection and a lower free ratio at rest, on kai's yes.
+- **The pauses:** ZGC behind a preference on kai's PC, its memory read first.
+- **The start:** JDK 25 LTS and its ahead-of-time cache, proven as the class archive was, its costs measured before it ships.
+
+**Why:**
+- **What only a rewrite buys:** a floor of about 230 MB and about 2 s of each start (both measured), and probably most of the
+  kept heap.
+- **What it costs:** every line, every test and every reader of kai's stored data written again. Over years that is the
+  largest risk there is to what kai has built up in the app.
+- **B** buys engine speed, about twice on its measured slice, at the price of two engines for ever, because the browser
+  keeps Kotlin's. It does nothing for memory at rest, frames or start-up.
+
+**Reopen the question if any of these is measured on kai's machines:**
+1. **The engine.** A Rust port of the engine as it then stands, with the structural key in both, does **three times**
+   Kotlin's engine moves a second or more.
+2. **The window.** With F1, F2 and Settings fixed, *Show frame times* puts Compose's own work above **one frame of kai's
+   display** (4.2 ms at 240 Hz) at the 95th percentile while hovering or carrying.
+3. **Memory.** With the rest proposal shipped, private bytes **still rise for days** at rest.
