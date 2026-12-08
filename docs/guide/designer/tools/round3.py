@@ -32,6 +32,9 @@ PALETTE = {
 CAP = 0.7
 # Only the splits the deck pays (kai, 18:55Z). Lookups keeps every split of the game's range, each with what it needs.
 SP = {e["t"]: [r for r in e["rows"] if r["paid"]] for e in R["splits"]}
+NONE = "No total pays a Level or Rank {t} with this Extra Deck."
+if len(sys.argv) > 4:
+    LEAD = tuple(int(t) for t in sys.argv[4].split(","))  # a check of the empty state: targets the range cannot pay
 
 
 def esc(s):
@@ -116,6 +119,7 @@ def table(s, g, form, y, view=None):
     lo = min(r["n"] for t in LEAD for r in SP[t])
     hi = max(r["n"] for t in LEAD for r in SP[t])
     label = 104 + 16 if form == "desk" else 40
+    # A target no total pays says so in its row, in words (kai, 18:55Z, through the lead).
     cw = (g["width"] - label) / (hi - lo + 1)
     size = 16 if form == "desk" else 14
     s.text(0, y, "Their Level or Rank, by the total of cards", "label")
@@ -127,6 +131,8 @@ def table(s, g, form, y, view=None):
         s.text(0, y, str(t), "body", weight=500)
         if t == view:
             s.text(28, y + 2, "below", "label")
+        if not SP[t]:
+            s.text(label, y + 2, NONE.format(t=t), "label")
         for r in SP[t]:
             x = label + (r["n"] - lo) * cw
             mark(s, x, y + 4, size)
@@ -147,6 +153,8 @@ def rows(s, x0, yy, t, u, hh, notation_beside):
     end, one square a card — and their monster's rod under the last two pieces, exactly as long."""
     gap = 4
     cell = u - 2
+    if not SP[t]:
+        return para(s, 0 if notation_beside else x0, yy, NONE.format(t=t), 560 if notation_beside else 224) + 16
     for r in SP[t]:
         n, rank, level = r["n"], r["rank"], r["level"]
         if notation_beside:

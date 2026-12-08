@@ -42,3 +42,11 @@ board("cannons3-rods-one", "Cannons by the Level or Rank you hit, round three: d
 board("cannons3-rods-phone", "Cannons by the Level or Rank you hit, round three: the phone", [
     [("Phone composition, at 400 · light", "r3-phone-light.png"), ("dark", "r3-phone-dark.png")],
 ], NOTE + " The table, then the six panels in order: 2,440 px, under three screens.")
+
+# The empty state, when a fourth argument names a shots folder rendered with a target the range cannot pay (round3.py's fourth
+# argument, e.g. 2,6,7,8,9,10): the table's row and the panel each say so in one line.
+if len(sys.argv) > 4:
+    shots = sys.argv[4]
+    board("cannons3-rods-none", "A Level or Rank no total pays: one line of words, in the table and in its panel", [
+        [("Desktop at 1366 · light, with Level or Rank 2 in place of 4", "r3-desk-light.png"), ("dark", "r3-desk-dark.png")],
+    ], "The sample range pays no total for 2 (it would need two Rank 1 Xyz). Rendered as a check of the empty state.")

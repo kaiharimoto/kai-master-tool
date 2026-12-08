@@ -316,6 +316,9 @@ splits this Extra Deck pays". A key names the three roles. Then:
   shows only the Fusion. Its notation ("0 + 0 + 8") names them.
 - **At the foot**, one line gives the other targets the range pays (3 at 5; 5 at 7, 8 and 9; 11 at 18; 12 at 19). Another
   names the range itself.
+- **A target no total pays** says so in one line of words, in its table row and in its panel: "No total pays a Level or Rank
+  2 with this Extra Deck." The sample range pays all six targets drawn, so `designer/cannons3-rods-none.png` checks the
+  state with 2 in place of 4.
 
 **Desktop: six panels, or the one in view.** With faint rows gone, the six panels are short: 1,352 px with everything visible
 and no choice to make, in every painter. The one-in-view composition (the lead's question at 18:49Z) is 992 px: the table,
