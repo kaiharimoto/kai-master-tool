@@ -462,6 +462,36 @@ about six (`EngineWarmup`, already played once in the background when Duel or th
 The three biggest costs of opening, in order: the JVM's first loading of the app's classes (an archive halves a start), the
 Settings page building everything at once, and the first opening of each page paying for its classes.
 
+### 2.5a Kit controls at rest: what each composes, and the cheaper shape
+
+Measured with the studio's `--perf=settings` (software drawing): opening Settings composes 6,648 composables, a first
+frame of 540–600 ms with 188–236 ms of composition (64–79 ms opened again). Its named sections hold only about 630 of them
+(Assistant 319, Operator 113, Lounge 101, Site 47, Sync 13, Backups 12), so building a section when first shown would save
+little, and the scroll extent (the scrollbar's thumb) would change as sections arrived. Most of the effects are the kit's
+controls' own hover and press transitions, composed while nothing moves:
+
+| control | colour animations | value animations | LaunchedEffect | SideEffect | rememberUpdatedState |
+|---|---|---|---|---|---|
+| MuButton | 96 | 96 | 160 | 96 | 192 |
+| Segmented | 63 | 63 | 189 | 63 | 126 |
+| MuSwitch | 22 | 44 | 44 | 44 | 88 |
+| MuInput | 11 | 11 | 33 | 11 | 33 |
+
+Each `animateColorAsState`/`animateValueAsState` composes an `Animatable`, a channel, a `LaunchedEffect`, a `SideEffect`
+and two `rememberUpdatedState`s; and `collectIsHotAsState` adds two `LaunchedEffect`s a control (hover and press).
+
+**The cheaper shape**, the same pixels and the same motion (a requirement for the new kit, which the Neue UI session is
+writing; not built on `claude/perf`, where the controls are about to be replaced):
+
+- **(a)** A transition is one remembered `Animatable` and one `LaunchedEffect(target)` that animates only when the target
+  changes (no frame asked when it is the same), with the same spec (`fast()`); an interrupted transition carries its
+  velocity, as `animateXAsState` does inside.
+- **(b)** One collector for hover and press, not two.
+- Estimate, not measured: about a quarter fewer composables on Settings, and its composition down by a similar share.
+
+**The proof to bring:** every studio page pixel-identical; a test driving a control's hover in and out on a hand clock and
+comparing its colours frame by frame against `animateColorAsState`'s; `--perf=settings` before and after.
+
 ### 2.6 What was fixed in Part 2, and what remains
 
 | | State |
