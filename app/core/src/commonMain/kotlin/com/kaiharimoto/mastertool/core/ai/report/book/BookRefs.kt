@@ -101,6 +101,8 @@ class BookRefs(val book: GuideBook) {
 
     /** `[[#ref]]` or `[[^ref]]` (as [name], with its sign) as its words and the id it goes to; null for a name that is not one. */
     fun link(name: String): Pair<String, String>? = when {
+        // A defined term's first use: its words as written, going to its entry in the glossary.
+        name.startsWith(TERM) -> name.removePrefix(TERM).split('|', limit = 2).let { (slug, words) -> words to glossaryId(slug) }
         name.startsWith("#") -> name.drop(1).trim().let { k -> labels[k]?.let { it to (anchors[k] ?: "") } }
         name.startsWith("^") -> name.drop(1).trim().let { k -> notes[k]?.let { superscript(it) to (anchors["^$k"] ?: "") } }
         else -> null
@@ -117,6 +119,12 @@ class BookRefs(val book: GuideBook) {
 
         /** A block a caption after it calls a table: a table, a matrix, a table worked out from the deck. */
         fun isTable(b: Block): Boolean = b is Block.Table || b is Block.Matrix || b is Block.Lookup
+
+        /** How a first use is written for the pen (never stored): `[[#=slug|words]]`. */
+        const val TERM = "#="
+
+        /** A defined term's entry in the glossary, by the term's slug: what its first uses link to. */
+        fun glossaryId(slug: String): String = "${BookFlow.GLOSSARY}/$slug"
 
         private val SUPER = "⁰¹²³⁴⁵⁶⁷⁸⁹"
 
@@ -145,7 +153,9 @@ class BookRefs(val book: GuideBook) {
                         terms.forEach { t ->
                             if (t.term.lowercase() in seen) return@forEach
                             val at = names(t).firstNotNullOfOrNull { name -> findWord(text, name)?.let { it to name.length } } ?: return@forEach
-                            text = text.substring(0, at.first) + "**" + text.substring(at.first, at.first + at.second) + "**" + text.substring(at.first + at.second)
+                            // In Medium, and a link to its entry in the glossary: `**[[#=slug|words]]**`, read by [link].
+                            val words = text.substring(at.first, at.first + at.second)
+                            text = text.substring(0, at.first) + "**[[$TERM${GuideBook.slug(t.term)}|$words]]**" + text.substring(at.first + at.second)
                             seen += t.term.lowercase()
                         }
                         if (text != b.text) out[b.id] = text

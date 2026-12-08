@@ -373,14 +373,15 @@ class BookFlow(
     fun glossary(): List<Item> {
         // Only a book that defines terms of its own has one: a book written before the textbook prints as it did.
         if (!refs.hasGlossary) return emptyList()
-        val own = refs.terms.map { Triple(it.term, it.term, prose(it.definition)) }
-        val used = usedSymbols().filter { t -> own.none { it.first.equals(t.name, ignoreCase = true) } }
-            .mapNotNull { t -> BookGlossary.definitions[t.id]?.let { d -> Triple(t.name, "[[${t.name}]]", d) } }
-        val all = (own + used).sortedBy { it.first.lowercase() }
+        // Each entry: its sort key, its name as drawn, its definition, and its id (a defined term's is what its first uses link to).
+        val own = refs.terms.map { listOf(it.term, it.term, prose(it.definition), BookRefs.glossaryId(GuideBook.slug(it.term))) }
+        val used = usedSymbols().filter { t -> own.none { it[0].equals(t.name, ignoreCase = true) } }
+            .mapNotNull { t -> BookGlossary.definitions[t.id]?.let { d -> listOf(t.name, "[[${t.name}]]", d, "") } }
+        val all = (own + used).sortedBy { it[0].lowercase() }
         if (all.isEmpty()) return emptyList()
         val head = Item(listOf(piece { set("Glossary", c(2), 0f, w(2), T.big) }), Gap.NONE, id = GLOSSARY)
-        return listOf(head) + all.map { (_, name, definition) ->
-            Item(listOf(piece { set(name, c(2), 0f, w(2), T.body, faces.medium).let { it + set(definition, c(2), it, w(2), T.body) } }))
+        return listOf(head) + all.map { (_, name, definition, id) ->
+            Item(listOf(piece { set(name, c(2), 0f, w(2), T.body, faces.medium).let { it + set(definition, c(2), it, w(2), T.body) } }), id = id)
         }
     }
 

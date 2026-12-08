@@ -188,9 +188,14 @@ class BookTextbookTest {
         val glossary = flow.glossary().flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }
         assertTrue("Glossary" in glossary && "Grind" in glossary, "$glossary")
         assertTrue(glossary.any { it.startsWith("starter") || it == "starter" }, "a symbol's term the words use: $glossary")
-        // The term's first use in a later paragraph of its chapter is set in Medium.
+        // The term's first use in a later paragraph of its chapter is set in Medium, and links to its entry in the glossary.
         val text = book.chapters[ci].sections[1].blocks.filterIsInstance<Block.Text>().single()
-        assertTrue("**grind**" in flow.refs.text(text), flow.refs.text(text))
+        assertTrue("**[[#=grind|grind]]**" in flow.refs.text(text), flow.refs.text(text))
+        val drawn = flow.block(text).single().pieces.first().drawing
+        assertEquals("link:glossary/grind", drawn.tags().single { it.tag.startsWith("link:") }.tag)
+        val grind = drawn.flat().filterIsInstance<Drawing.Text>().single { it.text.startsWith("grind") }
+        assertEquals(com.kaiharimoto.mastertool.core.ai.report.book.Weight.MEDIUM, grind.weight)
+        assertTrue(flow.glossary().any { it.id == "glossary/grind" }, "the entry it goes to")
         // A book that defines nothing has no glossary, so a book written before prints as it did.
         assertTrue(BookFlow.of(faces, BookSample.labrynth).glossary().isEmpty())
     }
