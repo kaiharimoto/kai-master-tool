@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
 import com.kaiharimoto.mastertool.core.duel.effects.FxTable
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishFixtures
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.TableKey
 import com.kaiharimoto.mastertool.core.duel.search.TurnSearch
 import java.io.File
 import java.lang.management.ManagementFactory
@@ -76,5 +77,44 @@ class EngineProfileTest {
         }
         out.resolve("turnsearch.txt").writeText(lines.joinToString("\n") + "\n")
         lines.forEach { println("EngineProfile: $it") }
+    }
+
+    /**
+     * The same searches on the text's key and on the structural one (docs/perf/LANGUAGE.md §3), alternated so the machine's
+     * drift falls on both. Before any time is compared each pair is held to the same work: the same engine moves, the same
+     * tables kept and the same answer.
+     */
+    @Test
+    fun theTwoKeysOnTheSameSearches() {
+        val warmSeconds = System.getenv("NEUE_PERF_KEYS")?.toLongOrNull() ?: return
+        val out = File(System.getenv("NEUE_PERF_OUT") ?: "build/perf").apply { mkdirs() }
+        val tables = (1L..8L).map { FxRef.full(it).second }
+        fun on(text: Boolean, t: FxTable): Run { TableKey.byText = text; try { return search(t) } finally { TableKey.byText = false } }
+        val w0 = System.nanoTime()
+        var warm = 0
+        while ((System.nanoTime() - w0) / 1e9 < warmSeconds) { on(warm % 2 == 0, tables[warm % tables.size]); warm++ }
+        val text = ArrayList<Run>()
+        val structural = ArrayList<Run>()
+        repeat(3) { round ->
+            tables.forEachIndexed { i, t ->
+                // Alternated: text first in even rounds, structural first in odd ones.
+                val pair = if ((round + i) % 2 == 0) on(true, t) to on(false, t) else on(false, t).let { s -> on(true, t) to s }
+                check(pair.first.moves == pair.second.moves && pair.first.positions == pair.second.positions) { "seed ${i + 1}: not the same work" }
+                check(pair.first.value == pair.second.value && pair.first.complete == pair.second.complete) { "seed ${i + 1}: not the same answer" }
+                text += pair.first
+                structural += pair.second
+            }
+        }
+        fun line(name: String, runs: List<Run>): String {
+            val ms = runs.sumOf { it.ms }
+            val moves = runs.sumOf { it.moves.toLong() }
+            val sorted = runs.map { it.ms }.sorted()
+            return "$name: ${runs.size} searches, ${moves} engine moves (the same on both), ${"%.0f".format(ms)} ms, " +
+                "${"%.0f".format(moves * 1000 / ms)} moves a second, median search ${"%.1f".format(sorted[sorted.size / 2])} ms, " +
+                "${runs.sumOf { it.bytes } / moves} bytes a move"
+        }
+        val lines = listOf("warm searches: $warm in $warmSeconds s", line("text key", text), line("structural key", structural))
+        out.resolve("keys.txt").writeText(lines.joinToString("\n") + "\n")
+        lines.forEach { println("EngineKeys: $it") }
     }
 }
