@@ -377,7 +377,12 @@ tap SELECTs card 7, the second, handled 1.8 s and then 3.2 s later by the app's 
 rows down) and no burst joins them. The keyboard wait (db55c7b) changed nothing (`keyboard=false`). The burst counts by the
 events' own times, so a slow frame alone does not break it; the trace now says, per tap, what the burst found and left,
 the press's place and the card's, and which surface counted it (`TapSurface.trace`), so the next red says which of the
-burst's three tests failed (`TapBurst`: gap, place, the anchor).
+burst's three tests failed (`TapBurst`: gap, place, the anchor). **76d601b's green run read it**: "SELECT @7" is the walk's
+earlier tap at (760, 180) that lets the keyboard go, not half of the double-tap; the double-tap is TAP on card 37, then
+DOUBLE_TAP on its neighbour (771, 366) counted as 37's, then REMOVE. So in the reds the double-tap's second tap was never
+counted at all — no tap line — and ended some other way: held past the long-press timeout (counted in real time, while the
+events' own times are 60 ms apart), cancelled, or read as a scroll. The trace now says every way a card touch ends
+(`touch HOLD|CANCEL|SCROLL|DRAG`); the next red names it.
 
 **Slice 5, first pieces** (dialogs, menus and drawers; the coordinator's list for it):
 - **The controls carry no transition** (the perf session's ask: Settings' idle machinery was the old controls'
@@ -433,7 +438,13 @@ burst's three tests failed (`TapBurst`: gap, place, the anchor).
   names as words that add them). Shots `slice-5/{delete-deck,update,goal}-{paper,before}`.
 - **Present's Restyle and Build with Ai**: forms; the ideas and modules words that stay on while chosen; the switches
   `Toggle`s, flush. Shots `slice-5/{restyle,brief}-{paper,before}`; the studio's `--present-mode=brief`.
-- Next: the other ~40 `MuDialog` sites and 31 menu files, board by board, with shots.
+- **The crews' starts and the seminars**: Start a crew (a form: what to do, the preset, the budget with its field, the
+  orchestrator and agents' models as `Choice.menu`, card effects); Heavy Swarm's start (each order's connections words that
+  stay on while on, `Toggle(bar = true)`, with their model, Only and Up; its `return@forEachIndexed` out of a composable loop
+  is gone); the seminars' start, list and reader (the recording plates above them are the page's chrome, left for it). Shots
+  `slice-5/{crew-start,swarm-start,seminar-start,seminars}-{paper,before}`; the studio's `--open=swarm-start|seminar-start|
+  seminars`. The kit 1,642 → 1,608.
+- Next: the other ~35 `MuDialog` sites and 31 menu files, board by board, with shots.
 
 ## 3. What is decided, and why
 

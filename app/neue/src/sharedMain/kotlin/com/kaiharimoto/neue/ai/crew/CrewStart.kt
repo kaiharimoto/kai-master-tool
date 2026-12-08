@@ -1,12 +1,12 @@
 package com.kaiharimoto.neue.ai.crew
 
+import androidx.compose.foundation.layout.width
 import com.kaiharimoto.neue.ai.ModelPicker
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.duel.effects.FxCost
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,18 +23,16 @@ import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.Route
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.neue.ai.use
-import com.kaiharimoto.neue.kit.MuSelect
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.neue.ai.AiState
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 
 /** A crew Ai proposed (`profile_propose`, O.2): the start dialog's first values, nothing more. */
 data class CrewProposal(val brief: String, val preset: String, val minutes: Int? = null, val dollars: Double? = null)
@@ -47,7 +45,6 @@ data class CrewProposal(val brief: String, val preset: String, val minutes: Int?
 @Composable
 fun CrewStartDialog(ai: AiState) {
     if (!ai.crewStartOpen) return
-    val c = Mu.colors
     // Ai's proposal, when there is one, fills it in; the person's edits and Start are the only way it runs.
     val p = ai.crewProposal
     var brief by remember(p) { mutableStateOf(p?.brief.orEmpty()) }
@@ -94,8 +91,8 @@ fun CrewStartDialog(ai: AiState) {
         description = "${ai.name} works on it with agents of its own, at once. What they may do and spend is yours, set here; " +
             "they never go past your settings in Settings › Ai.",
         footer = {
-            MuButton("Cancel", close, variant = BtnVariant.SECONDARY)
-            MuButton("Start", {
+            Action("Cancel", close)
+            Action("Start the crew", {
                 val profile = read.profile
                 if (profile != null) {
                     close()
@@ -103,55 +100,49 @@ fun CrewStartDialog(ai: AiState) {
                     ai.files.write(Routes.SEEN_PATH, Routes.writeSeen(seen + (profile.name to models)))
                     ai.startCrew(brief, profile)
                 }
-            }, variant = BtnVariant.PRIMARY, enabled = why == null, reason = why)
+            }, primary = true, enabled = why == null, reason = why)
         },
     ) {
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column {
-                FieldLabel("What to do")
-                MuInput(brief, { brief = it }, Modifier.fillMaxWidth(), placeholder = "Find the three lists that beat Labrynth most at regionals this month")
+        // Board `04-dialog`: a form, its parts a line apart; what a part means quiet under it.
+        Form(Modifier.fillMaxWidth()) {
+            Field(brief, { brief = it }, Modifier.fillMaxWidth(), label = "What to do", placeholder = "Find the three lists that beat Labrynth most at regionals this month")
+            Labelled("Start from") {
+                Choice.row(preset, CrewForm.OFFERED, ::presetName, { preset = it }, Modifier.flushStart())
+                Words(presetWords(preset), quiet = true)
             }
-            Column {
-                FieldLabel("Start from")
-                Segmented(preset, CrewForm.OFFERED, ::presetName, { preset = it }, small = true)
-                Help(presetWords(preset), Modifier.padding(top = 4.dp))
-            }
-            Column {
-                FieldLabel("Budget")
-                Segmented(kind, listOf(RunBudget.CLOCK, RunBudget.DOLLARS, RunBudget.PLAN), { budgetName(it) }, { kind = it }, small = true)
+            Labelled("Budget") {
+                Choice.row(kind, listOf(RunBudget.CLOCK, RunBudget.DOLLARS, RunBudget.PLAN), { budgetName(it) }, { kind = it }, Modifier.flushStart())
                 when (kind) {
-                    RunBudget.CLOCK -> MuInput(minutes, { minutes = it.filter(Char::isDigit).take(4) }, Modifier.padding(top = 6.dp), placeholder = "minutes", mono = true)
-                    RunBudget.DOLLARS -> MuInput(dollars, { dollars = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.padding(top = 6.dp), placeholder = "dollars", mono = true)
+                    RunBudget.CLOCK -> Field(minutes, { minutes = it.filter(Char::isDigit).take(4) }, Modifier.width(160.dp), placeholder = "Minutes")
+                    RunBudget.DOLLARS -> Field(dollars, { dollars = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.width(160.dp), placeholder = "Dollars")
                     else -> Unit
                 }
                 // Why Start is closed, said under the budget it is about.
-                read.refusal?.takeIf { brief.isNotBlank() }?.let { Small(it, Modifier.padding(top = 6.dp), color = c.ink) }
-                Help(
+                read.refusal?.takeIf { brief.isNotBlank() }?.let { Words(it) }
+                Words(
                     "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. " +
                         "What a run used is never refunded: Undo takes back what it wrote, not what it spent.",
-                    Modifier.padding(top = 6.dp),
+                    quiet = true,
                 )
             }
-            Column {
+            Labelled("Orchestrator") {
                 // Who orchestrates (the provider mix, 2026-12): the panel's connection, which the crew's root conversation runs
                 // on and decides on. Changed here as the quick settings change it.
-                FieldLabel("Orchestrator")
-                MuSelect(connection?.id.orEmpty(), ai.prefs.connections.map { it.id }, { id ->
+                Choice.menu(connection?.id.orEmpty(), ai.prefs.connections.map { it.id }, { id ->
                     ai.prefs.connections.firstOrNull { it.id == id }?.let { cn -> cn.label.ifBlank { Providers.byId(cn.provider)?.label ?: cn.provider } + " · " + ModelNames.shortLabel(cn.model, cn.provider) } ?: "None set up"
-                }, { id -> if (id != connection?.id) ai.use(id) }, small = true)
-                Help("It decides and gives the agents their work; it is the panel's connection, so this changes the panel's too.", Modifier.padding(top = 4.dp))
+                }, { id -> if (id != connection?.id) ai.use(id) }, name = "orchestrator")
+                Words("It decides and gives the agents their work; it is the panel's connection, so this changes the panel's too.", quiet = true)
                 // Its model (2026-12, kai: "I can't choose fable 5.2 as my orchestrator"): the quick settings' picker, the
                 // connection's own model changed as there.
                 connection?.let { cn -> Column(Modifier.padding(top = 6.dp)) { ModelPicker(ai, cn, small = true, label = "Orchestrator's model") } }
             }
-            Column {
-                FieldLabel("Agents' models")
-                Help(Routes.words(ai.prefs.routes.preset) + " · Settings › Ai › Agents' models")
+            Labelled("Agents' models") {
+                Words(Routes.words(ai.prefs.routes.preset) + " · Settings › Ai › Agents' models", quiet = true)
                 // Each kind of agent's route, editable here (the provider mix): the same settings as Settings' editor, by the
                 // person's click, never a field of the profile Ai may propose.
-                MuSelect(ai.prefs.routes.preset, Routes.PRESETS, { Routes.words(it).substringBefore(':') }, { pr ->
+                Choice.menu(ai.prefs.routes.preset, Routes.PRESETS, { Routes.words(it).substringBefore(':') }, { pr ->
                     ai.h.neue.update { it.copy(ai = it.ai.copy(routes = if (pr == Routes.CUSTOM) it.ai.routes.custom() else it.ai.routes.copy(preset = pr))) }
-                }, Modifier.padding(top = 4.dp), small = true)
+                }, name = "agents' models")
                 if (ai.prefs.routes.preset == Routes.CUSTOM) {
                     Routes.ROLES.forEach { role ->
                         val shown = Routes.onDevice(ai.prefs.routes.roles[role] ?: Route(), role, ai.prefs.routeConnections)
@@ -169,33 +160,37 @@ fun CrewStartDialog(ai: AiState) {
                 }
                 val r = routes
                 if (r == null) {
-                    Small("Reading what each resolves to…", Modifier.padding(top = 4.dp))
+                    Words("Reading what each resolves to…", quiet = true)
                 } else {
                     r.forEach { (role, v) ->
                         val words = when (v) {
                             is Routes.Resolved.To -> v.words
                             is Routes.Resolved.Not -> v.why
                         }
-                        Small("${role.replaceFirstChar { it.uppercase() }}s: $words", Modifier.padding(top = 4.dp))
+                        Words("${role.replaceFirstChar { it.uppercase() }}s: $words")
                     }
                     changed.forEach { (role, was) ->
-                        Small("Changed since you last started this: ${role}s now run on ${was.second}, not ${was.first}.", Modifier.padding(top = 4.dp), color = c.ink)
+                        Words("Changed since you last started this: ${role}s now run on ${was.second}, not ${was.first}.", medium = true)
                     }
                 }
             }
             // Card effects under this crew (O.4e): the person's choice in every preset, Ask by default.
-            Segmented(effects, TierPrefs.POLICIES, { w -> when (w) { TierPrefs.ALLOW -> "Write effects"; TierPrefs.OFF -> "No effects"; else -> "Ask me" } }, { effects = it }, small = true)
-            if (effects == TierPrefs.ALLOW) MuInput(effectCards, { effectCards = it.filter(Char::isDigit).take(3) }, Modifier.padding(top = 6.dp), placeholder = "cards", mono = true)
-            Help(
-                when (effects) {
-                    TierPrefs.ALLOW -> "It may ask for up to that many cards' effects without asking you first" +
-                        (effectCards.toIntOrNull()?.takeIf { it > 0 }?.let { n -> " — " + effectsCost(ai, n) } ?: "") +
-                        ". The crew asks; the writing starts when you open Effects, and is spent there, not from the crew's budget. " +
-                        "What is written for its ask is Ai's script until you play it: a line checked through one says so, never \"checked\"."
-                    TierPrefs.OFF -> "It writes no card effects: it says in its report which would help."
-                    else -> "It asks in the Questions tray before any card's effects are written, with what it would cost."
-                },
-            )
+            Labelled("Card effects") {
+                Choice.row(effects, TierPrefs.POLICIES, { w -> when (w) { TierPrefs.ALLOW -> "Write effects"; TierPrefs.OFF -> "No effects"; else -> "Ask me" } }, { effects = it }, Modifier.flushStart())
+                if (effects == TierPrefs.ALLOW) Field(effectCards, { effectCards = it.filter(Char::isDigit).take(3) }, Modifier.width(160.dp), placeholder = "Cards")
+                Words(
+                    quiet = true,
+                    text =
+                    when (effects) {
+                        TierPrefs.ALLOW -> "It may ask for up to that many cards' effects without asking you first" +
+                            (effectCards.toIntOrNull()?.takeIf { it > 0 }?.let { n -> " — " + effectsCost(ai, n) } ?: "") +
+                            ". The crew asks; the writing starts when you open Effects, and is spent there, not from the crew's budget. " +
+                            "What is written for its ask is Ai's script until you play it: a line checked through one says so, never \"checked\"."
+                        TierPrefs.OFF -> "It writes no card effects: it says in its report which would help."
+                        else -> "It asks in the Questions tray before any card's effects are written, with what it would cost."
+                    },
+                )
+            }
         }
     }
 }

@@ -31,17 +31,23 @@ import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskScope
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.SeminarSpeech
 import com.kaiharimoto.neue.present.record.keyFor
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.zen.zenQuiet
 import kotlinx.coroutines.delay
 
@@ -124,26 +130,29 @@ fun SeminarStartDialog(h: NeueHolders) {
             description = "Teach Ai this deck the way you would teach a friend: talk through your card choices in the builder, " +
                 "then play test hands on the Duel page. Everything you do and say is stamped on one clock.",
             footer = {
-                MuButton("Not now", { s.asking = false }, size = BtnSize.MD, variant = BtnVariant.GHOST)
+                Action("Not now", { s.asking = false })
                 val saved = h.builder.deckId != null
-                MuButton(
-                    "Start recording", { s.start() }, size = BtnSize.MD, variant = BtnVariant.PRIMARY,
+                Action(
+                    "Start recording", { s.start() }, primary = true,
                     enabled = saved, reason = if (saved) null else "Save the deck first: a seminar belongs to a saved deck",
                 )
             },
         ) {
-            MuText("The deck: $deck")
-            MuText(
-                "What you do is written as text: the pages you open, every card added or taken out, the cards you open and " +
-                    "select, your groups, and on the Duel page each deal, your opening hand, your moves and notes — in the duel " +
-                    "log's own words, so nothing hidden is named.",
-            )
-            MuText(
-                "Your voice is recorded on this computer and turned into text with the speech model here. The text travels with " +
-                    "your decks; the sound stays on this computer, and you can delete it.",
-            )
-            MuText("While it records, the microphone is the seminar's: Ai's voice and the duel's push-to-talk wait until it stops.")
-            MuText("Pause, Mark and Stop are on the bar at the top of the window.")
+            // A form: the deck, then what it keeps, each paragraph a line apart (§6.13).
+            Form {
+                Labelled("The deck") { Words(deck) }
+                Words(
+                    "What you do is written as text: the pages you open, every card added or taken out, the cards you open and " +
+                        "select, your groups, and on the Duel page each deal, your opening hand, your moves and notes — in the duel " +
+                        "log's own words, so nothing hidden is named.",
+                )
+                Words(
+                    "Your voice is recorded on this computer and turned into text with the speech model here. The text travels with " +
+                        "your decks; the sound stays on this computer, and you can delete it.",
+                )
+                Words("While it records, the microphone is the seminar's: Ai's voice and the duel's push-to-talk wait until it stops.")
+                Words("Pause, Mark and Stop are on the bar at the top of the window.", quiet = true)
+            }
         }
     }
 }
@@ -170,12 +179,15 @@ fun SeminarsDialog(h: NeueHolders) {
         description = "What you did and said, recorded for ${h.neue.prefs.ai.name} to learn from. The text travels with your decks; " +
             "the sound stays on this computer.",
         footer = {
-            if (s.canRecord && !s.recording) MuButton("Record a seminar", { s.listOpen = false; s.asking = true }, size = BtnSize.MD, variant = BtnVariant.PRIMARY)
-            MuButton("Close", { s.listOpen = false }, size = BtnSize.MD, variant = BtnVariant.GHOST)
+            Action("Close", { s.listOpen = false })
+            if (s.canRecord && !s.recording) Action("Record a seminar", { s.listOpen = false; s.asking = true }, primary = true, opens = true)
         },
     ) {
-        if (s.entries.isEmpty()) MuText("None yet. Record one from here, the palette, or ${h.neue.prefs.ai.name}'s panel.", color = c.ink70)
-        s.entries.forEach { e -> SeminarRow(h, e) }
+        // The seminars a line apart (§6.13), each its words, then what can be done with it, flush.
+        Column(verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
+            if (s.entries.isEmpty()) Words("None yet. Record one from here, the palette, or ${h.neue.prefs.ai.name}'s panel.")
+            s.entries.forEach { e -> SeminarRow(h, e) }
+        }
     }
 }
 
@@ -185,47 +197,47 @@ private fun SeminarRow(h: NeueHolders, e: Seminars.Entry) {
     val c = Mu.colors
     val sem = e.seminar
     var confirming by remember(sem.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MuText(sem.title.ifBlank { sem.deckName.ifBlank { "A seminar" } }, color = c.ink)
-            Mono(Seminars.clock(sem.durationMs), color = c.ink70, size = 12.sp)
-            Micro(Seminars.day(sem.startedAt), color = c.ink70)
+            Words(sem.title.ifBlank { sem.deckName.ifBlank { "A seminar" } }, medium = true)
+            Label(Seminars.clock(sem.durationMs), quiet = true)
+            Label(Seminars.day(sem.startedAt), quiet = true)
         }
         val l = s.listening?.takeIf { it.id == sem.id }
-        Micro(
+        Words(
             when {
                 l != null -> "Writing out · ${Seminars.clock(l.doneMs)} of ${Seminars.clock(l.totalMs)}"
                 else -> Seminars.state(sem, e.soundBytes > 0)
             },
-            color = c.ink70,
+            quiet = true,
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MuButton("Read", { s.reading = sem }, size = BtnSize.SM, variant = BtnVariant.SECONDARY)
+        Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+            Action("Read", { s.reading = sem })
             val done = sem.transcription.state == Transcription.DONE
             val partial = sem.transcription.state == Transcription.PARTIAL
             if (l != null) {
-                MuButton("Stop", { s.stopTranscribing() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Action("Stop", { s.stopTranscribing() })
             } else if (e.soundBytes > 0 && SeminarSpeech.canTranscribe) {
                 val busy = s.listening != null || s.recorder?.id == sem.id || "${sem.deck}/${sem.id}" in s.converting
                 Tip(if (done) "Write it out again from the start, with the model and language set now" else "Write out what you said, on this computer") {
-                    MuButton(
+                    Action(
                         if (done) "Write out again" else if (partial) "Go on writing out" else "Write out",
                         { s.transcribe(sem.deck, sem.id, again = done) },
-                        size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = !busy,
+                        enabled = !busy,
                         reason = if (busy) "Its sound is being prepared, another seminar is being written out, or this one is still recording" else null,
                     )
                 }
             }
             if (e.soundBytes > 0) {
                 Tip("Delete the sound from this computer; the text is kept") {
-                    MuButton("Delete sound", { s.delete(sem, soundOnly = true) }, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = l == null)
+                    Action("Delete sound", { s.delete(sem, soundOnly = true) }, enabled = l == null)
                 }
             }
             if (confirming) {
-                MuButton("Delete it for good", { s.delete(sem, soundOnly = false); confirming = false }, size = BtnSize.SM, variant = BtnVariant.SECONDARY)
-                MuButton("Keep it", { confirming = false }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Action("Delete it for good", { s.delete(sem, soundOnly = false); confirming = false }, primary = true)
+                Action("Keep it", { confirming = false })
             } else {
-                MuButton("Delete", { confirming = true }, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = l == null && s.recorder?.id != sem.id)
+                Action("Delete", { confirming = true }, enabled = l == null && s.recorder?.id != sem.id)
             }
         }
     }
@@ -245,15 +257,15 @@ private fun SeminarReader(h: NeueHolders, sem: Seminar) {
         description = "${Seminars.clock(sem.durationMs)} · ${Seminars.day(sem.startedAt)} · ${Seminars.state(sem, true)}",
         scrolls = false,
         footer = {
-            MuButton("Back", { s.reading = null }, size = BtnSize.MD, variant = BtnVariant.GHOST)
+            Action("Back", { s.reading = null })
             // Learn from a seminar (kai, 2026-12): Fine Tuning on the seminar's own deck, which must be the one open.
             val ai = h.ai
             if (h.neue.prefs.ai.enabled) {
                 val open = h.builder.deckId == sem.deck
-                MuButton(
+                Action(
                     "Teach ${ai.name} from it",
                     { s.listOpen = false; s.reading = null; ai.setOpen(true); ai.startTuning(AiSession.MODE_SEMINAR, TuneIntensity.of(h.neue.prefs.ai.tuneIntensity), seminar = sem) },
-                    size = BtnSize.MD, variant = BtnVariant.PRIMARY, enabled = open && ai.configured && sem.speech.isNotEmpty(),
+                    primary = true, enabled = open && ai.configured && sem.speech.isNotEmpty(),
                     reason = when {
                         !open -> "Open “${sem.deckName.ifBlank { "its deck" }}” in the builder first"
                         !ai.configured -> "Set up ${ai.name} first"
@@ -264,17 +276,17 @@ private fun SeminarReader(h: NeueHolders, sem: Seminar) {
         },
     ) {
         if (duels.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Micro("Its duels", color = c.ink70)
+            Row(Modifier.padding(bottom = NuGrid.line), verticalAlignment = Alignment.CenterVertically) {
+                Label("Its duels", Modifier.padding(end = NuGrid.unit * 2))
                 duels.forEachIndexed { i, d ->
                     Tip("Open it on the Duel page as a replay; Keep puts it in the library") {
-                        MuButton("Duel ${i + 1}", { s.openDuel(sem, d) }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                        Action("Duel ${i + 1}", { s.openDuel(sem, d) }, goes = true)
                     }
                 }
             }
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(lines.size) { i -> MuText(lines[i].text, color = c.ink) }
+            items(lines.size) { i -> Words(lines[i].text) }
         }
     }
 }

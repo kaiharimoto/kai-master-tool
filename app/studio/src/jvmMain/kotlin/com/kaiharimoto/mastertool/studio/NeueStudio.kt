@@ -2795,6 +2795,11 @@ private suspend fun neueUiShot(map: Map<String, String>, scene: ImageComposeScen
         "rename-set" -> { h.neue.renamingSet = h.builder.groupSets.current.id; clock.run(20) }
         "journal" -> { h.swarm.journalOpen = true; clock.run(60) }
         "replays" -> { h.ai.replays.open = true; clock.run(60) }
+        // Heavy Swarm's start on the builder's deck (with --save=true, so it has an id).
+        "swarm-start" -> { h.builder.deckId?.let { h.swarm.startDeck = it }; clock.run(60) }
+        // The seminars: their start (with --save=true, so the deck can be recorded) and their list.
+        "seminar-start" -> { h.seminars.asking = true; clock.run(40) }
+        "seminars" -> { h.seminars.listOpen = true; clock.run(60) }
     }
     // --point=x,y (fractions): the pointer there at the end, for the cursor and its caption in the picture.
     map["point"]?.let { spec ->
