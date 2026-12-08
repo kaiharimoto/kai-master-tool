@@ -8,10 +8,15 @@ work in turns**. The first reaches the desktop and the APK; the second is the de
 `docs/PERFORMANCE.md` §2. Measured on the build machines; your own PC's log is the proof, and Claude reads it after the
 update.
 
+Chessy's takeover no longer keeps the window drawing after it has played: 1.2.20 asked for a frame at every refresh from the takeover's end until the app closed. That is the likely cause of a desk drawing thousands of frames a minute overnight; it is not confirmed until a night on this build shows it.
+
 **Not finished.** On a real Windows machine (the build service's, run 47979318564) a minimised Neue drew 0 frames a
 minute, as meant. With the window up and nobody there it still drew about 320 frames a minute, around five a second,
 focused or not: far below 1.2.20's every-refresh redraw, and not yet the zero the lines below aim at. What asks for
-those frames is not found yet.
+those frames, by the build service's own minute lines, is the first download of the HD card art: while originals
+arrive the art's progress is redrawn every 400 ms, and the drawing stops when the download is complete (23 minutes into
+that run). A desk whose HD art is already whole should rest at zero; a desk still downloading will not until the next
+release, which holds that redraw until someone is back.
 
 - **The window rests after you leave it, on the Builder too.** When the mouse left Neue's window in the middle of the
   cursor's little snap onto a card or button, the cursor kept redrawing the whole window at every refresh of the display

@@ -78,6 +78,7 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.motion.ZenArrangement
 import com.kaiharimoto.mastertool.core.motion.ZenPhase
 import com.kaiharimoto.mastertool.core.motion.ZenPick
+import com.kaiharimoto.mastertool.core.perf.RestSettle
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prep.DrillStat
 import com.kaiharimoto.mastertool.core.prep.IsoDate
@@ -1463,29 +1464,30 @@ fun neueMain(args: Array<String>) {
                 // by the window's end).
                 val waitedAtRest = java.util.concurrent.ConcurrentHashMap<String, Int>()
                 var noting = false
+                // A frame, as a window would draw one: not a coroutine of the app resuming from a delay, which hasInvalidations()
+                // also counts and which a window only runs (FrameAskers.wantsFrame); the resumed coroutine runs on the scene's
+                // dispatcher while the studio waits (delay), and nothing is drawn for it.
+                val asks = { scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true) }
+                val wait: suspend () -> Unit = { delay(2) }
                 suspend fun asked(ms: Long): Double {
-                    var frames = 0
                     val started = System.nanoTime()
-                    val until = started + ms * 1_000_000
-                    while (System.nanoTime() < until) {
-                        // A frame, as a window would draw one: not a coroutine of the app resuming from a delay, which
-                        // hasInvalidations() also counts and which a window only runs (FrameAskers.wantsFrame).
-                        val frame = scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)
-                        if (!frame && scene.hasInvalidations()) {
-                            delay(2) // the resumed coroutine runs on the scene's dispatcher; nothing is drawn for it
-                        } else if (frame) {
-                            if (noting) {
-                                FrameAskers.of(scene).ifEmpty { listOf("no frame waiter") }.forEach { waitedAtRest.merge(it, 1, Int::plus) }
-                                FrameAskers.recomposerWork(scene).forEach { waitedAtRest.merge("recomposer: $it", 1, Int::plus) }
-                                waitedAtRest.merge("flags: " + FrameAskers.sceneFlags(scene).sorted().joinToString(","), 1, Int::plus)
-                            }
-                            clock.timed()
-                            frames++
-                        } else {
-                            delay(2)
+                    val frames = RestSettle.count(System::nanoTime, asks, {
+                        if (noting) {
+                            FrameAskers.of(scene).ifEmpty { listOf("no frame waiter") }.forEach { waitedAtRest.merge(it, 1, Int::plus) }
+                            FrameAskers.recomposerWork(scene).forEach { waitedAtRest.merge("recomposer: $it", 1, Int::plus) }
+                            waitedAtRest.merge("flags: " + FrameAskers.sceneFlags(scene).sorted().joinToString(","), 1, Int::plus)
                         }
-                    }
+                        clock.timed()
+                    }, wait, ms * 1_000_000)
                     return frames * 1e9 / (System.nanoTime() - started)
+                }
+                // Before a rest window, what ends by itself is run out in the studio's own frames (RestSettle, docs/PERFORMANCE.md
+                // §2.2f): faces fall asleep and finish their entrance, a slide's crossfade or the deck's lean ends. Bounded in
+                // frames, not wall time, so a slow machine reads as a fast one; past the bound the window opens anyway and counts,
+                // and names, what still asks.
+                suspend fun settle(what: String) {
+                    val s = RestSettle.settle(System::nanoTime, asks, { clock.timed() }, wait)
+                    println("[neue-studio] $name $what settled in ${s.frames} frames" + if (s.bounded) ", still asking at the bound: the window counts it" else "")
                 }
                 val restMs = (map["rest-ms"] ?: "3000").toLong()
                 // --ai-working=true: Ai at work through the rest (a run in hand, nothing streaming): kai's PC overnight. The work
@@ -1516,20 +1518,9 @@ fun neueMain(args: Array<String>) {
                     "unfocused" -> Ambient.rest()
                     else -> Ambient.restNow()
                 }
-                // Rest begins with a settle: faces fall asleep and finish their entrance (at most 3 s, REST_SETTLE_NS). The law is
-                // about what follows, so the window opens once a whole second has passed without a frame (at most 5 s in).
-                run {
-                    val until = System.nanoTime() + 5_000_000_000L
-                    var quietSince = System.nanoTime()
-                    while (System.nanoTime() < until && System.nanoTime() - quietSince < 1_000_000_000L) {
-                        if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) {
-                            clock.timed()
-                            quietSince = System.nanoTime()
-                        } else {
-                            delay(2)
-                        }
-                    }
-                }
+                // Rest begins with a settle (above): the law is about what follows. A 5 s wall-time cap opened the window inside a
+                // slide's crossfade or the lean on a slow runner (chessy-room 0.3–2.0 a second, chessy-kai parked 1.0, 2026-12-08).
+                settle("at rest")
                 // Every write to snapshot state during the rest window, by the first frame of ours that made it: a loop that
                 // sleeps with `delay` and writes state asks for frames with no waiter for FrameAskers to see.
                 val writers = java.util.concurrent.ConcurrentHashMap<String, Int>()
@@ -1561,13 +1552,7 @@ fun neueMain(args: Array<String>) {
                     scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, androidx.compose.ui.geometry.Offset(px, py))
                     clock.run(10)
                     Ambient.restNow()
-                    run {
-                        val until = System.nanoTime() + 5_000_000_000L
-                        var quietSince = System.nanoTime()
-                        while (System.nanoTime() < until && System.nanoTime() - quietSince < 1_000_000_000L) {
-                            if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) { clock.timed(); quietSince = System.nanoTime() } else delay(2)
-                        }
-                    }
+                    settle("parked")
                     waitedAtRest.clear()
                     noting = true
                     val fps = try { asked(restMs) } finally { noting = false }

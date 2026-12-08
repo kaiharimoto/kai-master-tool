@@ -447,6 +447,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             if (pl != null) PresentAudience(h, com.kaiharimoto.neue.present.rememberSlideContext(h, pl.show.presentation))
         }
     }
+    // not ambient: composes a window for each one shown, not a loop in time; the effects inside are read on their own
     for (me in shown) key(me.id) {
         val full = me.full
         val shownState = if (full == null) {
@@ -484,6 +485,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 window.minimumSize = Dimension(1024, 680)
                 window.background = if (h.neue.prefs.theme == NeueTheme.INK) java.awt.Color.BLACK else java.awt.Color.WHITE
                 // On screen and painted: the window it takes over from may go.
+                // not ambient: the new window's handover, waiting for it to be shown, once a window; it draws nothing itself
                 while (!window.isShowing) delay(16)
                 withFrameNanos { }
                 withFrameNanos { }

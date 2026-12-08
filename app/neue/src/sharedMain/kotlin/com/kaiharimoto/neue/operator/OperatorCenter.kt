@@ -524,6 +524,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
                 if (!p.on || !p.door || !running || checking) continue
                 if (System.currentTimeMillis() - maxOf(tunnelKnock, bornAt) < QUIET_MS) continue
                 test()
+                // not ambient: the tunnel's test above, waited out off the frame thread; it draws nothing
                 while (checking) delay(1_000)
                 val c = check
                 DiagnosticLog.event(
