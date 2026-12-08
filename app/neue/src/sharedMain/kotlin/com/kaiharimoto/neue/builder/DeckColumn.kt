@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -1282,6 +1283,10 @@ private fun DeckCardSlot(
                 val y = if (d > 0f) round(placer.value.y(position, d, zen.pieceAmount)).toInt() else g?.let { round(it.y).toInt() } ?: t
                 IntOffset(x + o.x.roundToInt(), y + o.y.roundToInt())
             }
+            // A card is drawn at its own shape whatever room the column gives it (kai, 2026-12-08: the side deck's cards
+            // were pressed nearly square when the sections drew 36 dp more than the fitter counted, since the last section
+            // took what was left). Short of room it runs past its pane, which `DeckAspectTest` refuses, never squashed.
+            .wrapContentSize(Alignment.TopStart, unbounded = true)
             .size(with(density) { (r - l).toDp() }, with(density) { (b - t).toDp() })
             // A selected card over its neighbours, so its frame is seen whole (1.0.41).
             // Read as the card is placed: the bump crossing a card, or zen's layers

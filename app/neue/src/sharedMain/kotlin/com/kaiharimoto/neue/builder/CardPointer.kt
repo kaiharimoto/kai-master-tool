@@ -211,6 +211,8 @@ fun Modifier.cardPointer(
                 zenKey in zen.selection && zen.selection.size > 1 -> "Move ${zen.selection.size}"
                 else -> "Move"
             },
+            // Its name to a screen reader (I.3); the caption stays the verb.
+            label = card.name,
             emphasis = true,
             holdOnPress = zenKey != null && neue.zen == ZenPhase.DEEP,
         )
