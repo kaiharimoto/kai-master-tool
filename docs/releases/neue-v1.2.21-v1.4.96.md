@@ -8,6 +8,8 @@ work in turns**. The first reaches the desktop and the APK; the second is the de
 `docs/PERFORMANCE.md` §2. Measured on the build machines; your own PC's log is the proof, and Claude reads it after the
 update.
 
+Chessy's takeover no longer keeps the window drawing after it has played: 1.2.20 asked for a frame at every refresh from the takeover's end until the app closed, which is what kept a desk that had seen it at thousands of frames a minute overnight.
+
 **Not finished.** On a real Windows machine (the build service's, run 47979318564) a minimised Neue drew 0 frames a
 minute, as meant. With the window up and nobody there it still drew about 320 frames a minute, around five a second,
 focused or not: far below 1.2.20's every-refresh redraw, and not yet the zero the lines below aim at. What asks for
