@@ -30,7 +30,20 @@ class BookMarks(
     private val deck: (String) -> String? = { null },
     private val terms: Boolean = true,
     private val frame: (String) -> String? = { null },
+    /** What a card is, for a table worked out from the deck (TEXTBOOK.md §3.5): its frame, Level or Rank, and stats. */
+    private val stats: (String) -> CardStats? = { null },
+    /** A reference's words and where it goes, for `[[#ref]]` and `[[^note]]` (TEXTBOOK.md §3.9): set by the flow, never stored. */
+    private val refs: (String) -> Pair<String, String>? = { null },
 ) {
+    /** These marks reading references through [refs]. */
+    fun withRefs(refs: (String) -> Pair<String, String>?): BookMarks = BookMarks(card, deck, terms, frame, stats, refs)
+
+    /** What `[[name]]` reads as when [name] is a reference (`#…`, `^…`), and the id it goes to; null when it is not one. */
+    fun ref(name: String): Pair<String, String>? = if (name.startsWith("#") || name.startsWith("^")) refs(name) else null
+
+    /** [cardName]'s frame, Level or Rank and stats, when the pool knows the card. */
+    fun statsOf(cardName: String): CardStats? = stats(cardName)
+
     /** Whether terms are marked at all: a pen with [NONE] sets words as they are written. */
     val marksTerms: Boolean get() = terms
 
@@ -226,7 +239,8 @@ class FirstMention {
 sealed interface MarkedRun {
     val x: Float
 
-    data class Words(override val x: Float, val text: String, val medium: Boolean = false) : MarkedRun
+    /** Words; [link] the id a reference among them goes to (TEXTBOOK.md §3.9), drawn as a tag over them. */
+    data class Words(override val x: Float, val text: String, val medium: Boolean = false, val link: String? = null) : MarkedRun
     data class Mark(override val x: Float, val mark: BookMark) : MarkedRun
 }
 
@@ -245,7 +259,7 @@ object MarkedWords {
     private val NAME = Regex("""\[\[([^\]]+)]]""")
 
     /** A word, whether it is Medium, and the mark set before it when it is the first word of a resolved name. */
-    private class Token(val word: String, val medium: Boolean, val mark: BookMark?)
+    private class Token(val word: String, val medium: Boolean, val mark: BookMark?, val link: String? = null)
 
     /** The words of [text] in order, with their marks (terms on first mention) and Medium for `**…**`. */
     private fun tokens(text: String, marks: BookMarks): List<Token> {
@@ -263,6 +277,13 @@ object MarkedWords {
         NAME.findAll(text).forEach { m ->
             plain(text.substring(at, m.range.first))
             val name = m.groupValues[1]
+            // A reference reads as its words ("Figure 4.2", a note's ¹), each a link to where it goes.
+            val ref = marks.ref(name.trim())
+            if (ref != null) {
+                ref.first.split(' ').filter { it.isNotEmpty() }.forEach { w -> out += Token(w, medium, null, ref.second) }
+                at = m.range.last + 1
+                return@forEach
+            }
             val mark = terms.keep(if (marks === BookMarks.NONE) null else marks.resolve(name))
             name.split(' ').filter { it.isNotEmpty() }.forEachIndexed { i, w -> out += Token(w, medium, if (i == 0) mark else null) }
             at = m.range.last + 1
@@ -272,9 +293,11 @@ object MarkedWords {
         val glued = mutableListOf<Token>()
         out.forEach { t ->
             val w = t.word
-            val sticks = t.mark == null && glued.isNotEmpty() && w.first() in ",.;:!?)’'\"" && w.length <= 2
-            if (sticks) glued[glued.lastIndex] = Token(glued.last().word + w, glued.last().medium, glued.last().mark)
-            else glued += Token(w, t.medium, t.mark)
+            // A note's number (superscript figures) sticks to the word before it too, and the whole word links to the note.
+            val superscript = w.all { it in BookRefs.SUPERSCRIPTS }
+            val sticks = t.mark == null && glued.isNotEmpty() && (w.first() in ",.;:!?)’'\"" && w.length <= 2 || superscript)
+            if (sticks) glued[glued.lastIndex] = Token(glued.last().word + w, glued.last().medium, glued.last().mark, glued.last().link ?: t.link)
+            else glued += Token(w, t.medium, t.mark, t.link)
         }
         return glued
     }
@@ -313,13 +336,14 @@ object MarkedWords {
             val words = StringBuilder()
             var wordsX = 0f
             var wordsMedium = false
+            var wordsLink: String? = null
             fun flush() {
-                if (words.isNotEmpty()) runs += MarkedRun.Words(wordsX, words.toString(), wordsMedium)
+                if (words.isNotEmpty()) runs += MarkedRun.Words(wordsX, words.toString(), wordsMedium, wordsLink)
                 words.clear()
             }
             line.forEachIndexed { i, t ->
                 if (i > 0) x += space
-                if (t.mark != null || t.medium != wordsMedium) flush()
+                if (t.mark != null || t.medium != wordsMedium || t.link != wordsLink) flush()
                 if (t.mark != null) {
                     runs += MarkedRun.Mark(x, t.mark)
                     x += BookMarks.width(t.mark) + BookMarks.GAP
@@ -327,6 +351,7 @@ object MarkedWords {
                 if (words.isEmpty()) {
                     wordsX = x
                     wordsMedium = t.medium
+                    wordsLink = t.link
                 } else words.append(' ')
                 words.append(t.word)
                 x += faceOf(t).width(t.word, size, tracking)

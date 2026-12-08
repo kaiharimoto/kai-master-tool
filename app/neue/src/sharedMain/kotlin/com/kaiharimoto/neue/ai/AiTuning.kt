@@ -453,8 +453,7 @@ private fun AiState.sayFilled() {
 
 private fun AiState.offerReview(before: Map<String, String?>) {
     val after = snapshot()
-    // A book is JSON, not entries: its change is told section by section, and undone as the file it was.
-    fun isBook(path: String) = path.endsWith(".book.json")
+    // A book is JSON, not entries: its change is told a chapter at a time, and undone the same way (BookReview).
     val books = (before.keys + after.keys).filter(::isBook).distinct().mapNotNull { path ->
         val (added, removed) = BookReview.diff(before[path], after[path])
         MemoryChange(path, added, removed).takeUnless { it.isEmpty }
@@ -485,14 +484,18 @@ fun AiState.keepReview() {
 
 /**
  * One entry of the review put back (Phase W, W.1b): an entry [added] taken out of [path], or a removed one returned, and
- * nothing else in the file touched. The review lists it no longer, so Undo all never puts it back twice. Memory files only:
- * a book or a skill is not made of entries.
+ * nothing else in the file touched. The review lists it no longer, so Undo all never puts it back twice. Memory files and
+ * the reader's guide, a chapter at a time ([BookReview.revert], 2026-12-08); a skill is not made of entries.
  */
 fun AiState.undoEntry(path: String, entry: String, added: Boolean) {
     if (!entryWise(path)) return
-    val one = MemoryChange(path, if (added) listOf(entry) else emptyList(), if (added) emptyList() else listOf(entry))
-    val text = MemoryReview.revert(files.read(path), one)
+    val text = if (isBook(path)) {
+        BookReview.revert(reviewBefore[path], files.read(path), entry, added)
+    } else {
+        MemoryReview.revert(files.read(path), MemoryChange(path, if (added) listOf(entry) else emptyList(), if (added) emptyList() else listOf(entry)))
+    }
     if (text == null) files.delete(path) else files.write(path, text)
+    if (isBook(path)) bookChanged()
     val left = review.orEmpty().map { c ->
         if (c.path != path) c else c.copy(added = if (added) c.added - entry else c.added, removed = if (added) c.removed else c.removed - entry)
     }.filterNot { it.isEmpty }
@@ -500,21 +503,28 @@ fun AiState.undoEntry(path: String, entry: String, added: Boolean) {
 }
 
 /**
- * Whether a reviewed file is undone entry by entry: memory files — never a book or a skill, which are put back whole, nor the
- * playbook's words, which are drawn from its data and would come back on the next save.
+ * Whether a reviewed file is undone entry by entry: memory files, and the reader's guide a chapter at a time — never a
+ * skill, which is put back whole, nor the playbook's words, which are drawn from its data and would come back on the next save.
  */
-fun entryWise(path: String): Boolean = !path.endsWith(".book.json") && !Skills.isPath(path) && !path.startsWith("playbooks/")
+fun entryWise(path: String): Boolean = !Skills.isPath(path) && !path.startsWith("playbooks/")
+
+private fun isBook(path: String) = path.endsWith(".book.json")
 
 /**
  * Everything the review lists put back as it was: a memory file entry by entry ([MemoryReview.revert]), so what anyone
  * else wrote to it meanwhile stays (1.1.52: the whole file was put back, and a study's review undid days of other edits);
- * a book or a skill whole, as they are not entries.
+ * the reader's guide a chapter at a time ([BookReview.revert]), for the same reason; a skill whole, as it is not entries.
  */
 fun AiState.undoReview() {
     val listed = review.orEmpty()
     val changed = listed.map { it.path }.distinct()
     changed.forEach { path ->
-        if (path.endsWith(".book.json") || Skills.isPath(path)) {
+        if (isBook(path)) {
+            // A chapter at a time, as Undo on each would: a chapter someone else wrote meanwhile stays.
+            val text = listed.filter { it.path == path }.flatMap { c -> c.added.map { it to true } + c.removed.map { it to false } }
+                .fold(files.read(path)) { text, (entry, added) -> BookReview.revert(reviewBefore[path], text, entry, added) }
+            if (text == null) files.delete(path) else files.write(path, text)
+        } else if (Skills.isPath(path)) {
             reviewBefore[path]?.let { files.write(path, it) } ?: files.delete(path)
         } else {
             val text = listed.filter { it.path == path }.fold(files.read(path)) { text, change -> MemoryReview.revert(text, change) }

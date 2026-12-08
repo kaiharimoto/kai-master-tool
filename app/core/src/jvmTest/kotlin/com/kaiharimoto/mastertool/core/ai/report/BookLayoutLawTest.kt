@@ -31,6 +31,9 @@ class BookLayoutLawTest {
     fun aBookWrittenToBreakItKeepsItsSpace() = grids.forEach { (g, aside) -> check(stress, g, aside, "stress") }
 
     @Test
+    fun theTextbooksBlocksKeepTheirSpace() = grids.forEach { (g, aside) -> check(BookSample.textbook, g, aside, "textbook") }
+
+    @Test
     fun theSampleHasALineWhoseNameWraps() {
         // The case kai caught, kept in the sample so the studio and the HTML show it.
         val flow = BookFlow.of(faces, BookSample.labrynth)
@@ -71,7 +74,13 @@ class BookLayoutLawTest {
 
     /** Every piece the flow lays out for [book] on [g]: the cover's, each chapter's opener and sections, every board after a step. */
     private fun pieces(book: GuideBook, g: BookGrid, aside: Boolean): List<Pair<String, BookFlow.Piece>> {
-        val flow = BookFlow.of(faces, book, grid = g, aside = aside, marks = BookMarks(card = { it }), extra = listOf("Muckraker From the Underworld"), side = listOf("Dimension Shifter"))
+        // The Extra Deck the textbook's Cannons table and stepper are worked out from, with the cards' stats; the main deck its
+        // Small World table is (every copy of the book's roles).
+        val main = book.roles.flatMap { r -> r.cards.flatMap { c -> List(c.copies) { c.card } } }.ifEmpty { null }
+        val flow = BookFlow.of(
+            faces, book, main, grid = g, aside = aside, marks = BookMarks(card = { it }, stats = BookSample.cannonsStats),
+            extra = listOf("Muckraker From the Underworld") + BookSample.cannonsExtra, side = listOf("Dimension Shifter"),
+        )
         val out = mutableListOf<Pair<String, BookFlow.Piece>>()
         out += "cover head" to flow.coverHead()
         out += "cover" to flow.coverTop(BookPdf.hero(book))
@@ -82,6 +91,7 @@ class BookLayoutLawTest {
             ch.opener.forEach { i -> i.pieces.forEach { out += "${ch.title}: opener" to it } }
             ch.sections.forEach { s -> s.items.forEach { i -> i.pieces.forEach { out += "${s.title}: ${i.block?.let { it::class.simpleName }}" to it } } }
         }
+        flow.glossary().forEach { i -> i.pieces.forEach { out += "glossary" to it } }
         book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Line>().filter { flow.hasBoard(it) }.forEach { b ->
             b.line.steps.indices.forEach { k -> flow.lineBoard(b, k).pieces.forEach { out += "${b.line.name}: board after ${k + 1}" to it } }
         }
@@ -112,6 +122,24 @@ class BookLayoutLawTest {
                 assertTrue(b.b <= d.height + 0.01f, "$at: ${b.what} reaches ${b.b}, under the piece's ${d.height}")
                 assertTrue(b.r <= d.width + 0.5f && b.l >= -0.01f, "$at: ${b.what} runs from ${b.l} to ${b.r}, outside the piece's ${d.width}")
             }
+            // Nor above its top (2026-12-08): a formula's numerator drawn there would be lost under whatever stands above. A
+            // word by its capital's top (frame A hangs capitals from the line), anything drawn by its own edge.
+            d.flat().filterIsInstance<Drawing.Text>().forEach { t ->
+                val top = t.baseline - faces.byWeight.getValue(t.weight).capHeight(t.size)
+                assertTrue(top >= -0.5f, "$at: “${t.text}” starts at $top, above the piece's top")
+            }
+            // A name's mark and its art stand a little over the capital by design (BookMarks.draw), into the gap above; a
+            // figure's marks and a formula's bars and brackets (the "figure" and "math" groups) never do.
+            fun groups(ops: List<Drawing.Op>): List<Drawing.Op> = ops.flatMap { o ->
+                when {
+                    o is Drawing.Group && (o.kind == "figure" || o.kind == "math") -> o.ops
+                    o is Drawing.Group -> groups(o.ops)
+                    o is Drawing.Clip -> groups(o.ops)
+                    o is Drawing.Faded -> groups(o.ops)
+                    else -> emptyList()
+                }
+            }
+            drawn(Drawing(d.width, d.height, groups(d.ops))).forEach { b -> assertTrue(b.t >= -0.5f, "$at: ${b.what} starts at ${b.t}, above the piece's top") }
             assertTrue(d.flat().none { it is Drawing.Text && it.text.endsWith("…") }, "$at: a word cut with …")
         }
     }
@@ -122,6 +150,10 @@ class BookLayoutLawTest {
             is Drawing.Card -> Box("card ${o.name}", o.x, o.top, o.x + o.w, o.top + o.h)
             is Drawing.Artwork -> Box("art ${o.name}", o.x, o.top, o.x + o.w, o.top + o.h)
             is Drawing.FillRgb -> Box("a mark", o.x, o.top, o.x + o.w, o.top + o.h)
+            // A chart's bars and whiskers, a formula's bar (TEXTBOOK.md): inside the piece like everything else.
+            is Drawing.FillRect -> Box("a box", o.x, o.top, o.x + o.w, o.top + o.h)
+            is Drawing.StrokeRect -> Box("a box", o.x, o.top, o.x + o.w, o.top + o.h)
+            is Drawing.Line -> Box("a line", minOf(o.x1, o.x2), minOf(o.top1, o.top2), maxOf(o.x1, o.x2), maxOf(o.top1, o.top2))
             is Drawing.Fill -> shape("a shape", o.shape)
             is Drawing.Stroke -> shape("an edge", o.shape)
             else -> null
@@ -173,6 +205,12 @@ class BookLayoutLawTest {
                     summary = "What it does, how often it starts, what it is made of, and what to check before you pass.",
                     sections = listOf(
                         GuideBook.Section(title = "The deck", blocks = listOf(Block.Cells(), Block.Text("A paragraph.", label = "Why"))),
+                        // A fraction whose numerator is a binomial with an expression on top, and one nested deeper (the
+                        // orchestrator, 2026-12-08: the phone's reader seemed to lose the first's numerator).
+                        GuideBook.Section(title = "Formulas stacked high", blocks = listOf(
+                            Block.Formula("P(at least one) = 1 - frac(binom(D - c, h), binom(D, h))", "Every hand that is not a hand with none."),
+                            Block.Formula("P(both) = 1 - frac(binom(D - a, h) + binom(D - b, h) - binom(D - a - b, h), binom(D, h))", "Inclusion and exclusion."),
+                        )),
                         GuideBook.Section(title = "A table too wide", blocks = listOf(Block.Table(
                             listOf("Choice", "When you have it", "When you do not", "Why it matters", "Odds"),
                             listOf(

@@ -575,6 +575,16 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   **Phase H, H.6**: the book as one HTML page (`BookHtml`; pictures the same `Drawing`s as SVG by `SvgInk`, fonts and art
   inside) and the person's marks (`BookNotes`, `guides/<deck>.notes.json`, by block id; a mark a rewrite orphans waits, never
   dropped; Ai reads, never writes them). A new place that deletes or copies a deck's book does the same for its notes.
+  **The textbook** (2026-12-08, kai: "like a scientific paper or a textbook"; `docs/guide/TEXTBOOK.md`): new block kinds
+  only (an older build keeps each as Unknown), never a field on an old kind — `chart` (`BookCharts`), `formula` (`BookMath`),
+  `worked`, `matrix`, `lookup` (`Lookups`: Cannons from the Extra Deck, Small World from the main deck, each card's stats
+  handed in through `BookMarks.stats`, never stored), `stepper`, `claim`, `choice`, `abstract`, `objectives`, `term`,
+  `caption`, `note`; `[[#ref]]` and `[[^note]]` numbered by order when drawn (`BookRefs`). A chart's marks and a formula's bar
+  are inside `Ink.group("figure"|"math")`. Their numbers are `GuideFacts`' (exact, tested against `HandOdds`) or the writer's
+  checked ones (`BookWriter.numberTexts`). `BookWriter` refuses thin, never short; the prose pass (`revise_prose`,
+  `BookProse`) changes words only, code holding every number, card, reference, quote, id and non-prose field. Its review keeps or undoes a chapter at a time (`BookReview.revert`); the style it writes to is Ai's one
+  (`WritingStyle`, `claude/ai-lab`) through `BookStyle`, never a second text (`docs/guide/STYLE.md` is the book's part only).
+
 - **Sync: bring your cloud** (1.0.68, `docs/SYNC.md`, `NEUE.md` §4m): Settings › Sync meets the other
   devices in a synced **folder** (desk path, or an Android `OpenDocumentTree` grant), **WebDAV**, or
   **Google Drive**'s app folder (OAuth PKCE through the browser and
