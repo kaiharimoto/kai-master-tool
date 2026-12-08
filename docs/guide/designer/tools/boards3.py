@@ -40,7 +40,7 @@ board("cannons3-rods-phone", "Cannons by the Level or Rank you hit, round three:
     [("dark: the table", "r3-phone-0-dark.png")] + [(f"Level or Rank {t}", f"r3-phone-{i + 1}-dark.png") for i, t in enumerate((4, 6, 7, 8, 9, 10))],
 ], "The table of totals by Level or Rank is the first screen; then one Level or Rank a screen (10, the longest, is 960 px tall).")
 board("cannons3-rods-one", "Cannons by the Level or Rank you hit, round three: desktop, the table and the one in view", [
-    [("Desktop at 1366 · light, Level or Rank 8 in view", "r3-desk1-8-light.png"), ("dark", "r3-desk1-8-dark.png")],
-    [("A press on the table's 6 · light", "r3-desk1-6-light.png"), ("dark", "r3-desk1-6-dark.png")],
-], "The table of every target, then one panel across the width for the one in view (a press on a row in the HTML and the "
-   "reader; slides make one each). One square size for every target. 1,112 px tall against the six panels' 2,168.")
+    [("Desktop at 1366 · light, Level or Rank 7 in view (the default)", "r3-desk1-7-light.png"), ("dark", "r3-desk1-7-dark.png")],
+    [("A press on the table's 8 · light", "r3-desk1-8-light.png"), ("dark", "r3-desk1-8-dark.png")],
+], "The table of every target with each total's R·F under its mark, then one panel across the width for the one in view, at one "
+   "square size for every target, its faint rows tighter. 1,136 px tall against the six panels' 2,000.")

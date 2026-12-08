@@ -87,15 +87,18 @@ def para(s, x, y, words, width):
     return y + 16 * len(lines)
 
 
-SP = {e["t"]: e["rows"] for e in R["splits"]}
+# The board draws from T + 1 (the lead, 18:50Z): the 0 + 0 + T row needs two Rank 0 Xyz, so it is drawn only where the deck
+# pays it, and one line says so. Lookups keeps the game's true range (Ranks 0 to 13).
+SP = {e["t"]: [r for r in e["rows"] if r["rank"] > 0 or r["paid"]] for e in R["splits"]}
 
 
 def head(s, g, y):
     w = g["width"]
     rule = ("N is every card in both hands and on both fields as Cannons resolves; T is the Level or Rank of their monster. "
-            "Every total from T to 2T − 1 has one split: banish two Xyz of Rank N − T and a Fusion of Level 2T − N, together N; "
-            "one Xyz and the Fusion come back for their monster, T.")
-    y = para(s, 0, y, rule, w) + 16
+            "Every total from T + 1 to 2T − 1 has one split: banish two Xyz of Rank N − T and a Fusion of Level 2T − N, together "
+            "N; one Xyz and the Fusion come back for their monster, T.")
+    y = para(s, 0, y, rule, w) + 8
+    y = para(s, 0, y, "At N = T the split is 0 + 0 + T, which needs two Rank 0 Xyz: drawn only for a deck that has them.", w) + 16
     x = 0
     for role, words in (("xyz", "Xyz Monster"), ("fus", "Fusion Monster"), ("eff", "their monster")):
         need = 20 + len(words) * 12 * 0.56 + 24
@@ -118,10 +121,10 @@ def mark(s, x, y, paid, size):
     s.rect(x + half + 2, y, half, size, "fus", not paid)
 
 
-def table(s, g, form, y, view=None):
+def table(s, g, form, y, view=None, numbers=False):
     """Totals by Level or Rank: a mark at every total in a target's range, so the row is what a player memorises. With
     [view], that target's row says it is the one drawn below (in words, beside its label: no box, no line)."""
-    lo = min(LEAD)
+    lo = min(r["n"] for t in LEAD for r in SP[t])
     hi = max(2 * t - 1 for t in LEAD)
     label = 104 + 16 if form == "desk" else 40
     cw = (g["width"] - label) / (hi - lo + 1)
@@ -137,9 +140,13 @@ def table(s, g, form, y, view=None):
             s.text(28, y + 2, "below", "label")
         for r in SP[t]:
             mark(s, label + (r["n"] - lo) * cw, y + 4, r["paid"], size)
-        y += L + (8 if form == "desk" else 4)
+            if numbers:
+                # The total's own pieces under its mark, R·F, in ink: the table reads without the panel.
+                s.text(label + (r["n"] - lo) * cw + size / 2, y + size + 8, f"{r['rank']}·{r['level']}", "label", anchor="middle")
+        y += L + (8 if form == "desk" else 4) + (16 if numbers else 0)
     paid = "; ".join(f"{t} at {', '.join(str(r['n']) for r in SP[t] if r['paid'])}" for t in LEAD)
-    y = para(s, 0, y + 4, f"A mark at every total that can pay: full colour where this Extra Deck pays it. Paid: {paid}.", g["width"])
+    under = " Under each mark, its pieces: the Xyz's Rank · the Fusion's Level." if numbers else ""
+    y = para(s, 0, y + 4, f"A mark at every total that can pay: full colour where this Extra Deck pays it.{under} Paid: {paid}.", g["width"])
     return y + 24
 
 
@@ -211,7 +218,7 @@ def wide_panel(s, g, y0, t):
         end = x0 + (2 * rank + level) * u + 2 * gap + 16
         words = "Pays it" if paid else r["needs"][0].upper() + r["needs"][1:]
         bottom = para(s, end, yy + 6, words, g["width"] - end)
-        yy = max(yy + 2 * hh + 3, bottom) + 16
+        yy = max(yy + 2 * hh + 3, bottom) + (16 if paid else 8)
     return yy
 
 
@@ -220,7 +227,7 @@ def desk_one(view):
     g = GRID["desk"]
     s = Svg(g["width"])
     y = head(s, g, 0)
-    y = table(s, g, "desk", y, view)
+    y = table(s, g, "desk", y, view, numbers=True)
     y = wide_panel(s, g, y + 8, view)
     footer(s, g, y + 8)
     return s
@@ -283,7 +290,7 @@ def page(form, mode, svg, title=True):
 n = 0
 for mode in PALETTE:
     open(f"{out}/r3-desk-{mode}.html", "w").write(page("desk", mode, desk()))
-    for view in (6, 8):
+    for view in (7, 8):
         open(f"{out}/r3-desk1-{view}-{mode}.html", "w").write(page("desk", mode, desk_one(view)))
         n += 1
     n += 1

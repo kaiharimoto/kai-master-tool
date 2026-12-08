@@ -243,6 +243,10 @@ therefore 8 to 15:
 - 0 + 0 + 8, 1 + 1 + 7, 2 + 2 + 6, 3 + 3 + 5;
 - 4 + 4 + 4, 5 + 5 + 3, 6 + 6 + 2, 7 + 7 + 1.
 
+**What the board draws** (the lead, 18:50Z, option ii): from T + 1. The 0 + 0 + T row needs two Rank 0 Xyz, which almost no
+deck runs, so a line under the rule says so. That row is drawn only for a deck that pays it, in full colour, and never faint.
+`Lookups` keeps the game's true range, Ranks 0 to 13; the board's filter is presentation (`round3.py`'s `SP`).
+
 Past 12, F ≤ 12 starts the range higher: a Rank 13 target runs 14 to 25. Whether a deck has a Level 1 Fusion or a Rank 0 pair
 is the deck's matter, and the faint rows say so.
 
@@ -299,15 +303,15 @@ Extra Deck cannot pay. Then:
 - **A table of totals by Level or Rank.** Totals run across, 4 to 19, and the six targets down. Every total in a target's
   range has a mark: its two kinds of piece side by side, full colour where the deck pays it, fainter where it does not. A row
   of the table is what a player memorises. Under it, the paid totals are written out in type.
-- **A panel for each target.** It lists every total from T to 2T − 1, smallest first. Each total shows its number, kai's
+- **A panel for each target.** It lists every total from T + 1 to 2T − 1, smallest first. Each total shows its number, kai's
   notation ("3 + 3 + 5") and the rods: the N cards as two Xyz and the Fusion end to end, one square a card.
 - **Their monster** is a full-height brown rod under the last two pieces, exactly as long. Round two drew it as a thin bar,
   which read as a line.
 - **A row the deck pays** is in full colour, its number and notation in Medium, and "Pays it" at the right.
 - **A row it cannot pay** keeps the same shapes, fainter, and says in words what it needs ("Needs two Rank 6 Xyz"). Faint is
   never the only carrier.
-- **The two Rank 0 Xyz** have no length, so the N = T row shows only the Fusion. Its notation ("0 + 0 + 8") and its words name
-  the Xyz.
+- **The two Rank 0 Xyz.** For a deck that pays the N = T row, it is drawn, but the two Rank 0 Xyz have no length, so it
+  shows only the Fusion. Its notation ("0 + 0 + 8") names them.
 - **At the foot**, one line gives the other targets the range pays (3 at 5; 5 at 7, 8 and 9; 11 at 18; 12 at 19). Another
   names the range itself.
 
@@ -322,17 +326,21 @@ screen.
 The other option was a table with the shapes for the one Level in view. It needs a choice made by touch, which the PDF and a
 printed page cannot make. A screen a target reads the same in every painter: in the scroll they simply follow one another.
 
-**Desktop, the table and the one in view** (`designer/cannons3-rods-one.png`), drawn after seeing the six panels at size.
-The table is what a player memorises: which totals pay each target, for this deck. A panel teaches the lengths, and one
-panel teaches them as well as six do. So under the table there is one panel, across the width, for the target in view:
+**Desktop, the table and the one in view** (`designer/cannons3-rods-one.png`), drawn after seeing the six panels at size,
+the lead's four points in one composition:
 
-- Its notation sits in column 1, the rods run from column 2, and the words stand beside the rods.
-- One square size serves every target, so a 5 is as long at Level 10 as at Level 6. In the six panels, each shrank to fit.
-- The table's row for it says "below" beside its label, with no box and no line.
-- A press on a row chooses it in the HTML and the reader. The default is the lowest target that matters, which is 6.
-- The slides make one slide per target. The PDF keeps the phone composition.
+- **The table and one panel.** The table is what a player memorises: which totals pay each target, for this deck. A panel
+  teaches the lengths, and one panel teaches them as well as six do. So under the table there is one panel, across the
+  width, for the target in view: its notation in column 1, the rods from column 2, the words beside the rods.
+- **The target in view.** The default is Level or Rank 7, the one kai named as the current format's. A press on a row
+  chooses another in the HTML and the reader. Its row in the table says "below" beside its label, with no box and no line.
+  The slides make one slide per target; the PDF keeps the phone composition.
+- **One square size** for every target, so a 5 is as long at 10 as at 6. In the six panels, each shrank to fit.
+- **Tighter faint rows.** Words stand beside the rods, and less space follows a faint row than a paid one.
+- **R·F under each mark of the table.** The Xyz's Rank and the Fusion's Level, in ink ("2·5"), so the table reads without
+  the panel.
 
-It is 1,112 px tall against the six panels' 2,168, and I recommend it over them. kai has the say.
+It is 1,136 px tall against the six panels' 2,000, and I recommend it over them. kai has the say.
 
 **Rods only**, as the lead allowed:
 
