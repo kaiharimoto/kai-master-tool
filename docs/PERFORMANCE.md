@@ -664,6 +664,59 @@ uninstall leave.
   its log names, closes, measures, kills and waits on it, ends anything left from a start before the next (said in its
   notes), and hands kai's own Update the app's pid, as the app does.
 
+### 2.7 Where the memory goes (kai's 1.2.21, and the same configuration measured on Linux)
+
+**kai's PC, 1.2.21** (logs/neue.log through Claude at your desk, read by the orchestrating session, 2026-12-08; Windows 11,
+Direct3D, the Builder, Chessy at 132 and 168 dp): at its start 365 MB private; a minute in, **1,090 MB private** (working set
+735) with the JVM's heap committed 206 MB and non-heap 132 MB, 104 threads, 2,399 frames that minute; then 1,085 MB and **0
+frames a minute** at rest, 41 threads. So about 750 MB private is not the Java heap or its metadata.
+
+**The same configuration on Linux** (`tools/perf/memory-linux.sh`: the packaged app under Xvfb at 2560×1380, kai-desk-idle
+seeded as the soaks seed it, the JVM's Native Memory Tracking on; 2026-12-08, this container, software drawing):
+
+| 60 s after the start | MB |
+|---|---|
+| anonymous resident (the process's own memory) | 563 |
+| the JVM's own, by NMT (committed) | **358** |
+| — the Java heap | 148 |
+| — metaspace and class space | 81 |
+| — GC structures (G1's remembered sets, bitmaps) | 45 |
+| — symbols | 34 |
+| — compiled code | 27 |
+| — thread stacks (110 threads) | 10 |
+| — the rest (compiler, internal, arenas, NMT itself) | 11 |
+| **native, not the JVM's** (Skia: its surfaces at 2560×1380, glyph caches, decoded card art; fonts; the C library's arenas) | **≈205** |
+
+Three minutes in: 558 MB anonymous, 0 frames a minute, 44 threads. The JVM's numbers line up with kai's (heap 206 against
+148, non-heap 132 against 114, which is metaspace, class space and code). **So on kai's PC about 440 MB is the JVM's, and
+about 650 MB is native outside it, against about 205 on Linux in software: roughly 450 MB more sits with the Direct3D path**
+(the driver's own pools, Skia's GPU context and its resource cache, the swap chain's buffers, uploads of card art). That
+last figure is an inference from two machines, not a reading of kai's; nothing on Windows says how it splits.
+
+What would settle it, cheapest first:
+1. **kai's desk once in software drawing** (`NeuePreferences.renderer`, Settings or the operator; a restart, two minute lines,
+   then back): the difference in private bytes is the Direct3D path's share on kai's own machine and driver.
+2. The Windows soak with `-XX:NativeMemoryTracking=summary` and a `jcmd` at each sample: the JVM's part exactly. A hosted
+   runner's Direct3D is WARP, a software rasterizer inside the process, so the rest there is WARP's, not a GPU driver's.
+
+Two things in the code bear on it:
+- **Decoded card art** goes through Coil (`NeueCard`'s `AsyncImage`) into Skia bitmaps, outside the Java heap. Its memory
+  cache is `maxSizePercent(0.25)` (`builder/…/ImageLoading.kt`), which on the desktop is a quarter of the JVM's maximum heap:
+  about 1 GB on kai's 4,096 MB. The Builder at rest holds far less than that (each card's art decoded at its drawn size), but
+  nothing stops it growing to that as pages and decks are visited.
+- **G1 keeps the heap it grew to.** Without `G1PeriodicGCInterval` (JEP 346: off unless set), an idle G1 returns committed heap
+  only when a collection happens to shrink it, so a spike (a crew, a download, a search) stays in private bytes at rest. That
+  fits the crews' growth "partly released after" (§2.2d). A periodic collection while idle would give it back; it changes no
+  pixels, but it is a JVM option that wants a soak before and after.
+
+**The updater does not hold a download in memory.** Both the bar's Update and the operator's `desk_update` (the kept installer
+and the new one, `h.updates.fetch`) go through `NeueUpdates.download` → `httpDownload`, which streams the body into
+`<installer>.part` in 64 KB pieces (`platform/Download.jvm.kt`, `java.net.http` with `BodyHandlers.ofInputStream()`; Android's
+`HttpURLConnection` the same way) and renames it when whole. The 1,485 → 1,642 MB on 1.2.20 while about 190 MB came down is
+therefore not the file. Read beside it: whether the heap committed rose by as much in the same minute lines (the HTTP client
+allocates a buffer per chunk read; G1 grows the heap for that garbage and keeps it, as above), and what else ran while it
+waited for work to settle.
+
 ### 2.6 What was fixed in Part 2, and what remains
 
 | | State |
