@@ -1,39 +1,5 @@
 package com.kaiharimoto.neue
 
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Working
-import com.kaiharimoto.neue.theme.LocalMaterialGround
-import com.kaiharimoto.neue.kit.hold
-import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.neue.theme.rememberMaterialGround
-import com.kaiharimoto.neue.theme.materialPointer
-import com.kaiharimoto.neue.theme.MaterialGround
-import com.kaiharimoto.neue.theme.NuGrid
-import com.kaiharimoto.neue.builder.GroupSlides
-import com.kaiharimoto.mastertool.core.layout.PaneBudget
-import com.kaiharimoto.neue.kit.AnchoredBox
-import com.kaiharimoto.neue.kit.Ambient
-import com.kaiharimoto.neue.ai.swarm.SwarmJournalDialog
-import com.kaiharimoto.neue.ai.swarm.SwarmStartDialog
-import com.kaiharimoto.neue.remote.RemotePanel
-import com.kaiharimoto.neue.ai.crew.CrewStartDialog
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.kaiharimoto.neue.versions.VersionsDialog
-import com.kaiharimoto.neue.versions.carryMeasurements
-import com.kaiharimoto.neue.versions.forgetVersions
-import com.kaiharimoto.neue.site.SitePublishDialog
-import com.kaiharimoto.neue.ai.course.CourseMonitor
-import com.kaiharimoto.neue.ai.course.ReplayLibraryDialog
-import com.kaiharimoto.neue.ai.course.playDbReplay
-import com.kaiharimoto.neue.cards.LocalArtSource
-import com.kaiharimoto.neue.cards.LocalCustomPictures
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.layer.drawLayer
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
-import com.kaiharimoto.neue.mapper.MapperPage
-import com.kaiharimoto.neue.builder.legalityRules
-import com.kaiharimoto.neue.builder.eventForRules
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -59,12 +25,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -77,6 +47,7 @@ import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskWords
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.layout.GroupArrangement
+import com.kaiharimoto.mastertool.core.layout.PaneBudget
 import com.kaiharimoto.mastertool.core.layout.Posture
 import com.kaiharimoto.mastertool.core.library.StartingDeck
 import com.kaiharimoto.mastertool.core.model.CardArt
@@ -94,43 +65,53 @@ import com.kaiharimoto.neue.ai.PictureDialog
 import com.kaiharimoto.neue.ai.ProfileLauncher
 import com.kaiharimoto.neue.ai.QuickSettings
 import com.kaiharimoto.neue.ai.ReviewDialog
+import com.kaiharimoto.neue.ai.TrustDialog
 import com.kaiharimoto.neue.ai.TuneLauncher
 import com.kaiharimoto.neue.ai.VoiceDialog
 import com.kaiharimoto.neue.ai.avatar.AiBadge
 import com.kaiharimoto.neue.ai.avatar.AiFaceClock
-import com.kaiharimoto.neue.ai.TrustDialog
 import com.kaiharimoto.neue.ai.carryLearning
-import com.kaiharimoto.neue.ai.forgetEverything
+import com.kaiharimoto.neue.ai.course.CourseMonitor
+import com.kaiharimoto.neue.ai.course.ReplayLibraryDialog
+import com.kaiharimoto.neue.ai.course.playDbReplay
+import com.kaiharimoto.neue.ai.crew.CrewStartDialog
 import com.kaiharimoto.neue.ai.forgetDeckLearning
+import com.kaiharimoto.neue.ai.forgetEverything
 import com.kaiharimoto.neue.ai.reader.BookReader
+import com.kaiharimoto.neue.ai.swarm.SwarmJournalDialog
+import com.kaiharimoto.neue.ai.swarm.SwarmStartDialog
 import com.kaiharimoto.neue.art.ArtCropDialog
 import com.kaiharimoto.neue.art.LocalArt
 import com.kaiharimoto.neue.art.LocalCustomArt
 import com.kaiharimoto.neue.builder.BuilderBar
-import com.kaiharimoto.neue.shell.BarSlot
-import com.kaiharimoto.neue.shell.LocalBarSlot
 import com.kaiharimoto.neue.builder.BuilderPage
-import com.kaiharimoto.neue.builder.GroupSetRenameDialog
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.neue.builder.CardViewer
 import com.kaiharimoto.neue.builder.CarriedCard
+import com.kaiharimoto.neue.builder.GroupSetRenameDialog
+import com.kaiharimoto.neue.builder.GroupSlides
 import com.kaiharimoto.neue.builder.SearchStudio
+import com.kaiharimoto.neue.builder.eventForRules
+import com.kaiharimoto.neue.builder.legalityRules
 import com.kaiharimoto.neue.builder.rememberCarryMotion
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.GroupMarkers
+import com.kaiharimoto.neue.cards.LocalArtSource
 import com.kaiharimoto.neue.cards.LocalArtStep
 import com.kaiharimoto.neue.cards.LocalArts
 import com.kaiharimoto.neue.cards.LocalCardFoil
+import com.kaiharimoto.neue.cards.LocalCustomPictures
 import com.kaiharimoto.neue.cards.LocalLimitMarks
 import com.kaiharimoto.neue.cards.LocalNameStyle
-import com.kaiharimoto.neue.cursor.CursorLayer
 import com.kaiharimoto.neue.cursor.CursorIconBox
+import com.kaiharimoto.neue.cursor.CursorLayer
 import com.kaiharimoto.neue.cursor.LocalCursor
 import com.kaiharimoto.neue.duel.DuelBarItems
-import com.kaiharimoto.neue.shootout.ShootoutBarItems
 import com.kaiharimoto.neue.duel.DuelPage
-import com.kaiharimoto.neue.prep.rememberMistakes
-import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.effects.LocalEffectsHolders
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.kit.AnchoredBox
 import com.kaiharimoto.neue.kit.LocalDeviceTilt
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.LocalKeepCase
@@ -141,10 +122,14 @@ import com.kaiharimoto.neue.kit.LocalTextFocus
 import com.kaiharimoto.neue.kit.LocalTilt
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuLayer
+import com.kaiharimoto.neue.kit.Notice
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.ProvideTextMenus
-import com.kaiharimoto.neue.kit.Notice
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.mapper.MapperPage
 import com.kaiharimoto.neue.operator.OperatorBadge
 import com.kaiharimoto.neue.operator.OperatorPlatform
 import com.kaiharimoto.neue.pages.DecksPage
@@ -155,34 +140,48 @@ import com.kaiharimoto.neue.pages.SidingPage
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.reportIssue
 import com.kaiharimoto.neue.prep.PrepPage
+import com.kaiharimoto.neue.prep.rememberMistakes
 import com.kaiharimoto.neue.present.PresentOverlay
 import com.kaiharimoto.neue.present.PresentPage
 import com.kaiharimoto.neue.qr.QrDialog
-import com.kaiharimoto.neue.shell.CommandPalette
-import com.kaiharimoto.neue.shell.Drawers
-import com.kaiharimoto.neue.shell.FoldedBars
+import com.kaiharimoto.neue.remote.RemotePanel
 import com.kaiharimoto.neue.seminar.SeminarBar
 import com.kaiharimoto.neue.seminar.SeminarStartDialog
 import com.kaiharimoto.neue.seminar.SeminarsDialog
+import com.kaiharimoto.neue.shell.BarSlot
+import com.kaiharimoto.neue.shell.CommandPalette
+import com.kaiharimoto.neue.shell.Drawers
+import com.kaiharimoto.neue.shell.FoldedBars
 import com.kaiharimoto.neue.shell.FrameMeter
 import com.kaiharimoto.neue.shell.HelpDialog
+import com.kaiharimoto.neue.shell.LocalBarSlot
+import com.kaiharimoto.neue.shell.PHONE_TABS
 import com.kaiharimoto.neue.shell.PhoneBar
 import com.kaiharimoto.neue.shell.Rail
 import com.kaiharimoto.neue.shell.ShellStatus
-import com.kaiharimoto.neue.shell.PHONE_TABS
 import com.kaiharimoto.neue.shell.TabBar
 import com.kaiharimoto.neue.shell.TitleBar
 import com.kaiharimoto.neue.shell.windowPointer
+import com.kaiharimoto.neue.shootout.ShootoutBarItems
+import com.kaiharimoto.neue.shootout.ShootoutPage
+import com.kaiharimoto.neue.site.SitePublishDialog
 import com.kaiharimoto.neue.start.StartScreen
-import com.kaiharimoto.neue.theme.MuMotion
-import com.kaiharimoto.neue.theme.MuShell
+import com.kaiharimoto.neue.theme.LocalMaterialGround
+import com.kaiharimoto.neue.theme.MaterialGround
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuMotion
 import com.kaiharimoto.neue.theme.NuTheme
+import com.kaiharimoto.neue.theme.materialPointer
+import com.kaiharimoto.neue.theme.rememberMaterialGround
 import com.kaiharimoto.neue.update.NeueUpdates
+import com.kaiharimoto.neue.versions.VersionsDialog
+import com.kaiharimoto.neue.versions.carryMeasurements
+import com.kaiharimoto.neue.versions.forgetVersions
 import com.kaiharimoto.neue.world.WorldBarItems
 import com.kaiharimoto.neue.world.WorldPage
 import com.kaiharimoto.neue.world.desk.WorldPhoneTitle
-import com.kaiharimoto.neue.shootout.ShootoutPage
 import com.kaiharimoto.neue.zen.LocalZen
 import com.kaiharimoto.neue.zen.ZenReset
 import kotlinx.coroutines.delay
@@ -431,7 +430,7 @@ private fun ShellIn(h: NeueHolders) {
                             LaunchedEffect(h.webs.sidingAsked) { if (h.webs.sidingAsked > 0) neue.go(Page.SIDING) }
                             // Another deck on the builder: the Siding page sides it, not the one asked for before (1.0.42).
                             LaunchedEffect(state.deckId) { if (h.webs.sidingDeckId != null && h.webs.sidingDeckId != state.deckId) h.webs.sidingDeckId = null }
-                            Crossfade(neue.page, animationSpec = tween(MuMotion.PAGE, easing = MuMotion.ease), label = "page") { page ->
+                            Crossfade(neue.page, animationSpec = tween(NuMotion.PAGE, easing = NuMotion.ease), label = "page") { page ->
                                 when (page) {
                                     Page.DECKS -> DecksPage(h.deps, state, neue, h.decksReload, hidden = h.webs.library.deckIds, onDuplicated = { from, to ->
                                         if (neue.prefs.ai.enabled) h.ai.carryLearning(from, to)
@@ -489,7 +488,7 @@ private fun ShellIn(h: NeueHolders) {
                 // a bar that pushed would re-fit the deck, and every card would jump.
                 val out = neue.revealed.let { if (neue.railHeld) it.copy(left = true) else it }
                 if (immersive) {
-                    val top by animateFloatAsState(if (out.top) 1f else 0f, tween(MuMotion.BASE, easing = MuMotion.ease), label = "top")
+                    val top by animateFloatAsState(if (out.top) 1f else 0f, tween(NuMotion.BASE, easing = NuMotion.ease), label = "top")
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -501,12 +500,12 @@ private fun ShellIn(h: NeueHolders) {
                     }
                 }
                 if (!pinned) {
-                    val left by animateFloatAsState(if (out.left) 1f else 0f, tween(MuMotion.BASE, easing = MuMotion.ease), label = "rail")
-                    val railPx = with(density) { (if (neue.touchFirst) MuShell.strip else MuShell.rail).roundToPx() }
+                    val left by animateFloatAsState(if (out.left) 1f else 0f, tween(NuMotion.BASE, easing = NuMotion.ease), label = "rail")
+                    val railPx = with(density) { (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).roundToPx() }
                     if (left > 0.001f) {
                         Box(
                             Modifier
-                                .padding(top = if (immersive) 0.dp else MuShell.top)
+                                .padding(top = if (immersive) 0.dp else NuGrid.bar)
                                 .fillMaxHeight()
                                 .offset { IntOffset((-(1f - left) * (railPx + 2)).toInt(), 0) },
                         ) {

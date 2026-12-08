@@ -33,12 +33,13 @@ import com.kaiharimoto.neue.builder.drawPieces
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.cards.NameMask
-import com.kaiharimoto.neue.kit.Mark
+import com.kaiharimoto.neue.shell.Mark
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.hold
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.MuColors
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuColors
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuType
 
 /**
  * The shapes the deck's picture takes (1.0.23). Four were explored — the
@@ -90,7 +91,7 @@ internal class Plan(val width: Float, val height: Float, val items: List<Placed>
 private data class Group(val name: String, val color: Color)
 
 private class Builder(val width: Float, val model: ShotModel) {
-    val c = MuColors.of(model.ink)
+    val c = NuColors.of(if (model.ink) NuLook.DARK else NuLook.LIGHT)
     val u = width / 1080f
     val pad = 40f * u
     val inner = width - pad * 2
@@ -110,11 +111,11 @@ private class Builder(val width: Float, val model: ShotModel) {
         text(pad, y, inner, 72f * u, model.name.ifBlank { "Untitled deck" }, Face.DISPLAY, 60f * u)
         y += 84f * u
         val counts = model.sections.joinToString("   ") { "${it.cards.size} ${it.section.displayName}" }
-        text(pad, y, inner, 36f * u, "$counts   ·   ${model.format.name}   ·   ${model.date}", Face.ROW, 26f * u, c.ink70)
+        text(pad, y, inner, 36f * u, "$counts   ·   ${model.format.name}   ·   ${model.date}", Face.ROW, 26f * u, c.ink)
         y += 38f * u
         model.latestSet?.let { set ->
             val code = if (set.code.isNotBlank()) " (${set.code})" else ""
-            text(pad, y, inner, 30f * u, "Latest set: ${set.name}$code", Face.ROW, 21f * u, c.ink45)
+            text(pad, y, inner, 30f * u, "Latest set: ${set.name}$code", Face.ROW, 21f * u, c.quiet)
             y += 32f * u
         }
         y += 18f * u
@@ -125,7 +126,7 @@ private class Builder(val width: Float, val model: ShotModel) {
     fun heading(x: Float, w: Float, section: DeckSection, count: Int) {
         // kai (1.0.24): micro caps' tracking spread "Main deck" too wide, so the heading face.
         text(x, y, w * 0.7f, 32f * u, "${section.displayName} deck", Face.HEADING, 24f * u)
-        text(x + w * 0.7f, y, w * 0.3f, 32f * u, count.toString(), Face.MONO, 22f * u, c.ink45, TextAlign.End)
+        text(x + w * 0.7f, y, w * 0.3f, 32f * u, count.toString(), Face.MONO, 22f * u, c.quiet, TextAlign.End)
     }
 
     fun footer() {
@@ -134,7 +135,7 @@ private class Builder(val width: Float, val model: ShotModel) {
         val h = 72f * u
         items += PMark(pad, y + (h - 22f * u) / 2f, 22f * u, 22f * u)
         text(pad + 32f * u, y + (h - 26f * u) / 2f, inner / 2f, 26f * u, "NEUE MASTER TOOL", Face.WORDMARK, 20f * u)
-        text(pad + inner / 2f, y + (h - 26f * u) / 2f, inner / 2f, 26f * u, "Card images from YGOPRODeck", Face.ROW, 18f * u, c.ink45, TextAlign.End)
+        text(pad + inner / 2f, y + (h - 26f * u) / 2f, inner / 2f, 26f * u, "Card images from YGOPRODeck", Face.ROW, 18f * u, c.quiet, TextAlign.End)
         y += h
     }
 
@@ -227,7 +228,7 @@ internal object ShotDesigns {
             val colors = keying?.keys?.associate { it.id to GroupMarkers.paint(it.paint, b.c.ink) }.orEmpty()
             val names = keying?.keys?.associate { it.id to it.label }.orEmpty()
             if (s.cards.isEmpty()) {
-                b.text(b.pad, b.y, b.inner, 40f, "Empty", Face.ROW, 22f * b.u, b.c.ink45)
+                b.text(b.pad, b.y, b.inner, 40f, "Empty", Face.ROW, 22f * b.u, b.c.quiet)
                 b.y += 40f
             }
             b.grid(s.cards, keys, cols, cardW, gapX, frame, tab, tab * 0.6f, colors, names, bands, gapY)
@@ -320,8 +321,8 @@ internal object ShotDesigns {
 
     @Composable
     fun Picture(plan: Plan, model: ShotModel, images: Map<Int, ImageBitmap>, masks: Map<Int, NameMask>) {
-        val c = MuColors.of(model.ink)
-        val f = LocalMuFonts.current
+        val c = NuColors.of(if (model.ink) NuLook.DARK else NuLook.LIGHT)
+        val f = LocalNuFonts.current
         val measurer = rememberTextMeasurer()
         // The picture's paper: it is drawn inside a theme of its own ink, so the theme's paper is the picture's.
         Box(Modifier.fillMaxSize().hold()) {
@@ -332,15 +333,15 @@ internal object ShotDesigns {
                     is PMark -> Mark(item.w.dp, ink = c.ink, paper = c.paper, modifier = Modifier.offset(item.x.dp, item.y.dp))
                     is PText -> Box(at, contentAlignment = Alignment.CenterStart) {
                         val style = when (item.face) {
-                            Face.DISPLAY -> MuType.display(f)
-                            Face.HEADING -> MuType.h2(f)
-                            Face.ROW -> MuType.row(f)
-                            Face.MICRO -> MuType.micro(f)
+                            Face.DISPLAY -> NuType.title(f)
+                            Face.HEADING -> NuType.title(f)
+                            Face.ROW -> NuType.text(f)
+                            Face.MICRO -> NuType.label(f)
                             // Counts in the family: its figures are tabular already (§3.2).
-                            Face.MONO -> MuType.row(f)
-                            Face.WORDMARK -> MuType.wordmark(f)
+                            Face.MONO -> NuType.text(f)
+                            Face.WORDMARK -> NuType.textMedium(f)
                         }.copy(fontSize = item.size.sp, lineHeight = (item.size * 1.2f).sp)
-                        MuText(item.text, Modifier.size(item.w.dp, (item.size * 1.3f).dp), style, item.color, maxLines = 1, align = item.align)
+                        NuText(item.text, Modifier.size(item.w.dp, (item.size * 1.3f).dp), style, item.color, maxLines = 1, align = item.align)
                     }
                     is PCard -> Box(at) {
                         DeckShot.ShotCard(item.card, images[item.card?.id?.value], masks[item.card?.id?.value], model, null)
@@ -377,7 +378,7 @@ internal object ShotDesigns {
                             frame = item.frame * k,
                             colorOf = { id -> item.colors[id] ?: c.ink },
                             alphaOf = { 1f },
-                            labels = Labels(measurer, MuType.micro(f).copy(fontSize = item.labelSize.sp), item.tab * k) { id -> item.names[id].orEmpty() },
+                            labels = Labels(measurer, NuType.label(f).copy(fontSize = item.labelSize.sp), item.tab * k) { id -> item.names[id].orEmpty() },
                         )
                     }
                 }

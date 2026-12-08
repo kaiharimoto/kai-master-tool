@@ -32,29 +32,19 @@ import com.kaiharimoto.neue.cursor.LocalCursor
 import com.kaiharimoto.neue.cursor.NeueCursor
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Amount
-import com.kaiharimoto.neue.kit.Badge
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Figure
 import com.kaiharimoto.neue.kit.Glyph
-import com.kaiharimoto.neue.kit.Kbd
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalOverlays
 import com.kaiharimoto.neue.kit.Menu
 import com.kaiharimoto.neue.kit.MenuEntry
-import com.kaiharimoto.neue.kit.Meter
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuCheckbox
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.MuSwitch
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Notice
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.Overlays
-import com.kaiharimoto.neue.kit.Progress
-import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Title
@@ -203,25 +193,9 @@ private fun Specimen() {
                 Box(Modifier.width(NuGrid.pane))
                 Figure("Opens", "99")
             }
-            Box(Modifier.padding(top = NuGrid.line / 2))
-            Label("Master UI's names, now drawing the same", quiet = true)
-            Line("MuButton, Segmented") {
-                MuButton("Export", {}, variant = BtnVariant.PRIMARY)
-                MuButton("Cancel", {}, variant = BtnVariant.GHOST)
-                Segmented(arrangement, listOf("As is", "Fitted", "Separate"), { it }, { arrangement = it })
-            }
-            Line("MuSwitch, MuCheckbox, Tag") {
-                MuSwitch(autoSave, { autoSave = it }, label = "Auto save")
-                MuCheckbox(side, { side = it }, label = "Side")
+            Line("Tag") {
                 Tag("Hand traps", selected = true, onClick = {}, count = "6")
                 Tag("Breakers", selected = false, onClick = {}, count = "8")
-            }
-            Line("Badge, Kbd, Progress, Meter, MuSelect") {
-                Badge("12")
-                Kbd("Ctrl K")
-                Progress(0.48f)
-                Meter(3, 5)
-                MuSelect(palette, listOf("Prism", "Ink", "Paper"), { it }, { palette = it })
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
@@ -250,7 +224,7 @@ private fun Dialog() {
     var name by remember { mutableStateOf("Snake-Eye Fire King") }
     var share by remember { mutableStateOf(12) }
     var plays by remember { mutableStateOf("Often") }
-    MuDialog(
+    NuDialog(
         title = "New opponent",
         onDismiss = {},
         description = "A deck in no web is sided against opponents you make here. Link a library decklist to it later.",

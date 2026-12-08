@@ -1,25 +1,6 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Title
-import com.kaiharimoto.neue.kit.Toggle
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Working
-import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.NuGrid
-import com.kaiharimoto.neue.theme.NuType
-import kotlinx.coroutines.CancellationException
-import com.kaiharimoto.mastertool.core.ai.eval.CrewTrial
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import com.kaiharimoto.mastertool.core.ai.brain.BrainMeasure
-import com.kaiharimoto.mastertool.core.ai.predict.Prediction
-import com.kaiharimoto.mastertool.core.ai.predict.Predictions
-import com.kaiharimoto.mastertool.core.ai.proposals.ProposalScore
+import com.kaiharimoto.neue.theme.ink25
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,20 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import com.kaiharimoto.mastertool.core.duel.mapper.train.Elo
-import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderPlayers
-import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderQuestion
-import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRating
-import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRoster
-import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderSeeds
-import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderVerdict
-import com.kaiharimoto.neue.duel.Ladders
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,24 +31,52 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.brain.BrainMeasure
+import com.kaiharimoto.mastertool.core.ai.eval.CrewTrial
 import com.kaiharimoto.mastertool.core.ai.eval.EvalRun
 import com.kaiharimoto.mastertool.core.ai.eval.EvalSet
 import com.kaiharimoto.mastertool.core.ai.eval.EvalSets
 import com.kaiharimoto.mastertool.core.ai.eval.TrustWords
-import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.predict.Prediction
+import com.kaiharimoto.mastertool.core.ai.predict.Predictions
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalScore
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
+import com.kaiharimoto.mastertool.core.duel.mapper.train.Elo
+import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderPlayers
+import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderQuestion
+import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRating
+import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRoster
+import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderSeeds
+import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderVerdict
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.Viewing
+import com.kaiharimoto.neue.duel.Ladders
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.NuDialog
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Test scores (1.0.99, Phase A, named Trust until kai's pick in the design review, finding 8 — the code keeps that name;
@@ -199,7 +199,7 @@ fun TrustDialog(ai: AiState) {
 @Composable
 private fun CrewTrialSection(ai: AiState, n: Int) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val connection = ai.prefs.connection
     var reading by remember { mutableStateOf<List<String>?>(null) }
     var running by remember { mutableStateOf(false) }
@@ -241,7 +241,7 @@ private fun CrewTrialSection(ai: AiState, n: Int) {
 @Composable
 private fun PlaybookSeriesSection(ai: AiState, n: Int) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val s = ai.h.playbookSeries
     val deck = ai.h.builder.deckId
     var said by remember(deck) { mutableStateOf<String?>(null) }
@@ -311,7 +311,7 @@ private fun PlaybookSeriesSection(ai: AiState, n: Int) {
 @Composable
 private fun PredictionsSection(ai: AiState, n: Int) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val said by produceState<List<Prediction>?>(null, ai.evalVersion) { value = runCatching { ai.predictions() }.getOrDefault(emptyList()) }
     Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -335,7 +335,7 @@ private fun PredictionsSection(ai: AiState, n: Int) {
 @Composable
 private fun BrainMeasureSection(ai: AiState, n: Int) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val deck = ai.h.builder.deckId
     val read by produceState<BrainMeasure.Reading?>(null, ai.evalVersion, deck) {
         value = deck?.let { d -> withContext(Dispatchers.IO) { runCatching { ai.brainMeasure(d) }.getOrNull() } }
@@ -366,7 +366,7 @@ private fun BrainMeasureSection(ai: AiState, n: Int) {
 @Composable
 private fun SuggestionsSection(ai: AiState, n: Int) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val score by produceState<ProposalScore.Score?>(null, ai.proposalsRevision) { value = runCatching { ai.h.proposalScore() }.getOrNull() }
     Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -409,7 +409,7 @@ private fun SetRow(
     onStop: () -> Unit,
 ) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val phone = LocalPhone.current
     // The connection's model at its provider's list prices; null when the table does not hold it (`Prices`).
     val price = Prices.of(connection)
@@ -502,7 +502,7 @@ private fun SetRow(
 @Composable
 private fun Details(ai: AiState, set: EvalSet, last: EvalRun?, provider: String) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     Column(Modifier.padding(start = 30.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Words(set.about)
         if (last != null) {
@@ -603,7 +603,7 @@ private fun costWords(set: EvalSet, run: EvalRun, provider: String): String = bu
 @Composable
 private fun Misses(ai: AiState, set: EvalSet, run: EvalRun) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val missed = run.items.filter { !it.firstPass }
     if (missed.isEmpty()) return
     val open: (String) -> Unit = remember(ai) { { name -> cardNamed(ai, name)?.let { ai.h.neue.viewing = Viewing(it, null, 0) } } }
@@ -620,7 +620,7 @@ private fun Misses(ai: AiState, set: EvalSet, run: EvalRun) {
                     append(miss.verdict)
                     withStyle(SpanStyle(color = c.quiet)) { append("  ·  ${miss.id}") }
                 }
-                MuText(line, style = NuType.text(f), color = c.ink)
+                NuText(line, style = NuType.text(f), color = c.ink)
             }
             if (missed.size > 5) Words("and ${missed.size - 5} more", quiet = true)
         }
@@ -642,7 +642,7 @@ private fun tokens(n: Long): String = when {
 private fun LadderSection(ladder: Ladders, n: Int) {
     LaunchedEffect(Unit) { ladder.load() }
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val phone = LocalPhone.current
     val r = ladder.reading
     val progress = ladder.progress
@@ -716,7 +716,7 @@ private fun LadderSection(ladder: Ladders, n: Int) {
 @Composable
 private fun LadderRows(ratings: List<LadderRating>, roster: LadderRoster, phone: Boolean) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val lo = ratings.minOf { it.low }.coerceAtMost(Elo.BASE) - 25
     val hi = ratings.maxOf { it.high }.coerceAtLeast(Elo.BASE) + 25
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -743,13 +743,13 @@ private fun LadderRows(ratings: List<LadderRating>, roster: LadderRoster, phone:
 /** One rating on the shared axis [lo]–[hi]: a 1px track, its range in 2px ink, a 6px square at the rating, 1,000 ticked. */
 @Composable
 private fun LadderBar(r: LadderRating, lo: Double, hi: Double, modifier: Modifier) {
-    val c = Mu.colors
+    val c = Nu.colors
     Canvas(modifier.height(12.dp)) {
         val y = size.height / 2
         fun x(v: Double) = (size.width * ((v - lo) / (hi - lo))).toFloat().coerceIn(0f, size.width)
         drawLine(c.ink25, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
         val base = x(Elo.BASE)
-        drawLine(c.ink45, Offset(base, y - 5.dp.toPx()), Offset(base, y + 5.dp.toPx()), 1.dp.toPx())
+        drawLine(c.quiet, Offset(base, y - 5.dp.toPx()), Offset(base, y + 5.dp.toPx()), 1.dp.toPx())
         drawLine(c.ink, Offset(x(r.low), y), Offset(x(r.high), y), 2.dp.toPx())
         val s = 6.dp.toPx()
         val sx = x(r.elo).coerceIn(s / 2, size.width - s / 2)

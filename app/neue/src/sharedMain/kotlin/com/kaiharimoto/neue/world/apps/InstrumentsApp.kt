@@ -1,13 +1,13 @@
 package com.kaiharimoto.neue.world.apps
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,20 +45,20 @@ import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 
 /*
  * Instruments (`docs/world/DESKTOP.md` §3): the engineered studies as an app — their list on the left (name and question),
@@ -242,7 +242,7 @@ private fun GroupChips(h: NeueHolders, add: (String) -> Unit) {
 @Composable
 private fun Lines(value: String, onChange: (String) -> Unit, hint: String) {
     val c = Nu.colors
-    val style = NuType.text(LocalMuFonts.current).copy(color = c.ink)
+    val style = NuType.text(LocalNuFonts.current).copy(color = c.ink)
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Box(
@@ -252,7 +252,7 @@ private fun Lines(value: String, onChange: (String) -> Unit, hint: String) {
             .cursor(CursorMode.TEXT, fontSize = style.fontSize, singleLine = false, focused = focused)
             .padding(vertical = 4.dp),
     ) {
-        if (value.isEmpty()) MuText(hint, style = style, color = c.quiet)
+        if (value.isEmpty()) NuText(hint, style = style, color = c.quiet)
         BasicTextField(
             value,
             onChange,

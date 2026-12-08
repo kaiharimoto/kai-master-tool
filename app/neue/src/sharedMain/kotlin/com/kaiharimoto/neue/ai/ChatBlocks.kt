@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.theme.ink12
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,12 +45,11 @@ import com.kaiharimoto.neue.Viewing
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 
@@ -68,7 +68,7 @@ import com.kaiharimoto.neue.theme.NuType
 @Composable
 internal fun TableBlock(block: Block.Table, styled: @Composable (List<Inline>) -> androidx.compose.ui.text.AnnotatedString) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val all = listOf(block.header) + block.rows
     val columns = all.maxOf { it.size }
     val plain = all.map { row -> row.map { cell -> cell.joinToString("") { text(it) } } }
@@ -110,7 +110,7 @@ internal fun TableBlock(block: Block.Table, styled: @Composable (List<Inline>) -
                                 Align.CENTER -> TextAlign.Center
                                 else -> if (numeric[col] && r > 0) TextAlign.End else TextAlign.Start
                             }
-                            MuText(
+                            NuText(
                                 styled(cells.getOrNull(col).orEmpty()),
                                 Modifier.width(with(density) { fit.widths[col].toDp() }).padding(horizontal = 8.dp),
                                 style = (if (r == 0) headStyle else bodyStyle).copy(textAlign = align),
@@ -130,14 +130,14 @@ internal fun TableBlock(block: Block.Table, styled: @Composable (List<Inline>) -
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        MuText(styled(cells.getOrNull(0).orEmpty()), style = NuType.textMedium(f), color = c.ink)
+                        NuText(styled(cells.getOrNull(0).orEmpty()), style = NuType.textMedium(f), color = c.ink)
                         (1 until columns).forEach { col ->
                             val cell = cells.getOrNull(col).orEmpty()
                             // An if, never a return@ out of this composable lambda (NonLocalReturnTest).
                             if (cell.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MuText(styled(block.header.getOrNull(col).orEmpty()), Modifier.width(label), style = headStyle, color = c.quiet)
-                                    MuText(styled(cell), Modifier.weight(1f), style = bodyStyle, color = c.ink)
+                                    NuText(styled(block.header.getOrNull(col).orEmpty()), Modifier.width(label), style = headStyle, color = c.quiet)
+                                    NuText(styled(cell), Modifier.weight(1f), style = bodyStyle, color = c.ink)
                                 }
                             }
                         }
@@ -167,12 +167,12 @@ private fun text(i: Inline): String = when (i) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChartBlock(chart: ChatChart.Chart) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val measurer = rememberTextMeasurer()
     // The chart's words in the kit's label (12 Medium, tabular figures): its marks below are content, in ink (NEUE-UI §6.19).
     val words = NuType.label(f)
-    val fills = listOf(c.ink, c.ink45, c.ink12, Color.Transparent)
+    val fills = listOf(c.ink, c.quiet, c.ink12, Color.Transparent)
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (chart.title.isNotBlank()) Words(chart.title, medium = true)
         val height: Dp = when (chart.type) {

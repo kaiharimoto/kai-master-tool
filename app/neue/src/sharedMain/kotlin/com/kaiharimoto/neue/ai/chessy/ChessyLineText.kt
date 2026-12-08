@@ -9,8 +9,8 @@ import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyLine
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 
@@ -28,9 +28,9 @@ fun ChessyLineText(
     mood: Expression? = null,
 ) {
     val shown = mood ?: LocalChessy.current?.mood?.invoke() ?: Expression.IDLE
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val style = if (byline) NuType.code(f, 12.sp, leading = 16f / 12f).copy(fontWeight = FontWeight.Medium) else NuType.code(f)
-    MuText(
+    NuText(
         ChessyLine.line(shown, short),
         modifier.clearAndSetSemantics { contentDescription = ChessyLine.SPOKEN },
         style,
@@ -43,8 +43,8 @@ fun ChessyLineText(
 @Composable
 fun ChessyFaceText(modifier: Modifier = Modifier, mood: Expression? = null) {
     val shown = mood ?: LocalChessy.current?.mood?.invoke() ?: Expression.IDLE
-    val f = LocalMuFonts.current
-    MuText(
+    val f = LocalNuFonts.current
+    NuText(
         ChessyLine.of(shown),
         modifier.clearAndSetSemantics { contentDescription = ChessyLine.SPOKEN },
         NuType.code(f, 12.sp, leading = 16f / 12f).copy(fontWeight = FontWeight.Medium),

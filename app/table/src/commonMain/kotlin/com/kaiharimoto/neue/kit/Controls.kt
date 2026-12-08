@@ -1,15 +1,7 @@
 package com.kaiharimoto.neue.kit
 
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import com.kaiharimoto.mastertool.core.input.CursorMode
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.cursor.cursorPointer
-
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -28,38 +20,25 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isPrimaryPressed
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -70,17 +49,31 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
@@ -88,12 +81,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.mastertool.core.input.TouchMetrics
+import com.kaiharimoto.neue.cursor.cursor
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.widthOf
+import kotlinx.coroutines.launch
 
 /**
  * Master UI faded a colour over 120 ms; Neue UI changes state at once (NEUE-UI §5): a hovered row costs one frame, not
@@ -101,108 +98,6 @@ import com.kaiharimoto.neue.theme.widthOf
  */
 @Composable
 fun animatedColor(target: Color): Color = target
-
-enum class BtnVariant { PRIMARY, SECONDARY, SUBTLE, GHOST }
-
-enum class BtnSize(val height: Dp, val padding: Dp, val text: TextUnit, val icon: Dp) {
-    SM(32.dp, 12.dp, 11.sp, 14.dp),
-    MD(36.dp, 16.dp, 12.sp, 16.dp),
-    LG(48.dp, 24.dp, 13.sp, 16.dp),
-}
-
-/**
- * Master UI's button, now an [Action] (NEUE-UI §14): its words in Text, [BtnVariant.PRIMARY] in Medium, every other
- * variant plain; no box, no icon ([icon] is dropped: the words say it), [arrow] is `→`; [toggled] Medium while on.
- * Kept under its old name so the other branches compile unchanged (PLAN slice 8 deletes it).
- */
-@Composable
-fun MuButton(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    variant: BtnVariant = BtnVariant.SECONDARY,
-    size: BtnSize = BtnSize.MD,
-    enabled: Boolean = true,
-    icon: ImageVector? = null,
-    arrow: Boolean = false,
-    toggled: Boolean = false,
-    /** Why it is disabled, when that is not obvious: the cursor's caption over it. */
-    reason: String? = null,
-) {
-    Action(
-        label = label,
-        onClick = onClick,
-        modifier = if (size == BtnSize.LG) modifier.heightIn(min = NuGrid.bar) else modifier,
-        primary = variant == BtnVariant.PRIMARY,
-        toggled = if (toggled) true else null,
-        goes = arrow,
-        enabled = enabled,
-        reason = reason,
-    )
-}
-
-/**
- * Master UI's icon button (NEUE-UI §3.3, §14): there are no icons in chrome, so it is its [label]'s words — the label it
- * already gave the cursor — or, where a word would be absurd, a glyph of the family's: `×` to close, `+ −`, `↑ ↓`, `‹ ›`.
- * [toggled] is Medium. Its old [size] is now its least height. Kept under its old name (PLAN slice 8 deletes it).
- */
-@Composable
-fun IconButton(
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    size: Dp = 28.dp,
-    enabled: Boolean = true,
-    toggled: Boolean = false,
-    variant: BtnVariant = BtnVariant.GHOST,
-    /** What it does, in a word or two: its words now, and its name to the cursor and a screen reader. */
-    label: String? = null,
-    /** Why it is disabled, when that is not obvious. */
-    reason: String? = null,
-) {
-    val words = label ?: Icons.nameOf(icon)
-    val glyph = Icons.glyphOf(icon)
-    if (glyph != null) {
-        Glyph(glyph, onClick, label = words, modifier = modifier.heightIn(min = size), enabled = enabled, reason = reason, toggled = toggled)
-    } else {
-        Action(words, onClick, modifier.heightIn(min = size), toggled = if (toggled) true else null, enabled = enabled, reason = reason)
-    }
-}
-
-/** Master UI's micro-caps link (`Show log`, `All decks →`), now an [Action] in Text. [color] is no longer read. */
-@Composable
-fun MicroLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Mu.colors.ink45) {
-    Action(text, onClick, modifier)
-}
-
-/**
- * A field (§6.11): its value in Text on its line, a placeholder in quiet while it is empty, the caret its one mark. No
- * underline, no box, no leading icon: the label above (the caller's, [FieldLabel]) and the value or placeholder below
- * are the field. [mono] is kept for source compatibility: figures are tabular in the one face.
- */
-@Composable
-fun MuInput(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = "",
-    mono: Boolean = false,
-    dense: Boolean = false,
-    focusRequester: FocusRequester? = null,
-    onFocusChange: (Boolean) -> Unit = {},
-    onSubmit: (() -> Unit)? = null,
-    textStyle: TextStyle? = null,
-    /**
-     * The soft keyboard's action key (touch swarm, rec 9). It always ends editing —
-     * the keyboard goes and the field lets go — whatever it is labelled; a search
-     * field's reads Search and only hides the keyboard, since its results are live.
-     * [onSubmit] is a hardware Enter's, as on the desk.
-     */
-    imeAction: ImeAction = ImeAction.Done,
-    keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
-    /** A password: shown as dots, and the keyboard offers no suggestions (sync's WebDAV, 1.0.68). */
-    secret: Boolean = false,
-) = Field(value, onValueChange, modifier, placeholder = placeholder, dense = dense, focusRequester = focusRequester, onFocusChange = onFocusChange, onSubmit = onSubmit, textStyle = textStyle, imeAction = imeAction, keyboardType = keyboardType, secret = secret)
 
 /**
  * A field (NEUE-UI §6.11): [label], when given, above in Label; the value in Text on the line below, the placeholder in
@@ -232,7 +127,7 @@ fun Field(
         return
     }
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val source = remember { MutableInteractionSource() }
@@ -297,7 +192,7 @@ fun Field(
         contentAlignment = Alignment.CenterStart,
     ) {
         if (value.isEmpty() && placeholder.isNotEmpty()) {
-            MuText(placeholder, style = style, color = c.quiet, maxLines = 1)
+            NuText(placeholder, style = style, color = c.quiet, maxLines = 1)
         }
         BasicTextField(
             value = shown,
@@ -343,109 +238,10 @@ fun Field(
 private const val TRIPLE_MS = 500L
 private const val TRIPLE_SLOP = 8f
 
-/** Master UI's select, now [Choice.menu] (§6.5 B): the value with `…`, the options a press away on a ground. */
-@Composable
-fun <T> MuSelect(
-    value: T,
-    options: List<T>,
-    label: (T) -> String,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    small: Boolean = false,
-) = Choice.menu(value, options, label, onSelect, modifier)
-
-/** Master UI's segmented control, now [Choice.row] (§6.5 A): every option a word, the chosen one Medium. */
-@Composable
-fun <T> Segmented(
-    value: T,
-    options: List<T>,
-    label: (T) -> String,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    small: Boolean = false,
-    /** Stays small on a tablet too: it is spent from the deck's own budget (the lens row, the bar). */
-    compact: Boolean = false,
-    /** Equal cells across the width it is given ([modifier] sets that width): a phone's full-width row. */
-    fill: Boolean = false,
-) = Choice.row(value, options, label, onSelect, modifier, fill = fill)
-
-/** Master UI's boxed word that stays on ("Auto zen", "Auto save"), now a [Toggle] in a bar: the word itself, Medium while on. */
-@Composable
-fun WordToggle(label: String, on: Boolean, onClick: () -> Unit) =
-    Toggle(on, { onClick() }, name = label, bar = true)
-
-/** Master UI's switch, now a [Toggle] (§6.5): `On  Off`, the one in force in Medium. */
-@Composable
-fun MuSwitch(
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    /** What it turns on and off, for a screen reader, when no words beside it are joined to it. */
-    label: String? = null,
-) = Toggle(checked, onChange, modifier, name = label)
-
-/**
- * Master UI's checkbox, now one word that is its state (§6.5): `On` in Medium while ticked, `Off` quiet while not, each
- * keeping the wider's width. A checkbox to a screen reader, named [label].
- */
-@Composable
-fun MuCheckbox(
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    /** What it ticks, for a screen reader, when no words beside it are joined to it. */
-    label: String? = null,
-) {
-    val c = Nu.colors
-    val f = LocalMuFonts.current
-    val medium = NuType.textMedium(f)
-    val word = if (checked) "On" else "Off"
-    Box(
-        modifier
-            .heightIn(min = lineHeight())
-            .cursorPointer(caption = if (checked) "Clear" else "Tick", label = label)
-            .restingFingerFiresNothing()
-            .toggleable(value = checked, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Checkbox, onValueChange = onChange)
-            .padding(horizontal = WORD_PAD),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        MuText(word, Modifier.widthIn(min = NuType.widthOf("Off", medium)), if (checked) medium else NuType.text(f), if (checked) c.ink else c.quiet, maxLines = 1)
-    }
-}
-
-/** Master UI's slider, now an [Amount] (§14): `−  value  +`, a drag across the value scrubs. */
-@Composable
-fun MuSlider(
-    value: Float,
-    onChange: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    range: ClosedFloatingPointRange<Float> = 0f..1f,
-    steps: Int = 0,
-    /** Its name, for the cursor's caption. */
-    name: String? = null,
-    /** Its value as people read it (`3:00`, `72%`), kept in step by the caller. */
-    valueText: String? = null,
-) = Amount(value, onChange, modifier, range, steps, name, valueText)
-
-/** `−  3  +`, for copies and hand sizes: an [Amount] of a count. */
-@Composable
-fun Stepper(
-    count: Int,
-    onChange: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    min: Int = 0,
-    max: Int = 3,
-) = Amount(count, onChange, modifier, min, max)
-
-/** Master UI's tabs, now [Choice.row] of tabs: the active one Medium, the rest quiet, no underline. */
-@Composable
-fun <T> MuTabs(value: T, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) =
-    Choice.row(value, options, label, onSelect, modifier, role = Role.Tab)
-
 /**
  * A menu's entry (§6.9): its words in Text on a line (two to a finger), its key or hint right in Label quiet, Medium when
- * it is the [selected] option. Nothing changes under the pointer: the cursor's caption names the entry. [danger] and
- * [icon] are no longer drawn (the words say it); a disabled entry is quiet and says why.
+ * it is the [selected] option. Nothing changes under the pointer: the cursor's caption names the entry. [danger] is no
+ * longer drawn (the words say it); a disabled entry is quiet and says why.
  */
 @Composable
 fun MenuRow(
@@ -455,13 +251,12 @@ fun MenuRow(
     selected: Boolean = false,
     last: Boolean = false,
     hint: String? = null,
-    icon: ImageVector? = null,
     danger: Boolean = false,
     enabled: Boolean = true,
     reason: String? = null,
 ) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     Row(
         modifier
             .fillMaxWidth()
@@ -474,7 +269,7 @@ fun MenuRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
     ) {
-        MuText(text, Modifier.weight(1f), if (selected) NuType.textMedium(f) else NuType.text(f), if (enabled) c.ink else c.quiet, maxLines = 1)
+        NuText(text, Modifier.weight(1f), if (selected) NuType.textMedium(f) else NuType.text(f), if (enabled) c.ink else c.quiet, maxLines = 1)
         if (hint != null) Label(hint, quiet = true)
     }
 }
@@ -489,15 +284,6 @@ fun Gap(width: Dp = 0.dp, height: Dp = 0.dp) = Spacer(Modifier.width(width).heig
 @Composable
 fun RequestFocusOnce(requester: FocusRequester, key: Any? = Unit) {
     LaunchedEffect(key) { runCatching { requester.requestFocus() } }
-}
-
-/** A field's label (§6.11): Label above the field, a hint right in Label quiet. */
-@Composable
-fun FieldLabel(text: String, modifier: Modifier = Modifier, hint: String? = null) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Label(text, Modifier.weight(1f))
-        if (hint != null) Label(hint, quiet = true)
-    }
 }
 
 @Composable

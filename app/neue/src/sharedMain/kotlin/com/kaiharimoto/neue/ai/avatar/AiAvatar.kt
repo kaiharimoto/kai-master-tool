@@ -1,8 +1,5 @@
 package com.kaiharimoto.neue.ai.avatar
 
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.NuType
-import com.kaiharimoto.neue.kit.MuText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -12,8 +9,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
-import com.kaiharimoto.neue.kit.Ambient
-import com.kaiharimoto.neue.perf.LiveFaces
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -38,12 +33,16 @@ import com.kaiharimoto.mastertool.core.ai.avatar.AvatarFrame
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarGeometry
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarLayout
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarRig
-import com.kaiharimoto.mastertool.core.ai.avatar.EyeShape
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
+import com.kaiharimoto.mastertool.core.ai.avatar.EyeShape
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkInk
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkList
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkShape
-import com.kaiharimoto.neue.kit.Micro
+import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.perf.LiveFaces
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuType
 import kotlinx.coroutines.delay
 
 /**
@@ -52,7 +51,7 @@ import kotlinx.coroutines.delay
  * round it, each with a sticker border so it reads on paper and on ink.
  *
  * The third place colour is allowed in Neue, on kai's word: these five colours, in this
- * file alone (`MasterUiLawTest`). Everything that moves is `core/ai/avatar`'s
+ * file alone (`NeueUiLawTest`). Everything that moves is `core/ai/avatar`'s
  * [AvatarRig]; this file only draws its [AvatarFrame]. One frame loop steps the rig and
  * bumps a counter read in the draw, so nothing recomposes as it moves.
  *
@@ -217,7 +216,7 @@ fun AiName(name: String, color: androidx.compose.ui.graphics.Color, modifier: Mo
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp),
     ) {
         AiMark(mark, name = name)
-        MuText(name, Modifier, NuType.label(LocalMuFonts.current), color, 1)
+        NuText(name, Modifier, NuType.label(LocalNuFonts.current), color, 1)
     }
 }
 

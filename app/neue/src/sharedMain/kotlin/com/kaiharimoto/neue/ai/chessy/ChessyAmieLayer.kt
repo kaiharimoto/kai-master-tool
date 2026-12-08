@@ -89,9 +89,9 @@ import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.kit.NuText
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuColors
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuColors
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.ink06
 import com.kaiharimoto.neue.theme.ink12
@@ -126,7 +126,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChessyAmieLayer(ai: AiState) {
     val amie = ai.amie ?: return
-    val c = Mu.colors
+    val c = Nu.colors
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val particles = remember { AmieParticles() }
@@ -726,7 +726,7 @@ fun ChessyAmieLayer(ai: AiState) {
                 unit = { ch.w }, shift = { part -> if (part == 1) V3(0.0, 0.0, toys.gifts.chest.drawer * .42) else V3.ZERO },
             )
             val collected = collection().progress(catalog)
-            NuText("${collected.have}/${collected.of}", Modifier.offset { IntOffset((ch.x - 16f * px).toInt(), (floorY + 6f * px).toInt()) }, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45)
+            NuText("${collected.have}/${collected.of}", Modifier.offset { IntOffset((ch.x - 16f * px).toInt(), (floorY + 6f * px).toInt()) }, style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.quiet)
 
             // her, where her body is: hopping, leaning, squashing and stretching about her base; swaying on catnip
             Box(
@@ -776,10 +776,10 @@ fun ChessyAmieLayer(ai: AiState) {
                             .cursor(CursorMode.DRAG, caption = if (kind == ToyKind.FEATHER) "Drag to wave" else kind.verb, holdOnPress = true),
                         contentAlignment = Alignment.BottomCenter,
                     ) {
-                        Canvas(Modifier.fillMaxSize()) { cropMarks(c.ink45, 12.dp.toPx(), 1.5.dp.toPx()) }
+                        Canvas(Modifier.fillMaxSize()) { cropMarks(c.quiet, 12.dp.toPx(), 1.5.dp.toPx()) }
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(bottom = 8.dp)) {
-                            NuText(if (compact) kind.short else kind.title, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink)
-                            if (!compact || faded) NuText(if (faded) "Refills in ${refill}s" else kind.hint, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45)
+                            NuText(if (compact) kind.short else kind.title, style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink)
+                            if (!compact || faded) NuText(if (faded) "Refills in ${refill}s" else kind.hint, style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.quiet)
                         }
                     }
                 }
@@ -827,7 +827,7 @@ fun ChessyAmieLayer(ai: AiState) {
             // a gift you have never had before: New, over it, a moment
             newGift?.first?.let { g ->
                 Box(Modifier.offset { toyFrame; IntOffset((g.x - 24f * px).toInt(), (g.y + g.highest() - 30f * px).toInt()) }.background(c.ink).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                    NuText("New", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.paper)
+                    NuText("New", style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.paper)
                 }
             }
 
@@ -908,7 +908,7 @@ fun ChessyAmieLayer(ai: AiState) {
 }
 
 /** The room: a hairline floor with crop marks at its ends, a woven rug under her, paw prints wandering to her. */
-private fun DrawScope.room(c: MuColors, floorY: Float, w: Float, mid: Float, rugHalf: Float, px: Float, prints: Boolean = true) {
+private fun DrawScope.room(c: NuColors, floorY: Float, w: Float, mid: Float, rugHalf: Float, px: Float, prints: Boolean = true) {
     // paw prints: a cat's walk across the floor to the rug, faint
     val step = 34f * px
     var x = 40f * px
@@ -930,7 +930,7 @@ private fun DrawScope.room(c: MuColors, floorY: Float, w: Float, mid: Float, rug
         val k2 = 1f - ring * .2f
         drawOval(c.ink12, Offset(mid - rugHalf * k2, floorY - rh * .5f + rh * (1f - k2)), androidx.compose.ui.geometry.Size(rugHalf * 2f * k2, rh * 2f * k2), style = Stroke(px))
     }
-    drawOval(c.ink45, Offset(mid - rugHalf, floorY - rh * .5f), androidx.compose.ui.geometry.Size(rugHalf * 2f, rh * 2f), style = Stroke(1.2f * px))
+    drawOval(c.quiet, Offset(mid - rugHalf, floorY - rh * .5f), androidx.compose.ui.geometry.Size(rugHalf * 2f, rh * 2f), style = Stroke(1.2f * px))
     for (i in -3..3) {
         val fx = mid + i * rugHalf * .14f
         drawLine(c.ink25, Offset(fx, floorY + rh * 1.48f), Offset(fx, floorY + rh * 1.48f + 4f * px), strokeWidth = px)
@@ -938,7 +938,7 @@ private fun DrawScope.room(c: MuColors, floorY: Float, w: Float, mid: Float, rug
 }
 
 /** A paw print on the floor, faint: a pad and four toes. */
-private fun DrawScope.printAt(c: MuColors, x: Float, y: Float, px: Float) {
+private fun DrawScope.printAt(c: NuColors, x: Float, y: Float, px: Float) {
     drawOval(c.ink06, Offset(x - 5f * px, y - 2f * px), androidx.compose.ui.geometry.Size(10f * px, 7f * px))
     for ((dx, dy) in listOf(-6f to -6f, -2f to -9f, 2f to -9f, 6f to -6f)) drawCircle(c.ink06, 2.2f * px, Offset(x + dx * px, y + dy * px))
 }
@@ -958,7 +958,7 @@ private fun DrawScope.cropMarks(colour: androidx.compose.ui.graphics.Color, arm:
 }
 
 /** Every toy where it is: in its slot ([rest]) when not out, else in the room; the one in the hand last. */
-private fun DrawScope.drawToys(toys: PetToys, c: MuColors, px: Float, nipFaded: Boolean, rest: (ToyKind) -> Offset) {
+private fun DrawScope.drawToys(toys: PetToys, c: NuColors, px: Float, nipFaded: Boolean, rest: (ToyKind) -> Offset) {
     val y = toys.yarn
     val m = toys.mouse
     val w = toys.wand
@@ -1001,7 +1001,7 @@ private fun DrawScope.drawToys(toys: PetToys, c: MuColors, px: Float, nipFaded: 
  * narrower and fainter as it rises. Kai's word ("cast a shadow for physics"): the petting room's one shadow, drawn flat in
  * ink, no blur.
  */
-private fun DrawScope.floorShadow(c: MuColors, x: Float, floorY: Float, half: Float, high: Float, px: Float) {
+private fun DrawScope.floorShadow(c: NuColors, x: Float, floorY: Float, half: Float, high: Float, px: Float) {
     val k = high.coerceIn(0f, 1f)
     val hw = half * (1f - .45f * k)
     val hh = (4f * px + half * .1f) * (1f - .35f * k)
@@ -1011,10 +1011,10 @@ private fun DrawScope.floorShadow(c: MuColors, x: Float, floorY: Float, half: Fl
 /** Her name and five hearts, filled with foil as she grows fond of you; both read when drawn. */
 @Composable
 private fun Fondness(fondness: () -> Float, frame: () -> Int, large: Boolean = true) {
-    val c = Mu.colors
+    val c = Nu.colors
     val pips = remember { MarkList(5) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        NuText(CHESSY_NAME, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink)
+        NuText(CHESSY_NAME, style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink)
         // read in the draw: a particle's frame redraws the hearts, never recomposes the layer
         val step = if (large) 30f else 20f
         Canvas(Modifier.size((step * 5f).dp, (if (large) 26 else 20).dp)) {

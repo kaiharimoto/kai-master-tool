@@ -1,16 +1,13 @@
 package com.kaiharimoto.neue.builder
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Field
-import com.kaiharimoto.neue.theme.NuGrid
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
@@ -20,11 +17,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.RequestFocusOnce
 import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.theme.NuGrid
 
 /**
  * The deck's sets of groups, beside the Groups button (kai, 2026-10: "open a new way of

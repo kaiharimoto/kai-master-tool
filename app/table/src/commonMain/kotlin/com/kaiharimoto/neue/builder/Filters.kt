@@ -1,11 +1,8 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import com.kaiharimoto.neue.kit.LocalTouchFirst
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.BanStatus
 import com.kaiharimoto.mastertool.core.model.CardCategory
@@ -39,12 +40,10 @@ import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
-import com.kaiharimoto.neue.kit.Tag
 
 /**
  * Every way to narrow the card pool (kai, 1.0.19: "the card database filters need

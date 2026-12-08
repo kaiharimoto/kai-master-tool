@@ -142,7 +142,7 @@ class Overlays {
     val isOpen: Boolean get() = layer != null
 
     /**
-     * Every [MuDialog] on screen, the newest last (the red team, 2026-10): a dialog registers itself, so
+     * Every [NuDialog] on screen, the newest last (the red team, 2026-10): a dialog registers itself, so
      * Esc and Android's Back close it whoever opened it. Before, only the dialogs `hasTop` listed were on
      * the chain, and Back closed the page or left the app with the rest still up.
      */
@@ -215,11 +215,6 @@ fun MenuLayer(spec: MenuSpec?, onDismiss: () -> Unit) {
     AnchoredBox(spec.at, onDismiss) { Box(Modifier.verticalScroll(rememberScrollState())) { Menu(spec.entries, onDismiss) } }
 }
 
-/** Master UI's menu column, now [Menu]: kept for source compatibility (PLAN slice 8 deletes it). */
-@Composable
-fun MenuColumn(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = Modifier.widthIn(min = 208.dp, max = 320.dp)) =
-    Menu(entries, onDismiss, modifier)
-
 /**
  * A menu (§6.9): entries as lines of words on a ground of paper that reaches a gutter past them, with **no edge**. The
  * entry under the pointer is the one the cursor's caption names; nothing on the entry changes. Groups are half a line
@@ -267,7 +262,7 @@ private fun Modifier.blockClicks() = pointerInput(Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MuDialog(
+fun NuDialog(
     title: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -319,25 +314,12 @@ fun MuDialog(
     }
 }
 
-/** Neue UI's name for the dialog (§14): [MuDialog] is the same one under its old name until slice 8. */
-@Composable
-fun NuDialog(
-    title: String,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    width: Dp = NuGrid.span(5),
-    description: String? = null,
-    footer: (@Composable RowScope.() -> Unit)? = null,
-    scrolls: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit,
-) = MuDialog(title, onDismiss, modifier, width, description, footer, scrolls, content)
-
 /**
  * A drawer (§6.10): the same as a dialog, its words from the window's right edge, a pane wide, over the veil. It appears
  * as the veil fades in (chrome never moves, §5), and Esc closes it (the window's key handler, through `DISMISS`).
  */
 @Composable
-fun BoxScope.MuDrawer(
+fun BoxScope.NuDrawer(
     visible: Boolean,
     onDismiss: () -> Unit,
     header: @Composable ColumnScope.() -> Unit,
@@ -364,17 +346,3 @@ fun BoxScope.MuDrawer(
         }
     }
 }
-
-/** Neue UI's name for the drawer (§14). */
-@Composable
-fun BoxScope.NuDrawer(
-    visible: Boolean,
-    onDismiss: () -> Unit,
-    header: @Composable ColumnScope.() -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) = MuDrawer(visible, onDismiss, header, content)
-
-/** Master UI's toast, now a [Notice] on a ground (§6.9). */
-@Composable
-fun ToastBox(message: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier) =
-    Notice(message, action, onAction, modifier)

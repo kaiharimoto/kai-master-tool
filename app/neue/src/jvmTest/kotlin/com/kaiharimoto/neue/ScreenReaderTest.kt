@@ -10,24 +10,22 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.runComposeUiTest
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuCheckbox
-import com.kaiharimoto.neue.kit.MuSlider
-import com.kaiharimoto.neue.kit.MuSwitch
-import com.kaiharimoto.neue.kit.MuTabs
-import com.kaiharimoto.neue.theme.MuTheme
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Amount
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
  * What a screen reader hears of the kit (Phase I, I.3): every control says what it is and what it does — a button its
- * words or, showing none, the label it gives the family cursor; a switch and a checkbox their state; a slider its name and
- * value; a tab whether it is the one chosen — and every one can be reached by the keyboard. The kit is what every page is
- * built of, so a page built of it is heard.
+ * words or, showing none, the label it gives the cursor; a toggle its state; an amount its name and value; a tab whether
+ * it is the one chosen — and every one can be reached by the keyboard. The kit is what every page is built of, so a page
+ * built of it is heard. (Neue UI's kit since slice 8: Master UI's checkbox went to [Toggle], as §14 maps it.)
  */
 @OptIn(ExperimentalTestApi::class)
 class ScreenReaderTest {
@@ -39,16 +37,16 @@ class ScreenReaderTest {
     @Test
     fun everyControlOfTheKitSaysWhatItIsAndWhatItDoes() = runComposeUiTest {
         setContent {
-            MuTheme(ink = false) {
+            NuTheme(NuLook.LIGHT) {
                 Column {
-                    MuButton("Save", {})
-                    MuButton("Run", {}, enabled = false, reason = "Open Shootout on a saved deck")
-                    IconButton(Icons.Plus, {}, label = "Add one")
-                    MicroLink("Show log", {})
-                    MuSwitch(true, {}, label = "Auto save")
-                    MuCheckbox(false, {}, label = "Groups")
-                    MuSlider(0.5f, {}, name = "Zoom", valueText = "50%")
-                    MuTabs("Art", listOf("Art", "List"), { it }, {})
+                    Action("Save", {})
+                    Action("Run", {}, enabled = false, reason = "Open Shootout on a saved deck")
+                    Glyph("+", {}, label = "Add one")
+                    Action("Show log", {})
+                    Toggle(true, {}, name = "Auto save")
+                    Toggle(false, {}, name = "Groups")
+                    Amount(0.5f, {}, name = "Zoom", valueText = "50%")
+                    Choice.row("Art", listOf("Art", "List"), { it }, {}, role = Role.Tab)
                 }
             }
         }
@@ -60,15 +58,15 @@ class ScreenReaderTest {
             // A disabled control steps out of the keyboard's way, as it should; every other is reached.
             if (SemanticsProperties.Disabled !in node.config) assertTrue(SemanticsProperties.Focused in node.config, "the keyboard cannot reach ${node.words()}")
         }
-        // Micro caps are set in capitals: words are matched as a reader hears them, case aside.
+        // Words are matched as a reader hears them, case aside.
         fun one(words: String) = pressable.single { it.words().contains(words, ignoreCase = true) }
-        assertEquals(Role.Button, one("Add one").config[SemanticsProperties.Role], "an icon button is named by its label")
+        assertEquals(Role.Button, one("Add one").config[SemanticsProperties.Role], "a glyph is named by its label")
         assertEquals("Open Shootout on a saved deck", one("Run").config.getOrNull(SemanticsProperties.StateDescription), "a disabled control says why")
         assertTrue(SemanticsProperties.Disabled in one("Run").config)
         assertEquals(ToggleableState.On, one("Auto save").config[SemanticsProperties.ToggleableState])
         assertEquals(Role.Switch, one("Auto save").config[SemanticsProperties.Role])
         assertEquals(ToggleableState.Off, one("Groups").config[SemanticsProperties.ToggleableState])
-        assertEquals(Role.Checkbox, one("Groups").config[SemanticsProperties.Role])
+        assertEquals(Role.Switch, one("Groups").config[SemanticsProperties.Role])
         assertEquals(true, one("Art").config[SemanticsProperties.Selected])
         assertEquals(false, one("List").config[SemanticsProperties.Selected])
         assertEquals(Role.Tab, one("List").config[SemanticsProperties.Role])
@@ -85,11 +83,11 @@ class ScreenReaderTest {
     @Test
     fun anActionIsNamedByItsWordsAloneNotItsEllipsisOrArrow() = runComposeUiTest {
         setContent {
-            MuTheme(ink = false) {
+            NuTheme(NuLook.LIGHT) {
                 Column {
-                    MuButton("Download", {}, arrow = true)
-                    com.kaiharimoto.neue.kit.Action("Export", {}, opens = true)
-                    com.kaiharimoto.neue.kit.Action("All decks", {}, goes = true)
+                    Action("Download", {}, goes = true)
+                    Action("Export", {}, opens = true)
+                    Action("All decks", {}, goes = true)
                 }
             }
         }

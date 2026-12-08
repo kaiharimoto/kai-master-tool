@@ -1,11 +1,12 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Glyph
-import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.theme.LocalNuText
+import com.kaiharimoto.neue.theme.LocalNu
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuColors
+import com.kaiharimoto.neue.theme.Nu
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import com.kaiharimoto.neue.kit.muClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.layout.ArtFrame
+import com.kaiharimoto.mastertool.core.layout.Showcase as ShowcaseFit
 import com.kaiharimoto.mastertool.core.motion.LeanPose
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
@@ -41,12 +43,14 @@ import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalDeviceTilt
 import com.kaiharimoto.neue.kit.LocalTilt
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.MuMotion
-import com.kaiharimoto.mastertool.core.layout.Showcase as ShowcaseFit
 import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.theme.NuMotion
 
 /** How far the whole card turns at the tilt's edge, in degrees: a card held in the hand, not a spinning one. */
 private const val TURN_DEGREES = 16f
@@ -75,7 +79,7 @@ fun Showcase(state: DeckBuilderState, neue: NeueState) {
     val shown = remember(card) { Animatable(0f) }
     LaunchedEffect(card) {
         neue.showcaseCovers = false
-        shown.animateTo(1f, tween(MuMotion.BASE, easing = MuMotion.ease))
+        shown.animateTo(1f, tween(NuMotion.BASE, easing = NuMotion.ease))
         neue.showcaseCovers = true
     }
     DisposableEffect(Unit) { onDispose { neue.showcaseCovers = false } }
@@ -86,7 +90,7 @@ fun Showcase(state: DeckBuilderState, neue: NeueState) {
     val density = LocalDensity.current
     fun tilt(): Offset = phoneTilt?.value?.let { Offset(it.x, it.y) } ?: pointer ?: Offset.Zero
 
-    Inverted {
+    TurnedOver {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -162,4 +166,15 @@ fun Showcase(state: DeckBuilderState, neue: NeueState) {
             }
         }
     }
+}
+
+/**
+ * The showcase stands in the other look (light on a dark page, dark on a light one), as Master UI's `Inverted` turned a
+ * surface over: the look's colours swapped for everything inside, and its words' ink with them.
+ */
+@Composable
+private fun TurnedOver(content: @Composable () -> Unit) {
+    val base = Nu.colors
+    val turned = NuColors.of(if (base.look == NuLook.LIGHT) NuLook.DARK else NuLook.LIGHT, base.high)
+    CompositionLocalProvider(LocalNu provides turned, LocalNuText provides LocalNuText.current.copy(color = turned.ink), content = content)
 }

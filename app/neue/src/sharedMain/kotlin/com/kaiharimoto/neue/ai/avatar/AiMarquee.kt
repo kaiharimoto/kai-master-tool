@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.ai.avatar
 
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -21,15 +21,14 @@ import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.onContextMenu
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.MuType
-import kotlinx.coroutines.delay
 import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.kit.onContextMenu
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuType
+import kotlinx.coroutines.delay
 
 /**
  * Ai's face keeps time here (1.0.52): a few times a second the mood table is read

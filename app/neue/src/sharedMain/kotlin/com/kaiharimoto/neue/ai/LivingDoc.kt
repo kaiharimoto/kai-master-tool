@@ -1,8 +1,7 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
-import com.kaiharimoto.mastertool.core.ai.evidence.Proven
-import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.neue.theme.ink12
+import com.kaiharimoto.neue.theme.ink25
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,6 +31,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.report.GuideDoc
@@ -45,20 +49,17 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.NuDialog
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 
 /**
  * A living document Ai keeps (1.0.54, kai: "a living document for each deck that is a guide that
@@ -215,7 +216,7 @@ internal fun ScoresRow(r: SessionReport, log: List<SessionReport>) {
 /** The scores session by session, three bars a session in the ink ramp. */
 @Composable
 private fun HistoryBars(reports: List<SessionReport>) {
-    val c = Mu.colors
+    val c = Nu.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Label("Session by session")
         Canvas(Modifier.fillMaxWidth().height(72.dp)) {
@@ -227,14 +228,14 @@ private fun HistoryBars(reports: List<SessionReport>) {
             }
             reports.forEachIndexed { i, r ->
                 val x0 = i * slot + (slot - 3 * bar - 4.dp.toPx()) / 2
-                listOf(r.understanding to c.ink, r.playing to c.ink45, r.mirror to c.ink25).forEachIndexed { k, (v, g) ->
+                listOf(r.understanding to c.ink, r.playing to c.quiet, r.mirror to c.ink25).forEachIndexed { k, (v, g) ->
                     val hgt = size.height * v / 100f
                     drawRect(g, Offset(x0 + k * (bar + 2.dp.toPx()), size.height - hgt), Size(bar, hgt))
                 }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf("Understanding" to c.ink, "Playing it" to c.ink45, "Mirror match" to c.ink25).forEach { (name, g) ->
+            listOf("Understanding" to c.ink, "Playing it" to c.quiet, "Mirror match" to c.ink25).forEach { (name, g) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(g))
                     Words(name)
@@ -287,11 +288,11 @@ private fun LazyListScope.sections(doc: GuideDoc, empty: String, proofOf: (Strin
         items(s.entries.size) { k ->
             val e = s.entries[k]
             val c = Nu.colors
-            val f = LocalMuFonts.current
+            val f = LocalNuFonts.current
             Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Label("–", quiet = true)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    MuText(styled(ChatMarkdown.inline(e)), Modifier.fillMaxWidth(), style = NuType.text(f), color = c.ink)
+                    NuText(styled(ChatMarkdown.inline(e)), Modifier.fillMaxWidth(), style = NuType.text(f), color = c.ink)
                     proofOf(e)?.let { p -> ProofLine(p) }
                 }
             }
@@ -347,7 +348,7 @@ internal fun EndReport(ai: AiState, report: SessionReport) {
     var making by remember { mutableStateOf(false) }
     val log = remember(report) { ai.files.reports(report.deckId).ifEmpty { listOf(report) } }
     Form {
-        if (report.summary.isNotBlank()) MuText(styled(ChatMarkdown.inline(report.summary)), style = NuType.text(LocalMuFonts.current), color = c.ink)
+        if (report.summary.isNotBlank()) NuText(styled(ChatMarkdown.inline(report.summary)), style = NuType.text(LocalNuFonts.current), color = c.ink)
         ScoresRow(report, log)
         if (report.why.isNotBlank()) Words(report.why)
         // The report's actions, the first flush with the words above (board `04-dialog`).

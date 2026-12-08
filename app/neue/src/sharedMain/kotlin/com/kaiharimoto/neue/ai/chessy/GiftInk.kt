@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.ai.chessy
 
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,8 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -40,9 +39,10 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
@@ -72,9 +72,9 @@ import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.HoloCache
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cards.drawFoilStar
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuColors
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuColors
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -86,7 +86,7 @@ import kotlin.math.sin
 
 /**
  * Chessy's gifts drawn (kai, 1.1.31; "everything should be 3D if possible"): their colour lives here, a file
- * `MasterUiLawTest` names, as her own drawings and the takeover's do. Every gift is a solid ([GiftModel]) painted face by
+ * `NeueUiLawTest` names, as her own drawings and the takeover's do. Every gift is a solid ([GiftModel]) painted face by
  * face: turned, its faces seen from the front sorted far to near and filled in their material's colour, lit from the
  * toys' light; the crystal heart's facets throw a different colour each as it turns and glints in foil; a face that
  * carries a picture (the card's face and back, the polaroid, the note) has its picture laid onto it by the affine map
@@ -108,7 +108,7 @@ internal object GiftInk {
     private val SPLIT_CYAN = Color(0xFF3CDCFF)
 
     /** A material's colour, before the light. */
-    fun colour(mat: GiftMat, c: MuColors): Color = when (mat) {
+    fun colour(mat: GiftMat, c: NuColors): Color = when (mat) {
         GiftMat.PAPER, GiftMat.CARD_EDGE -> c.paper
         GiftMat.INK -> c.ink
         GiftMat.BOX -> BOX
@@ -226,7 +226,7 @@ internal object GiftInk {
      * play of colour); a [silhouette] is every face flat in faint ink, for what is not yet received.
      */
     fun DrawScope.drawModel(
-        model: GiftModel, cx: Float, cy: Float, unit: Float, q: Quat, c: MuColors, t: Float,
+        model: GiftModel, cx: Float, cy: Float, unit: Float, q: Quat, c: NuColors, t: Float,
         tex: (GiftTex) -> GraphicsLayer? = { null }, shift: (Int) -> V3 = { V3.ZERO }, silhouette: Boolean = false,
         stars: HoloCache? = null, alpha: Float = 1f,
     ) {
@@ -397,7 +397,7 @@ internal fun GiftSolid(
     card: Card? = null,
     alpha: () -> Float = { 1f },
 ) {
-    val c = Mu.colors
+    val c = Nu.colors
     val front = rememberGraphicsLayer()
     val back = rememberGraphicsLayer()
     var made by remember { mutableIntStateOf(0) } // a picture was made: the solid redraws with it
@@ -459,7 +459,7 @@ private fun Picture(layer: GraphicsLayer, w: Dp, h: Dp, made: () -> Unit, conten
  */
 @Composable
 private fun Polaroid() {
-    val fonts = LocalMuFonts.current
+    val fonts = LocalNuFonts.current
     Column(Modifier.fillMaxSize().background(Color.White).padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
         Box(Modifier.fillMaxWidth().size(width = 224.dp, height = 214.dp).background(PhotoSky).clipToBounds()) {
             // Ai, behind her: smaller and further off, over her shoulder
@@ -493,7 +493,7 @@ private val PhotoSky = Color(0xFFEDE4FF)
 /** The note's cover: "Thank you" in her hand and a heart. */
 @Composable
 private fun NoteCover() {
-    val fonts = LocalMuFonts.current
+    val fonts = LocalNuFonts.current
     Box(Modifier.fillMaxSize().background(Color(0xFFFFF8F0)).border(1.dp, Color(0xFFE9D9C8)), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Canvas(Modifier.size(64.dp)) { heart(Offset(size.width / 2, size.height / 2), size.width * .42f, GiftInk.PINK) }
@@ -505,7 +505,7 @@ private fun NoteCover() {
 /** Inside the note: her words, signed, with a little heart. */
 @Composable
 private fun NoteInside(words: String) {
-    val fonts = LocalMuFonts.current
+    val fonts = LocalNuFonts.current
     Box(Modifier.fillMaxSize().background(Color(0xFFFFF8F0)).border(1.dp, Color(0xFFE9D9C8)).padding(20.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             BasicText(words, style = TextStyle(fontFamily = fonts.sans, fontStyle = FontStyle.Italic, fontSize = 21.sp, lineHeight = 28.sp, color = Color(0xFF3A2F4A), textAlign = TextAlign.Center))

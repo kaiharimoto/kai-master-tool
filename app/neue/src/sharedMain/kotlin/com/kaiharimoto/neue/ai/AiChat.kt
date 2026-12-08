@@ -1,61 +1,6 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.neue.theme.HoldGroundWhile
-import com.kaiharimoto.neue.theme.GroundRest
-import com.kaiharimoto.neue.theme.NuGrid
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Field
-import com.kaiharimoto.neue.kit.Space
-import com.kaiharimoto.neue.kit.Title
-import com.kaiharimoto.neue.kit.Working
-import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.neue.theme.NuType
-import com.kaiharimoto.mastertool.core.ai.chessy.ChessyLine
-import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
-import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
-import com.kaiharimoto.mastertool.core.ai.providers.Providers
-import com.kaiharimoto.mastertool.core.ai.crew.TaskView
-import androidx.compose.runtime.produceState
-import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import com.kaiharimoto.mastertool.core.ai.crew.Taint
-import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
-import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
-import com.kaiharimoto.mastertool.core.ai.proposals.Proposals
-import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
-import com.kaiharimoto.mastertool.core.update.DesktopOs
-import com.kaiharimoto.neue.ai.chessy.holdFace
-import com.kaiharimoto.neue.ai.chessy.chessySpot
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.composed
-import com.kaiharimoto.mastertool.core.duel.effects.FxOffer
-import com.kaiharimoto.mastertool.core.duel.effects.FxOffers
-import com.kaiharimoto.mastertool.core.ai.AiSession
-import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
-import com.kaiharimoto.mastertool.core.ai.avatar.AvatarPlay
-import com.kaiharimoto.mastertool.core.ai.avatar.Expression
-import com.kaiharimoto.mastertool.core.ai.check.FactCheck
-import com.kaiharimoto.mastertool.core.ai.text.CardLine
-import com.kaiharimoto.mastertool.core.ai.text.ChatFollow
-import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.input.DeskShortcuts
-import com.kaiharimoto.mastertool.core.prefs.AiPrefs
-import com.kaiharimoto.neue.ai.avatar.AiAvatar
-import com.kaiharimoto.neue.ai.avatar.AiName
-import com.kaiharimoto.neue.ai.avatar.AvatarSizes
-import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
-import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.platform.Platform
-import kotlinx.coroutines.launch
-import com.kaiharimoto.mastertool.core.ai.crew.TaskState
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -75,15 +20,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -95,6 +43,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -105,25 +54,76 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
-import com.kaiharimoto.mastertool.core.ai.OperatorWords
+import com.kaiharimoto.mastertool.core.ai.avatar.AvatarPlay
+import com.kaiharimoto.mastertool.core.ai.avatar.Expression
+import com.kaiharimoto.mastertool.core.ai.check.FactCheck
+import com.kaiharimoto.mastertool.core.ai.chessy.ChessyLine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
+import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
+import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
+import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
+import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
+import com.kaiharimoto.mastertool.core.ai.crew.Taint
+import com.kaiharimoto.mastertool.core.ai.crew.TaskState
+import com.kaiharimoto.mastertool.core.ai.crew.TaskView
+import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
+import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
+import com.kaiharimoto.mastertool.core.ai.proposals.Proposals
+import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
+import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.text.Block
+import com.kaiharimoto.mastertool.core.ai.text.CardLine
+import com.kaiharimoto.mastertool.core.ai.text.ChatFollow
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
 import com.kaiharimoto.mastertool.core.ai.text.MarkdownMemo
+import com.kaiharimoto.mastertool.core.duel.effects.FxOffer
+import com.kaiharimoto.mastertool.core.duel.effects.FxOffers
 import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.mastertool.core.input.TouchMetrics
+import com.kaiharimoto.mastertool.core.prefs.AiPrefs
+import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.neue.Viewing
+import com.kaiharimoto.neue.ai.avatar.AiAvatar
+import com.kaiharimoto.neue.ai.avatar.AiName
+import com.kaiharimoto.neue.ai.avatar.AvatarSizes
+import com.kaiharimoto.neue.ai.chessy.chessySpot
+import com.kaiharimoto.neue.ai.chessy.holdFace
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tag
+import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.theme.GroundRest
+import com.kaiharimoto.neue.theme.HoldGroundWhile
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One thing drawn in the transcript. */
 private sealed interface Entry {
@@ -319,7 +319,7 @@ private fun Greeting(ai: AiState, modifier: Modifier) {
         }
         // her name glitches here, where a new chat meets her (kai: here and nowhere else): `chessy`, lower case, in
         // JetBrains Mono at Title's size, her ears mark gone from chrome (NEUE-UI §15)
-        val chessyTitle = NuType.code(LocalMuFonts.current, 20.sp, leading = 28f / 20f)
+        val chessyTitle = NuType.code(LocalNuFonts.current, 20.sp, leading = 28f / 20f)
         val name: @Composable () -> Unit = {
             if (chessy) com.kaiharimoto.neue.ai.chessy.ChessyGlitchName(ChessyLine.NAME, c.ink, style = chessyTitle)
             else Title(ai.name)
@@ -550,7 +550,7 @@ private fun chipId(name: String) = "card:$name"
 internal fun InlineWords(ai: AiState, inlines: List<Inline>, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color) {
     val text = styled(inlines)
     if (!LocalCardChips.current) {
-        MuText(text, modifier, style = style, color = color)
+        NuText(text, modifier, style = style, color = color)
         return
     }
     val names = remember(inlines) { inlines.filterIsInstance<Inline.Card>().map { it.name }.distinct() }
@@ -564,7 +564,7 @@ internal fun InlineWords(ai: AiState, inlines: List<Inline>, modifier: Modifier 
             ) { ChatCard(ai, name, with(density) { wide.sp.toDp() }) }
         }
     }
-    MuText(text, modifier, style = style, color = color, inlineContent = map)
+    NuText(text, modifier, style = style, color = color, inlineContent = map)
 }
 
 @Composable
@@ -577,7 +577,7 @@ internal fun MarkdownBlock(ai: AiState, block: Block) {
 @Composable
 private fun BlockBody(ai: AiState, block: Block) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     when (block) {
         is Block.Heading -> InlineWords(ai, block.inlines, style = NuType.textMedium(f), color = c.ink)
         is Block.Paragraph -> InlineWords(ai, block.inlines, style = NuType.text(f), color = c.ink)
@@ -598,7 +598,7 @@ private fun BlockBody(ai: AiState, block: Block) {
             }
         }
         // Code is content (NEUE-UI §3.2): its own face, set apart by space.
-        is Block.Code -> Box(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit * 2)) { MuText(block.text, style = NuType.code(f), color = c.ink) }
+        is Block.Code -> Box(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit * 2)) { NuText(block.text, style = NuType.code(f), color = c.ink) }
         is Block.Chart -> ChartBlock(block.chart)
         is Block.Cards -> CardsBlock(ai, block)
         is Block.Deck -> DeckBlock(ai, block)
@@ -616,7 +616,7 @@ private fun BlockBody(ai: AiState, block: Block) {
 
 @Composable
 internal fun styled(inlines: List<Inline>): AnnotatedString {
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val code = NuType.code(f).fontFamily
     val link = LocalCardLink.current
     val known = if (LocalCardChips.current) LocalCardKnown.current else null
@@ -672,7 +672,7 @@ private fun ConfirmCard(c: Confirm) {
 @Composable
 internal fun QuestionCard(ai: AiState, q: Question, numbered: Boolean = false) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     // [numbered]: the duel's log, where the digit keys pick its first six options (1.0.86) — shown with a keyboard only.
     val keys = numbered && LocalHardwareKeyboard.current
     // Kept on the question itself (1.0.63), so the row can be rebuilt without losing a word.
@@ -690,7 +690,7 @@ internal fun QuestionCard(ai: AiState, q: Question, numbered: Boolean = false) {
                 q.heard.forEach { point ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Words("–", quiet = true)
-                        MuText(styled(ChatMarkdown.inline(point)), style = NuType.text(f), color = c.ink)
+                        NuText(styled(ChatMarkdown.inline(point)), style = NuType.text(f), color = c.ink)
                     }
                 }
             }
@@ -699,7 +699,7 @@ internal fun QuestionCard(ai: AiState, q: Question, numbered: Boolean = false) {
         if (q.cards.isNotEmpty()) {
             CardsBlock(ai, com.kaiharimoto.mastertool.core.ai.text.Block.Cards(q.cards.map { CardLine(1, it.name) }))
         }
-        MuText(styled(ChatMarkdown.inline(q.question)), style = NuType.textMedium(f), color = c.ink)
+        NuText(styled(ChatMarkdown.inline(q.question)), style = NuType.textMedium(f), color = c.ink)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             q.options.forEachIndexed { k, option ->
                 val digit = if (keys && k < 6) "${k + 1}" else null
@@ -742,7 +742,7 @@ private fun ProblemCard(message: String, connection: Boolean, onFix: () -> Unit)
 @Composable
 fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false, compact: Boolean = false) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val focus = remember { FocusRequester() }
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()

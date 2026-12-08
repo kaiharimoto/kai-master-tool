@@ -29,14 +29,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.world.Board
 import com.kaiharimoto.mastertool.core.world.BoardKind
-import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.InstrumentForm
+import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.WorldCodec
 import com.kaiharimoto.mastertool.core.world.WorldEvent
 import com.kaiharimoto.mastertool.core.world.WorldPaths
 import com.kaiharimoto.mastertool.core.world.desk.Anchor
 import com.kaiharimoto.mastertool.core.world.desk.AppRef
-import com.kaiharimoto.neue.world.desk.deskTarget
 import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
 import com.kaiharimoto.mastertool.core.world.desk.Icon
 import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
@@ -48,24 +47,25 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onPointer
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.world.BoardBody
+import com.kaiharimoto.neue.world.desk.deskTarget
+import java.text.SimpleDateFormat
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.text.SimpleDateFormat
-import java.util.Date
 
 /*
  * The Browser's pages (`docs/world/DESKTOP.md` §4): a board, a file, a run, an instrument, the new-tab page, and the page
@@ -230,7 +230,7 @@ private fun FilePage(h: NeueHolders, path: String) {
 @Composable
 private fun ColumnScope.Lines(text: String) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val lines = remember(text) { text.lines() }
     val width = lines.size.toString().length
     val list = rememberLazyListState()
@@ -238,8 +238,8 @@ private fun ColumnScope.Lines(text: String) {
         LazyColumn(Modifier.fillMaxSize(), state = list) {
             itemsIndexed(lines) { i, l ->
                 Row {
-                    MuText((i + 1).toString().padStart(width), Modifier.padding(end = 12.dp), style = NuType.text(f).copy(textAlign = TextAlign.End), color = c.quiet)
-                    MuText(l, style = NuType.text(f), color = c.ink)
+                    NuText((i + 1).toString().padStart(width), Modifier.padding(end = 12.dp), style = NuType.text(f).copy(textAlign = TextAlign.End), color = c.quiet)
+                    NuText(l, style = NuType.text(f), color = c.ink)
                 }
             }
         }

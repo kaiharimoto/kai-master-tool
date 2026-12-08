@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -159,6 +160,10 @@ object NuMotion {
     const val FAST = 120
     const val BASE = 180
     const val SLOW = 320
+    /** The page's crossfade and a panel's slide (the phone's dock), kept at Master UI's timings; §5 asks chrome to change
+     *  at once, which kai decides. */
+    const val PAGE = 100
+    const val PANEL = 220
     val ease: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 }
 
@@ -178,26 +183,22 @@ object Nu {
         @Composable get() = LocalNu.current
 }
 
-/**
- * The theme for every window of the app and the Lounge's page. While the kit moves over (`docs/neue-ui/PLAN.md`), it
- * also provides Master UI's locals as views of these tokens ([MuColors.of]), so a component not yet moved draws in Neue
- * UI's type and words' colours.
- */
+/** Whatever text a component draws unless it says otherwise: the text style in ink, set by [NuTheme]. */
+val LocalNuText = staticCompositionLocalOf { TextStyle.Default }
+
+/** The theme for every window of the app and the Lounge's page: the look's colours, the family and the text style. */
 @Composable
 fun NuTheme(look: NuLook, high: Boolean = false, content: @Composable () -> Unit) {
     val nu = NuColors.of(look, high)
-    // Master UI's views of the tokens: Material's light ink is Dark's ramp, on Material's own paper and veil.
-    val mu = MuColors.of(ink = look != NuLook.LIGHT, high = high).let { if (look == NuLook.MATERIAL) it.copy(paper = nu.paper, overlay = nu.veil) else it }
-    val fonts = MuType.rememberFamilies()
+    val fonts = NuType.rememberFamilies()
     // One measurer for the window's reserved widths (§6.5), kept for the theme's lifetime: its own cache is ours.
     val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 0)
     val widths = androidx.compose.runtime.remember(measurer) { NuWidths(measurer) }
     CompositionLocalProvider(
         LocalNuWidths provides widths,
         LocalNu provides nu,
-        LocalMu provides mu,
-        LocalMuFonts provides fonts,
-        LocalMuText provides MuType.body(fonts).copy(color = nu.ink),
+        LocalNuFonts provides fonts,
+        LocalNuText provides NuType.text(fonts).copy(color = nu.ink),
         LocalTextSelectionColors provides TextSelectionColors(handleColor = nu.caret, backgroundColor = nu.selection),
         // No ripple, no press overlay: a state is a word's weight or tone (§6).
         LocalIndication provides NoIndication,

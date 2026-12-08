@@ -11,7 +11,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyEars
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.Nu
 
 /**
  * Chessy's mark (kai: "a small silhouette of her ears if she's mentioned and you need a small monogram for her"): her
@@ -21,7 +21,7 @@ import com.kaiharimoto.neue.theme.Mu
  */
 @Composable
 fun ChessyMark(size: Dp, modifier: Modifier = Modifier, name: String = CHESSY_NAME) {
-    val ink = Mu.colors.ink
+    val ink = Nu.colors.ink
     val tall = size * .8f
     Canvas(modifier.size(tall / ChessyEars.HEIGHT, size).semantics { contentDescription = name }) {
         val w = this.size.width

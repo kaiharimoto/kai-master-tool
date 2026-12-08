@@ -1,32 +1,5 @@
 package com.kaiharimoto.neue.shell
 
-import androidx.compose.ui.platform.LocalWindowInfo
-import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.mastertool.core.input.TouchGesture
-import androidx.compose.foundation.layout.imePadding
-import com.kaiharimoto.mastertool.core.duel.text.CommandHelp
-import com.kaiharimoto.mastertool.core.input.DeskMenuBar
-import com.kaiharimoto.mastertool.core.input.MapperMouse
-import com.kaiharimoto.mastertool.core.input.MapperTarget
-import com.kaiharimoto.mastertool.core.input.MapperTouch
-import com.kaiharimoto.mastertool.core.text.Words
-import com.kaiharimoto.mastertool.core.input.DuelMouse
-import com.kaiharimoto.mastertool.core.input.DuelTarget
-import com.kaiharimoto.mastertool.core.input.DuelTouch
-import com.kaiharimoto.mastertool.core.input.PresentMouse
-import com.kaiharimoto.mastertool.core.input.PresentTarget
-import com.kaiharimoto.mastertool.core.input.PresentTouch
-import com.kaiharimoto.mastertool.core.input.ShootoutMouse
-import com.kaiharimoto.mastertool.core.input.ShootoutTarget
-import com.kaiharimoto.mastertool.core.input.ShootoutTouch
-import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.mastertool.core.input.CursorMode
-import com.kaiharimoto.mastertool.core.input.DeskTouch
-import com.kaiharimoto.mastertool.core.input.DeskWords
-import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
-import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.reportsTextFocus
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,14 +25,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -69,29 +41,57 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Offset
-import com.kaiharimoto.mastertool.core.layout.FollowScroll
-import com.kaiharimoto.neue.kit.onPointer
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaiharimoto.mastertool.core.duel.text.CommandHelp
+import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskMenuBar
 import com.kaiharimoto.mastertool.core.input.DeskMouse
 import com.kaiharimoto.mastertool.core.input.DeskScope
-import com.kaiharimoto.mastertool.core.input.MouseTarget
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
-import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskTouch
+import com.kaiharimoto.mastertool.core.input.DeskWords
+import com.kaiharimoto.mastertool.core.input.DuelMouse
+import com.kaiharimoto.mastertool.core.input.DuelTarget
+import com.kaiharimoto.mastertool.core.input.DuelTouch
+import com.kaiharimoto.mastertool.core.input.MapperMouse
+import com.kaiharimoto.mastertool.core.input.MapperTarget
+import com.kaiharimoto.mastertool.core.input.MapperTouch
+import com.kaiharimoto.mastertool.core.input.MouseTarget
+import com.kaiharimoto.mastertool.core.input.PresentMouse
+import com.kaiharimoto.mastertool.core.input.PresentTarget
+import com.kaiharimoto.mastertool.core.input.PresentTouch
+import com.kaiharimoto.mastertool.core.input.ShootoutMouse
+import com.kaiharimoto.mastertool.core.input.ShootoutTarget
+import com.kaiharimoto.mastertool.core.input.ShootoutTouch
+import com.kaiharimoto.mastertool.core.input.TouchGesture
+import com.kaiharimoto.mastertool.core.layout.FollowScroll
+import com.kaiharimoto.mastertool.core.text.Words
+import com.kaiharimoto.neue.cursor.FocusMark
+import com.kaiharimoto.neue.cursor.cursor
+import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.onPointer
 import com.kaiharimoto.neue.kit.recede
-import com.kaiharimoto.neue.cursor.FocusMark
+import com.kaiharimoto.neue.kit.reportsTextFocus
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.widthOf
-import com.kaiharimoto.neue.kit.NuDialog
-import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Nu
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** One row of the palette: its group, its label, a hint (usually a shortcut), and what it does. */
 data class Command(
@@ -173,7 +173,7 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
                 // The group column is as wide as the longest group showing, so none is cut ("SHOO…", finding 11).
-                val fonts = LocalMuFonts.current
+                val fonts = LocalNuFonts.current
                 val label = NuType.label(fonts)
                 val widest = rows.map { it.group }.distinct().maxOfOrNull { NuType.widthOf(it, label) } ?: 0.dp
                 val groupWidth = (widest + 2.dp).coerceIn(48.dp, 120.dp)

@@ -1,9 +1,5 @@
 package com.kaiharimoto.neue.pages
 
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.NeueHolders
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +8,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,14 +27,18 @@ import com.kaiharimoto.mastertool.core.siding.SidePlan
 import com.kaiharimoto.mastertool.core.siding.Turn
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
+import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.art.LocalArt
 import com.kaiharimoto.neue.art.LocalCustomArt
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.EmptyState
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Tag
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.web.Webs
 import kotlinx.coroutines.launch
 

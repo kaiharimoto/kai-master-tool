@@ -1,29 +1,15 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.neue.kit.Glyph
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Toggle
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.theme.NuGrid
-import androidx.compose.foundation.layout.heightIn
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,18 +26,15 @@ import com.kaiharimoto.mastertool.core.deck.GroupStats
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cards.GroupMarkers
-import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.percent
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.NuMotion
-import kotlinx.coroutines.delay
 import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.percent
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import kotlinx.coroutines.delay
 
 /** One slide: a title, and a bar per group with the number it stands for. */
 private class Slide(val title: String, val note: String, val rows: (GroupReport) -> List<Bar>)
@@ -70,7 +53,7 @@ private class Bar(val label: String, val color: Color?, val share: Float, val va
  */
 @Composable
 fun GroupSlides(state: DeckBuilderState, neue: NeueState, modifier: Modifier = Modifier) {
-    val c = Mu.colors
+    val c = Nu.colors
     val report = remember(state.deck, state.groups, state.index) { GroupStats.of(state.deck, state.groups, state.index::byId) }
     if (report.groups.isEmpty()) return
     val slides = remember { SLIDES }

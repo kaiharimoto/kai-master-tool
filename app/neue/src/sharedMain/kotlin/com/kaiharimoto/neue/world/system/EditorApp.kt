@@ -50,12 +50,12 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 
@@ -151,7 +151,7 @@ private fun EditorBar(h: NeueHolders, phone: Boolean) {
 private fun CodeField(h: NeueHolders) {
     val world = h.world
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val style = NuType.text(f).copy(color = c.ink)
     val text = world.editorText
     val lines = remember(text) { text.count { it == '\n' } + 1 }
@@ -184,7 +184,7 @@ private fun CodeField(h: NeueHolders) {
         BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(vertical)) {
             val room = maxWidth
             Row(Modifier.padding(vertical = 10.dp)) {
-                MuText(numbers, Modifier.width(gutter).padding(end = 14.dp), style = style.copy(color = c.quiet, textAlign = TextAlign.End))
+                NuText(numbers, Modifier.width(gutter).padding(end = 14.dp), style = style.copy(color = c.quiet, textAlign = TextAlign.End))
                 Box(Modifier.weight(1f).horizontalScroll(horizontal)) {
                     BasicTextField(
                         value = text,
@@ -213,7 +213,7 @@ private fun CodeField(h: NeueHolders) {
 @Composable
 private fun LargeFile(h: NeueHolders, path: String) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val lines = remember(h.world.editorText) { h.world.editorText.lines() }
     val code = NuType.text(f)
     val list = rememberLazyListState()
@@ -226,8 +226,8 @@ private fun LargeFile(h: NeueHolders, path: String) {
             LazyColumn(Modifier.fillMaxSize(), state = list) {
                 itemsIndexed(lines) { i, line ->
                     Row {
-                        MuText((i + 1).toString(), Modifier.width(64.dp).padding(end = 14.dp), style = code.copy(color = c.quiet, textAlign = TextAlign.End), maxLines = 1)
-                        MuText(line, style = code, color = c.ink, maxLines = 1)
+                        NuText((i + 1).toString(), Modifier.width(64.dp).padding(end = 14.dp), style = code.copy(color = c.quiet, textAlign = TextAlign.End), maxLines = 1)
+                        NuText(line, style = code, color = c.ink, maxLines = 1)
                     }
                 }
             }

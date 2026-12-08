@@ -1,14 +1,8 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.neue.theme.NuType
-import com.kaiharimoto.neue.kit.Title
-import com.kaiharimoto.neue.kit.hold
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.kit.Field
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -34,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import com.kaiharimoto.mastertool.core.input.DeskTouch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -42,15 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Space
-import com.kaiharimoto.neue.kit.Toggle
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.onPointer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.input.DeskTouch
 import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardCategory
@@ -61,16 +50,27 @@ import com.kaiharimoto.mastertool.core.search.SearchOutcome
 import com.kaiharimoto.mastertool.core.search.SearchScope
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
-import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cards.CountMark
+import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.ScrollbarFor
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.onContextMenu
+import com.kaiharimoto.neue.kit.onPointer
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -171,7 +171,7 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Label(if (list != null) "Adding to ${list.name}" else "Search")
-                Field(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), placeholder = "A name, or words from the text — name: and text: choose one", focusRequester = focus, onFocusChange = { neue.searchFocused = it }, onSubmit = { outcome.cards.firstOrNull()?.let(::primary) }, textStyle = NuType.title(LocalMuFonts.current), imeAction = androidx.compose.ui.text.input.ImeAction.Search)
+                Field(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), placeholder = "A name, or words from the text — name: and text: choose one", focusRequester = focus, onFocusChange = { neue.searchFocused = it }, onSubmit = { outcome.cards.firstOrNull()?.let(::primary) }, textStyle = NuType.title(LocalNuFonts.current), imeAction = androidx.compose.ui.text.input.ImeAction.Search)
                 Label(if (outcome.truncated) "${outcome.cards.size} of ${"%,d".format(outcome.matchCount)}" else "%,d".format(outcome.matchCount))
                 Tip("Also match the words printed on the card") {
                     Toggle(state.searchEffects, state::onSearchEffectsChange, name = "Text", bar = true)

@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.theme.ink06
+import com.kaiharimoto.neue.theme.ink12
 import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,13 +39,12 @@ import com.kaiharimoto.neue.cards.CountMark
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cards.SetTag
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 
@@ -183,7 +184,7 @@ internal fun CompareBlock(ai: AiState, block: Block.Compare) {
  */
 @Composable
 internal fun LineBlock(ai: AiState, block: Block.Line) {
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val w = if (LocalPhone.current) 40.dp else 46.dp
     Column(Modifier.fillMaxWidth()) {
         block.steps.forEachIndexed { i, step ->
@@ -200,7 +201,7 @@ internal fun LineBlock(ai: AiState, block: Block.Line) {
                 step.card?.let { ChatCard(ai, it, w) }
                 Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     step.card?.let { Words(it, quiet = true, maxLines = 1) }
-                    MuText(styled(step.action), style = NuType.text(f), color = Nu.colors.ink)
+                    NuText(styled(step.action), style = NuType.text(f), color = Nu.colors.ink)
                 }
             }
         }
@@ -215,7 +216,7 @@ internal fun LineBlock(ai: AiState, block: Block.Line) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BoardBlock(ai: AiState, block: Block.Board) {
-    val c = Mu.colors
+    val c = Nu.colors
     val b = block.board
     BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)) {
         // Six columns: the Field Zone, then the five zones of each row.

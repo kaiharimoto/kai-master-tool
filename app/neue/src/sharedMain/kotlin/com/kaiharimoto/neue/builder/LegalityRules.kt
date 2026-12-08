@@ -1,15 +1,5 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.kit.Field
-import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.mastertool.core.prefs.NeueTheme
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,13 +21,20 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.text.Dates
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Selection
-import com.kaiharimoto.neue.kit.FieldLabel
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.platform.Platform
+import kotlinx.coroutines.launch
 
 /**
  * The rules the builder checks a deck against (1.1.1, Phase B): the person's choice of day and of Genesys, turned into
@@ -81,7 +79,7 @@ private enum class DayMode { TODAY, DAY, EVENT }
 internal fun RulesPicker(state: DeckBuilderState, neue: NeueState, event: PrepEvent? = null) {
     val p = neue.prefs
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FieldLabel("Check against")
+        Label("Check against")
         Choice.row(p.genesys, listOf(false, true), { if (it) "Genesys" else "Forbidden & Limited" }, { on ->
             neue.update { it.copy(genesys = on) }
         })
@@ -98,7 +96,10 @@ internal fun RulesPicker(state: DeckBuilderState, neue: NeueState, event: PrepEv
 internal fun GenesysCapField(neue: NeueState, modifier: Modifier = Modifier) {
     val p = neue.prefs
     var cap by remember { mutableStateOf(p.genesysCap.toString()) }
-    FieldLabel("Points cap", modifier, hint = "100 unless the event sets another")
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Label("Points cap", Modifier.weight(1f))
+        Label("100 unless the event sets another", quiet = true)
+    }
     Field(cap, { v ->
         cap = v.filter(Char::isDigit).take(4)
         cap.toIntOrNull()?.takeIf { it in NeuePreferences.MIN_GENESYS_CAP..NeuePreferences.MAX_GENESYS_CAP }
@@ -159,7 +160,7 @@ private fun DayPicker(state: DeckBuilderState, neue: NeueState, event: PrepEvent
             neue.update { it.copy(legalAsOf = day) }
         }
     }
-    FieldLabel("Lists and cards as of", Modifier.padding(top = 8.dp))
+    Label("Lists and cards as of", Modifier.padding(top = 8.dp))
     val modes = listOfNotNull(DayMode.TODAY, DayMode.DAY, DayMode.EVENT.takeIf { eventDay != null })
     Choice.row(mode, modes, { m ->
         when (m) {

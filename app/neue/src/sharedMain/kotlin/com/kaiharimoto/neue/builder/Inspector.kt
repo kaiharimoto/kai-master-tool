@@ -1,42 +1,9 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.neue.theme.NuType
-import com.kaiharimoto.neue.kit.Figure
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.kit.Amount
-import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.mastertool.core.model.Attribute
-import androidx.compose.foundation.layout.width
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Glyph
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Title
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.theme.NuGrid
-import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
-import com.kaiharimoto.neue.ai.chessy.chessySpot
-import com.kaiharimoto.mastertool.core.duel.effects.FxFrom
-import com.kaiharimoto.neue.effects.CardEffects
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
-import com.kaiharimoto.mastertool.core.deck.DeckRules
-import com.kaiharimoto.mastertool.core.input.DeskWords
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import com.kaiharimoto.neue.art.ArtCropping
-import com.kaiharimoto.neue.art.LocalCustomArt
-import com.kaiharimoto.neue.kit.MuText
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.draganddrop.dragAndDropTarget
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import com.kaiharimoto.neue.kit.LocalTouchFirst
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.input.pointer.PointerIcon
-import com.kaiharimoto.neue.cursor.cursorPointer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,35 +14,62 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
 import com.kaiharimoto.mastertool.core.deck.DeckEditor
+import com.kaiharimoto.mastertool.core.deck.DeckRules
+import com.kaiharimoto.mastertool.core.duel.effects.FxFrom
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.mastertool.core.input.DeskWords
+import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardCategory
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.search.CardFilter
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
+import com.kaiharimoto.neue.ai.chessy.chessySpot
+import com.kaiharimoto.neue.art.ArtCropping
+import com.kaiharimoto.neue.art.LocalCustomArt
 import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.zen.zenDeep
-import com.kaiharimoto.neue.zen.zenQuiet
-import com.kaiharimoto.mastertool.core.model.CardArt
-import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.effects.CardEffects
+import com.kaiharimoto.neue.effects.LocalEffectsHolders
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Amount
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Figure
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.percent
-import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.input.DeskShortcuts
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.zen.zenDeep
+import com.kaiharimoto.neue.zen.zenQuiet
+import kotlinx.coroutines.launch
 
 /**
  * The card under the pointer, or the one last clicked — the desktop's answer
@@ -139,7 +133,7 @@ private fun InspectedCard(card: Card, state: DeckBuilderState, neue: NeueState) 
             TextFirstCard(
                 room = room,
                 text = card.description.ifBlank { "No card text." },
-                style = NuType.text(LocalMuFonts.current),
+                style = NuType.text(LocalNuFonts.current),
                 artGap = 20.dp,
                 headGap = 16.dp,
                 head = { Box(Modifier.zenQuiet()) { CardHeading(card, standing = state.standingOf(card)) } },
@@ -156,7 +150,7 @@ private fun InspectedCard(card: Card, state: DeckBuilderState, neue: NeueState) 
                 },
                 body = { style ->
                     Box(Modifier.zenQuiet()) {
-                        SelectionContainer { MuText(card.description.ifBlank { "No card text." }, style = style, color = c.ink) }
+                        SelectionContainer { NuText(card.description.ifBlank { "No card text." }, style = style, color = c.ink) }
                     }
                 },
             )

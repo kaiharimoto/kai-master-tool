@@ -1,14 +1,10 @@
 package com.kaiharimoto.neue.ai.reader
 
-import androidx.compose.foundation.hoverable
-import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
-import com.kaiharimoto.neue.ai.AiState
-import com.kaiharimoto.neue.ai.askTune
-import com.kaiharimoto.neue.ai.writing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,45 +23,33 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import com.kaiharimoto.mastertool.core.ai.AiSession
-import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
-import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
-import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
-import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
-import com.kaiharimoto.mastertool.core.ai.report.book.Block
-import com.kaiharimoto.mastertool.core.ai.report.book.BookFreshness
-import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
-import com.kaiharimoto.mastertool.core.ai.report.book.BookMargin
-import com.kaiharimoto.mastertool.core.ai.report.book.BookMark
-import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
-import com.kaiharimoto.mastertool.core.ai.report.book.FirstMention
-import com.kaiharimoto.mastertool.core.ai.text.Inline
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -77,44 +61,60 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
+import com.kaiharimoto.mastertool.core.ai.report.book.Block
+import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
+import com.kaiharimoto.mastertool.core.ai.report.book.BookFreshness
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMargin
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMark
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
+import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
+import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
+import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
+import com.kaiharimoto.mastertool.core.ai.report.book.FirstMention
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.frameStates
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
+import com.kaiharimoto.mastertool.core.ai.text.Inline
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Viewing
 import com.kaiharimoto.neue.ai.AiDocs
+import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.LocalCardLink
+import com.kaiharimoto.neue.ai.askTune
 import com.kaiharimoto.neue.ai.styled
+import com.kaiharimoto.neue.ai.writing
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Glyph
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.recede
 import com.kaiharimoto.neue.theme.NuGrid
-import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.MuMotion
+import com.kaiharimoto.neue.theme.NuMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
-import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
-import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
-import com.kaiharimoto.mastertool.core.ai.report.book.frameStates
-import androidx.compose.foundation.lazy.items
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
  * The reader's guide, read in the app (1.0.67; frame A since 2026-12, `docs/guide/FORMAT.md` §2, §8): the phone's grid
@@ -549,7 +549,7 @@ private fun LineBoard(f: BookFlow, b: Block.Line, z: Float, cards: (String) -> C
         was = d
         t.snapTo(0f)
         // Cards may move (kai): a play takes a little longer than the chrome's slowest, so the eye can follow it.
-        t.animateTo(1f, tween(MuMotion.SLOW + MuMotion.BASE, easing = MuMotion.ease))
+        t.animateTo(1f, tween(NuMotion.SLOW + NuMotion.BASE, easing = NuMotion.ease))
     }
     Column {
         DrawingView(d, z, cards, onTag = { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }, from = from, t = { t.value })

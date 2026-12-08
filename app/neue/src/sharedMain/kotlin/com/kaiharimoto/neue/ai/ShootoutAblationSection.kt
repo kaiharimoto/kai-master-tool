@@ -20,8 +20,8 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 
 /**
@@ -31,8 +31,8 @@ import com.kaiharimoto.neue.theme.NuGrid
  */
 @Composable
 internal fun ShootoutAblationSection(ai: AiState, n: Int) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val s = ai.h.shootout
     val a = s.ablation
     var asking by remember { mutableStateOf(false) }

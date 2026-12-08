@@ -1,54 +1,19 @@
 package com.kaiharimoto.neue.ai
 
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypothesis
-import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypotheses
-import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
-import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
-import com.kaiharimoto.mastertool.core.ai.brain.BrainState
-import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOp
-import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecord
-import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepWords
-
-import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
-import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
-import com.kaiharimoto.mastertool.core.ai.memory.MemoryReview
-import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
-import com.kaiharimoto.mastertool.core.ai.text.Block
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyColumn
-import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.neue.theme.NuType
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.kit.Field
-import com.kaiharimoto.neue.kit.Form
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Space
-import com.kaiharimoto.neue.kit.Title
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.NuGrid
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
-import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -58,19 +23,53 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
+import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
+import com.kaiharimoto.mastertool.core.ai.brain.BrainState
+import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypotheses
+import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypothesis
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOp
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecord
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepWords
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryReview
 import com.kaiharimoto.mastertool.core.ai.memory.Persona
+import com.kaiharimoto.mastertool.core.ai.text.Block
+import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Ai's brain (1.0.54, kai: "I also want to be able to read Ai's brain (the MDs) and edit them in
@@ -185,7 +184,7 @@ fun MemoryDialog(ai: AiState) {
                             }
                             val source = remember { MutableInteractionSource() }
                             val focused by source.collectIsFocusedAsState()
-                            val style = NuType.text(LocalMuFonts.current).copy(color = c.ink)
+                            val style = NuType.text(LocalNuFonts.current).copy(color = c.ink)
                             // A multi-line field (§6.11): no box; the caret is its one mark, its text flush with the title above.
                             Box(
                                 Modifier

@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.world.desk
 
-import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.Role
@@ -44,13 +44,13 @@ import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.widthOf
 import com.kaiharimoto.neue.world.toggleFollow
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
+import kotlinx.coroutines.delay
 
 /*
  * The taskbar (`docs/world/DESKTOP.md` §2.2; NEUE-UI §12: chrome, so Neue UI's): 44 dp on the desk (48 to a finger), on
@@ -128,7 +128,7 @@ private fun AppCell(h: NeueHolders, ref: AppRef, tall: Dp) {
     val context = DeskApps.context(h, ref)
     val title = desk.title(key)
     val tip = title + (context?.let { " · $it" }.orEmpty())
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     Tip(tip, kbd = altKey(ref)?.let(::kbd), above = true) {
         Box(
             Modifier

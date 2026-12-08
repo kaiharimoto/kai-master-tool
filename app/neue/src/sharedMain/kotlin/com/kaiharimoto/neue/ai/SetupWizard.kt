@@ -1,9 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +18,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -31,6 +30,7 @@ import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.cli.ClaudeCli
 import com.kaiharimoto.mastertool.core.ai.cli.CodexCli
 import com.kaiharimoto.mastertool.core.ai.providers.ConnectKind
+import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import com.kaiharimoto.mastertool.core.ai.providers.Provider
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.SavedConnections
@@ -53,21 +53,21 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Title
-import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.Tag
+import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
+import java.util.UUID
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 /** Where the setup wizard is, kept while the panel closes and opens. */
 class WizardState(name: String) {
@@ -690,7 +690,7 @@ private fun CommandLine(command: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MuText(command, Modifier.weight(1f), style = NuType.code(LocalMuFonts.current), color = Nu.colors.ink)
+        NuText(command, Modifier.weight(1f), style = NuType.code(LocalNuFonts.current), color = Nu.colors.ink)
         Action(if (copied) "Copied" else "Copy", { Platform.copy(command); copied = true })
     }
 }

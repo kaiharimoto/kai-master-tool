@@ -1,8 +1,5 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.neue.kit.Words
-import androidx.compose.runtime.SideEffect
-import com.kaiharimoto.neue.kit.Label
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
@@ -22,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,14 +27,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import com.kaiharimoto.mastertool.core.layout.DockMetrics
 import com.kaiharimoto.mastertool.core.layout.PoolDock
 import com.kaiharimoto.mastertool.core.layout.PoolStop
@@ -44,10 +42,12 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.MuMotion
-import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.theme.NuMotion
+import kotlin.math.roundToInt
 
 /**
  * The dock's grabber: a finger's target (`TouchMetrics.ICON`, the red team, 2026-10: 24 was
@@ -122,7 +122,7 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
         val target = PoolDock.height(settled, metrics)
         val dock = remember { Animatable(target) }
         LaunchedEffect(target) {
-            if (dragging == null) dock.animateTo(target, tween(MuMotion.PANEL, easing = MuMotion.ease))
+            if (dragging == null) dock.animateTo(target, tween(NuMotion.PANEL, easing = NuMotion.ease))
         }
         // Read where the dock is laid out, never in composition: a glide relays the dock, it does not recompose the page.
         fun live() = dragging ?: dock.value
@@ -165,7 +165,7 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                                 dragging = null
                                 val stop = PoolDock.nearest(released - velocity * FLICK_SECONDS, metrics)
                                 neue.update { it.copy(phoneDockStop = stop.name) }
-                                dock.animateTo(PoolDock.height(stop, metrics), tween(MuMotion.PANEL, easing = MuMotion.ease))
+                                dock.animateTo(PoolDock.height(stop, metrics), tween(NuMotion.PANEL, easing = NuMotion.ease))
                             } else {
                                 dragging = null
                             }

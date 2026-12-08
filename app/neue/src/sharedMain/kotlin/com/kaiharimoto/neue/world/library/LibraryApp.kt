@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.world.library
 
-import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
-import com.kaiharimoto.neue.world.type.readingMeasure
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,6 +32,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.library.LibraryCatalog
@@ -55,19 +54,20 @@ import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
-import kotlinx.coroutines.launch
+import com.kaiharimoto.neue.world.type.readingMeasure
 import java.text.SimpleDateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 
 /*
  * The Library (`docs/world/DESKTOP.md` §10; kai: "I don't want there to be a cap to the knowledge"): everything Ai knows,
@@ -491,7 +491,7 @@ private fun Hits(h: NeueHolders, modifier: Modifier) {
 private fun HitRow(h: NeueHolders, hit: LibraryHit) {
     val lib = h.world.library
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val text = remember(hit, c.ink) { marked(hit, c.ink) }
     Box(
         Modifier
@@ -503,7 +503,7 @@ private fun HitRow(h: NeueHolders, hit: LibraryHit) {
             }
             .padding(vertical = 5.dp),
     ) {
-        MuText(text, style = NuType.text(f), color = c.quiet, maxLines = 3)
+        NuText(text, style = NuType.text(f), color = c.quiet, maxLines = 3)
     }
 }
 

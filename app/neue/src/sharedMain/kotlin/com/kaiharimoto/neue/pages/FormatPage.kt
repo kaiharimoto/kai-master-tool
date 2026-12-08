@@ -1,20 +1,5 @@
 package com.kaiharimoto.neue.pages
 
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.kit.Toggle
-import com.kaiharimoto.neue.kit.NuDialog
-import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.neue.theme.NuType
-import com.kaiharimoto.neue.cursor.FocusMark
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.theme.NuGrid
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Words
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,6 +22,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +37,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.library.DeckCovers
@@ -65,20 +55,30 @@ import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Tag
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.kit.reportsTextFocus
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.QrSource
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.web.Webs
 import kotlinx.coroutines.launch
 
@@ -528,7 +528,7 @@ private fun WebNameField(value: String, onChange: (String) -> Unit) {
         // The soft keyboard's Done ends the rename, as every MuInput's does (the red team, 2026-10).
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }),
-        textStyle = NuType.title(LocalMuFonts.current).copy(color = c.ink),
+        textStyle = NuType.title(LocalNuFonts.current).copy(color = c.ink),
         cursorBrush = SolidColor(c.caret),
         modifier = Modifier
             .fillMaxWidth()
@@ -542,7 +542,7 @@ private fun WebNameField(value: String, onChange: (String) -> Unit) {
 @Composable
 internal fun NotesField(value: String, onChange: (String) -> Unit, placeholder: String) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     Box(
         Modifier
             .fillMaxWidth()

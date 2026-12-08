@@ -6,7 +6,11 @@ import com.kaiharimoto.mastertool.core.ai.chessy.Takeover
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.perf.SceneFrames
-import com.kaiharimoto.neue.theme.MuTheme
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,9 +18,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.swing.Swing
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Chessy's takeover once it has played (docs/PERFORMANCE.md §2.2e): up to [Takeover.END] it draws every frame, as it always
@@ -57,7 +58,7 @@ class TakeoverRestTest {
         Ambient.input()
         val clock = longArrayOf(0L)
         val scene = ImageComposeScene(1280, 800, Density(1f), coroutineContext = kotlin.coroutines.coroutineContext) {
-            MuTheme(ink = false) { TakeoverLayer(ai) }
+            NuTheme(NuLook.LIGHT) { TakeoverLayer(ai) }
         }
         try {
             // the last seconds of the cinematic: it draws every frame, as before (the first composition, her pictures and words,

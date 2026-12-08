@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,23 +20,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.layout.DuelLayouter
 import com.kaiharimoto.mastertool.core.layout.FormFactor
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.NuDrawer
 import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.holdOver
-import androidx.compose.foundation.layout.heightIn
+import com.kaiharimoto.neue.theme.Nu
 
 /**
  * The duel in play, drawn (1.0.74; one place since the Lounge): the table between the inspector and the log, their
@@ -55,7 +55,7 @@ fun DuelPlayArea(
     logHead: @Composable () -> Unit = {},
     netBar: (@Composable () -> Unit)? = null,
 ) {
-    val c = Mu.colors
+    val c = Nu.colors
     val prefs = h.duelPrefs
     val replay = duels.replay
     BoxWithConstraints(modifier.clipToBounds()) {
@@ -96,10 +96,10 @@ fun DuelPlayArea(
             }
         }
         if (layout.drawers) {
-            NuDrawer(duels.drawer == "card", { duels.drawer = null }, header = { FieldLabel("The card") }) {
+            NuDrawer(duels.drawer == "card", { duels.drawer = null }, header = { Label("The card") }) {
                 DuelInspector(h, duels, game, viewers, Modifier.fillMaxWidth(), fill = false)
             }
-            NuDrawer(duels.drawer == "log", { duels.drawer = null }, header = { FieldLabel("Log") }) {
+            NuDrawer(duels.drawer == "log", { duels.drawer = null }, header = { Label("Log") }) {
                 DuelLogRail(h, duels, game, viewer, Modifier.fillMaxWidth().height(480.dp), head = logHead)
             }
         }

@@ -1,34 +1,11 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.neue.kit.Field
-import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.input.DeskShortcuts
-import com.kaiharimoto.neue.kit.Space
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Glyph
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.theme.NuGrid
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.layout.heightIn
-import com.kaiharimoto.mastertool.core.deck.DeckGroup
-import com.kaiharimoto.mastertool.core.input.DeskWords
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import androidx.compose.foundation.layout.imePadding
-import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.cursor.cursorPointer
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -37,13 +14,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,27 +31,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import com.kaiharimoto.neue.kit.onPointer
-import com.kaiharimoto.neue.kit.onContextMenu
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.mastertool.core.deck.Lens
+import com.kaiharimoto.mastertool.core.deck.DeckGroup
 import com.kaiharimoto.mastertool.core.hand.LensOdds
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.mastertool.core.input.DeskWords
+import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
-import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cards.GroupMarkers
+import com.kaiharimoto.neue.cards.GroupSwatch
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.percent
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.kit.onContextMenu
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import kotlinx.coroutines.delay
 
 /** A figure's column in the Groups panel (`1st`, `2nd`): wide enough for `>99`. */
 private val FIGURE: Dp = 32.dp
@@ -147,13 +137,14 @@ fun GroupsPanel(
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 GroupMarkers.hues.forEachIndexed { i, hue ->
-                    Box(
+                    GroupSwatch(
+                        hue,
+                        20.dp,
                         Modifier
-                            .size(20.dp)
-                            .background(hue)
-                            .border(if (draft.color == i) 2.dp else 0.dp, if (draft.color == i) c.ink else Color.Transparent)
                             .cursorPointer(caption = "Pick")
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.setDraftColor(i) },
+                        chosen = draft.color == i,
+                        ring = c.ink,
                     )
                 }
             }
@@ -335,10 +326,10 @@ private fun GroupRow(
             // colours to choose from (kai, 1.0.18: all six on every row all the time was
             // a distraction). No tip over it: a tip is a window of its own, and moving
             // onto it would count as leaving the square.
-            Box(
+            GroupSwatch(
+                GroupMarkers.hue(group.color),
+                square,
                 Modifier
-                    .size(square)
-                    .background(GroupMarkers.hue(group.color))
                     .hoverable(squareSource)
                     .cursorPointer(caption = if (isolated) "Show all" else "Isolate")
                     .muClickable(interactionSource = squareSource) {
@@ -373,16 +364,17 @@ private fun GroupRow(
         val swatches: @Composable () -> Unit = {
             Row(Modifier.hoverable(swatchSource), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 3.dp)) {
                 GroupMarkers.hues.forEachIndexed { h, hue ->
-                    Box(
+                    GroupSwatch(
+                        hue,
+                        if (touch) TouchMetrics.CHIP.dp else 14.dp,
                         Modifier
-                            .size(if (touch) TouchMetrics.CHIP.dp else 14.dp)
-                            .background(hue)
-                            .border(if (group.color == h) 2.dp else 0.dp, if (group.color == h) c.ink else Color.Transparent)
                             .cursorPointer(caption = "Colour")
                             .muClickable {
                                 state.updateGroups { it.upsert(group.copy(color = h)) }
                                 tapped = false
                             },
+                        chosen = group.color == h,
+                        ring = c.ink,
                     )
                 }
             }
@@ -424,7 +416,7 @@ private fun PalettePicker(neue: NeueState, modifier: Modifier = Modifier) {
             Label("Palette")
             Action(current.name, { neue.groupPalettesOpen = !open }, opens = !open, caption = if (open) "Fold" else "Palettes")
             Box(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { current.colors.forEach { Box(Modifier.size(10.dp).background(it)) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { current.colors.forEach { GroupSwatch(it, 10.dp) } }
         }
         if (open) GroupMarkers.palettes.forEach { palette ->
             val chosen = neue.prefs.groupPalette == palette.id
@@ -439,7 +431,7 @@ private fun PalettePicker(neue: NeueState, modifier: Modifier = Modifier) {
             ) {
                 Words(palette.name, Modifier.weight(1f), medium = chosen, quiet = !chosen, maxLines = 1)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    palette.colors.forEach { Box(Modifier.size(10.dp).background(it)) }
+                    palette.colors.forEach { GroupSwatch(it, 10.dp) }
                 }
             }
         }

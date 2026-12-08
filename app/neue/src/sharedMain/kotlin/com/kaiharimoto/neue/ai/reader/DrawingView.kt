@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -23,38 +24,37 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.mastertool.core.model.CardId
-import com.kaiharimoto.mastertool.core.model.CardArt
-import com.kaiharimoto.neue.cards.LocalCustomPictures
-import com.kaiharimoto.neue.cards.LocalArts
-import com.kaiharimoto.neue.cards.artData
-import com.kaiharimoto.neue.cards.LocalArtSource
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
 import com.kaiharimoto.mastertool.core.ai.report.book.Pen
 import com.kaiharimoto.mastertool.core.ai.report.book.Shape
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
 import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardArt
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.cards.ClassicCardBack
 import com.kaiharimoto.neue.cards.Foils
+import com.kaiharimoto.neue.cards.LocalArtSource
+import com.kaiharimoto.neue.cards.LocalArts
+import com.kaiharimoto.neue.cards.LocalCustomPictures
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cards.artData
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuColors
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuColors
 
 /**
  * A guide's picture painted in the app (1.0.67): the same [Drawing] the PDF places on its pages,
@@ -78,7 +78,7 @@ internal fun DrawingView(
     t: () -> Float = { 1f },
     overlay: (DrawScope.(scale: Float) -> Unit)? = null,
 ) {
-    val c = Mu.colors
+    val c = Nu.colors
     val fonts = rememberGuideFamily()
     val measurer = rememberTextMeasurer(cacheSize = 128)
     val layers = remember(drawing) { layers(drawing) }
@@ -276,9 +276,9 @@ internal fun Artwork(name: String, w: Float, h: Float, cards: (String) -> Card?)
 }
 
 /** A grey level, 0 ink to 1 paper, in the theme's own ink and paper. */
-internal fun MuColors.gray(g: Float, alpha: Float = 1f): Color = lerp(ink, paper, g.coerceIn(0f, 1f)).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it }
+internal fun NuColors.gray(g: Float, alpha: Float = 1f): Color = lerp(ink, paper, g.coerceIn(0f, 1f)).let { if (alpha < 1f) it.copy(alpha = it.alpha * alpha) else it }
 
-private fun paint(m: Mark, s: Float, c: MuColors, fonts: FontFamily, measurer: TextMeasurer, scope: DrawScope) {
+private fun paint(m: Mark, s: Float, c: NuColors, fonts: FontFamily, measurer: TextMeasurer, scope: DrawScope) {
     val clip = m.clip
     if (clip != null) {
         scope.clipRect(clip.left * s, clip.top * s, clip.right * s, clip.bottom * s) { mark(m, s, c, fonts, measurer, this) }
@@ -287,7 +287,7 @@ private fun paint(m: Mark, s: Float, c: MuColors, fonts: FontFamily, measurer: T
     }
 }
 
-private fun mark(m: Mark, s: Float, c: MuColors, fonts: FontFamily, measurer: TextMeasurer, d: DrawScope) {
+private fun mark(m: Mark, s: Float, c: NuColors, fonts: FontFamily, measurer: TextMeasurer, d: DrawScope) {
     val a = m.alpha
     when (val o = m.op) {
         is Drawing.FillRect -> d.drawRect(c.gray(o.gray, a), Offset(o.x * s, o.top * s), Size(o.w * s, o.h * s))

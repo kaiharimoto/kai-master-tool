@@ -57,15 +57,15 @@ import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.actionWords
 import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.NuMotion
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuMotion
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.world.desk.DeskApps.Tools
 import kotlin.math.roundToInt
@@ -257,7 +257,7 @@ private fun TitleBar(
 /** Words on the title bar (§12): Label, paper on the bar's ink. The title, `by Ai`, the context, and an app's state. */
 @Composable
 internal fun BarWords(text: String, modifier: Modifier = Modifier) {
-    MuText(text, modifier, style = NuType.label(LocalMuFonts.current), color = Nu.colors.paper, maxLines = 1)
+    NuText(text, modifier, style = NuType.label(LocalNuFonts.current), color = Nu.colors.paper, maxLines = 1)
 }
 
 /**
@@ -290,7 +290,7 @@ private fun BarGlyph(glyph: String, label: String, size: Dp, onClick: () -> Unit
                 .muClickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            MuText(glyph, style = NuType.text(LocalMuFonts.current), color = Nu.colors.paper, maxLines = 1)
+            NuText(glyph, style = NuType.text(LocalNuFonts.current), color = Nu.colors.paper, maxLines = 1)
         }
     }
 }

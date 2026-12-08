@@ -1,13 +1,8 @@
 package com.kaiharimoto.neue.pages
 
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Figure
-import com.kaiharimoto.neue.theme.NuGrid
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -34,12 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.prep.EventOdds
-import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.mastertool.core.prep.PracticePlan
 import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.TestStats
 import com.kaiharimoto.mastertool.core.remote.DeckFormat
-import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
 import com.kaiharimoto.mastertool.core.shootout.model.Stratum
 import com.kaiharimoto.mastertool.core.siding.DeckSiding
 import com.kaiharimoto.mastertool.core.siding.Turn
@@ -50,15 +43,21 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.effects.LocalEffectsHolders
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.EmptyState
+import com.kaiharimoto.neue.kit.Figure
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Tag
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.prep.RangeLine
+import com.kaiharimoto.neue.prep.ledger
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.web.Webs
+import kotlin.math.round
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.round
 
 /*
  * Format as the event (Phase G, G.5; mockup B): where the event is won or lost. The field as one strip; a row per deck with

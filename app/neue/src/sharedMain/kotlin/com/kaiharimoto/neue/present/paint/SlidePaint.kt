@@ -117,7 +117,7 @@ import kotlin.math.sin
  * The slide painter (1.0.70): one way of drawing a slide, used by the editor's canvas, the
  * sorter's pictures, the presenter and the recording. Slides are the creator's content
  * (kai: "slides are content: full colour"), so this file — with [SlideColors] — may draw
- * colour, gradients, rounded shapes and shadows; `MasterUiLawTest` allows them here alone.
+ * colour, gradients, rounded shapes and shadows; `NeueUiLawTest` allows them here alone.
  */
 
 /** The faces a slide is set in, by [SlideFonts] id. */

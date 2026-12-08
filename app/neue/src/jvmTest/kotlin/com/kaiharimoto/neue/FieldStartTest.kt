@@ -13,7 +13,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.neue.kit.MuInput
+import com.kaiharimoto.neue.kit.Field
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -30,7 +30,7 @@ class FieldStartTest {
         val focus = FocusRequester()
         var width by mutableStateOf(40.dp)
         setContent {
-            Box(Modifier.width(width)) { MuInput(name, {}, focusRequester = focus) }
+            Box(Modifier.width(width)) { Field(name, {}, focusRequester = focus) }
         }
         fun selection() = onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
         // Laid out narrower than its words, then wider, as the column is while the window settles.

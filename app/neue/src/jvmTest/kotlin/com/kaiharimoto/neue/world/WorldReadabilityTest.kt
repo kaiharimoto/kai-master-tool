@@ -10,11 +10,12 @@ import kotlin.test.fail
 /**
  * Ai World's readability rules, held (`docs/world/READABILITY.md`; kai: "set visual guidelines and rules on text sizes
  * and layouts to ensure that items are easy to read at a glance"). A law-style reader of every file under `neue/world/`,
- * beside `MasterUiLawTest`:
+ * beside `NeueUiLawTest`:
  *
  * - every size of text comes from the World's scale (`WorldType.kt`): no raw `.sp` anywhere else there;
  * - no kit text helper smaller than the scale (`kit.Small`, `kit.Help`, `kit.Mono`, `kit.Micro`, `kit.Body`) is imported
- *   there, and no kit style below the floors (`MuType.small`, `help`, `mono`, `micro`, `row`, `body`) is reached for;
+ *   there (Master UI's small styles, `MuType.small` and the rest, went in Neue UI's slice 8; the kit's label is 12 and
+ *   names, never a reading tier);
  * - the faintest inks (`ink25`, `ink12`) never colour text, and `ink45` never sets words of a reading tier;
  * - the scale itself keeps its floors: body 13 on the desk and 14 on a phone, nothing under 11.
  */
@@ -59,14 +60,14 @@ class WorldReadabilityTest {
         val breaches = world.flatMap { file ->
             file.readLines().mapIndexedNotNull { i, line -> if (imports.matches(line.trim())) Breach(file, i + 1, line, "§1 · the World's own Small, Help, Mono, Micro, Body") else null }
         }
-        assertNone(breaches + scan("§1 · MuType below the floor", Regex("""MuType\.(small|help|mono|micro|row|body)\(""")))
+        assertNone(breaches)
     }
 
     @Test
     fun faintInkNeverColoursText() = assertNone(
         scan(
             "§5 · ink25 and ink12 are for rules and disabled marks, never words",
-            Regex("""\b(Small|Help|Mono|Micro|Body|Heading|MicroLink|MonoLink|MuText|RowText)\([^\n]*color\s*=\s*[\w.]*\bink(25|12)\b"""),
+            Regex("""\b(Small|Help|Mono|Micro|Body|Heading|MicroLink|MonoLink|NuText|RowText)\([^\n]*color\s*=\s*[\w.]*\bink(25|12)\b"""),
         ),
     )
 

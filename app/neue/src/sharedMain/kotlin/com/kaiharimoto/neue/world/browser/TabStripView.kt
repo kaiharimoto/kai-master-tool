@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.world.browser
 
-import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,6 +41,7 @@ import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -63,7 +63,7 @@ import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Glyph
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.collectIsHotAsState
@@ -71,7 +71,7 @@ import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.kit.onPointer
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.world.CardChip
@@ -198,7 +198,7 @@ private fun TabCell(h: NeueHolders, t: Tab, index: Int, selected: Boolean, width
     val lead = if (groupStart && !selected) 20f else 8f
     val room = width.value - lead - 4f - (if (index < 9) 16f else 0f) - (if (t.mark) 12f else 0f) - (if (face.card != null) 19f else 0f) - (if (closes) 24f else 0f)
     val short = remember(face.title, titles, room) { TabTitles.short(face.title, (room / CHAR_DP).toInt(), titles - face.title) }
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val c = Nu.colors
     Tip(face.title + " · " + face.source) {
         Row(
@@ -221,7 +221,7 @@ private fun TabCell(h: NeueHolders, t: Tab, index: Int, selected: Boolean, width
             if (t.mark) Label("•")
             face.card?.let { CardChip(h, it, 13.dp) }
             // The tab shown in Medium ink, the rest in Regular quiet (NEUE-UI §6.5).
-            MuText(short, Modifier.weight(1f), style = if (selected) NuType.textMedium(f) else NuType.text(f), color = if (selected) c.ink else c.quiet, maxLines = 1)
+            NuText(short, Modifier.weight(1f), style = if (selected) NuType.textMedium(f) else NuType.text(f), color = if (selected) c.ink else c.quiet, maxLines = 1)
             // × on the tab in view and the one under the pointer (always, to a finger); the others give its room to the title.
             if (closes) Glyph("×", { browser.close(t.id) }, label = "Close tab")
         }

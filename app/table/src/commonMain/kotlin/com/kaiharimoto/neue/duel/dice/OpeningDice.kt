@@ -50,8 +50,8 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.holdOver
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuColors
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuColors
 import com.kaiharimoto.neue.theme.ink06
 import com.kaiharimoto.neue.theme.ink12
 import com.kaiharimoto.neue.theme.ink25
@@ -148,7 +148,7 @@ fun OpeningDice(duels: Duels, s: DuelState, layout: DuelLayout, playsBoth: Boole
             }
         }
     }
-    val c = Mu.colors
+    val c = Nu.colors
     Canvas(Modifier.fillMaxSize().zIndex(DICE_Z)) {
         // Back to front: the die farthest from the eye first.
         shots.sortedByDescending { (stage.toTable(it.seat, it.p) - stage.eye).length }.forEach { drawDie(stage, it, c) }
@@ -172,7 +172,7 @@ private enum class Side { ABOVE, BELOW }
  */
 @Composable
 private fun RestMarks(r: Slot, towardMiddle: Side) {
-    val c = Mu.colors
+    val c = Nu.colors
     val pad = MARK_PAD
     val box = Slot(r.left - pad, r.top - pad, r.width + 2 * pad, r.height + 2 * pad)
     Canvas(Modifier.zIndex(DICE_Z).offset(box.left.dp, box.top.dp).size(box.width.dp, box.height.dp)) {
@@ -230,7 +230,7 @@ val LIGHT = V3(-0.45, 0.35, 1.0).normalized()
 /** A pip's outline: twelve points round a circle, for any face's plane. */
 private val PIP_RING: List<Pair<Double, Double>> = List(12) { i -> val a = i * kotlin.math.PI / 6; cos(a) to sin(a) }
 
-fun DrawScope.drawDie(stage: DiceStage, die: DieShot, c: MuColors) {
+fun DrawScope.drawDie(stage: DiceStage, die: DieShot, c: NuColors) {
     val px = density
     fun screen(body: V3): Offset {
         val seen = stage.project(stage.toTable(die.seat, die.p + die.q.rotate(body)))
@@ -266,7 +266,7 @@ fun DrawScope.drawDie(stage: DiceStage, die: DieShot, c: MuColors) {
 }
 
 /** Steps of ink over a face as it turns from the light: none on top, the faintest to the darkest down the sides. */
-fun shade(lit: Double, c: MuColors): Color? = when {
+fun shade(lit: Double, c: NuColors): Color? = when {
     lit > 0.8 -> null
     lit > 0.45 -> c.ink06
     lit > 0.1 -> c.ink12
@@ -279,7 +279,7 @@ fun shade(lit: Double, c: MuColors): Color? = when {
  */
 @Composable
 private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, playsBoth: Boolean, settled: List<Boolean>) {
-    val c = Mu.colors
+    val c = Nu.colors
     val chain = l[DuelSpot.Chain] ?: return
     val w = maxOf(PANEL_W, 0f).coerceAtMost(l.width - 16f)
     val left = (chain.centerX - w / 2f).coerceIn(8f, (l.width - w - 8f).coerceAtLeast(8f))

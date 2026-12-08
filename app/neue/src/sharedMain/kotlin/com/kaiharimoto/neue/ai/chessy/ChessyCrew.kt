@@ -37,10 +37,10 @@ import com.kaiharimoto.mastertool.core.ai.chessy.ChessyCrewPlan
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPlace
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
 import com.kaiharimoto.mastertool.core.ai.chessy.Side
-import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.kit.NuText
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -193,7 +193,7 @@ fun ChessyCrewLayer(crew: ChessyCrew) {
 
 @Composable
 private fun Crew(crew: ChessyCrew, origin: Spot, clock: Long) {
-    val ink = Mu.colors.ink
+    val ink = Nu.colors.ink
     Box(Modifier.fillMaxSize()) {
         // the marks and lines under the copies: what each points at
         Canvas(Modifier.fillMaxSize()) {
@@ -255,7 +255,7 @@ private fun Crew(crew: ChessyCrew, origin: Spot, clock: Long) {
 
 @Composable
 private fun Words(c: ChessyCrew.Copy, origin: Spot, k: Float) {
-    val colors = Mu.colors
+    val colors = Nu.colors
     val density = LocalDensity.current
     var height by remember { mutableStateOf(0) }
     var width by remember { mutableStateOf(0) }
@@ -274,7 +274,7 @@ private fun Words(c: ChessyCrew.Copy, origin: Spot, k: Float) {
             .border(1.dp, colors.ink)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        NuText(c.say, style = NuType.text(LocalMuFonts.current), color = colors.ink, maxLines = 3)
+        NuText(c.say, style = NuType.text(LocalNuFonts.current), color = colors.ink, maxLines = 3)
     }
 }
 

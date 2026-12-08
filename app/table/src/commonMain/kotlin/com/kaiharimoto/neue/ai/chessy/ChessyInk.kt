@@ -1,11 +1,8 @@
 package com.kaiharimoto.neue.ai.chessy
 
-import com.kaiharimoto.neue.kit.Ambient
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,19 +14,36 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.toPath
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -39,29 +53,15 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.kaiharimoto.mastertool.core.ai.chessy.ChessyType
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import kotlinx.coroutines.delay
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.inset
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.graphics.vector.toPath
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkInk
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkList
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkShape
+import com.kaiharimoto.mastertool.core.ai.chessy.ChessyType
 import com.kaiharimoto.neue.cards.Holo
 import com.kaiharimoto.neue.cards.HoloCache
+import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import kotlinx.coroutines.delay
 
 /**
  * Chessy's manga marks (kai, 2026-10): Ai's shapes ([MarkShape]) placed round her by `core/ai/chessy`'s ChessyMarks,
@@ -69,7 +69,7 @@ import com.kaiharimoto.neue.cards.HoloCache
  * and **filled with the cards' holographic foil** (kai: "have the effect particles and symbols be the foil texture") —
  * each mark its own small sheet, so every heart and sparkle carries the whole rainbow, its light at [light]. The blush
  * strokes stay pink (they are her cheeks, not a symbol), and where there is no runtime shader the marks keep her flat
- * violet and pink. One of the files `MasterUiLawTest` allows colour, with `AiAvatar.kt`: a character's art is content.
+ * violet and pink. One of the files `NeueUiLawTest` allows colour, with `AiAvatar.kt`: a character's art is content.
  */
 object ChessyInk {
     internal val VIOLET = Color(0xFF9A76DA)
@@ -266,7 +266,7 @@ object ChessyInk {
 /**
  * What she says in the petting mode, set as the takeover sets it (kai: "apply the same text box styling and animations"):
  * white and lilac, her name on top, a little tilted, round where Master UI is square: the box is hers, not the app's
- * (kai's word; `MasterUiLawTest` names this file for its corners, and the lilac block behind it is a sticker's edge,
+ * (kai's word; `NeueUiLawTest` names this file for its corners, and the lilac block behind it is a sticker's edge,
  * not a shadow). The whole line is laid out from its first letter ([ChessyType.layout]) and only what is typed is
  * coloured, so nothing reflows as it types and an emoticon arrives whole, never split across lines. Set to be read at a
  * glance (kai, 1.1.28: "the chat boxes are also hard to read"): [textSize] large, medium weight, near-black plum.
@@ -282,7 +282,7 @@ fun ChessySay(line: String, typed: Int, name: String, tilt: Float, caretOn: () -
         }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val fonts = LocalMuFonts.current
+    val fonts = LocalNuFonts.current
     Column(
         modifier
             .graphicsLayer { rotationZ = tilt; translationX = jitter() }
@@ -374,7 +374,7 @@ fun ChessyGlitchName(name: String, color: Color, modifier: Modifier = Modifier, 
         }
     }
     val tints = remember { listOf(ChessyInk.PINK, ChessyInk.VIOLET).map { Paint().apply { colorFilter = ColorFilter.tint(it, BlendMode.SrcIn); alpha = .85f } } }
-    val set = style?.copy(color = color) ?: TextStyle(fontFamily = LocalMuFonts.current.mono, fontWeight = FontWeight.Medium, fontSize = size, letterSpacing = .04.em, color = color)
+    val set = style?.copy(color = color) ?: TextStyle(fontFamily = LocalNuFonts.current.mono, fontWeight = FontWeight.Medium, fontSize = size, letterSpacing = .04.em, color = color)
     // the split grows with the letters: a pixel at 12 sp
     val reach = (if (set.fontSize.isSp) set.fontSize.value else 12f) / 12f
     // her ears beside her name (kai, 1.1.31), torn and split with it: the effect is laid over the pair

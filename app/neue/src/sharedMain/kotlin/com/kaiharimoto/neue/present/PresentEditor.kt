@@ -44,9 +44,6 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskScope
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.present.record.keyFor
-import com.kaiharimoto.neue.present.record.record
 import com.kaiharimoto.mastertool.core.input.PresentAction
 import com.kaiharimoto.mastertool.core.input.PresentGestures
 import com.kaiharimoto.mastertool.core.input.PresentPress
@@ -73,13 +70,20 @@ import com.kaiharimoto.mastertool.core.ydk.YdkeCodec
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.actionWords
 import com.kaiharimoto.neue.kit.byFinger
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.pages.NotesField
@@ -89,18 +93,14 @@ import com.kaiharimoto.neue.platform.decodePicture
 import com.kaiharimoto.neue.present.paint.SlideContext
 import com.kaiharimoto.neue.present.paint.SlideView
 import com.kaiharimoto.neue.present.play.presentOutputEntries
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import kotlinx.coroutines.launch
+import com.kaiharimoto.neue.present.record.keyFor
+import com.kaiharimoto.neue.present.record.record
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuType
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
-import com.kaiharimoto.neue.kit.Field
-import com.kaiharimoto.neue.kit.Glyph
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.kit.holdOver
-import com.kaiharimoto.neue.kit.actionWords
-import com.kaiharimoto.neue.theme.NuType
+import kotlinx.coroutines.launch
 
 /**
  * The editor (1.0.70): one bar of tools, the slides down the left, the slide being made in
@@ -205,7 +205,7 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
     // Each tool's width as it will be drawn: its words in Text (Medium for Present, the one to press), a padding either
     // side, and a finger's 48 at the least.
     val measurer = rememberTextMeasurer()
-    val fonts = LocalMuFonts.current
+    val fonts = LocalNuFonts.current
     val touch = LocalTouchFirst.current
     fun words(s: String, medium: Boolean): Float =
         with(density) { measurer.measure(s, if (medium) NuType.textMedium(fonts) else NuType.text(fonts)).size.width.toDp().value }

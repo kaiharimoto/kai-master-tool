@@ -30,8 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -66,26 +66,26 @@ import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.mastertool.core.layout.Slot
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.kit.reportsTextFocus
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Nu
-import kotlinx.coroutines.delay
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Glyph
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Space
-import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.holdOver
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.kit.reportsTextFocus
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
-import com.kaiharimoto.neue.cursor.FocusMark
+import kotlinx.coroutines.delay
 
 /**
  * Command mode's Spotlight (1.0.87, kai chose it from the design canvas, direction C): a big box over the table where
@@ -208,7 +208,7 @@ private fun Heard(heard: String) {
 private fun Header(h: TableHost, st: Spotlight.State, view: Spotlight.View, phone: Boolean) {
     val c = Nu.colors
     val duels = h.duel
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val focus = remember { FocusRequester() }
     val asked = remember { duels.spotlightFocus }
     LaunchedEffect(duels.spotlightFocus) { if (duels.spotlightFocus >= asked) runCatching { focus.requestFocus() } }
@@ -226,7 +226,7 @@ private fun Header(h: TableHost, st: Spotlight.State, view: Spotlight.View, phon
         Box(Modifier.width(34.dp)) { Label(view.label.lowercase().replaceFirstChar(Char::titlecase), quiet = true) }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (st.text.isEmpty()) {
-                MuText(
+                NuText(
                     when (st.mode) {
                         Mode.LISTENING -> "Listening…"
                         else -> "Type a move, or ask"

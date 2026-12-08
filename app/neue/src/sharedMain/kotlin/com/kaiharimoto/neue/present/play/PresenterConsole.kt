@@ -1,20 +1,12 @@
 package com.kaiharimoto.neue.present.play
 
-import com.kaiharimoto.neue.cards.LocalArtSource
-import com.kaiharimoto.neue.cards.LocalCustomPictures
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
-import com.kaiharimoto.mastertool.core.input.CursorMode
-import com.kaiharimoto.mastertool.core.present.Presentation
-import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.present.paint.drawInk
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,34 +25,43 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
+import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.neue.NeueHolders
-import com.kaiharimoto.neue.art.LocalCustomArt
 import com.kaiharimoto.neue.art.LocalArt
+import com.kaiharimoto.neue.art.LocalCustomArt
+import com.kaiharimoto.neue.cards.LocalArtSource
 import com.kaiharimoto.neue.cards.LocalArts
+import com.kaiharimoto.neue.cards.LocalCustomPictures
 import com.kaiharimoto.neue.cards.LocalLimitMarks
 import com.kaiharimoto.neue.cards.LocalNameStyle
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.present.paint.SlideContext
-import com.kaiharimoto.neue.present.paint.SlideView
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.MuTheme
-import kotlinx.coroutines.delay
+import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Amount
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.kit.Amount
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.recede
+import com.kaiharimoto.neue.present.paint.SlideContext
+import com.kaiharimoto.neue.present.paint.SlideView
+import com.kaiharimoto.neue.present.paint.drawInk
 import com.kaiharimoto.neue.present.slideEdge
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.theme.NuType
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /**
  * The presenter view (1.0.70): with the slides on the other screen — or in a window of their own for a
@@ -189,9 +190,9 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                     // The presenter's own notes at the size they chose to read from a step back: the family's Text, larger.
-                    MuText(
+                    NuText(
                         slide.notes.ifBlank { slide.deck?.note?.ifBlank { null } ?: "No notes on this slide." },
-                        style = NuType.text(LocalMuFonts.current).copy(fontSize = notesSize.sp, lineHeight = (notesSize * 1.4f).sp),
+                        style = NuType.text(LocalNuFonts.current).copy(fontSize = notesSize.sp, lineHeight = (notesSize * 1.4f).sp),
                         color = if (slide.notes.isBlank()) c.quiet else c.ink,
                     )
                 }
@@ -220,7 +221,7 @@ fun PresentAudience(h: NeueHolders, ctx: SlideContext) {
         LocalNameStyle provides neue.prefs.foilNames,
         LocalLimitMarks provides neue.prefs.limitMarks,
     ) {
-        MuTheme(ink = neue.prefs.theme == NeueTheme.INK) {
+        NuTheme(if (neue.prefs.theme == NeueTheme.INK) NuLook.DARK else NuLook.LIGHT) {
             val pl = h.present.playing
             val camera = com.kaiharimoto.neue.present.record.liveCamera(h.present.takes.camera, pl?.show?.presentation?.webcam?.mirror ?: true)
             PresentStage(h.present, ctx, camera = camera, audience = true)

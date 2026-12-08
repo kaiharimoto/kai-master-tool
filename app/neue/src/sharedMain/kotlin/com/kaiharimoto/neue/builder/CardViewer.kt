@@ -1,26 +1,10 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Glyph
-import com.kaiharimoto.neue.kit.Space
-import com.kaiharimoto.neue.kit.Menu
-import com.kaiharimoto.neue.kit.recede
-import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.neue.theme.NuGrid
-import com.kaiharimoto.neue.theme.NuType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
-import com.kaiharimoto.mastertool.core.duel.effects.FxFrom
-import com.kaiharimoto.neue.effects.CardEffects
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import com.kaiharimoto.neue.kit.muClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,19 +26,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import com.kaiharimoto.mastertool.core.duel.effects.FxFrom
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Viewing
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.effects.CardEffects
+import com.kaiharimoto.neue.effects.LocalEffectsHolders
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Menu
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.NuMotion
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.kit.recede
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuMotion
+import com.kaiharimoto.neue.theme.NuType
 
 /**
  * A card opened large, in the middle of the window — a right-hold, or Space on
@@ -119,7 +119,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                     TextFirstCard(
                         room = sheet,
                         text = text,
-                        style = NuType.text(LocalMuFonts.current),
+                        style = NuType.text(LocalNuFonts.current),
                         artGap = 16.dp,
                         headGap = 16.dp,
                         headFirst = true,
@@ -133,7 +133,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                             }
                         },
                         art = { NeueCard(card = card, modifier = Modifier.fillMaxSize(), format = state.format, foil = neue.prefs.foil, marks = state.marks) },
-                        body = { style -> SelectionContainer { MuText(text, style = style, color = c.ink) } },
+                        body = { style -> SelectionContainer { NuText(text, style = style, color = c.ink) } },
                     )
                     // Where a rule stood, the space doubles (NEUE-UI §6.13): an empty item takes a second gap.
                     Space()

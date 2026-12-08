@@ -48,14 +48,12 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Ambient
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.keepsPresses
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.ink12
 import kotlin.math.cos
@@ -81,8 +79,8 @@ internal fun GiftDrawer(
     onTakeOut: (GiftItem) -> Unit,
     onClose: () -> Unit,
 ) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val progress = remember(catalog, collection) { collection.progress(catalog) }
     var looked by remember { mutableStateOf(catalog.all.firstOrNull { collection.owned(it.id) } ?: catalog.all.first()) }
     var frame by remember { mutableIntStateOf(0) }
@@ -114,11 +112,11 @@ internal fun GiftDrawer(
             // the head: what it is, how much is yours, and Close
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f)) {
-                    NuText("Keepsakes", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45)
-                    MuText("$name's gifts", style = MuType.h2(f), color = c.ink)
+                    NuText("Keepsakes", style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.quiet)
+                    NuText("$name's gifts", style = NuType.title(f), color = c.ink)
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    NuText("${progress.have} / ${progress.of}", style = NuType.textMedium(LocalMuFonts.current), maxLines = 1, color = c.ink)
+                    NuText("${progress.have} / ${progress.of}", style = NuType.textMedium(LocalNuFonts.current), maxLines = 1, color = c.ink)
                     Box(
                         Modifier.width(if (compact) 96.dp else 160.dp).height(6.dp).border(1.dp, c.ink).drawBehind {
                             drawRect(c.ink, size = Size(size.width * progress.share, size.height))
@@ -130,9 +128,9 @@ internal fun GiftDrawer(
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (k in listOf(GiftKind.HEART, GiftKind.PHOTO, GiftKind.CUPCAKE, GiftKind.CARD, GiftKind.NOTE)) {
                     val (have, of) = progress.perKind[k] ?: (0 to 0)
-                    if (of > 0 && (!compact || k == GiftKind.CARD || k == GiftKind.NOTE)) NuText("${k.title} $have/$of", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink70)
+                    if (of > 0 && (!compact || k == GiftKind.CARD || k == GiftKind.NOTE)) NuText("${k.title} $have/$of", style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink)
                 }
-                if (!compact) { Spacer(Modifier.weight(1f)); NuText("${progress.received} given", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45) }
+                if (!compact) { Spacer(Modifier.weight(1f)); NuText("${progress.received} given", style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.quiet) }
             }
             val grid: @Composable (Modifier) -> Unit = { mod ->
                 BoxWithConstraints(mod) {
@@ -146,7 +144,7 @@ internal fun GiftDrawer(
                             GiftKind.NOTE.title to catalog.ofKind(GiftKind.NOTE),
                         )) {
                             if (items.isEmpty()) continue
-                            NuText(title, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink70)
+                            NuText(title, style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink)
                             for (row in items.chunked(across)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                                     for (item in row) GiftTile(item, collection, cards, looked.id == item.id, tile, { frame }, { clock }) { looked = item }
@@ -173,7 +171,7 @@ internal fun GiftDrawer(
 /** One gift in the drawer: in 3D, turning while looked at; a grey silhouette and a "?" while not yet yours; how many. */
 @Composable
 private fun GiftTile(item: GiftItem, collection: GiftCollection, cards: (Int) -> Card?, looked: Boolean, side: androidx.compose.ui.unit.Dp, frame: () -> Int, clock: () -> Float, look: () -> Unit) {
-    val c = Mu.colors
+    val c = Nu.colors
     val owned = collection.owned(item.id)
     val rest = remember(item.kind) { GiftBody.restOf(item.kind) }
     Box(
@@ -194,8 +192,8 @@ private fun GiftTile(item: GiftItem, collection: GiftCollection, cards: (Int) ->
             silhouette = !owned,
             card = if (owned && item.kind == GiftKind.CARD) cards(item.passcode) else null,
         )
-        if (!owned) MuText("?", style = MuType.h2(LocalMuFonts.current), color = c.ink45)
-        else if (collection.times(item.id) > 1) NuText("×${collection.times(item.id)}", Modifier.align(Alignment.BottomEnd).padding(4.dp), style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink70)
+        if (!owned) NuText("?", style = NuType.title(LocalNuFonts.current), color = c.quiet)
+        else if (collection.times(item.id) > 1) NuText("×${collection.times(item.id)}", Modifier.align(Alignment.BottomEnd).padding(4.dp), style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink)
     }
 }
 
@@ -208,20 +206,20 @@ internal fun turning(t: Float, rest: Quat): Quat {
 /** What the gift looked at is: its name, what it is, how often she has given it, and what she said, in her box. */
 @Composable
 private fun GiftDetail(item: GiftItem, collection: GiftCollection, cards: (Int) -> Card?, compact: Boolean, modifier: Modifier, onTakeOut: (GiftItem) -> Unit) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val owned = collection.owned(item.id)
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        NuText(item.kind.title, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45)
-        MuText(if (owned) item.name else "Not yet received", style = MuType.h2(f), color = c.ink)
+        NuText(item.kind.title, style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.quiet)
+        NuText(if (owned) item.name else "Not yet received", style = NuType.title(f), color = c.ink)
         if (owned) {
-            MuText(item.description, style = MuType.body(f), color = c.ink70)
-            NuText(if (collection.times(item.id) == 1) "Received once" else "Received ×${collection.times(item.id)}", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink45)
+            NuText(item.description, style = NuType.text(f), color = c.ink)
+            NuText(if (collection.times(item.id) == 1) "Received once" else "Received ×${collection.times(item.id)}", style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.quiet)
             val units = remember(item.give) { ChessyType.layout(item.give).units }
             ChessySay(item.give, units, CHESSY_NAME, 0f, caretOn = { false }, textSize = if (compact) 15.sp else 16.sp)
             Action("Take out", { onTakeOut(item) }, Modifier.flushStart(), primary = true)
         } else {
-            MuText("Fill her hearts and she might make you this one. Every gift is a surprise.", style = MuType.body(f), color = c.ink70)
+            NuText("Fill her hearts and she might make you this one. Every gift is a surprise.", style = NuType.text(f), color = c.ink)
         }
     }
 }

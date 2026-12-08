@@ -200,7 +200,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # The Master UI law test runs here (MasterUiLawTest): a colour, a radius or
+      # The Neue UI law test runs here (NeueUiLawTest): a colour, a radius or
       # a shadow anywhere in Neue fails the build, the way `check.mjs` fails a web
       # project in the family — and SharedPortabilityTest refuses a desktop-only
       # API in the code Android shares. Packaging the .deb as well catches a

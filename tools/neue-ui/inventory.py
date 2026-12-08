@@ -4,7 +4,7 @@
     python3 tools/neue-ui/inventory.py            # the markdown table (docs/neue-ui/INVENTORY.md §3)
     python3 tools/neue-ui/inventory.py --totals   # totals by kind
 
-Reads app/neue/src, app/table/src and app/guest/src (tests excluded), as MasterUiLawTest does. A file is "content"
+Reads app/neue/src, app/table/src and app/guest/src (tests excluded), as NeueUiLawTest does. A file is "content"
 when it draws something the system treats as content, not chrome (cards, foil, group markers, Ai's face, Chessy,
 slides, the World's paint, zen's shadows, dice): those keep drawing under Neue UI.
 """

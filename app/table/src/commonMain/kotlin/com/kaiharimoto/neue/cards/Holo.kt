@@ -43,7 +43,7 @@ import kotlin.math.max
  * real card under a lamp.
  *
  * Colour is permitted here and only here (with `GroupMarkers.kt`): the foil is
- * part of the card, not the chrome. `MasterUiLawTest` names this file.
+ * part of the card, not the chrome. `NeueUiLawTest` names this file.
  */
 object Holo {
 

@@ -20,7 +20,8 @@ import com.kaiharimoto.neue.builder.PoolSearchLine
 import com.kaiharimoto.neue.builder.SEARCH_FIELD_MIN
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.theme.MuTheme
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -44,7 +45,7 @@ class PoolSearchTargetTest {
     private fun lay(widthDp: Int, touch: Boolean, phone: Boolean, oneLine: Boolean? = null) = runComposeUiTest {
         val seen = Seen()
         setContent {
-            MuTheme(ink = false) {
+            NuTheme(NuLook.LIGHT) {
                 CompositionLocalProvider(LocalTouchFirst provides touch, LocalHardwareKeyboard provides !touch) {
                     Box(Modifier.width(widthDp.dp)) {
                         PoolSearchLine(

@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.world.system
 
-import com.kaiharimoto.neue.kit.MuText
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -51,10 +50,11 @@ import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
 import com.kaiharimoto.mastertool.core.world.desk.DeskRect
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursor
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.world.TermLine
@@ -85,7 +85,7 @@ internal fun terminalSummary(h: NeueHolders): String =
 internal fun TerminalApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
     val world = h.world
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val lines = world.terminal
     val list = rememberLazyListState()
     FollowEnd(list, world.open?.id, lines.size)
@@ -159,7 +159,7 @@ internal fun TerminalApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
 private fun Prompt(h: NeueHolders, phone: Boolean) {
     val world = h.world
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val style = NuType.text(f).copy(color = c.ink)
     var value by remember { mutableStateOf(TextFieldValue("")) }
     val source = remember { MutableInteractionSource() }
@@ -175,9 +175,9 @@ private fun Prompt(h: NeueHolders, phone: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MuText("›", style = style, color = c.ink)
+        NuText("›", style = style, color = c.ink)
         Box(Modifier.weight(1f)) {
-            if (value.text.isEmpty() && !focused) MuText("run, js, tool, open, ls, cat, help", style = style, color = c.quiet, maxLines = 1)
+            if (value.text.isEmpty() && !focused) NuText("run, js, tool, open, ls, cat, help", style = style, color = c.quiet, maxLines = 1)
             BasicTextField(
                 value = value,
                 onValueChange = { value = it },

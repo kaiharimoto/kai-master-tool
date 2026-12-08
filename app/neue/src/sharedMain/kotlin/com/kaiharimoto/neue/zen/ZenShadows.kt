@@ -8,7 +8,7 @@ import com.kaiharimoto.neue.cards.GroupMarkers
 
 /**
  * The shadow under a floating card in deep zen — **kai's exception to Master
- * UI's "no shadows"**, and the only shadow in Neue. `MasterUiLawTest` allows it
+ * UI's "no shadows"**, and the only shadow in Neue. `NeueUiLawTest` allows it
  * in this file and nowhere else.
  *
  * Drawn with the platform's own blur on a rectangle ([blurRect]: Skia's mask

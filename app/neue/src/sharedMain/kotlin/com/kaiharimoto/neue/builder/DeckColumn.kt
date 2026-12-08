@@ -1,148 +1,148 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.neue.theme.GroundRest
-import com.kaiharimoto.neue.theme.HoldGroundWhile
-import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.input.DeskShortcuts
-import com.kaiharimoto.mastertool.core.layout.PaneBudget
-import com.kaiharimoto.mastertool.core.layout.DeckBox
-import com.kaiharimoto.neue.shell.barEdge
-import com.kaiharimoto.neue.theme.NuType
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Toggle
-import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
-import com.kaiharimoto.neue.ai.chessy.chessySpot
-import com.kaiharimoto.mastertool.core.input.CarryOffset
-import com.kaiharimoto.mastertool.core.input.DeskTouch
-import com.kaiharimoto.mastertool.core.input.DeskWords
-import com.kaiharimoto.mastertool.core.input.TwoFinger
-import com.kaiharimoto.mastertool.core.haptics.DeskEvent
-import com.kaiharimoto.mastertool.ui.deckbuilder.RevealRequest
-import com.kaiharimoto.neue.kit.MenuEntry
-import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.kit.releasesTypingOnFinger
-import com.kaiharimoto.neue.kit.LocalTouchFirst
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import com.kaiharimoto.neue.kit.byFinger
-import com.kaiharimoto.neue.cursor.cursorPointer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
-import com.kaiharimoto.mastertool.core.layout.DeckLabels
-import com.kaiharimoto.mastertool.core.layout.DeckFitter
-import com.kaiharimoto.mastertool.core.motion.ZenArrangement
-import com.kaiharimoto.mastertool.core.motion.ZenHome
-import com.kaiharimoto.mastertool.core.motion.ZenMembership
-import com.kaiharimoto.neue.zen.ZenLayer
-import com.kaiharimoto.neue.zen.zenShadow
-import kotlin.math.round
-import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.unit.Density
-import com.kaiharimoto.mastertool.core.layout.DeckZoom
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
-import com.kaiharimoto.neue.kit.onPointer
 import androidx.compose.ui.input.pointer.isShiftPressed
-import androidx.compose.runtime.key
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.node.LayoutModifierNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.unit.Constraints
-import com.kaiharimoto.mastertool.core.model.CardId
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import com.kaiharimoto.mastertool.core.motion.ZenFloat
-import com.kaiharimoto.mastertool.core.motion.ZenPhase
-import com.kaiharimoto.mastertool.core.motion.ZenLabels
-import com.kaiharimoto.mastertool.core.deck.LensKeying
-import com.kaiharimoto.neue.zen.LocalZen
-import com.kaiharimoto.neue.zen.zenQuiet
-import com.kaiharimoto.mastertool.core.input.MouseTarget
-import com.kaiharimoto.mastertool.core.motion.LeanPose
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import androidx.compose.ui.text.rememberTextMeasurer
-import com.kaiharimoto.mastertool.core.deck.Lens
+import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
 import com.kaiharimoto.mastertool.core.deck.DeckLenses
-import com.kaiharimoto.mastertool.core.layout.GroupPieces
-import com.kaiharimoto.mastertool.core.layout.GroupArrangement
+import com.kaiharimoto.mastertool.core.deck.Lens
+import com.kaiharimoto.mastertool.core.deck.LensKeying
+import com.kaiharimoto.mastertool.core.haptics.DeskEvent
+import com.kaiharimoto.mastertool.core.input.CarryOffset
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.mastertool.core.input.DeskTouch
+import com.kaiharimoto.mastertool.core.input.DeskWords
+import com.kaiharimoto.mastertool.core.input.MouseTarget
+import com.kaiharimoto.mastertool.core.input.TwoFinger
 import com.kaiharimoto.mastertool.core.layout.BandLayout
+import com.kaiharimoto.mastertool.core.layout.DeckBox
+import com.kaiharimoto.mastertool.core.layout.DeckFitter
+import com.kaiharimoto.mastertool.core.layout.DeckLabels
+import com.kaiharimoto.mastertool.core.layout.DeckZoom
+import com.kaiharimoto.mastertool.core.layout.GroupArrangement
+import com.kaiharimoto.mastertool.core.layout.GroupPieces
+import com.kaiharimoto.mastertool.core.layout.PaneBudget
 import com.kaiharimoto.mastertool.core.layout.PieceLayout
-import com.kaiharimoto.neue.zen.zenGlow
 import com.kaiharimoto.mastertool.core.layout.SectionFit
 import com.kaiharimoto.mastertool.core.layout.SectionFitRequest
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
+import com.kaiharimoto.mastertool.core.motion.LeanPose
+import com.kaiharimoto.mastertool.core.motion.ZenArrangement
+import com.kaiharimoto.mastertool.core.motion.ZenFloat
+import com.kaiharimoto.mastertool.core.motion.ZenHome
+import com.kaiharimoto.mastertool.core.motion.ZenLabels
+import com.kaiharimoto.mastertool.core.motion.ZenMembership
+import com.kaiharimoto.mastertool.core.motion.ZenPhase
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
+import com.kaiharimoto.mastertool.ui.deckbuilder.RevealRequest
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Selection
+import com.kaiharimoto.neue.ai.chessy.chessySpot
+import com.kaiharimoto.neue.arrangementWords
 import com.kaiharimoto.neue.cards.CARD_RATIO
+import com.kaiharimoto.neue.cards.FoilGlyph
+import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.cards.Marker
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cards.selectedLine
-import com.kaiharimoto.neue.arrangementWords
-import com.kaiharimoto.neue.cards.Foils
-import com.kaiharimoto.neue.cards.FoilGlyph
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.neue.kit.MenuEntry
+import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.theme.MuMotion
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.byFinger
+import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.kit.onPointer
+import com.kaiharimoto.neue.kit.releasesTypingOnFinger
+import com.kaiharimoto.neue.shell.barEdge
+import com.kaiharimoto.neue.theme.GroundRest
+import com.kaiharimoto.neue.theme.HoldGroundWhile
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuMotion
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.zen.LocalZen
+import com.kaiharimoto.neue.zen.ZenLayer
+import com.kaiharimoto.neue.zen.zenGlow
+import com.kaiharimoto.neue.zen.zenQuiet
+import com.kaiharimoto.neue.zen.zenShadow
+import kotlin.math.round
+import kotlin.math.roundToInt
 
 /**
  * Flush: kai asked for no gap between cards. While a lens is on, the deck breaks
@@ -159,7 +159,7 @@ private val FRAME = 5.dp
  * (touch swarm, rec 26); the tab's Label line and a little air (NEUE-UI §12).
  */
 @Composable
-private fun nameTab(): Dp = with(LocalDensity.current) { maxOf(DeckBox.NAME_LINE.dp, NuType.label(LocalMuFonts.current).lineHeight.toDp() + 4.dp) }
+private fun nameTab(): Dp = with(LocalDensity.current) { maxOf(DeckBox.NAME_LINE.dp, NuType.label(LocalNuFonts.current).lineHeight.toDp() + 4.dp) }
 
 /** The deck's row over it (LAYOUT.md §1): a line and a gap on the desk, a touch row and a gap on a tablet. */
 private fun lensRow(neue: NeueState): Dp = (if (neue.touchFirst) PaneBudget.TOUCH_ROW else PaneBudget.ROW).dp
@@ -266,7 +266,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
     val nameTab = nameTab()
     val density = LocalDensity.current
     val lensOn = state.lens != Lens.DECK || state.groupDraft != null
-    val crack by animateFloatAsState(if (lensOn) 1f else 0f, tween(MuMotion.SLOW, easing = MuMotion.ease), label = "crack")
+    val crack by animateFloatAsState(if (lensOn) 1f else 0f, tween(NuMotion.SLOW, easing = NuMotion.ease), label = "crack")
     val zen = LocalZen.current
     val motion = rememberDeckMotion(drag, zen)
     val origin = remember { floatArrayOf(0f, 0f) }
@@ -968,7 +968,7 @@ private fun DeckSectionPane(
     // Room for every group's name twice over: zen measures them on every frame it floats.
     val measurer = rememberTextMeasurer(cacheSize = 48)
     // A group's name on its tab in Label, as it was written (board `22-play-marks`: never capitals); the tab is its line high.
-    val tabStyle = NuType.label(LocalMuFonts.current)
+    val tabStyle = NuType.label(LocalNuFonts.current)
     // Kept while nothing it is placed from changes (the red team, 2026-10): every recomposition built it afresh.
     val restPlaces = remember(fit.columns, fit.cardWidth, fit.cardHeight, gapPx, gapYPx, pieces, crack, rolePieces, zenGapPx, zenAbove, labelRoom, ids.size) {
         List(ids.size) { placer.rest(it) }
@@ -1280,7 +1280,7 @@ private fun DeckCardSlot(
     val zenKey = ZenArrangement.key(section.ordinal, position)
         val glide = remember(section) { Animatable(drawnAt, Offset.VectorConverter) }
     LaunchedEffect(drawnAt, gliding) {
-        if (gliding) glide.animateTo(drawnAt, tween(MuMotion.BASE, easing = MuMotion.ease)) else glide.snapTo(drawnAt)
+        if (gliding) glide.animateTo(drawnAt, tween(NuMotion.BASE, easing = NuMotion.ease)) else glide.snapTo(drawnAt)
     }
     Box(
         Modifier

@@ -19,8 +19,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.widthOf
@@ -54,7 +54,7 @@ fun Modifier.selectedLine(selected: Boolean): Modifier {
 @Composable
 fun StatPlate(atk: String, def: String?, defense: Boolean, width: Float, modifier: Modifier = Modifier) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val text = NuType.textMedium(f)
     val label = NuType.label(f)
     val line = atk + (def?.let { " / $it" } ?: "")
@@ -66,10 +66,10 @@ fun StatPlate(atk: String, def: String?, defense: Boolean, width: Float, modifie
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MuText(atk, style = style, color = if (defense && def != null) quiet else c.paper, maxLines = 1)
+        NuText(atk, style = style, color = if (defense && def != null) quiet else c.paper, maxLines = 1)
         if (def != null) {
-            MuText(" / ", style = style, color = quiet, maxLines = 1)
-            MuText(def, style = style, color = if (defense) c.paper else quiet, maxLines = 1)
+            NuText(" / ", style = style, color = quiet, maxLines = 1)
+            NuText(def, style = style, color = if (defense) c.paper else quiet, maxLines = 1)
         }
     }
 }
@@ -79,7 +79,7 @@ fun StatPlate(atk: String, def: String?, defense: Boolean, width: Float, modifie
 fun SetTag(modifier: Modifier = Modifier) {
     val c = Nu.colors
     Box(modifier.background(c.ink).padding(horizontal = 4.dp)) {
-        MuText("Set", style = NuType.label(LocalMuFonts.current), color = c.paper, maxLines = 1)
+        NuText("Set", style = NuType.label(LocalNuFonts.current), color = c.paper, maxLines = 1)
     }
 }
 
@@ -98,7 +98,7 @@ fun CountMark(text: String, modifier: Modifier = Modifier, outline: Boolean = fa
             .padding(horizontal = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
-        MuText(text, style = NuType.label(LocalMuFonts.current), color = if (outline) c.ink else c.paper, maxLines = 1)
+        NuText(text, style = NuType.label(LocalNuFonts.current), color = if (outline) c.ink else c.paper, maxLines = 1)
     }
 }
 
@@ -109,12 +109,12 @@ fun CountMark(text: String, modifier: Modifier = Modifier, outline: Boolean = fa
 @Composable
 fun TokenFace(name: String, modifier: Modifier, token: Boolean = true) {
     val c = Nu.colors
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     BoxWithConstraints(modifier.background(c.paper).border(1.dp, c.ink).padding(4.dp), contentAlignment = Alignment.Center) {
         val small = maxWidth < SMALL_FACE
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (token && !small) MuText("Token", style = NuType.label(f), color = c.quiet, maxLines = 1)
-            MuText(name, style = if (small) NuType.label(f) else NuType.text(f), color = c.ink, maxLines = if (small) 4 else 3, align = TextAlign.Center)
+            if (token && !small) NuText("Token", style = NuType.label(f), color = c.quiet, maxLines = 1)
+            NuText(name, style = if (small) NuType.label(f) else NuType.text(f), color = c.ink, maxLines = if (small) 4 else 3, align = TextAlign.Center)
         }
     }
 }

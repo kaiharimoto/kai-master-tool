@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,7 +39,7 @@ import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.widthOf
@@ -150,7 +150,7 @@ fun TabBar(neue: NeueState, modifier: Modifier = Modifier, vertical: Boolean = f
         }
         return
     }
-    val label = NuType.label(LocalMuFonts.current)
+    val label = NuType.label(LocalNuFonts.current)
     Row(
         modifier
             .fillMaxWidth()

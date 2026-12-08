@@ -50,11 +50,9 @@ import com.kaiharimoto.neue.ai.chessy.TakeoverInk.glitch
 import com.kaiharimoto.neue.ai.chessy.TakeoverInk.headSplit
 import com.kaiharimoto.neue.ai.chessy.TakeoverInk.warnings
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.NuText
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
 import kotlin.math.floor
 import kotlin.math.min
@@ -89,9 +87,9 @@ fun TakeoverLayer(ai: AiState) {
         }
     }
     val measurer = rememberTextMeasurer(cacheSize = 48)
-    val mono = LocalMuFonts.current.mono
+    val mono = LocalNuFonts.current.mono
     val noise = remember { TakeoverInk.noise() }
-    val c = Mu.colors
+    val c = Nu.colors
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val wPx = constraints.maxWidth.toFloat()
@@ -261,11 +259,11 @@ fun TakeoverLayer(ai: AiState) {
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                NuText("${ai.ownName} · System restore", style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink)
+                NuText("${ai.ownName} · System restore", style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink)
                 Box(Modifier.fillMaxWidth().height(10.dp).border(1.dp, c.ink).drawBehind { drawRect(c.ink, size = Size(size.width * Takeover.restored(tk.t) / 100f, size.height)) })
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    MuText(step, style = MuType.mono(LocalMuFonts.current), color = c.ink70)
-                    MuText("$pct%", style = MuType.mono(LocalMuFonts.current), color = c.ink70)
+                    NuText(step, style = NuType.label(LocalNuFonts.current), color = c.ink)
+                    NuText("$pct%", style = NuType.label(LocalNuFonts.current), color = c.ink)
                 }
             }
         }
@@ -287,7 +285,7 @@ fun TakeoverLayer(ai: AiState) {
 @Composable
 private fun AiQuestion(ai: AiState, tall: Boolean, modifier: Modifier) {
     val tk = ai.takeovers
-    val c = Mu.colors
+    val c = Nu.colors
     val face by remember { derivedStateOf { Takeover.aiFace(tk.t) } }
     val choosing by remember { derivedStateOf { tk.t >= Takeover.CHOICE_AT } }
     val lines = Takeover.AI_LINES
@@ -305,7 +303,7 @@ private fun AiQuestion(ai: AiState, tall: Boolean, modifier: Modifier) {
             AiAvatar(face, if (tall) 64.dp else 104.dp, name = ai.ownName)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            NuText(ai.ownName, style = NuType.label(LocalMuFonts.current), maxLines = 1, color = c.ink70)
+            NuText(ai.ownName, style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink)
             // all of it laid out from the first word, only what is typed coloured: the box never grows as it types
             val t = tk.t
             val text = buildAnnotatedString {
@@ -317,7 +315,7 @@ private fun AiQuestion(ai: AiState, tall: Boolean, modifier: Modifier) {
                     at += words.length
                 }
             }
-            BasicText(text, style = MuType.body(LocalMuFonts.current).copy(color = c.ink))
+            BasicText(text, style = NuType.text(LocalNuFonts.current).copy(color = c.ink))
             // the answers stand from the start, invisible, so nothing moves when they appear
             // side by side, or one above the other where the box is narrow (a phone), so neither is cut
             val answers: @Composable () -> Unit = {
@@ -331,7 +329,7 @@ private fun AiQuestion(ai: AiState, tall: Boolean, modifier: Modifier) {
                 Row(Modifier.graphicsLayer { alpha = if (choosing) 1f else 0f }, horizontalArrangement = Arrangement.spacedBy(8.dp)) { answers() }
             }
             Box(Modifier.graphicsLayer { alpha = if (choosing) 1f else 0f }) {
-                MuText("You can change this any time in Settings › Assistant.", style = MuType.small(LocalMuFonts.current), color = c.ink70)
+                NuText("You can change this any time in Settings › Assistant.", style = NuType.text(LocalNuFonts.current), color = c.ink)
             }
         }
     }

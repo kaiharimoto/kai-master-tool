@@ -10,14 +10,14 @@ import kotlin.test.fail
 
 /**
  * Neue UI's law (`docs/neue-ui/NEUE-UI.md` §13), in **counting mode** until slice 8 (`docs/neue-ui/PLAN.md` §1): it reads
- * every source file of `neue/`, `table/` and `guest/` as `MasterUiLawTest` does, counts each law's breaches by file, and
+ * every source file of `neue/`, `table/` and `guest/` (every source set, tests aside), counts each law's breaches by file, and
  * fails when any count **rises** above the one committed in `tools/neue-ui/ratchet.json`. A slice that removes breaches
  * lowers the file (run with `-Dneue.ratchet.write=true`, or edit it); a count that falls is reported, never a failure, so
  * a branch that lands first never breaks another. Slice 8 sets every count to zero and this test refuses for good.
  *
  * Content keeps its look (§11, §12): the files named for content — cards, foil, group markers, Ai's face, Chessy, slides,
- * the World's paint, zen, the dice, the cursor's own drawing — are outside the chrome laws, as `MasterUiLawTest`'s
- * allow-lists are; the play marks' files may draw their lines; the kit's grounds are the only fills.
+ * the World's paint, zen, the dice, the cursor's own drawing — are outside the chrome laws, as Master UI's law test's
+ * allow-lists were; the play marks' files may draw their lines; the kit's grounds are the only fills.
  */
 class NeueUiLawTest {
 
@@ -54,7 +54,7 @@ class NeueUiLawTest {
     private val grounds = setOf("Grounds.kt")
 
     /** The theme, where the one family, its weights and its sizes are defined. */
-    private val theme = setOf("MuType.kt", "Nu.kt", "NuWidths.kt", "Mu.kt")
+    private val theme = setOf("NuType.kt", "Nu.kt", "NuWidths.kt")
 
     private val File.unit: String get() = name.substringBefore('.') + ".kt"
     private val File.isContent: Boolean get() = content.containsMatchIn(invariantSeparatorsPath) && unit !in cardMarks
@@ -178,6 +178,145 @@ class NeueUiLawTest {
         assertTrue(kit.isNotEmpty())
         val fills = kit.flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> if (".background(" in l.substringBefore("//")) "${f.name}:${i + 1}" else null } }
         assertTrue(fills.isEmpty(), "the kit draws a fill outside its grounds:\n" + fills.joinToString("\n"))
+    }
+
+    // ---------------------------------------------------------------------------------------------- the old law, kept (§13)
+    // Master UI's own law test went in slice 8; these of its rules stand, for every file, content's included, as before.
+
+    /**
+     * The files kai granted colour: the foil on a card's face, the markers the user draws on their own deck, Ai's face, a
+     * slide's own paint, what Ai pins to a world's boards, Chessy's marks and gifts, the reader's guide's thumbnails, and
+     * Material's ground. Each keeps every other law.
+     */
+    private val colourAllowed = setOf("Foil.kt", "Holo.kt", "GroupMarkers.kt", "AiAvatar.kt", "SlidePaint.kt", "SlideColors.kt", "WorldPaint.kt", "ChessyInk.kt", "TakeoverInk.kt", "GiftInk.kt", "GuideInk.kt", "MaterialGround.kt")
+
+    /** Slides are the creator's content (kai, 1.0.70): rounded, shadowed and graded as the creator chooses, there alone. */
+    private val slideAllowed = setOf("SlidePaint.kt", "SlideColors.kt")
+
+    private data class Breach(val file: File, val line: Int, val text: String, val law: String) {
+        override fun toString() = "${file.relativeTo(File("."))}:$line · $law · ${text.trim()}"
+    }
+
+    private fun scan(law: String, pattern: Regex, allowIn: Set<String> = emptySet()): List<Breach> =
+        sources.filter { it.unit !in allowIn }.flatMap { file ->
+            file.readLines().mapIndexedNotNull { i, line ->
+                if (pattern.containsMatchIn(line.substringBefore("//"))) Breach(file, i + 1, line, law) else null
+            }
+        }
+
+    private fun assertNone(breaches: List<Breach>) {
+        if (breaches.isNotEmpty()) fail(breaches.joinToString("\n", prefix = "\n"))
+    }
+
+    /**
+     * Words are never drawn in content's faint shades (I.3): `ink25`, `ink12` and `ink06` are lines and washes, under the
+     * 4.5 : 1 a word needs. A glyph that carries no word (a `/` between crumbs, a `·`) may be drawn faint.
+     */
+    @Test
+    fun wordsAreNeverFainterThanQuiet() {
+        val call = Regex("""\b(NuText|Words|Label|Title|Figure)\(""")
+        val faint = Regex("""color\s*=\s*[\w.]*\.ink(25|12|06)\b""")
+        val literal = Regex("""\b(?:NuText|Words|Label|Title|Figure)\(\s*"([^"]*)"""")
+        val breaches = sources.flatMap { file ->
+            file.readLines().mapIndexedNotNull { i, line ->
+                val code = line.substringBefore("//")
+                if (!call.containsMatchIn(code) || !faint.containsMatchIn(code)) return@mapIndexedNotNull null
+                val words = literal.find(code)?.groupValues?.get(1)
+                if (words != null && words.none { it.isLetterOrDigit() } && !words.contains('$')) null
+                else Breach(file, i + 1, line, "§4 · words at least quiet (4.5:1)")
+            }
+        }
+        assertNone(breaches)
+    }
+
+    @Test
+    fun zeroRadius() = assertNone(
+        // and Chessy's speech box, round as the takeover's (kai, 2026-10), in her ink file
+        scan("§1 · zero radius", Regex("""RoundedCornerShape|CircleShape|CutCornerShape|CornerRadius\(|drawRoundRect|clip\(\s*RoundedCorner"""), allowIn = slideAllowed + "ChessyInk.kt"),
+    )
+
+    @Test
+    fun noDepth() = assertNone(
+        // kai's one exception: a card floating in zen casts a shadow, drawn in that file alone.
+        scan(
+            "§1 · no shadows or blur",
+            Regex("""\.shadow\(|shadowElevation|\.blur\(|BlurEffect|MaskFilter\.makeBlur|BlurMaskFilter|elevation\s*="""),
+            allowIn = setOf("ZenShadows.kt") + slideAllowed,
+        ),
+    )
+
+    @Test
+    fun noGradientsOutsideTheColourFiles() = assertNone(
+        scan("§1 · no gradients", Regex("""Brush\.(linear|radial|sweep|horizontal|vertical)Gradient"""), allowIn = colourAllowed),
+    )
+
+    @Test
+    fun noColourLiterals() {
+        // Black, white, and alphas of them — written as copies of Color.Black / Color.White.
+        val literal = Regex("""Color\(\s*0x([0-9A-Fa-f]{8})\s*\)""")
+        val breaches = sources.filter { it.unit !in colourAllowed }.flatMap { file ->
+            file.readLines().mapIndexedNotNull { i, line ->
+                literal.findAll(line.substringBefore("//")).map { it.groupValues[1].drop(2) }
+                    .firstOrNull { !it.equals("000000", ignoreCase = true) && !it.equals("FFFFFF", ignoreCase = true) }
+                    ?.let { Breach(file, i + 1, line, "§4 · two fills") }
+            }
+        } + scan(
+            "§4 · two fills",
+            Regex("""Color\.(Red|Green|Blue|Yellow|Cyan|Magenta|Gray|LightGray|DarkGray)\b|Color\(\s*red\s*=|Color\(\s*[0-9.]+f?\s*,"""),
+            allowIn = colourAllowed,
+        )
+        assertNone(breaches)
+    }
+
+    @Test
+    fun noMaterialDesign() = assertNone(
+        scan("§13 · the family builds its own components", Regex("""import androidx\.compose\.material|MasterToolPalette|MasterToolTheme""")),
+    )
+
+    @Test
+    fun noWeightBetweenMediumAndBold() = assertNone(
+        scan("§3 · weights", Regex("""FontWeight\.(SemiBold|ExtraBold|Black|Thin|ExtraLight|Light|W600|W800|W900|W100|W200|W300)""")),
+    )
+
+    @Test
+    fun noSpringsOrBounces() = assertNone(
+        scan("§5 · no springs", Regex("""\bspring\(|Spring\.|FastOutSlowInEasing|scaleIn\(|scaleOut\(""")),
+    )
+
+    /**
+     * Nothing moves by itself (§5), and kai waived that for named things only: the cards' lean, zen, the dice — and, in
+     * Ai World (`docs/world/DESKTOP.md` §5.1, §12.3), Ai's avatar, in `DeskAvatar.kt` alone. Elsewhere in `neue/world/` a
+     * window moves only under the person's hand: no animated offsets, no translation. Fades stay allowed.
+     */
+    @Test
+    fun movementIsNamed() {
+        val moving = Regex("""animateOffsetAsState|animateDpAsState|animateIntOffsetAsState|Animatable\([^)]*Offset|translationX|translationY""")
+        val world = sources.filter { f -> f.invariantSeparatorsPath.contains("/neue/world/") && f.unit != "DeskAvatar.kt" }
+        assertTrue(world.isNotEmpty(), "Read no files from neue/world/: the test is looking in the wrong place")
+        val breaches = world.flatMap { file ->
+            file.readLines().mapIndexedNotNull { i, line ->
+                if (moving.containsMatchIn(line.substringBefore("//"))) Breach(file, i + 1, line, "§5 · only the named move (DeskAvatar.kt)") else null
+            }
+        }
+        assertNone(breaches)
+        // The avatar's file is where the movement is: if it stops moving, the waiver should go with it.
+        val avatar = sources.firstOrNull { it.name == "DeskAvatar.kt" }
+        assertTrue(avatar != null && "offset" in avatar.readText(), "DeskAvatar.kt is the one file in neue/world/ allowed to move")
+    }
+
+    @Test
+    fun aQuietVoice() {
+        // Exclamation marks and the Mac command glyph in string literals.
+        val literal = Regex(""""([^"\\]|\\.)*"""")
+        val breaches = sources.flatMap { file ->
+            file.readLines().mapIndexedNotNull { i, line ->
+                val code = line.substringBefore("//")
+                literal.findAll(code).map { it.value }.firstOrNull { s ->
+                    (s.contains("!") && !s.contains("!=") && s.trimEnd('"').endsWith("!")) || s.contains("⌘")
+                }?.let { Breach(file, i + 1, line, "§9 · no exclamation marks, no ⌘") }
+            }
+        }
+        assertNone(breaches)
     }
 
     // The ratchet file: { "law": { "path": count, … }, … }, sorted, one entry a line, so a merge conflict is a line's.

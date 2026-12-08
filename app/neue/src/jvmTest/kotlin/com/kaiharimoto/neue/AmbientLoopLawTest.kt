@@ -95,8 +95,7 @@ class AmbientLoopLawTest {
     @Test
     fun itFindsTheLoopsItShould() {
         val found = all()
-        // The breathing square (kit/Parts.kt) waits on Ambient; zen's float is a frame loop of its own.
-        assertTrue(found.any { it.file.name == "Parts.kt" && it.awaits }, "the breathing square's loop is read")
+        // Master UI's breathing square (kit/Parts.kt) went in Neue UI's slice 8; zen's float is a frame loop of its own.
         assertTrue(found.size > 20, "read ${found.size} sleeping loops")
         // The four ambient loops of docs/PERFORMANCE.md §2.2 rest on Ambient.
         for (name in listOf("ChessyAmieLayer.kt", "GiftDrawer.kt", "DeskAvatar.kt")) {

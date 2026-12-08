@@ -17,14 +17,14 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.theme.MuColors
+import com.kaiharimoto.neue.theme.NuColors
 
 /**
  * No scrollbar is drawn (NEUE-UI §6.16): a region says its range in its label, and a list that continues shows its next
  * row cut by its edge. What a scrollbar did for a mouse stays — **a drag in the region's right gutter** (8 dp) moves it,
  * the cursor's drag state over it with the caption `Scroll` — through the desktop's own scrollbar, drawn in no colour.
  */
-fun muScrollbarStyle(@Suppress("UNUSED_PARAMETER") c: MuColors) = ScrollbarStyle(
+fun muScrollbarStyle(@Suppress("UNUSED_PARAMETER") c: NuColors) = ScrollbarStyle(
     minimalHeight = 24.dp,
     thickness = 8.dp,
     shape = RectangleShape,
@@ -33,7 +33,7 @@ fun muScrollbarStyle(@Suppress("UNUSED_PARAMETER") c: MuColors) = ScrollbarStyle
     hoverColor = Color.Transparent,
 )
 
-private val unseen = muScrollbarStyle(MuColors.Paper)
+private val unseen = muScrollbarStyle(NuColors.Light)
 
 @Composable
 private fun BoxScope.Gutter(adapter: ScrollbarAdapter) {

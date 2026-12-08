@@ -30,7 +30,12 @@ import com.kaiharimoto.neue.cards.NameMask
 import com.kaiharimoto.neue.cards.NameMasks
 import com.kaiharimoto.neue.cards.NameStyles
 import com.kaiharimoto.neue.platform.deliverFile
-import com.kaiharimoto.neue.theme.MuTheme
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
+import java.io.ByteArrayOutputStream
+import java.net.URL
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -44,10 +49,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.ByteArrayOutputStream
-import java.net.URL
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
  * The deck picture on the tablet and the phone (I.2): the desk's drawing ([ShotDesigns.Picture]) from the same model
@@ -130,7 +131,7 @@ actual class DeckShots actual constructor(private val art: ArtLibrary, private v
         ) {
             Box(Modifier.fillMaxSize().drawWithContent { layer.record { this@drawWithContent.drawContent() }; if (!drawn) drawn = true }) {
                 CompositionLocalProvider(LocalDensity provides Density(density)) {
-                    MuTheme(ink = j.model.ink) { ShotDesigns.Picture(plan, j.model, j.images, j.masks) }
+                    NuTheme(if (j.model.ink) NuLook.DARK else NuLook.LIGHT) { ShotDesigns.Picture(plan, j.model, j.images, j.masks) }
                 }
             }
         }

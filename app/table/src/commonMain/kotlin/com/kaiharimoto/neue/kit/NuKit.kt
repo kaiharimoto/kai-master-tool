@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
@@ -100,23 +100,23 @@ fun Words(
     maxLines: Int = Int.MAX_VALUE,
     align: TextAlign? = null,
 ) {
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val c = Nu.colors
-    MuText(text, modifier, if (medium) NuType.textMedium(f) else NuType.text(f), if (quiet) c.quiet else c.ink, maxLines, align)
+    NuText(text, modifier, if (medium) NuType.textMedium(f) else NuType.text(f), if (quiet) c.quiet else c.ink, maxLines, align)
 }
 
 /** Label (12/16 Medium): what names — a field, a column's head, a section, a key, a count over a list. Never capitals. */
 @Composable
 fun Label(text: String, modifier: Modifier = Modifier, quiet: Boolean = false, maxLines: Int = 1, align: TextAlign? = null) {
     val c = Nu.colors
-    MuText(text, modifier, NuType.label(LocalMuFonts.current), if (quiet) c.quiet else c.ink, maxLines, align)
+    NuText(text, modifier, NuType.label(LocalNuFonts.current), if (quiet) c.quiet else c.ink, maxLines, align)
 }
 
 /** Title (20/28): a page's subject, a dialog's title, one figure. */
 @Composable
 fun Title(text: String, modifier: Modifier = Modifier, maxLines: Int = 1, quiet: Boolean = false) {
     val c = Nu.colors
-    MuText(text, modifier, NuType.title(LocalMuFonts.current), if (quiet) c.quiet else c.ink, maxLines)
+    NuText(text, modifier, NuType.title(LocalNuFonts.current), if (quiet) c.quiet else c.ink, maxLines)
 }
 
 /** A figure with what it is: its label above (quiet), its value in Text, or in Title when it is the one figure ([big]). */
@@ -170,7 +170,7 @@ fun Action(
     // control's name: a screen reader and the emulator's walk hear "Download", never "Download right arrow".
     val words = label
     val tail = actionWords(label, opens, goes).removePrefix(label)
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val c = Nu.colors
     val medium = primary || toggled == true
     val style = if (medium) NuType.textMedium(f) else NuType.text(f)
@@ -192,8 +192,8 @@ fun Action(
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MuText(words, Modifier.widthIn(min = reserve), style, tone, maxLines = 1, align = TextAlign.Center)
-            if (tail.isNotEmpty()) MuText(tail, Modifier.clearAndSetSemantics {}, style, tone, maxLines = 1)
+            NuText(words, Modifier.widthIn(min = reserve), style, tone, maxLines = 1, align = TextAlign.Center)
+            if (tail.isNotEmpty()) NuText(tail, Modifier.clearAndSetSemantics {}, style, tone, maxLines = 1)
         }
     }
 }
@@ -221,7 +221,7 @@ fun Glyph(
     reason: String? = null,
     toggled: Boolean = false,
 ) {
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val c = Nu.colors
     val side = lineHeight()
     Box(
@@ -234,7 +234,7 @@ fun Glyph(
             .explainsWhenDisabled(enabled, reason),
         contentAlignment = Alignment.Center,
     ) {
-        MuText(glyph, style = if (toggled) NuType.textMedium(f) else NuType.text(f), color = if (enabled) c.ink else c.quiet, maxLines = 1)
+        NuText(glyph, style = if (toggled) NuType.textMedium(f) else NuType.text(f), color = if (enabled) c.ink else c.quiet, maxLines = 1)
     }
 }
 
@@ -259,7 +259,7 @@ object Choice {
         /** Why an option cannot be chosen now, or null when it can. */
         reasonOf: (T) -> String? = { null },
     ) {
-        val f = LocalMuFonts.current
+        val f = LocalNuFonts.current
         val c = Nu.colors
         val medium = NuType.textMedium(f)
         val regular = NuType.text(f)
@@ -282,7 +282,7 @@ object Choice {
                         .padding(horizontal = WORD_PAD),
                     contentAlignment = Alignment.Center,
                 ) {
-                    MuText(
+                    NuText(
                         words,
                         Modifier.widthIn(min = NuType.widthOf(words, medium)),
                         if (chosen) medium else regular,
@@ -371,7 +371,7 @@ fun Toggle(
     enabled: Boolean = true,
     reason: String? = null,
 ) {
-    val f = LocalMuFonts.current
+    val f = LocalNuFonts.current
     val c = Nu.colors
     val medium = NuType.textMedium(f)
     val regular = NuType.text(f)
@@ -387,7 +387,7 @@ fun Toggle(
                 .padding(horizontal = WORD_PAD),
             contentAlignment = Alignment.Center,
         ) {
-            MuText(name, Modifier.widthIn(min = NuType.widthOf(name, medium)), if (on) medium else regular, if (on && enabled) c.ink else c.quiet, maxLines = 1, align = TextAlign.Center)
+            NuText(name, Modifier.widthIn(min = NuType.widthOf(name, medium)), if (on) medium else regular, if (on && enabled) c.ink else c.quiet, maxLines = 1, align = TextAlign.Center)
         }
         return
     }
@@ -418,7 +418,7 @@ fun Toggle(
                     .padding(horizontal = WORD_PAD),
                 contentAlignment = Alignment.Center,
             ) {
-                MuText(word, Modifier.widthIn(min = NuType.widthOf(word, medium)), if (chosen) medium else regular, if (chosen && enabled) c.ink else c.quiet, maxLines = 1, align = TextAlign.Center)
+                NuText(word, Modifier.widthIn(min = NuType.widthOf(word, medium)), if (chosen) medium else regular, if (chosen && enabled) c.ink else c.quiet, maxLines = 1, align = TextAlign.Center)
             }
         }
     }

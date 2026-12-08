@@ -1,11 +1,5 @@
 package com.kaiharimoto.neue.pages
 
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.kit.Toggle
-import com.kaiharimoto.neue.theme.Nu
-import com.kaiharimoto.neue.theme.NuType
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,8 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -49,17 +43,23 @@ import com.kaiharimoto.neue.arrangementWords
 import com.kaiharimoto.neue.builder.Labels
 import com.kaiharimoto.neue.builder.drawPieces
 import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.cards.GroupMarkers
-import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.cards.Marker
 import com.kaiharimoto.neue.cards.CountMark
+import com.kaiharimoto.neue.cards.GroupMarkers
+import com.kaiharimoto.neue.cards.Marker
+import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cards.selectedLine
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuType
 
 /**
  * How the board shows the deck's groups (2026-10, kai: "much like how the deck builder allows
@@ -148,7 +148,7 @@ internal fun SidingBoard(
     val pieceGap = if (groups != null) PIECE_GAP else 0.dp
     val press = if (LocalTouchFirst.current) "tap" else "click"
     // A group's name tab is its Label's line high (NEUE-UI §12), measured off the type so a larger text size never clips it.
-    val tabStyle = NuType.label(LocalMuFonts.current)
+    val tabStyle = NuType.label(LocalNuFonts.current)
     val tabHeight = with(LocalDensity.current) { maxOf(15.dp, tabStyle.lineHeight.toDp()) }
     if (fit) {
         BoxWithConstraints(modifier.fillMaxSize()) {
@@ -294,7 +294,7 @@ private fun MainGrid(
     val totalHeight = (tab + (height + gap) * rows - gap + pieceGap * layout.spanY).coerceAtLeast(0.dp)
     val keys = remember(cards, groups) { groups?.let { SidingLayout.keys(cards, it) } }
     val measurer = rememberTextMeasurer()
-    val tabStyle = NuType.label(LocalMuFonts.current)
+    val tabStyle = NuType.label(LocalNuFonts.current)
     Box(Modifier.size(totalWidth, totalHeight)) {
         if (groups != null && keys != null && placed) {
             Canvas(Modifier.matchParentSize()) {

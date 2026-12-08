@@ -5,9 +5,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.MuFonts
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuFonts
 import com.kaiharimoto.neue.theme.NuType
 
 /**
@@ -56,20 +55,20 @@ object WorldType {
         "data" to (DATA to DATA),
     )
 
-    fun title(f: MuFonts): TextStyle = NuType.title(f)
+    fun title(f: NuFonts): TextStyle = NuType.title(f)
 
-    fun heading(f: MuFonts, phone: Boolean): TextStyle = sized(MuType.body(f).copy(fontWeight = FontWeight.Medium), if (phone) HEADING_PHONE else HEADING_DESK, 1.3f)
+    fun heading(f: NuFonts, phone: Boolean): TextStyle = sized(NuType.text(f).copy(fontWeight = FontWeight.Medium), if (phone) HEADING_PHONE else HEADING_DESK, 1.3f)
 
-    fun body(f: MuFonts, phone: Boolean): TextStyle = sized(MuType.row(f), if (phone) BODY_PHONE else BODY_DESK, 1.45f)
+    fun body(f: NuFonts, phone: Boolean): TextStyle = sized(NuType.text(f), if (phone) BODY_PHONE else BODY_DESK, 1.45f)
 
-    fun label(f: MuFonts, phone: Boolean): TextStyle = sized(MuType.small(f), if (phone) LABEL_PHONE else LABEL_DESK, 1.35f)
+    fun label(f: NuFonts, phone: Boolean): TextStyle = sized(NuType.text(f), if (phone) LABEL_PHONE else LABEL_DESK, 1.35f)
 
     /** The label voice (12 Medium): Master UI's micro and mono both settled on it in slice 1, and the paint drew them so. */
-    fun micro(f: MuFonts): TextStyle = NuType.label(f)
+    fun micro(f: NuFonts): TextStyle = NuType.label(f)
 
-    fun mono(f: MuFonts, phone: Boolean): TextStyle = sized(NuType.label(f), if (phone) MONO_PHONE else MONO_DESK, 1.35f)
+    fun mono(f: NuFonts, phone: Boolean): TextStyle = sized(NuType.label(f), if (phone) MONO_PHONE else MONO_DESK, 1.35f)
 
-    fun data(f: MuFonts): TextStyle = NuType.label(f)
+    fun data(f: NuFonts): TextStyle = NuType.label(f)
 
     private fun sized(s: TextStyle, size: Int, leading: Float) = s.copy(fontSize = size.sp, lineHeight = (size * leading).sp)
 }
@@ -85,7 +84,7 @@ const val MEASURE_CHARS = 72
  * measure follows the face, the size and the phone rather than a guess at a character's width.
  */
 @Composable
-fun readingMeasure(style: TextStyle = NuType.text(LocalMuFonts.current)): androidx.compose.ui.unit.Dp {
+fun readingMeasure(style: TextStyle = NuType.text(LocalNuFonts.current)): androidx.compose.ui.unit.Dp {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     return remember(style, density) {

@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 
@@ -40,14 +41,14 @@ internal actual fun PlatformTip(tooltip: @Composable () -> Unit, modifier: Modif
 
 @Composable
 actual fun ProvideTextMenus(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalContextMenuRepresentation provides remember { MuContextMenuRepresentation() }, content = content)
+    CompositionLocalProvider(LocalContextMenuRepresentation provides remember { NuContextMenuRepresentation() }, content = content)
 }
 
 /**
  * The text fields' own right-click menu (Cut, Copy, Paste, Select all), drawn
  * as a family menu rather than the platform default.
  */
-class MuContextMenuRepresentation : ContextMenuRepresentation {
+class NuContextMenuRepresentation : ContextMenuRepresentation {
     @Composable
     override fun Representation(state: ContextMenuState, items: () -> List<ContextMenuItem>) {
         val status = state.status
@@ -57,9 +58,10 @@ class MuContextMenuRepresentation : ContextMenuRepresentation {
                 onDismissRequest = { state.status = ContextMenuState.Status.Closed },
                 properties = PopupProperties(focusable = true),
             ) {
-                MenuColumn(
+                Menu(
                     items().map { MenuEntry(it.label, onClick = it.onClick) },
                     onDismiss = { state.status = ContextMenuState.Status.Closed },
+                    modifier = Modifier.widthIn(min = 208.dp, max = 320.dp),
                 )
             }
         }

@@ -22,7 +22,7 @@ import com.kaiharimoto.mastertool.ui.theme.foilAngleFor
 /**
  * The foil on a card's face — one of the two places this app may use colour,
  * because foil is part of the card, not part of the chrome (§17: content keeps
- * its colour). `MasterUiLawTest` allows colour in this file and in
+ * its colour). `NeueUiLawTest` allows colour in this file and in
  * `GroupMarkers.kt`, and nowhere else.
  *
  * [feel] is where the pointer is across the card, −1..1, or null when it is

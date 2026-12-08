@@ -71,8 +71,8 @@ import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.onPointer
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuMotion
 import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.ink06
@@ -202,7 +202,7 @@ private fun NeueCardFace(
     /** What stands in the top-left corner: a failure's `✕`, Genesys points or the list's mark ([CardMarks]). */
     corner: CornerMark? = null,
 ) {
-    val c = Mu.colors
+    val c = Nu.colors
     var art by remember(card.id) { mutableStateOf(ArtState.LOADING) }
     var original by remember(card.id) { mutableStateOf(ArtState.LOADING) }
     val library = LocalArtSource.current
@@ -352,7 +352,7 @@ private fun NeueCardFace(
         if (art == ArtState.FAILED && !shown) {
             Box(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.background(c.paper).padding(horizontal = 4.dp, vertical = 2.dp)) {
-                    NuText(card.name, style = NuType.text(LocalMuFonts.current), color = c.ink, maxLines = 4)
+                    NuText(card.name, style = NuType.text(LocalNuFonts.current), color = c.ink, maxLines = 4)
                 }
             }
         }
@@ -596,4 +596,4 @@ private const val SELECT_RAISE = 0.05f
 /** A mark's words on the card's face (a count, points, a marker): the label's type in the colour the mark is drawn in. */
 @Composable
 private fun CornerText(text: String, color: Color, align: TextAlign? = null) =
-    NuText(text, style = NuType.label(LocalMuFonts.current), color = color, maxLines = 1, align = align)
+    NuText(text, style = NuType.label(LocalNuFonts.current), color = color, maxLines = 1, align = align)
