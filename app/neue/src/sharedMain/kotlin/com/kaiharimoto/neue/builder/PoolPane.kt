@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.theme.HoldGroundWhile
+import com.kaiharimoto.neue.theme.GroundRest
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
@@ -222,6 +224,8 @@ fun PoolPane(
             }
         }
         val grid = rememberLazyGridState()
+        // Material's ground holds still while the pool scrolls (MATERIAL.md §6).
+        HoldGroundWhile(GroundRest.Why.SCROLL) { grid.isScrollInProgress }
         // A finger scrolling the results is done typing (touch swarm, rec 10).
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         LaunchedEffect(grid.isScrollInProgress) {

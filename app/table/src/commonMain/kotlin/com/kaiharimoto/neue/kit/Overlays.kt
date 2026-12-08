@@ -74,7 +74,7 @@ fun Tip(text: String, modifier: Modifier = Modifier, kbd: String? = null, above:
     PlatformTip(
         tooltip = {
             Row(
-                Modifier.widthIn(max = 320.dp).hold().padding(horizontal = MENU_INSET, vertical = NuGrid.unit * 2),
+                Modifier.widthIn(max = 320.dp).holdOver().padding(horizontal = MENU_INSET, vertical = NuGrid.unit * 2),
                 horizontalArrangement = Arrangement.spacedBy(WORD_PAD),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -228,7 +228,7 @@ fun MenuColumn(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifi
  */
 @Composable
 fun Menu(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = Modifier.widthIn(min = MENU_MIN, max = 320.dp)) {
-    Column(Modifier.hold().padding(horizontal = MENU_INSET - WORD_PAD, vertical = NuGrid.unit * 2).then(modifier)) {
+    Column(Modifier.holdOver().padding(horizontal = MENU_INSET - WORD_PAD, vertical = NuGrid.unit * 2).then(modifier)) {
         entries.forEachIndexed { i, entry ->
             if (entry.separatorBefore && i > 0) Spacer(Modifier.height(NuGrid.line / 2))
             val click = entry.onClick

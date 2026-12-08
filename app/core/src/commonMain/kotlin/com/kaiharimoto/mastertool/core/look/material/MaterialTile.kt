@@ -62,7 +62,9 @@ class MaterialTile(
     val c4: Int = ceil(w / 4).toInt()
     val r4: Int = ceil(h / 4).toInt()
     private val chold = FloatArray(c4 * r4)
-    val holds: List<Hold> = holds
+    /** The rects a menu stands on, in dp (at most two are read by the shader). Changed by [setHolds]. */
+    var holds: List<Hold> = holds
+        private set
 
     /** The field, swapped for a scratch one while [band] measures. */
     var field = MaterialField(w, h)
@@ -161,6 +163,13 @@ class MaterialTile(
         private set
 
     init {
+        placeHolds()
+        setRecede(recede)
+    }
+
+    /** The hold grid (4 dp cells): 1 inside a held rect, fading to 0 over 28 dp outside it, the most over the rects held. */
+    private fun placeHolds() {
+        chold.fill(0f)
         for (r in holds) {
             var qi = 0
             for (j in 0 until r4) for (i in 0 until c4) {
@@ -172,7 +181,16 @@ class MaterialTile(
                 qi++
             }
         }
-        setRecede(recede)
+    }
+
+    /**
+     * The rects menus stand on now (MATERIAL.md §10), live: a menu opened or moved. The grid is placed again only when they
+     * change; the next step draws them. The same arithmetic as a tile built with them, so a held tile's pixels are the page's.
+     */
+    fun setHolds(next: List<Hold>) {
+        if (next == holds) return
+        holds = next
+        placeHolds()
     }
 
     private fun okLin(l0: Double, a: Double, b: Double) {

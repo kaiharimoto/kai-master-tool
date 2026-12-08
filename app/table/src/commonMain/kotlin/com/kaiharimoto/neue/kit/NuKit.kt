@@ -499,7 +499,7 @@ fun Amount(count: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, m
 @Composable
 fun Notice(message: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.widthIn(max = 480.dp).hold().padding(horizontal = NuGrid.gutter, vertical = NuGrid.unit * 2),
+        modifier.widthIn(max = 480.dp).holdOver().padding(horizontal = NuGrid.gutter, vertical = NuGrid.unit * 2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
     ) {

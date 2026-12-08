@@ -54,16 +54,36 @@ class MaterialGoldenTest {
 
     @Test
     fun everyGoldenCaseStepByStep() {
-        for (case in index["cases"]!!.jsonArray.map { it.jsonObject }) {
-            val name = case["name"]!!.jsonPrimitive.content
+        for (case in index["cases"]!!.jsonArray.map { it.jsonObject }) replay(case, live = false)
+    }
+
+    /**
+     * A menu held and a dialog open as the app gives them, after the tile is built (`setHolds`, `setRecede`; MATERIAL.md §10):
+     * the same hashes as a tile built with them, which are the page's.
+     */
+    @Test
+    fun aHoldAndARecedeGivenLiveDrawAsTheGoldens() {
+        val live = index["cases"]!!.jsonArray.map { it.jsonObject }.filter { it["hold"] != null || it["recede"]?.jsonPrimitive?.booleanOrNull == true }
+        assertEquals(2, live.size, "the golden cases with a menu held and a dialog open")
+        for (case in live) replay(case, live = true)
+    }
+
+    private fun replay(case: JsonObject, live: Boolean) {
+        run {
+            val name = case["name"]!!.jsonPrimitive.content + if (live) "-live" else ""
             val holds = case["hold"]?.jsonArray?.map { r ->
                 val o = r.jsonObject
                 MaterialTile.Hold(o["x"]!!.jsonPrimitive.double, o["y"]!!.jsonPrimitive.double, o["w"]!!.jsonPrimitive.double, o["h"]!!.jsonPrimitive.double)
             } ?: emptyList()
-            val g = MaterialTile(
-                case["W"]!!.jsonPrimitive.double, case["H"]!!.jsonPrimitive.double, case["k"]!!.jsonPrimitive.double,
-                holds = holds, recede = case["recede"]?.jsonPrimitive?.booleanOrNull ?: false,
-            )
+            val recede = case["recede"]?.jsonPrimitive?.booleanOrNull ?: false
+            val g = if (!live) {
+                MaterialTile(case["W"]!!.jsonPrimitive.double, case["H"]!!.jsonPrimitive.double, case["k"]!!.jsonPrimitive.double, holds = holds, recede = recede)
+            } else {
+                MaterialTile(case["W"]!!.jsonPrimitive.double, case["H"]!!.jsonPrimitive.double, case["k"]!!.jsonPrimitive.double).also {
+                    it.setHolds(holds)
+                    it.setRecede(recede)
+                }
+            }
             val tile = case["tile"]!!.jsonArray
             assertEquals(tile[0].jsonPrimitive.int to tile[1].jsonPrimitive.int, g.cols to g.rows, "$name: the tile's size")
             assertEquals(case["pp"]!!.jsonPrimitive.int, g.pp, "$name: the tile's pixel")

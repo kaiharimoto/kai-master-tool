@@ -1,5 +1,18 @@
 package com.kaiharimoto.neue.theme
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,7 +69,7 @@ object MaterialLook {
 
     /** The ground with no layer, and the same under a dialog (§10): the kit's paper and its veil on Material. */
     val paper: Color by lazy { color(MaterialTile.flat()) }
-    private val receded: Color by lazy { color(MaterialTile.flat(recede = true)) }
+    internal val receded: Color by lazy { color(MaterialTile.flat(recede = true)) }
 
     private val standard by lazy { build(high = false) }
     private val high by lazy { build(high = true) }
@@ -128,6 +141,64 @@ class MaterialGroundState {
     /** Set if the ground could not be drawn: it is then its flat paper. */
     internal var failed by mutableStateOf(false)
 
+    /** The ground's size in device pixels and its density, from the window's thread: what the overlays draw it at. */
+    @Volatile internal var size: IntSize = IntSize.Zero
+    @Volatile internal var k: Float = 1f
+
+    // Holds and recede (§10), from the window's thread. Each menu, tip or note holds a slot; the first two placed are the
+    // ground's held rects (dp), published whole to the worker. Recede is a count: a dialog over a drawer is still one.
+    internal class HoldSlot {
+        val at = FloatArray(2)
+        var rect: Rect? = null
+    }
+    private val slots = ArrayList<HoldSlot>(2)
+    @Volatile private var held: List<MaterialTile.Hold> = emptyList()
+    private var receding = 0
+    @Volatile private var recedeOn = false
+
+    /** A hold or a recede changed: the worker applies it at its next step, or draws its still frame again at rest. */
+    internal var changes by mutableIntStateOf(0)
+
+    internal fun join(slot: HoldSlot) {
+        slots.add(slot)
+    }
+
+    internal fun leave(slot: HoldSlot) {
+        slots.remove(slot)
+        publish()
+    }
+
+    /** [slot]'s rect in the window, device pixels. */
+    internal fun place(slot: HoldSlot, rect: Rect) {
+        if (slot.rect == rect) return
+        slot.rect = rect
+        publish()
+    }
+
+    private fun publish() {
+        val k = k.toDouble()
+        val next = slots.mapNotNull { it.rect }.take(2).map { MaterialTile.Hold(it.left / k, it.top / k, it.width / k, it.height / k) }
+        if (next == held) return
+        held = next
+        changes += 1
+    }
+
+    internal fun recede(on: Boolean) {
+        receding = maxOf(0, receding + if (on) 1 else -1)
+        if ((receding > 0) == recedeOn) return
+        recedeOn = receding > 0
+        changes += 1
+    }
+
+    /** The worker: holds and recede into the tile before a step. True when the colour table changed (the recede). */
+    private fun apply(tile: MaterialTile): Boolean {
+        tile.setHolds(held)
+        val on = recedeOn
+        if (on == tile.recede > 0) return false
+        tile.setRecede(on)
+        return true
+    }
+
     // The pointer, one producer (the window's thread) and one consumer (the worker): a ring with a volatile head.
     private val px = DoubleArray(RING)
     private val py = DoubleArray(RING)
@@ -185,19 +256,35 @@ class MaterialGroundState {
         val cadence = MaterialCadence()
         cadence.start(wall())
         drain(tile, cadence)
+        apply(tile)
         tile.step(0.0, cadence.nowMs(wall()))
         present()
-        // Motion off (or reduced): one step at the current time, and no more (§5).
-        if (!motion) return
+        // A menu or a dialog while the ground is still: its frame drawn again at the same moment, no time passing (§10).
+        fun still() {
+            apply(tile)
+            tile.step(0.0, cadence.nowMs(wall()))
+            present()
+        }
+        // Motion off (or reduced): one step at the current time, and no more but for a hold or a recede (§5).
+        if (!motion) {
+            cadence.rest(wall())
+            while (true) {
+                val seen = changes
+                GroundRest.changed { changes != seen }
+                still()
+            }
+        }
         val ladder = Ladder(wall())
         var owed = 0.0
         while (true) {
             currentCoroutineContext().ensureActive()
-            if (!Ambient.awake) {
-                // Rest (§5): no steps, no frames asked; the last frame holds, and the rest is no time to the ground.
+            if (!Ambient.awake || GroundRest.still) {
+                // Rest (§5) and the yields (§6): no steps, no frames asked; the last frame holds, and the rest is no time to
+                // the ground. The pointer's samples keep arriving in the ring and are taken at the first step after. A menu
+                // or a dialog meanwhile draws the still frame again.
                 cadence.rest(wall())
-                Ambient.awaitAwake()
-                cadence.wake(wall())
+                val seen = changes
+                if (GroundRest.awaitMoving { changes != seen }) cadence.wake(wall()) else still()
                 continue
             }
             val due = cadence.dueIn(wall())
@@ -214,6 +301,7 @@ class MaterialGroundState {
             val t0 = wall()
             val now = cadence.nowMs(t0)
             drain(tile, cadence)
+            apply(tile)
             tile.ease(MaterialCadence.awakeDt(span), now)
             tile.step(MaterialCadence.groundDt(settings, tile.rate, span), now)
             present()
@@ -228,8 +316,10 @@ class MaterialGroundState {
      */
     private suspend fun runShader(tile: MaterialTile, settings: MaterialSettings, motion: Boolean) {
         path = "shader"
-        val lutInput = MaterialShaderInputs.lut(tile)
-        val lut = GroundPixels(lutInput.w, lutInput.h).also { it.write(words(lutInput.bytes)) }
+        apply(tile)
+        // The colour table, made again when a dialog recedes the ground or lets it go (§4.3): a new image, never one drawn.
+        fun table() = MaterialShaderInputs.lut(tile).let { GroundPixels(it.w, it.h).also { p -> p.write(words(it.bytes)) } }
+        var lut = table()
         val nbx = (tile.cols shr 1) + 2 + 2 * MARGIN
         val nby = (tile.rows shr 1) + 2 + 2 * MARGIN
         val fieldW = tile.field.fc * 2
@@ -271,13 +361,29 @@ class MaterialGroundState {
         drain(tile, cadence)
         tile.stepForShader(0.0, cadence.nowMs(wall()))
         present()
-        if (!motion) return
+        fun applied() {
+            if (apply(tile)) lut = table()
+        }
+        fun still() {
+            applied()
+            tile.stepForShader(0.0, cadence.nowMs(wall()))
+            present()
+        }
+        if (!motion) {
+            cadence.rest(wall())
+            while (!shaderBroke) {
+                val seen = changes
+                GroundRest.changed { changes != seen }
+                still()
+            }
+            return
+        }
         while (!shaderBroke) {
             currentCoroutineContext().ensureActive()
-            if (!Ambient.awake) {
+            if (!Ambient.awake || GroundRest.still) {
                 cadence.rest(wall())
-                Ambient.awaitAwake()
-                cadence.wake(wall())
+                val seen = changes
+                if (GroundRest.awaitMoving { changes != seen }) cadence.wake(wall()) else still()
                 continue
             }
             val due = cadence.dueIn(wall())
@@ -288,6 +394,7 @@ class MaterialGroundState {
             val steps = cadence.take(wall()) ?: continue
             val now = cadence.nowMs(wall())
             drain(tile, cadence)
+            applied()
             tile.ease(MaterialCadence.awakeDt(steps), now)
             tile.stepForShader(MaterialCadence.groundDt(settings, tile.rate, steps), now)
             present()
@@ -374,52 +481,16 @@ fun MaterialGround(state: MaterialGroundState, settings: MaterialSettings, motio
     val paper = MaterialLook.paper
     Box(
         modifier
-            .onSizeChanged { size = it }
+            .onSizeChanged {
+                size = it
+                state.size = it
+                state.k = density
+            }
             .graphicsLayer {}
             .drawBehind {
                 // Read here alone: a step redraws this layer, never the page over it.
                 state.frame
-                val img = state.shown
-                val step = state.shaderStep
-                val shader = state.shader
-                if (step != null && shader != null && !state.failed) {
-                    // The shader path: the brush made once a step, here on the window's thread, and one rectangle filled.
-                    if (state.brushFor !== step) state.brush = runCatching {
-                        shader.brush {
-                            for ((name, v) in step.uniforms) {
-                                when {
-                                    name == "uTrail" -> floats(name, FloatArray(v.size) { v[it].toFloat() })
-                                    v.size == 1 -> float(name, v[0].toFloat())
-                                    v.size == 2 -> float2(name, v[0].toFloat(), v[1].toFloat())
-                                    v.size == 3 -> float3(name, v[0].toFloat(), v[1].toFloat(), v[2].toFloat())
-                                    else -> float4(name, v[0].toFloat(), v[1].toFloat(), v[2].toFloat(), v[3].toFloat())
-                                }
-                            }
-                            // The field and the hashes are numbers, unconverted; the colour table is sRGB colour (§4.5).
-                            image("field", step.field, nearest = true, data = true)
-                            image("lut", step.lut, nearest = true)
-                            image("hash", step.hash, nearest = true, data = true)
-                        }
-                    }.getOrElse {
-                        // Never the app's end: the worker goes on by the CPU path, the paper meanwhile.
-                        state.shaderBroke = true
-                        state.shaderStep = null
-                        null
-                    }.also { state.brushFor = step }
-                    state.brush?.let { drawRect(it) } ?: drawRect(paper)
-                } else if (img == null || state.failed) {
-                    drawRect(paper)
-                } else {
-                    val pp = state.pp
-                    drawImage(
-                        img,
-                        srcOffset = IntOffset.Zero,
-                        srcSize = IntSize(img.width, img.height),
-                        dstOffset = IntOffset.Zero,
-                        dstSize = IntSize(img.width * pp, img.height * pp),
-                        filterQuality = FilterQuality.None,
-                    )
-                }
+                drawGround(state, paper)
             },
     )
     val broke = state.shaderBroke
@@ -440,3 +511,145 @@ fun MaterialGround(state: MaterialGroundState, settings: MaterialSettings, motio
 }
 
 private const val SETTLE_MS = 200L
+
+/**
+ * The ground as it stands, at its own place in the window (the caller translated there): the shader's brush, made once a step
+ * here on the window's thread; or the CPU path's picture; or [paper] before either. Shared by the ground and its overlays
+ * (§10), so a menu's ground and a dialog's are the very pixels under them.
+ */
+internal fun DrawScope.drawGround(state: MaterialGroundState, paper: Color, alpha: Float = 1f) {
+    val img = state.shown
+    val step = state.shaderStep
+    val shader = state.shader
+    val whole = Size(state.size.width.toFloat(), state.size.height.toFloat()).takeIf { it.width > 0 } ?: size
+    if (step != null && shader != null && !state.failed) {
+        if (state.brushFor !== step) state.brush = runCatching {
+            shader.brush {
+                for ((name, v) in step.uniforms) {
+                    when {
+                        name == "uTrail" -> floats(name, FloatArray(v.size) { v[it].toFloat() })
+                        v.size == 1 -> float(name, v[0].toFloat())
+                        v.size == 2 -> float2(name, v[0].toFloat(), v[1].toFloat())
+                        v.size == 3 -> float3(name, v[0].toFloat(), v[1].toFloat(), v[2].toFloat())
+                        else -> float4(name, v[0].toFloat(), v[1].toFloat(), v[2].toFloat(), v[3].toFloat())
+                    }
+                }
+                // The field and the hashes are numbers, unconverted; the colour table is sRGB colour (§4.5).
+                image("field", step.field, nearest = true, data = true)
+                image("lut", step.lut, nearest = true)
+                image("hash", step.hash, nearest = true, data = true)
+            }
+        }.getOrElse {
+            // Never the app's end: the worker goes on by the CPU path, the paper meanwhile.
+            state.shaderBroke = true
+            state.shaderStep = null
+            null
+        }.also { state.brushFor = step }
+        val brush = state.brush
+        if (brush != null) drawRect(brush, size = whole, alpha = alpha) else drawRect(paper, size = whole, alpha = alpha)
+    } else if (img == null || state.failed) {
+        drawRect(paper, size = whole, alpha = alpha)
+    } else {
+        val pp = state.pp
+        drawImage(
+            img,
+            srcOffset = IntOffset.Zero,
+            srcSize = IntSize(img.width, img.height),
+            dstOffset = IntOffset.Zero,
+            dstSize = IntSize(img.width * pp, img.height * pp),
+            alpha = alpha,
+            filterQuality = FilterQuality.None,
+        )
+    }
+}
+
+/** The window's Material ground, for the kit's menus, tips, notes and dialogs (§10); null on a flat look. */
+val LocalMaterialGround = staticCompositionLocalOf<MaterialGroundState?> { null }
+
+/** How far a held rect's ground fades into the live ground round it: a 12 dp blur of the rect (§10). */
+private val HOLD_BLUR = 12.dp
+
+/**
+ * A menu, a tip or a note on Material (§10): its rect held, so the ground's layers fade to the flat ground inside it over
+ * 28 dp, and the ground drawn again over the page there, its alpha a 12 dp blur of the rect — the words stand on ground
+ * with no edge. The blur is two gradients across and down (a blurred rectangle is the product of two blurred steps), made
+ * once per size.
+ */
+@Composable
+fun Modifier.materialHold(state: MaterialGroundState): Modifier {
+    val slot = remember(state) { MaterialGroundState.HoldSlot() }
+    DisposableEffect(state, slot) {
+        state.join(slot)
+        onDispose { state.leave(slot) }
+    }
+    val paper = MaterialLook.paper
+    val blur = with(LocalDensity.current) { HOLD_BLUR.toPx() }
+    return this
+        .onGloballyPositioned { c ->
+            val p = c.positionInWindow()
+            slot.at[0] = p.x
+            slot.at[1] = p.y
+            state.place(slot, Rect(p, Size(c.size.width.toFloat(), c.size.height.toFloat())))
+        }
+        .drawWithCache {
+            val w = size.width
+            val h = size.height
+            val bounds = Rect(-blur, -blur, w + blur, h + blur)
+            val across = Brush.horizontalGradient(colorStops = profile(w, blur), startX = -blur, endX = w + blur)
+            val down = Brush.verticalGradient(colorStops = profile(h, blur), startY = -blur, endY = h + blur)
+            val layer = Paint()
+            onDrawBehind {
+                state.frame
+                drawContext.canvas.saveLayer(bounds, layer)
+                clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom) {
+                    translate(-slot.at[0], -slot.at[1]) { drawGround(state, paper) }
+                }
+                drawRect(across, bounds.topLeft, bounds.size, blendMode = BlendMode.DstIn)
+                drawRect(down, bounds.topLeft, bounds.size, blendMode = BlendMode.DstIn)
+                drawContext.canvas.restore()
+            }
+        }
+}
+
+/** One edge of a blurred rect, [len] long, its edges blurred [blur] either way: the stops of its alpha, smoothstep. */
+private fun profile(len: Float, blur: Float): Array<Pair<Float, Color>> {
+    val total = len + 2 * blur
+    val xs = FloatArray(2 * (EDGE_STOPS + 1)) { i ->
+        val t = (i % (EDGE_STOPS + 1)) / EDGE_STOPS.toFloat()
+        (if (i <= EDGE_STOPS) -blur else len - blur) + 2 * blur * t
+    }
+    xs.sort()
+    fun edge(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+    return Array(xs.size) { i ->
+        val x = xs[i]
+        ((x + blur) / total).coerceIn(0f, 1f) to Color.Black.copy(alpha = edge((x + blur) / (2 * blur)) * edge((len + blur - x) / (2 * blur)))
+    }
+}
+
+private const val EDGE_STOPS = 6
+
+/**
+ * A dialog, the palette or a drawer on Material (§10): the ground recedes (0.03 darker, every layer at 30 %, time at 0.4×)
+ * and is drawn again over the page at the veil's alpha times [alpha], so the dialog's arrival is seen as the flat looks' veil
+ * fades in.
+ */
+@Composable
+fun Modifier.materialRecede(state: MaterialGroundState, alpha: Float, veil: Float): Modifier {
+    val at = remember(state) { FloatArray(2) }
+    DisposableEffect(state) {
+        state.recede(true)
+        onDispose { state.recede(false) }
+    }
+    val paper = MaterialLook.receded
+    val a = veil * alpha.coerceIn(0f, 1f)
+    return this
+        .onGloballyPositioned { c ->
+            val p = c.positionInWindow()
+            at[0] = p.x
+            at[1] = p.y
+        }
+        .drawBehind {
+            state.frame
+            translate(-at[0], -at[1]) { drawGround(state, paper, a) }
+        }
+}

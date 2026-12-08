@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.neue.theme.GroundRest
+import com.kaiharimoto.neue.theme.HoldGroundWhile
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.layout.PaneBudget
@@ -283,22 +285,31 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
     val zoomTarget = neue.prefs.deckZoom
     LaunchedEffect(zoomTarget) {
         if (glide.shown.isNaN()) return@LaunchedEffect
-        // not ambient: the wheel's zoom glide, frames until it reaches the size asked for
-        while (true) {
-            val now = withFrameNanos { it }
-            // A notch mid-glide restarts this with the frame before it still in hand, so the
-            // motion carries on rather than stopping a frame at each notch.
-            val dt = if (glide.frame == 0L) 16f else ((now - glide.frame) / 1_000_000f).coerceAtMost(64f)
-            glide.frame = now
-            val next = DeckZoom.approach(glide.shown, zoomTarget, dt)
-            if (next == zoomTarget) {
-                glide.shown = Float.NaN
-                glide.frame = 0L
-                break
+        // Material's ground holds still while the deck re-fits (MATERIAL.md §6).
+        GroundRest.hold(GroundRest.Why.REFIT)
+        try {
+            // not ambient: the wheel's zoom glide, frames until it reaches the size asked for
+            while (true) {
+                val now = withFrameNanos { it }
+                // A notch mid-glide restarts this with the frame before it still in hand, so the
+                // motion carries on rather than stopping a frame at each notch.
+                val dt = if (glide.frame == 0L) 16f else ((now - glide.frame) / 1_000_000f).coerceAtMost(64f)
+                glide.frame = now
+                val next = DeckZoom.approach(glide.shown, zoomTarget, dt)
+                if (next == zoomTarget) {
+                    glide.shown = Float.NaN
+                    glide.frame = 0L
+                    break
+                }
+                glide.shown = next
             }
-            glide.shown = next
+        } finally {
+            GroundRest.let(GroundRest.Why.REFIT)
         }
     }
+    // And while a card is carried, or zen's cards are picked up and arranged.
+    HoldGroundWhile(GroundRest.Why.CARRY) { drag.held != null }
+    HoldGroundWhile(GroundRest.Why.ZEN) { zen.carrying.isNotEmpty() || zen.marquee != null }
 
     BoxWithConstraints(
         modifier

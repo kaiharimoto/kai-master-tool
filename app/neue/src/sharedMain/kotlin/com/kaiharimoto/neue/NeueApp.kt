@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.theme.LocalMaterialGround
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.rememberMaterialGround
@@ -398,340 +399,343 @@ private fun ShellIn(h: NeueHolders) {
     // Material's ground (docs/neue-ui/MATERIAL.md) is the window's own, under the page; a flat look's is its paper.
     val material = Nu.colors.look == NuLook.MATERIAL
     val ground = rememberMaterialGround()
-    CursorIconBox(
-        h.cursor,
-        Modifier
-            .fillMaxSize()
-            .let { if (material) it.materialPointer(ground) else it.hold() }
-            .onSizeChanged { h.zen.window = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
-            .windowPointer(h, neue, state, measured),
-    ) {
-        if (material) MaterialGround(ground, neue.prefs.material, neue.prefs.materialMotion, Modifier.fillMaxSize(), shaderAllowed = Platform.groundShader)
-        // The app drawn as it is, and held while Chessy's takeover plays: the takeover glitches the live app (kai, 2026-10).
-        val takeoverLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
-        Box(
-            Modifier.fillMaxSize().drawWithContent {
-                if (h.ai.takeovers.run != null) {
-                    // the window's paper too, which the shell draws outside this box: bare paper must glitch as paper
-                    takeoverLayer.record { drawRect(c.paper); this@drawWithContent.drawContent() }
-                    h.ai.takeovers.layer = takeoverLayer
-                    drawLayer(takeoverLayer)
-                } else {
-                    drawContent()
-                }
-            },
+    // The kit's menus, tips, notes and dialogs stand on the live ground on Material (§10): they find it here.
+    CompositionLocalProvider(LocalMaterialGround provides if (material) ground else null) {
+        CursorIconBox(
+            h.cursor,
+            Modifier
+                .fillMaxSize()
+                .let { if (material) it.materialPointer(ground) else it.hold() }
+                .onSizeChanged { h.zen.window = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
+                .windowPointer(h, neue, state, measured),
         ) {
-            // A phone (v1.3.5): the slim bar, and the pages as tabs along the bottom — or,
-            // lying down, as a strip down the left, where the height is the deck's.
-            val phone = neue.phone
-            val phoneTall = phone && neue.posture.isTall
-            Column(Modifier.fillMaxSize()) {
-                if (!immersive) titleBar()
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    if (phone && !phoneTall && !immersive) {
-                        TabBar(neue, vertical = true, onSearch = { neue.paletteOpen = true })
-                    } else if (pinned && !phone) rail()
-                    Box(Modifier.weight(1f)) {
-                        // Siding asked for from anywhere (the builder's web switch, a matchup, the editor's
-                        // own deck menu) opens the Siding page (1.0.40).
-                        LaunchedEffect(h.webs.sidingAsked) { if (h.webs.sidingAsked > 0) neue.go(Page.SIDING) }
-                        // Another deck on the builder: the Siding page sides it, not the one asked for before (1.0.42).
-                        LaunchedEffect(state.deckId) { if (h.webs.sidingDeckId != null && h.webs.sidingDeckId != state.deckId) h.webs.sidingDeckId = null }
-                        Crossfade(neue.page, animationSpec = tween(MuMotion.PAGE, easing = MuMotion.ease), label = "page") { page ->
-                            when (page) {
-                                Page.DECKS -> DecksPage(h.deps, state, neue, h.decksReload, hidden = h.webs.library.deckIds, onDuplicated = { from, to ->
-                                    if (neue.prefs.ai.enabled) h.ai.carryLearning(from, to)
-                                    h.carryMeasurements(from, to)
-                                })
-                                Page.BUILDER -> BuilderPage(state, neue, h.drag, h::setSearchEffects, ai = { m -> AiPanel(h, m, edge = false) })
-                                Page.SIDING -> SidingPage(h.webs, state, neue, h.decksReload, onSave = { h.run(DeskAction.SAVE) }, holders = h)
-                                Page.FORMAT -> FormatPage(h.deps, h.webs, state, neue, h.decksReload, onOpenDeck = h::openDeck)
-                                Page.PREP -> PrepPage(h.prep, h.webs, state, neue, h.decksReload, { day -> h.legalityRules(neue.prefs.copy(legalAsOf = day), state.format) }, rememberMistakes(h))
-                                Page.PRESENT -> PresentPage(h)
-                                Page.DUEL -> DuelPage(h)
-                                Page.WORLD -> WorldPage(h)
-                                Page.SHOOTOUT -> ShootoutPage(h)
-                                Page.MAPPER -> MapperPage(h)
-                                Page.SETTINGS -> SettingsPage(
-                                    state,
-                                    neue,
-                                    SettingsHost(
-                                        version = Platform.version,
-                                        dataDir = Platform.dataDir.absolutePath,
-                                        updateStatus = h.updates.status,
-                                        checking = h.updates.checking,
-                                        onCheckUpdates = { h.updates.check(userInitiated = true) },
-                                        onReportIssue = { Platform.reportIssue() },
-                                        onOpenDataDir = { Platform.open(Platform.dataDir) },
-                                        onSearchEffects = h::setSearchEffects,
-                                        art = h.art,
-                                        ai = h.ai,
-                                        sync = h.sync,
-                                        backups = h.backups,
-                                        lounge = h.lounge,
-                                        diagnostics = h.diagnostics,
-                                        site = h.site,
-                                        operator = if (OperatorPlatform.available) h.operator else null,
-                                        onSetupAgain = { scope.launch { h.offerStart(again = true) } },
-                                    ),
-                                )
+            if (material) MaterialGround(ground, neue.prefs.material, neue.prefs.materialMotion, Modifier.fillMaxSize(), shaderAllowed = Platform.groundShader)
+            // The app drawn as it is, and held while Chessy's takeover plays: the takeover glitches the live app (kai, 2026-10).
+            val takeoverLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+            Box(
+                Modifier.fillMaxSize().drawWithContent {
+                    if (h.ai.takeovers.run != null) {
+                        // the window's paper too, which the shell draws outside this box: bare paper must glitch as paper
+                        takeoverLayer.record { drawRect(c.paper); this@drawWithContent.drawContent() }
+                        h.ai.takeovers.layer = takeoverLayer
+                        drawLayer(takeoverLayer)
+                    } else {
+                        drawContent()
+                    }
+                },
+            ) {
+                // A phone (v1.3.5): the slim bar, and the pages as tabs along the bottom — or,
+                // lying down, as a strip down the left, where the height is the deck's.
+                val phone = neue.phone
+                val phoneTall = phone && neue.posture.isTall
+                Column(Modifier.fillMaxSize()) {
+                    if (!immersive) titleBar()
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        if (phone && !phoneTall && !immersive) {
+                            TabBar(neue, vertical = true, onSearch = { neue.paletteOpen = true })
+                        } else if (pinned && !phone) rail()
+                        Box(Modifier.weight(1f)) {
+                            // Siding asked for from anywhere (the builder's web switch, a matchup, the editor's
+                            // own deck menu) opens the Siding page (1.0.40).
+                            LaunchedEffect(h.webs.sidingAsked) { if (h.webs.sidingAsked > 0) neue.go(Page.SIDING) }
+                            // Another deck on the builder: the Siding page sides it, not the one asked for before (1.0.42).
+                            LaunchedEffect(state.deckId) { if (h.webs.sidingDeckId != null && h.webs.sidingDeckId != state.deckId) h.webs.sidingDeckId = null }
+                            Crossfade(neue.page, animationSpec = tween(MuMotion.PAGE, easing = MuMotion.ease), label = "page") { page ->
+                                when (page) {
+                                    Page.DECKS -> DecksPage(h.deps, state, neue, h.decksReload, hidden = h.webs.library.deckIds, onDuplicated = { from, to ->
+                                        if (neue.prefs.ai.enabled) h.ai.carryLearning(from, to)
+                                        h.carryMeasurements(from, to)
+                                    })
+                                    Page.BUILDER -> BuilderPage(state, neue, h.drag, h::setSearchEffects, ai = { m -> AiPanel(h, m, edge = false) })
+                                    Page.SIDING -> SidingPage(h.webs, state, neue, h.decksReload, onSave = { h.run(DeskAction.SAVE) }, holders = h)
+                                    Page.FORMAT -> FormatPage(h.deps, h.webs, state, neue, h.decksReload, onOpenDeck = h::openDeck)
+                                    Page.PREP -> PrepPage(h.prep, h.webs, state, neue, h.decksReload, { day -> h.legalityRules(neue.prefs.copy(legalAsOf = day), state.format) }, rememberMistakes(h))
+                                    Page.PRESENT -> PresentPage(h)
+                                    Page.DUEL -> DuelPage(h)
+                                    Page.WORLD -> WorldPage(h)
+                                    Page.SHOOTOUT -> ShootoutPage(h)
+                                    Page.MAPPER -> MapperPage(h)
+                                    Page.SETTINGS -> SettingsPage(
+                                        state,
+                                        neue,
+                                        SettingsHost(
+                                            version = Platform.version,
+                                            dataDir = Platform.dataDir.absolutePath,
+                                            updateStatus = h.updates.status,
+                                            checking = h.updates.checking,
+                                            onCheckUpdates = { h.updates.check(userInitiated = true) },
+                                            onReportIssue = { Platform.reportIssue() },
+                                            onOpenDataDir = { Platform.open(Platform.dataDir) },
+                                            onSearchEffects = h::setSearchEffects,
+                                            art = h.art,
+                                            ai = h.ai,
+                                            sync = h.sync,
+                                            backups = h.backups,
+                                            lounge = h.lounge,
+                                            diagnostics = h.diagnostics,
+                                            site = h.site,
+                                            operator = if (OperatorPlatform.available) h.operator else null,
+                                            onSetupAgain = { scope.launch { h.offerStart(again = true) } },
+                                        ),
+                                    )
+                                }
                             }
+                            Drawers(state, neue, eventForRules(h.prep.doc.events, h.prep.doc.activeEvent, state.today))
                         }
-                        Drawers(state, neue, eventForRules(h.prep.doc.events, h.prep.doc.activeEvent, state.today))
+                        // Ai's panel (1.0.43): docked beside every page, the page re-fitting beside it —
+                        // in immersive mode too (1.0.46); on a phone it is a sheet.
+                        // On the builder Ai is docked in the side column's place, at whole modules (LAYOUT.md §4): BuilderPage draws it.
+                        if (neue.aiDocked && neue.page != Page.BUILDER) {
+                            AiPanel(h, Modifier.width((neue.prefs.ai.panelWidth / neue.prefs.scale).dp).fillMaxHeight())
+                        }
                     }
-                    // Ai's panel (1.0.43): docked beside every page, the page re-fitting beside it —
-                    // in immersive mode too (1.0.46); on a phone it is a sheet.
-                    // On the builder Ai is docked in the side column's place, at whole modules (LAYOUT.md §4): BuilderPage draws it.
-                    if (neue.aiDocked && neue.page != Page.BUILDER) {
-                        AiPanel(h, Modifier.width((neue.prefs.ai.panelWidth / neue.prefs.scale).dp).fillMaxHeight())
-                    }
+                    // Put away while the keyboard is up: the dock's field sits on the keyboard, not on the tabs.
+                    if (phoneTall && !immersive && !imeOpen) TabBar(neue)
                 }
-                // Put away while the keyboard is up: the dock's field sits on the keyboard, not on the tabs.
-                if (phoneTall && !immersive && !imeOpen) TabBar(neue)
-            }
 
-            // The bars that fold away slide over the page rather than pushing it:
-            // a bar that pushed would re-fit the deck, and every card would jump.
-            val out = neue.revealed.let { if (neue.railHeld) it.copy(left = true) else it }
-            if (immersive) {
-                val top by animateFloatAsState(if (out.top) 1f else 0f, tween(MuMotion.BASE, easing = MuMotion.ease), label = "top")
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { measured.top = it.height }
-                        .offset { IntOffset(0, (-(1f - top) * (measured.top + 2)).toInt()) }
-                        .hold(),
-                ) {
-                    titleBar()
-                }
-            }
-            if (!pinned) {
-                val left by animateFloatAsState(if (out.left) 1f else 0f, tween(MuMotion.BASE, easing = MuMotion.ease), label = "rail")
-                val railPx = with(density) { (if (neue.touchFirst) MuShell.strip else MuShell.rail).roundToPx() }
-                if (left > 0.001f) {
-                    Box(
+                // The bars that fold away slide over the page rather than pushing it:
+                // a bar that pushed would re-fit the deck, and every card would jump.
+                val out = neue.revealed.let { if (neue.railHeld) it.copy(left = true) else it }
+                if (immersive) {
+                    val top by animateFloatAsState(if (out.top) 1f else 0f, tween(MuMotion.BASE, easing = MuMotion.ease), label = "top")
+                    Column(
                         Modifier
-                            .padding(top = if (immersive) 0.dp else MuShell.top)
-                            .fillMaxHeight()
-                            .offset { IntOffset((-(1f - left) * (railPx + 2)).toInt(), 0) },
+                            .fillMaxWidth()
+                            .onSizeChanged { measured.top = it.height }
+                            .offset { IntOffset(0, (-(1f - top) * (measured.top + 2)).toInt()) }
+                            .hold(),
                     ) {
-                        rail()
+                        titleBar()
                     }
                 }
-            }
+                if (!pinned) {
+                    val left by animateFloatAsState(if (out.left) 1f else 0f, tween(MuMotion.BASE, easing = MuMotion.ease), label = "rail")
+                    val railPx = with(density) { (if (neue.touchFirst) MuShell.strip else MuShell.rail).roundToPx() }
+                    if (left > 0.001f) {
+                        Box(
+                            Modifier
+                                .padding(top = if (immersive) 0.dp else MuShell.top)
+                                .fillMaxHeight()
+                                .offset { IntOffset((-(1f - left) * (railPx + 2)).toInt(), 0) },
+                        ) {
+                            rail()
+                        }
+                    }
+                }
 
-            // The card in the air: drawn where the pointer is, lifted off the page and
-            // leaning back against the motion (DeskLean.carried) — kai's one
-            // exception to Master UI's stillness, and only ever on a card.
-            // A finger's card rides above the finger, where it can be seen, and lands where it
-            // is drawn (touch swarm, rec 12: CarryOffset); a mouse's is centred on the pointer.
-            // Its own composable (1.0.92): the pointer is read as it is placed, not here, so the
-            // shell does not recompose on every move of a carried card.
-            val carry = rememberCarryMotion(h.drag)
-            h.drag.held?.let { held -> CarriedCard(h.drag, held, carry, state.format, neue.prefs.foil, state.marks) }
+                // The card in the air: drawn where the pointer is, lifted off the page and
+                // leaning back against the motion (DeskLean.carried) — kai's one
+                // exception to Master UI's stillness, and only ever on a card.
+                // A finger's card rides above the finger, where it can be seen, and lands where it
+                // is drawn (touch swarm, rec 12: CarryOffset); a mouse's is centred on the pointer.
+                // Its own composable (1.0.92): the pointer is read as it is placed, not here, so the
+                // shell does not recompose on every move of a carried card.
+                val carry = rememberCarryMotion(h.drag)
+                h.drag.held?.let { held -> CarriedCard(h.drag, held, carry, state.format, neue.prefs.foil, state.marks) }
 
-            // Ai on a phone: the whole screen, over the page and under its dialogs (1.0.43).
-            if (neue.aiSheet) AiPanel(h, Modifier.fillMaxSize(), phone = true)
-            // The setup offered on opening (1.0.69): under Ai's own setup, which its Ai step can open.
-            if (neue.starting) StartScreen(h, Modifier.fillMaxSize())
-            // Ai's first setup takes the whole window, bars and all (1.0.45).
-            if (neue.aiSetup) AiSetupScreen(h.ai, Modifier.fillMaxSize())
-            // The reader's guide, read as a book over the whole window (1.0.67); the card viewer opens over it.
-            neue.reading?.let { BookReader(h, it, Modifier.fillMaxSize()) }
-            if (neue.prefs.ai.enabled) {
-                AiFaceClock(h.ai)
-                MemoryDialog(h.ai)
-                ReviewDialog(h.ai)
-                TuneLauncher(h.ai)
-                CourseMonitor(h.ai)
-                ReplayLibraryDialog(h.ai) { e, n -> h.playDbReplay(e, n) }
-                ProfileLauncher(h.ai)
-                LivingDocDialog(h.ai)
-                TrustDialog(h.ai)
-                SwarmJournalDialog(h)
-                SwarmStartDialog(h)
-                SeminarStartDialog(h)
-                SeminarsDialog(h)
-                CrewStartDialog(h.ai)
-                SitePublishDialog(h.site)
-                RemotePanel(h.ai)
-                PictureDialog(h.ai)
-                ContextPanel(h.ai)
-                VoiceDialog(h.ai)
-                QuickSettings(h.ai)
-            } else {
-                // The duel's push-to-talk asks for the speech model whether or not Ai is on (1.0.87).
-                if (h.ai.voiceForDuel) VoiceDialog(h.ai)
-            }
-            if (neue.prefs.ai.enabled) {
-                if (h.ai.forgetAsked) {
+                // Ai on a phone: the whole screen, over the page and under its dialogs (1.0.43).
+                if (neue.aiSheet) AiPanel(h, Modifier.fillMaxSize(), phone = true)
+                // The setup offered on opening (1.0.69): under Ai's own setup, which its Ai step can open.
+                if (neue.starting) StartScreen(h, Modifier.fillMaxSize())
+                // Ai's first setup takes the whole window, bars and all (1.0.45).
+                if (neue.aiSetup) AiSetupScreen(h.ai, Modifier.fillMaxSize())
+                // The reader's guide, read as a book over the whole window (1.0.67); the card viewer opens over it.
+                neue.reading?.let { BookReader(h, it, Modifier.fillMaxSize()) }
+                if (neue.prefs.ai.enabled) {
+                    AiFaceClock(h.ai)
+                    MemoryDialog(h.ai)
+                    ReviewDialog(h.ai)
+                    TuneLauncher(h.ai)
+                    CourseMonitor(h.ai)
+                    ReplayLibraryDialog(h.ai) { e, n -> h.playDbReplay(e, n) }
+                    ProfileLauncher(h.ai)
+                    LivingDocDialog(h.ai)
+                    TrustDialog(h.ai)
+                    SwarmJournalDialog(h)
+                    SwarmStartDialog(h)
+                    SeminarStartDialog(h)
+                    SeminarsDialog(h)
+                    CrewStartDialog(h.ai)
+                    SitePublishDialog(h.site)
+                    RemotePanel(h.ai)
+                    PictureDialog(h.ai)
+                    ContextPanel(h.ai)
+                    VoiceDialog(h.ai)
+                    QuickSettings(h.ai)
+                } else {
+                    // The duel's push-to-talk asks for the speech model whether or not Ai is on (1.0.87).
+                    if (h.ai.voiceForDuel) VoiceDialog(h.ai)
+                }
+                if (neue.prefs.ai.enabled) {
+                    if (h.ai.forgetAsked) {
+                        MuDialog(
+                            title = "Forget everything",
+                            onDismiss = { h.ai.forgetAsked = false },
+                            width = 384.dp,
+                            description = "${h.ai.name}'s memory, the skills it wrote and every conversation will be deleted. Its connections stay. This cannot be undone.",
+                            footer = {
+                                MuButton("Cancel", { h.ai.forgetAsked = false }, variant = BtnVariant.GHOST)
+                                MuButton("Forget", {
+                                    h.ai.forgetAsked = false
+                                    h.ai.forgetEverything()
+                                    neue.note = Note("${h.ai.name} forgot everything")
+                                }, variant = BtnVariant.PRIMARY)
+                            },
+                        ) {}
+                    }
+                }
+                if (neue.helpOpen) HelpDialog { neue.helpOpen = false }
+                neue.qr?.let { shown ->
+                    QrDialog(
+                        shown,
+                        onCopy = {
+                            CardActions.copy(shown.ydke)
+                            neue.note = com.kaiharimoto.neue.Note("YDKe code copied")
+                        },
+                        onDismiss = { neue.qr = null },
+                    )
+                }
+                neue.confirmRemoveArt?.let { (card, k) ->
                     MuDialog(
-                        title = "Forget everything",
-                        onDismiss = { h.ai.forgetAsked = false },
+                        title = "Remove your picture",
+                        onDismiss = { neue.confirmRemoveArt = null },
                         width = 384.dp,
-                        description = "${h.ai.name}'s memory, the skills it wrote and every conversation will be deleted. Its connections stay. This cannot be undone.",
+                        description = "Your picture for “${card.name}” will be deleted from this ${if (neue.touchFirst) "tablet" else "computer"}. This cannot be undone.",
                         footer = {
-                            MuButton("Cancel", { h.ai.forgetAsked = false }, variant = BtnVariant.GHOST)
-                            MuButton("Forget", {
-                                h.ai.forgetAsked = false
-                                h.ai.forgetEverything()
-                                neue.note = Note("${h.ai.name} forgot everything")
+                            MuButton("Cancel", { neue.confirmRemoveArt = null }, variant = BtnVariant.GHOST)
+                            MuButton("Remove", {
+                                neue.confirmRemoveArt = null
+                                neue.chooseArt(card, card.id.value)
+                                h.customArt.remove(card.id.value, k)
                             }, variant = BtnVariant.PRIMARY)
                         },
                     ) {}
                 }
-            }
-            if (neue.helpOpen) HelpDialog { neue.helpOpen = false }
-            neue.qr?.let { shown ->
-                QrDialog(
-                    shown,
-                    onCopy = {
-                        CardActions.copy(shown.ydke)
-                        neue.note = com.kaiharimoto.neue.Note("YDKe code copied")
-                    },
-                    onDismiss = { neue.qr = null },
-                )
-            }
-            neue.confirmRemoveArt?.let { (card, k) ->
-                MuDialog(
-                    title = "Remove your picture",
-                    onDismiss = { neue.confirmRemoveArt = null },
-                    width = 384.dp,
-                    description = "Your picture for “${card.name}” will be deleted from this ${if (neue.touchFirst) "tablet" else "computer"}. This cannot be undone.",
-                    footer = {
-                        MuButton("Cancel", { neue.confirmRemoveArt = null }, variant = BtnVariant.GHOST)
-                        MuButton("Remove", {
-                            neue.confirmRemoveArt = null
-                            neue.chooseArt(card, card.id.value)
-                            h.customArt.remove(card.id.value, k)
-                        }, variant = BtnVariant.PRIMARY)
-                    },
-                ) {}
-            }
-            GroupSetRenameDialog(state, neue)
-            neue.versionsOf?.let { (id, name) -> VersionsDialog(h, id, name) { neue.versionsOf = null } }
-            neue.confirmDelete?.let { (id, name) ->
-                MuDialog(
-                    title = "Delete deck",
-                    onDismiss = { neue.confirmDelete = null },
-                    width = 384.dp,
-                    description = "“$name” will be removed from this computer. This cannot be undone.",
-                    footer = {
-                        MuButton("Cancel", { neue.confirmDelete = null }, variant = BtnVariant.GHOST)
-                        MuButton("Delete", {
-                            neue.confirmDelete = null
-                            scope.launch {
-                                h.deps.deckRepository.delete(id)
-                                // Everything Ai learned about the deck goes with it: one list (W.1a, DeckLearning).
-                                h.ai.forgetDeckLearning(id)
-                                // Its Shootout trials too (1.1.2), and its goldfish's targets and results (Phase D step 4).
-                                h.shootout.forgetDeck(id)
-                                h.effects.forgetDeck(id)
-                                if (h.mapperStarted) h.mapper.forgetDeck(id)
-                                // And its versions (Phase G, G.8).
-                                h.forgetVersions(id)
-                                // A guide of it on the person's site comes down: nothing is left to update it from (§4φ).
-                                h.site.forgetDeck(id)
-                                if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
-                                    neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }
+                GroupSetRenameDialog(state, neue)
+                neue.versionsOf?.let { (id, name) -> VersionsDialog(h, id, name) { neue.versionsOf = null } }
+                neue.confirmDelete?.let { (id, name) ->
+                    MuDialog(
+                        title = "Delete deck",
+                        onDismiss = { neue.confirmDelete = null },
+                        width = 384.dp,
+                        description = "“$name” will be removed from this computer. This cannot be undone.",
+                        footer = {
+                            MuButton("Cancel", { neue.confirmDelete = null }, variant = BtnVariant.GHOST)
+                            MuButton("Delete", {
+                                neue.confirmDelete = null
+                                scope.launch {
+                                    h.deps.deckRepository.delete(id)
+                                    // Everything Ai learned about the deck goes with it: one list (W.1a, DeckLearning).
+                                    h.ai.forgetDeckLearning(id)
+                                    // Its Shootout trials too (1.1.2), and its goldfish's targets and results (Phase D step 4).
+                                    h.shootout.forgetDeck(id)
+                                    h.effects.forgetDeck(id)
+                                    if (h.mapperStarted) h.mapper.forgetDeck(id)
+                                    // And its versions (Phase G, G.8).
+                                    h.forgetVersions(id)
+                                    // A guide of it on the person's site comes down: nothing is left to update it from (§4φ).
+                                    h.site.forgetDeck(id)
+                                    if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
+                                        neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }
+                                    }
+                                    // The builder is never left empty while the library has a deck to open.
+                                    if (state.deckId == id) {
+                                        val next = StartingDeck.pick(h.deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
+                                        if (next != null) state.load(next) else state.newDeck()
+                                    }
+                                    h.decksReload++
                                 }
-                                // The builder is never left empty while the library has a deck to open.
-                                if (state.deckId == id) {
-                                    val next = StartingDeck.pick(h.deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
-                                    if (next != null) state.load(next) else state.newDeck()
-                                }
-                                h.decksReload++
-                            }
-                        }, variant = BtnVariant.PRIMARY)
-                    },
-                ) {}
-            }
-            if (h.updates.dialogOpen) UpdateDialog(h.updates)
-            if (neue.paletteOpen) CommandPalette(h::commands) { neue.paletteOpen = false }
-            if (immersive) {
-                ZenReset(
-                    h.zen,
-                    hasGroups = state.groups.groups.isNotEmpty(),
-                    onLeave = { h.wake() },
-                    labels = neue.prefs.zenLabels,
-                    onLabels = { neue.update { it.copy(zenLabels = !it.zenLabels) } },
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                    always = neue.touchFirst,
-                    onLeaveFullScreen = if (neue.touchFirst) ({ h.wake(); h.run(DeskAction.IMMERSIVE) }) else null,
-                )
-            }
-            // The box being dragged over the table in deep zen: a hairline and the faintest wash.
-            h.zen.marquee?.let { box ->
-                Canvas(Modifier.fillMaxSize()) {
-                    drawRect(c.ink06, box.topLeft, box.size)
-                    drawRect(c.ink, box.topLeft, box.size, style = Stroke(1.dp.toPx()))
+                            }, variant = BtnVariant.PRIMARY)
+                        },
+                    ) {}
+                }
+                if (h.updates.dialogOpen) UpdateDialog(h.updates)
+                if (neue.paletteOpen) CommandPalette(h::commands) { neue.paletteOpen = false }
+                if (immersive) {
+                    ZenReset(
+                        h.zen,
+                        hasGroups = state.groups.groups.isNotEmpty(),
+                        onLeave = { h.wake() },
+                        labels = neue.prefs.zenLabels,
+                        onLabels = { neue.update { it.copy(zenLabels = !it.zenLabels) } },
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                        always = neue.touchFirst,
+                        onLeaveFullScreen = if (neue.touchFirst) ({ h.wake(); h.run(DeskAction.IMMERSIVE) }) else null,
+                    )
+                }
+                // The box being dragged over the table in deep zen: a hairline and the faintest wash.
+                h.zen.marquee?.let { box ->
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawRect(c.ink06, box.topLeft, box.size)
+                        drawRect(c.ink, box.topLeft, box.size, style = Stroke(1.dp.toPx()))
+                    }
+                }
+                SearchStudio(state, neue)
+                CardViewer(state, neue)
+                // The question being written (Phase G, G.3): over the builder, under the viewer's own windows.
+                com.kaiharimoto.neue.builder.GoalDialog(state)
+                // Over the viewer it was opened from (v1.3.6).
+                com.kaiharimoto.neue.builder.Showcase(state, neue)
+                // Over the viewer and the pop-out, whose art row opens it (1.0.34).
+                neue.cropping?.let { (card, picture) ->
+                    ArtCropDialog(
+                        card = card,
+                        initial = picture,
+                        // The printing whose frame is kept: the artwork chosen, when the pool knows it.
+                        base = CardArt.show(
+                            card,
+                            neue.prefs.arts[card.id.value]?.takeIf { it > 0 }?.let { CardId(it) },
+                        ),
+                        custom = h.customArt,
+                        library = h.art,
+                        touch = neue.touchFirst,
+                        onChosen = { choice ->
+                            neue.cropping = null
+                            neue.chooseArt(card, choice)
+                        },
+                        onNote = { neue.note = Note(it) },
+                        onDismiss = { neue.cropping = null },
+                    )
+                }
+                // A presentation playing, over everything but its own menus (1.0.70).
+                PresentOverlay(h)
+                MenuLayer(neue.menu) { neue.menu = null }
+                // Groups' Share of the deck, beside the menu it came from (LAYOUT.md §3).
+                neue.sharesAt?.let { at ->
+                    AnchoredBox(at, { neue.sharesAt = null }) {
+                        Box(Modifier.width(PaneBudget.COLUMN.dp).hold().padding(NuGrid.gutter)) { GroupSlides(state, neue) }
+                    }
+                }
+                OverlayLayer(h.overlays)
+
+                // On an upright phone a toast stands clear of the tabs: there its Undo lay over Shootout and Settings, and a
+                // tap meant for a tab undid the removal (the red team, 2026-10).
+                val overTabs = neue.phone && neue.posture.isTall && !neue.immersive
+                Toasts(h, Modifier.align(Alignment.BottomEnd).imePadding().padding(end = if (neue.phone) 12.dp else 24.dp, bottom = if (overTabs) PHONE_TABS + 12.dp else 24.dp))
+                if (neue.frameMeter) FrameMeter(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp))
+                // A seminar recording (kai, 2026-12): its bar on every page, at the window's foot, clear of the chrome over the deck.
+                SeminarBar(h, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+                // The deck picture, drawn out of sight where the platform draws it in the window (the tablet and phone, I.2).
+                h.shots.Host()
+
+                // Long jobs the whole window waits on: the cursor ticks and says so.
+                val job = when {
+                    h.updates.downloading -> "Downloading" to h.updates.progress?.let { it * 100f }
+                    h.shots.taking -> "Exporting" to null
+                    else -> null
+                }
+                LaunchedEffect(job) { if (job == null) h.cursor.clearBusy() else h.cursor.setBusy(job.first, job.second) }
+                // Chessy's copies, over the page and its menus, under the cursor (kai, 2026-10)
+                if (neue.prefs.ai.enabled && neue.prefs.ai.persona == com.kaiharimoto.mastertool.core.prefs.AiPrefs.PERSONA_CHESSY) {
+                    com.kaiharimoto.neue.ai.chessy.ChessyCrewLayer(h.ai.crew)
+                    com.kaiharimoto.neue.ai.chessy.ChessyAmieLayer(h.ai)
                 }
             }
-            SearchStudio(state, neue)
-            CardViewer(state, neue)
-            // The question being written (Phase G, G.3): over the builder, under the viewer's own windows.
-            com.kaiharimoto.neue.builder.GoalDialog(state)
-            // Over the viewer it was opened from (v1.3.6).
-            com.kaiharimoto.neue.builder.Showcase(state, neue)
-            // Over the viewer and the pop-out, whose art row opens it (1.0.34).
-            neue.cropping?.let { (card, picture) ->
-                ArtCropDialog(
-                    card = card,
-                    initial = picture,
-                    // The printing whose frame is kept: the artwork chosen, when the pool knows it.
-                    base = CardArt.show(
-                        card,
-                        neue.prefs.arts[card.id.value]?.takeIf { it > 0 }?.let { CardId(it) },
-                    ),
-                    custom = h.customArt,
-                    library = h.art,
-                    touch = neue.touchFirst,
-                    onChosen = { choice ->
-                        neue.cropping = null
-                        neue.chooseArt(card, choice)
-                    },
-                    onNote = { neue.note = Note(it) },
-                    onDismiss = { neue.cropping = null },
-                )
-            }
-            // A presentation playing, over everything but its own menus (1.0.70).
-            PresentOverlay(h)
-            MenuLayer(neue.menu) { neue.menu = null }
-            // Groups' Share of the deck, beside the menu it came from (LAYOUT.md §3).
-            neue.sharesAt?.let { at ->
-                AnchoredBox(at, { neue.sharesAt = null }) {
-                    Box(Modifier.width(PaneBudget.COLUMN.dp).hold().padding(NuGrid.gutter)) { GroupSlides(state, neue) }
-                }
-            }
-            OverlayLayer(h.overlays)
-
-            // On an upright phone a toast stands clear of the tabs: there its Undo lay over Shootout and Settings, and a
-            // tap meant for a tab undid the removal (the red team, 2026-10).
-            val overTabs = neue.phone && neue.posture.isTall && !neue.immersive
-            Toasts(h, Modifier.align(Alignment.BottomEnd).imePadding().padding(end = if (neue.phone) 12.dp else 24.dp, bottom = if (overTabs) PHONE_TABS + 12.dp else 24.dp))
-            if (neue.frameMeter) FrameMeter(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp))
-            // A seminar recording (kai, 2026-12): its bar on every page, at the window's foot, clear of the chrome over the deck.
-            SeminarBar(h, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
-            // The deck picture, drawn out of sight where the platform draws it in the window (the tablet and phone, I.2).
-            h.shots.Host()
-
-            // Long jobs the whole window waits on: the cursor ticks and says so.
-            val job = when {
-                h.updates.downloading -> "Downloading" to h.updates.progress?.let { it * 100f }
-                h.shots.taking -> "Exporting" to null
-                else -> null
-            }
-            LaunchedEffect(job) { if (job == null) h.cursor.clearBusy() else h.cursor.setBusy(job.first, job.second) }
-            // Chessy's copies, over the page and its menus, under the cursor (kai, 2026-10)
-            if (neue.prefs.ai.enabled && neue.prefs.ai.persona == com.kaiharimoto.mastertool.core.prefs.AiPrefs.PERSONA_CHESSY) {
-                com.kaiharimoto.neue.ai.chessy.ChessyCrewLayer(h.ai.crew)
-                com.kaiharimoto.neue.ai.chessy.ChessyAmieLayer(h.ai)
-            }
+            // Chessy's takeover, over the whole app, under the cursor
+            if (neue.prefs.ai.enabled) com.kaiharimoto.neue.ai.chessy.TakeoverLayer(h.ai)
+            // Last in the window, over everything in it.
+            CursorLayer(h.cursor)
         }
-        // Chessy's takeover, over the whole app, under the cursor
-        if (neue.prefs.ai.enabled) com.kaiharimoto.neue.ai.chessy.TakeoverLayer(h.ai)
-        // Last in the window, over everything in it.
-        CursorLayer(h.cursor)
     }
 }
 

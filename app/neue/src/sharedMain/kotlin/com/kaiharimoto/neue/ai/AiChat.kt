@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.theme.HoldGroundWhile
+import com.kaiharimoto.neue.theme.GroundRest
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Label
@@ -220,6 +222,8 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
         rows(session?.turns.orEmpty(), session?.summarized ?: 0, session?.summary.orEmpty(), session?.carriedFrom != null, session?.checks.orEmpty())
     }
     val list = rememberLazyListState()
+    // Material's ground holds still while the conversation scrolls (MATERIAL.md §6).
+    HoldGroundWhile(GroundRest.Why.SCROLL) { list.isScrollInProgress }
     val tail = rows.size + (if (ai.streaming.isNotEmpty()) 1 else 0) + (if (ai.reasoning.isNotEmpty()) 1 else 0) + ai.todos.size + (if (crewShown(ai) != null) 1 else 0) + (if (ai.confirm != null) 1 else 0) + (if (ai.question != null) 1 else 0) + (if (ai.problem != null) 1 else 0) + ai.activity.size
     // It keeps up with Ai only while the reader is at the end (1.0.61, `ChatFollow`): a scroll the
     // reader lets go of elsewhere is left alone, and the end is the end, not the newest item's top.

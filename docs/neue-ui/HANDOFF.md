@@ -327,8 +327,25 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   identical each, the hash window at its margin.
 - Not measured: the shader path's cost on a GPU. Nothing here has one (CI's studio is software too); the first number is kai's
   desk's, or the soak's.
-- Not yet (part three): `hold` and `recede` live over the page (today they are its flat paper and veil), the yields
-  (`GroundRest`), rung four, Part on a phone's tilt, `MaterialAllocTest`, the `groundMs` and `groundShaderCpuPct` budgets.
+- **On Android** `MaterialShaderAndroidTest` (instrumented, API 33+) draws `material.sksl` through `RuntimeShader` and the
+  hardware renderer against the port's tile, at the desk's bar (§9).
+
+**Material, part three, first pieces** (`MATERIAL.md` §6, §10):
+- **The yields** are `GroundRest` (`:table`, beside the ground): counted holds by reason — a carry (`NeueDrag.held`), the
+  pool's and the conversation's scroll, the deck's zoom re-fit, zen's cards picked up or boxed, and the memory guard past
+  its warning. `HoldGroundWhile` reads its state in a `snapshotFlow`, never in composition. Both loops rest on
+  `GroundRest.awaitMoving`, which waits on `Ambient.awake` itself (`AmbientLoopLawTest` accepts it by name).
+  `GroundRestTest` holds the counting and a ground that takes no step while held.
+- **Hold and recede, live.** `MaterialTile.setHolds` places the hold grid after the tile is built (the same arithmetic;
+  `MaterialGoldenTest.aHoldAndARecedeGivenLiveDrawAsTheGoldens`). The kit's menus, tips and notices stand on `holdOver()`:
+  on Material the rect is held (two at most) and the ground drawn again over the page there, its alpha a 12 dp blur made
+  of two gradients. Panes keep `hold()`, the flat paper, since two rects would not go round. `recede()` on Material counts
+  a recede (the ground 0.03 darker, layers at 30 %, time at 0.4×, its colour table made again on the shader path) and draws
+  the receded ground over the page at the veil's alpha. A still ground (motion off, or resting) draws its frame again when
+  a hold or recede changes, with no time passing. `LocalMaterialGround` is provided round the window's content.
+  `MaterialOverPageTest`: a menu and a dialog, through the kit, on both paths: 100.0 % of pixels the port's held and
+  receded tiles, within 2 of 255.
+- Not yet: rung four, Part on a phone's tilt, `MaterialAllocTest`, the `groundMs` and `groundShaderCpuPct` budgets.
 
 ## 3. What is decided, and why
 
@@ -437,6 +454,11 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 - **A field at rest shows its start** (`FieldStartTest`, fixed on `da7ccbf`): a group's name field had kept a horizontal
   scroll from an earlier, narrower frame ("abrynth engine" at 900 dp). The kit's `Field` puts its caret at the start while
   unfocused, and at the end when focus arrives by keys, never by a press, which places it where it lands.
+- **A finger's drifting double-tap lands in the gap between two cards** as often as on the neighbour, and no card's box
+  reaches there. The tablet's walk failed on it three runs running (bddd4f0, da7ccbf, d355f23); the trace showed the first
+  tap read card 37 and the second reached nothing; the shots measured the second tap at 772 dp, in the 11 dp gap between
+  columns eight and nine (765 to 776.5), in green runs and red alike. Why it passed before is not known. Fixed by
+  `gapTaps`: a finger's tap in a section's gaps counts with the section's taps (`GapTapTest`, which fails without it).
 - `WindowHandoverTest.aHandoverCalledOffBringsTheTreeBack` is frame-timing and flaky on CI (failed once on `dbf48e2`, passed
   on its re-run and 3 of 3 locally). Re-run, don't chase it.
 
