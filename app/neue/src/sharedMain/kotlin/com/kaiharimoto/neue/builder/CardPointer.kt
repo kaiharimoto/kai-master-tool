@@ -471,6 +471,10 @@ private suspend fun AwaitPointerEventScope.touch(
     } finally {
         press.down = false
     }
+    // Every other end said too (the tablet's walk, 2026-12-08): a second tap the burst never counted ended some other way.
+    if (end != TouchEnd.UP) {
+        taps.trace?.invoke("touch $end down ${down.uptimeMillis % 100_000} at ${((origin.x + down.position.x) / density).toInt()},${((origin.y + down.position.y) / density).toInt()} surface ${taps.hashCode()}")
+    }
     when (end) {
         TouchEnd.UP -> {
             val at = (origin + down.position) / density
