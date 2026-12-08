@@ -28,6 +28,7 @@ import com.kaiharimoto.mastertool.core.ai.report.ReportLog
 import com.kaiharimoto.mastertool.core.ai.report.SessionQuestions
 import com.kaiharimoto.mastertool.core.ai.report.book.BookReview
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.WriteBrief
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
@@ -296,16 +297,7 @@ internal fun matchupBrief(mode: String, name: String, id: String): String =
 /** The writing session's first message: the intensity's chapters, and what is written already. */
 private fun AiState.writeBrief(deck: String, deckId: String?, intensity: TuneIntensity): String {
     val book = deckId?.let { GuideBook.read(files.read(GuideBook.path(it))) }
-    val scope = when (intensity) {
-        TuneIntensity.QUICK -> "chapters 1 to 4 and 7, the main lines only"
-        TuneIntensity.STANDARD -> "every chapter but 9 to 11, every line you know"
-        TuneIntensity.DEEP -> "all eleven chapters, every line, every matchup in the field, every card"
-    }
-    val sofar = when {
-        book == null || book.chapters.isEmpty() -> "Nothing is written yet."
-        else -> "Written so far: ${book.chapters.count { it.written }} of ${book.chapters.size} chapters; continue from the outline."
-    }
-    return "Write the reader's guide for “$deck”: the book a player reads to master it. Intensity: ${intensity.label} — $scope. $sofar"
+    return WriteBrief.of(deck, intensity, book)
 }
 
 fun AiState.bookChanged() {

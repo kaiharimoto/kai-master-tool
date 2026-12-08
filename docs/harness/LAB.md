@@ -1,0 +1,139 @@
+# The harness lab
+
+kai, 2026-12-08: "start autonomous improvement on the harness side of things … really make our output and process efficient
+and accurate", and "build an environment where you can a/b test with the deepseek api … for the guide". The lab measures
+changes to **Ai's own harness** (`core/ai`: the prompt, the skills, the tools, the loop) by A/B trials run inside the app on
+kai's computer, started and read by Claude through the operator. The map of what to try is `docs/harness/AI-HARNESS.md`.
+
+It runs under `docs/AUTONOMY.md`: A1 (a change counts only on a measure the loop did not write), A2 (paired measures), A3
+(decisions kept, reversals on new evidence), A5 (never widens itself), A6 (budgets in code), A8 (name the problem), A11 (one
+at a time).
+
+## 1. What a trial is
+
+Two **arms** — two variants of the harness — doing one **task** (for now: writing the reader's guide, `MODE_WRITE`), on the
+same snapshot of one deck, the same connection and model, under the same budget, **repeats** runs an arm (five by default),
+interleaved A B, B A, A B … so a drift over the hours falls on both arms alike. Pair k is the k-th run of each arm.
+
+A **variant** (`core/ai/lab/HarnessVariant.kt`) is data, not a build: edits of the shipped prompt's `## ` sections, skills'
+words, a skill written into the prompt, the offered tools (narrowed, or widened only within what a lab run answers), the
+loop's numbers (rounds, result cap, pruning), and four named lab behaviours, each off by default:
+
+| Behaviour | Gap | What it does |
+|---|---|---|
+| `clear_written` | H3 | A chapter the book kept is a line in the history once four newer turns stand after it; its words are on disk. |
+| `partial_chapters` | H5 | A chapter keeps the sections that pass; the rest are named with what to fix. |
+| `verify` | H6 | Once, when the run would end, the app's checklist of what the book lacks is the next message. |
+| `facts_up_front` | H7 | The deck's per-card odds, computed by the app, are in the first message, and prove numbers. |
+
+`HarnessVariant()` — id `baseline` — is the shipped harness byte for byte: `LabPromptTest` and `LabTrialTest` hold the
+baseline arm's system prompt equal to `AiState.systemPrompt(connection, MODE_WRITE)` and its tools to the shipped write
+mode's, in order. A variant is checked before a trial is made (`HarnessVariant.problems`) and never names a budget.
+
+## 2. Laws (`LabLawTest`)
+
+- **The shipped path never names a variant.** `PromptBuilder`, `AiRun`, `AiHost`, `AiState` take none; only `core/ai/lab`,
+  `neue/ai/lab`, the holder's line and Settings' section name the lab. Only the lab passes `AgentLoop` a history editor.
+- **Ai can neither start, read nor grade a trial.** No tool, no `DeskAction`, no palette entry, no preference of Ai's reaches
+  it (`lab` is `AiSettings.INTERNAL`). A run is told nothing of the lab: a tool it does not answer says only "This tool is not
+  available in this conversation."
+- **kai's pick is kai's tap**, in the pick view alone; never Claude's, never Ai's.
+- **The budget is kai's**: `NeuePreferences.lab` (`LabPrefs`), device-only, internal, changed only in Settings › The harness
+  lab; the operator's `desk_set_prefs` refuses any change to it (`OperatorReach.REFUSED_PREFS`).
+- **The folder never travels**: `<data>/lab/` is in `InboundPath.DEVICE_FOLDERS` — never synced, backed up or restored.
+- **The real stores are never written.** A trial reads the deck and Ai's stores once, into its snapshot; every run writes only
+  its own folder. `LabTrialTest` hashes the deck's guide notes, its book (kai's is live on his site), the reader's marks, its
+  playbook, its evidence ledger and the site's folder before and after a whole trial: byte for byte the same.
+- **API connections only.** A plan's command-line app runs its own tools through the app's MCP server, which is the real host;
+  a lab run answers every tool itself. Codex never (`BlindWork`).
+
+## 3. A lab run
+
+`neue/ai/lab/LabRun.kt` rebuilds the shipped write run from the snapshot: the shipped prompt (`LabSnapshot.shippedPrompt`)
+with the arm's edits; the shipped first message (`WriteBrief`, shared with `AiTuning`) behind the same `<app_context>`; the
+shipped tool list under kai's tiers, edited; `AgentLoop` with the arm's numbers on a backend of its own (`newBackend`, closed
+after); traced (`tracedFor`, mode `lab`).
+
+Its tools are answered by `LabHost`, deny by default — never `AiHost.run`, whose policy reads the panel's conversation, face
+and crews:
+
+- **its own copies** (`LabTools.LAB_OWN`): `reader_guide` on the run's book (`LabBook`: `BookWriter` and the shipped number
+  check, except that the lab's first message never proves a number), `memory`/`memory_read` on the run's copy of the guide's
+  notes, `skill_view` as the arm words the skills, `todo_write` (never the panel's plan);
+- **reads of the app** (`LabTools.PASS_THROUGH`), by the app's own handlers: `get_deck`, `list_webs`, `get_web`,
+  `get_siding`, `search_cards`, `card_info`, `resolve_cards`, `calculate`, `hand_odds`, `playbook_search`, `playbook_read` —
+  each held to `ToolTier.READ` and never outward; a call naming no deck reads the trial's;
+- **everything else** the shipped mode offers is offered as shipped (its specs are part of a round's cost) and answered
+  "not available", counted.
+
+What differs from a shipped run, on purpose and alike in both arms: no web or rulings fetch (a run never reaches outside the
+app), no questions to the person, a book that starts empty, the context's date and page from the snapshot.
+
+A run stops at its budget (`BUDGET`), and is **void** — not counted, made again — when another of Ai's runs starts beside it.
+A trial refuses to start while the panel answers, Test scores run, a crew, an app job, a course study or a Heavy Swarm
+campaign runs; and refuses a run whose deck changed since the trial was made.
+
+## 4. Files
+
+```
+<data>/lab/
+  variants/<id>.json            what Claude wrote through the operator (baseline is built in)
+  trials/<t>/trial.json         the plan: deck, connection, model, intensity, arms, repeats, seed, judge, why
+  trials/<t>/snapshot.json      the inputs, read once: deck, notes, memory, skills, field, tools, window
+  trials/<t>/runs/<nn>-<arm>/   run.json (cost and calls, never words), book.json, notes.md, transcript.json, measures.json
+  trials/<t>/judge.json         the blind judge's two readings of each pair
+  trials/<t>/picks.json         kai's picks
+  trials/<t>/reading.json       the paired reading
+  pick/<t>-<pair>/              the two books as HTML side by side, for kai's pick
+  log.jsonl                     every trial made, run started and ended, refusal, judge and pick
+  decisions.jsonl               the variant decision log (§6)
+  spend.json                    the day's spend
+```
+
+## 5. Measures and their pairs
+
+Computed by code from a run's book, its record and its transcript (`GuideMeasures`), never by a model (A1); each read beside
+the one it cannot game (A2):
+
+| Measure | Read beside |
+|---|---|
+| (a) accepted: chapters and sections kept, writes refused (numbers, checks) | kai's pick |
+| (b) card truth: names the book plays as the deck's that the deck does not run; a line's steps supported by their card's text (a heuristic, said so) | the blind judge |
+| (c) numbers: the share a tool in the run, the facts or the notes proved | coverage — a book with no numbers proves all of them |
+| (d) coverage: the deck's cards, its roles, lines and starters, the field's matchups, siding ledgers — raw and per thousand words | cost and kai's pick — padding covers |
+| (e) cost: tokens of every kind, output, rounds, tool errors, minutes, cents at list price | (a)–(d) |
+| (f) completion: finished within budget with the intensity's chapters | (a) |
+
+Then the two outside readers:
+
+- **The blind judge**: another API connection the trial names, reading each pair twice, in both orders, told neither arm. A
+  verdict that follows the order is counted as "flipped", and a judge that mostly flips is read as no verdict.
+- **kai's pick**: Settings › The harness lab › Compare opens a pair's two books side by side in the browser — the app's own
+  HTML export, pictures and all, Left and Right by the trial's seed — and kai taps Left, Right or Not now, with a word why.
+  **kai's pick outranks every other measure.**
+
+`LabReading` reads a trial as pairs: per measure the mean difference B − A with a 95 % Student's t interval and the exact sign
+test; "no difference shown" when the interval holds zero, never "the same". Five pairs show only a large difference, and the
+reading says so.
+
+## 6. Decisions (A3)
+
+`lab/decisions.jsonl` (`VariantDecision`): a variant is **adopted** only on a named trial with a reading and kai's own pick
+for it; **reverted** only on a trial made after the adoption; the same decision on a variant within thirty days goes to kai.
+Adopting means changing the shipped code, with its own tests and in a release — never loading a variant file in a normal run.
+
+## 7. Budget (A6)
+
+kai's, in Settings: by default a run may take 8 million tokens of every kind or $2 at list price, a day 60 million or $10.
+A run is stopped at its budget; a day's is judged before each run, a whole run at a time, so a day never ends over its cap by
+more than was already spent. The blind judge's spend counts in the day. On kai's DeepSeek connection (list prices in
+`Prices`, read 2026-12-04) a Quick write run is estimated at 3–4 million tokens, mostly cached, about $0.20 — my word only
+until a run measures it.
+
+## 8. Order of work
+
+1. Done: the variant, the run, the host, the measures, the reading, kai's pick, the laws.
+2. After checkpoint 2 lands on `main` (the operator branch): `desk_lab` for Claude (list, write a variant, make, start, stop,
+   status, results), and the shipped `reader_guide` moved onto the lab's `LabBook` so one handler serves both (checkpoint 2
+   changes `BookWriter`'s `read_chapter` and adds `replace_block`).
+3. The first trial: an A/A (baseline against a copy of itself) to measure the noise, then H1 and H2 (`AI-HARNESS.md` §4).

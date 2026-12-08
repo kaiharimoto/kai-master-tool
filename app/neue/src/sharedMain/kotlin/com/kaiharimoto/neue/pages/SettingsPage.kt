@@ -107,6 +107,8 @@ import com.kaiharimoto.neue.lounge.LoungeCenter
 import com.kaiharimoto.neue.lounge.LoungeSection
 import com.kaiharimoto.neue.operator.OperatorCenter
 import com.kaiharimoto.neue.operator.OperatorSection
+import com.kaiharimoto.neue.ai.lab.LabSection
+import com.kaiharimoto.neue.ai.lab.Labs
 import com.kaiharimoto.neue.site.SitePublisher
 import com.kaiharimoto.neue.site.SiteSection
 import com.kaiharimoto.neue.platform.Diagnostics
@@ -148,6 +150,8 @@ class SettingsHost(
     val site: SitePublisher? = null,
     /** Claude at your desk (Phase K, `K.md` §4): the desk's alone, null on a phone or tablet. */
     val operator: OperatorCenter? = null,
+    /** The harness lab (`docs/harness/LAB.md`): its budget and kai's pick. The desk's alone, null on a phone or tablet. */
+    val lab: Labs? = null,
 )
 
 /**
@@ -356,6 +360,14 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                     Column {
                         SectionTitle(next, "Your site")
                         SiteSection(site) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
+                    }
+                    next++
+                }
+                // The harness lab (docs/harness/LAB.md): its budget, kai's alone, and the books waiting for kai's pick.
+                host.lab?.let { lab ->
+                    Column {
+                        SectionTitle(next, "The harness lab")
+                        LabSection(lab, neue.prefs.lab) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
                     }
                     next++
                 }

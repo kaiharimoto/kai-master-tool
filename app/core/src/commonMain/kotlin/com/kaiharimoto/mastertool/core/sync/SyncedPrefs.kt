@@ -63,6 +63,8 @@ object SyncedPrefs {
         "operator",
         // What draws the window (docs/PERFORMANCE.md §1): this computer's graphics card, never another's.
         "renderer",
+        // The harness lab's budget (docs/harness/LAB.md): the lab runs on this computer, and its budget is kai's here.
+        "lab",
     )
 
     /** Ai's settings that travel; its connections are this device's (their keys never leave it). */

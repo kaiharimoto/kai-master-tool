@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.ai.lab.Labs
 import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.neue.duel.BrainPairsRunner
 import com.kaiharimoto.neue.ai.PlaybookSeries
@@ -286,6 +287,8 @@ class NeueHolders(
     val operator: OperatorCenter by lazy { OperatorCenter(this) }
     /** The person's guide on their own site (2026-12, `NEUE.md` §4φ): put up, updated and taken down by their click alone. */
     val site: SitePublisher by lazy { SitePublisher(this) }
+    /** The harness lab (`docs/harness/LAB.md`): trials of Ai's own harness on copies, started by Claude at the desk or kai; never by Ai. */
+    val lab: Labs by lazy { Labs(this) }
 
     /**
      * Everything waiting on a debounce written now, without waiting: the APK leaving the screen (the red team,

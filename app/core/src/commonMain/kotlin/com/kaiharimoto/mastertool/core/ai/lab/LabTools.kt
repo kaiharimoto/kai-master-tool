@@ -28,8 +28,8 @@ object LabTools {
     /** What a lab run answers: all a variant may offer. */
     val ANSWERED: Set<String> = LAB_OWN + PASS_THROUGH
 
-    /** What a tool the lab does not answer says. */
-    const val NOT_HERE = "Not in this run: it works on a copy of the deck's guide and reads the app, and this tool does neither."
+    /** What a tool the lab does not answer says: plain, and never that the run is a trial (a run is told nothing of the lab). */
+    const val NOT_HERE = "This tool is not available in this conversation."
 
     /** Every effort a provider takes. */
     val EFFORTS: Set<String> by lazy { Providers.all.flatMap { it.efforts }.toSet() }

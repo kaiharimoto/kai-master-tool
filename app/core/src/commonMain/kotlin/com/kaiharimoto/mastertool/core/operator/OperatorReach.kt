@@ -16,8 +16,11 @@ import kotlinx.serialization.json.booleanOrNull
  * Keys are never readable only while nothing it starts can read the disk for it. Pure: the operator asks these before it acts.
  */
 object OperatorReach {
-    /** A setting that names a program to run, or lets code run: never the operator's to change (law 5, and "it cannot widen itself"). */
-    val REFUSED_PREFS = setOf("world", "mapperTrain")
+    /**
+     * A setting that names a program to run, or lets code run: never the operator's to change (law 5, and "it cannot widen
+     * itself") — and the harness lab's budget (`docs/harness/LAB.md`, AUTONOMY A5), which only kai's Settings changes.
+     */
+    val REFUSED_PREFS = setOf("world", "mapperTrain", "lab")
 
     /** Ai's settings that name a program or an address to reach with a key: never the operator's either. */
     val REFUSED_AI_PREFS = setOf("connections", "courseBrowser")
@@ -83,7 +86,8 @@ object OperatorPatch {
             }
         }
         OperatorReach.REFUSED_PREFS.firstOrNull { it in patch }?.let {
-            return "$it is the person's alone: it names a program to run or lets code run (a World's Python, Mapper training)."
+            return if (it == "lab") "lab is kai's alone: the harness lab's budget changes only in Settings, never from here (AUTONOMY A5)."
+            else "$it is the person's alone: it names a program to run or lets code run (a World's Python, Mapper training)."
         }
         // A parent replaced whole — null resets it, any non-object replaces it — touches every refused field under it.
         OperatorReach.REFUSED_UNDER.forEach { (parent, refused) ->

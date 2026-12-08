@@ -45,6 +45,7 @@ data class TrialPlan(
         if (!ID.matches(id)) add("id: lower-case letters, digits and dashes.")
         if (task != GUIDE) add("task: only \"$GUIDE\" is measured in this version.")
         if (arms.size != 2) add("arms: exactly two variants.")
+        if (arms.size == 2 && arms[0] == arms[1]) add("arms: two different variants (an A/A trial runs the baseline beside a copy under another id).")
         if (repeats !in 1..MAX_REPEATS) add("repeats: 1 to $MAX_REPEATS.")
         if (TuneIntensity.entries.none { it.id == intensity }) add("intensity: one of ${TuneIntensity.entries.joinToString { it.id }}.")
         if (deckId.isBlank()) add("deckId: the deck the guide is written for.")

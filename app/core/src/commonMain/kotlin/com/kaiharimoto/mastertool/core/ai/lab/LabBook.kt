@@ -33,12 +33,21 @@ object LabBook {
      * notes' hash), [transcript] (the run's own turns: what its tools computed) and [notes] (the run's copy of the guide's
      * entries, which the shipped check also reads).
      */
-    fun run(input: JsonObject, book: GuideBook, ctx: BookWriter.Context, transcript: List<ChatTurn>, notes: List<String>, partial: Boolean = false): Outcome {
+    fun run(
+        input: JsonObject,
+        book: GuideBook,
+        ctx: BookWriter.Context,
+        transcript: List<ChatTurn>,
+        notes: List<String>,
+        partial: Boolean = false,
+        /** Numbers the app itself put in the run's first message (H7, [LabFacts]): computed by the app, so they prove. */
+        appFacts: List<String> = emptyList(),
+    ): Outcome {
         val w = BookWriter
         val action = ToolArgs.string(input, "action")
         if (action == "write_chapter") {
             val chapter = ToolArgs.element(input, "chapter")
-            val proven = proofs(book, ctx, transcript, notes)
+            val proven = proofs(book, ctx, transcript, notes, appFacts)
             val unsourced = unsourced(chapter, proven)
             if (!partial || unsourced.isEmpty()) {
                 if (unsourced.isNotEmpty()) return Outcome(BookWriter.Result(book, refusal(unsourced.map { it.written }), false), NUMBERS)
@@ -65,10 +74,10 @@ object LabBook {
     /** What a number in the book may be proven by in this run: tools' answers (never the lab's own first message), the facts, the notes. */
     class Proofs(val sources: List<String>, val calculated: List<String>)
 
-    fun proofs(book: GuideBook, ctx: BookWriter.Context, transcript: List<ChatTurn>, notes: List<String>): Proofs {
+    fun proofs(book: GuideBook, ctx: BookWriter.Context, transcript: List<ChatTurn>, notes: List<String>, appFacts: List<String> = emptyList()): Proofs {
         val said = Evidence.sources(transcript).filter { it.tool != Evidence.PERSON }
         return Proofs(
-            said.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + BookWriter.facts(book, ctx) + notes,
+            said.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + BookWriter.facts(book, ctx) + notes + appFacts,
             said.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content },
         )
     }

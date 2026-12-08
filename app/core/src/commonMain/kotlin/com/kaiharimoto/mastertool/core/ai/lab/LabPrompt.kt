@@ -69,7 +69,7 @@ object LabPrompt {
         if (variant.skillsInPrompt.isEmpty()) return prompt
         val written = variant.skillsInPrompt.map { name ->
             val s = skills.firstOrNull { it.name == name } ?: error("No skill $name")
-            "## The skill $name, written in (no need to read it with skill_view)\n" + body(s.body)
+            "## The skill $name, written in (no need to read it with skill_view)\n" + body(demoted(s.body))
         }
         return prompt.trimEnd() + "\n\n" + written.joinToString("").trimEnd() + "\n"
     }
@@ -86,6 +86,12 @@ object LabPrompt {
                 }
             }
         }
+    }
+
+    /** A skill's own headings one level under the section it is written into, so the prompt's `## ` sections stay the prompt's. */
+    fun demoted(body: String): String = body.lines().joinToString("\n") { l ->
+        val marks = l.takeWhile { it == '#' }.length
+        if (marks in 1..5 && l.length > marks && l[marks] == ' ') "#".repeat(maxOf(marks + 1, 3)) + l.substring(marks) else l
     }
 
     private fun one(pieces: List<Piece>, heading: String): Int {

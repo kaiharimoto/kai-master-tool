@@ -172,6 +172,18 @@ class OldDataTest {
     }
 
     @Test
+    fun settingsFromBeforeTheLabReadItsDefaultBudget() {
+        // 1.2.20 and before wrote no `lab` (docs/harness/LAB.md): the harness lab reads kai's default budget, nothing spent.
+        val p = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"INK","renderer":"opengl","operator":{"on":true}}""").sanitised()
+        assertEquals(com.kaiharimoto.mastertool.core.ai.lab.LabPrefs(), p.lab)
+        assertEquals(8_000_000L, p.lab.runTokens)
+        assertEquals(60_000_000L, p.lab.dayTokens)
+        // The lab's own shape reads back as written; a key a later build adds to it is ignored.
+        val lab = prefs.decodeFromString(NeuePreferences.serializer(), """{"lab":{"runTokens":1000,"runCents":5,"dayTokens":9000,"dayCents":50,"later":1}}""").sanitised()
+        assertEquals(com.kaiharimoto.mastertool.core.ai.lab.LabPrefs(1000, 5, 9000, 50), lab.lab)
+    }
+
+    @Test
     fun settingsFromALaterVersionStillReadHere() {
         val future = """{"theme":"PAPER","somethingNew":{"a":1},"ai":{"name":"Kai","futureField":true},"sync":{"service":"folder","folder":"/x","later":2}}"""
         val p = prefs.decodeFromString(NeuePreferences.serializer(), future)

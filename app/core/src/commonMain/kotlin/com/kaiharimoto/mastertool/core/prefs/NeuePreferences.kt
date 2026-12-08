@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.prefs
 
+import com.kaiharimoto.mastertool.core.ai.lab.LabPrefs
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPrefs
@@ -578,6 +579,12 @@ data class NeuePreferences(
      * change takes effect at the next start ([Renderer]). This device's own: a graphics card is not a setting to sync.
      */
     val renderer: String = Renderer.AUTO,
+    /**
+     * The harness lab's budget (`docs/harness/LAB.md`, AUTONOMY A6): what one trial run and one day of the lab may spend. This
+     * device's own and kai's alone: changed only in Settings › Lab, never by Ai (internal), never by Claude at the desk
+     * (`OperatorReach.REFUSED_PREFS`), never by a variant.
+     */
+    val lab: LabPrefs = LabPrefs(),
 ) {
     /**
      * The text size in force: the chosen one, else a size up on a tablet held at arm's

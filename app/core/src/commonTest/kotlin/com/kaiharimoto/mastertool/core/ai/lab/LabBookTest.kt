@@ -98,7 +98,8 @@ class LabBookTest {
         assertTrue(outlined.result.ok)
         assertEquals(2, outlined.result.book.chapters.size)
         val facts = LabBook.run(f.obj("""{"action":"facts"}"""), outlined.result.book, f.ctx, emptyList(), emptyList())
-        assertTrue("set_front" in facts.result.message)
+        // The deck's facts are worked out from the run's deck whether or not roles are set yet: the cards fall under "Other".
+        assertTrue("Deck: 40 cards" in facts.result.message, facts.result.message)
         val front = LabBook.run(
             f.obj("""{"action":"set_front","roles":[{"name":"Starters","cards":[{"card":"Nope Card","copies":3}]}]}"""), outlined.result.book, f.ctx, emptyList(), emptyList(),
         )

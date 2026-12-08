@@ -449,6 +449,7 @@ private fun Shell(h: NeueHolders) {
                                         diagnostics = h.diagnostics,
                                         site = h.site,
                                         operator = if (OperatorPlatform.available) h.operator else null,
+                                        lab = if (OperatorPlatform.available) h.lab else null,
                                         onSetupAgain = { scope.launch { h.offerStart(again = true) } },
                                     ),
                                 )
