@@ -359,6 +359,7 @@ class ArtLibrary(
         tick.trySend(Unit)
         workers = List(WORKERS) {
             scope.launch(Dispatchers.IO) {
+                // not ambient: off the frame thread, a download worker waiting for the library's first scan; it draws nothing
                 while (!scanned) delay(100)
                 // not ambient: off the frame thread: a download worker, waiting on its channel when the queue is empty
                 while (isActive) {

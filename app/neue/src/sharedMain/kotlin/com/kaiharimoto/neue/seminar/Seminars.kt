@@ -308,6 +308,7 @@ class Seminars(private val h: NeueHolders) {
             while (true) {
                 ensureActive()
                 // The microphone in use (the duel's push-to-talk, Ai's voice) shares Whisper: it goes first.
+                // not ambient: off the frame thread, waiting for another microphone to give Whisper back; it draws nothing
                 while (Mic.owner != null && Mic.owner != Mic.SEMINAR) delay(YIELD_MS)
                 val n = minOf((buf.size - size).toLong(), rd.framesLeft)
                 if (n > 0) {

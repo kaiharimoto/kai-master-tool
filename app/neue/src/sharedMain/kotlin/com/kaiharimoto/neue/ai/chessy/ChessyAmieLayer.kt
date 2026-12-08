@@ -409,6 +409,7 @@ fun ChessyAmieLayer(ai: AiState) {
     }
     // the touch marks' clock, asleep when no finger is down and nothing is fading
     LaunchedEffect(touchWake) {
+        // not ambient: a finger's marks fading in her room, only while a touch is down or fading; a touch is input itself
         while (touch.live(now())) withFrameNanos { touchFrame++ }
         touchFrame++
     }
