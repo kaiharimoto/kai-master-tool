@@ -2632,6 +2632,14 @@ and extensive, which is good, and why we need Ai").
   deck is known (`extra`/`side`, passed like `deck`, never stored). **Nothing overlaps or clips**: whatever stands under a line
   that may wrap stands under its real height, engine names break with a hyphen (`BookFlow.hyphenAt`) and the row is as tall as
   they are — `BookLayoutLawTest` holds it on the sample and a stress book, on the phone, the desk and the slides.
+- **The scroll's spacing is board B** (kai, 2026-12-08; `FORMAT.md` §2, `docs/guide/spacing/`): the HTML and the reader lay
+  the book out with a `BookFlow.Scroll` — the phone's body one column, a desk's small labels hung in column 1, and from 1600 px
+  (`WIDE_FROM`; the reader from a 1280 room beside its rail) **the wide desk**: the rail (256, then 64) beside `BookGrid.WIDE`'s
+  ten columns, the words in 2–6, callouts and a formula's words in the margin (7–10, `Item.side`, a row of two in the HTML and
+  the reader), card entries two across, the deck and a too-wide table across all ten (`Item.wide`). Square art is a column
+  beside its words; space is lines (`gapLines`: one, two at a break, two before a section, four before a chapter). The wide
+  desk's ids carry `WIDE_ID`. Measured on the sample: the page is 78 % of what it was at 1920, 81 % at 1366, 90 % on a phone;
+  `BookSpacingTest` holds the rules and `BookLayoutLawTest` all three layouts. The PDF and the slides keep their spacing.
 - **Marks in the words** (`FORMAT.md` §6a, §7): a `[[Name]]` is resolved when drawn by `BookMarks` — a card the pool knows (its
   thumbnail, its frame from the pool: `BookMarks.frame`), then a deck (its cover's thumbnail twice, a 16 × 19 stack), then a term of
   `BookGlossary` (kai's sixteen ink symbols; Set's is the card back) — and set before its name, never ending a line apart from it

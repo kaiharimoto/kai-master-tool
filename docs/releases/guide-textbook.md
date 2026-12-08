@@ -30,6 +30,15 @@ kai, 2026-12-08: the guide is to read "like a scientific paper or a textbook". T
 - **Ai plans an upgrade before it writes one**: for chapters written before these blocks, it lists what each would gain,
   found by title and block, every word kept, and shows the plan before writing.
 
+## Changed: less empty space, on a desk most (kai's pick, board B)
+
+- **The guide reads denser on screens**: on a desk the small labels ("In the lines", "Why it is here") stand in the margin
+  beside their words, a card's picture is a column wide beside its words, card entries go two across, and a table's key
+  stands side by side. On a wide window (1600 px and up on the web page; a wide reader in the app) tips, rulings and choke
+  points stand in a margin beside the paragraph they belong to, and a formula's words beside it. On a phone the words use
+  the whole width. Space is whole lines: one between blocks, two before a section, four before a chapter. On the sample
+  guide the web page is 78 % of its height at 1920, 81 % at 1366 and 90 % on a phone. The PDF and the slides are unchanged.
+
 ## Needs these versions on every synced device
 
 A guide with any of the new kinds needs **neue-v1.2.15 or later on the desktop and v1.4.92 or later on a phone or tablet**,

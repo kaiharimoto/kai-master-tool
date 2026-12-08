@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.ai.report
 
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookGlossary
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
@@ -36,8 +37,9 @@ class BookHtmlTest {
         assertTrue(svgs.size > 20)
         val parser = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
         svgs.forEach { parser.parse(it.byteInputStream()) }
-        // At the phone's column, never wider.
-        svgs.forEach { svg -> assertTrue(Regex("width=\"([\\d.]+)\"").find(svg)!!.groupValues[1].toFloat().let { it <= BookHtml.COLUMN + 0.5f || it == BookHtml.DESK_COLUMN }) }
+        // At the phone's column, never wider; or the desk's words, the wide desk's ten columns or its margin (board B).
+        val widths = setOf(BookHtml.DESK_COLUMN, BookGrid.WIDE.content, BookGrid.MARGIN.content)
+        svgs.forEach { svg -> assertTrue(Regex("width=\"([\\d.]+)\"").find(svg)!!.groupValues[1].toFloat().let { it <= BookHtml.COLUMN + 0.5f || it in widths }) }
         // Each picture once, used where it is shown.
         assertEquals(1, Regex("href=\"data:image/jpeg;base64,AAAA\"").findAll(html).count())
         val uses = Regex("<use href=\"#(p\\d+)\"").findAll(html).map { it.groupValues[1] }.toList()
