@@ -363,7 +363,9 @@ jobs:
             echo "### Studio shots against the last release ($baseline)"
             echo
             echo '```'
-            python3 tools/compare.py "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/studio" "$RUNNER_TEMP/compare" || true
+            python3 tools/compare.py "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/studio" "$RUNNER_TEMP/compare" \
+              --sheet "$RUNNER_TEMP/sheet/contact-sheet.png" \
+              --title "Studio shots: ${GITHUB_SHA::8} on ${GITHUB_REF_NAME}, against the last release ($baseline)" || true
             echo '```'
             echo
             echo "The sheets (before | after, the difference ×12 under them) are the studio-compare artifact."
@@ -391,6 +393,26 @@ jobs:
           path: ${{ runner.temp }}/compare/*.png
           if-no-files-found: ignore
           retention-days: 14
+
+      # One picture for a reviewer (harness PLAN item 4: a slice was accepted unseen because a shot takes four minutes to
+      # make): every shot that moved or is new, labelled, before | after | difference, in an artifact of its own.
+      - name: Upload the contact sheet
+        id: sheet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-contact-sheet
+          path: ${{ runner.temp }}/sheet/contact-sheet.png
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Link the contact sheet
+        if: always() && steps.sheet.outputs.artifact-url
+        run: |
+          {
+            echo "**One picture of what moved:** [the contact sheet](${{ steps.sheet.outputs.artifact-url }}) (a single PNG; \`gh run download ${{ github.run_id }} -n studio-contact-sheet\`)."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # The update, rollback, restart, manual-update and keeper scripts run on a real Windows machine (IMPROVEMENTS #36): every
   # other test reads them as text, and 1.2.19's update waited no time because `timeout` needs a console, which text cannot
