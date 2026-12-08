@@ -133,9 +133,14 @@ data class LoopOptions(
     val verify: Boolean = false,
     /** H7: the deck's facts (reader_guide facts on the snapshot's roles) are in the first message. */
     @SerialName("facts_up_front") val factsUpFront: Boolean = false,
+    /** H13: in a run's last this many rounds, the newest tool result ends with the rounds left ([LabHistory.stepsLeft]); 0 is off. */
+    @SerialName("steps_left") val stepsLeft: Int = 0,
 ) {
     companion object {
         const val CLEAR_AFTER = 4
+
+        /** The most rounds [stepsLeft] may count down: past this it is a nag, not a warning. */
+        const val STEPS_LEFT_MAX = 10
     }
 }
 
@@ -144,6 +149,7 @@ fun HarnessVariant.problems(sections: List<String>, skills: Set<String>, shipped
     if (!HarnessVariant.ID.matches(id)) add("id: lower-case letters, digits and dashes, at most 40, starting with a letter or digit.")
     if (id == HarnessVariant.BASELINE && !isBaseline) add("\"baseline\" is the shipped harness: a variant that changes anything needs its own id.")
     if (id != HarnessVariant.BASELINE && note.isBlank()) add("note: say what it changes and the problem it names (AUTONOMY A8).")
+    if (loop.stepsLeft !in 0..LoopOptions.STEPS_LEFT_MAX) add("loop.steps_left: 0 (off) to ${LoopOptions.STEPS_LEFT_MAX}.")
     prompt.forEachIndexed { i, e ->
         val at = "prompt[$i]"
         if (e.op !in PromptEdit.OPS) add("$at: op is one of ${PromptEdit.OPS.joinToString()}.")

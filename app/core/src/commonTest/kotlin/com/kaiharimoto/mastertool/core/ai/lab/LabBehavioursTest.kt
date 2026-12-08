@@ -54,6 +54,30 @@ class LabBehavioursTest {
     }
 
     @Test
+    fun theRoundsLeftAreSaidOnTheNewestResultOnly() {
+        val turns = listOf(ChatTurn.user("Write the guide."), write("a", "Lines"), result("a", "Read 3 chapters."))
+        val out = LabHistory.stepsLeft(turns, 2)
+        // Only the newest turn changes, so the cached prefix stays as it was.
+        assertEquals(turns.dropLast(1), out.dropLast(1))
+        val told = out.last().toolResults.single()
+        assertTrue(told.content.startsWith("Read 3 chapters.\n\n"))
+        assertTrue(told.content.endsWith(LabHistory.leftLine(2)))
+        assertEquals("a", told.id)
+        // Said once: the next round's call on the same history adds nothing.
+        assertEquals(out, LabHistory.stepsLeft(out, 1))
+        assertTrue(LabHistory.leftLine(1).contains("last"))
+        // Nothing to say it on: the person's words, a provider's own blocks, or no rounds left to count.
+        assertEquals(turns.take(1), LabHistory.stepsLeft(turns.take(1), 2))
+        val opaque = turns.toMutableList().also { it[2] = it[2].copy(parts = it[2].parts + Part.Opaque("anthropic", "{}")) }
+        assertEquals(opaque, LabHistory.stepsLeft(opaque, 2))
+        assertEquals(turns, LabHistory.stepsLeft(turns, 0))
+        // Off by default, and bounded.
+        assertEquals(0, LoopOptions().stepsLeft)
+        val loud = HarnessVariant(id = "nag", note = "n", loop = LoopOptions(stepsLeft = LoopOptions.STEPS_LEFT_MAX + 1))
+        assertTrue(loud.problems(emptyList(), emptySet(), emptySet()).any { it.startsWith("loop.steps_left") })
+    }
+
+    @Test
     fun theChecklistNamesWhatTheBookLacksAndNothingWhenItLacksNothing() {
         val roles = listOf(ReaderGuide.Role("All", f.deck.main.distinct().map { ReaderGuide.RoleCard(it, copies = 1) }))
         val thin = GuideBook("Deck", roles = roles, chapters = listOf(GuideBook.Chapter("a", "Lines"), GuideBook.Chapter("b", "Hands")))

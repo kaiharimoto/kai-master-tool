@@ -29,6 +29,27 @@ object LabHistory {
         }
     }
 
+    /**
+     * Gap H13: the newest turn's last tool result ends with how many rounds the run has left, so a run that reads towards its
+     * limit is told before it hands back nothing. Only the newest turn changes — the prefix every provider caches stays as it
+     * was — and a turn already told is left alone.
+     */
+    fun stepsLeft(turns: List<ChatTurn>, left: Int): List<ChatTurn> {
+        val last = turns.lastOrNull() ?: return turns
+        if (left < 1 || last.role != Role.USER || last.parts.any { it is Part.Opaque }) return turns
+        val i = last.parts.indexOfLast { it is Part.ToolResult }
+        if (i < 0) return turns
+        val result = last.parts[i] as Part.ToolResult
+        if (result.content.contains(LEFT_MARK)) return turns
+        val told = result.copy(content = result.content + "\n\n" + leftLine(left))
+        return turns.dropLast(1) + last.copy(parts = last.parts.toMutableList().also { it[i] = told })
+    }
+
+    const val LEFT_MARK = "(Rounds left in this run:"
+
+    fun leftLine(left: Int): String =
+        "$LEFT_MARK $left. " + if (left == 1) "This is the last: write what you have now.)" else "Write what you have before they run out.)"
+
     private fun written(p: Part.ToolUse): Boolean =
         p.name.removePrefix("mcp__neue__") == "reader_guide" && ToolArgs.string(p.input, "action") == "write_chapter" && p.input["chapter"] is JsonObject
 

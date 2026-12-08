@@ -17,7 +17,7 @@ interleaved A B, B A, A B … so a drift over the hours falls on both arms alike
 
 A **variant** (`core/ai/lab/HarnessVariant.kt`) is data, not a build: edits of the shipped prompt's `## ` sections, skills'
 words, a skill written into the prompt, the offered tools (narrowed, or widened only within what a lab run answers), the
-loop's numbers (rounds, result cap, pruning), and four named lab behaviours, each off by default:
+loop's numbers (rounds, result cap, pruning), words added after the brief, and five named lab behaviours, each off by default:
 
 | Behaviour | Gap | What it does |
 |---|---|---|
@@ -25,10 +25,19 @@ loop's numbers (rounds, result cap, pruning), and four named lab behaviours, eac
 | `partial_chapters` | H5 | A chapter keeps the sections that pass; the rest are named with what to fix. |
 | `verify` | H6 | Once, when the run would end, the app's checklist of what the book lacks is the next message. |
 | `facts_up_front` | H7 | The deck's per-card odds, computed by the app, are in the first message, and prove numbers. |
+| `steps_left` | H13 | In a run's last N rounds (at most 10), the newest tool result ends with the rounds left. Only the newest turn changes, so the cached prefix holds. |
 
 `HarnessVariant()` — id `baseline` — is the shipped harness byte for byte: `LabPromptTest` and `LabTrialTest` hold the
 baseline arm's system prompt equal to `AiState.systemPrompt(connection, MODE_WRITE)` and its tools to the shipped write
 mode's, in order. A variant is checked before a trial is made (`HarnessVariant.problems`) and never names a budget.
+
+A trial also names its **brief**, the first message both arms are given (`LabBriefs`): `baseline-brief`, the shipped one
+(`WriteBrief`, the very text `AiTuning` sends), or `textbook`, kai's ask that the guide read like a textbook or a paper (why
+the deck is good, its strengths and weaknesses, the theory of each card choice and count, the math, a card taught from zero).
+A brief is the same for both arms of a trial; two briefs are compared by two trials, never inside one.
+
+Writing style (`core/ai/style/WritingStyle.kt`, owned here, read by `claude/guide-textbook`'s prose pass) is a section of the
+shipped prompt for every long-writing mode, so a variant removes or rewords it like any section (`no-style`).
 
 ## 2. Laws (`LabLawTest`)
 
@@ -81,7 +90,8 @@ campaign runs; and refuses a run whose deck changed since the trial was made.
   trials/<t>/trial.json         the plan: deck, connection, model, intensity, arms, repeats, seed, judge, why
   trials/<t>/snapshot.json      the inputs, read once: deck, notes, memory, skills, field, tools, window
   trials/<t>/runs/<nn>-<arm>/   run.json (cost and calls, never words), book.json, notes.md, transcript.json, measures.json
-  trials/<t>/judge.json         the blind judge's two readings of each pair
+  trials/<t>/judge.json         the API judge's readings of each pair, both orders, both questions
+  trials/<t>/judge-operator.json  the operator's blind verdicts (kept once, never changed)
   trials/<t>/picks.json         kai's picks
   trials/<t>/reading.json       the paired reading
   pick/<t>-<pair>/              the two books as HTML side by side, for kai's pick
@@ -103,13 +113,21 @@ the one it cannot game (A2):
 | (d) coverage: the deck's cards, its roles, lines and starters, the field's matchups, siding ledgers — raw and per thousand words | cost and kai's pick — padding covers |
 | (e) cost: tokens of every kind, output, rounds, tool errors, minutes, cents at list price | (a)–(d) |
 | (f) completion: finished within budget with the intensity's chapters | (a) |
+| the round of the first kept chapter (`RunRecord.firstChapterRound`): how long a run reads before it writes | (a), (d) |
+| textbook (read off the book's JSON by block type, so a block this build does not know still counts): claims made whole and with evidence, choices with their reason, the Main Deck's cards explained, worked examples, terms defined before use | kai's pick and the judges' "teaches" |
+| style (`WritingStyle.measure`: sentence-length spread, flat runs, stock phrases, filler, dashes, repeated openers) — reported, never a gate | kai's "reads better" |
 
 Then the two outside readers:
 
-- **The blind judge**: another API connection the trial names, reading each pair twice, in both orders, told neither arm. A
-  verdict that follows the order is counted as "flipped", and a judge that mostly flips is read as no verdict.
+- **The judges**, each asked two questions apart — which book **teaches** better, which **reads** better — told neither arm:
+  - an API connection the trial names, reading each pair twice, in both orders. A verdict that follows the order is counted as
+    "flipped", and a judge that mostly flips is read as no verdict. A judge on the trial's own connection and model is allowed
+    and counted, but marked **weak** (it may favour its own writing);
+  - **the operator** (Claude through `desk_lab`), shown each pair twice with Left and Right from the seed, the arms' names
+    withheld until the verdict is kept; a kept verdict is never changed.
 - **kai's pick**: Settings › The harness lab › Compare opens a pair's two books side by side in the browser — the app's own
-  HTML export, pictures and all, Left and Right by the trial's seed — and kai taps Left, Right or Not now, with a word why.
+  HTML export, pictures and all, Left and Right by the trial's seed — and kai taps Left, Right or Not now, with a word why, and
+  may also say which **reads** better.
   **kai's pick outranks every other measure.**
 
 `LabReading` reads a trial as pairs: per measure the mean difference B − A with a 95 % Student's t interval and the exact sign
@@ -132,8 +150,11 @@ until a run measures it.
 
 ## 8. Order of work
 
-1. Done: the variant, the run, the host, the measures, the reading, kai's pick, the laws.
+1. Done: the variant, the run, the host, the measures, the reading, kai's pick, the laws; the briefs, the two judges, the
+   textbook and style measures, the round of the first chapter, `steps_left`.
 2. After checkpoint 2 lands on `main` (the operator branch): `desk_lab` for Claude (list, write a variant, make, start, stop,
    status, results), and the shipped `reader_guide` moved onto the lab's `LabBook` so one handler serves both (checkpoint 2
    changes `BookWriter`'s `read_chapter` and adds `replace_block`).
-3. The first trial: an A/A (baseline against a copy of itself) to measure the noise, then H1 and H2 (`AI-HARNESS.md` §4).
+3. No trial runs until the orchestrator has told kai the budget and the release carrying the lab is installed on kai's PC.
+4. The first trial: an A/A (baseline against a copy of itself) to measure the noise, then H1 and H2, then style with and
+   without, one axis a trial (`AI-HARNESS.md` §4); kai's own runs (§6 there) put reading the whole book before writing next.

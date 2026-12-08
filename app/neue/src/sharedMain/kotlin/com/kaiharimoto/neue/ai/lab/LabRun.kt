@@ -90,13 +90,21 @@ internal class LabRun(
         val model = make(connection)
         try {
             suspend fun loop(history: List<ChatTurn>, used: Int) {
+                // Called once at the top of each round: H3's clearing, then H13's count of the rounds left.
+                var step = used
+                val edit: (List<ChatTurn>) -> List<ChatTurn> = { t ->
+                    val left = steps - step++
+                    val cleared = if (variant.loop.clearWritten) LabHistory.clearWritten(t) else t
+                    if (left <= variant.loop.stepsLeft) LabHistory.stepsLeft(cleared, left) else cleared
+                }
+                val shorten = edit.takeIf { variant.loop.clearWritten || variant.loop.stepsLeft > 0 }
                 val loop = AgentLoop(
                     model, host, maxSteps = (steps - used).coerceAtLeast(1), now = System::currentTimeMillis, budget = snap.window,
                     resultCap = variant.loop.resultCap ?: Compaction.RESULT_CAP,
                     pruneAt = variant.loop.pruneAt ?: AgentLoop.PRUNE_AT,
                     pruneKeep = variant.loop.pruneKeep ?: AgentLoop.PRUNE_KEEP,
                     pruneTo = variant.loop.pruneTo ?: Compaction.PRUNED,
-                    shorten = if (variant.loop.clearWritten) { t -> LabHistory.clearWritten(t) } else null,
+                    shorten = shorten,
                 )
                 loop.run(TurnRequest(system, history, tools, connection.model, effort))
                     .tracedFor(h.ai, "lab", runId, connection)
