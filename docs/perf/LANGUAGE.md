@@ -23,7 +23,8 @@ feels:
 None of these is caused by the language itself, and each has a fix that keeps every pixel and every stored file as it is.
 
 The engine is where Rust is genuinely faster. A faithful port of the duel's physics (§3) ran **1.1 to 2 times as fast** as
-the Kotlin. It used **a tenth of the memory or less** for the same small job, and its slowest moves were a fifth to a tenth as slow.
+the Kotlin. It used **a tenth of the memory or less** for the same small job, its typical move took half the time, and its rare
+slowest moves were usually far shorter.
 That is real, but it is a percentage on part of the work. The biggest single cost in the search (45 % of its time, 56 % of
 what it allocates) is building a text key for every table it visits. Built the same way in Rust it is **no faster**. Built
 field by field instead of as text, it is **3.5 times as fast in Kotlin**, and Rust adds about two times on top of that.
@@ -39,21 +40,22 @@ So the gains are found by changing what the program does, in the language it is 
 |---|---|---|
 | Neue 1.2.18 grew 6 MB a second at rest, to 52 GB, and died 17 times | Skiko 0.144.6 leaks 2 bytes an index on every `drawVertices`. Chessy's face drew through it every step. `ChessyMeshLeakTest`: 84,288 KB for 2,000 calls, none after the fix | None. It is a bug in C++ code under a Java call; any UI library with native code can have one. Fixed in 1.2.19 |
 | The window drew 33+ frames a second all night | The faces' and breathing squares' loops never rested | None. App design; fixed in 1.2.19 (`Ambient`) |
-| Zen draws every frame for ever, focused or not | Studio: one waiter at every vsync; at rest, unfocused or minimised alike | None. App design; a fix is proposed (`PERFORMANCE.md` §2) |
+| Zen draws every frame for ever, focused or not | Studio: one waiter at every vsync; at rest, unfocused or minimised alike | None. App design; a fix is proposed (`PERFORMANCE.md` §2.2) |
 | A search allocates 44 KB an engine move, about 1 GB a second | `EngineProfileTest`: 53 GB allocated in 24 searches. 56 % of it is the text key | Algorithm. The same text key is as costly in Rust (§3) |
 | The collector stops every thread, the window's too, for 20–40 ms during a search | JFR: 67 pauses, median 22.9 ms, worst 39.6 ms (G1) | Partly. The JVM's other collector (generational ZGC) removes them: worst 0.05 ms (§4) |
 
 ### 2.2 "Cards stutter"
 
-Measured in the studio at 1920×1080, in kai's look (`PERFORMANCE.md` §2).
+Measured in the studio at 1920×1080, in kai's look (`PERFORMANCE.md` §2.3).
 
 - **Every pointer move repaints the whole window.** Compose Desktop has no partial redraw. Even a move over blank paper,
   where nothing recomposes, costs a whole repaint. Most GPU interfaces draw whole frames too; browsers are the exception,
   with layers and damage tracking. A Rust interface would not escape this by being Rust.
 - **On top of that, Compose's own work spikes.** Most moves cost 0.5–1.8 ms of composition and layout. Crossing onto a new
   card while hovering costs 14 ms (53 ms worst), because the inspector rebuilds. A carried card crossing into a new cell
-  costs 11 ms, because every card in the deck recomposed. At 144 Hz a frame has 6.9 ms. These spikes are the stutter, and
-  they come from how two screens are put together, not from Kotlin.
+  cost 11 ms, because every card in the deck recomposed. At 144 Hz a frame has 6.9 ms. These spikes are the stutter, and
+  they come from how two screens are put together, not from Kotlin: the carry's is fixed (F1, 6 ms at worst now) by
+  changing which composables a change reaches, in Kotlin, with the same pixels.
 
 ### 2.3 "Opening things is slow"
 
@@ -184,11 +186,11 @@ helps both collectors. The choice is a launcher flag, tried and measured on kai'
 
 | Option | What kai would feel | Memory over days | Risk to correctness and stored data | What is lost |
 |---|---|---|---|---|
-| **A. Kotlin and Compose, fix what is measured** (recommended) | Rest is quiet (1.2.19). Hover and carry spikes go (F1, F2). Zen rests. Searches without pauses (ZGC) and with half the allocation (structural key). Start-up faster with an AOT cache | Bounded heap; native memory flat since the leak was fixed (to be proven on kai's PC). A floor of a few hundred MB stays | Lowest. Each change is small, keeps the same pixels and is held by the existing 5,112 tests and `OldDataTest` | Nothing |
-| **B. Kotlin with a Rust engine through JNI/FFM** | Searches 1.3–2× faster at best (§3), no engine pauses. The window, its frames and opening unchanged | A smaller engine heap. The JVM floor stays | High. Two engines while it is ported, or one big switch. Every decision the engine asks (`Chooser`) becomes a call back across the boundary. The engine's tables, scripts and facts must be marshalled or kept in Rust. The Ai harness, the Shortcut window and thousands of tests read the engine's Kotlin types | A single language; simple debugging across the boundary |
+| **A. Kotlin and Compose, fix what is measured** (recommended) | Rest is quiet (1.2.19). The carry's spike is gone (F1); the hover's can go (F2). Zen rests. Searches without pauses (ZGC) and with half the allocation (structural key). Start-up faster with an AOT cache | Bounded heap; native memory flat since the leak was fixed (to be proven on kai's PC). A floor of a few hundred MB stays | Lowest. Each change is small, keeps the same pixels and is held by the existing 5,112 tests and `OldDataTest` | Nothing |
+| **B. Kotlin with a Rust engine through JNI/FFM** | Searches 1.4–2× faster at best (§3), no engine pauses. The window, its frames and opening unchanged | A smaller engine heap. The JVM floor stays | High. Two engines while it is ported, or one big switch. Every decision the engine asks (`Chooser`) becomes a call back across the boundary. The engine's tables, scripts and facts must be marshalled or kept in Rust. The Ai harness, the Shortcut window and thousands of tests read the engine's Kotlin types | A single language; simple debugging across the boundary |
 | **C. A full Rust rewrite** | After years: a lower memory floor and a faster start. Frames are the GPU's either way | A floor of tens to a couple of hundred MB plus the GPU driver's | Very high. About 294,000 lines of program and 105,000 of tests to write again. Every stored shape older builds wrote must be read again, by new code | Compose, and the Android app's toolkit with it (Rust's UI kits are young: Slint is the most complete on desktop, Android and the web; Iced and egui do not cover Android well). The libraries the app leans on: Skia shaders for the foil, CameraX, ZXing, Rhino, JavaCV, ONNX Runtime, the Anthropic SDK. Each has a Rust counterpart of uneven maturity or none |
 | **D. Kotlin/Native** | Not available: Compose Multiplatform does not draw a native Windows or Linux desktop window | — | — | Windows, where kai works |
-| **E. GraalVM native image of the desktop app** | Start-up in a fraction of a second. Lower memory at rest. The engine slower than the warmed JIT unless profile-guided | Lower | High for a desktop app with JNI libraries (Skiko, SQLite, whisper, ONNX, FFmpeg) and reflection (Rhino, serialization). A missing setting fails at run time, on kai's PC | Fast iteration; some libraries may not work |
+| **E. GraalVM native image of the desktop app** | Start-up in a fraction of a second, and lower memory at rest (not measured here). The engine slower than the warmed JIT unless profile-guided | Lower | High for a desktop app with JNI libraries (Skiko, SQLite, whisper, ONNX, FFmpeg) and reflection (Rhino, serialization). A missing setting fails at run time, on kai's PC | Fast iteration; some libraries may not work |
 | **F. A different renderer** | Skiko already offers Direct3D, OpenGL and software (Settings › Diagnostics › Drawing, 1.2.19). Compose's whole-window frame is the same on each | Driver-dependent | Low (a setting) | Nothing; worth an A/B on kai's PC |
 
 ### How each would work across the three places Neue runs (for B)
@@ -220,4 +222,4 @@ helps both collectors. The choice is a launcher flag, tried and measured on kai'
 - Rust: `cd tools/perf/duel-physics && cargo build --release && ./target/release/duel-physics <dir>/trace.jsonl 20`.
   `--features count` counts allocations, and `--features mimalloc` swaps the allocator.
 - The test classpath: `./gradlew -q -I <init script printing kotlin.targets.jvm.compilations.test.runtimeDependencyFiles> :core:printTestClasspath`
-  (`docs/perf/HANDOFF.md` §4 has the script).
+  (`docs/perf/HANDOFF.md` §7 has the script).
