@@ -1,12 +1,7 @@
 package com.kaiharimoto.neue.world.apps
 
-import com.kaiharimoto.neue.world.type.WorldType
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import com.kaiharimoto.neue.kit.Tag
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -34,8 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.CursorMode
@@ -47,30 +40,22 @@ import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.world.type.Help
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.MicroLink
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuCheckbox
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.MuSwitch
 import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.world.type.Small
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
-import com.kaiharimoto.neue.theme.Inverted
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -78,7 +63,8 @@ import java.util.Date
 /*
  * Instruments (`docs/world/DESKTOP.md` §3): the engineered studies as an app — their list on the left (name and question),
  * a form on the right made from the instrument's declared arguments (`InstrumentForm`), Run. Its lines go to the Terminal
- * and its boards open as pages; the last runs are listed under the form with Open pages.
+ * and its boards open as pages; the last runs are listed under the form with Open pages. In Neue UI's words (NEUE-UI §6):
+ * the chosen instrument in Medium, the form's labels above their fields, space where the rules were.
  */
 
 private val CLOCK = SimpleDateFormat("HH:mm")
@@ -100,13 +86,14 @@ fun InstrumentsApp(h: NeueHolders, modifier: Modifier = Modifier) {
         if (wide) {
             Row(Modifier.fillMaxSize()) {
                 InstrumentList(Modifier.width(240.dp).fillMaxHeight(), chosen) { chosen = it }
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Mu.colors.ink12))
+                // Two panes a pane's gap apart (NEUE-UI §6.13): the list is known by what it holds.
+                Box(Modifier.width(NuGrid.gutter))
                 key(chosen) { InstrumentFormView(h, chosen, Modifier.weight(1f).fillMaxHeight()) }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().padding(12.dp)) {
-                    MuSelect(InstrumentForm.of(chosen) ?: InstrumentForm.ALL.first(), InstrumentForm.ALL, { title(it.instrument) }, { chosen = it.instrument }, Modifier.fillMaxWidth(), small = true)
+                    Choice.menu(InstrumentForm.of(chosen) ?: InstrumentForm.ALL.first(), InstrumentForm.ALL, { title(it.instrument) }, { chosen = it.instrument }, Modifier.fillMaxWidth(), name = "instrument")
                 }
                 key(chosen) { InstrumentFormView(h, chosen, Modifier.fillMaxWidth().weight(1f)) }
             }
@@ -114,30 +101,23 @@ fun InstrumentsApp(h: NeueHolders, modifier: Modifier = Modifier) {
     }
 }
 
-private fun title(name: String) = name.replace('_', ' ').replaceFirstChar { it.uppercase() }
+private fun title(name: String) = name.replace('_', ' ').replaceFirstChar(Char::titlecase)
 
 @Composable
 private fun InstrumentList(modifier: Modifier, chosen: String, onPick: (String) -> Unit) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         InstrumentForm.ALL.forEach { f ->
+            // The chosen one in Medium (NEUE-UI §6.14), its question under it in quiet.
             val on = f.instrument == chosen
-            val source = remember(f.instrument) { MutableInteractionSource() }
-            val hot by source.collectIsHotAsState()
-            Inverted(on) {
-                val c = Mu.colors
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(if (on) c.paper else animatedColor(if (hot) c.ink06 else c.paper))
-                        .hoverable(source)
-                        .cursorPointer(caption = if (on) null else "Choose")
-                        .muClickable(interactionSource = source) { onPick(f.instrument) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    MuText(title(f.instrument), style = WorldType.body(LocalMuFonts.current, LocalPhone.current), color = c.ink, maxLines = 1)
-                    Small(f.question, color = if (on) c.ink70 else c.ink70, maxLines = 2)
-                }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .cursorPointer(caption = if (on) null else "Choose")
+                    .muClickable { onPick(f.instrument) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Words(title(f.instrument), medium = on, maxLines = 1)
+                Words(f.question, quiet = true, maxLines = 2)
             }
         }
     }
@@ -147,7 +127,6 @@ private fun InstrumentList(modifier: Modifier, chosen: String, onPick: (String) 
 @Composable
 private fun InstrumentFormView(h: NeueHolders, name: String, modifier: Modifier) {
     val world = h.world
-    val c = Mu.colors
     val form = InstrumentForm.of(name) ?: return
     val values = remember(name) { mutableStateMapOf<String, String>().apply { form.fields.forEach { put(it.name, it.default) } } }
     var problem by remember(name) { mutableStateOf<String?>(null) }
@@ -161,44 +140,44 @@ private fun InstrumentFormView(h: NeueHolders, name: String, modifier: Modifier)
     }
     val runs = world.activity.filter { it.kind == WorldEvent.Kind.RUN && it.run?.lang == "instrument" && it.run?.path == name }.takeLast(5).reversed()
     Column(modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Micro("Instrument", color = c.ink45)
-            MuText(form.question, style = MuType.h2(LocalMuFonts.current), color = c.ink, maxLines = 3)
-            MicroLink("What it answers →", { world.browser.show(WorldAddress.Instrument(name).format()) })
+        Column {
+            Label("Instrument", quiet = true)
+            Title(form.question, maxLines = 3)
+            Action("What it answers", { world.browser.show(WorldAddress.Instrument(name).format()) }, Modifier.flushStart(), goes = true)
         }
         form.fields.forEach { f -> key(f.name) { FormFieldView(h, f, values[f.name].orEmpty()) { values[f.name] = it } } }
-        problem?.let { Small(it, color = c.ink) }
+        problem?.let { Words(it) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuButton("Run", {
+            Action("Run", {
                 form.args(values).fold({ args ->
                     problem = null
                     answer = null
                     scope.launch { world.tool(name, args, WorldEvent.YOU).onSuccess { answer = it.record.out }.onFailure { problem = it.message } }
                 }, { problem = it.message })
-            }, variant = BtnVariant.PRIMARY, size = BtnSize.SM, enabled = blocked == null, reason = blocked, arrow = true)
-            Help("Its answer is here and in the Terminal; its boards open as pages.")
+            }, Modifier.flushStart(), primary = true, enabled = blocked == null, reason = blocked)
+            Words("Its answer is here and in the Terminal; its boards open as pages.", quiet = true)
         }
         answer?.takeIf { it.isNotBlank() }?.let { out ->
-            Column(Modifier.fillMaxWidth().border(1.dp, c.ink).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Micro("The answer", color = c.ink45)
-                out.lines().filter { it.isNotBlank() }.take(40).forEach { line -> Small(line.trim(), color = c.ink70) }
+            Column(Modifier.fillMaxWidth()) {
+                Label("The answer")
+                out.lines().filter { it.isNotBlank() }.take(40).forEach { line -> Words(line.trim()) }
             }
         }
         if (runs.isNotEmpty()) {
-            Micro("Last runs", Modifier.padding(top = 8.dp), color = c.ink45)
+            Label("Last runs", Modifier.padding(top = 8.dp), quiet = true)
             runs.mapNotNull { e -> e.run?.let { e to it } }.forEach { (e, r) ->
                 Row(
-                    Modifier.fillMaxWidth().drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }.padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Mono(CLOCK.format(Date(e.t)), color = c.ink45)
-                    Small("${r.ms} ms · ${r.boards.size} page${if (r.boards.size == 1) "" else "s"}", Modifier.weight(1f), color = c.ink70, maxLines = 1)
-                    if (r.boards.isNotEmpty()) MicroLink("Open pages", {
+                    Label(CLOCK.format(Date(e.t)), quiet = true)
+                    Words("${r.ms} ms · ${r.boards.size} page${if (r.boards.size == 1) "" else "s"}", Modifier.weight(1f), quiet = true, maxLines = 1)
+                    if (r.boards.isNotEmpty()) Action("Open pages", {
                         r.boards.forEach { id -> world.browser.shown(id, raise = false, by = WorldEvent.YOU, group = "run@${e.t}") }
                         world.browser.show(WorldAddress.Board(r.boards.first()).format())
-                    }, color = c.ink)
-                    MicroLink("The run", { world.browser.show(WorldAddress.Run(e.t).format()) })
+                    }, goes = true)
+                    Action("The run", { world.browser.show(WorldAddress.Run(e.t).format()) }, goes = true)
                 }
             }
         }
@@ -208,9 +187,9 @@ private fun InstrumentFormView(h: NeueHolders, name: String, modifier: Modifier)
 /** One argument as its kind of field (§3): decks a select, conditions and cards lines, choices segments, a switch. */
 @Composable
 private fun FormFieldView(h: NeueHolders, f: FormField, value: String, onChange: (String) -> Unit) {
-    val c = Mu.colors
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldLabel(f.label)
+    // Its label above, the value on the line below (NEUE-UI §6.11).
+    Column {
+        Label(f.label)
         when (f.kind) {
             FieldKind.DECK -> DeckField(h, value, onChange)
             FieldKind.CONDITIONS, FieldKind.CARDS, FieldKind.JSON -> {
@@ -221,59 +200,59 @@ private fun FormFieldView(h: NeueHolders, f: FormField, value: String, onChange:
                 }
             }
             FieldKind.CONDITION -> {
-                MuInput(value, onChange, Modifier.fillMaxWidth(), placeholder = f.hint, dense = true, mono = true)
+                Field(value, onChange, Modifier.fillMaxWidth(), placeholder = f.hint, dense = true)
                 GroupChips(h) { clause -> onChange(if (value.isBlank()) clause else "${value.trimEnd()} & $clause") }
             }
             FieldKind.CHOICE -> if (f.options.size in 2..5) {
-                Segmented(value.ifEmpty { f.options.first() }, f.options, { it.replaceFirstChar { ch -> ch.uppercase() } }, onChange, small = true)
+                Choice.row(value.ifEmpty { f.options.first() }, f.options, { it.replaceFirstChar(Char::titlecase) }, onChange, Modifier.flushStart())
             } else {
-                MuSelect(value.ifEmpty { f.options.firstOrNull().orEmpty() }, f.options, { it }, onChange, small = true)
+                Choice.menu(value.ifEmpty { f.options.firstOrNull().orEmpty() }, f.options, { it }, onChange, name = f.label)
             }
-            FieldKind.CHOICES -> Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Each choice a word that stays on (NEUE-UI §6.5): Medium when it is in, quiet when it is out.
+            FieldKind.CHOICES -> Row(Modifier.flushStart()) {
                 val on = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
                 f.options.forEach { o ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MuCheckbox(o in on, { v -> onChange((if (v) on + o else on - o).distinct().joinToString(", ")) })
-                        Small(o, color = c.ink)
-                    }
+                    Toggle(o in on, { v -> onChange((if (v) on + o else on - o).distinct().joinToString(", ")) }, name = o, bar = true)
                 }
             }
-            FieldKind.SWITCH -> MuSwitch(value.lowercase() in setOf("true", "yes", "on", "1"), { onChange(it.toString()) })
-            FieldKind.NUMBER, FieldKind.NUMBERS -> MuInput(value, onChange, Modifier.width(200.dp), placeholder = f.default.ifEmpty { "${f.min}–${f.max}" }, mono = true, dense = true)
-            else -> MuInput(value, onChange, Modifier.fillMaxWidth(), placeholder = f.hint, dense = true)
+            FieldKind.SWITCH -> Toggle(value.lowercase() in setOf("true", "yes", "on", "1"), { onChange(it.toString()) }, Modifier.flushStart(), name = f.label)
+            FieldKind.NUMBER, FieldKind.NUMBERS -> Field(value, onChange, Modifier.width(200.dp), placeholder = f.default.ifEmpty { "${f.min}–${f.max}" }, dense = true)
+            else -> Field(value, onChange, Modifier.fillMaxWidth(), placeholder = f.hint, dense = true)
         }
-        if (f.hint.isNotBlank() && f.kind !in setOf(FieldKind.CONDITIONS, FieldKind.CARDS, FieldKind.JSON, FieldKind.CONDITION, FieldKind.CARD, FieldKind.GROUP)) Help(f.hint)
+        if (f.hint.isNotBlank() && f.kind !in setOf(FieldKind.CONDITIONS, FieldKind.CARDS, FieldKind.JSON, FieldKind.CONDITION, FieldKind.CARD, FieldKind.GROUP)) Words(f.hint, quiet = true)
     }
 }
 
-/** The open deck's groups as chips, each handing back its clause, `"Starters">=1`; nothing when it has none. */
+/** The open deck's groups as words, each a press that hands back its clause, `"Starters">=1`; nothing when it has none. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupChips(h: NeueHolders, add: (String) -> Unit) {
     val groups = h.builder.groups.ordered()
     if (groups.isEmpty()) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        groups.forEach { g -> key(g.id) { Tag(g.name, false, { add("\"${g.name}\">=1") }, caption = "Add") } }
-        Tag("Ungrouped", false, { add("Ungrouped<=1") }, caption = "Add")
+    FlowRow(Modifier.flushStart()) {
+        groups.forEach { g -> key(g.id) { Action("+ ${g.name}", { add("\"${g.name}\">=1") }, caption = "Add ${g.name}") } }
+        Action("+ Ungrouped", { add("Ungrouped<=1") }, caption = "Add Ungrouped")
     }
 }
 
-/** A field of several lines, in a ruled box: conditions, cards, or JSON. */
+/**
+ * A field of several lines — conditions, cards, or JSON — growing by lines under its label (NEUE-UI §6.11): no box, the
+ * placeholder in quiet while it is empty, the caret its one mark.
+ */
 @Composable
 private fun Lines(value: String, onChange: (String) -> Unit, hint: String) {
-    val c = Mu.colors
-    val style = WorldType.mono(LocalMuFonts.current, LocalPhone.current).copy(color = c.ink)
+    val c = Nu.colors
+    val style = NuType.text(LocalMuFonts.current).copy(color = c.ink)
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp, max = 160.dp)
-            .border(1.dp, animatedColor(if (focused) c.ink else c.ink25))
             .cursor(CursorMode.TEXT, fontSize = style.fontSize, singleLine = false, focused = focused)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(vertical = 4.dp),
     ) {
-        if (value.isEmpty()) MuText(hint, style = style, color = c.ink45)
+        if (value.isEmpty()) MuText(hint, style = style, color = c.quiet)
         BasicTextField(
             value,
             onChange,
@@ -292,5 +271,5 @@ private fun DeckField(h: NeueHolders, value: String, onChange: (String) -> Unit)
     LaunchedEffect(Unit) { decks = h.deps.deckRepository.all().map { it.entry.id to it.entry.name }.sortedBy { it.second.lowercase() } }
     val open = "" to (h.builder.deckName.takeIf { h.builder.deckId != null }?.let { "The open deck · $it" } ?: "The open deck")
     val options = listOf(open) + decks
-    MuSelect(options.firstOrNull { it.first == value } ?: open, options, { it.second }, { onChange(it.first) }, Modifier.fillMaxWidth(), small = true)
+    Choice.menu(options.firstOrNull { it.first == value } ?: open, options, { it.second }, { onChange(it.first) }, Modifier.fillMaxWidth(), name = "deck")
 }

@@ -1,12 +1,6 @@
 package com.kaiharimoto.neue.world.apps
 
 import com.kaiharimoto.neue.world.CardChip
-import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.world.type.WorldType
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -34,11 +27,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.SearchScope
@@ -54,34 +44,22 @@ import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.ChatCard
 import com.kaiharimoto.neue.ai.MarkdownBlock
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.world.type.Body
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Amount
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.world.type.Help
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.MicroLink
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuCheckbox
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.MuSlider
-import com.kaiharimoto.neue.kit.MuSwitch
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Progress
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.world.type.Small
-import com.kaiharimoto.neue.kit.Stepper
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.world.BoardBody
 import com.kaiharimoto.neue.world.desk.deskTarget
 import kotlinx.serialization.json.JsonArray
@@ -90,9 +68,10 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /*
  * An app Ai made, drawn (`docs/world/DESKTOP.md` §8.4): its screen, the tree its `view` returned, read by `UiTree` and
- * drawn with Neue's own components, so an app looks like the app it lives in. Nothing here takes a colour, a font, a size
- * or a place from the app: the widget list is the whole vocabulary. A node that would not read says why in its place; a
- * widget from a newer build says so; a call that threw is one line over the app, with its line in `main.js`.
+ * drawn with Neue's own components, so an app looks like the app it lives in — since Neue UI (NEUE-UI §6, §14) its words,
+ * Labels, actions and choices: no boxes, rules or fills. Nothing here takes a colour, a font, a size or a place from the
+ * app: the widget list is the whole vocabulary. A node that would not read says why in its place; a widget from a newer
+ * build says so; a call that threw is one line over the app, with its line in `main.js`.
  */
 
 /** The spacing scale `s1`–`s6` (§8.4), in dp; 0 is none. */
@@ -141,7 +120,6 @@ fun AppWindow(h: NeueHolders, slug: String, modifier: Modifier = Modifier) {
     val apps = h.world.apps
     val host = remember(slug, h.world.open?.id) { apps.host(slug) }
     LaunchedEffect(slug) { apps.opened(slug) }
-    val c = Mu.colors
     val sender = remember(host) {
         Sender(
             app = com.kaiharimoto.mastertool.core.world.desk.AppRef.Made(slug).key,
@@ -158,33 +136,34 @@ fun AppWindow(h: NeueHolders, slug: String, modifier: Modifier = Modifier) {
         )
     }
     Column(modifier.fillMaxSize()) {
-        // What went wrong, in words with its line, over the app: never a blank window.
+        // What went wrong, in words with its line, over the app: never a blank window. A line in the window's own words, in
+        // Medium (NEUE-UI §6.12), where it stood in reversed ink.
         host.failure?.let { f ->
             Row(
-                Modifier.fillMaxWidth().background(c.ink).padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MuText(f.words, Modifier.weight(1f), style = WorldType.label(LocalMuFonts.current, LocalPhone.current).copy(fontWeight = FontWeight.Medium), color = c.paper, maxLines = 3)
-                MicroLink("Show code", { showCode(h, slug, f.line) }, color = c.paper)
-                if (host.offerFresh) MicroLink("Start fresh", { apps.startFresh(slug) }, color = c.paper)
+                Words(f.words, Modifier.weight(1f), medium = true, maxLines = 3)
+                Action("Show code", { showCode(h, slug, f.line) }, goes = true)
+                if (host.offerFresh) Action("Start fresh", { apps.startFresh(slug) })
             }
         }
         host.note?.let { n ->
             Row(
-                Modifier.fillMaxWidth().border(1.dp, c.ink25).padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Help(n, Modifier.weight(1f), color = c.ink70)
-                MicroLink("Dismiss", { host.note = null })
+                Words(n, Modifier.weight(1f), quiet = true)
+                Action("Dismiss", { host.note = null })
             }
         }
         val tree = host.tree
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
                 host.missing -> EmptyState("No such app.", "It was deleted, or has not reached this device yet.")
-                tree == null && host.failure == null -> Help("Starting…", Modifier.padding(16.dp))
+                tree == null && host.failure == null -> Words("Starting…", Modifier.padding(16.dp), quiet = true)
                 tree == null -> EmptyState("It did not start.", "Its first call failed: the line above says where. Ask ${h.ai.name} to fix it, or open its code.")
                 else -> Column(
                     Modifier
@@ -222,8 +201,6 @@ private fun Node(h: NeueHolders, n: UiNode, s: Sender, inRow: Boolean = false) {
 
 @Composable
 private fun Widget(h: NeueHolders, n: UiNode, s: Sender, inRow: Boolean) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
     when (n) {
         is UiNode.Col -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(space(n.gap))) {
             n.children.forEachIndexed { i, k -> key(i) { Node(h, k, s) } }
@@ -244,73 +221,68 @@ private fun Widget(h: NeueHolders, n: UiNode, s: Sender, inRow: Boolean) {
                 }
             }
         }
+        // A section is its name in Label with space over it; a divider is space (NEUE-UI §6.13).
         is UiNode.Section -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro(n.title, color = c.ink70)
-            HRule()
+            Label(n.title)
             n.children.forEachIndexed { i, k -> key(i) { Node(h, k, s) } }
         }
-        is UiNode.Divider -> HRule(Modifier.padding(vertical = 4.dp))
+        is UiNode.Divider -> Space(height = NuGrid.line / 2)
         is UiNode.Space -> Spacer(Modifier.height(space(n.size)))
-        is UiNode.Text -> {
-            val style = if (n.mono) WorldType.mono(f, LocalPhone.current) else WorldType.body(f, LocalPhone.current)
-            MuText(
-                n.text,
-                style = if (n.tone == Tone.STRONG) style.copy(fontWeight = FontWeight.Medium) else style,
-                color = if (n.tone == Tone.MUTED) c.ink45 else c.ink,
-            )
-        }
+        // An app's text is words: strong in Medium, muted in quiet; its own `mono` is words too (NEUE-UI §3).
+        is UiNode.Text -> Words(n.text, medium = n.tone == Tone.STRONG, quiet = n.tone == Tone.MUTED)
         is UiNode.Kv -> Column(Modifier.fillMaxWidth()) {
             n.rows.forEach { (k, v) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Small(k, Modifier.weight(1f), color = c.ink70, maxLines = 2)
-                    Mono(v, color = c.ink)
+                    Words(k, Modifier.weight(1f), quiet = true, maxLines = 2)
+                    Words(v, maxLines = 1)
                 }
             }
         }
+        // One figure in Title, its name in Medium under it, its note in quiet (NEUE-UI §3, `Figure`).
         is UiNode.Stat -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MuText(n.value, style = if (n.value.length <= 8 && !inRow) MuType.display(f) else MuType.h1(f), color = c.ink, maxLines = 1)
-            if (n.label.isNotBlank()) MuText(n.label, style = WorldType.body(f, LocalPhone.current).copy(fontWeight = FontWeight.Medium), color = c.ink)
-            if (n.note.isNotBlank()) Help(n.note, color = c.ink70)
+            Title(n.value)
+            if (n.label.isNotBlank()) Words(n.label, medium = true)
+            if (n.note.isNotBlank()) Words(n.note, quiet = true)
         }
-        is UiNode.Note -> Help(n.text, color = c.ink70)
+        is UiNode.Note -> Words(n.text, quiet = true)
         is UiNode.Markdown -> AppMarkdown(h, n.text)
         is UiNode.Button -> AppButton(h, n, s)
         is UiNode.Input -> AppInput(n, s)
-        is UiNode.Stepper -> Field(n.label, n.hint) {
-            // Whole steps on the kit's stepper; a fractional one would need another control, and is shown as the value.
+        is UiNode.Stepper -> Part(n.label, n.hint) {
+            // Whole steps on the kit's amount; a fractional one would need another control, and is shown as the value.
             val step = n.step.coerceAtLeast(1.0)
-            Stepper(
+            Amount(
                 n.value.toInt(),
                 { v -> s.send(n.id, UiEvent.CHANGE, num((v.toDouble()).coerceIn(n.min, n.max))) },
                 min = n.min.toInt(),
                 max = n.max.toInt(),
+                name = n.label.ifBlank { null },
             )
-            if (step != 1.0) Help("steps of ${fmt(step)}")
+            if (step != 1.0) Words("steps of ${fmt(step)}", quiet = true)
         }
         is UiNode.Slider -> AppSlider(n, s)
-        is UiNode.Select -> Field(n.label, null) {
-            val none = UiOption("", "Choose…")
+        is UiNode.Select -> Part(n.label, null) {
+            val none = UiOption("", "Choose")
             val opts = if (n.value == null) listOf(none) + n.options else n.options
-            MuSelect(opts.firstOrNull { it.value == n.value } ?: none, opts, { it.label }, { o -> if (o.value.isNotEmpty()) s.send(n.id, UiEvent.CHANGE, JsonPrimitive(o.value)) }, Modifier.fillMaxWidth(), small = true)
+            Choice.menu(opts.firstOrNull { it.value == n.value } ?: none, opts, { it.label }, { o -> if (o.value.isNotEmpty()) s.send(n.id, UiEvent.CHANGE, JsonPrimitive(o.value)) }, Modifier.fillMaxWidth(), name = n.label.ifBlank { null })
         }
-        is UiNode.Segmented -> Field(n.label, null) {
-            Segmented(n.options.firstOrNull { it.value == n.value } ?: n.options.first(), n.options, { it.label }, { o -> s.send(n.id, UiEvent.CHANGE, JsonPrimitive(o.value)) }, small = true)
+        is UiNode.Segmented -> Part(n.label, null) {
+            Choice.row(n.options.firstOrNull { it.value == n.value } ?: n.options.first(), n.options, { it.label }, { o -> s.send(n.id, UiEvent.CHANGE, JsonPrimitive(o.value)) }, Modifier.flushStart())
         }
+        // A switch in a form is its name and two state words, `On  Off` (NEUE-UI §6.5).
         is UiNode.Toggle -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MuSwitch(n.value, { v -> s.send(n.id, UiEvent.CHANGE, JsonPrimitive(v)) })
-            if (n.label.isNotBlank()) MuText(n.label, style = WorldType.body(f, LocalPhone.current), color = c.ink)
+            if (n.label.isNotBlank()) Words(n.label)
+            Toggle(n.value, { v -> s.send(n.id, UiEvent.CHANGE, JsonPrimitive(v)) }, name = n.label.ifBlank { null })
         }
-        is UiNode.Checks -> Field(n.label, null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Each option a word that stays on: Medium when it is checked, quiet when it is not.
+        is UiNode.Checks -> Part(n.label, null) {
+            Column(Modifier.flushStart()) {
                 n.options.forEach { o ->
                     val on = o.value in n.values
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MuCheckbox(on, { v ->
-                            val next = if (v) n.values + o.value else n.values - o.value
-                            s.send(n.id, UiEvent.CHANGE, JsonArray(next.distinct().map(::JsonPrimitive)))
-                        })
-                        MuText(o.label, style = WorldType.body(f, LocalPhone.current), color = c.ink)
-                    }
+                    Toggle(on, { v ->
+                        val next = if (v) n.values + o.value else n.values - o.value
+                        s.send(n.id, UiEvent.CHANGE, JsonArray(next.distinct().map(::JsonPrimitive)))
+                    }, name = o.label, bar = true)
                 }
             }
         }
@@ -320,38 +292,33 @@ private fun Widget(h: NeueHolders, n: UiNode, s: Sender, inRow: Boolean) {
         is UiNode.Cards -> CardStrip(h, n, s)
         is UiNode.Card -> AppCard(h, n, s)
         is UiNode.Board -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (n.title.isNotBlank()) Micro(n.title, color = c.ink70)
-            // A chart in an app is the same chart as on a page: the boards' painter, at the window's width.
+            if (n.title.isNotBlank()) Label(n.title)
+            // A chart in an app is the same chart as on a page: the boards' painter, at the window's width, known by what
+            // it draws rather than by a frame (NEUE-UI §6.13).
             val board = remember(n) { Board("app", n.title, n.kind.id, n.payload) }
-            BoardBody(h, board, h.world.open?.id.orEmpty(), Modifier.fillMaxWidth().height(260.dp).border(1.dp, c.ink12))
+            BoardBody(h, board, h.world.open?.id.orEmpty(), Modifier.fillMaxWidth().height(260.dp))
         }
-        is UiNode.Progress -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (n.label.isNotBlank()) Small(n.label, color = c.ink70)
-            Progress(n.value.toFloat())
-        }
-        is UiNode.Empty -> Box(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(16.dp)) { Body(n.text, color = c.ink70) }
+        // Progress in words and a figure (NEUE-UI §6.15).
+        is UiNode.Progress -> Working(n.label.ifBlank { "Progress" }, "${(n.value.coerceIn(0.0, 1.0) * 100).toInt()}%")
+        is UiNode.Empty -> Words(n.text, Modifier.padding(vertical = 16.dp), quiet = true)
         is UiNode.Broken -> BrokenLine("${n.kind}: ${n.why}")
         is UiNode.Unknown -> BrokenLine("“${n.kind}” is a widget from a newer version of the app: update to see it.")
     }
 }
 
-/** A part of the screen that would not draw, said in its place; the rest of the screen stands. */
+/** A part of the screen that would not draw, said in its place in the window's own words (NEUE-UI §6.12). */
 @Composable
 private fun BrokenLine(text: String) {
-    val c = Mu.colors
-    Row(Modifier.fillMaxWidth().border(1.dp, c.ink25).padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Mono("✕", color = c.ink)
-        Small(text, color = c.ink70, maxLines = 3)
-    }
+    Words(text, Modifier.fillMaxWidth().padding(vertical = 4.dp), medium = true, maxLines = 3)
 }
 
-/** A label over a control, with its hint under. */
+/** A label over a control, with its hint under (NEUE-UI §6.11). */
 @Composable
-private fun Field(label: String, hint: String?, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (label.isNotBlank()) FieldLabel(label)
+private fun Part(label: String, hint: String?, content: @Composable () -> Unit) {
+    Column {
+        if (label.isNotBlank()) Label(label)
         content()
-        if (!hint.isNullOrBlank()) Help(hint)
+        if (!hint.isNullOrBlank()) Words(hint, quiet = true)
     }
 }
 
@@ -363,8 +330,8 @@ private fun AppMarkdown(h: NeueHolders, text: String) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { MarkdownBlock(h.ai, it) }
         if (links.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                links.forEach { a -> MicroLink(a.removePrefix("world://"), { h.world.browser.show(a) }, color = Mu.colors.ink) }
+            Row(Modifier.flushStart()) {
+                links.forEach { a -> Action(a.removePrefix("world://"), { h.world.browser.show(a) }, goes = true) }
             }
         }
     }
@@ -372,7 +339,7 @@ private fun AppMarkdown(h: NeueHolders, text: String) {
 
 @Composable
 private fun AppButton(h: NeueHolders, n: UiNode.Button, s: Sender) {
-    MuButton(
+    Action(
         n.label.ifBlank { n.id.ifBlank { "Press" } },
         {
             // Done by the desktop on the person's press, never by the app's code (§8.4).
@@ -383,9 +350,10 @@ private fun AppButton(h: NeueHolders, n: UiNode.Button, s: Sender) {
             n.open?.let { h.world.browser.show(it) }
             if (n.id.isNotEmpty()) s.send(n.id, UiEvent.PRESS, JsonPrimitive(true))
         },
-        variant = if (n.primary) BtnVariant.PRIMARY else BtnVariant.SECONDARY,
-        size = BtnSize.SM,
+        Modifier.flushStart(),
+        primary = n.primary,
         enabled = !n.disabled,
+        reason = "The app has it turned off",
     )
 }
 
@@ -399,8 +367,8 @@ private fun AppInput(n: UiNode.Input, s: Sender) {
     fun commit() {
         if (text != n.value) value(text)?.let { s.send(n.id, UiEvent.CHANGE, it) }
     }
-    Field(n.label, n.hint) {
-        MuInput(
+    Part(n.label, n.hint) {
+        Field(
             text,
             { t ->
                 text = t
@@ -408,7 +376,6 @@ private fun AppInput(n: UiNode.Input, s: Sender) {
             },
             Modifier.fillMaxWidth(),
             placeholder = n.placeholder,
-            mono = n.number,
             onSubmit = { commit() },
             onFocusChange = { focused -> if (!focused) commit() },
         )
@@ -420,38 +387,35 @@ private fun AppInput(n: UiNode.Input, s: Sender) {
 private fun AppSlider(n: UiNode.Slider, s: Sender) {
     var v by remember(n.id, n.value) { mutableStateOf(n.value.toFloat()) }
     val steps = if (n.step > 0) (((n.max - n.min) / n.step).toInt() - 1).coerceAtLeast(0) else 0
-    Field(n.label, n.hint) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MuSlider(
-                v,
-                { x ->
-                    v = x
-                    if (n.live) s.live(n.id, num(x.toDouble()), false)
-                },
-                Modifier
-                    .weight(1f)
-                    .pointerInput(n.id) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val e = awaitPointerEvent(PointerEventPass.Final)
-                                if (e.type == PointerEventType.Release) s.live(n.id, num(v.toDouble()), true)
-                            }
+    // An amount, `−  0.4  +` (NEUE-UI §14): the glyphs step, a drag across the figure scrubs; let go, it sends.
+    Part(n.label, n.hint) {
+        Amount(
+            v,
+            { x ->
+                v = x
+                if (n.live) s.live(n.id, num(x.toDouble()), false)
+            },
+            Modifier
+                .flushStart()
+                .pointerInput(n.id) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Final)
+                            if (e.type == PointerEventType.Release) s.live(n.id, num(v.toDouble()), true)
                         }
-                    },
-                range = n.min.toFloat()..n.max.toFloat(),
-                steps = steps,
-                name = n.label.ifBlank { null },
-                valueText = fmt(v.toDouble()),
-            )
-            Mono(fmt(v.toDouble()), Modifier.widthIn(min = 40.dp), color = Mu.colors.ink, align = TextAlign.End)
-        }
+                    }
+                },
+            range = n.min.toFloat()..n.max.toFloat(),
+            steps = steps,
+            name = n.label.ifBlank { null },
+            valueText = fmt(v.toDouble()),
+        )
     }
 }
 
 /** The pool's own search: a name typed, the nearest cards offered; the app gets a passcode. */
 @Composable
 private fun CardPicker(h: NeueHolders, n: UiNode.CardPicker, s: Sender) {
-    val c = Mu.colors
     val index = h.builder.index
     val chosen = remember(n.value, index.size) { n.value?.let { index.byId(CardId(it))?.name } }
     var query by remember(n.id, n.value) { mutableStateOf(chosen.orEmpty()) }
@@ -459,11 +423,11 @@ private fun CardPicker(h: NeueHolders, n: UiNode.CardPicker, s: Sender) {
     val found = remember(query, open, index.size) {
         if (!open || query.trim().length < 2) emptyList() else index.search(query, scope = SearchScope.NAMES, limit = 6).cards
     }
-    Field(n.label, null) {
+    Part(n.label, null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // The card chosen, as its art: known by its picture before its name is read.
             if (chosen != null && !open) CardChip(h, chosen, 26.dp)
-            MuInput(
+            Field(
                 query,
                 { t -> query = t; open = true },
                 Modifier.weight(1f),
@@ -471,28 +435,25 @@ private fun CardPicker(h: NeueHolders, n: UiNode.CardPicker, s: Sender) {
                 onSubmit = { found.firstOrNull()?.let { card -> s.send(n.id, UiEvent.CHANGE, JsonPrimitive(card.id.value)); query = card.name; open = false } },
             )
         }
+        // The nearest cards under the field, a line each, the row under the pointer named by the cursor (NEUE-UI §6.14).
         if (found.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().border(1.dp, c.ink)) {
+            Column(Modifier.fillMaxWidth()) {
                 found.forEach { card ->
-                    val source = remember(card.id) { MutableInteractionSource() }
-                    val hot by source.collectIsHotAsState()
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .background(animatedColor(if (hot) c.ink06 else c.paper))
-                            .hoverable(source)
                             .cursorPointer(caption = "Choose")
-                            .muClickable(interactionSource = source) {
+                            .muClickable {
                                 s.send(n.id, UiEvent.CHANGE, JsonPrimitive(card.id.value))
                                 query = card.name
                                 open = false
                             }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         CardChip(h, card.name, 20.dp)
-                        Body(card.name, color = c.ink, maxLines = 1)
+                        Words(card.name, maxLines = 1)
                     }
                 }
             }
@@ -508,37 +469,33 @@ private fun DeckPicker(h: NeueHolders, n: UiNode.DeckPicker, s: Sender) {
         val open = h.builder.deckId?.let { listOf(it to "${h.builder.deckName} (open)") }.orEmpty()
         decks = open + h.deps.deckRepository.all().map { it.entry.id to it.entry.name }.filter { (id, _) -> open.none { it.first == id } }.sortedBy { it.second.lowercase() }
     }
-    val none = "" to "Choose a deck…"
+    val none = "" to "Choose a deck"
     val options = listOf(none) + decks
-    Field(n.label, null) {
-        MuSelect(options.firstOrNull { it.first == n.value } ?: none, options, { it.second }, { d -> if (d.first.isNotEmpty()) s.send(n.id, UiEvent.CHANGE, JsonPrimitive(d.first)) }, Modifier.fillMaxWidth(), small = true)
+    Part(n.label, null) {
+        Choice.menu(options.firstOrNull { it.first == n.value } ?: none, options, { it.second }, { d -> if (d.first.isNotEmpty()) s.send(n.id, UiEvent.CHANGE, JsonPrimitive(d.first)) }, Modifier.fillMaxWidth(), name = "deck")
     }
 }
 
 /** The World's table, a page of rows at a time; a pickable row sends `pick` with its number, a row with an address opens it. */
 @Composable
 private fun AppTable(h: NeueHolders, n: UiNode.Table, s: Sender) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
     var page by remember(n.id, n.rows.size) { mutableStateOf(0) }
     val pages = ((n.rows.size + PAGE - 1) / PAGE).coerceAtLeast(1)
     val shown = n.rows.drop(page * PAGE).take(PAGE)
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12)) {
-        Row(Modifier.fillMaxWidth().background(c.ink06).padding(vertical = 6.dp)) {
-            n.columns.forEach { col -> Micro(col, Modifier.weight(1f).padding(horizontal = 8.dp), color = c.ink70) }
+    // NEUE-UI §6.14: the header as Labels, rows on lines, no rules and no zebra; the row under the pointer is the cursor's.
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            n.columns.forEach { col -> Label(col, Modifier.weight(1f).padding(horizontal = 8.dp)) }
         }
         shown.forEachIndexed { i, row ->
             val at = page * PAGE + i
             val address = n.open.getOrNull(at)
             val acts = n.pickable || address != null
-            val source = remember(at) { MutableInteractionSource() }
-            val hot by source.collectIsHotAsState()
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(animatedColor(if (hot && acts) c.ink06 else c.paper))
                     .let { m ->
-                        if (!acts) m else m.hoverable(source).cursorPointer(caption = if (address != null) "Open" else "Pick").muClickable(interactionSource = source) {
+                        if (!acts) m else m.cursorPointer(caption = if (address != null) "Open" else "Pick").muClickable {
                             if (address != null) h.world.browser.show(address)
                             if (n.pickable) s.send(n.id ?: "table", UiEvent.PICK, JsonPrimitive(at))
                         }
@@ -552,21 +509,21 @@ private fun AppTable(h: NeueHolders, n: UiNode.Table, s: Sender) {
                         // A column the app marked as cards: each card's art beside its name (never guessed from the words).
                         Row(Modifier.weight(1f).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CardChip(h, cell, 20.dp)
-                            Body(cell, color = c.ink, maxLines = 2)
+                            Words(cell, maxLines = 2)
                         }
                     } else {
-                        MuText(cell, Modifier.weight(1f).padding(horizontal = 8.dp), style = WorldType.body(f, LocalPhone.current), color = if (col == 0) c.ink else c.ink70, maxLines = 2)
+                        Words(cell, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 2)
                     }
                 }
             }
         }
-        if (n.rows.isEmpty()) Help("No rows.", Modifier.padding(8.dp))
+        if (n.rows.isEmpty()) Words("No rows.", Modifier.padding(8.dp), quiet = true)
         if (pages > 1 || n.more > 0) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Mono("${page * PAGE + 1}–${minOf(n.rows.size, (page + 1) * PAGE)} of ${n.rows.size + n.more}", color = c.ink45)
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Label("${page * PAGE + 1}–${minOf(n.rows.size, (page + 1) * PAGE)} of ${n.rows.size + n.more}", quiet = true)
                 Spacer(Modifier.weight(1f))
-                if (page > 0) MicroLink("‹ Previous", { page-- }, color = c.ink)
-                if (page < pages - 1) MicroLink("Next ›", { page++ }, color = c.ink)
+                Glyph("‹", { page-- }, label = "Previous page", enabled = page > 0, reason = "The first page")
+                Glyph("›", { page++ }, label = "Next page", enabled = page < pages - 1, reason = "The last page")
             }
         }
     }
@@ -580,7 +537,6 @@ private const val PAGE = 50
  */
 @Composable
 private fun AppCard(h: NeueHolders, n: UiNode.Card, s: Sender) {
-    val c = Mu.colors
     val index = h.builder.index
     val name = remember(n.card, index.size) { n.card.toIntOrNull()?.let { index.byId(CardId(it))?.name } ?: n.card }
     val pick = Modifier.let { m ->
@@ -596,15 +552,15 @@ private fun AppCard(h: NeueHolders, n: UiNode.Card, s: Sender) {
     if (n.large) {
         Column(pick, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ChatCard(h.ai, name, 168.dp)
-            if (n.label.isNotBlank()) Body(n.label, color = c.ink, maxLines = 2)
+            if (n.label.isNotBlank()) Words(n.label, maxLines = 2)
         }
     } else {
         Row(pick, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ChatCard(h.ai, name, 34.dp)
             // The card's own name first, whole where it can be: the label says what it is to the app, under it.
             Column {
-                Body(name, color = c.ink, maxLines = 2)
-                if (n.label.isNotBlank() && n.label != name) Small(n.label, color = c.ink70, maxLines = 2)
+                Words(name, maxLines = 2)
+                if (n.label.isNotBlank() && n.label != name) Words(n.label, quiet = true, maxLines = 2)
             }
         }
     }

@@ -1,11 +1,7 @@
 package com.kaiharimoto.neue.world.desk
 
-import com.kaiharimoto.neue.world.type.WorldType
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,44 +25,36 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.world.desk.Anchor
 import com.kaiharimoto.mastertool.core.world.desk.AppRef
 import com.kaiharimoto.mastertool.core.world.desk.DeskRect
-import com.kaiharimoto.mastertool.core.world.desk.WorldIcons
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.world.type.Body
-import com.kaiharimoto.neue.kit.Breathe
-import com.kaiharimoto.neue.world.type.Help
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.world.type.Small
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /*
  * The World on a phone (`docs/world/DESKTOP.md` §2.5): no windows. One app fills the page; above Neue's tabs a 48 dp
- * dock — Apps (the launcher, full screen), Switch with the count of open apps, and the status (a run's seconds and Stop,
+ * dock — Apps (the launcher, full screen), Switch with the count of open apps, and the status (Stop while something runs,
  * or the notices' count). A swipe up on the dock opens the launcher, a sideways swipe steps through the open apps. The
- * switcher lists them in words, never live pictures. Neue's `PhoneBar` carries the app's icon and name, and its face is
- * the avatar's home (§5.6). Measured to 360 dp: the dock is three cells, the launcher four columns.
+ * switcher lists them in words, never live pictures. Neue's `PhoneBar` carries the app's name, and its face is the
+ * avatar's home (§5.6). Measured to 360 dp: the dock is three cells of words, Medium for the one that is open (NEUE-UI
+ * §6.5), on the page's own ground with no rule.
  */
 
 /** The phone's dock. */
@@ -80,13 +69,11 @@ internal fun phoneApp(h: NeueHolders): AppRef? {
 @Composable
 internal fun WorldPhone(h: NeueHolders) {
     val desk = h.world.desk
-    val c = Mu.colors
     val density = LocalDensity.current.density
     val app = phoneApp(h)
     Box(
         Modifier
             .fillMaxSize()
-            .background(c.paper)
             .onGloballyPositioned {
                 desk.origin = it.positionInWindow()
                 desk.density = density
@@ -128,18 +115,16 @@ internal fun WorldPhone(h: NeueHolders) {
     }
 }
 
-/** The bar's title on a phone (§2.5): the app's icon and name where `08 World` stood, or the world's on the launcher. */
+/** The bar's title on a phone (§2.5): the app's name where `08 World` stood, or the world's on the launcher. */
 @Composable
 fun RowScope.WorldPhoneTitle(h: NeueHolders) {
     val desk = h.world.desk
-    val c = Mu.colors
     val app = phoneApp(h)?.takeIf { !desk.launcherOpen && !desk.phoneSwitcher }
     if (app != null) {
-        AppIcon(app, 20.dp, desk.apps, color = c.ink)
-        MuText(desk.title(app.key), style = MuType.h2(LocalMuFonts.current), color = c.ink, maxLines = 1)
+        Title(desk.title(app.key))
     } else {
-        Mono("08", color = c.ink45)
-        MuText(if (desk.phoneSwitcher) "Open apps" else h.world.open?.title ?: "World", style = MuType.h2(LocalMuFonts.current), color = c.ink, maxLines = 1)
+        Label("08", quiet = true)
+        Title(if (desk.phoneSwitcher) "Open apps" else h.world.open?.title ?: "World")
     }
 }
 
@@ -152,7 +137,6 @@ fun worldFaceHome(h: NeueHolders): Boolean {
 @Composable
 private fun Dock(h: NeueHolders) {
     val desk = h.world.desk
-    val c = Mu.colors
     val open = desk.desk.windows.size
     val app = phoneApp(h)
     val aiElsewhere = desk.desk.working && desk.avatar.at != null && desk.avatar.at != app?.key && !desk.avatar.asleep
@@ -160,17 +144,14 @@ private fun Dock(h: NeueHolders) {
         Modifier
             .fillMaxWidth()
             .height(DOCK)
-            .background(c.paper)
-            .drawBehind { drawLine(c.ink12, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) }
             .dockSwipes(h),
     ) {
         DockCell(caption = "Apps", active = desk.launcherOpen, onClick = {
             desk.touched()
             desk.phoneSwitcher = false
             desk.launcherOpen = !desk.launcherOpen
-        }) { color ->
-            IconView(WorldIcons.LAUNCHER, 16.dp, color = color)
-            Micro("Apps", color = color)
+        }) { on ->
+            Words("Apps", medium = on, maxLines = 1)
         }
         DockCell(
             caption = "Switch",
@@ -185,24 +166,24 @@ private fun Dock(h: NeueHolders) {
                 val at = desk.avatar.at
                 if (aiElsewhere && at != null) AppRef.parse(at)?.let(desk::open) else desk.phoneSwitcher = !desk.phoneSwitcher
             },
-        ) { color ->
+        ) { on ->
             if (aiElsewhere) {
-                Micro("Ai · ${desk.title(desk.avatar.at.orEmpty())}", color = color)
+                Words("Ai · ${desk.title(desk.avatar.at.orEmpty())}", medium = on, maxLines = 1)
             } else {
-                Micro("Switch", color = color)
-                Mono("$open", color = color)
+                // A count to notice is a figure in Medium after its word (NEUE-UI §6.18).
+                Words("Switch", medium = on, maxLines = 1)
+                Words("$open", medium = true, maxLines = 1)
             }
         }
         val running = h.world.running
-        DockCell(caption = if (running != null) "Stop" else "Notices", onClick = {
+        DockCell(caption = if (running != null) "Stop" else "Notices", active = running == null && desk.trayOpen, onClick = {
             if (running != null) h.world.stop() else desk.trayOpen = !desk.trayOpen
-        }) { color ->
+        }) { on ->
             if (running != null) {
-                Breathe(color = color)
-                Micro("Stop", color = color)
+                Words("Stop", maxLines = 1)
             } else if (desk.notices.unread > 0) {
-                IconView(WorldIcons.NOTICES, 16.dp, color = color)
-                Mono("${desk.notices.unread}", color = color)
+                Words("Notices", medium = on, maxLines = 1)
+                Words("${desk.notices.unread}", medium = true, maxLines = 1)
             }
         }
     }
@@ -239,47 +220,40 @@ private fun Modifier.dockSwipes(h: NeueHolders): Modifier = pointerInput(h) {
     }
 }
 
+/** A third of the dock: its words centred, the whole cell the press; [active] while what it opens is open. */
 @Composable
 private fun RowScope.DockCell(
     caption: String,
     active: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    content: @Composable RowScope.(Color) -> Unit,
+    content: @Composable RowScope.(on: Boolean) -> Unit,
 ) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hot by source.collectIsHotAsState()
-    val ink = if (active) c.paper else c.ink70
     Row(
         modifier
             .weight(1f)
             .fillMaxHeight()
-            .background(animatedColor(if (active) c.ink else if (hot) c.ink06 else Color.Transparent))
-            .drawBehind { drawLine(c.ink12, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1.dp.toPx()) }
-            .hoverable(source)
             .cursorPointer(caption = caption)
-            .muClickable(interactionSource = source, onClick = onClick),
+            .muClickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-    ) { content(ink) }
+    ) { content(active) }
 }
 
 /** Every open app as a row in words, most recent first; a tap shows it, a swipe left or its ✕ closes it (§2.5). */
 @Composable
 private fun PhoneSwitcher(h: NeueHolders) {
     val desk = h.world.desk
-    val c = Mu.colors
     val rows = desk.desk.recent
     if (rows.isEmpty()) {
-        Help("Nothing is open. Apps opens one.", Modifier.padding(16.dp))
+        Words("Nothing is open. Apps opens one.", Modifier.padding(16.dp), quiet = true)
     } else {
         LazyColumn(Modifier.fillMaxSize()) {
             items(rows, key = { it.app }) { w ->
                 val ref = w.ref
                 if (ref != null) SwitchRow(h, ref)
             }
-            item { Small("Swipe a row left to close it.", Modifier.padding(16.dp), color = c.ink70) }
+            item { Words("Swipe a row left to close it.", Modifier.padding(16.dp), quiet = true) }
         }
     }
 }
@@ -287,15 +261,13 @@ private fun PhoneSwitcher(h: NeueHolders) {
 @Composable
 private fun SwitchRow(h: NeueHolders, ref: AppRef) {
     val desk = h.world.desk
-    val c = Mu.colors
     var dx by remember { mutableFloatStateOf(0f) }
+    // A row follows the finger as it swipes; rows stand apart by their own height, where a rule did (NEUE-UI §6.13).
     Row(
         Modifier
             .fillMaxWidth()
-            .height(72.dp)
+            .heightIn(min = 72.dp)
             .offset { IntOffset(dx.coerceAtMost(0f).roundToInt(), 0) }
-            .background(c.paper)
-            .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
             .pointerInput(ref) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
@@ -317,15 +289,11 @@ private fun SwitchRow(h: NeueHolders, ref: AppRef) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AppIcon(ref, 32.dp, desk.apps, color = c.ink)
         Column(Modifier.weight(1f)) {
-            MuText(desk.title(ref.key), style = WorldType.body(LocalMuFonts.current, phone = true), color = c.ink, maxLines = 1)
-            Mono(DeskApps.summary(h, ref), color = c.ink45)
+            Words(desk.title(ref.key), maxLines = 1)
+            Words(DeskApps.summary(h, ref), quiet = true, maxLines = 1)
         }
-        Box(
-            Modifier.size(40.dp).cursorPointer(label = "Close").muClickable { desk.close(ref.key) },
-            contentAlignment = Alignment.Center,
-        ) { MuText("✕", color = c.ink70) }
+        Glyph("×", { desk.close(ref.key) }, label = "Close")
     }
 }
 
@@ -336,29 +304,27 @@ private fun androidx.compose.foundation.layout.BoxScope.PhoneToast(h: NeueHolder
         kotlinx.coroutines.delay(com.kaiharimoto.mastertool.core.world.desk.WorldNotices.TOAST_MS)
         desk.noticesNow { it.tick(WorldDeskState.now()) }
     }
-    com.kaiharimoto.neue.theme.Inverted {
-        val c = Mu.colors
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = 12.dp, end = 12.dp, bottom = DOCK + 12.dp)
-                .fillMaxWidth()
-                .background(c.paper)
-                .cursorPointer(caption = n.action)
-                .muClickable { actOn(h, n) }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                if (n.text.isNotBlank()) {
-                    Micro(n.title, color = c.ink70)
-                    Body(n.text, color = c.ink, maxLines = 2)
-                } else {
-                    Body(n.title, color = c.ink, maxLines = 2)
-                }
+    // A note on the ground (NEUE-UI §6.9), no edge: its kind in Label, its words, and its action in Medium.
+    Row(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .padding(start = 12.dp, end = 12.dp, bottom = DOCK + 12.dp)
+            .fillMaxWidth()
+            .holdOver()
+            .cursorPointer(caption = n.action)
+            .muClickable { actOn(h, n) }
+            .padding(horizontal = NuGrid.gutter, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            if (n.text.isNotBlank()) {
+                Label(n.title)
+                Words(n.text, maxLines = 2)
+            } else {
+                Words(n.title, maxLines = 2)
             }
-            Micro(n.action, color = c.ink)
         }
+        Words(n.action, medium = true, maxLines = 1)
     }
 }

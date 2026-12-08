@@ -2,9 +2,6 @@ package com.kaiharimoto.neue.world.desk
 
 import com.kaiharimoto.mastertool.core.world.desk.DeskGrid
 import com.kaiharimoto.neue.ai.LocalCardChips
-import com.kaiharimoto.neue.world.type.WorldType
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,28 +24,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
-import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.input.CursorMode
-import com.kaiharimoto.mastertool.core.world.WorldEvent
 import com.kaiharimoto.mastertool.core.world.apps.AppManifest
 import com.kaiharimoto.mastertool.core.world.desk.Anchor
 import com.kaiharimoto.mastertool.core.world.desk.AppRef
@@ -61,34 +49,29 @@ import com.kaiharimoto.mastertool.core.world.desk.WorldHome
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.ai.avatar.AiMark
+import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.world.type.Body
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Icons
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.onContextMenu
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.world.askAi
 import com.kaiharimoto.neue.world.newWorld
 import com.kaiharimoto.neue.world.system.openAddress
 import kotlin.math.roundToInt
 
 /*
- * Ai World as a desktop (1.1.x, `docs/world/DESKTOP.md` §1–§2): the page below Neue's bar is paper, edge to edge, the
- * taskbar along its foot. Icons stand in a column at the left — the seven built-ins, and Ai's apps in a column of their
+ * Ai World as a desktop (1.1.x, `docs/world/DESKTOP.md` §1–§2): the page below Neue's bar is its own ground, edge to edge,
+ * the taskbar along its foot. Icons stand in a column at the left — the seven built-ins, and Ai's apps in a column of their
  * own under *Made by Ai* — and with no window open, the plate: the desktop's wallpaper, in the kit's empty-state voice,
  * gone under the first window. Every window is one the person opened or one Ai is working in.
  *
@@ -120,13 +103,12 @@ fun WorldDeskPage(h: NeueHolders) {
 @Composable
 private fun WorldDesk(h: NeueHolders) {
     val desk = h.world.desk
-    val c = Mu.colors
     val finger = LocalTouchFirst.current
     val density = LocalDensity.current.density
+    // The desktop is the page's own ground (NEUE-UI §6.9): nothing is painted under it, so Material shows through.
     Box(
         Modifier
             .fillMaxSize()
-            .background(c.paper)
             .onGloballyPositioned {
                 desk.origin = it.positionInWindow()
                 desk.density = density
@@ -189,21 +171,14 @@ private fun Desktop(h: NeueHolders, width: Dp, height: Dp, finger: Boolean) {
                     h,
                     w,
                     w.rect(area),
-                    front = d.front == w.app,
                     receding = receding && d.front != w.app,
                     finger = finger,
                     onSnap = { snap = it },
                 )
             }
         }
-        // Where a window held at an edge will land: a dashed 1 dp ink outline, the Spotlight's dash (§2.3).
-        snap?.let { r ->
-            val c = Mu.colors
-            Canvas(Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp)) {
-                val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
-                drawRect(c.ink, Offset(0.5f, 0.5f), Size(size.width - 1f, size.height - 1f), style = Stroke(width = 1.dp.toPx(), pathEffect = dash))
-            }
-        }
+        // Where a window held at an edge will land: a dashed 1 dp ink outline, the window's own mark (§2.3, WindowFrame.kt).
+        snap?.let { r -> SnapOutline(r) }
     }
 }
 
@@ -248,21 +223,20 @@ private fun cellUnder(x: Float, y: Float): Pair<Int, Int> {
 @Composable
 private fun DesktopIcons(h: NeueHolders, apps: List<AppManifest>, rows: Int, finger: Boolean) {
     val desk = h.world.desk
-    val c = Mu.colors
     val cells = remember(apps, rows, desk.desk.icons) {
         val own = desk.desk.icons.associate { it.app to (it.col to it.row) }
         defaultCells(apps, rows).mapValues { (app, cell) -> own[app] ?: cell }
     }
     if (apps.isNotEmpty()) {
         val (x, _) = cellAt(1, 0)
+        // The column's name over its tiles, in Label; the space under it does what its rule did (NEUE-UI §6.13).
         Box(
             Modifier
                 .offset(x, INSET)
                 .width(TILE_W)
-                .height(MADE_HEAD - 4.dp)
-                .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) },
+                .height(MADE_HEAD - 4.dp),
             contentAlignment = Alignment.BottomCenter,
-        ) { Micro("Made by Ai", Modifier.padding(bottom = 6.dp), color = c.ink70) }
+        ) { Label("Made by Ai", Modifier.padding(bottom = 6.dp)) }
     }
     cells.forEach { (app, cell) ->
         val ref = AppRef.parse(app)
@@ -313,52 +287,38 @@ private fun DeskIcon(h: NeueHolders, ref: AppRef, made: AppManifest?, x: Dp, y: 
             }
         }
     }
-    Inverted(selected) {
-        val c = Mu.colors
-        Column(
-            Modifier
-                .offset {
-                    moved.intValue
-                    IntOffset(((x.value + drag[0]) * density).roundToInt(), ((y.value + drag[1]) * density).roundToInt())
-                }
-                .size(TILE_W, TILE_H)
-                .background(if (selected) c.paper else Color.Transparent)
-                .onGloballyPositioned { at[0] = it.positionInWindow() }
-                .deskTarget(h, key, Anchor.ICON)
-                .cursorPointer(caption = if (finger || selected) "Open" else "Select", holdOnPress = true)
-                .onContextMenu { local -> desk.selectedIcon = key; h.neue.menu = MenuSpec(at[0] + local, iconMenu(h, ref)) }
-                .deskPointer(
-                    key,
-                    // A tap opens at once, a launcher's habit; a click picks it out (§9.3).
-                    onTap = { byFinger -> if (byFinger) desk.open(ref) else { desk.touched(); desk.selectedIcon = key } },
-                    onDouble = { desk.open(ref) },
-                    drag = mover,
-                    fingerDrags = false,
-                )
-                .padding(top = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // An app of Ai's the person has not opened: its tile inverted, and a NEW tag under its name (§2.1, §7.3).
-            if (fresh && !selected) {
-                Box(Modifier.background(c.ink)) { AppIcon(ref, 32.dp, desk.apps, color = c.paper) }
-            } else {
-                AppIcon(ref, 32.dp, desk.apps, color = c.ink)
+    // The icon is the desktop's own picture (IconPaint.kt, content); the name under it is chrome. The one picked — by a click
+    // or by the arrows — has its name in Medium and the keys' triangle beside its icon (NEUE-UI §6.5, §6.6).
+    Column(
+        Modifier
+            .offset {
+                moved.intValue
+                IntOffset(((x.value + drag[0]) * density).roundToInt(), ((y.value + drag[1]) * density).roundToInt())
             }
-            MuText(
-                desk.title(key),
-                Modifier.widthIn(max = TILE_W - 8.dp),
-                style = WorldType.label(LocalMuFonts.current, LocalPhone.current),
-                color = c.ink,
-                maxLines = 2,
-                align = TextAlign.Center,
+            .size(TILE_W, TILE_H)
+            .onGloballyPositioned { at[0] = it.positionInWindow() }
+            .deskTarget(h, key, Anchor.ICON)
+            .cursorPointer(caption = if (finger || selected) "Open" else "Select", holdOnPress = true)
+            .onContextMenu { local -> desk.selectedIcon = key; h.neue.menu = MenuSpec(at[0] + local, iconMenu(h, ref)) }
+            .deskPointer(
+                key,
+                // A tap opens at once, a launcher's habit; a click picks it out (§9.3).
+                onTap = { byFinger -> if (byFinger) desk.open(ref) else { desk.touched(); desk.selectedIcon = key } },
+                onDouble = { desk.open(ref) },
+                drag = mover,
+                fingerDrags = false,
             )
-            if (fresh) {
-                Box(Modifier.background(c.ink).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                    Micro("New", color = c.paper)
-                }
-            }
+            .padding(top = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.width(TILE_W), contentAlignment = Alignment.Center) {
+            AppIcon(ref, 32.dp, desk.apps, color = Nu.colors.ink)
+            FocusMark(selected, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
         }
+        Words(desk.title(key), Modifier.widthIn(max = TILE_W - 8.dp), medium = selected, maxLines = 2, align = TextAlign.Center)
+        // An app of Ai's the person has not opened yet says so under its name (§2.1, §7.3).
+        if (fresh) Label("New")
     }
 }
 
@@ -382,8 +342,6 @@ private fun iconMenu(h: NeueHolders, ref: AppRef): List<MenuEntry> {
 private fun Plate(h: NeueHolders, area: DeskArea) {
     val world = h.world
     val w = world.open
-    val c = Mu.colors
-    val f = LocalMuFonts.current
     val work = area.work
     val x = (work.x + ((work.w - PLATE_W) * 0.35).coerceAtLeast(32.0)).dp
     val y = (area.full.h * 0.24).coerceIn(32.0, 220.0).dp
@@ -394,25 +352,25 @@ private fun Plate(h: NeueHolders, area: DeskArea) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (fresh) {
-            MuText(if (w == null) "No world yet." else "A computer for ${h.ai.name}'s experiments.", style = MuType.h1(f), color = c.ink)
-            Body(
+            Title(if (w == null) "No world yet." else "A computer for ${h.ai.name}'s experiments.", maxLines = 2)
+            Words(
                 if (w == null) "A world is ${h.ai.name}'s own small computer: it writes code there, runs it, and shows you what it finds — every app it opens, as it opens it."
                 else "Ask ${h.ai.name} a question it can answer by running something. You will see it open each app it uses.",
-                color = c.ink70,
+                quiet = true,
             )
-            if (w == null) MuButton("New world", { newWorld(h) }, variant = BtnVariant.PRIMARY, icon = Icons.Plus)
+            if (w == null) Action("New world", { newWorld(h) }, Modifier.flushStart(), primary = true)
             if (ai) {
                 AskLine(h)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SUGGESTIONS.forEach { q -> TextLink("$q →") { askAi(h, q) } }
+                Column {
+                    SUGGESTIONS.forEach { q -> Action(q, { askAi(h, q) }, Modifier.flushStart(), goes = true) }
                 }
             }
         } else {
-            MuText(w.title, style = MuType.h2(f), color = c.ink, maxLines = 2)
-            Mono(WorldHome.summary(w.boards.size, world.files.size, world.desk.apps.size), color = c.ink70)
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                TextLink("Open the browser") { openAddress(h, WorldAddress.Home()) }
-                if (ai) TextLink("What ${h.ai.name} did last") { world.desk.open(BuiltInApp.THOUGHTS.ref) }
+            Title(w.title, maxLines = 2)
+            Words(WorldHome.summary(w.boards.size, world.files.size, world.desk.apps.size), quiet = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Action("Open the browser", { openAddress(h, WorldAddress.Home()) }, Modifier.flushStart(), goes = true)
+                if (ai) Action("What ${h.ai.name} did last", { world.desk.open(BuiltInApp.THOUGHTS.ref) }, goes = true)
             }
             if (ai) AskLine(h)
         }
@@ -429,26 +387,13 @@ internal fun AskLine(h: NeueHolders, modifier: Modifier = Modifier) {
     var text by remember { mutableStateOf("") }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         AiMark(16.dp, name = h.ai.name)
-        MuInput(
+        Field(
             text,
             { text = it },
             Modifier.weight(1f),
             placeholder = "Ask ${h.ai.name} to try something here",
             onSubmit = { askAi(h, text); text = "" },
         )
-        MuButton("Ask", { askAi(h, text); text = "" }, size = BtnSize.SM, variant = BtnVariant.SUBTLE, enabled = text.isNotBlank(), reason = "Type a question first")
+        Action("Ask", { askAi(h, text); text = "" }, enabled = text.isNotBlank(), reason = "Type a question first")
     }
-}
-
-/** An underlined line that does something: the plate's suggestions and links. */
-@Composable
-internal fun TextLink(text: String, onClick: () -> Unit) {
-    val c = Mu.colors
-    MuText(
-        text,
-        Modifier.cursorPointer(showsWords = true).deskPointer(text, onTap = { onClick() }),
-        style = WorldType.body(LocalMuFonts.current, LocalPhone.current).copy(textDecoration = TextDecoration.Underline),
-        color = c.ink,
-        maxLines = 1,
-    )
 }

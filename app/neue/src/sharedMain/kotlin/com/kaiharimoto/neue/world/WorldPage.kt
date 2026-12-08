@@ -1,27 +1,17 @@
 package com.kaiharimoto.neue.world
 
-import com.kaiharimoto.neue.world.type.WorldType
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.border
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.KeyChord
 import com.kaiharimoto.mastertool.core.world.World
@@ -32,20 +22,11 @@ import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.Page
-import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.MicroLink
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.world.desk.WorldDeskPage
 import com.kaiharimoto.neue.world.desk.kbd
 import com.kaiharimoto.neue.world.desk.phoneApp
@@ -138,33 +119,26 @@ private fun scopeWords(h: NeueHolders, w: World): String? {
 
 /**
  * The World's words in Neue's bar (§2.1): the world's name as a picker — the worlds, newest first, and New world — the
- * way the builder keeps the deck's name there, and its scope. 1.0.97's head row is gone.
+ * way the builder keeps the deck's name there, its `…` saying a press opens the list (NEUE-UI §6.8), and its scope in
+ * quiet Label. 1.0.97's head row is gone.
  */
 @Composable
 fun RowScope.WorldBarItems(h: NeueHolders, narrow: Boolean) {
     val world = h.world
-    val c = Mu.colors
     val w = world.open
     val at = remember { arrayOf(Offset.Zero) }
-    val source = remember { MutableInteractionSource() }
-    val hot by source.collectIsHotAsState()
-    Row(
-        Modifier
-            .onGloballyPositioned { at[0] = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }
-            .hoverable(source)
-            .cursorPointer(caption = "Switch")
-            .muClickable(interactionSource = source) { h.neue.menu = MenuSpec(at[0], worldMenu(h)) },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        MuText(w?.title ?: "No world", Modifier.widthIn(max = if (narrow) 240.dp else 420.dp), style = WorldType.body(LocalMuFonts.current, phone = true), color = c.ink, maxLines = 1)
-        MuText("▼", style = WorldType.data(LocalMuFonts.current), color = animatedColor(if (hot) c.ink else c.ink70))
+    Box(Modifier.onGloballyPositioned { at[0] = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+        Action(
+            w?.title ?: "No world",
+            { h.neue.menu = MenuSpec(at[0], worldMenu(h)) },
+            Modifier.widthIn(max = if (narrow) 240.dp else 420.dp),
+            opens = true,
+            caption = "Switch",
+        )
     }
-    if (w != null) scopeWords(h, w)?.let { s ->
-        Box(Modifier.border(1.dp, c.ink25).padding(horizontal = 6.dp, vertical = 1.dp)) { Mono(s, color = c.ink45) }
-    }
+    if (w != null) scopeWords(h, w)?.let { s -> Label(s, quiet = true) }
     Box(Modifier.weight(1f))
-    Tip("A new world: a folder of Ai's own", kbd = kbd(DeskAction.WORLD_NEW)) { MicroLink("New world", { newWorld(h) }, color = c.ink45) }
+    Tip("A new world: a folder of Ai's own", kbd = kbd(DeskAction.WORLD_NEW)) { Action("New world", { newWorld(h) }) }
 }
 
 /** The phone's ⋯ on the World page (§2.5): the world picker, New world, Follow, Skip ahead, Close this app. */
