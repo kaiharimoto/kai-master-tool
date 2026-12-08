@@ -10,7 +10,7 @@ on:
   workflow_call:
     inputs:
       runs:
-        description: 'The runs as JSON: [{"renderer","minutes","motion","ambient"}, …]'
+        description: 'The runs as JSON: [{"renderer","minutes","motion","ambient","crews"}, …]'
         required: true
         type: string
   workflow_dispatch:
@@ -35,6 +35,11 @@ on:
         required: false
         default: 'normal'
         type: string
+      crews:
+        description: 'Crews of Ai to run one after another, Chessy docked on the Builder, against a local stand-in for DeepSeek (0: none)'
+        required: false
+        default: '0'
+        type: string
 
 permissions:
   contents: read
@@ -53,12 +58,12 @@ jobs:
           if [ -n "${CALLED:-}" ] && [ "${CALLED#[}" != "$CALLED" ]; then
             echo "runs=$CALLED" >> "$GITHUB_OUTPUT"
           else
-            echo 'runs=[{"renderer":"${{ inputs.renderer }}","minutes":"${{ inputs.minutes }}","motion":"${{ inputs.motion }}","ambient":"${{ inputs.ambient }}"}]' >> "$GITHUB_OUTPUT"
+            echo 'runs=[{"renderer":"${{ inputs.renderer }}","minutes":"${{ inputs.minutes }}","motion":"${{ inputs.motion }}","ambient":"${{ inputs.ambient }}","crews":"${{ inputs.crews }}"}]' >> "$GITHUB_OUTPUT"
           fi
 
   soak:
     needs: plan
-    name: Soak (${{ matrix.renderer }}, ${{ matrix.motion }}, ambient ${{ matrix.ambient }})
+    name: Soak (${{ matrix.renderer }}, ${{ matrix.motion }}, ambient ${{ matrix.ambient }}, crews ${{ matrix.crews || '0' }})
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +99,12 @@ jobs:
             # jpackage's launcher reads its Java options from this file, one a line
             sed -i 's/^\[JavaOptions\]$/[JavaOptions]\njava-options=-Dneue.ambient=always/' "$cfg"
           fi
+          # A soak's crews (docs/PERFORMANCE.md §2.2d): the app sets itself up as kai's PC is at night and runs them against
+          # tools/perf/fake_deepseek.py on this machine, started with the app below. Measuring only.
+          crews="${{ matrix.crews || '0' }}"
+          if [ "$crews" != "0" ]; then
+            sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-Dneue.soak.crews=$crews\njava-options=-Dneue.soak.server=http://127.0.0.1:18765/v1|" "$cfg"
+          fi
           cat "$cfg"
 
       - name: Run and sample
@@ -102,9 +113,15 @@ jobs:
           MINUTES: ${{ matrix.minutes }}
           MOTION: ${{ matrix.motion }}
           RENDERER: ${{ matrix.renderer }}
+          CREWS: ${{ matrix.crews || '0' }}
         run: |
           $exe = Get-ChildItem app/neue/build/compose/binaries/main/app/*/*.exe | Select-Object -First 1
           if ($env:RENDERER -ne 'auto') { $env:SKIKO_RENDER_API = $env:RENDERER }
+          if ($env:CREWS -ne '0') {
+            # The stand-in for DeepSeek, on this machine only (docs/PERFORMANCE.md §2.2d)
+            $server = Start-Process -FilePath python -ArgumentList @('tools/perf/fake_deepseek.py', '18765', '24', '0.15') -PassThru -WindowStyle Hidden
+            Start-Sleep -Seconds 2
+          }
           $p = Start-Process -FilePath $exe.FullName -PassThru
           Add-Type -AssemblyName System.Windows.Forms
           $out = "$env:RUNNER_TEMP/samples.csv"
@@ -135,6 +152,7 @@ jobs:
             }
           }
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/soak" | Out-Null
           Copy-Item $out "$env:RUNNER_TEMP/soak/"
           Copy-Item "$env:APPDATA/NeueMasterTool/logs/*" "$env:RUNNER_TEMP/soak/" -ErrorAction SilentlyContinue
@@ -143,11 +161,11 @@ jobs:
       - name: Summary
         run: |
           python3 tools/perf/soak_summary.py "$RUNNER_TEMP/soak" \
-            "renderer=${{ matrix.renderer }} motion=${{ matrix.motion }} ambient=${{ matrix.ambient }} minutes=${{ matrix.minutes }}" \
+            "renderer=${{ matrix.renderer }} motion=${{ matrix.motion }} ambient=${{ matrix.ambient }} crews=${{ matrix.crews || '0' }} minutes=${{ matrix.minutes }}" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: memory-soak-${{ matrix.renderer }}-${{ matrix.motion }}-${{ matrix.ambient }}
+          name: memory-soak-${{ matrix.renderer }}-${{ matrix.motion }}-${{ matrix.ambient }}-crews${{ matrix.crews || '0' }}
           path: ${{ runner.temp }}/soak

@@ -303,6 +303,41 @@ kai's PC drew 63 frames a second minimised on 1.2.20, and nobody can see one of 
 draws and 0 frames counted over 40 changes while minimised; the first frame back held every streamed word and the latest
 crew status; a grab drew; 0 draws after it.
 
+### 2.2d What a crew of Ai leaves (open)
+
+**What was seen** (kai's log, 1.2.20, the app minimised on the Builder with Chessy docked, 2026-12-07): private bytes after
+each crew 1,166 → 1,350 → 1,320 → 1,411 → 1,485 → 1,440 → 1,465 MB (six crews, a peak of 1,626 mid-run), and 1,465 → 1,387 MB
+within eight minutes with no crew running. The heap in use stayed 100–160 MB of 4,056. Each crew was one root on DeepSeek
+(OpenAI-compatible, over Ktor and OkHttp), 24 tool rounds, its conversation saved up to 450 KB. So part of it comes back: it
+reads as memory that is kept and reused (an allocator's, a cache's, a heap the collector committed) more than as a leak.
+
+**What is ruled out, here** (`CrewMemoryTest`: crews one after another in a process of its own whose heap may grow to 4 GB,
+as kai's; anonymous memory after each, beside the heap committed, the JVM's own, direct buffers and threads):
+
+- the crew's own code (scripted models: the engine, sessions, logs, traces): 0.2 MB a crew after the second;
+- the app's own OpenAI-compatible backend and HTTP client against a local server streaming as DeepSeek's does, the whole
+  history re-sent each round: 2.0 MB a crew after the second; the heap committed about 68 MB throughout, no direct
+  buffers, the HTTP client's threads made once.
+
+Both are held under 8 MB a crew. Not exercised here: TLS (OkHttp writes TLS records of at most 16 KB, so the JDK's
+per-thread cache of direct buffers stays small), the window (her copies at 112 dp, the panel's growing text: Skia's
+paragraphs and pictures are native and freed when the collector runs) and Direct3D (Skia's GPU caches and glyph atlases
+fill toward their budget as new text and pictures are drawn; on Direct3D 12 that is committed memory, counted as private).
+
+**The minute line now says which part grows**: it ends with "the JVM: heap committed C MB, non-heap N MB, direct buffers D MB
+(n), T threads". The heap the minute line reported before was the heap in use (`totalMemory − freeMemory`), which can stay flat
+while the heap G1 has committed grows in a burst and is kept, and private bytes count the committed heap.
+
+**The Windows soak with crews** (`memory-soak.yml`, dispatch only, input `crews`): the packaged app with `-Dneue.soak.crews=N`
+sets itself up as kai's PC is at night (Ai on, Chessy as the persona, the panel docked on the Builder) and runs N crews one
+after another against `tools/perf/fake_deepseek.py` on the runner (`perf/SoakCrews.kt`; off unless asked, and only a server
+on 127.0.0.1); the summary gives private bytes and the JVM's fields a minute after each crew. A hosted runner has no GPU:
+Direct3D there is Microsoft's WARP adapter, so what Skia's GPU caches cost may read differently from kai's card.
+
+The same soak on Linux here (`tools/perf/soak-linux.sh` under Xvfb, software drawing, the stand-in unpaced): anonymous memory a
+minute after each of three crews 542, 558, 555 MB, so no growth a crew after the first; the heap committed rose 66 → 114 MB
+with the first crew and stayed (108); the JVM's own 108–110 MB; no direct buffers; threads back to 18–20.
+
 ### 2.3 "Cards stutter": the pointer
 
 Measured in the studio in kai's look (Ink, groups Fitted, Chessy, a card selected), 120 real pointer moves a sweep. A

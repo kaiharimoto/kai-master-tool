@@ -285,6 +285,8 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // The app's own lifetime — the pool, the preferences, the art library — is here,
     // outside the windows, so a window swapped in for immersive mode starts nothing over.
     NeueEffects(h)
+    // Measuring only (docs/PERFORMANCE.md §2.2d): a soak's crews, with -Dneue.soak.crews and a server on this machine.
+    if (com.kaiharimoto.neue.perf.SoakCrews.asked) LaunchedEffect(Unit) { com.kaiharimoto.neue.perf.SoakCrews.run(h) }
 
     // Immersive mode is full screen, reached two ways.
     //
