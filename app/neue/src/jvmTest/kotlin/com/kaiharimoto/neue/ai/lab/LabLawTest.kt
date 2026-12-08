@@ -85,6 +85,9 @@ class LabLawTest {
         assertTrue("lab" in OperatorReach.REFUSED_PREFS)
         assertNotNull(OperatorPatch.refusal(Json.parseToJsonElement("""{"lab":{"dayTokens":999999999}}""").jsonObject), "Claude at the desk cannot raise it")
         assertNotNull(OperatorPatch.refusal(Json.parseToJsonElement("""{"lab":{"dayTokens":1}}""").jsonObject), "nor change it at all")
+        // kai's $20 in all and kai's yes (2026-12-08): never raised or switched on from the desk.
+        assertNotNull(OperatorPatch.refusal(Json.parseToJsonElement("""{"lab":{"totalCents":100000}}""").jsonObject), "kai's total is kai's")
+        assertNotNull(OperatorPatch.refusal(Json.parseToJsonElement("""{"lab":{"allowed":true}}""").jsonObject), "kai's yes is kai's")
         assertTrue("lab" in InboundPath.DEVICE_FOLDERS)
         assertNull(InboundPath.safe("lab/trials/t/runs/00-baseline/book.json"), "never brought in by sync")
         assertNull(InboundPath.restorable("lab/variants/v.json"), "never restored from a backup")
