@@ -5,7 +5,10 @@
 param(
     [string]$Proof = "proof",
     [string]$VersionA = "9.9.1",
-    [string]$VersionB = "9.9.2"
+    [string]$VersionB = "9.9.2",
+    # class-archive: as built. class-archive-relocation0: every start with the archive mapped where it was dumped, if it can
+    # be (-XX:ArchiveRelocationMode=0), to see whether the 140 MB private of the first real proof (48017205923) is relocation's.
+    [string]$Variant = "class-archive"
 )
 $ErrorActionPreference = 'Continue'
 # The soaks' own window finding and closing (KaiWin, Get-ProcessTree): a window found across the launcher's whole tree.
@@ -14,7 +17,11 @@ $Proof = (Resolve-Path $Proof).Path
 $data = Join-Path $env:APPDATA 'NeueMasterTool'
 $log = Join-Path $data 'logs\neue.log'
 $report = Join-Path $Proof 'report.md'
-Set-Content $report "## Class archive on Windows`n"
+Set-Content $report "## Class archive on Windows ($Variant)`n"
+$jvmBase = switch ($Variant) {
+    'class-archive-relocation0' { '-XX:+UnlockDiagnosticVMOptions -XX:ArchiveRelocationMode=0' }
+    default { '' }
+}
 
 function Say([string]$t) { Add-Content $report $t; Write-Host $t }
 function Exe { (Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter 'NeueMasterTool.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
@@ -66,7 +73,8 @@ function Run([string]$Label, [string]$Options = '', [int]$Hold = 30, [string]$Un
     Leftovers $Label
     $before = (Lines).Count
     $crashesBefore = Crashes
-    if ($Options) { $env:JAVA_TOOL_OPTIONS = $Options } else { Remove-Item Env:JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue }
+    $all = "$jvmBase $Options".Trim()
+    if ($all) { $env:JAVA_TOOL_OPTIONS = $all } else { Remove-Item Env:JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue }
     $launcher = Start-Process -FilePath (Exe) -PassThru
     $null = $launcher.Handle
     Remove-Item Env:JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue

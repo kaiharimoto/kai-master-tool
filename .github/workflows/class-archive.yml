@@ -12,6 +12,11 @@ name: Class archive proof (Windows)
 on:
   # Before this file is on main it cannot be dispatched by name: build-app.yml calls it, dispatched with soak: class-archive.
   workflow_call:
+    inputs:
+      variant:
+        description: 'class-archive (as built), or class-archive-relocation0 (every start with -XX:ArchiveRelocationMode=0)'
+        type: string
+        default: class-archive
   workflow_dispatch:
 
 permissions:
@@ -53,7 +58,7 @@ jobs:
       - name: Prove
         shell: pwsh
         run: |
-          ./tools/perf/class_archive_proof.ps1 -Proof proof -VersionA 9.9.1 -VersionB 9.9.2
+          ./tools/perf/class_archive_proof.ps1 -Proof proof -VersionA 9.9.1 -VersionB 9.9.2 -Variant '${{ inputs.variant || 'class-archive' }}'
           Get-Content proof/report.md | Add-Content $env:GITHUB_STEP_SUMMARY
 
       - uses: actions/upload-artifact@v4
