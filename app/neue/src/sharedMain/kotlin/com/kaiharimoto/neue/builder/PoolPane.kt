@@ -146,7 +146,9 @@ fun PoolPane(
         Column(
             Modifier.zenQuiet()
                 .let { m -> if (onHeader != null) m.onSizeChanged { onHeader(it.height) } else m }
-                .padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = NuGrid.unit * 3),
+                // A tablet's head keeps no inset at its end: the 32 dp between the panes is the gap there, and a 224 pool needs the
+                // width for its count beside Text and Side (four lines before the first card, the coordinator, 2026-12-08).
+                .padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else if (tablet) 0.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = NuGrid.unit * 3),
             verticalArrangement = Arrangement.spacedBy(NuGrid.unit),
         ) {
             // Board `01-builder`, three lines: the search with `Filters…  Hide`; the lists with `Text  Side`; the count.
