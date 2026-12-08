@@ -22,6 +22,7 @@ import com.kaiharimoto.mastertool.core.ai.lab.LabReading
 import com.kaiharimoto.mastertool.core.ai.lab.LabSnapshot
 import com.kaiharimoto.mastertool.core.ai.lab.RunRecord
 import com.kaiharimoto.mastertool.core.ai.lab.TrialPlan
+import com.kaiharimoto.mastertool.core.ai.lab.VariantDecision
 import com.kaiharimoto.mastertool.core.ai.lab.problems
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -459,6 +460,23 @@ class Labs(
             write("$dir/index.html", LabPickPage.html(p.pair))
         }
         Platform.open(file("$dir/index.html"))
+        return null
+    }
+
+    /** The variant decision log (AUTONOMY A3), oldest first. */
+    fun decisions(): List<VariantDecision> = VariantDecision.read(read(LabPaths.DECISIONS))
+
+    /**
+     * A decision on a variant written down, or why not (`VariantDecision.refusal`): on a named trial with a reading, kai's
+     * pick counted from the picks — never typed — and a revert only on a trial made after the adoption it undoes.
+     */
+    fun decide(d: VariantDecision): String? {
+        val reading = reading(d.trial)
+        val picked = reading?.let { r -> if (d.variant == r.armB) r.kaiB > r.kaiA else r.kaiA > r.kaiB } ?: false
+        val made = d.copy(at = System.currentTimeMillis(), kaiPicked = picked)
+        VariantDecision.refusal(made, decisions(), reading, trial(d.trial)?.created)?.let { return it }
+        file(LabPaths.DECISIONS).apply { parentFile?.mkdirs() }.appendText(VariantDecision.line(made) + "\n")
+        log("decided", d.trial, words = "${d.decision} ${d.variant}: ${d.evidence}")
         return null
     }
 

@@ -19,6 +19,7 @@ import com.kaiharimoto.mastertool.core.ai.lab.LabPrompt
 import com.kaiharimoto.mastertool.core.ai.lab.LabTools
 import com.kaiharimoto.mastertool.core.ai.lab.RunRecord
 import com.kaiharimoto.mastertool.core.ai.lab.TrialPlan
+import com.kaiharimoto.mastertool.core.ai.lab.VariantDecision
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
@@ -173,6 +174,16 @@ class LabTrialTest {
         assertTrue(labs.events().any { it.kind == "finished" && it.trial == plan.id })
         // Nothing of the lab under Ai's folder.
         assertFalse(File(h.ai.files.root, "lab").exists())
+        // No variant is adopted without kai's own pick (A3): none is given yet, so the decision is refused and not written.
+        val refused = labs.decide(VariantDecision(0, "same", VariantDecision.ADOPT, plan.id, "the numbers alone", "claude for kai"))
+        assertNotNull(refused)
+        assertTrue("kai's own pick" in refused, refused)
+        assertTrue(labs.decisions().isEmpty())
+        // kai picks the "same" arm's book: now it may be written down, with kai's pick counted, never typed.
+        val pick = labs.toPick(plan.id).single()
+        labs.pick(plan.id, pick.copy(chosen = if (pick.left.endsWith("-same")) pick.left else pick.right))
+        assertNull(labs.decide(VariantDecision(0, "same", VariantDecision.ADOPT, plan.id, "kai chose it, 1 of 1", "claude for kai")))
+        assertTrue(labs.decisions().single().kaiPicked)
     }
 
     @Test
