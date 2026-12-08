@@ -124,3 +124,8 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08: no Gradle init script pointing at a mirror of Maven Central, in or out of the repository, until kai approves it. A copies chart for one card name stops at 3; a total the Extra Deck cannot hit says so in words. Every report that changes the write skill shows one chapter written through the real BookWriter path.
 - 2026-12-08: kai's-configuration soaks seed `hdArt: false`: a fresh data folder downloads the HD art and redraws its progress, which measured a first install, not kai's desk. Checkpoint 2 is on main (7c734a52), so item 6 may start.
 - 2026-12-08: kai approved the harness lab's budget: $20 in total on the DeepSeek connection once the lab ships (caps $2 a run, $10 a day). kai's condition: what a trial writes must be used, or usable, in the guide. So every trial's task is a chapter the guide needs, the kept arm's output is a draft for kai's Keep, and no trial runs on a synthetic task. Allow trials in Settings stays kai's own switch.
+
+- 2026-12-08 16:20Z · kai: the reader's guide's spacing is board **B** (A's density by block type, with the small labels
+  in the margin), on the lead's recommendation. kai left the other two to the lead: on a phone the body is one column,
+  and the outer margins are as board B draws them at 1920. `claude/guide-textbook` builds it; shots at 400, 1366 and 1920
+  of a prose, a cards and a maths page come back before it reaches `main`. Only kai's click updates labrynth.info.
