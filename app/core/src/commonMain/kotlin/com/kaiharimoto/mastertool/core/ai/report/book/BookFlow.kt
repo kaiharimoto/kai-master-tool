@@ -502,7 +502,10 @@ class BookFlow(
         if (b.of == Lookups.SMALL_WORLD) return smallWorld(b)
         val t = lookupTable(b) ?: return listOf(Item(listOf(piece {
             var y = if (b.title.isNotBlank()) label(b.title, c(2), 0f, w(2)) else 0f
-            y += set("Worked out from the deck's Extra Deck: open the guide with its deck to see it.", c(2), y, w(2), T.body)
+            // Without the deck, how to see it; with a deck whose Extra Deck has no pair, that, in words (never "open the deck").
+            val words = if (extra == null) "Worked out from the deck's Extra Deck: open the guide with its deck to see it."
+            else "This Extra Deck has no Fusion Monster to banish beside two Xyz Monsters of one Rank: [[${Lookups.CARD_NAME}]] cannot resolve from it."
+            y += set(prose(words), c(2), y, w(2), T.body)
             y
         }), block = b, id = b.id))
         val per = grid.columns - 1

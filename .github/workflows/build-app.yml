@@ -349,6 +349,11 @@ jobs:
           # left still over the deck; and Chessy in the bar alone. 1.2.20 drew every vsync for half an hour here (docs/PERFORMANCE.md §2.2b).
           shoot --page=builder --name=chessy-kai --groups=true --ai=empty --persona=chessy --ai-working=true --leave=960,540 --park=960,540
           shoot --page=builder --name=chessy-bar --groups=true --persona=chessy --leave=960,540
+          # The guide as a textbook in the reader (docs/guide/TEXTBOOK.md, 2026-12-08): the Cannons table worked out from the
+          # deck's Extra Deck on the desk, the mathematics chapter's chart on a phone. Held to rest like every page; no frame
+          # budget until three runs give one.
+          shoot --page=builder --name=reader-textbook --ai=reader --book-sample=textbook --reader-at=lookup
+          shoot --page=builder --name=reader-textbook-phone --form=phone --width=1080 --height=2400 --density=2.625 --ai=reader --book-sample=textbook --reader-at=chart
           ls -l "$out"
 
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.

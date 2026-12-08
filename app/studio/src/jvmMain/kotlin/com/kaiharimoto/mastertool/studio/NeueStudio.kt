@@ -1112,7 +1112,7 @@ fun neueMain(args: Array<String>) {
             if (map["groups"] == "false") h.setGroups(false)
             if (map["help"] == "true") h.neue.helpOpen = true
             // Ai's panel (1.0.43): --ai=panel (a sample conversation), empty, wizard (--ai-step=KEY:anthropic), setup (the first setup, the same steps), tune or review.
-            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"]) }
+            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"]) }
             // Ai's face (1.0.52): --ai-face=wink (any of the twenty), --ai-working="Searching cards" for a turn at work.
             map["ai-working"]?.let { h.ai.pretendWorking(it) }
             map["ai-face"]?.let { id ->
@@ -1687,7 +1687,11 @@ object NeueStudio {
 
 
 /** Ai's panel as the studio draws it: open, with a sample conversation, empty, or at a wizard step. */
-private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: String?) {
+/**
+ * [sample] `textbook` opens the reader on `BookSample.textbook` (docs/guide/TEXTBOOK.md) instead of the Labrynth sample;
+ * [readerAt] lands it on the first block of that kind (`chart`, `lookup`, `stepper`, `formula`, `claim`…).
+ */
+private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: String?, sample: String? = null, readerAt: String? = null) {
     val ai = h.ai
     h.neue.update {
         it.copy(ai = it.ai.copy(
@@ -2049,10 +2053,17 @@ The long reasons sit under the first table only where they must; the third is to
             if (mode == "reader-empty") {
                 h.ai.files.delete(path)
             } else {
-                val book = BookSample.labrynth
+                val book = if (sample == "textbook") BookSample.textbook else BookSample.labrynth
                 h.ai.files.write(path, GuideBook.write(book))
-                // Where the reader opens: the Lessons chapter, or the first line with its boards (frame A's rows).
-                val target = when (mode) {
+                // Where the reader opens: the Lessons chapter, or the first line with its boards (frame A's rows); with
+                // --reader-at=<kind>, the first block of that kind (the textbook's sheets, 2026-12-08).
+                val kindAt = readerAt?.let { k ->
+                    book.withIds().chapters.flatMap { it.sections }.flatMap { it.blocks }.firstOrNull { b ->
+                        (GuideBook.json.encodeToJsonElement(com.kaiharimoto.mastertool.core.ai.report.book.Block.serializer(), b) as? kotlinx.serialization.json.JsonObject)
+                            ?.get("type")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } == k
+                    }?.id
+                }
+                val target = kindAt ?: when (mode) {
                     "reader-lessons" -> book.chapters.firstOrNull { it.title == "Lessons" }?.id
                     "reader-roles" -> book.chapters.flatMap { it.sections }.flatMap { it.blocks }
                         .firstOrNull { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.CardNotes }?.id

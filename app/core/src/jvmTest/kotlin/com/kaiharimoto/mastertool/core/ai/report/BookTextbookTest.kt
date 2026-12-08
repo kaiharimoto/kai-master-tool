@@ -232,6 +232,16 @@ class BookTextbookTest {
     }
 
     @Test
+    fun anExtraDeckWithNoPairSaysSoNotOpenTheDeck() {
+        fun words(extra: List<String>?) = BookFlow.of(faces, book, marks = BookMarks(stats = BookSample.cannonsStats), extra = extra)
+            .block(Block.Lookup(Lookups.CANNONS, id = "t")).flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }
+            .joinToString(" ")
+        assertTrue("open the guide with its deck" in words(null), words(null))
+        val none = words(listOf("Two-Star Sentry", "Five-Star Hydra"))
+        assertTrue("cannot resolve from it" in none && "open the guide" !in none, none)
+    }
+
+    @Test
     fun theCannonsTableSaysWhatItsSmallFigureIsOnceAboveIt() {
         val flow = BookFlow.of(faces, book, marks = BookMarks(stats = BookSample.cannonsStats), extra = BookSample.cannonsExtra)
         val items = flow.block(Block.Lookup(Lookups.CANNONS, id = "t"))
