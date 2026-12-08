@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -528,6 +529,24 @@ fun Notice(message: String, action: String?, onAction: () -> Unit, modifier: Mod
 /** A gap of [width] and [height], for the space that replaces a rule (§6.13). */
 @Composable
 fun Space(width: Dp = 0.dp, height: Dp = 0.dp) = Spacer(Modifier.widthIn(min = width).heightIn(min = height))
+
+// --------------------------------------------------------------------------------------------------------------- forms
+
+/**
+ * A form (§6.11, §6.13; board `04-dialog`): its fields and parts one under another, a line (24) apart — space separates
+ * them, nothing else. A dialog's body is one: each child a [Field] with its label, a [Labelled] part, or words.
+ */
+@Composable
+fun Form(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(NuGrid.line), content = content)
+
+/** A part of a form that is not typed into (§6.11): its [label] above, what it holds under it, as a field's value is. */
+@Composable
+fun Labelled(label: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier) {
+        Label(label)
+        content()
+    }
 
 internal val MENU_MIN = 176.dp
 
