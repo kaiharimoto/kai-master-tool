@@ -15,16 +15,14 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.neue.duel.DuelHosting
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSwitch
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.Choice
 
 /**
  * Settings › The Lounge (`docs/LOUNGE.md`): friends duel at this computer's tables from a browser. Opening it, the
@@ -33,7 +31,6 @@ import com.kaiharimoto.neue.theme.Mu
  */
 @Composable
 fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: String, onToggle: (() -> Unit)?, control: @Composable () -> Unit) -> Unit) {
-    val c = Mu.colors
     val prefs = lounge.prefs
     val toggle = { if (lounge.open) lounge.closeLounge() else lounge.openLounge() }
 
@@ -44,10 +41,12 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
         toggle,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuSwitch(lounge.open, { toggle() })
-            Small(
+            Toggle(lounge.open, { toggle() }, name = "The Lounge")
+            // What is wrong in Medium, the state quiet (NEUE-UI §6.5): words, never a colour.
+            Words(
                 lounge.problem ?: if (lounge.open) "Open on this computer at http://localhost:${prefs.port}" else "Closed",
-                color = if (lounge.problem != null) c.ink else c.ink70,
+                medium = lounge.problem != null,
+                quiet = lounge.problem == null,
             )
         }
     }
@@ -65,10 +64,10 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
                 passcodeSaid = lounge.setPasscode(passcode) ?: "Saved. It works the next time someone comes in."
                 if (passcode.length >= LoungeAuth.MIN_LENGTH) passcode = ""
             }
-            MuInput(passcode, { passcode = it.take(128); passcodeSaid = null }, Modifier.widthIn(min = 160.dp, max = 240.dp),
-                placeholder = if (lounge.hasPasscode) "Set · type to change" else "None yet", secret = true, onSubmit = set)
-            MuButton("Save", set, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = passcode.isNotEmpty())
-            passcodeSaid?.let { Small(it, color = c.ink70) }
+            Field(passcode, { passcode = it.take(128); passcodeSaid = null }, Modifier.widthIn(min = 160.dp, max = 240.dp),
+                placeholder = if (lounge.hasPasscode) "Set · type to change" else "None yet", secret = true, dense = true, onSubmit = set)
+            Action("Save", set, enabled = passcode.isNotEmpty(), reason = "Type a passcode first")
+            passcodeSaid?.let { Words(it, quiet = true) }
         }
     }
 
@@ -80,9 +79,9 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
         null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuInput(address, { address = it.take(200) }, Modifier.widthIn(min = 200.dp, max = 320.dp), placeholder = "https://duel.labrynth.info", mono = true, dense = true,
+            Field(address, { address = it.take(200) }, Modifier.widthIn(min = 200.dp, max = 320.dp), placeholder = "https://duel.labrynth.info", dense = true,
                 onSubmit = { lounge.update { it.copy(address = address.trim()) } }, onFocusChange = { f -> if (!f) lounge.update { it.copy(address = address.trim()) } })
-            if (prefs.address.isNotBlank()) MuButton("Copy", { Platform.copy(prefs.address) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            if (prefs.address.isNotBlank()) Action("Copy", { Platform.copy(prefs.address) })
         }
     }
 
@@ -98,9 +97,13 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
         null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuButton(if (lounge.checking) "Testing…" else "Test the address", lounge::testAddress, variant = BtnVariant.SUBTLE, size = BtnSize.SM,
-                enabled = !lounge.checking && prefs.address.isNotBlank())
-            check?.let { Mono(when (it.verdict) { LoungeProbe.Verdict.OK -> "✓ Reached"; LoungeProbe.Verdict.WARN -> "? Unsure"; LoungeProbe.Verdict.FAIL -> "✕ Not reached" }, color = c.ink) }
+            if (lounge.checking) Working("Testing…")
+            else Action("Test the address", lounge::testAddress, enabled = prefs.address.isNotBlank(), reason = "Write the address first")
+            // The verdict in words, Medium when it failed: the family has no tick or cross.
+            check?.let {
+                Words(when (it.verdict) { LoungeProbe.Verdict.OK -> "Reached"; LoungeProbe.Verdict.WARN -> "Unsure"; LoungeProbe.Verdict.FAIL -> "Not reached" },
+                    medium = it.verdict == LoungeProbe.Verdict.FAIL)
+            }
         }
     }
 
@@ -112,7 +115,7 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
                 "the Lounge again: $line",
             null,
         ) {
-            MuButton("Copy", { Platform.copy(line) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            Action("Copy", { Platform.copy(line) })
         }
     }
 
@@ -125,12 +128,12 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
         { lounge.update { it.copy(tunnel = !it.tunnel) } },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuSwitch(prefs.tunnel, { on -> lounge.update { it.copy(tunnel = on) } })
-            MuInput(token, { token = it.take(4000) }, Modifier.widthIn(min = 160.dp, max = 240.dp),
+            Toggle(prefs.tunnel, { on -> lounge.update { it.copy(tunnel = on) } }, name = "Cloudflare tunnel")
+            Field(token, { token = it.take(4000) }, Modifier.widthIn(min = 160.dp, max = 240.dp),
                 placeholder = if (lounge.hasTunnelToken) "Kept · paste to replace" else "Tunnel token", secret = true, dense = true,
                 onSubmit = { lounge.setTunnelToken(token); token = "" })
-            MuButton("Save", { lounge.setTunnelToken(token); token = "" }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = token.isNotBlank())
-            if (lounge.open && prefs.tunnel) MuButton("Start again", lounge::startTunnel, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            Action("Save", { lounge.setTunnelToken(token); token = "" }, enabled = token.isNotBlank(), reason = "Paste a token first")
+            if (lounge.open && prefs.tunnel) Action("Start again", lounge::startTunnel)
         }
     }
 
@@ -141,7 +144,7 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
             "tunnel. Off, the door answers this computer alone and the tunnel. Takes effect when the Lounge next opens.",
         { lounge.update { it.copy(lan = !it.lan) } },
     ) {
-        MuSwitch(prefs.lan, { on -> lounge.update { it.copy(lan = on) } })
+        Toggle(prefs.lan, { on -> lounge.update { it.copy(lan = on) } }, name = "Local network")
     }
 
     row(
@@ -151,8 +154,8 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
             "and says so. Off keeps it out.",
         null,
     ) {
-        Segmented(prefs.aiDailyTokens, LoungePrefs.AI_BUDGETS.let { if (prefs.aiDailyTokens in it) it else (it + prefs.aiDailyTokens).sorted() }, ::tokensLabel,
-            { n -> lounge.update { it.copy(aiDailyTokens = n) } }, small = true)
+        Choice.row(prefs.aiDailyTokens, LoungePrefs.AI_BUDGETS.let { if (prefs.aiDailyTokens in it) it else (it + prefs.aiDailyTokens).sorted() }, ::tokensLabel,
+            { n -> lounge.update { it.copy(aiDailyTokens = n) } })
     }
 
     var port by remember(prefs.port) { mutableStateOf(prefs.port.toString()) }
@@ -168,12 +171,12 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
                 val n = port.toIntOrNull()?.takeIf { it in 1024..65535 }
                 if (n != null) lounge.update { it.copy(port = n) } else port = prefs.port.toString()
             }
-            MuInput(port, { port = it.filter(Char::isDigit).take(5) }, Modifier.widthIn(min = 72.dp, max = 96.dp), placeholder = LoungePrefs.DEFAULT_PORT.toString(),
-                mono = true, dense = true, onSubmit = savePort, onFocusChange = { f -> if (!f) savePort() })
-            MuInput(nick, { nick = it.take(20) }, Modifier.widthIn(min = 120.dp, max = 180.dp), placeholder = "kai", dense = true,
+            Field(port, { port = it.filter(Char::isDigit).take(5) }, Modifier.widthIn(min = 72.dp, max = 96.dp), placeholder = LoungePrefs.DEFAULT_PORT.toString(),
+                dense = true, onSubmit = savePort, onFocusChange = { f -> if (!f) savePort() })
+            Field(nick, { nick = it.take(20) }, Modifier.widthIn(min = 120.dp, max = 180.dp), placeholder = "kai", dense = true,
                 onSubmit = { lounge.update { it.copy(nick = nick.trim().ifBlank { "kai" }) } },
                 onFocusChange = { f -> if (!f) lounge.update { it.copy(nick = nick.trim().ifBlank { "kai" }) } })
-            if (lounge.open) Mono("${lounge.client?.lounge?.members?.count { it.online } ?: 0} here", color = c.ink45)
+            if (lounge.open) Label("${lounge.client?.lounge?.members?.count { it.online } ?: 0} here", quiet = true)
         }
     }
 }

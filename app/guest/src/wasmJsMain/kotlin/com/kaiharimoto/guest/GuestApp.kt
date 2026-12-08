@@ -1,6 +1,5 @@
 package com.kaiharimoto.guest
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,32 +35,32 @@ import com.kaiharimoto.neue.duel.ConcedeButton
 import com.kaiharimoto.neue.duel.DuelPlayArea
 import com.kaiharimoto.neue.duel.canConcede
 import com.kaiharimoto.neue.duel.OfflineNet
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.H2
-import com.kaiharimoto.neue.kit.HRule
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTextFocus
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuLayer
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.TextFocus
 import com.kaiharimoto.neue.lounge.LoungeClient
 import com.kaiharimoto.neue.lounge.LoungeAiHears
 import com.kaiharimoto.neue.lounge.LoungeLobby
 import com.kaiharimoto.neue.lounge.asksAi
 import com.kaiharimoto.neue.lounge.TableKeys
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuTheme
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonPrimitive
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
+import com.kaiharimoto.neue.kit.hold
 
 /** Where the friend is on the page. */
 private enum class Screen { LOBBY, DECKS, TABLE }
@@ -82,7 +81,7 @@ private sealed interface Stage {
  */
 @Composable
 fun GuestApp() {
-    MuTheme(ink = prefersDark) {
+    NuTheme(if (prefersDark) NuLook.DARK else NuLook.LIGHT) {
         val host = remember { GuestHost() }
         var stage by remember { mutableStateOf<Stage>(Stage.Checking) }
         var socket by remember { mutableStateOf<LoungeSocket?>(null) }
@@ -146,23 +145,24 @@ fun GuestApp() {
             stage = if (Kept.get(TOKEN) != null) Stage.Loading("Joining the Lounge…").also { connect("") } else Stage.Name
         }
 
-        Box(Modifier.fillMaxSize().background(Mu.colors.paper)) {
+        Box(Modifier.fillMaxSize().hold()) {
             when (val s = stage) {
                 Stage.Checking -> Unit
-                is Stage.Loading -> Centered { Small(s.what, color = Mu.colors.ink70) }
+                is Stage.Loading -> Centered { Working(s.what) }
                 Stage.Passcode -> PasscodeScreen { scope.launch { stage = Stage.Loading("Fetching the cards…"); loadCards(host); stage = Stage.Name } }
                 Stage.Name -> NameScreen(client.problem, tried.ifBlank { Kept.get(NICK).orEmpty() }) { nick -> client.problem = null; connect(nick) }
                 is Stage.Away -> Centered {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Body(s.why)
-                        MuButton("Join again", { connect("") }, variant = BtnVariant.PRIMARY)
+                        Words(s.why)
+                        Action("Join again", { connect("") }, primary = true)
                     }
                 }
                 Stage.In -> Lounge(host, client)
             }
             if (reconnecting && stage is Stage.In) {
-                Box(Modifier.align(Alignment.TopCenter).padding(top = 56.dp).background(Mu.colors.ink).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Small("Reconnecting to kai's computer… your seat is kept for you.", color = Mu.colors.paper)
+                // A note over the page (NEUE-UI §6.13): held paper, the words in Medium, no inverted block.
+                Box(Modifier.align(Alignment.TopCenter).padding(top = 56.dp).holdOver().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Words("Reconnecting to kai's computer… your seat is kept for you.", medium = true)
                 }
             }
         }
@@ -171,7 +171,6 @@ fun GuestApp() {
 
 @Composable
 private fun Lounge(host: GuestHost, client: LoungeClient) {
-    val c = Mu.colors
     var screen by remember { mutableStateOf(Screen.LOBBY) }
     val seated = client.seated
     val room = client.room
@@ -197,18 +196,18 @@ private fun Lounge(host: GuestHost, client: LoungeClient) {
                 val phone = form.isPhone
                 Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // A phone keeps the row for the name and the pages; the watcher's sight gets a row of its own.
-                    if (!phone) Micro("The Lounge", color = c.ink)
-                    Small(client.member?.nick.orEmpty(), color = c.ink45, maxLines = 1)
+                    if (!phone) Label("The Lounge")
+                    Words(client.member?.nick.orEmpty(), quiet = true, maxLines = 1)
                     Box(Modifier.weight(1f))
                     if (screen == Screen.TABLE && !phone) {
-                        Small(room?.name.orEmpty(), color = c.ink70, maxLines = 1)
+                        Words(room?.name.orEmpty(), quiet = true, maxLines = 1)
                         WatchSight(client)
                         LoungeAiHears(client)
                         ConcedeButton(host.duel)
                     }
-                    Segmented(screen, listOfNotNull(Screen.LOBBY, Screen.DECKS, Screen.TABLE.takeIf { room?.playing == true }), {
+                    Choice.row(screen, listOfNotNull(Screen.LOBBY, Screen.DECKS, Screen.TABLE.takeIf { room?.playing == true }), {
                         when (it) { Screen.LOBBY -> "Lobby"; Screen.DECKS -> "Decks"; Screen.TABLE -> "Table" }
-                    }, { screen = it }, small = true)
+                    }, { screen = it })
                 }
                 if (screen == Screen.TABLE && phone && (client.watching || client.asksAi || host.duel.canConcede)) {
                     Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -218,7 +217,6 @@ private fun Lounge(host: GuestHost, client: LoungeClient) {
                         ConcedeButton(host.duel)
                     }
                 }
-                HRule()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (screen) {
                         Screen.LOBBY -> LoungeLobby(client, Modifier.fillMaxSize(), onDecks = { screen = Screen.DECKS }, onTable = { screen = Screen.TABLE },
@@ -226,7 +224,7 @@ private fun Lounge(host: GuestHost, client: LoungeClient) {
                         Screen.DECKS -> DecksPage(client, host.cards, Modifier.fillMaxSize())
                         Screen.TABLE -> {
                             val game = host.duel.shown
-                            if (game == null) Centered { Small("Waiting for the table…", color = c.ink45) }
+                            if (game == null) Centered { Working("Waiting for the table…") }
                             else Box(
                                 Modifier.fillMaxSize().focusRequester(focus).focusable()
                                     .onPreviewKeyEvent { e -> keys.onKey(e, textFocused = host.duel.spotlightTyping || textFocus.any, overlayOpen = host.openMenu != null) },
@@ -239,8 +237,8 @@ private fun Lounge(host: GuestHost, client: LoungeClient) {
             }
             MenuLayer(host.openMenu) { host.openMenu = null }
             host.notice?.let { n ->
-                Box(Modifier.align(Alignment.BottomCenter).padding(16.dp).background(c.ink).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Small(n, color = c.paper)
+                Box(Modifier.align(Alignment.BottomCenter).padding(16.dp).holdOver().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Words(n, medium = true)
                 }
             }
         }
@@ -259,7 +257,7 @@ private fun WatchSight(client: LoungeClient) {
     val net = client.tableNet ?: return
     // Kept in this browser: the next duel watched starts as this one was left.
     LaunchedEffect(net) { Kept.get(SIGHT)?.let { k -> SIGHTS.firstOrNull { sightName(it) == k } }?.let { net.watchSight = it } }
-    if (client.watching) Segmented(net.watchSight, SIGHTS, ::sightName, { net.watchSight = it; Kept.put(SIGHT, sightName(it)) }, small = true)
+    if (client.watching) Choice.row(net.watchSight, SIGHTS, ::sightName, { net.watchSight = it; Kept.put(SIGHT, sightName(it)) })
 }
 
 private val SIGHTS = listOf(setOf(0, 1), setOf(0), setOf(1), setOf(Viewer.PUBLIC))
@@ -277,7 +275,6 @@ private fun Centered(content: @Composable () -> Unit) {
 
 @Composable
 private fun PasscodeScreen(onIn: () -> Unit) {
-    val c = Mu.colors
     var code by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
@@ -293,28 +290,27 @@ private fun PasscodeScreen(onIn: () -> Unit) {
     }
     Centered {
         Column(Modifier.widthIn(max = 360.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            H2("The Lounge")
-            Small("kai's duel tables. Type the passcode kai gave you.", color = c.ink70)
-            MuInput(code, { code = it }, Modifier.fillMaxWidth(), placeholder = "Passcode", focusRequester = focus, onSubmit = ::enter, secret = true)
-            problem?.let { Small(it, color = c.ink) }
-            MuButton("Come in", ::enter, variant = BtnVariant.PRIMARY, enabled = code.isNotBlank())
+            Title("The Lounge")
+            Words("kai's duel tables. Type the passcode kai gave you.", quiet = true)
+            Field(code, { code = it }, Modifier.fillMaxWidth(), placeholder = "Passcode", focusRequester = focus, onSubmit = ::enter, secret = true)
+            problem?.let { Words(it, medium = true) }
+            Action("Come in", ::enter, Modifier.flushStart(), primary = true, enabled = code.isNotBlank(), reason = "Type the passcode first")
         }
     }
 }
 
 @Composable
 private fun NameScreen(problem: String?, kept: String, onName: (String) -> Unit) {
-    val c = Mu.colors
     var nick by remember { mutableStateOf(kept) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Centered {
         Column(Modifier.widthIn(max = 360.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            H2("Your name here")
-            Small("What the others see at the table. Letters, digits and spaces, up to twenty.", color = c.ink70)
-            MuInput(nick, { nick = it.take(20) }, Modifier.fillMaxWidth(), placeholder = "Nickname", focusRequester = focus, onSubmit = { if (nick.isNotBlank()) onName(nick) })
-            problem?.let { Small(it, color = c.ink) }
-            MuButton("Join", { onName(nick) }, variant = BtnVariant.PRIMARY, enabled = nick.isNotBlank())
+            Title("Your name here")
+            Words("What the others see at the table. Letters, digits and spaces, up to twenty.", quiet = true)
+            Field(nick, { nick = it.take(20) }, Modifier.fillMaxWidth(), placeholder = "Nickname", focusRequester = focus, onSubmit = { if (nick.isNotBlank()) onName(nick) })
+            problem?.let { Words(it, medium = true) }
+            Action("Join", { onName(nick) }, Modifier.flushStart(), primary = true, enabled = nick.isNotBlank(), reason = "Type a name first")
         }
     }
 }

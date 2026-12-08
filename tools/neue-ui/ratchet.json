@@ -1,7 +1,5 @@
 {
   "boxes and lines": {
-    "guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/DecksPage.kt": 4,
-    "guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/GuestApp.kt": 1,
     "neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt": 3,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiChat.kt": 6,
@@ -58,12 +56,9 @@
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/builder/Filters.kt": 2,
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/PositionGlyph.kt": 1,
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Icons.kt": 2,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Parts.kt": 4,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt": 8,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/SidingStrip.kt": 2
+    "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Parts.kt": 4
   },
   "fills": {
-    "guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/GuestApp.kt": 3,
     "neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiChat.kt": 6,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiDemoView.kt": 2,
@@ -101,12 +96,9 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/DeckShot.kt": 3,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/ShotDesigns.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/StartScreen.kt": 1,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/builder/Filters.kt": 1,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt": 2,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableAi.kt": 1
+    "table/src/commonMain/kotlin/com/kaiharimoto/neue/builder/Filters.kt": 1
   },
   "paper on the page": {
-    "guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/GuestApp.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/BookReader.kt": 3,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/DeckColumn.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/DeckMotion.kt": 1,
@@ -136,7 +128,6 @@
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Icons.kt": 7
   },
   "one family": {
-    "guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/DecksPage.kt": 3,
     "neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiChat.kt": 14,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiDemoView.kt": 3,
@@ -158,7 +149,6 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/EffectsApp.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/EffectsViews.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/GoldfishPane.kt": 4,
-    "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeSettings.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperPage.kt": 26,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/PuzzleTab.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/SeriesPanel.kt": 3,
@@ -190,9 +180,7 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/StartScreen.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncSettings.kt": 1,
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/builder/Filters.kt": 2,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Text.kt": 4,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt": 12,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/SidingStrip.kt": 3
+    "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Text.kt": 4
   },
   "two weights": {
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/EvalPictures.kt": 1,
@@ -226,11 +214,9 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutPatternsView.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/DeckShot.kt": 1,
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Controls.kt": 2,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Text.kt": 2,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt": 5
+    "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Text.kt": 2
   },
   "two fills, one quiet": {
-    "guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/DecksPage.kt": 3,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiChat.kt": 8,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiDemoView.kt": 2,
@@ -277,9 +263,7 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/ShotDesigns.kt": 3,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/StartScreen.kt": 1,
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/builder/Filters.kt": 3,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Parts.kt": 1,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt": 7,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/SidingStrip.kt": 1
+    "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Parts.kt": 1
   },
   "no capitals": {
     "neue/src/androidMain/kotlin/com/kaiharimoto/neue/sync/SyncPlatform.android.kt": 1,
@@ -324,8 +308,6 @@
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/TableKeys.kt": 1
   },
   "Master UI's kit": {
-    "guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/DecksPage.kt": 17,
-    "guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/GuestApp.kt": 8,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt": 7,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiChat.kt": 23,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiDemoView.kt": 4,
@@ -379,7 +361,6 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/EffectsViews.kt": 3,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/GoldfishPane.kt": 44,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDesk.kt": 2,
-    "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeSettings.kt": 15,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperCompare.kt": 6,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperPage.kt": 78,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/Mappers.kt": 3,
@@ -435,13 +416,9 @@
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Overlays.kt": 6,
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Parts.kt": 6,
     "table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Text.kt": 1,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt": 29,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableAi.kt": 2,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/SidingStrip.kt": 5,
     "table/src/jvmMain/kotlin/com/kaiharimoto/neue/kit/Overlays.jvm.kt": 1
   },
   "glyphs the family lacks": {
-    "guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/DecksPage.kt": 3,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiChat.kt": 7,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiCodeTools.kt": 2,
@@ -452,7 +429,6 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/DeckMotion.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/SearchStudio.kt": 1,
-    "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeSettings.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperPage.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/PuzzleTab.kt": 2,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorSettings.kt": 3,
@@ -462,7 +438,6 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingEditor.kt": 7,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/MistakeDrills.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutPage.kt": 1,
-    "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/StartScreen.kt": 3,
-    "table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt": 2
+    "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/StartScreen.kt": 3
   }
 }

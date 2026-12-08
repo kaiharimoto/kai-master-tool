@@ -1,14 +1,8 @@
 package com.kaiharimoto.neue.lounge
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -19,10 +13,9 @@ import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.neue.duel.TableAi
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Choice
 
 /**
  * A Lounge room's conversation with Ai, as the duel's log shows it (`docs/LOUNGE.md`, L5): what everyone asked and Ai
@@ -77,16 +70,12 @@ class LoungeTableAi(private val client: LoungeClient) : TableAi {
     override fun answerPicked(): Boolean = false
     override fun stopAtTable(): Boolean = false
 
-    /** Ai's answer: its words beside a rule of ink, so they read apart from the table's lines. */
+    /** Ai's answer: its name in Label over its words, so they read apart from the table's lines (no rule of ink). */
     @Composable
     override fun Reply(text: String, live: Boolean) {
-        val c = Mu.colors
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.width(2.dp).height(16.dp).background(c.ink))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Micro(name, color = c.ink45)
-                Small(text, color = c.ink)
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Label(name, quiet = true)
+            Words(text)
         }
     }
 
@@ -99,7 +88,7 @@ class LoungeTableAi(private val client: LoungeClient) : TableAi {
     /** The log's foot: while Ai answers, a line that says so. */
     @Composable
     override fun Cues(game: DuelGame, talking: Boolean) {
-        if (client.aiThinking) Small("$name is answering…", color = Mu.colors.ink45)
+        if (client.aiThinking) Words("$name is answering…", quiet = true)
     }
 }
 
@@ -113,6 +102,6 @@ val LoungeClient.asksAi: Boolean get() = room?.ai == true && seated?.seat != nul
 @Composable
 fun LoungeAiHears(client: LoungeClient) {
     if (!client.asksAi) return
-    Small("${client.tableAi.name} hears", color = Mu.colors.ink45)
-    Segmented(client.askPrivately, listOf(false, true), { if (it) "Just me" else "Everyone" }, { client.askPrivately = it }, small = true)
+    Label("${client.tableAi.name} hears", quiet = true)
+    Choice.row(client.askPrivately, listOf(false, true), { if (it) "Just me" else "Everyone" }, { client.askPrivately = it })
 }
