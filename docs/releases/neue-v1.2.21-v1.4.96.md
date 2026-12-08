@@ -87,7 +87,7 @@ unchanged.
 
 - A conversation's turn may carry who wrote it (`by`) when that is not you.
 - A crew's log may carry why its run ended; a run profile may carry its parts and its lead's rounds.
-- `ai/crews/…/outside.json` gains an `@desk` key.
+- `ai/crews/…/outside.json` gains two keys, `@desk` and `@unknown`.
 - Under `<data>/operator/`, this device only, never synced or backed up: `inbox.jsonl`, `channel.json`, `readers.json`,
   `requests.jsonl`, `delivered.json`, `settings.json`, `checkins.json`; `alive.json` gains `serverAt`.
 - `<data>/neue.lock`, held while the app runs.
