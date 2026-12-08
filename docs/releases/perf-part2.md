@@ -14,3 +14,6 @@
   frame for as long as the tool ran, all night under a crew. It now draws only while she blinks in or out.
 - **Ai's face no longer redraws the window as the mouse moves.** Its eyes still follow the pointer, at the face's own
   calm pace; before, every move made the whole window repaint for the face for most of a second.
+- **An open gift no longer keeps the window busy.** A gift with a picture on it (a card, a photo, a note), shown in the gift
+  drawer or out in Chessy's room, made the whole window redraw at every refresh for as long as it was shown. It now draws
+  only when something changes.
