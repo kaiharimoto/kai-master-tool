@@ -45,6 +45,8 @@ object Lookups {
         val note: String = "",
         /** What a row with nothing in it says, in words: a total nothing makes. */
         val none: String = "",
+        /** What the small figure under a cell is, said once above the table. */
+        val under: String = "",
     )
 
     val NAMES: Set<String> = setOf(CANNONS, SMALL_WORLD)
@@ -118,6 +120,8 @@ object Lookups {
                 "A row that says no pair is a total this Extra Deck cannot make: the Cannons cannot resolve at it. A blank under a Rank in a " +
                 "row with pairs means this Extra Deck has no Fusion of the Level that Rank would need there.",
             none = "No pair makes it.",
+            under = "Under each Level, \u201cclears\u201d gives the Level or Rank a face-up monster of theirs must have for that pair to " +
+                "banish their whole field as well.",
         )
     }
 

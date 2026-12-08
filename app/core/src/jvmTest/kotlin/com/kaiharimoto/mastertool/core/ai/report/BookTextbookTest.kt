@@ -217,6 +217,31 @@ class BookTextbookTest {
     }
 
     @Test
+    fun aRunningHeadIsCutWhereItStillReadsWhole() {
+        fun cut(name: String, room: Int) = BookFlow.whole(name) { it.length <= room }
+        assertEquals("Simultaneous Equation Cannons", cut("Simultaneous Equation Cannons, from zero", 36))
+        assertEquals("Why it is good", cut("Why it is good, and where it is weak", 30))
+        assertEquals("The mathematics of the deck", cut("The mathematics of the deck when going second", 30))
+        assertEquals("The mathematics", cut("The mathematics of the deck when going second", 18))
+        assertEquals("Lessons", cut("Lessons", 3))
+        // Drawn: the sample's Cannons chapter, on the phone's running head, ends on a word that ends a phrase.
+        val flow = BookFlow.of(faces, book)
+        val words = flow.runningHead(12, "Simultaneous Equation Cannons, from zero", "61").drawing.flat().filterIsInstance<Drawing.Text>().map { it.text }
+        assertTrue(words.none { it.endsWith("from") || it.endsWith(",") }, words.toString())
+        assertTrue(words.any { it.startsWith("Simultaneous") }, words.toString())
+    }
+
+    @Test
+    fun theCannonsTableSaysWhatItsSmallFigureIsOnceAboveIt() {
+        val flow = BookFlow.of(faces, book, marks = BookMarks(stats = BookSample.cannonsStats), extra = BookSample.cannonsExtra)
+        val items = flow.block(Block.Lookup(Lookups.CANNONS, id = "t"))
+        val head = items.first().pieces.first().drawing.flat().filterIsInstance<Drawing.Text>().joinToString(" ") { it.text }
+        assertTrue("clears" in head && "face-up monster" in head, head)
+        val all = items.flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }.joinToString(" ")
+        assertEquals(1, Regex("must have for that pair").findAll(all).count())
+    }
+
+    @Test
     fun theSamplesSmallWorldTableIsTheDecksOwn() {
         // The sample deck as printed: every monster a DARK Fiend but Fuwalos, which shares only its Level with Arianna.
         val main = BookSample.textbookMain

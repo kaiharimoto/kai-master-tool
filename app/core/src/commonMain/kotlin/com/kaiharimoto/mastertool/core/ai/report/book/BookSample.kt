@@ -197,7 +197,7 @@ object BookSample {
                                 "Everything else follows from those two numbers.",
                         ),
                         Block.Formula("P(none) = frac(binom(D - c, h), binom(D, h))", "D cards in the deck, c of them the cards you want, h cards in the hand.", ref = "eq-none"),
-                        Block.Formula("P(at least one) = 1 - frac(binom(D - c, h), binom(D, h))", "Every hand that is not a hand with none: one less [[#eq-none]]."),
+                        Block.Formula("P(at least one) = 1 - frac(binom(D - c, h), binom(D, h))", "Every hand that is not a hand with none: one minus [[#eq-none]]."),
                         Block.Worked(compute = "at-least-one", role = "Starters", hand = 5),
                         Block.Chart(kind = "hand", role = "Starters", title = "At least one starter, by cards seen (%)"),
                         Block.Caption("Nine hands in ten open a starter going first, and more with every card seen.", ref = "fig-starters"),

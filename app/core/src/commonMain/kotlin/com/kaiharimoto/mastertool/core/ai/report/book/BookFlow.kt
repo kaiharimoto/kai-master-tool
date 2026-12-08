@@ -230,7 +230,8 @@ class BookFlow(
     /** A page's running head: the chapter's number in column 1, its name in columns 2–5, the folio right in column 6. */
     fun runningHead(number: Int?, name: String, folio: String): Piece = piece {
         if (number != null) label(two(number), c(1), 0f, w(1, 1))
-        if (name.isNotBlank()) set(name, c(2), 0f, w(2, 5), T.label, max = 1)
+        // Cut where it still reads whole (the orchestrator, 2026-12-08: "Simultaneous Equation Cannons, from" was not).
+        if (name.isNotBlank()) set(whole(name) { lineCount(it, w(2, 5), T.label) <= 1 }, c(2), 0f, w(2, 5), T.label, max = 1)
         if (folio.isNotBlank()) right(folio, width, 0f, T.label)
         L
     }
@@ -512,6 +513,8 @@ class BookFlow(
                 var y = 0f
                 if (part == 0 && b.title.isNotBlank()) y += label(b.title, c(2), y, w(2))
                 y += label(t.colsLabel, c(2), y, w(2))
+                // What the small figure under a cell means, once, above the table (the orchestrator, 2026-12-08).
+                if (part == 0 && t.under.isNotBlank()) y += set(t.under, c(2), y, w(2), T.body) + L
                 label(t.rowsLabel, c(1), y, w(1, 1))
                 cols.forEachIndexed { k, j -> label(t.colHeads[j], c(2 + k), y, w(2 + k, 2 + k)) }
                 y + L
@@ -1196,6 +1199,34 @@ class BookFlow(
     }
 
     companion object {
+        /** Words a running head never ends on: a cut there leaves a phrase hanging. */
+        private val DANGLING = setOf(
+            "a", "an", "the", "and", "or", "but", "nor", "of", "from", "to", "in", "on", "at", "by", "for", "with", "into", "onto",
+            "as", "if", "than", "that", "which", "who", "where", "when", "while", "its", "their", "your", "is", "are", "be", "it",
+        )
+
+        /**
+         * [name] as a running head that [fits] one line and still reads whole: all of it if it fits; else the part before its
+         * first comma, colon or dash when that fits ("Simultaneous Equation Cannons, from zero" → "Simultaneous Equation
+         * Cannons"); else as many whole words as fit, less any word a phrase cannot end on and any trailing punctuation.
+         */
+        fun whole(name: String, fits: (String) -> Boolean): String {
+            val text = name.trim()
+            if (fits(text)) return text
+            val clause = Regex("""^(.+?)\s*(,|:|;| — | – | - |\()""").find(text)?.groupValues?.get(1)?.trim()
+            if (!clause.isNullOrBlank() && fits(clause)) return trimmed(clause)
+            val words = text.split(Regex("""\s+"""))
+            var n = words.size
+            while (n > 1 && !fits(words.take(n).joinToString(" "))) n--
+            return trimmed(words.take(n).joinToString(" "))
+        }
+
+        private fun trimmed(phrase: String): String {
+            val words = phrase.trimEnd(',', ';', ':', '—', '–', '-', ' ').split(' ').toMutableList()
+            while (words.size > 1 && words.last().lowercase().trim(',', ';', ':', '.') in DANGLING) words.removeAt(words.lastIndex)
+            return words.joinToString(" ").trimEnd(',', ';', ':', '—', '–', '-', ' ')
+        }
+
         /** Lines of words a piece holds at most: a page may break between pieces. */
         const val CHUNK = 6
 
