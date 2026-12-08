@@ -7,14 +7,9 @@ import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
 import com.kaiharimoto.neue.ai.voiceModel
 import com.kaiharimoto.neue.ai.askVoiceModel
 import com.kaiharimoto.neue.ai.micTaken
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -24,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -38,16 +32,18 @@ import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.MuIcon
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.platform.Heard
 import com.kaiharimoto.neue.platform.Mic
 import com.kaiharimoto.neue.platform.Voice
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 
 /**
  * Command mode's voice (1.0.87, kai: "hold a key to talk", and "show, then confirm"): hold **M** — or the
@@ -292,7 +288,6 @@ internal fun tableNames(s: DuelState, viewer: Int, catalog: DuelCatalog): List<S
 @Composable
 internal fun DuelMic(h: NeueHolders, size: Dp = 28.dp) {
     val voice = h.duelVoice
-    val c = Mu.colors
     val canListen = remember { Voice.canListen }
     val downloading = h.ai.voiceDownload
     val enabled = canListen && downloading == null
@@ -304,13 +299,12 @@ internal fun DuelMic(h: NeueHolders, size: Dp = 28.dp) {
         voice.phase == VoicePhase.TRANSCRIBING -> "Writing out what you said"
         else -> "Hold to speak a command"
     }
+    // A word to hold, no microphone icon (NEUE-UI §3.3): "Speak", "Listening" in Medium while held, with the level as a
+    // figure that follows the voice (§6.19), "Writing" while what was said is written out.
     Tip(tip, kbd = DeskShortcuts.chordFor(DeskAction.DUEL_VOICE)?.let { "Hold " + DeskShortcuts.kbd(it) }) {
-        Box(
+        Row(
             Modifier
-                .size(size)
-                .alpha(if (enabled) 1f else 0.3f)
-                .background(if (on) c.ink else c.paper)
-                .border(1.dp, if (on || voice.phase == VoicePhase.TRANSCRIBING) c.ink else c.ink12)
+                .heightIn(min = size)
                 .cursorPointer(caption = "Hold to speak", enabled = enabled, reason = tip, holdOnPress = true)
                 .pointerInput(voice, enabled) {
                     if (enabled) {
@@ -325,15 +319,20 @@ internal fun DuelMic(h: NeueHolders, size: Dp = 28.dp) {
                             }
                         }
                     }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            MuIcon(Icons.Mic, if (on) c.paper else c.ink70, Modifier.size(if (size >= 36.dp) 16.dp else 14.dp))
-            if (on) {
-                Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 3.dp, vertical = 3.dp).fillMaxWidth().height(2.dp)) {
-                    Box(Modifier.fillMaxWidth((voice.level * 6f).coerceIn(0.04f, 1f)).height(2.dp).background(c.paper))
                 }
-            }
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Words(
+                when {
+                    on -> "Listening"
+                    voice.phase == VoicePhase.TRANSCRIBING -> "Writing"
+                    else -> "Speak"
+                },
+                medium = on, quiet = !enabled, maxLines = 1,
+            )
+            if (on) Label("${((voice.level * 6f).coerceIn(0f, 1f) * 100).toInt()} %", quiet = true)
         }
     }
 }

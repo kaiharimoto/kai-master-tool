@@ -1,8 +1,5 @@
 package com.kaiharimoto.neue.duel
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.mastertool.core.duel.DuelGame
@@ -30,13 +28,14 @@ import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.layout.DuelLayouter
 import com.kaiharimoto.mastertool.core.layout.FormFactor
-import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDrawer
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.NuDrawer
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.holdOver
+import androidx.compose.foundation.layout.heightIn
 
 /**
  * The duel in play, drawn (1.0.74; one place since the Lounge): the table between the inspector and the log, their
@@ -82,7 +81,7 @@ fun DuelPlayArea(
                 if (layout.logInInspector) {
                     var tab by remember { mutableStateOf("Card") }
                     Column(Modifier.fillMaxSize()) {
-                        Segmented(tab, listOf("Card", "Log"), { it }, { tab = it }, Modifier.padding(8.dp), small = true)
+                        Choice.row(tab, listOf("Card", "Log"), { it }, { tab = it }, Modifier.padding(start = 4.dp, top = 8.dp), role = Role.Tab)
                         if (tab == "Card") DuelInspector(h, duels, game, viewers, Modifier.weight(1f))
                         else DuelLogRail(h, duels, game, viewer, Modifier.weight(1f), head = logHead)
                     }
@@ -90,19 +89,17 @@ fun DuelPlayArea(
                     DuelInspector(h, duels, game, viewers, Modifier.fillMaxSize())
                 }
             }
-            Box(Modifier.offset((r.right + 6).dp, r.top.dp).width(1.dp).height(r.height.dp).background(c.ink12))
         }
         layout.log?.let { r ->
-            Box(Modifier.offset((r.left - 7).dp, r.top.dp).width(1.dp).height(r.height.dp).background(c.ink12))
             Box(Modifier.offset(r.left.dp, r.top.dp).size(r.width.dp, r.height.dp)) {
                 DuelLogRail(h, duels, game, viewer, Modifier.fillMaxSize(), head = logHead)
             }
         }
         if (layout.drawers) {
-            MuDrawer(duels.drawer == "card", { duels.drawer = null }, header = { FieldLabel("The card") }) {
+            NuDrawer(duels.drawer == "card", { duels.drawer = null }, header = { FieldLabel("The card") }) {
                 DuelInspector(h, duels, game, viewers, Modifier.fillMaxWidth(), fill = false)
             }
-            MuDrawer(duels.drawer == "log", { duels.drawer = null }, header = { FieldLabel("Log") }) {
+            NuDrawer(duels.drawer == "log", { duels.drawer = null }, header = { FieldLabel("Log") }) {
                 DuelLogRail(h, duels, game, viewer, Modifier.fillMaxWidth().height(480.dp), head = logHead)
             }
         }
@@ -136,22 +133,24 @@ private fun SpotlightWhenOpen(h: TableHost, game: DuelGame, phone: Boolean, live
  */
 @Composable
 fun ProposalBar(duels: Duels, s: DuelState) {
-    val c = Mu.colors
     val p = s.proposal ?: return
     val asker = DuelWords.seatName(s, p.seat)
     val what = if (p.end) "end the turn" else "go to the ${p.phase?.label} Phase"
     // At a hot-seat the screen answers for the turn player; online only the turn player's screen does.
     val answers = duels.role == null || duels.mySeat == s.active
+    // Over the table's top edge on the ground held for it, with no edge (NEUE-UI §6.9): the ask in words, the answers
+    // after it (07-duel: "Go on  Not yet").
     Row(
-        Modifier.fillMaxWidth().height(40.dp).background(if (answers) c.ink else c.paper).border(1.dp, c.ink).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 40.dp).holdOver().padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val ink = if (answers) c.paper else c.ink
-        Small(if (answers) "$asker asks to $what" else "Waiting for ${com.kaiharimoto.mastertool.core.duel.text.DuelWords.seatName(s, s.active)} to answer: $what", Modifier.weight(1f), color = ink, maxLines = 1)
+        Words(
+            if (answers) "$asker asks to $what" else "Waiting for ${DuelWords.seatName(s, s.active)} to answer: $what",
+            Modifier.weight(1f), medium = answers, maxLines = 1,
+        )
         if (answers) {
-            MuButton("Go on", { duels.answerProposal(true) }, size = BtnSize.SM)
-            MuButton("Not yet", { duels.answerProposal(false) }, size = BtnSize.SM)
+            Action("Go on", { duels.answerProposal(true) })
+            Action("Not yet", { duels.answerProposal(false) })
         }
     }
 }

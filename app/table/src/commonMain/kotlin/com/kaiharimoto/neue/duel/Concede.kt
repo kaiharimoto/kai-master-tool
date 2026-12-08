@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.duel
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -17,11 +15,10 @@ import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
 
 /**
  * Whether the person can concede the duel shown (kai, after 1.1.49: "it's not very clear how to surrender"): a two-seat
@@ -38,17 +35,18 @@ val Duels.canConcede: Boolean
  * friend's page and wherever else the table offers it; typed, it is `concede` (or `surrender`).
  */
 @Composable
-fun ConcedeButton(duels: Duels, size: BtnSize = BtnSize.SM) {
+fun ConcedeButton(duels: Duels) {
     if (!duels.canConcede) return
     var sure by remember(duels.shown?.header?.id) { mutableStateOf(false) }
     if (!sure) {
-        MuButton("Concede", { sure = true }, size = size, variant = BtnVariant.GHOST)
+        Action("Concede", { sure = true }, Modifier.flushStart(), opens = true)
         return
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Small("Concede the duel?", color = Mu.colors.ink)
-        MuButton("Concede", { sure = false; duels.run("concede") }, size = size, variant = BtnVariant.PRIMARY)
-        MuButton("Keep playing", { sure = false }, size = size, variant = BtnVariant.GHOST)
+    // Asked on its own line, the verb last and in Medium (NEUE-UI §6.2).
+    Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+        Words("Concede the duel?", Modifier.padding(start = 8.dp, end = 8.dp), maxLines = 1)
+        Action("Keep playing", { sure = false })
+        Action("Concede", { sure = false; duels.run("concede") }, primary = true)
     }
 }
 
@@ -66,13 +64,13 @@ fun duelOverWords(s: DuelState, end: Pair<Int?, String>): String {
 /** Over the table's top edge once the duel has ended: who won and how, and what the host says comes next. */
 @Composable
 fun DuelOverBar(h: TableHost, s: DuelState, end: Pair<Int?, String>) {
-    val c = Mu.colors
+    // Over the table's top edge on the ground held for it, with no edge (NEUE-UI §6.9).
     Row(
-        Modifier.background(c.paper).border(1.dp, c.ink).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.holdOver().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Small(duelOverWords(s, end), color = c.ink)
-        h.afterDuel?.let { Small(it, color = c.ink45) }
+        Words(duelOverWords(s, end), medium = true)
+        h.afterDuel?.let { Words(it, quiet = true) }
     }
 }

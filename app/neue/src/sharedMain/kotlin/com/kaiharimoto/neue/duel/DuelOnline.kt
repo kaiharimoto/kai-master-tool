@@ -1,13 +1,9 @@
 package com.kaiharimoto.neue.duel
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -19,30 +15,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.net.PairCode
 import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.qr.QrMatrix
 import com.kaiharimoto.neue.qr.QrPicture
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.delay
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.holdOver
+import androidx.compose.foundation.layout.heightIn
 
 /** The words for each response-window setting. */
 internal fun windowsLabel(w: String) = when (w) {
@@ -60,7 +51,6 @@ internal fun windowsLabel(w: String) = when (w) {
  */
 @Composable
 internal fun NetBar(h: NeueHolders, duels: Duels, overlay: Boolean = false) {
-    val c = Mu.colors
     val prefs = h.neue.prefs.duel
     val waiting = duels.waitingFor
     val me = duels.mySeat
@@ -75,35 +65,34 @@ internal fun NetBar(h: NeueHolders, duels: Duels, overlay: Boolean = false) {
     // Over the table (1.0.78), the row stands only while something waits; who it is with is in the bar.
     val waits = (duels.takeBackAsked != null && duels.takeBackAsked != me) || waiting != null
     if (overlay && !waits) return
+    // Over the table on the ground held for it, with no edge (NEUE-UI §6.9); what waits on this player is in Medium, the
+    // answer to give last.
     Row(
-        Modifier.fillMaxWidth().height(40.dp).background(if (waiting == me) c.ink else c.paper)
-            .then(if (overlay) Modifier.border(1.dp, c.ink) else Modifier).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 40.dp).then(if (overlay) Modifier.holdOver() else Modifier).padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val ink = if (waiting == me) c.paper else c.ink
-        Micro("Online", color = if (waiting == me) c.paper else c.ink45)
-        Small(duels.netStatus ?: "", Modifier.weight(1f), color = ink, maxLines = 1)
-        duels.netCode?.takeIf { duels.role == Duels.NetRole.HOST && duels.peer == null }?.let { Mono(it, color = ink, size = 14.sp) }
+        Label("Online", quiet = waiting != me)
+        Words(duels.netStatus ?: "", Modifier.weight(1f), maxLines = 1)
+        duels.netCode?.takeIf { duels.role == Duels.NetRole.HOST && duels.peer == null }?.let { Words(it, medium = true) }
         when {
             duels.takeBackAsked != null && duels.takeBackAsked != me -> {
-                Small("$peer asks to take back their last move", color = ink)
-                MuButton("Allow", { duels.answerTakeBack(true) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
-                MuButton("No", { duels.answerTakeBack(false) }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Words("$peer asks to take back their last move", medium = true)
+                Action("No", { duels.answerTakeBack(false) })
+                Action("Allow", { duels.answerTakeBack(true) }, primary = true)
             }
             waiting == me -> {
-                Small("$peer waits: respond, or pass", color = ink)
-                MuButton("Respond", { duels.act(DuelAction.Answer(me, respond = true), me) }, size = BtnSize.SM)
-                MuButton("Pass", { duels.act(DuelAction.Answer(me, respond = false), me) }, size = BtnSize.SM)
+                Words("$peer waits: respond, or pass", medium = true)
+                Action("Respond", { duels.act(DuelAction.Answer(me, respond = true), me) })
+                Action("Pass", { duels.act(DuelAction.Answer(me, respond = false), me) })
             }
             waiting != null -> {
-                Small("Waiting for $peer to respond", color = ink)
-                MuButton("Go on anyway", { duels.forceNext = true; duels.problem = "Your next move goes ahead" }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Words("Waiting for $peer to respond")
+                Action("Go on anyway", { duels.forceNext = true; duels.problem = "Your next move goes ahead" })
             }
         }
-        if (!overlay) MuButton("Leave", { duels.leave() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+        if (!overlay) Action("Leave", { duels.leave() })
     }
-    if (!overlay) Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink12))
 }
 
 /**

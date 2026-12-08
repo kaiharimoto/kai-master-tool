@@ -35,28 +35,19 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Breathe
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.kit.Label
 
 /** A deck a seat of the match can sit down with: the builder's, or one from the library. */
 private data class MatchDeck(val id: String?, val name: String, val deck: Deck)
@@ -301,7 +292,7 @@ private fun ReadButtons(h: NeueHolders) {
         // A search seat keeps no conversation to read.
         if (!id.isNullOrBlank()) {
             val who = m.engines.getOrNull(i) ?: "Seat ${i + 1}"
-            MuButton("Read $who's game", { h.ai.open(id); h.ai.setOpen(true) }, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
+            Action("Read $who's game", { h.ai.open(id); h.ai.setOpen(true) }, goes = true)
         }
     }
 }
@@ -314,24 +305,23 @@ private fun ReadButtons(h: NeueHolders) {
  */
 @Composable
 internal fun RowScope.MatchStatus(h: NeueHolders) {
-    val c = Mu.colors
     val m = h.duel.matches
     val g = m.live ?: return
     val bottom = h.duel.bottom
     if (m.running) {
-        Breathe()
-        Micro("Watching · Ai vs Ai", color = c.ink)
-        Small("${seatsWords(m, bottom)} · turn ${g.state.turn} · ${m.status ?: "Dealing"}", Modifier.weight(1f), color = c.ink, maxLines = 1)
-        Tip(spendTip(m)) { Mono(spendWords(m), color = c.ink70) }
+        // Working in words (NEUE-UI §6.15), no breathing square.
+        Label("Watching Ai vs Ai")
+        Words("${seatsWords(m, bottom)} · turn ${g.state.turn} · ${m.status ?: "Dealing"}", Modifier.weight(1f), maxLines = 1)
+        Tip(spendTip(m)) { Label(spendWords(m), quiet = true) }
         Tip(STOP_TIP, kbd = DeskShortcuts.chordFor(DeskAction.DISMISS)?.let(DeskShortcuts::kbd)) {
-            MuButton("Stop", { m.stop() }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
+            Action("Stop", { m.stop() }, primary = true)
         }
     } else {
-        Micro("Ai vs Ai · over", color = c.ink)
+        Label("Ai vs Ai is over")
         // The result first: on a narrow bar it is the part that stays.
-        Small("${m.ended.orEmpty()} ${seatsWords(m, bottom)}".trim(), Modifier.weight(1f), color = c.ink, maxLines = 1)
+        Words("${m.ended.orEmpty()} ${seatsWords(m, bottom)}".trim(), Modifier.weight(1f), maxLines = 1)
         ReadButtons(h)
-        MuButton("Back to your duel", { m.close() }, size = BtnSize.SM)
+        Action("Back to your duel", { m.close() }, primary = true)
     }
 }
 
@@ -342,24 +332,22 @@ internal fun RowScope.MatchStatus(h: NeueHolders) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PhoneMatchBar(h: NeueHolders) {
-    val c = Mu.colors
     val m = h.duel.matches
     val g = m.live ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (m.running) Breathe()
-            Micro("Ai vs Ai · Turn ${g.state.turn}", Modifier.weight(1f), color = c.ink)
+            Label("Ai vs Ai · Turn ${g.state.turn}", Modifier.weight(1f))
             if (m.running) {
-                Mono(spendWords(m, short = true), color = c.ink70)
-                MuButton("Stop", { m.stop() }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
+                Label(spendWords(m, short = true), quiet = true)
+                Action("Stop", { m.stop() }, primary = true)
             } else {
-                MuButton("Back to your duel", { m.close() }, size = BtnSize.SM)
+                Action("Back to your duel", { m.close() }, primary = true)
             }
         }
-        Small(if (m.running) m.status ?: "Dealing" else m.ended.orEmpty(), color = c.ink)
-        Small(seatsWords(m, h.duel.bottom), color = c.ink70)
+        Words(if (m.running) m.status ?: "Dealing" else m.ended.orEmpty())
+        Words(seatsWords(m, h.duel.bottom), quiet = true)
         // The money on a line of its own, with its date: the first line has no room for it at 360 dp.
-        if (m.running) MuText(m.dollars?.let { Prices.words(it) } ?: "Cost: ${Prices.UNKNOWN}", style = MuType.mono(LocalMuFonts.current), color = c.ink70)
+        if (m.running) Words(m.dollars?.let { Prices.words(it) } ?: "Cost: ${Prices.UNKNOWN}", quiet = true)
         if (!m.running && m.sessions.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { ReadButtons(h) }
         }

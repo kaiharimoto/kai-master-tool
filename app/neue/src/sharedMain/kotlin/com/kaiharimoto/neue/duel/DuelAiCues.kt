@@ -1,65 +1,27 @@
 package com.kaiharimoto.neue.duel
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiSession
-import com.kaiharimoto.mastertool.core.ai.Part
-import com.kaiharimoto.mastertool.core.ai.Role
-import com.kaiharimoto.mastertool.core.duel.DuelAction
-import com.kaiharimoto.mastertool.core.duel.effects.ScriptBook
-import com.kaiharimoto.mastertool.core.duel.DuelCatalog
-import com.kaiharimoto.mastertool.core.duel.DuelFolds
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.ai.AiCue
-import com.kaiharimoto.mastertool.core.duel.ai.ComboRecorder
 import com.kaiharimoto.mastertool.core.duel.ai.DuelTriggers
-import com.kaiharimoto.mastertool.core.duel.ai.Secrets
-import com.kaiharimoto.mastertool.core.duel.net.Line
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
-import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.neue.NeueHolders
-import com.kaiharimoto.neue.Note
-import com.kaiharimoto.neue.ai.ActivityLine
 import com.kaiharimoto.neue.ai.QuestionCard
-import com.kaiharimoto.neue.ai.ReasoningView
-import com.kaiharimoto.neue.ai.ReplyView
 import com.kaiharimoto.neue.ai.avatar.AiMark
-import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Words
 
 /**
  * The buttons that hand Ai a cue (1.0.80): what fits the table now. Ai's link on top of the chain: No
@@ -70,7 +32,6 @@ import com.kaiharimoto.neue.theme.MuType
  */
 @Composable
 internal fun AiCues(h: NeueHolders, duels: Duels, game: DuelGame, talking: Boolean) {
-    val c = Mu.colors
     val ai = h.ai
     val q = ai.question
     if (q != null && talking) {
@@ -81,9 +42,9 @@ internal fun AiCues(h: NeueHolders, duels: Duels, game: DuelGame, talking: Boole
     // What Ai's watches wait for, by kind, never by card — behind Thinking, as the rest of its plans are (1.0.85).
     val live = DuelTriggers.alive(duels.watches, game.state.turn)
     if (h.neue.prefs.duel.aiThinking && h.neue.prefs.duel.aiTriggers && live.isNotEmpty() && !duels.aiAnswering) {
-        Small(
+        Words(
             "${ai.name} is watching for ${com.kaiharimoto.mastertool.core.duel.ai.DuelTriggers.kindsWords(live).lowercase()}",
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp), color = c.ink45, maxLines = 2,
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp), quiet = true, maxLines = 2,
         )
     }
     Row(
@@ -97,46 +58,46 @@ internal fun AiCues(h: NeueHolders, duels: Duels, game: DuelGame, talking: Boole
             // Woken by a watch (1.0.85): the person's moves wait on its answer, unless they go on.
             AiCue.DONT_WAIT -> {
                 AiMark(18.dp, name = ai.name)
-                Small(
-                    if (duels.held != null) "${ai.name} may respond before the phase moves on" else "${ai.name} may respond — your move waits",
-                    Modifier.weight(1f), color = c.ink, maxLines = 1,
+                Words(
+                    if (duels.held != null) "${ai.name} may respond before the phase moves on" else "${ai.name} may respond: your move waits",
+                    Modifier.weight(1f), maxLines = 1,
                 )
                 Tip("Go on without ${ai.name}'s answer", kbd = answer, above = true) {
-                    MuButton("Don't wait", { giveCue(h, cue) }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                    Action("Don't wait", { giveCue(h, cue) })
                 }
             }
             AiCue.BUSY -> {
                 AiMark(18.dp, name = ai.name)
-                Small(ai.working ?: ai.status ?: "${ai.name} is thinking", Modifier.weight(1f), color = c.ink70, maxLines = 1)
+                Words(ai.working ?: ai.status ?: "${ai.name} is thinking", Modifier.weight(1f), maxLines = 1)
                 Tip("Stop ${ai.name} where it is", kbd = cueKey(DeskAction.DISMISS), above = true) {
-                    MuButton("Stop", { ai.stop() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                    Action("Stop", { ai.stop() })
                 }
             }
             AiCue.DONE -> {
-                Small("Respond on the table, then:", Modifier.weight(1f), color = c.ink70, maxLines = 1)
+                Words("Respond on the table, then:", Modifier.weight(1f), maxLines = 1)
                 Tip("Tell ${ai.name} you have responded", kbd = answer, above = true) {
-                    MuButton("Done", { giveCue(h, cue) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
+                    Action("Done", { giveCue(h, cue) }, primary = true)
                 }
             }
             AiCue.NO_RESPONSE -> {
                 Tip("Let ${ai.name}'s link resolve", kbd = answer, above = true) {
-                    MuButton("No response", { giveCue(h, cue) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
+                    Action("No response", { giveCue(h, cue) }, primary = true)
                 }
-                MuButton("Respond", { duels.aiResponding = true }, size = BtnSize.SM)
+                Action("Respond", { duels.aiResponding = true })
                 Box(Modifier.weight(1f))
             }
             AiCue.PASS -> {
                 Tip("Pass priority to ${ai.name}", kbd = answer, above = true) {
-                    MuButton("Over to you", { giveCue(h, cue) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
+                    Action("Over to you", { giveCue(h, cue) }, primary = true)
                 }
-                Small("or keep acting: you hold priority", Modifier.weight(1f), color = c.ink45, maxLines = 1)
+                Words("or keep acting: you hold priority", Modifier.weight(1f), quiet = true, maxLines = 1)
             }
             AiCue.YOUR_MOVE -> {
                 Tip("${ai.name} responds, or plays its turn", kbd = answer, above = true) {
-                    MuButton(Cue.YOUR_MOVE.shown, { giveCue(h, cue) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
+                    Action(Cue.YOUR_MOVE.shown, { giveCue(h, cue) }, primary = true)
                 }
                 Tip("${ai.name} reads what you did and asks; it moves nothing", kbd = cueKey(DeskAction.DUEL_AI_CATCH_UP), above = true) {
-                    MuButton(Cue.CATCH_UP.shown, { catchUp(h) }, size = BtnSize.SM)
+                    Action(Cue.CATCH_UP.shown, { catchUp(h) })
                 }
                 Box(Modifier.weight(1f))
             }

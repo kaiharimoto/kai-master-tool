@@ -5,12 +5,10 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
-import com.kaiharimoto.neue.kit.Kbd
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.run
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,10 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.muClickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
@@ -42,8 +37,6 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Small
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
@@ -54,26 +47,17 @@ import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import com.kaiharimoto.mastertool.core.layout.DuelLayouter
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.VRule
 import com.kaiharimoto.neue.lounge.LoungeDialog
 import com.kaiharimoto.neue.mapper.SavePuzzleDialog
 import com.kaiharimoto.neue.lounge.LoungeAiHears
 import com.kaiharimoto.neue.lounge.LoungeTableNet
-import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.mastertool.core.duel.coach.MisplayLessons
 import com.kaiharimoto.mastertool.core.duel.coach.AiBesideYou
 import com.kaiharimoto.neue.ai.AiLearn
@@ -82,6 +66,10 @@ import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Space
+import androidx.compose.foundation.layout.heightIn
 
 /** A deck a seat can sit down with: the builder's own, or one from the library. */
 private data class DeckChoice(val id: String?, val name: String, val deck: Deck)
@@ -94,7 +82,6 @@ private data class DeckChoice(val id: String?, val name: String, val deck: Deck)
  */
 @Composable
 internal fun DuelPage(h: NeueHolders) {
-    val c = Mu.colors
     val duels = h.duel
     val neue = h.neue
     val prefs = neue.prefs.duel
@@ -116,17 +103,17 @@ internal fun DuelPage(h: NeueHolders) {
         if (replay != null) ReplayBar(duels, replay, solve = { h.solver.start() }, solveWhy = h.solver.refusal(), review = reviewView(h, replay))
         else if (phone) PhoneDuelBar(h, duels)
         if (duels.role != null && phone) NetBar(h, duels)
-        if (replay != null || phone) Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink12))
         if (game == null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 EmptyState(
                     "No duel yet.",
                     "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Every card moves by hand — drag it, right-click it, or type what you would say.",
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MuButton("Test hand", { testHand(h) }, variant = BtnVariant.PRIMARY)
-                        MuButton("Set up a duel", { duels.setupOpen = true })
-                        MuButton("Replays", { duels.libraryOpen = true }, variant = BtnVariant.GHOST)
+                    // The verbs on a line, the one to press last and in Medium (NEUE-UI §6.2).
+                    Row(Modifier.flushStart()) {
+                        Action("Replays", { duels.libraryOpen = true }, opens = true)
+                        Action("Set up a duel", { duels.setupOpen = true }, opens = true)
+                        Action("Test hand", { testHand(h) }, primary = true)
                     }
                 }
             }
@@ -276,54 +263,52 @@ private fun reviewView(h: NeueHolders, replay: Replay): ReviewView? {
 
 @Composable
 internal fun RowScope.DuelBarItems(h: NeueHolders, narrow: Boolean, phone: Boolean = false) {
-    val c = Mu.colors
     val duels = h.duel
     val neue = h.neue
     // A guest's table is the host's duel as its seat sees it.
     val game = duels.shown
     val online = duels.role != null
     if (duels.replay != null) {
-        Micro("Replay", color = c.ink45)
+        Label("Replay", quiet = true)
         Box(Modifier.weight(1f))
     } else {
         // A phone's row is 360 dp (2026-10, the red team: Undo, Redo and the log were squeezed to nothing): New is its icon,
         // and Replays waits in Table ▾ while there is a table to have that menu.
         Tip("Start again with new decks", kbd = DeskShortcuts.chordFor(DeskAction.DUEL_NEW)?.let(DeskShortcuts::kbd)) {
-            if (phone) IconButton(Icons.Plus, { duels.setupOpen = true }, size = TouchMetrics.ICON.dp, label = "New duel")
-            else MuButton(if (narrow) "New" else "New duel", { duels.setupOpen = true }, size = BtnSize.SM, icon = Icons.Plus)
+            Action(if (phone || narrow) "New" else "New duel", { duels.setupOpen = true }, opens = true, caption = "New duel")
         }
         if (!phone || game == null) {
             Tip("Keep this duel, or watch one again") {
-                MuButton("Replays", { duels.libraryOpen = true }, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
+                Action("Replays", { duels.libraryOpen = true }, opens = true)
             }
         }
         if (game != null) {
             Box(Modifier.onGloballyPositioned { duels.tableMenuAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
                 Tip("The table: its sides, whose eyes, which way their cards face") {
-                    MuButton("Table ▾", { neue.menu = MenuSpec(duels.tableMenuAt, tableMenu(h, phone)) }, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
+                    Action("Table", { neue.menu = MenuSpec(duels.tableMenuAt, tableMenu(h, phone)) }, opens = true)
                 }
             }
             // Watching Ai vs Ai there is no seat of the person's to sit at, and nothing of theirs to take back. A phone sits at
             // the other seat from Table ▾, and reads the names in the score column.
             if (!phone && !game.state.solo && !online && !duels.spectating) {
                 Tip("Sit at the other seat", kbd = DeskShortcuts.chordFor(DeskAction.DUEL_SWAP)?.let(DeskShortcuts::kbd)) {
-                    MuButton("Seat: ${DuelWords.seatName(game.state, duels.bottom)}", { duels.swap() }, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
+                    Action("Seat: ${DuelWords.seatName(game.state, duels.bottom)}", { duels.swap() }, caption = "Sit at the other seat")
                 }
             }
-            if (online) Small(
+            if (online) Words(
                 if (duels.network is LoungeTableNet) "Lounge · ${duels.peer.orEmpty()}" else "Online · ${duels.peer ?: "waiting"}",
                 // On a phone the words give way, never Undo, Redo or the log after them.
-                if (phone) Modifier.weight(1f, fill = false) else Modifier, color = c.ink70, maxLines = 1,
+                if (phone) Modifier.weight(1f, fill = false) else Modifier, maxLines = 1,
             )
             // kai seated at a Lounge room where Ai is allowed: the room, or Just me, as a friend's page offers (round three).
             if (!phone && duels.network is LoungeTableNet) h.lounge.client?.let { LoungeAiHears(it) }
-            VRule(Modifier.height(24.dp), color = c.ink12)
-            val icon = if (phone) TouchMetrics.ICON.dp else 28.dp
-            IconButton(Icons.Undo, { duels.undo() }, size = icon, enabled = !duels.spectating && (game.canUndoMove || online || duels.held != null), label = if (online) "Ask to take back" else "Undo", reason = if (duels.spectating) "Ai vs Ai is on the table" else "Nothing to take back")
-            if (!online) IconButton(Icons.Redo, { duels.redo() }, size = icon, enabled = !duels.spectating && game.canRedo, label = "Redo", reason = if (duels.spectating) "Ai vs Ai is on the table" else "Nothing to put back")
+            // Space where a rule stood (NEUE-UI §6.13); the verbs in words (07-duel: "Undo  Redo  Log  Full screen").
+            Space(width = 16.dp)
+            Action(if (online) "Ask to take back" else "Undo", { duels.undo() }, enabled = !duels.spectating && (game.canUndoMove || online || duels.held != null), reason = if (duels.spectating) "Ai vs Ai is on the table" else "Nothing to take back")
+            if (!online) Action("Redo", { duels.redo() }, enabled = !duels.spectating && game.canRedo, reason = if (duels.spectating) "Ai vs Ai is on the table" else "Nothing to put back")
             if (phone) {
                 Box(Modifier.weight(1f))
-                IconButton(Icons.More, { duels.drawer = if (duels.drawer == "log") null else "log" }, size = icon, label = "Log")
+                Action("Log", { duels.drawer = if (duels.drawer == "log") null else "log" }, toggled = duels.drawer == "log")
             } else if (duels.spectating) {
                 // Watching Ai vs Ai, the command line's place is the match's (the design review, findings 1 and 5): nothing
                 // to type into a table no one of yours plays, and the bar no longer covers the far hand.
@@ -341,18 +326,18 @@ internal fun RowScope.DuelBarItems(h: NeueHolders, narrow: Boolean, phone: Boole
         // The log and the card inspector, put away and brought back together (kai, 1.0.93).
         val shown = neue.prefs.duel.logShown
         Tip(if (shown) "Put the log and the card away: the table takes their room" else "Bring back the log and the card") {
-            IconButton(
-                if (shown) Icons.PanelLeftClose else Icons.PanelLeftOpen,
+            // A word that stays on (NEUE-UI §6.1): the log and the card beside the table.
+            Action(
+                "Log",
                 { neue.update { it.copy(duel = it.duel.copy(logShown = !it.duel.logShown)) } },
-                toggled = !shown,
-                size = 32.dp,
-                label = if (shown) "Hide the log and the card" else "Show the log and the card",
+                toggled = shown,
+                caption = if (shown) "Hide the log and the card" else "Show the log and the card",
             )
         }
     }
     if (!phone) {
         Tip(if (neue.immersive) "Leave immersive mode" else "Immersive mode: full screen, the bar out of the way", kbd = DeskShortcuts.chordFor(DeskAction.IMMERSIVE)?.let(DeskShortcuts::kbd)) {
-            IconButton(if (neue.immersive) Icons.Minimize else Icons.Maximize, { h.run(DeskAction.IMMERSIVE) }, toggled = neue.immersive, size = 32.dp, label = if (neue.immersive) "Leave full screen" else "Full screen")
+            Action(if (neue.immersive) "Leave full screen" else "Full screen", { h.run(DeskAction.IMMERSIVE) })
         }
     }
 }
@@ -362,7 +347,7 @@ internal fun RowScope.DuelBarItems(h: NeueHolders, narrow: Boolean, phone: Boole
 private fun LogHead(h: NeueHolders) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         // Combos are played at the person's own table, never into a match being watched.
-        if (!h.duel.spectating) MuButton("Combos", { h.duel.combosOpen = true }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+        if (!h.duel.spectating) Action("Combos", { h.duel.combosOpen = true }, opens = true)
         if (h.neue.prefs.ai.enabled) AiBadge(h, height = 28.dp)
     }
 }
@@ -373,18 +358,17 @@ private fun LogHead(h: NeueHolders) {
  */
 @Composable
 private fun SpotlightOpener(duels: Duels, modifier: Modifier, short: Boolean) {
-    val c = Mu.colors
+    // A field at rest (07-duel): its placeholder in Text quiet, no underline; its key beside it.
     Row(
         modifier
-            .height(28.dp)
+            .heightIn(min = NuGrid.line)
             .cursorPointer(caption = "Type a command")
-            .muClickable { duels.openSpotlight() }
-            .drawBehind { drawLine(c.ink25, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1f) },
+            .muClickable { duels.openSpotlight() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Mono(if (short) "Type a command" else "Type a command · s h2 m3 · a m3 om1 · hand", Modifier.weight(1f), color = c.ink45, size = 12.sp)
-        Kbd("/")
+        Words(if (short) "Type a command" else "Type a command · s h2 m3 · a m3 om1 · hand", Modifier.weight(1f), quiet = true, maxLines = 1)
+        Keys("/")
     }
 }
 

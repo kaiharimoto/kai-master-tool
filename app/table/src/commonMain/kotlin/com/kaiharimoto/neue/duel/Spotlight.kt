@@ -1,8 +1,5 @@
 package com.kaiharimoto.neue.duel
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,14 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -55,18 +46,14 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelBattle
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelState
-import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.text.DuelAnswer
@@ -75,28 +62,30 @@ import com.kaiharimoto.mastertool.core.duel.text.Spotlight
 import com.kaiharimoto.mastertool.core.duel.text.Spotlight.Mode
 import com.kaiharimoto.mastertool.core.duel.text.Spotlight.RowKind
 import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
-import com.kaiharimoto.mastertool.core.layout.CardFrame
 import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.mastertool.core.layout.Slot
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.Kbd
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuIcon
 import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import com.kaiharimoto.neue.theme.Inverted
 import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.Nu
 import kotlinx.coroutines.delay
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.holdOver
+import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.cursor.FocusMark
 
 /**
  * Command mode's Spotlight (1.0.87, kai chose it from the design canvas, direction C): a big box over the table where
@@ -115,7 +104,7 @@ import kotlinx.coroutines.delay
 fun SpotlightLayer(h: TableHost, game: DuelGame, phone: Boolean) {
     val duels = h.duel
     val st = duels.spotlight ?: return
-    val c = Mu.colors
+    val c = Nu.colors
     val s = game.state
     val view = remember(st.text, st.cursor, game, duels.bottom, duels.lineHistory, duels.catalog) { spotView(duels, st, game) }
     val rows = view.choosable
@@ -179,14 +168,13 @@ fun SpotlightLayer(h: TableHost, game: DuelGame, phone: Boolean) {
                 .onSizeChanged { boxHeight = it.height / density }
                 .width(width)
                 .heightIn(max = maxHeight - top - 16.dp)
-                .background(c.paper)
-                .border(2.dp, c.ink)
+                // On the ground held for it over the dimmed table, with no edge (NEUE-UI §6.9, as the palette, 11-palette).
+                .holdOver()
                 // Presses inside are the box's own.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { if (it.pressed) it.consume() } } },
         ) {
             st.heard?.takeIf { st.mode != Mode.LISTENING }?.let { Heard(it) }
             Header(h, st, view, phone)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink))
             Body(h, st, view, chosen, game)
             Footer(st, view, phone)
         }
@@ -209,23 +197,16 @@ private fun markSpans(marks: SpotMarks?, s: DuelState, l: DuelLayout?): List<Pai
 /** The cards the line touches and where they go, for [SpotlightDim]. */
 data class SpotMarks(val touched: Set<Int>, val dest: List<Place>)
 
-/** The words as the transcriber wrote them, faint and italic over the line they became. */
+/** The words as the transcriber wrote them, quiet over the line they became, in quotation marks. */
 @Composable
 private fun Heard(heard: String) {
-    val c = Mu.colors
-    MuText(
-        "“$heard”",
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp),
-        style = MuType.small(LocalMuFonts.current).copy(fontStyle = FontStyle.Italic),
-        color = c.ink45,
-        maxLines = 2,
-    )
+    Words("“$heard”", Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), quiet = true, maxLines = 2)
 }
 
-/** DO or ASK, the line in JetBrains Mono, the microphone and Esc. */
+/** Do or Ask in Label, the line in Title (the largest of the three sizes), the microphone and Esc. */
 @Composable
 private fun Header(h: TableHost, st: Spotlight.State, view: Spotlight.View, phone: Boolean) {
-    val c = Mu.colors
+    val c = Nu.colors
     val duels = h.duel
     val f = LocalMuFonts.current
     val focus = remember { FocusRequester() }
@@ -236,13 +217,13 @@ private fun Header(h: TableHost, st: Spotlight.State, view: Spotlight.View, phon
     DisposableEffect(Unit) { onDispose { runCatching { focusManager.clearFocus() } } }
     var field by remember { mutableStateOf(TextFieldValue(st.text, TextRange(st.cursor))) }
     val shown = if (field.text == st.text) field else TextFieldValue(st.text, TextRange(st.cursor))
-    val style = MuType.mono(f, if (phone) 20.sp else 26.sp).copy(fontWeight = FontWeight.Bold, color = c.ink)
+    val style = NuType.title(f).copy(color = c.ink)
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.width(34.dp)) { Micro(view.label.lowercase(), color = c.ink45, size = 11.sp) }
+        Box(Modifier.width(34.dp)) { Label(view.label.lowercase().replaceFirstChar(Char::titlecase), quiet = true) }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (st.text.isEmpty()) {
                 MuText(
@@ -250,8 +231,8 @@ private fun Header(h: TableHost, st: Spotlight.State, view: Spotlight.View, phon
                         Mode.LISTENING -> "Listening…"
                         else -> "Type a move, or ask"
                     },
-                    style = style.copy(fontWeight = FontWeight.Normal),
-                    color = c.ink25,
+                    style = style,
+                    color = c.quiet,
                     maxLines = 1,
                 )
             }
@@ -283,20 +264,16 @@ private fun Header(h: TableHost, st: Spotlight.State, view: Spotlight.View, phon
             )
         }
         h.voice?.Mic(28.dp)
-        if (LocalHardwareKeyboard.current) {
-            Box(Modifier.cursorPointer(caption = "Close").muClickable { duels.closeSpotlight() }) { Kbd("Esc") }
-        } else {
-            Box(Modifier.size(28.dp).border(1.dp, c.ink25).cursorPointer(caption = "Close").muClickable { duels.closeSpotlight() }, contentAlignment = Alignment.Center) {
-                MuIcon(Icons.X, c.ink70, Modifier.size(14.dp))
-            }
-        }
+        // Esc, a press: its key where there are keys, × for a finger.
+        if (LocalHardwareKeyboard.current) Action("Esc", { duels.closeSpotlight() }, caption = "Close")
+        else Glyph("×", { duels.closeSpotlight() }, label = "Close")
     }
 }
 
 /** The results, or what the box is doing: listening, an answer, recent lines and lines to try. */
 @Composable
 private fun Body(h: TableHost, st: Spotlight.State, view: Spotlight.View, chosen: Int, game: DuelGame) {
-    val c = Mu.colors
+    val c = Nu.colors
     val duels = h.duel
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         when {
@@ -308,13 +285,13 @@ private fun Body(h: TableHost, st: Spotlight.State, view: Spotlight.View, chosen
                     Section("Recent")
                     view.recent.forEach { line ->
                         Row(
-                            Modifier.fillMaxWidth().cursorPointer(caption = "Put it in the line").muClickable { duels.spotlight = st.typed(line, line.length) }
-                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                            Modifier.fillMaxWidth().heightIn(min = NuGrid.line).cursorPointer(caption = "Put it in the line").muClickable { duels.spotlight = st.typed(line, line.length) }
+                                .padding(horizontal = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Mono("↑", color = c.ink25, size = 11.sp)
-                            Mono(line, color = c.ink70, size = 13.sp)
+                            Label("↑", quiet = true)
+                            Words(line, maxLines = 1)
                         }
                     }
                 }
@@ -322,19 +299,18 @@ private fun Body(h: TableHost, st: Spotlight.State, view: Spotlight.View, chosen
                     Section("Try")
                     view.tries.forEachIndexed { i, row -> ResultRow(h, row, i == chosen, game) { spotChoose(h, i, make = true) } }
                 }
-                if (view.recent.isEmpty() && view.tries.isEmpty()) Small("Type a move, a question, or hold M and say it.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = c.ink45)
+                if (view.recent.isEmpty() && view.tries.isEmpty()) Words("Type a move, a question, or hold M and say it.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), quiet = true)
             }
             else -> {
                 val problem = st.problem ?: view.problem
                 if (problem != null) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.width(2.dp).height(18.dp).background(if (st.problem != null) c.ink else c.ink25))
-                        Small(problem, color = if (st.problem != null) c.ink else c.ink70, maxLines = 3)
-                    }
+                    // What is wrong with the line, in words: Medium when the box refused it, Text when it only warns.
+                    Words(problem, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), medium = st.problem != null, maxLines = 3)
                 }
                 if (view.fixes.isNotEmpty()) Section("Did you mean")
                 view.rows.forEachIndexed { i, row ->
-                    if (row.kind == RowKind.COMPLETE && i > 0 && view.rows[i - 1].kind != RowKind.COMPLETE) Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(c.ink12))
+                    // Space where a rule stood between the fixes and the completions (NEUE-UI §6.13).
+                    if (row.kind == RowKind.COMPLETE && i > 0 && view.rows[i - 1].kind != RowKind.COMPLETE) Space(height = 12.dp)
                     ResultRow(h, row, i == chosen, game) { spotChoose(h, i, make = row.makes) }
                 }
             }
@@ -344,51 +320,50 @@ private fun Body(h: TableHost, st: Spotlight.State, view: Spotlight.View, chosen
 
 @Composable
 private fun Section(text: String) {
-    Micro(text, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp), color = Mu.colors.ink45)
+    Label(text, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp), quiet = true)
 }
 
-/** One result: its number, the card's art, the sentence and what it comes to, the coordinates at the right. */
+/**
+ * One result: the focus triangle on the chosen one (NEUE-UI §6.6, as the palette's), its number, the card's art, the sentence
+ * and what it comes to, the coordinates at the right. No inverted row: the chosen sentence is in Medium.
+ */
 @Composable
 private fun ResultRow(h: TableHost, row: Spotlight.Row, chosen: Boolean, game: DuelGame, onClick: () -> Unit) {
-    Inverted(on = chosen) {
-        val c = Mu.colors
-        Row(
-            Modifier.fillMaxWidth().background(c.paper)
-                .cursorPointer(caption = if (row.makes) "Make it" else "Take it")
-                .muClickable(onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (row.number != null) Box(Modifier.width(14.dp)) { Mono("${row.number}", color = c.ink45, size = 12.sp) }
-            ArtBox(h, row.uid, game.state)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                RowText(row.words, color = c.ink, maxLines = 2)
-                row.consequence?.let { Small(it, color = c.ink70, maxLines = 2) }
-            }
-            if (row.coords.isNotEmpty()) Mono(row.coords, color = c.ink70, size = 12.sp)
+    Row(
+        Modifier.fillMaxWidth()
+            .cursorPointer(caption = if (row.makes) "Make it" else "Take it")
+            .muClickable(onClick = onClick)
+            .padding(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FocusMark(chosen)
+        if (row.number != null) Box(Modifier.width(14.dp)) { Label("${row.number}", quiet = true) }
+        ArtBox(h, row.uid, game.state)
+        Column(Modifier.weight(1f)) {
+            Words(row.words, medium = chosen, maxLines = 2)
+            row.consequence?.let { Words(it, quiet = true, maxLines = 2) }
         }
+        if (row.coords.isNotEmpty()) Label(row.coords, quiet = true)
     }
 }
 
 /** The card's own art when the seat may see it, its back when not, a plain box for a move with no card. */
 @Composable
 private fun ArtBox(h: TableHost, uid: Int?, s: DuelState) {
-    val c = Mu.colors
     val m = Modifier.size(26.dp, 38.dp)
     val inst = uid?.let { s.cards[it] }
     val card = inst?.takeIf { Spotlight.seen(s, uid, h.duel.bottom) && !(it.token && it.code == 0) }?.let { h.cards.byId(CardId(it.code)) }
     when {
         card != null -> NeueCard(card, m, foil = "off")
         inst != null -> CardBack(m)
-        else -> Box(m.border(1.dp, c.ink25))
+        else -> Box(m)
     }
 }
 
-/** Listening (hold M): the microphone square in ink, the level as square bars, the words so far in italics. */
+/** Listening (hold M): "Listening" in Title, the level as a figure that follows the voice (§6.19), the words so far. */
 @Composable
 private fun Listening(h: TableHost, st: Spotlight.State) {
-    val c = Mu.colors
     val voice = h.voice ?: return
     val duels = h.duel
     val levels = remember { mutableStateListOf<Float>() }
@@ -401,25 +376,20 @@ private fun Listening(h: TableHost, st: Spotlight.State) {
         }
     }
     val shown = duels.spotlightLevels ?: levels
+    val level = shown.lastOrNull() ?: 0f
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.size(44.dp).background(c.ink), contentAlignment = Alignment.Center) { MuIcon(Icons.Mic, c.paper, Modifier.size(20.dp)) }
-        Canvas(Modifier.width((BARS * 7).dp).height(28.dp)) {
-            val w = 4.dp.toPx()
-            val pitch = 7.dp.toPx()
-            for (i in 0 until BARS) {
-                val v = shown.getOrNull(i) ?: 0f
-                val hgt = (size.height * (0.12f + (v * 6f).coerceIn(0f, 1f) * 0.88f))
-                drawRect(c.ink, Offset(i * pitch, size.height - hgt), Size(w, hgt))
-            }
+        Column(Modifier.widthIn(min = 96.dp)) {
+            Title("Listening")
+            Label("${((level * 6f).coerceIn(0f, 1f) * 100).toInt()} %", quiet = true)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f)) {
             val words = voice.partial.ifBlank { st.heard ?: "" }
-            if (words.isNotBlank()) MuText(words, style = MuType.body(LocalMuFonts.current).copy(fontStyle = FontStyle.Italic), color = c.ink, maxLines = 2)
-            Small(if (voice.phase == VoicePhase.TRANSCRIBING) "Writing out what you said…" else "Let go to send", color = c.ink45)
+            if (words.isNotBlank()) Words("“$words”", maxLines = 2)
+            Words(if (voice.phase == VoicePhase.TRANSCRIBING) "Writing out what you said…" else "Let go to send", quiet = true)
         }
     }
 }
@@ -427,56 +397,50 @@ private fun Listening(h: TableHost, st: Spotlight.State) {
 /** A question answered, in words, through this seat's eyes. */
 @Composable
 private fun Answer(text: String) {
-    val c = Mu.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.width(2.dp).height(20.dp).background(c.ink))
-        // "Their field: om2: …; om3: …" reads as its head and a line a place.
-        val head = text.substringBefore(": ", "")
-        val items = if (head.isNotEmpty() && "; " in text) text.substringAfter(": ").removeSuffix(".").split("; ") else emptyList()
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (items.isEmpty()) MuText(text, style = MuType.body(LocalMuFonts.current), color = c.ink, maxLines = 12)
-            else {
-                MuText("$head:", style = MuType.body(LocalMuFonts.current), color = c.ink70, maxLines = 1)
-                items.forEach { item -> MuText(item, style = MuType.body(LocalMuFonts.current), color = c.ink, maxLines = 2) }
-            }
+    // "Their field: om2: …; om3: …" reads as its head in Label and a line a place.
+    val head = text.substringBefore(": ", "")
+    val items = if (head.isNotEmpty() && "; " in text) text.substringAfter(": ").removeSuffix(".").split("; ") else emptyList()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        if (items.isEmpty()) Words(text, maxLines = 12)
+        else {
+            Label(head)
+            items.forEach { item -> Words(item, maxLines = 2) }
         }
     }
 }
 
-/** The keys, on one line. */
+/** The keys, on one line, in Label quiet beside their words (NEUE-UI §6.18). */
 @Composable
 private fun Footer(st: Spotlight.State, view: Spotlight.View, phone: Boolean) {
-    val c = Mu.colors
     val keys = LocalHardwareKeyboard.current
-    Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink12))
+    Space(height = 8.dp)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (!keys) {
-            Small(if (st.mode == Mode.LISTENING) "Let go to send" else "Tap a row to make it · hold the microphone to speak", color = c.ink45)
+            Words(if (st.mode == Mode.LISTENING) "Let go to send" else "Tap a row to make it · hold the microphone to speak", quiet = true)
         } else {
             val hints = when (st.mode) {
                 Mode.LISTENING -> listOf("M" to "held, listening", "Esc" to "close")
-                Mode.HEARD -> listOf("⏎" to "or say “yes” to make it", "Esc" to "or “no”")
-                Mode.ANSWER -> listOf("⏎" to "close", "↑" to "lines made before")
+                Mode.HEARD -> listOf("Enter" to "or say “yes” to make it", "Esc" to "or “no”")
+                Mode.ANSWER -> listOf("Enter" to "close", "↑" to "lines made before")
                 Mode.TYPING -> buildList {
-                    add("↑↓" to "choose")
-                    add("⏎" to "make it")
+                    add("↑ ↓" to "choose")
+                    add("Enter" to "make it")
                     add("Tab" to "take")
-                    if (view.fixes.isNotEmpty()) add("1–${view.fixes.size}" to "pick")
+                    if (view.fixes.isNotEmpty()) add("1 to ${view.fixes.size}" to "pick")
                 }
             }
-            hints.forEachIndexed { i, (k, words) ->
-                if (i > 0) Small("·", color = c.ink25)
-                Kbd(k)
-                Small(words, color = c.ink70)
+            hints.forEach { (k, words) ->
+                Keys(k)
+                Label(words, Modifier.padding(end = 10.dp))
             }
             Box(Modifier.weight(1f))
             if (st.mode == Mode.TYPING && !phone) {
-                Kbd("⇧⏎")
-                Small("make it, keep typing", color = c.ink45)
+                Keys("Shift Enter")
+                Label("make it, keep typing", quiet = true)
             }
         }
     }
@@ -484,43 +448,8 @@ private fun Footer(st: Spotlight.State, view: Spotlight.View, phone: Boolean) {
 
 // ---- the table behind it ----------------------------------------------------------------------------------
 
-/**
- * The table behind the Spotlight: paper over all of it at 82 %, so it reads at about 18 %, but for the cards the line
- * touches — lit, in the focus ring's look (2 dp of paper, then 2 dp of ink) — and the places it goes, marked by a 2 dp
- * dashed ink outline.
- */
-@Composable
-fun SpotlightDim(duels: Duels, s: DuelState, l: DuelLayout, shown: State<List<CardFrame>>) {
-    val c = Mu.colors
-    // Open, and not over a replay: read here, so the Spotlight opening, closing and every key typed in it redraws the dim
-    // alone, never the table under it (1.0.92).
-    if (duels.spotlight == null || duels.replay != null) return
-    val frames = shown.value
-    val marks = duels.spotlightMarks
-    val lit = marks?.touched?.mapNotNull { u -> frames.firstOrNull { it.uid == u && it.shown }?.let(::seenBox) } ?: emptyList()
-    val dest = marks?.dest?.mapNotNull { placeBox(l, it) } ?: emptyList()
-    Canvas(Modifier.fillMaxSize().zIndex(DIM_Z)) {
-        val d = density
-        fun Slot.rect(grow: Float) = androidx.compose.ui.geometry.Rect((left - grow) * d, (top - grow) * d, (right + grow) * d, (bottom + grow) * d)
-        // The holes as one union (a card lit that is also a destination — an attack's target — is one hole, not two
-        // that cancel), and the veil everywhere else.
-        val holes = Path().apply { (lit + dest).forEach { addRect(it.rect(4f)) } }
-        clipPath(holes, clipOp = ClipOp.Difference) { drawRect(c.paper.copy(alpha = 0.82f)) }
-        lit.forEach { b ->
-            val outer = b.rect(4f)
-            drawRect(c.ink, outer.topLeft, outer.size, style = Stroke(2.dp.toPx()))
-            val inner = b.rect(2f)
-            drawRect(c.paper, inner.topLeft, inner.size, style = Stroke(2.dp.toPx()))
-        }
-        dest.forEach { b ->
-            val r = b.rect(3f)
-            drawRect(c.ink, r.topLeft, r.size, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
-        }
-    }
-}
-
 /** Where a place is drawn: a zone's frame, a pile's, a hand's band. Under a card is that card's place (the preview says so). */
-private fun placeBox(l: DuelLayout, p: Place): Slot? = when (p) {
+internal fun placeBox(l: DuelLayout, p: Place): Slot? = when (p) {
     is Place.Zone -> l.zone(if (p.kind == ZoneKind.EMZ) p.copy(seat = 0) else p)
     is Place.Pile -> l.pile(p.seat, p.kind)
     else -> null
@@ -690,7 +619,7 @@ fun spotHeard(h: TableHost, heard: String) {
 }
 
 /** Over every card and the table's chrome, under nothing of the table's. */
-private const val DIM_Z = 200f
+internal const val SPOT_DIM_Z = 200f
 /** Over the table and its rails. */
 private const val SPOT_Z = 300f
 /** The level bars. */

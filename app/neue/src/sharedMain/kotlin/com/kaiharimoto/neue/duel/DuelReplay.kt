@@ -39,22 +39,11 @@ import com.kaiharimoto.neue.ai.avatar.AiName
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Badge
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
-import com.kaiharimoto.neue.kit.Help
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
@@ -62,6 +51,10 @@ import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.delay
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.theme.Nu
 
 private fun kbd(a: DeskAction) = DeskShortcuts.chordFor(a)?.let(DeskShortcuts::kbd)
 
@@ -97,7 +90,6 @@ internal class ReviewView(
  */
 @Composable
 internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null, solveWhy: String? = null, review: ReviewView? = null) {
-    val c = Mu.colors
     val e = replay.record.entries
     var noting by remember { mutableStateOf(false) }
     var teaching by remember { mutableStateOf(false) }
@@ -114,52 +106,54 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
     val phone = LocalPhone.current
     // The steps, shared by the desk's one row and the phone's second.
     val steps: @Composable () -> Unit = {
-        Tip("A turn back", kbd = kbd(DeskAction.REPLAY_BACK_TURN)) { MuButton("«", { duels.step(ReplayUnit.TURN, -1) }, size = BtnSize.SM, variant = BtnVariant.GHOST) }
-        Tip("A step back", kbd = kbd(DeskAction.REPLAY_BACK)) { MuButton("‹", { duels.step(ReplayUnit.GROUP, -1) }, size = BtnSize.SM, variant = BtnVariant.GHOST) }
-        if (!phone) Tip("Play backwards") { MuButton("◂", { duels.play(-1) }, size = BtnSize.SM, variant = BtnVariant.GHOST, toggled = replay.playing < 0) }
-        Tip("Play", kbd = kbd(DeskAction.REPLAY_PLAY)) { MuButton(if (replay.playing > 0) "Pause" else "Play", { duels.play(1) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY) }
-        Tip("A step on", kbd = kbd(DeskAction.REPLAY_FORWARD)) { MuButton("›", { duels.step(ReplayUnit.GROUP, 1) }, size = BtnSize.SM, variant = BtnVariant.GHOST) }
-        Tip("A turn on", kbd = kbd(DeskAction.REPLAY_FORWARD_TURN)) { MuButton("»", { duels.step(ReplayUnit.TURN, 1) }, size = BtnSize.SM, variant = BtnVariant.GHOST) }
+        // Glyphs where a word would be absurd (NEUE-UI §3.3): « ‹ › », their words the cursor's; Play the verb in Medium.
+        Tip("A turn back", kbd = kbd(DeskAction.REPLAY_BACK_TURN)) { Glyph("«", { duels.step(ReplayUnit.TURN, -1) }, label = "A turn back") }
+        Tip("A step back", kbd = kbd(DeskAction.REPLAY_BACK)) { Glyph("‹", { duels.step(ReplayUnit.GROUP, -1) }, label = "A step back") }
+        if (!phone) Tip("Play backwards") { Action("Back", { duels.play(-1) }, toggled = replay.playing < 0, caption = "Play backwards") }
+        Tip("Play", kbd = kbd(DeskAction.REPLAY_PLAY)) { Action(if (replay.playing > 0) "Pause" else "Play", { duels.play(1) }, primary = true) }
+        Tip("A step on", kbd = kbd(DeskAction.REPLAY_FORWARD)) { Glyph("›", { duels.step(ReplayUnit.GROUP, 1) }, label = "A step on") }
+        Tip("A turn on", kbd = kbd(DeskAction.REPLAY_FORWARD_TURN)) { Glyph("»", { duels.step(ReplayUnit.TURN, 1) }, label = "A turn on") }
     }
     // A game opened to watch (a goldfish hand) is not in the library until the person keeps it.
     val keep: @Composable () -> Unit = {
         if (!replay.kept) {
             Tip("Keep it with your replays: until then it is only on screen") {
-                MuButton("Keep", { duels.keepOpenReplay() }, size = BtnSize.SM, variant = BtnVariant.SECONDARY)
+                Action("Keep", { duels.keepOpenReplay() })
             }
         }
     }
     val edits: @Composable () -> Unit = {
         Tip("Take out the step just played", kbd = kbd(DeskAction.REPLAY_DELETE)) {
-            MuButton("Cut step", { duels.deleteStep() }, size = BtnSize.SM, variant = BtnVariant.SUBTLE, enabled = replay.at > 0)
+            Action("Cut step", { duels.deleteStep() }, enabled = replay.at > 0, reason = "At the start: nothing played to cut")
         }
         Tip("What if: play on from here as a duel of its own", kbd = kbd(DeskAction.REPLAY_BRANCH)) {
-            MuButton(if (phone) "From here" else "Play from here", { duels.branch() }, size = BtnSize.SM)
+            Action(if (phone) "From here" else "Play from here", { duels.branch() })
         }
         // Review (Phase F, F.1): every decision weighed by the search, marked on the timeline.
         if (review != null) {
             val p = review.progress
             if (p != null) {
-                MuButton("Stop ${p.first}/${p.second}", review.stop, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Working("Reviewing", "${p.first} of ${p.second}")
+                Action("Stop", review.stop)
             } else {
                 Tip(
                     if (review.stale) "The replay was edited since its review: review it again to mark its steps"
                     else "Review: every decision weighed by the app's own search from that seat's view, marked ?!, ? or ??",
                 ) {
-                    MuButton(if (review.reviewed) "Review again" else "Review", review.start, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
+                    Action(if (review.reviewed) "Review again" else "Review", review.start)
                 }
             }
         }
         // What the review found of Ai's own misplays, offered to its playbook (wave 1): kept only by the person.
         if (review != null && review.lessons.isNotEmpty() && review.progress == null) {
             Tip("${review.aiName}'s own mistakes in this duel, as lessons for its playbook: you keep the ones worth keeping") {
-                MuButton("Teach ${review.aiName} ${review.lessons.size}", { teaching = true }, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
+                Action("Teach ${review.aiName} ${review.lessons.size}", { teaching = true }, opens = true)
             }
         }
         // Solve from here (Phase E, E.2): the best turn for the seat whose turn it is at this step, as an unsaved replay.
         if (solve != null) {
             Tip("Solve from here: the best turn the written effects allow, for the seat whose turn it is", kbd = kbd(DeskAction.DUEL_SOLVE)) {
-                MuButton("Solve", solve, size = BtnSize.SM, variant = BtnVariant.SUBTLE, enabled = solveWhy == null, reason = solveWhy)
+                Action("Solve", solve, enabled = solveWhy == null, reason = solveWhy)
             }
         }
     }
@@ -171,10 +165,10 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Micro("Replay", color = c.ink45)
-                RowText(replay.record.name.ifBlank { "Untitled duel" }, Modifier.weight(1f), color = c.ink)
+                Label("Replay", quiet = true)
+                Words(replay.record.name.ifBlank { "Untitled duel" }, Modifier.weight(1f), maxLines = 1)
                 keep()
-                MuButton("Close", { duels.closeReplay() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Action("Close", { duels.closeReplay() })
             }
             Row(
                 Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp),
@@ -183,7 +177,7 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
             ) {
                 steps()
                 Box(Modifier.weight(1f))
-                Mono("${replay.at} / ${e.size}", color = c.ink70)
+                Label("${replay.at} of ${e.size}", quiet = true)
             }
             Row(
                 Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp),
@@ -191,11 +185,11 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (noting) {
-                    MuInput(note, { note = it }, Modifier.weight(1f), placeholder = "A note at this moment", dense = true, onSubmit = {
+                    Field(note, { note = it }, Modifier.weight(1f), placeholder = "A note at this moment", dense = true, onSubmit = {
                         duels.note(note); note = ""; noting = false
                     })
                 } else {
-                    MuButton("Note", { noting = true }, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
+                    Action("Note", { noting = true })
                     edits()
                 }
             }
@@ -205,22 +199,22 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Micro("Replay", color = c.ink45)
-                RowText(replay.record.name.ifBlank { "Untitled duel" }, Modifier.width(if (replay.kept) 180.dp else 300.dp), color = c.ink)
+                Label("Replay", quiet = true)
+                Words(replay.record.name.ifBlank { "Untitled duel" }, Modifier.width(if (replay.kept) 180.dp else 300.dp), maxLines = 1)
                 steps()
-                Segmented(replay.speed, listOf(0.5f, 1f, 2f, 4f), { if (it < 1f) "½×" else "${it.toInt()}×" }, { duels.speed(it) }, small = true, compact = true)
-                Mono("${replay.at} / ${e.size}", color = c.ink70)
+                Choice.row(replay.speed, listOf(0.5f, 1f, 2f, 4f), { if (it < 1f) "0.5×" else "${it.toInt()}×" }, { duels.speed(it) })
+                Label("${replay.at} of ${e.size}", quiet = true)
                 Box(Modifier.weight(1f))
                 if (noting) {
-                    MuInput(note, { note = it }, Modifier.width(220.dp), placeholder = "A note at this moment", dense = true, onSubmit = {
+                    Field(note, { note = it }, Modifier.width(220.dp), placeholder = "A note at this moment", dense = true, onSubmit = {
                         duels.note(note); note = ""; noting = false
                     })
                 } else {
-                    MuButton("Note", { noting = true }, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
+                    Action("Note", { noting = true })
                 }
                 edits()
                 keep()
-                MuButton("Close", { duels.closeReplay() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Action("Close", { duels.closeReplay() })
             }
         }
         Timeline(duels, replay, Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 12.dp), review?.marks.orEmpty())
@@ -231,20 +225,20 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
 /** The decision just played, as the review judged it: its mark and drop, what was played and the better way, and its line. */
 @Composable
 private fun Judgement(j: Judged, better: () -> Unit) {
-    val c = Mu.colors
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         val mark = j.mark?.let { runCatching { Mark.valueOf(it) }.getOrNull() }
-        if (!j.judged) Help("Not judged: ${j.why}.") else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (mark != null) Badge("${mark.sign} ${mark.words}", inverted = mark != Mark.INACCURACY)
-            Small(
+        if (!j.judged) Words("Not judged: ${j.why}.", quiet = true) else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The mark in Label (no badge): "?? Blunder".
+            if (mark != null) Label("${mark.sign} ${mark.words}")
+            Words(
                 (if (mark == null) "Fine: " else "") + "${fmt(j.drop)} points of win chance" + (if (mark == null) " given up at most" else " given up") +
                     " · played ${j.played}" + (if (j.best != j.played) " · better: ${j.best}" else ""),
-                Modifier.weight(1f), color = c.ink70, maxLines = 2,
+                Modifier.weight(1f), maxLines = 2,
             )
-            if (mark != null) MuButton("Show the better line", better, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
+            if (mark != null) Action("Show the better line", better, goes = true)
         }
-        if (j.judged && mark != null && j.line.isNotEmpty()) Help("The search's line: " + j.line.joinToString(" · "), maxLines = 2)
-        if (j.judged && !j.complete) Help("Not every line was searched within the budget: the numbers are its best estimate.")
+        if (j.judged && mark != null && j.line.isNotEmpty()) Words("The search's line: " + j.line.joinToString(" · "), quiet = true, maxLines = 2)
+        if (j.judged && !j.complete) Words("Not every line was searched within the budget: the numbers are its best estimate.", quiet = true)
     }
 }
 
@@ -252,7 +246,8 @@ private fun fmt(x: Double): String = if (x == x.toInt().toDouble()) "${x.toInt()
 
 @Composable
 private fun Timeline(duels: Duels, replay: Replay, modifier: Modifier, review: Map<Int, Mark> = emptyMap()) {
-    val c = Mu.colors
+    // A chart of the replay's steps (data, NEUE-UI §6.19): ink for what is played and the marks, quiet for the rest.
+    val c = Nu.colors
     val e = replay.record.entries
     val marks = remember(replay.record) { Replays.marks(e) }
     val refused = duels.refused()
@@ -266,19 +261,19 @@ private fun Timeline(duels: Duels, replay: Replay, modifier: Modifier, review: M
         val n = maxOf(e.size, 1)
         val step = size.width / n
         val base = size.height
-        drawLine(c.ink12, Offset(0f, base - 0.5f), Offset(size.width, base - 0.5f), 1.dp.toPx())
+        drawLine(c.quiet, Offset(0f, base - 0.5f), Offset(size.width, base - 0.5f), 1.dp.toPx())
         // Played steps in ink, the rest in grey; a struck step a short tick.
         e.forEachIndexed { i, entry ->
             if (entry.seat == null) return@forEachIndexed
             val x = i * step + step / 2f
             val h = if (i in refused) base * 0.2f else base * 0.35f
-            drawLine(if (i < replay.at) c.ink else c.ink45, Offset(x, base), Offset(x, base - h), 1.dp.toPx())
+            drawLine(if (i < replay.at) c.ink else c.quiet, Offset(x, base), Offset(x, base - h), 1.dp.toPx())
         }
         marks.forEach { m ->
             val x = m.at * step
             when (m.kind) {
                 Replays.Mark.TURN -> drawLine(c.ink, Offset(x, 0f), Offset(x, base), 2.dp.toPx())
-                Replays.Mark.PHASE -> drawLine(c.ink45, Offset(x, base * 0.3f), Offset(x, base), 1.dp.toPx())
+                Replays.Mark.PHASE -> drawLine(c.quiet, Offset(x, base * 0.3f), Offset(x, base), 1.dp.toPx())
                 Replays.Mark.NOTE -> drawRect(c.ink, Offset(x - 3.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(6.dp.toPx(), 6.dp.toPx()))
             }
         }
@@ -289,7 +284,7 @@ private fun Timeline(duels: Duels, replay: Replay, modifier: Modifier, review: M
             when (m) {
                 Mark.BLUNDER -> drawRect(c.ink, Offset(mx - r, 0f), androidx.compose.ui.geometry.Size(2 * r, 2 * r))
                 Mark.MISTAKE -> drawRect(c.ink, Offset(mx - r, 0f), androidx.compose.ui.geometry.Size(2 * r, 2 * r), style = Stroke(1.dp.toPx()))
-                Mark.INACCURACY -> drawLine(c.ink70, Offset(mx, 0f), Offset(mx, 2 * r), 2.dp.toPx())
+                Mark.INACCURACY -> drawLine(c.ink, Offset(mx, 0f), Offset(mx, 2 * r), 2.dp.toPx())
             }
         }
         // Where the replay stands.
@@ -427,7 +422,7 @@ internal fun ReplayLibrary(duels: Duels, aiName: String = "Ai", coach: Reviews? 
  */
 @Composable
 private fun MisplayChart(months: List<MisplayRate.Month>) {
-    val c = Mu.colors
+    val c = Nu.colors
     val shown = months.takeLast(MAX_MONTHS)
     val top = maxOf(10.0, shown.maxOf { it.range.second })
     // A chart of data stays a chart (§6.19); its name in Medium over it.
@@ -447,8 +442,8 @@ private fun MisplayChart(months: List<MisplayRate.Month>) {
                             drawRect(c.ink, Offset(x0, y(m.rate)), androidx.compose.ui.geometry.Size(bw, h - y(m.rate)))
                             val cx = size.width / 2f
                             val (lo, hi) = m.range
-                            drawLine(c.ink45, Offset(cx + bw / 2f + 4.dp.toPx(), y(lo)), Offset(cx + bw / 2f + 4.dp.toPx(), y(hi)), 1.dp.toPx())
-                            drawLine(c.ink12, Offset(0f, h), Offset(size.width, h), 1.dp.toPx())
+                            drawLine(c.quiet, Offset(cx + bw / 2f + 4.dp.toPx(), y(lo)), Offset(cx + bw / 2f + 4.dp.toPx(), y(hi)), 1.dp.toPx())
+                            drawLine(c.quiet, Offset(0f, h), Offset(size.width, h), 1.dp.toPx())
                         },
                     )
                     Label(m.label)
