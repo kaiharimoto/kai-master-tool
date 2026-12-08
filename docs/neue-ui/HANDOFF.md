@@ -120,6 +120,27 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   control grew 96 KB of an expected 84,375. It reads the whole process's resident memory, and no code of this slice runs
   in it. CI is the arbiter; re-run before chasing it.
 
+**Slice 3½** (the app's logo is Ai; one mark for outside the app; NEUE-UI §16–§17):
+- **The outside mark** (`6592235`): `docs/neue-ui/mark/` — the SVG master that reads at 16 px, light and dark tiles,
+  transparent PNGs 48–512, `favicon.ico` (16, 32, 48), the opaque 180 touch icon — drawn from `AvatarGeometry` by
+  `make_mark.py`, which checks them. `--app` also writes the app's icons (below) and the site's files.
+- **The setting**: `NeuePreferences.logo` (`"ai"`, `"basic"`; a string, never an enum), `logoInForce()` (basic whenever Ai
+  is disabled), synced, described in `AiSettings`, its old shape in `OldDataTest.settingsFromBeforeTheLogoReadAsAis…`.
+  Settings › Appearance: `Logo  Ai  Basic`, its help saying where the system lets the icon change, the reason when Ai is off.
+- **In the app**: `shell/AppLogo.kt` before where-you-are in the bar (Ai's still mark — Ai's even while Chessy is the
+  assistant — or the basic `Mark`). **The desk**: the window's icon follows it live (`icons/neue-ai.png` or `neue.png`), and
+  the Dock's through `Taskbar` on macOS; the installers' icons are Ai's (`icons/neue-ai.ico/.icns/.png`; the basic
+  `neue.*` stay, drawn by `tools/neue/mark.py`).
+- **The site** (`core/site/SiteHead`, `SiteHeadTest`): the page's head gains the icon links, `og:*` and `twitter:card`
+  (an absolute picture only when the address is known; the publisher reads the `CNAME` first now), once; the mark's files
+  (`SiteHead.ASSETS`, carried in `neue/…/composeResources/files/site/`, read by `siteFile`) go up beside `index.html` by
+  the same click, only when they change (`SiteState.assetsHash`); the placeholder wears the mark too. Publishing stays the
+  person's click (`SiteLawTest`). `tools/shoot.sh --site=<dir>` writes the sample guide as the publish would.
+- **Not built: Android's two launcher aliases**, waiting on a decision — moving the launcher entry from `MainActivity` to
+  aliases changes the launcher component on the update itself, and some launchers drop a pinned home-screen icon when
+  that happens, on kai's tablet and phone, unasked.
+- Shots: `docs/neue-ui/shots/slice-3h/` (the bar with Ai's logo, the basic one, Ai off, ink; Settings' row, and Ai off).
+
 ## 3. What is decided, and why
 
 kai (via the coordinator), 2026-12-07:
