@@ -39,7 +39,7 @@ public class WinScripts {
     static long pidToken;
     static Map<String, String> words = new java.util.HashMap<>();
 
-    record Result(String name, boolean ok, List<String> seen) {}
+    record Result(String name, boolean ok, boolean skipped, List<String> seen) {}
 
     /** One scenario's folder, files and observations. */
     static class Scene {
@@ -154,7 +154,12 @@ public class WinScripts {
                 marker + " came after the old build ended (" + (pidEnded == null ? "it never ended" : Duration.between(pidEnded, made).toMillis() + " ms after") + ")");
         }
 
-        Result result() { return new Result(name, wrong.isEmpty(), concat(wrong.stream().map(w -> "WRONG: " + w).toList(), seen)); }
+        boolean skipped;
+
+        /** This build's scripts cannot be held to the scenario (before checkpoint 2): said, never passed. */
+        Result skip(String why) { skipped = true; seen.add(why); return result(); }
+
+        Result result() { return new Result(name, wrong.isEmpty(), skipped, concat(wrong.stream().map(w -> "WRONG: " + w).toList(), seen)); }
     }
 
     static List<String> concat(List<String> a, List<String> b) { List<String> l = new ArrayList<>(a); l.addAll(b); return l; }
@@ -254,7 +259,7 @@ public class WinScripts {
 
     static Result restartAfterPersonsQuit() throws Exception {
         Scene s = new Scene("restart-persons-quit");
-        if (hold == null) { s.seen.add("no hold in this build: nothing to keep from it"); return s.result(); }
+        if (hold == null) return s.skip("no hold in this build: nothing to keep from it");
         s.cmd("neue.cmd", ">>\"" + s.at("starts.log") + "\" echo started", "exit"); // a start that leaves the quit file, to see the script's own hands
         String quit = "1733600000000";
         Files.writeString(s.at("quit"), quit + "\r\n");
@@ -268,7 +273,7 @@ public class WinScripts {
 
     static Result ceiling() throws Exception {
         Scene s = new Scene("ceiling");
-        if (waitCeiling == 0) { s.seen.add("no ceiling in this build's scripts (before checkpoint 2): not checked"); return s.result(); }
+        if (waitCeiling == 0) return s.skip("no ceiling in this build's scripts (before checkpoint 2)");
         s.standIn(true);
         Process old = s.oldBuild(100000);
         Duration took = s.run(s.script("restart.cmd", old.pid()), waitCeiling + 90, false);
@@ -284,7 +289,7 @@ public class WinScripts {
 
     static Result manual() throws Exception {
         Scene s = new Scene("manual");
-        if (!has("manual.cmd")) { s.seen.add("this build has no manual-update script: not checked"); return s.result(); }
+        if (!has("manual.cmd")) return s.skip("this build has no manual-update script");
         s.standIn(true);
         s.stubMsiexec();
         Process old = s.oldBuild(4);
@@ -356,7 +361,7 @@ public class WinScripts {
             try {
                 done.add(futures.get(i).get(aliveSeconds + 240L, TimeUnit.SECONDS));
             } catch (Exception e) {
-                done.add(new Result(scenes.get(i).name(), false, List.of("WRONG: the scenario failed to run: " + e)));
+                done.add(new Result(scenes.get(i).name(), false, false, List.of("WRONG: the scenario failed to run: " + e)));
             }
         }
         pool.shutdownNow();
@@ -368,7 +373,7 @@ public class WinScripts {
         boolean ok = true;
         for (Result r : done) {
             ok &= r.ok();
-            md.append("| ").append(r.name()).append(" | ").append(r.ok() ? "as it should" : "**wrong**").append(" | ")
+            md.append("| ").append(r.name()).append(" | ").append(!r.ok() ? "**wrong**" : r.skipped() ? "not in this build" : "as it should").append(" | ")
                 .append(String.join("<br>", r.seen()).replace("|", "/")).append(" |\n");
         }
         Files.writeString(results, md.toString());
