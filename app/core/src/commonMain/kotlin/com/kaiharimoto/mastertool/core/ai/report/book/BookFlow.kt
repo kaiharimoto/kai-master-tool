@@ -310,7 +310,7 @@ class BookFlow(
         if (b.why.isNotBlank()) out += Item(listOf(piece { label("Why it is here", c(2), 0f, w(2)) + set(prose(b.why), c(2), L, w(2), T.body) }))
         if (b.count.isNotBlank()) out += Item(listOf(piece { label("Why ${numberWord(n)}", c(2), 0f, w(2)) + set(prose(b.count), c(2), L, w(2), T.body) }))
         if (n > 0 && facts.deckSize > 0) {
-            val five = GuideFacts.sensitivity(n, facts.deckSize, 5).filter { it.first > 0 }
+            val five = GuideFacts.sensitivity(n, facts.deckSize, 5).filter { it.first in 1..MAX_COPIES }
             val words = "At least one in five cards: " + five.joinToString("; ") { (k, c) -> "with $k, ${GuideFacts.percent(c.p)}" } + "."
             out += Item(listOf(piece {
                 var y = label("One copy fewer or more", c(2), 0f, w(2))
@@ -415,7 +415,9 @@ class BookFlow(
     /** A chart (§3.1): drawn by [BookCharts] from the deck's numbers or the writer's; nothing when it has nothing to draw. */
     private fun chart(b: Block.Chart): List<Item> {
         val named = countOf(b.role, b.cards)
-        val m = BookCharts.model(b, facts.deckSize, named.count, named.of) ?: return emptyList()
+        // A card runs at most three copies (CLAUDE.md, Data Formats): a chart of named cards stops there.
+        val most = if (b.role.isNotBlank()) facts.deckSize else MAX_COPIES * b.cards.distinct().size
+        val m = BookCharts.model(b, facts.deckSize, named.count, named.of, most) ?: return emptyList()
         return listOf(Item(listOf(piece { BookCharts.draw(this, m, 0f, width) }), block = b, id = b.id))
     }
 
@@ -515,6 +517,8 @@ class BookFlow(
                     var top = 0f
                     rows.forEach { r ->
                         set(t.rowHeads[r], c(1), top, w(1, 1), T.body, faces.medium)
+                        // A total the Extra Deck cannot make says so in words (the orchestrator, 2026-12-08).
+                        if (t.cells[r].all { it.main.isBlank() }) set(t.none, c(2), top, w(2), T.body)
                         // A row with a label under a cell takes two lines; one with nothing in it, one.
                         val under = cols.any { j -> t.cells[r][j].under.isNotBlank() }
                         cols.forEachIndexed { m, j ->
@@ -579,11 +583,20 @@ class BookFlow(
      */
     private fun stepper(b: Block.Stepper): List<Item> {
         val frames = stepperFrames(b)
-        if (frames.isEmpty()) return listOf(Item(listOf(piece {
-            var y = if (b.title.isNotBlank()) label(b.title, c(2), 0f, w(2)) else 0f
-            y += set("Walked through from the deck's Extra Deck: open the guide with its deck to see it.", c(2), y, w(2), T.body)
-            y
-        }), block = b, id = b.id))
+        if (frames.isEmpty()) {
+            // With the deck known, a board whose total the Extra Deck cannot make says so; without it, how to see it.
+            val pos = b.position
+            val words = if (b.of == Lookups.CANNONS && extra != null && pos != null) {
+                val n = pos.you.hand + pos.you.field + pos.them.hand + pos.them.field
+                "This board counts $n cards in both hands and on the field, and this Extra Deck has no pair that makes $n: " +
+                    "[[${Lookups.CARD_NAME}]] cannot resolve here."
+            } else "Walked through from the deck's Extra Deck: open the guide with its deck to see it."
+            return listOf(Item(listOf(piece {
+                var y = if (b.title.isNotBlank()) label(b.title, c(2), 0f, w(2)) else 0f
+                y += set(words, c(2), y, w(2), T.body)
+                y
+            }), block = b, id = b.id))
+        }
         return frames.mapIndexed { i, f ->
             Item(frame(b, i, frames.size, f), if (i == 0) Gap.LINE else Gap.TWO, b, frameId(b, i))
         }
@@ -1183,6 +1196,9 @@ class BookFlow(
 
         /** The glossary's id: where the contents and a link land. */
         const val GLOSSARY = "glossary"
+
+        /** The copies of one card a deck may run. */
+        const val MAX_COPIES = 3
 
         /** Small World's ways to one card, shown at most. */
         const val SMALL_WORLD_ROUTES = 8

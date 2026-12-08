@@ -50,8 +50,10 @@ class BookTextbookTest {
         val chart = blocks().filterIsInstance<Block.Chart>().first { it.kind == "copies" }
         val d = flow.block(chart).single().pieces.single().drawing
         val words = d.flat().filterIsInstance<Drawing.Text>().map { it.text }
-        // Mulcharmy Fuwalos, three in forty: from one copy to six, five cards and six.
-        val expect = (1..6).map { com.kaiharimoto.mastertool.core.ai.report.book.BookCharts.whole(com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts.atLeast(1, it, 40, 5).p) }
+        // Mulcharmy Fuwalos, three in forty: one copy to three — a deck runs at most three of a card — five cards and six.
+        val categories = d.flat().filterIsInstance<Drawing.Text>().filter { it.size == 12f }.map { it.text }
+        assertTrue("4" !in categories && "3" in categories, "the chart stops at three copies: $categories")
+        val expect = (1..3).map { com.kaiharimoto.mastertool.core.ai.report.book.BookCharts.whole(com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts.atLeast(1, it, 40, 5).p) }
         expect.forEach { assertTrue(it in words, "$it in $words") }
         assertTrue("Now" in words && "Computed" in words)
         // The bars are the only shapes, inside the figure.
@@ -248,5 +250,42 @@ class BookTextbookTest {
         val pdf = String(BookPdf.render(book, type, { pictures[it] }, null), Charsets.ISO_8859_1)
         val chapters = book.chapters.count { GuideBook.kept(it) }
         assertTrue(Regex("/Subtype /Link").findAll(pdf).count() > chapters + 1, "the contents' links and the references'")
+    }
+
+    @Test
+    fun aTotalTheExtraDeckCannotMakeIsSaidInWords() {
+        val flow = BookFlow.of(faces, book, marks = BookMarks(stats = BookSample.cannonsStats), extra = BookSample.cannonsExtra)
+        // The made-up Extra Deck's Fusions are all odd Levels, so every even total has no pair.
+        val table = flow.block(Block.Lookup("cannons", id = "t")).flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }
+        assertEquals((6..14 step 2).count(), table.count { it == "No pair makes it." }, "$table")
+        // A board of sixteen: the stepper says the Cannons cannot resolve at it.
+        val st = Block.Stepper(of = "cannons", position = Block.Stepper.Position(Block.Stepper.Side(hand = 6, spells = listOf("Welcome Labrynth")), Block.Stepper.Side(hand = 9)), id = "s")
+        val words = flow.block(st).flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }.joinToString(" ")
+        assertTrue("no pair that makes 16" in words && "cannot resolve here" in words, words)
+    }
+
+    @Test
+    fun theTextbooksChaptersAreWrittenThroughTheWritersOwnPath() {
+        // The sample's textbook chapters as Ai would send them: JSON through BookWriter.writeChapter, every check run.
+        val main = book.roles.flatMap { r -> r.cards.flatMap { c -> List(c.copies) { c.card } } }
+        val ctx = com.kaiharimoto.mastertool.core.ai.report.book.BookWriter.Context(
+            { it.trim() }, main, 3000L, extra = BookSample.cannonsExtra, stats = BookSample.cannonsStats,
+        )
+        var written = GuideBook(book.title, roles = book.roles)
+        val log = StringBuilder()
+        // In the order a writer would: a chapter that refers to another's figure after that one is written.
+        listOf("The mathematics of the deck", "Simultaneous Equation Cannons, from zero", "The card choices", "Why it is good, and where it is weak").forEach { title ->
+            val c = book.chapters.first { it.title == title }
+            val json = GuideBook.json.encodeToJsonElement(GuideBook.Chapter.serializer(), c.copy(id = "", deckPrint = "", notesHash = ""))
+            val r = com.kaiharimoto.mastertool.core.ai.report.book.BookWriter.writeChapter(written, json, ctx)
+            assertTrue(r.ok, "$title: ${r.message}")
+            written = r.book
+            log.appendLine("== write_chapter \"$title\" → ${r.message}")
+        }
+        val argument = written.chapters.first { it.title.startsWith("Why it is good") }
+        log.appendLine().appendLine(GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), argument))
+        File("build/report-samples").apply { mkdirs() }.resolve("written-chapters.txt").writeText(log.toString())
+        // What a chapter kept through the writer draws: the same blocks the sample has.
+        assertEquals(book.chapters.first { it.id == "argument" }.sections.flatMap { s -> s.blocks.map { it::class } }, argument.sections.flatMap { s -> s.blocks.map { it::class } })
     }
 }

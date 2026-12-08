@@ -179,7 +179,7 @@ object BookSample {
                         Block.Text("Each copy you add raises the chance to see one, but by less each time: the hands it rescues are the hands that had none, and there are fewer of them with every copy."),
                         Block.Chart(kind = "copies", cards = listOf("Mulcharmy Fuwalos")),
                         Block.Caption("Each copy of Mulcharmy Fuwalos rescues fewer hands than the one before.", ref = "fig-copies"),
-                        Block.Text("Read [[#fig-copies]] from the left: the step from one copy to two is the largest, and the step from three to four the smallest."),
+                        Block.Text("Read [[#fig-copies]] from the left: the step from one copy to two is the largest, and the step from two to three is smaller. Three is as many as a deck may run."),
                     ),
                 ),
                 GuideBook.Section(

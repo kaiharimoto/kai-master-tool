@@ -32,16 +32,18 @@ object BookCharts {
 
     /**
      * [b] as a model: a computed kind from the deck's [deck] cards and the [count] of the role or cards it names ([name]:
-     * "of the starters", "Mulcharmy Fuwalos"); a written
+     * "of the starters", "Mulcharmy Fuwalos"; [most] the copies it may run — three of one card); a written
      * kind from its values. Null when there is nothing to draw (no deck, no values).
      */
-    fun model(b: Block.Chart, deck: Int, count: Int, name: String): Model? {
+    fun model(b: Block.Chart, deck: Int, count: Int, name: String, most: Int = deck): Model? {
         val lower = name.ifBlank { "the cards" }
         return when (b.kind) {
             "copies" -> {
                 if (deck <= 0 || count <= 0) return null
-                val from = (b.from ?: maxOf(1, count - 2)).coerceIn(0, deck)
-                val to = (b.to ?: (from + 5)).coerceIn(from, minOf(deck, from + 5))
+                // Never more copies than a deck may run ([most]: three of one card), never more columns than the grid has.
+                val top = minOf(deck, most)
+                val from = (b.from ?: maxOf(1, count - 2)).coerceIn(0, top)
+                val to = (b.to ?: (from + 5)).coerceIn(from, minOf(top, from + 5))
                 val range = (from..to).toList()
                 Model(
                     Shape.COLUMNS,

@@ -41,6 +41,8 @@ object Lookups {
         val cells: List<List<Cell>>,
         val key: List<Key>,
         val note: String = "",
+        /** What a row with nothing in it says, in words: a total nothing makes. */
+        val none: String = "",
     )
 
     val NAMES: Set<String> = setOf(CANNONS, SMALL_WORLD)
@@ -110,7 +112,9 @@ object Lookups {
             cells = rows.map { n -> ranks.map { r -> (n - 2 * r).takeIf { it in c.levels }?.let { f -> Cell("$f", "clears ${f + r}") } ?: Cell() } },
             key = ranks.map { r -> Key("Rank $r", c.ranks.getValue(r)) } + c.levels.keys.sorted().map { l -> Key("Level $l", c.levels.getValue(l)) },
             note = "Find the cards in both hands and on the field in the first column, then read across: each Level is a Fusion to banish " +
-                "with the two Xyz of its column's Rank. Under it, the Level or Rank of a face-up monster of theirs the pair can then clear.",
+                "with the two Xyz of its column's Rank. Under it, the Level or Rank of a face-up monster of theirs the pair can then clear. " +
+                "A row that says no pair is a total this Extra Deck cannot make: the Cannons cannot resolve at it.",
+            none = "No pair makes it.",
         )
     }
 
