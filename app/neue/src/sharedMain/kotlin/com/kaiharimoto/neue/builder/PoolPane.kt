@@ -45,6 +45,8 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -146,28 +148,37 @@ fun PoolPane(
             verticalArrangement = Arrangement.spacedBy(NuGrid.unit),
         ) {
             // Board `01-builder`, three lines: the search with `Filters…  Hide`; the lists with `Text  Side`; the count.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+            // On a narrow pool (a tablet's) the field takes a line of its own, the words under it: in one row they left it no
+            // width to take a tap (the emulator walk on slice 4a).
+            SearchLine(
+                minField = NuGrid.unit * 30,
+                gap = NuGrid.unit * 2,
                 // On a tablet Hide stands before the field, so a tap beside Advanced never hides the pool (touch swarm,
                 // rec 17). A phone's dock is put away by its grabber, not hidden (v1.3.5).
-                if (touch && !neue.phone) {
-                    Tip("Hide the pool") { Action("Hide", { neue.update { it.copy(poolVisible = false) } }, caption = "Hide the pool") }
-                    Gap(width = 12.dp)
-                }
-                MuInput(
-                    value = state.query,
-                    onValueChange = {
-                        state.onQueryChange(it)
-                        neue.poolCursor = 0
-                    },
-                    placeholder = if (state.index.size > 0) "Search ${"%,d".format(state.index.size)} cards" else "Search cards",
-                    focusRequester = focus,
-                    onFocusChange = {
-                        neue.searchFocused = it
-                        state.onTextFieldFocusChanged(it)
-                    },
-                    modifier = Modifier.weight(1f),
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                )
+                lead = {
+                    if (touch && !neue.phone) {
+                        Tip("Hide the pool") { Action("Hide", { neue.update { it.copy(poolVisible = false) } }, caption = "Hide the pool") }
+                        Gap(width = 12.dp)
+                    }
+                },
+                field = {
+                    MuInput(
+                        value = state.query,
+                        onValueChange = {
+                            state.onQueryChange(it)
+                            neue.poolCursor = 0
+                        },
+                        placeholder = if (state.index.size > 0) "Search ${"%,d".format(state.index.size)} cards" else "Search cards",
+                        focusRequester = focus,
+                        onFocusChange = {
+                            neue.searchFocused = it
+                            state.onTextFieldFocusChanged(it)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                    )
+                },
+            ) {
                 Keys("/")
                 // The filters, out under the search (Medium while out or in use), and the search pop-out (1.0.19).
                 val facets = state.filter.activeFacetCount
@@ -413,5 +424,54 @@ private fun ListsRow(neue: NeueState) {
         }
         Action("New list", { neue.showList(neue.newList()) })
         if (showing != null) Action("Add cards", { neue.studio = Studio(showing.id, focus = !neue.touchFirst) }, goes = true)
+    }
+}
+
+/**
+ * The pool's search and its words: one line while the field keeps [minField], else the field on a line of its own and
+ * [lead] and [trail] under it. A tablet's pool is narrow, and in one row the words squeezed the field to nothing, so a
+ * tap meant for it landed on Filters (the emulator walk on slice 4a).
+ */
+@Composable
+private fun SearchLine(
+    minField: Dp,
+    gap: Dp,
+    lead: @Composable () -> Unit,
+    field: @Composable () -> Unit,
+    trail: @Composable () -> Unit,
+) {
+    Layout(
+        content = {
+            Row(verticalAlignment = Alignment.CenterVertically) { lead() }
+            Box { field() }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) { trail() }
+        },
+    ) { m, c ->
+        val g = gap.roundToPx()
+        val loose = c.copy(minWidth = 0, minHeight = 0)
+        val leadP = m[0].measure(loose)
+        val trailP = m[2].measure(loose)
+        val leadW = if (leadP.width > 0) leadP.width + g else 0
+        val width = if (c.hasBoundedWidth) c.maxWidth else leadW + minField.roundToPx() + g + trailP.width
+        val room = width - leadW - trailP.width - g
+        if (room >= minField.roundToPx()) {
+            val fieldP = m[1].measure(Constraints(minWidth = room, maxWidth = room, maxHeight = c.maxHeight))
+            val h = maxOf(leadP.height, fieldP.height, trailP.height)
+            layout(width, h) {
+                leadP.place(0, (h - leadP.height) / 2)
+                fieldP.place(leadW, (h - fieldP.height) / 2)
+                trailP.place(leadW + room + g, (h - trailP.height) / 2)
+            }
+        } else {
+            val fieldP = m[1].measure(Constraints(minWidth = width, maxWidth = width, maxHeight = c.maxHeight))
+            val second = maxOf(leadP.height, trailP.height)
+            val h = fieldP.height + g + second
+            layout(width, h) {
+                fieldP.place(0, 0)
+                val y = fieldP.height + g
+                leadP.place(0, y + (second - leadP.height) / 2)
+                trailP.place(leadW, y + (second - trailP.height) / 2)
+            }
+        }
     }
 }
