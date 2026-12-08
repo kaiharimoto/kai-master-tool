@@ -54,6 +54,7 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
         serverVersion = desk.version,
         instructions = OperatorTools.INSTRUCTIONS,
         pictures = true,
+        icons = OperatorIcons.all,
     )
 
     val port: Int get() = server?.address?.port ?: 0

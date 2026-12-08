@@ -270,6 +270,16 @@ what that write carried, and the root's own mark stays.
   read. readers.json is now written whole and moved into place, and a cursor's update keeps the cadence.
 - Tests: core `OperatorDigestTest`, `OldDataTest` (readers without a cadence); neue `OperatorDigestHostTest`.
 
+## 4⅞++++++. The operator's icon (successor, 2026-12-08)
+
+- Where claude.ai's connector picture comes from: Google's favicon of the connector URL's domain (s2 favicons), not the MCP
+  server. desk.labrynth.info serves no favicon, so it falls back to labrynth.info's (the CORI-NAWCQ-Prep Pages site): the
+  picture kai sees on both. Changing it is A (that repo's favicon), B (SitePublish writes icon files) or C (the door serves
+  /favicon.ico): the coordinator's and kai's choice, not built.
+- Built regardless: `McpIcon` and `McpServerCore(icons)`; the operator's `serverInfo.icons` (MCP 2025-11-25), from
+  `resources/operator/icon.svg`, `icon-48/96/192/512.png` and their `icon-dark` forms when they exist, else the app's own
+  `icons/neue.png`, as data URIs (`OperatorIcons`). Read by clients that read the protocol's field; claude.ai does not today.
+
 ## 5. S5 as it was planned
 
 Design: REDTEAM §3b C1 and §5a. How I meant to build it:
