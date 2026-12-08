@@ -97,12 +97,54 @@ object Unattended {
     private fun cmdValue(v: String) = v.replace("%", "%%").replace("\"", "")
 
     /**
+     * The word an update, a rollback or a restart writes in the quit file ([QUIT]) while it runs, so Keep Neue running
+     * starts nothing in the middle of an install (the coordinator's (a), 2026-12-08: the keeper's old build, started while
+     * msiexec ran, wrote `alive.json` with the old version and the check rolled a good update back). A person's quit (its
+     * time) is never written over nor taken away by a script; the hold is let go at the script's end, and any start of the
+     * app deletes the file ([QUIT]). A hold older than [HOLD_MINUTES] is stale — a script killed half-way — and the keeper
+     * passes it by, so it can never keep the app off for good.
+     */
+    const val HOLD = MacInstall.HOLD
+    const val HOLD_MINUTES = 30
+
+    /** The longest a script waits for the old process before it ends it by force (the coordinator's ceiling, 2026-12-08). */
+    const val WAIT_CEILING = 60
+
+    /** The update log's line for a forced end: no outcome word ([outcome] passes it by). */
+    fun forcedLine(pid: Long): String = "waited $WAIT_CEILING s for the old process $pid to end: ended it by force"
+
+    /** Holds the keeper off, unless the person's own quit is there already. */
+    private fun holdLine() = "if not exist \"%QUIT%\" (>\"%QUIT%\" echo $HOLD)"
+
+    /** Lets the hold go: only the script's own word, never the person's quit. */
+    private fun releaseLine() = "findstr /X /C:\"$HOLD\" \"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\""
+
+    /**
+     * Waits for [pid] to end, a second a turn, at most [WAIT_CEILING] turns; then ends it by force, says so in `%LOG%`, and
+     * carries on, so a hung old process can never hold an update back for ever.
+     */
+    private fun waitLines(pid: Long) = listOf(
+        "set /a WAITED=0",
+        ":wait",
+        "tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul || goto gone",
+        "if %WAITED% GEQ $WAIT_CEILING goto force",
+        pause(1),
+        "set /a WAITED+=1",
+        "goto wait",
+        ":force",
+        ">>\"%LOG%\" echo %DATE% %TIME% ${forcedLine(pid)}",
+        "taskkill /PID $pid /F >nul 2>&1",
+        pause(1),
+        ":gone",
+    )
+
+    /**
      * The update on Windows: waits for this process ([pid]) to end, installs [newMsi] in place (the MSI is per-user, so no
      * administrator), starts [exe], and waits [ALIVE_SECONDS] for `alive.json` to name [version]. If it never does, the new
      * build is ended, uninstalled, [keptMsi] (the build it replaced, [from]) installed again and started. Every outcome is a
      * line of [log].
      */
-    fun windows(newMsi: String, keptMsi: String?, exe: String, alive: String, version: String, from: String, log: String, pid: Long): String = buildString {
+    fun windows(newMsi: String, keptMsi: String?, exe: String, alive: String, version: String, from: String, log: String, pid: Long, quit: String): String = buildString {
         val image = exe.substringAfterLast('\\').substringAfterLast('/')
         appendLine("@echo off")
         appendLine("setlocal")
@@ -111,8 +153,9 @@ object Unattended {
         appendLine("set \"EXE=${cmdValue(exe)}\"")
         appendLine("set \"ALIVE=${cmdValue(alive)}\"")
         appendLine("set \"LOG=${cmdValue(log)}\"")
-        appendLine(":wait")
-        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (${pause(1)} & goto wait)")
+        appendLine("set \"QUIT=${cmdValue(quit)}\"")
+        appendLine(holdLine())
+        waitLines(pid).forEach { appendLine(it) }
         appendLine(">>\"%LOG%\" echo %DATE% %TIME% $INSTALLING $version over $from")
         appendLine("del /q \"%ALIVE%\" 2>nul")
         appendLine("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
@@ -127,6 +170,8 @@ object Unattended {
         appendLine("  ${pause(STEP)}")
         appendLine("  findstr /C:\"\\\"$version\\\"\" \"%ALIVE%\" >nul 2>&1 && goto ok")
         appendLine(")")
+        // The new build deleted the hold as it started: held again before it is ended and the kept one goes back.
+        appendLine(holdLine())
         appendLine("taskkill /IM \"$image\" /F >nul 2>&1")
         appendLine("if \"%KEPT%\"==\"\" (")
         appendLine("  >>\"%LOG%\" echo %DATE% %TIME% $FAILED $version: it did not say it was alive within $ALIVE_SECONDS s, and no installer of $from was kept to put back")
@@ -140,6 +185,7 @@ object Unattended {
         appendLine(":ok")
         appendLine(">>\"%LOG%\" echo %DATE% %TIME% $ALIVE $version")
         appendLine(":end")
+        appendLine(releaseLine())
         appendLine("endlocal")
     }
 
@@ -147,19 +193,21 @@ object Unattended {
      * A build put back on Windows after [CRASHES_TO_ROLL_BACK] crashes: waits for [pid], uninstalls [newMsi] ([version]),
      * installs [keptMsi] ([to]) and starts it.
      */
-    fun windowsRollback(newMsi: String, keptMsi: String, exe: String, version: String, to: String, log: String, pid: Long, why: String): String = buildString {
+    fun windowsRollback(newMsi: String, keptMsi: String, exe: String, version: String, to: String, log: String, pid: Long, why: String, quit: String): String = buildString {
         appendLine("@echo off")
         appendLine("setlocal")
         appendLine("set \"NEW=${cmdValue(newMsi)}\"")
         appendLine("set \"KEPT=${cmdValue(keptMsi)}\"")
         appendLine("set \"EXE=${cmdValue(exe)}\"")
         appendLine("set \"LOG=${cmdValue(log)}\"")
-        appendLine(":wait")
-        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (${pause(1)} & goto wait)")
+        appendLine("set \"QUIT=${cmdValue(quit)}\"")
+        appendLine(holdLine())
+        waitLines(pid).forEach { appendLine(it) }
         appendLine("start \"\" /wait msiexec /x \"%NEW%\" /passive /norestart")
         appendLine("start \"\" /wait msiexec /i \"%KEPT%\" /passive /norestart")
         appendLine(">>\"%LOG%\" echo %DATE% %TIME% $ROLLED_BACK $version to $to: ${cmdValue(why).replace("&", "and").replace("|", "/").replace(">", "").replace("<", "")}")
         appendLine("start \"\" \"%EXE%\"")
+        appendLine(releaseLine())
         appendLine("endlocal")
     }
 
@@ -169,35 +217,48 @@ object Unattended {
      * installer ran while the app was still closing, and the build it started could find `neue.lock` held and leave, so kai
      * pressed Update and was left with no app. The new start waits for the lock too (`InstanceLock.WAIT_MS`).
      */
-    fun windowsManual(msi: String, exe: String?, pid: Long): String = buildString {
+    fun windowsManual(msi: String, exe: String?, pid: Long, log: String, quit: String): String = buildString {
         appendLine("@echo off")
         appendLine("setlocal")
         appendLine("set \"NEW=${cmdValue(msi)}\"")
-        appendLine(":wait")
-        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (${pause(1)} & goto wait)")
+        appendLine("set \"LOG=${cmdValue(log)}\"")
+        appendLine("set \"QUIT=${cmdValue(quit)}\"")
+        appendLine(holdLine())
+        waitLines(pid).forEach { appendLine(it) }
         appendLine("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
         if (exe != null) {
             appendLine("set \"EXE=${cmdValue(exe)}\"")
             appendLine("start \"\" \"%EXE%\"")
         }
+        appendLine(releaseLine())
         appendLine("endlocal")
     }
 
-    /** A restart on Windows: waits for [pid], then starts [exe]. */
-    fun windowsRestart(exe: String, pid: Long): String = buildString {
+    /** A restart on Windows: waits for [pid] (at most [WAIT_CEILING] s, said in [log]), then starts [exe]; the keeper held meanwhile. */
+    fun windowsRestart(exe: String, pid: Long, log: String, quit: String): String = buildString {
         appendLine("@echo off")
-        appendLine(":wait")
-        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (${pause(1)} & goto wait)")
-        appendLine("start \"\" \"${cmdValue(exe)}\"")
+        appendLine("setlocal")
+        appendLine("set \"EXE=${cmdValue(exe)}\"")
+        appendLine("set \"LOG=${cmdValue(log)}\"")
+        appendLine("set \"QUIT=${cmdValue(quit)}\"")
+        appendLine(holdLine())
+        waitLines(pid).forEach { appendLine(it) }
+        appendLine("start \"\" \"%EXE%\"")
+        appendLine(releaseLine())
+        appendLine("endlocal")
     }
 
     // ---- Mac and Linux ----
 
     private fun q(v: String) = MacInstall.quote(v)
 
-    /** A restart on a Mac or Linux: waits for [pid], then runs [command] (`open <bundle>`, or the launcher again). */
-    fun shRestart(command: List<String>, pid: Long): String = buildString {
+    /**
+     * A restart on a Mac or Linux: waits for [pid], then runs [command] (`open <bundle>`, or the launcher again); the keeper
+     * held meanwhile through [quit] ([HOLD]), let go on every way out.
+     */
+    fun shRestart(command: List<String>, pid: Long, quit: String): String = buildString {
         appendLine("#!/bin/sh")
+        append(MacInstall.holdSh(quit))
         appendLine("while kill -0 $pid 2>/dev/null; do sleep 0.2; done")
         appendLine(command.joinToString(" ") { q(it) } + " >/dev/null 2>&1 &")
     }
@@ -221,7 +282,19 @@ object Unattended {
         return listOf(
             "' Neue Master Tool: keep it running (Settings > Claude at your desk). Turning the switch off removes this file.",
             "' A quit by the person leaves the quit file: nothing is started until the app is opened again.",
-            "If CreateObject(\"Scripting.FileSystemObject\").FileExists(${vbs(quit)}) Then WScript.Quit",
+            "' An update, a rollback or a restart holds it with the word \"$HOLD\" while it runs; that hold older than $HOLD_MINUTES minutes is stale.",
+            "Set fso = CreateObject(\"Scripting.FileSystemObject\")",
+            "q = ${vbs(quit)}",
+            "If fso.FileExists(q) Then",
+            "  word = \"\"",
+            "  Set f = fso.GetFile(q)",
+            "  If f.Size > 0 And f.Size < 64 Then",
+            "    Set t = fso.OpenTextFile(q, 1)",
+            "    word = Trim(t.ReadLine)",
+            "    t.Close",
+            "  End If",
+            "  If Not (word = \"$HOLD\" And DateDiff(\"n\", f.DateLastModified, Now) > $HOLD_MINUTES) Then WScript.Quit",
+            "End If",
             "Set procs = GetObject(\"winmgmts:\").ExecQuery(\"select ProcessId from Win32_Process where Name=${"'" + image.replace("'", "''") + "'"}\")",
             "If procs.Count = 0 Then CreateObject(\"WScript.Shell\").Run ${vbs("\"" + exe + "\"")}, 1, False",
         ).joinToString("\r\n") + "\r\n"
@@ -261,7 +334,9 @@ object Unattended {
 
     /** The Mac's LaunchAgent: at sign-in and every [MINUTES] minutes, opens [bundle] in the background unless it runs. */
     fun macAgent(bundle: String, quit: String): String {
-        val check = "[ -e ${q(quit)} ] || pgrep -f ${q("$bundle/Contents/MacOS/")} >/dev/null || open -g ${q(bundle)}"
+        // A person's quit holds for good; a script's hold ([HOLD]) only while younger than [HOLD_MINUTES].
+        val held = "if [ -e ${q(quit)} ]; then [ \"${'$'}(head -n 1 ${q(quit)})\" = $HOLD ] && [ -n \"${'$'}(find ${q(quit)} -mmin +$HOLD_MINUTES)\" ] || exit 0; fi"
+        val check = "$held; pgrep -f ${q("$bundle/Contents/MacOS/")} >/dev/null || open -g ${q(bundle)}"
         return """
             |<?xml version="1.0" encoding="UTF-8"?>
             |<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -278,8 +353,9 @@ object Unattended {
     }
 
     /**
-     * `<data>/operator/quit`: the person quit (the window's close, the menu's Quit, ⌘Q — never a crash, an update or a
-     * restart). Keep Neue running starts nothing while it exists, and any start deletes it.
+     * `<data>/operator/quit`: the person quit (the window's close, the menu's Quit, ⌘Q — never a crash), its time written in
+     * it; or an update, a rollback or a restart is running, [HOLD] written in it ([HOLD_MINUTES] at most). Keep Neue running
+     * starts nothing while it exists, and any start deletes it.
      */
     const val QUIT = "quit"
 

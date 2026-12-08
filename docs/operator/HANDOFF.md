@@ -326,9 +326,16 @@ The independent review of f47d7ded..b6cc8145, M1–M4 and L5–L13, in one commi
   waits `InstanceLock.WAIT_MS` (20 s) for the lock before it leaves. Tested: `UnattendedTest` (the order: wait, install,
   start; no console reads) and `InstanceLockTest` (a second process holds the lock; the start waits and takes it, or leaves
   after the wait).
-- Not fixed, reported: Keep Neue running's keeper can fire while an install runs (the operator's update leaves no quit
-  file), start the old build, and make the 120 s check roll a good update back. The fix proposed: the scripts write the quit
-  file before they wait and delete it at their end; the new build's start deletes it too.
+- The keeper during an install (the coordinator's (a), built 2026-12-08): Keep Neue running could fire while msiexec ran,
+  start the old build, and make the 120 s check roll a good update back. Now every update, rollback and restart script and
+  kai's own Update write `update` (`Unattended.HOLD`) in the quit file before they wait, write it again before a rollback
+  (the new build deleted it as it started), and let it go on every way out (`:end`, an EXIT trap on the Mac) — only their own
+  word, never the person's quit (a timestamp). The new build's start deletes the file. A script killed half-way cannot keep
+  the keeper off for good: the keeper passes an `update` hold older than 30 minutes (`HOLD_MINUTES`) by, and the app's
+  next start clears it; a person's quit is never aged out. The keeper's text is rewritten at every launch while it is on,
+  so the age limit reaches a desk at the new build's first start; the install that brings it runs the old build's script.
+- Every Windows script's wait for the old process has a ceiling (`WAIT_CEILING`, 60 s): then `taskkill /PID … /F`, a line in
+  `operator/update.log` (`forcedLine`, no outcome word), and the script carries on.
 
 ## 5. S5 as it was planned
 

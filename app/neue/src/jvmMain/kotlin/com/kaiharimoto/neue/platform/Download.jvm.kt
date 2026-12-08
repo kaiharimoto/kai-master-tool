@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.platform
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.MacInstall
 import com.kaiharimoto.mastertool.core.operator.Unattended
+import com.kaiharimoto.neue.operator.DeskLaunch
 import java.io.File
 import java.net.ProxySelector
 import java.net.URI
@@ -61,7 +62,10 @@ internal actual fun handOffInstaller(installer: File): String? = when (Platform.
         // The script waits for this process to end before it installs (the review of R9): the build it starts must find the
         // data folder's lock free, and the installer the files no longer in use.
         val script = File(installer.parentFile, "neue-update.cmd")
-        script.writeText(Unattended.windowsManual(installer.absolutePath, exe, ProcessHandle.current().pid()))
+        // The keeper is held off meanwhile (the quit file, Unattended.HOLD), and a hung old process is ended after a minute.
+        script.writeText(
+            Unattended.windowsManual(installer.absolutePath, exe, ProcessHandle.current().pid(), DeskLaunch.updateLog().absolutePath, DeskLaunch.quitPath()),
+        )
         ProcessBuilder("cmd", "/c", script.absolutePath).start()
         exitProcess(0)
     }
@@ -80,6 +84,7 @@ internal actual fun handOffInstaller(installer: File): String? = when (Platform.
                     bundle = bundle,
                     pid = ProcessHandle.current().pid(),
                     log = File(installer.parentFile, "neue-update.log").absolutePath,
+                    quit = DeskLaunch.quitPath(),
                 ),
             )
             script.setExecutable(true)

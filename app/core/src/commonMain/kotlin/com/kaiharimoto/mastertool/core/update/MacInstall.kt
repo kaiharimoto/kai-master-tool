@@ -31,6 +31,23 @@ object MacInstall {
     /** [value] as one `sh` word, whatever it contains. */
     fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
+    /** The word a script writes in the quit file while it runs (`Unattended.HOLD`): Keep Neue running starts nothing then. */
+    const val HOLD = "update"
+
+    /**
+     * The lines that hold Keep Neue running off while a script runs: [quit] written with [HOLD] unless the person's own quit
+     * is there, and let go on every way out (an EXIT trap) — only the script's own word, never the person's quit.
+     */
+    fun holdSh(quit: String): String {
+        val d = '$'
+        return "QUIT=${quote(quit)}\n" +
+            "$REHOLD\n" +
+            "trap '[ \"${d}(head -n 1 \"${d}QUIT\" 2>/dev/null)\" = $HOLD ] && rm -f \"${d}QUIT\"' EXIT\n"
+    }
+
+    /** The hold written again (the new build deleted it as it started), unless the person's own quit is there. */
+    const val REHOLD = "[ -e \"\$QUIT\" ] || printf '%s\\n' $HOLD >\"\$QUIT\""
+
     /**
      * The check after the swap (Phase K, K.2b, `K.md` §3½): the new build has [seconds] to write [alive] naming [version];
      * if it never does, it is ended and the bundle it replaced ([from]) is moved back and opened. Each outcome is a line of
@@ -38,10 +55,13 @@ object MacInstall {
      */
     data class Check(val alive: String, val version: String, val from: String, val report: String, val seconds: Int = 120)
 
-    fun script(dmg: String, bundle: String, pid: Long, log: String, check: Check? = null): String {
-        if (check == null) return plain(dmg, bundle, pid, log)
+    /** [quit], when given, is held while the script runs ([holdSh]): Keep Neue running starts nothing in the middle of it. */
+    fun script(dmg: String, bundle: String, pid: Long, log: String, check: Check? = null, quit: String? = null): String {
+        if (check == null) return plain(dmg, bundle, pid, log, quit)
         val d = '$'
-        return """
+        val hold = quit?.let { holdSh(it).trimEnd('\n').lines().joinToString("\n") { "        |$it" } + "\n" }.orEmpty()
+        val rehold = if (quit != null) "        |$REHOLD\n" else ""
+        return ("""
         |#!/bin/sh
         |# Neue Master Tool's update, written by the build that is quitting, with a way back.
         |DMG=${quote(dmg)}
@@ -50,7 +70,7 @@ object MacInstall {
         |ALIVE=${quote(check.alive)}
         |REPORT=${quote(check.report)}
         |exec >>${quote(log)} 2>&1
-        |say() { echo "${d}(date '+%Y-%m-%d %H:%M:%S') ${d}1" >>"${d}REPORT"; }
+""" + hold + """        |say() { echo "${d}(date '+%Y-%m-%d %H:%M:%S') ${d}1" >>"${d}REPORT"; }
         |while kill -0 "${d}PID" 2>/dev/null; do sleep 0.2; done
         |say ${quote("installing ${check.version} over ${check.from}")}
         |SWAPPED=
@@ -85,7 +105,7 @@ object MacInstall {
         |    exit 0
         |  fi
         |done
-        |pkill -f "${d}APP/Contents/MacOS/" 2>/dev/null
+""" + rehold + """        |pkill -f "${d}APP/Contents/MacOS/" 2>/dev/null
         |sleep 2
         |rm -rf "${d}APP.failed"
         |if mv "${d}APP" "${d}APP.failed" && mv "${d}APP.old" "${d}APP"; then
@@ -95,17 +115,17 @@ object MacInstall {
         |  say ${quote("failed ${check.version}: it did not say it was alive within ${check.seconds} s, and ${check.from} could not be put back")}
         |fi
         |open "${d}APP"
-        |""".trimMargin()
+        |""").trimMargin()
     }
 
-    private fun plain(dmg: String, bundle: String, pid: Long, log: String): String = """
+    private fun plain(dmg: String, bundle: String, pid: Long, log: String, quit: String?): String = ("""
         |#!/bin/sh
         |# Neue Master Tool's update, written by the build that is quitting.
         |DMG=${quote(dmg)}
         |APP=${quote(bundle)}
         |PID=$pid
         |exec >>${quote(log)} 2>&1
-        |while kill -0 "${'$'}PID" 2>/dev/null; do sleep 0.2; done
+""" + (quit?.let { holdSh(it).trimEnd('\n').lines().joinToString("\n") { "        |$it" } + "\n" }.orEmpty()) + """        |while kill -0 "${'$'}PID" 2>/dev/null; do sleep 0.2; done
         |MNT="${'$'}(mktemp -d /tmp/neue-update.XXXXXX)"
         |if hdiutil attach -nobrowse -noautoopen -readonly -mountpoint "${'$'}MNT" "${'$'}DMG"; then
         |  NEW="${'$'}(find "${'$'}MNT" -maxdepth 1 -name '*.app' | head -n 1)"
@@ -122,5 +142,5 @@ object MacInstall {
         |fi
         |rmdir "${'$'}MNT" 2>/dev/null
         |open "${'$'}APP"
-        |""".trimMargin()
+        |""").trimMargin()
 }

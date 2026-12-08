@@ -1283,7 +1283,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   **K.2b is unattended**: `desk_update` (says first; `confirm: true` installs; the kept installer in `<data>/updates/`; the
   script's 120 s `alive.json` check and three crashes within the hour roll back, said in `operator/update.log`), `desk_restart`,
   Keep Neue running (`OperatorPrefs.keepRunning`, off; a per-user scheduled task / LaunchAgent, `DeskLaunch`), and a crash last
-  time shown as a note on the desk. The scripts are core's (`Unattended`, `MacInstall.Check`), tested as text.
+  time shown as a note on the desk. The scripts are core's (`Unattended`, `MacInstall.Check`), tested as text. **Every
+  update, rollback and restart script, and kai's own Update, holds the keeper off** by writing `Unattended.HOLD` in the quit
+  file before it waits and letting it go on every way out (again before a rollback; never the person's own quit), and the
+  keeper passes a hold older than `HOLD_MINUTES` by; **a Windows script waits `WAIT_CEILING` s for the old process**, then
+  ends it by force and says so in `operator/update.log`.
   - `core/operator/` (door, lockout, refused paths, paging, specs) and `neue/operator/` (`OperatorCenter` = `h.operator`, the
     jvm `OperatorServer`/`OperatorHost`/`WindowGrab`). 127.0.0.1:`OperatorPrefs.port` `/mcp`, a bearer token `operator:token`.
   - **Off by default and the person's alone**: `OperatorPrefs` is `SyncedPrefs.DEVICE` and `AiSettings.INTERNAL`; only
