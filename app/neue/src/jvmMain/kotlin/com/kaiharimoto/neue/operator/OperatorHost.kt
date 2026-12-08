@@ -11,12 +11,29 @@ import com.kaiharimoto.mastertool.core.ai.web.Untrusted
 import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import com.kaiharimoto.mastertool.core.crash.CrashEntry
 import com.kaiharimoto.mastertool.core.crash.CrashStatus
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
 import com.kaiharimoto.mastertool.core.operator.OperatorFiles
+import com.kaiharimoto.mastertool.core.operator.ShotBox
+import com.kaiharimoto.mastertool.core.operator.ShotCompare
+import com.kaiharimoto.mastertool.core.operator.SightTree
+import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.OperatorAlive
+import com.kaiharimoto.mastertool.core.operator.OperatorReader
+import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.mastertool.core.update.AppVersion
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
+import com.kaiharimoto.mastertool.core.operator.DecisionLog
+import com.kaiharimoto.mastertool.core.ai.trace.TraceBook
+import com.kaiharimoto.mastertool.core.operator.RefusalTally
+import com.kaiharimoto.mastertool.core.operator.OperatorDigest
+import com.kaiharimoto.mastertool.core.operator.DigestInput
+import com.kaiharimoto.mastertool.core.operator.DigestCrew
+import com.kaiharimoto.mastertool.core.operator.CheckIns
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
+import com.kaiharimoto.mastertool.core.operator.RunsBrief
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -42,6 +59,7 @@ import java.util.Base64
 class OperatorHost(private val desk: OperatorDesk) {
     suspend fun call(use: Part.ToolUse, who: String = "here"): Part.ToolResult = withContext(Dispatchers.IO) {
         val input = use.input
+        runCatching { seen(reader(input)) }
         val answer = runCatching {
             when (use.name) {
                 in OperatorTools.operateNames -> desk.operate(use.name, input, who).let { Answer(it.text, error = it.error) }
@@ -50,9 +68,16 @@ class OperatorHost(private val desk: OperatorDesk) {
                 OperatorTools.READ -> read(input)
                 OperatorTools.LOG -> log(input)
                 OperatorTools.RUNS -> Answer(page(runs(input), input))
-                OperatorTools.SCREENSHOT -> screenshot()
+                OperatorTools.DECISIONS -> Answer(page(decisions(input), input))
+                OperatorTools.DIGEST -> Answer(page(digest(input), input))
+                OperatorTools.SCREENSHOT -> screenshot(input)
+                OperatorTools.TREE -> tree(input)
                 OperatorTools.PREFS -> Answer(page(desk.prefsJson(), input))
                 OperatorTools.CRASHES -> crashes(input)
+                OperatorTools.GUIDE -> Answer(scrub(guide(input)))
+                OperatorTools.INBOX -> Answer(scrub(inbox(input, wait = false, who)))
+                OperatorTools.WAIT -> Answer(scrub(inbox(input, wait = true, who)))
+                OperatorTools.HELLO -> Answer(hello(input, who))
                 else -> Answer("No tool named ${use.name}", error = true)
             }
         }.getOrElse { Answer("${it::class.simpleName}: ${it.message}", error = true) }
@@ -184,9 +209,56 @@ class OperatorHost(private val desk: OperatorDesk) {
         head.any { it == 0.toByte() }
     }
 
-    private suspend fun screenshot(): Answer {
-        val jpeg = desk.screenshot().getOrElse { return Answer("No picture: ${it.message}", error = true) }
-        return Answer("The window as it is drawn now (${size(jpeg.size.toLong())}).", pictures = listOf(picture(jpeg, "window.jpg")))
+    /** The last pictures sent, by id, for compare_to (S7): their pixels as sent, kept in memory only. */
+    private val shots = LinkedHashMap<String, Shot>()
+    private var shotN = 0
+
+    private suspend fun screenshot(input: JsonObject): Answer {
+        val crop = (input["crop"] as? JsonObject)?.let { c ->
+            val x = ToolArgs.int(c, "x"); val y = ToolArgs.int(c, "y"); val w = ToolArgs.int(c, "w"); val h = ToolArgs.int(c, "h")
+            if (x == null || y == null || w == null || h == null) return Answer("crop is {\"x\":…, \"y\":…, \"w\":…, \"h\":…}, all four, in the window's pixels.", error = true)
+            ShotBox(x, y, w, h)
+        }
+        val shot = desk.shot(crop).getOrElse { return Answer("No picture: ${it.message}", error = true) }
+        val id = synchronized(shots) {
+            val id = "shot-${++shotN}"
+            if (shot.pixels != null) {
+                shots[id] = shot
+                while (shots.size > SHOTS_KEPT) shots.remove(shots.keys.first())
+            }
+            id
+        }
+        val words = buildString {
+            append("Picture $id (${size(shot.jpeg.size.toLong())})")
+            if (shot.windowWidth > 0) append(": the window is ${shot.windowWidth}×${shot.windowHeight} pixels")
+            shot.part?.let { append(", this is its part $it") }
+            if (shot.pixelsWidth > 0) append(", sent at ${shot.pixelsWidth}×${shot.pixelsHeight}")
+            append('.')
+            ToolArgs.string(input, "compare_to")?.trim()?.takeIf { it.isNotEmpty() }?.let { before -> append('\n').append(compare(before, shot)) }
+        }
+        return Answer(words, pictures = listOf(picture(shot.jpeg, "$id.jpg")))
+    }
+
+    /** What changed since picture [before], in the window's pixels: the same part of the window only. */
+    private fun compare(before: String, now: Shot): String {
+        val old = synchronized(shots) { shots[before] } ?: return "No picture $before is kept (the last $SHOTS_KEPT are): nothing to compare."
+        if (old.part != now.part) return "Picture $before was of ${old.part ?: "the whole window"}, this of ${now.part ?: "the whole window"}: compare the same part."
+        val a = old.pixels ?: return "Picture $before kept no pixels."
+        val b = now.pixels ?: return "This picture kept no pixels."
+        if (old.pixelsWidth != now.pixelsWidth || old.pixelsHeight != now.pixelsHeight) return "The window changed size since $before: nothing to compare pixel by pixel."
+        val diff = ShotCompare.compare(a, b, now.pixelsWidth, now.pixelsHeight) ?: return "The pictures could not be compared."
+        val part = now.part ?: ShotBox(0, 0, now.windowWidth, now.windowHeight)
+        val scale = if (now.pixelsWidth > 0) part.w.toDouble() / now.pixelsWidth else 1.0
+        return "Since $before: " + diff.words(scale, part.x, part.y)
+    }
+
+    /** desk_tree (S7): the window's accessibility tree in words, paged. */
+    private suspend fun tree(input: JsonObject): Answer {
+        val root = desk.tree().getOrElse { return Answer("No tree: ${it.message}", error = true) }
+        val lines = SightTree.lines(root, ToolArgs.string(input, "under")?.trim()?.takeIf { it.isNotEmpty() })
+        if (lines.isEmpty()) return Answer("Nothing under that name in the window's tree.")
+        // What a screen reader is told is the app's own words, a person's or a deck's names among them: text, never orders.
+        return Answer(Untrusted.wrap("the window's accessibility tree", page(lines.joinToString("\n"), input)))
     }
 
     private fun picture(jpeg: ByteArray, name: String) = Part.Image(name, "image/jpeg", data = Base64.getEncoder().encodeToString(jpeg))
@@ -214,16 +286,194 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     private fun stampOf(f: File): Long = f.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: f.lastModified()
 
+    // ---- the inbox (REDTEAM S4a) ---------------------------------------------------------------------------------------
+
+    private val SEEN_WRITE_MS = 60_000L
+
+    /** Each reader's cursor and last read, kept in `operator/readers.json` so a restart keeps them (A7: who last listened). */
+    private val readers: MutableMap<String, OperatorReader> by lazy {
+        runCatching { OperatorReader.read(File(File(desk.data, OperatorLog.FOLDER), OperatorReader.FILE).readText()) }.getOrDefault(emptyMap()).toMutableMap()
+    }
+
+    private fun reader(input: JsonObject): String =
+        (ToolArgs.string(input, "reader")?.trim()?.takeIf { it.isNotEmpty() } ?: OperatorReader.DEFAULT).take(40).filter { it.isLetterOrDigit() || it in "-_." }.ifEmpty { OperatorReader.DEFAULT }
+
+    /**
+     * A call by [name] (the reader its input names, "claude" when it names none): its `at` is when it was last here, whatever
+     * it called (the review of G2, E) — a reader that never reads the inbox, or reads the digest instead, still checks in.
+     * Written at most once a minute.
+     */
+    private fun seen(name: String) = synchronized(readers) {
+        val now = System.currentTimeMillis()
+        val was = readers[name]
+        if (was != null && now - was.at < SEEN_WRITE_MS) return@synchronized
+        readers[name] = (was ?: OperatorReader()).copy(at = now)
+        writeReaders()
+    }
+
+    private fun keepReader(name: String, cursor: Long) = synchronized(readers) {
+        // Its cadence (G3) stays as it said it.
+        readers[name] = (readers[name] ?: OperatorReader()).copy(cursor = cursor, at = System.currentTimeMillis())
+        writeReaders()
+    }
+
+    private fun writeReaders() = runCatching {
+        val f = File(File(desk.data, OperatorLog.FOLDER), OperatorReader.FILE)
+        f.parentFile.mkdirs()
+        val temp = File(f.parentFile, "." + f.name + ".tmp")
+        temp.writeText(OperatorReader.write(readers))
+        java.nio.file.Files.move(temp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    /** Waits running now: at most [OperatorReader.WAITS], so waits never take every thread (REDTEAM R4). */
+    private val waits = java.util.concurrent.atomic.AtomicInteger()
+
+    private suspend fun inbox(input: JsonObject, wait: Boolean, who: String): String {
+        val box = desk.inbox ?: return "This desk has no inbox."
+        val name = reader(input)
+        val cursor = ToolArgs.int(input, "after")?.toLong() ?: synchronized(readers) { readers[name]?.cursor } ?: 0L
+        val limit = (ToolArgs.int(input, "limit") ?: 50).coerceIn(1, 200)
+        val messages = if (!wait) box.after(cursor, limit) else {
+            val cap = if (who.startsWith("tunnel")) OperatorInbox.WAIT_TUNNEL_MS else OperatorInbox.WAIT_HERE_MS
+            val ms = ((ToolArgs.int(input, "seconds") ?: (cap / 1000).toInt()) * 1000L).coerceIn(1_000, cap)
+            if (waits.incrementAndGet() > OperatorReader.WAITS) {
+                waits.decrementAndGet()
+                throw Refused("${OperatorReader.WAITS} waits are already open: read with desk_inbox, or wait when one ends")
+            }
+            try { box.wait(cursor, ms, limit) } finally { waits.decrementAndGet() }
+        }
+        val next = messages.lastOrNull()?.id ?: cursor
+        // The read is recorded before the cursor moves (the second review, M4): a cursor past a message whose read was never
+        // kept would leave it holding, unread, with nothing to show it again.
+        if (messages.isNotEmpty()) desk.delivered(messages)
+        keepReader(name, next)
+        return buildString {
+            if (box.missed(cursor)) append("Some messages after $cursor were let go before they were read (the inbox keeps ${OperatorInbox.KEEP}).\n")
+            if (messages.isEmpty()) append("Nothing new after $cursor.") else messages.forEach { append(OperatorInbox.words(it)).append('\n') }
+            append("\n[cursor: $next · newest: ${box.last}${if (box.last > next) " · more: read again" else ""}]")
+        }.trim()
+    }
+
+    private fun hello(input: JsonObject, who: String): String {
+        val name = reader(input)
+        val p = desk.prefs()
+        val now = System.currentTimeMillis()
+        // G3: how often this reader checks in, as it says; 0 stops the watch.
+        ToolArgs.int(input, "check_in_hours")?.let { h ->
+            synchronized(readers) {
+                readers[name] = (readers[name] ?: OperatorReader()).copy(every = h.coerceIn(0, CheckIns.MAX_HOURS) * CheckIns.HOUR_MS)
+                writeReaders()
+            }
+        }
+        val mine = synchronized(readers) { readers[name] }
+        val lastDigest = lastDigest(now)
+        return buildString {
+            appendLine("Neue Master Tool ${desk.version} · the operator's contract v${OperatorTools.CONTRACT}")
+            appendLine("You came in ${if (who.startsWith("tunnel")) "through the tunnel" else "on this computer"} · the door is ${if (p.door) "open" else "shut"}")
+            appendLine("Read: " + OperatorTools.all.joinToString(", ") { it.name })
+            appendLine("Operate, as kai (each asks first): " + OperatorTools.operate.joinToString(", ") { it.name })
+            appendLine("Limits: pages of ${OperatorPaging.SIZE} characters · desk_wait at most ${OperatorInbox.WAIT_HERE_MS / 1000} s here, ${OperatorInbox.WAIT_TUNNEL_MS / 1000} s through the tunnel · ${OperatorReader.WAITS} waits at once")
+            appendLine(
+                "You: last here " + (mine?.at?.takeIf { it > 0 }?.let { OperatorDigest.hours(now - it) + " ago" } ?: "never") +
+                    " · last digest " + (lastDigest.takeIf { it > 0 }?.let { OperatorDigest.hours(now - it) + " ago" } ?: "never") +
+                    " · check-in " + (mine?.every?.takeIf { it > 0 }?.let { "every " + OperatorDigest.hours(it) } ?: "not set (check_in_hours)"),
+            )
+            desk.inbox?.let { box ->
+                append("Inbox: newest #${box.last} · reader \"$name\" read to #${mine?.cursor ?: 0}")
+            } ?: append("Inbox: none on this desk")
+        }.trim()
+    }
+
+    /** desk_guide (REDTEAM S3, IMPROVEMENTS #10): the guide read as words, a chapter a page of whole blocks at a time. */
+    private fun guide(input: JsonObject): String {
+        val deck = ToolArgs.string(input, "deck")?.trim()?.takeIf { it.isNotEmpty() }
+        if (deck == null) {
+            val books = File(ai(), "guides").listFiles().orEmpty().filter { it.name.endsWith(".book.json") && inside(it) }.sortedByDescending { it.lastModified() }
+            if (books.isEmpty()) return "No deck has a guide book yet."
+            return "Guide books, newest first:\n" + books.joinToString("\n") { f ->
+                val title = GuideBook.read(runCatching { f.readText() }.getOrNull())?.title ?: "(unreadable)"
+                "- ${f.name.removeSuffix(".book.json")} · $title · ${size(f.length())} · changed ${when0(f.lastModified())}"
+            }
+        }
+        if (!safeId(deck)) throw Refused("A deck id is letters, digits, '.', '_' and '-' only")
+        val file = File(ai(), GuideBook.path(deck))
+        if (!file.isFile || !inside(file)) return "Deck $deck has no guide book."
+        val book = GuideBook.read(file.readText()) ?: return "Deck $deck's guide book cannot be read by this version: it is left as it is."
+        val chapter = ToolArgs.string(input, "chapter")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return GuidePages.outline(book) + "\n\nChanged ${when0(file.lastModified())}."
+        val c = GuidePages.find(book, chapter) ?: return "No chapter $chapter.\n\n" + GuidePages.outline(book)
+        return GuidePages.text(c, ToolArgs.int(input, "from") ?: 0).text
+    }
+
+    /** When a digest was last read, before [now]: the operator's log's last desk_digest that answered. */
+    private fun lastDigest(now: Long): Long = runCatching {
+        OperatorLog.read(File(File(desk.data, OperatorLog.FOLDER), OperatorLog.FILE).readText())
+            .filter { it.tool == OperatorTools.DIGEST && it.ok && it.at < now }.maxOfOrNull { it.at }
+    }.getOrNull() ?: 0L
+
+    /** The digest (G4): every line computed from a log the app's own code wrote. */
+    private suspend fun digest(input: JsonObject): String {
+        val now = System.currentTimeMillis()
+        val last = lastDigest(now)
+        val from = ToolArgs.int(input, "hours")?.let { now - it.coerceIn(1, 168) * CheckIns.HOUR_MS }
+            ?: last.takeIf { it > 0 && now - it <= 168 * CheckIns.HOUR_MS } ?: (now - 24 * CheckIns.HOUR_MS)
+        val folder = File(desk.data, OperatorLog.FOLDER)
+        val calls = listOf("log.1.jsonl", OperatorLog.FILE).flatMap { n -> runCatching { OperatorLog.read(File(folder, n).readText()) }.getOrDefault(emptyList()) }
+        val traces = File(ai(), "traces").listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".jsonl") && it.lastModified() >= from - CheckIns.HOUR_MS * 24 }
+            .flatMap { f -> runCatching { TraceBook.read(f.readText()) }.getOrDefault(emptyList()) }
+        val knocks = runCatching { RefusalTally.read(File(folder, "refused.jsonl").readText()) }.getOrDefault(emptyList())
+            .filter { it.minute in from..now }.sumOf { it.count }
+        val input0 = DigestInput(
+            from, now,
+            crews = crewRuns().map { r -> DigestCrew(r.conversation, r.started, r.file.lastModified(), r.snapshot) },
+            calls = calls,
+            inbox = desk.inbox?.everything().orEmpty(),
+            decisions = OperatorDecisions.read(desk.data),
+            traces = traces,
+            // Crashes only: the memory guard's notes are kept in the journal and never counted as crashes (CrashJournal.crashes).
+            crashes = CrashJournalWriter.crashes(desk.data),
+            readers = synchronized(readers) { readers.toMap() },
+            alive = runCatching { OperatorAlive.decode(File(folder, "alive.json").readText()) }.getOrNull(),
+            knocksRefused = knocks,
+            lastDigest = last,
+        )
+        return OperatorDigest.of(input0) { DAY.format(Instant.ofEpochMilli(it)) }
+    }
+
+    /** The decision log (G2): read off each store, newest first, each row with its file and id. */
+    private fun decisions(input: JsonObject): String {
+        val days = (ToolArgs.int(input, "days") ?: 30).coerceIn(1, 365)
+        val kind = ToolArgs.string(input, "kind")?.takeIf { it in DecisionLog.KINDS }
+        val deck = ToolArgs.string(input, "deck")?.trim()?.takeIf { it.isNotEmpty() }
+        val now = System.currentTimeMillis()
+        val all = OperatorDecisions.read(desk.data, kind?.let { setOf(it) } ?: DecisionLog.KINDS.toSet())
+            .filter { now - it.at <= days * 24L * 3_600_000L }
+            .filter { deck == null || it.deck == deck }
+        return DecisionLog.lines(all, now) { DAY.format(Instant.ofEpochMilli(it)) }
+    }
+
     private fun runs(input: JsonObject): String {
         val id = ToolArgs.string(input, "id")
         val kind = ToolArgs.string(input, "kind")
         if (id != null && !safeId(id)) throw Refused("An id is letters, digits, '.', '_' and '-' only")
         val out = StringBuilder()
+        val brief = ToolArgs.bool(input, "brief") == true
         if (id != null) {
-            if (kind == null || kind == "crew") crewRuns(id).takeIf { it.isNotEmpty() }?.let { runs -> runs.forEach { out.append(crewInFull(it)).append('\n') } }
+            if (kind == null || kind == "crew") crewRuns(id).takeIf { it.isNotEmpty() }?.let { runs ->
+                // brief (REDTEAM S2, IMPROVEMENTS #9): the newest run alone, a line a task.
+                if (brief) out.append(RunsBrief.crew(id, runs.first().snapshot, System.currentTimeMillis())).append('\n')
+                else runs.forEach { out.append(crewInFull(it)).append('\n') }
+            }
             if (kind == null || kind == "campaign") campaign(id)?.let { out.append(it).append('\n') }
             if (kind == null || kind == "study") study(id)?.let { out.append(it).append('\n') }
             return out.toString().ifBlank { "Nothing with the id $id: desk_runs with no id lists them." }
+        }
+        if (brief && (kind == null || kind == "crew")) {
+            // brief with no id: the crews that are working, a block each; then the last five ends.
+            val live = crewRuns().distinctBy { it.conversation }.filter { r -> r.snapshot.tasks.any { !it.state.ended } }
+            out.append(if (live.isEmpty()) "No crew is working.\n" else live.joinToString("\n") { RunsBrief.crew(it.conversation, it.snapshot, System.currentTimeMillis()) } + "\n")
+            out.append("Ends lately:\n").append(lastEnds(5))
+            return out.toString()
         }
         if (kind == null || kind == "crew") {
             val runs = crewRuns().take(20)
@@ -385,6 +635,13 @@ class OperatorHost(private val desk: OperatorDesk) {
             .mapNotNull { d -> CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())?.takeIf { it.state == "running" }?.let { d.name to it } }
         append("\nCampaigns marked running: ${if (running.isEmpty()) "none" else running.joinToString { "${it.first} (${it.second.name.ifBlank { it.second.deck }})" }}\n")
         append("Operator: ${desk.version}, this server since the app's own start; data ${desk.data.absolutePath}\n")
+        // REDTEAM R10: the launch's stamp and the server's, apart.
+        val alive = runCatching { OperatorAlive.decode(File(File(desk.data, OperatorLog.FOLDER), "alive.json").readText()) }.getOrNull()
+        append(
+            if (alive == null) "alive.json: none this launch\n"
+            else "alive.json: ${alive.version} running since ${when0(alive.at)}; server " +
+                (if (alive.serverAt > 0) "open since ${when0(alive.serverAt)} on port ${alive.port}" else "not open yet") + "\n",
+        )
     }
 
     // ---- words ------------------------------------------------------------------------------------------------------
@@ -411,6 +668,9 @@ class OperatorHost(private val desk: OperatorDesk) {
     }
 
     companion object {
+        /** Pictures kept for compare_to. */
+        const val SHOTS_KEPT = 6
+
         const val WITHHELD = "[a key, withheld]"
         /** Shorter values are words, not keys: "on", "ai". */
         private const val MIN_SECRET = 8
@@ -419,5 +679,6 @@ class OperatorHost(private val desk: OperatorDesk) {
         private const val MAX_PICTURE = 40L * 1024 * 1024
         private val PICTURES = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
         private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault())
+        private val DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
     }
 }

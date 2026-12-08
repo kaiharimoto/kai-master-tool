@@ -236,6 +236,10 @@ fun NeueEffects(h: NeueHolders) {
         LaunchedEffect(neue.ready, neue.prefs.ai.enabled) {
             if (neue.ready && neue.prefs.ai.enabled) h.ai.crews.schedules.start()
         }
+        // Crews the app closed under (REDTEAM R2): taken up at launch, once, without anyone opening their conversations.
+        LaunchedEffect(neue.ready, neue.prefs.ai.enabled) {
+            if (neue.ready && neue.prefs.ai.enabled) h.ai.crews.reopen()
+        }
         // Heavy Swarm (Phase X, X.md §11): a campaign left running is taken up as the app opens — only while the person's
         // switch is on; off, its holder is never built.
         // Taken up once a run of the app (`restore` keeps to that); either switch off ends what runs, built or not.

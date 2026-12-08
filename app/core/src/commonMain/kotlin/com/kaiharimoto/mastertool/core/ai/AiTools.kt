@@ -1011,17 +1011,23 @@ object AiTools {
             "each a title and a summary. set_front: the title, subtitle, big_idea and roles (the deck by job, every card with copies). " +
             "write_chapter: one whole chapter as JSON {title, summary, sections: [{title, blocks: [...]}]}, each block with a \"type\" " +
             "(text, lesson, odds, cells, engine, line, lanes, board, ledger, hands, checklist, table, cards, callout; the write-guide skill " +
-            "has their fields). read_chapter / remove_chapter by id. facts: the odds and counts worked out from the deck — quote these, never " +
+            "has their fields). read_chapter by id reads a page of whole blocks from `from`; its last page gives `base`: a written chapter " +
+            "is rewritten whole only with that base, so read it to its end first. replace_block fixes one block (chapter id, block id, " +
+            "with: the new block) and needs no base. remove_chapter by id. facts: the odds and counts worked out from the deck — quote these, never " +
             "your own sums. Every card is checked; a chapter with a name that is not a card is not kept.",
         schema {
-            enum("action", "What to do", listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "remove_chapter", "facts"), required = true)
+            enum("action", "What to do", listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "remove_chapter", "facts"), required = true)
             objects("chapters", "set_outline: the chapters in order") {
                 string("title", "The chapter's title", required = true)
                 string("summary", "What it will hold, in a sentence")
                 string("id", "Keep an existing chapter's id")
             }
             any("chapter", "write_chapter: the whole chapter, as an object")
-            string("id", "read_chapter, remove_chapter: the chapter's id or title")
+            string("id", "read_chapter, replace_block, remove_chapter: the chapter's id or title")
+            integer("from", "read_chapter: the block to start the page at (the last page's next_from)", min = 0)
+            string("base", "write_chapter over a written chapter: the base its read's last page gave")
+            string("block", "replace_block: the block's id")
+            any("with", "replace_block: the new block, as an object with its \"type\"")
             string("title", "set_front: the book's title, usually the deck's name")
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
             string("big_idea", "set_front: the one sentence to remember, under twenty words")
@@ -1152,6 +1158,7 @@ object AiTools {
             if (!m.opensOtherDecks) addAll(SWITCHING_DECKS)
             if (!m.takesAdvice) add("consult")
             if (m.blind) addAll(SeminarTools.names)
+            if (!AiModes.tellsClaude(mode) || m.blind) addAll(ClaudeTools.names)
         }
     }
 
@@ -1163,6 +1170,7 @@ object AiTools {
         tool == "consult" -> "consult is closed in this session: what is measured or played here is yours alone, without an advisor's word."
         tool in CourseTools.names -> "$tool is the course study's own, and answers only while a course is studied."
         tool in SeminarTools.names -> "$tool is closed in this session: the person's own words about the deck are held out from it."
+        tool in ClaudeTools.names -> "$tool is closed in this session: only the person's own conversation and a crew's root message Claude."
         tool in SWITCHING_DECKS -> "$tool is closed in this session: it is about the deck open now, and its guide is written to that deck. Stay on it."
         else -> "$tool is closed in this session: the person's decks are not changed here. Propose the change with deck_propose instead: the person applies it when they choose."
     }
@@ -1730,7 +1738,7 @@ object AiTools {
         presentState, presentEdit, presentView,
         duelState, duelMoves, duelSolve, duelSearch, duelOpponent, duelAct, duelPeek, duelLog, duelSetup, duelCombo, duelRuling, duelWatch, duelRecords, duelLadder, duelReview, valuePropose, matchRequest, matchResults,
         worldState, worldNew, worldWrite, worldRead, worldRun, worldTool, worldShow, worldApp, worldOpen,
-    ) + ShootoutTools.all + FxTools.all + MapperTools.all + TrainTools.all + CourseTools.all + LearnTools.all + CrewTools.all + BrainTools.all + UsageTools.all + ScheduleTools.all + CodeTools.all + SeminarTools.all
+    ) + ShootoutTools.all + FxTools.all + MapperTools.all + TrainTools.all + CourseTools.all + LearnTools.all + CrewTools.all + BrainTools.all + UsageTools.all + ScheduleTools.all + CodeTools.all + SeminarTools.all + ClaudeTools.all
 
     /** The tools a build that has shipped up to [phase] offers. */
     fun offered(phase: Int): List<ToolSpec> = all.filter { it.phase <= phase }

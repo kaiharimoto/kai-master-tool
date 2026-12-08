@@ -21,7 +21,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.EncodedImageFormat
+import com.kaiharimoto.mastertool.core.operator.ShotBox
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
@@ -38,7 +40,20 @@ object WindowGrab {
     @Volatile private var surfaces = 0
 
     /** The window drawn now, as a JPEG at most [maxWidth] wide. */
-    suspend fun grab(maxWidth: Int): Result<ByteArray> {
+    suspend fun grab(maxWidth: Int): Result<ByteArray> = frame().mapCatching { JpegFit.fit(it, maxWidth) }
+
+    /**
+     * The window, or its [crop] (in the window's pixels), as a JPEG at most [maxWidth] wide, with the pixels sent (S7): a
+     * small part comes back at its own size, sharp, and the pixels let a later picture say what moved.
+     */
+    suspend fun shot(maxWidth: Int, crop: ShotBox?): Result<Shot> = frame().mapCatching { image ->
+        val part = crop?.let { ShotBox.inside(it.x, it.y, it.w, it.h, image.width, image.height) ?: error("That part is outside the window (${image.width}×${image.height})") }
+        val fit = JpegFit.fitPart(image, part, maxWidth)
+        Shot(fit.jpeg, image.width, image.height, part, fit.pixels, fit.width, fit.height)
+    }
+
+    /** One frame of the window, drawn through the layer. */
+    private suspend fun frame(): Result<Image> {
         if (surfaces == 0) return Result.failure(IllegalStateException("No window is open"))
         val answer = CompletableDeferred<Image?>()
         synchronized(waiting) { waiting += answer }
@@ -51,7 +66,7 @@ object WindowGrab {
         }
         synchronized(waiting) { waiting -= answer }
         image ?: return Result.failure(IllegalStateException("The window drew no frame in ${WAIT_MS / 1000} s"))
-        return runCatching { JpegFit.fit(image, maxWidth) }
+        return Result.success(image)
     }
 
     /** [content], drawn through a layer for the frame a grab asks for. Wraps the window's whole tree. */
@@ -101,6 +116,39 @@ object JpegFit {
         return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, quality)?.bytes
             ?: error("The picture could not be encoded")
     }
+
+    /**
+     * [part] of [image] (all of it when null) as a JPEG at most [maxWidth] wide, and the pixels drawn — ARGB, with their
+     * width and height — for a comparison with a later picture.
+     */
+    fun fitPart(image: Image, part: ShotBox?, maxWidth: Int, quality: Int = 85): Fitted {
+        val src = part ?: ShotBox(0, 0, image.width, image.height)
+        val scale = if (src.w > maxWidth) maxWidth.toFloat() / src.w else 1f
+        val w = (src.w * scale).toInt().coerceAtLeast(1)
+        val h = (src.h * scale).toInt().coerceAtLeast(1)
+        val surface = Surface.makeRasterN32Premul(w, h)
+        surface.canvas.clear(-1)
+        surface.canvas.drawImageRect(
+            image,
+            Rect.makeXYWH(src.x.toFloat(), src.y.toFloat(), src.w.toFloat(), src.h.toFloat()),
+            Rect.makeWH(w.toFloat(), h.toFloat()),
+        )
+        val snap = surface.makeImageSnapshot()
+        val jpeg = snap.encodeToData(EncodedImageFormat.JPEG, quality)?.bytes ?: error("The picture could not be encoded")
+        val bitmap = Bitmap()
+        bitmap.allocN32Pixels(w, h, true)
+        snap.readPixels(bitmap, 0, 0)
+        val bytes = bitmap.readPixels() ?: ByteArray(w * h * 4)
+        // N32 is four bytes a pixel; the channels' order is the same for both pictures compared, which is all a diff needs.
+        val pixels = IntArray(w * h) { i ->
+            val o = i * 4
+            (0xff shl 24) or ((bytes[o + 2].toInt() and 0xff) shl 16) or ((bytes[o + 1].toInt() and 0xff) shl 8) or (bytes[o].toInt() and 0xff)
+        }
+        return Fitted(jpeg, pixels, w, h)
+    }
+
+    /** A JPEG and the ARGB pixels it was encoded from, [width] by [height]. */
+    class Fitted(val jpeg: ByteArray, val pixels: IntArray, val width: Int, val height: Int)
 
     /** An encoded picture ([bytes]: PNG, JPEG, GIF, WebP, BMP) as a JPEG at most [maxWidth] wide. */
     fun fit(bytes: ByteArray, maxWidth: Int): ByteArray = fit(Image.makeFromEncoded(bytes), maxWidth)

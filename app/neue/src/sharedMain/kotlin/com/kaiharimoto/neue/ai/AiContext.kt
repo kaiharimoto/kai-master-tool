@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.AiSession
@@ -219,7 +221,11 @@ fun AiState.startFresh() {
             val summary = summarise(s, model, connection, s.turns.size, null)
             running = false
             newChat()
-            if (summary != null) session?.let { commit(it.copy(summary = summary, carriedFrom = s.id)) }
+            if (summary != null) session?.let {
+                commit(it.copy(summary = summary, carriedFrom = s.id))
+                // What the old conversation had read from outside is the new one's too (the review of G2, C(b)).
+                if (crews.here) withContext(Dispatchers.IO) { runCatching { crews.reviews.carry(s.id, it.id) } }
+            }
             notice = if (summary != null) "A fresh conversation, carrying a summary of the last one." else "A fresh conversation; the summary could not be written."
         } finally {
             running = false

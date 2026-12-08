@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.ai
 
 import com.kaiharimoto.mastertool.core.ai.mcp.McpServerCore
 import kotlinx.coroutines.test.runTest
+import com.kaiharimoto.mastertool.core.ai.mcp.McpIcon
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -31,6 +32,24 @@ class McpServerCoreTest {
         assertEquals("Use the app.", result["instructions"]!!.jsonPrimitive.content)
         val unknown = server.handle("""{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}""")
         assertEquals(McpServerCore.VERSIONS.first(), json(unknown.body!!)["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content)
+        // No icons unless the server was given some: the CLIs' servers say none.
+        assertEquals(null, result["serverInfo"]!!.jsonObject["icons"])
+    }
+
+    @Test
+    fun iconsAreSaidInServerInfo() = runTest {
+        val withIcons = McpServerCore(
+            tools = { emptyList() }, call = { c -> Part.ToolResult(c.id, c.name, "") },
+            icons = listOf(McpIcon("data:image/png;base64,AA==", "image/png", listOf("48x48")), McpIcon("data:image/svg+xml;base64,AA==", "image/svg+xml", listOf("any"), theme = "dark")),
+        )
+        val info = json(withIcons.handle("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""").body!!)["result"]!!
+            .jsonObject["serverInfo"]!!.jsonObject
+        val icons = info["icons"]!!.jsonArray
+        assertEquals(2, icons.size)
+        assertEquals("image/png", icons[0].jsonObject["mimeType"]!!.jsonPrimitive.content)
+        assertEquals("48x48", icons[0].jsonObject["sizes"]!!.jsonArray.single().jsonPrimitive.content)
+        assertEquals(null, icons[0].jsonObject["theme"])
+        assertEquals("dark", icons[1].jsonObject["theme"]!!.jsonPrimitive.content)
     }
 
     @Test

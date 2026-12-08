@@ -24,6 +24,20 @@ data class OperatorCall(
     val client: String = "",
     /** Why it failed, when it did. */
     val why: String = "",
+    /** The refusal's code ([OperatorCodes]), when it said one. */
+    val code: String = "",
+    /**
+     * An operate call's: the inbox messages read since the operate call before it (REDTEAM E5, [OperatorBecause]), written by
+     * code — "what Claude did after Ai's message" is a query on these.
+     */
+    val because: List<Long> = emptyList(),
+    /** A read's: the crews, campaigns and studies it read ([OperatorLock.readTargets]), so a Keep can be held to a read after. */
+    val reads: List<String> = emptyList(),
+    /**
+     * An operate call's reach ([OperatorLock.reachOf], its word), stamped by code from its tool and arguments: `because` is
+     * written only on one that acts (the second review, L10). Empty on a read, and on every line written before.
+     */
+    val reach: String = "",
 )
 
 object OperatorLog {
@@ -55,6 +69,8 @@ object OperatorLog {
      */
     fun inputFor(tool: String, input: JsonObject): String = when (tool) {
         OperatorTools.NOTE -> "text: " + ((input["text"] as? JsonPrimitive)?.content.orEmpty()).take(NOTE)
+        // What Claude said to Ai (S6): kept as a note is, so kai reads the turns between them.
+        OperatorTools.AI_SAY -> "words: " + ((input["words"] as? JsonPrimitive)?.content.orEmpty()).take(NOTE)
         OperatorTools.SET_PREFS -> "patch: " + input["patch"].toString().take(NOTE)
         OperatorTools.AI_TOOL -> "tool: " + ((input["tool"] as? JsonPrimitive)?.content.orEmpty()) + ", input: " + input["input"].toString().take(INPUT)
         else -> short(input)
@@ -71,7 +87,14 @@ object OperatorLog {
  * updater reads it after an install as the health check — a version that never writes it is rolled back.
  */
 @Serializable
-data class OperatorAlive(val version: String, val at: Long, val port: Int = 0) {
+data class OperatorAlive(
+    val version: String,
+    /** When this launch began, written before anything else can fail (REDTEAM R10): what the updater's check reads. */
+    val at: Long,
+    val port: Int = 0,
+    /** When the operator's server opened at this launch, 0 until it has (REDTEAM R10): desk_status says both. */
+    val serverAt: Long = 0,
+) {
     companion object {
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 

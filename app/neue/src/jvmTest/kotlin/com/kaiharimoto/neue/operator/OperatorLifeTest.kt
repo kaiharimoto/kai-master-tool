@@ -123,4 +123,96 @@ class OperatorLifeTest {
         val settings = File("src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorSettings.kt").readText()
         assertFalse("op.apply()" in settings, "Settings does not start it")
     }
+
+    @Test
+    fun aPortInUseIsTriedAgainWithBackoffUntilItOpens() {
+        // REDTEAM R9: a second app, or one still closing, holds the port; nobody may be there to choose another.
+        var free = false
+        var tries = 0
+        val life = OperatorLife(
+            start = { port -> tries++; if (free) Result.success(object : OperatorHandle { override val port = port; override fun stop() {} }) else Result.failure(IllegalStateException("Address already in use")) },
+            tunnel = tunnel,
+            hasTunnelToken = { token },
+            alive = { alive += it },
+            note = { notes += it },
+            schedule = { ms, block -> waits += ms to block },
+            post = { it() },
+        )
+        life.apply(OperatorPrefs(on = true))
+        assertFalse(life.running)
+        assertTrue(life.problem!!.contains("Trying again in 5 s"), life.problem)
+        assertEquals(5_000L, runNextWait())
+        assertEquals(30_000L, runNextWait())
+        assertEquals(3, tries)
+        free = true
+        runNextWait()
+        assertTrue(life.running, "it opens once the port is free")
+        assertNull(life.problem)
+        assertTrue(waits.isEmpty(), "no retry after it opened")
+        // Turned off while a retry waits: the retry does nothing.
+        free = false
+        life.apply(OperatorPrefs(on = false))
+        life.apply(OperatorPrefs(on = true))
+        life.apply(OperatorPrefs(on = false))
+        val before = tries
+        runNextWait()
+        assertEquals(before, tries, "a retry after the switch went off opens nothing")
+    }
+
+    @Test
+    fun aTunnelThatLostItsConnectionsNeverShowsConnected() {
+        // REDTEAM R13: the process runs on, its connections gone.
+        life.apply(OperatorPrefs(on = true, door = true))
+        line!!("INF Registered tunnel connection connIndex=0 connection=abc")
+        assertTrue(life.tunnelWords!!.startsWith("Connected"), life.tunnelWords)
+        line!!("WRN Unregistered tunnel connection connIndex=0")
+        assertTrue(life.tunnelWords!!.contains("lost its connections"), life.tunnelWords)
+        assertTrue(notes.any { "lost its connections" in it })
+        // A door that joins now is not told the tunnel is connected: the holder kept no Connected line to say again.
+        var told = ""
+        tunnel.want(TunnelHolder.LOUNGE, line = { told += it }, ended = {})
+        assertFalse("Registered" in told, told)
+        line!!("INF Registered tunnel connection connIndex=1 connection=def")
+        assertTrue(life.tunnelWords!!.startsWith("Connected"))
+    }
+
+    /**
+     * The review of G2, G14: a door that joins a tunnel the Lounge already runs learns every connection up, so one dropping
+     * never reads as all of them lost.
+     */
+    @Test
+    fun aDoorThatJoinsARunningTunnelKnowsEveryConnection() {
+        tunnel.want(TunnelHolder.LOUNGE, line = {}, ended = {})
+        line!!("INF Registered tunnel connection connIndex=0 connection=abc")
+        line!!("INF Registered tunnel connection connIndex=1 connection=def")
+        life.apply(OperatorPrefs(on = true, door = true))
+        assertEquals(1, tunnelStarts, "joined, never started again")
+        assertTrue(life.tunnelWords!!.startsWith("Connected"), life.tunnelWords)
+        line!!("WRN Unregistered tunnel connection connIndex=0 event=0")
+        assertTrue(life.tunnelWords!!.startsWith("Connected"), "one of two is still up: ${life.tunnelWords}")
+        assertTrue(notes.none { "lost its connections" in it }, notes.toString())
+        // A drop that names no connection changes nothing.
+        line!!("ERR Connection terminated error=context canceled")
+        assertTrue(life.tunnelWords!!.startsWith("Connected"), life.tunnelWords)
+        line!!("WRN Unregistered tunnel connection connIndex=1 event=0")
+        assertTrue(life.tunnelWords!!.contains("lost its connections"), life.tunnelWords)
+    }
+
+    /** The review of G2, F: the server's stamp — what an update's check waits for — is written only once it has opened. */
+    @Test
+    fun aServerThatCannotOpenNeverSaysItIsAlive() {
+        val stamps = mutableListOf<Int>()
+        val shut = OperatorLife(
+            start = { Result.failure(IllegalStateException("Address already in use")) },
+            tunnel = tunnel,
+            hasTunnelToken = { token },
+            alive = { stamps += it },
+            note = {},
+            schedule = { _, _ -> },
+            post = { it() },
+        )
+        shut.apply(OperatorPrefs(on = true))
+        assertTrue(stamps.isEmpty(), "no server, no stamp: the check puts the update back")
+        assertFalse(shut.running)
+    }
 }

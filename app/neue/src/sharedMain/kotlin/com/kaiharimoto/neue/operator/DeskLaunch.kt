@@ -23,7 +23,7 @@ expect object DeskLaunch {
      * Installs [installer] ([version]) over this build ([from]) once it has quit, waiting for the new one to say it is alive
      * and putting [kept] back if it does not. Quits this process a moment after it returns, so the caller's answer goes out.
      */
-    fun install(installer: File, kept: File?, version: String, from: String, alive: File, log: File): Result<Unit>
+    fun install(installer: File, kept: File?, version: String, from: String, alive: File, log: File, server: Boolean = false): Result<Unit>
 
     /** Puts [kept] ([to]) back in place of [installer] ([version]), as a crash rollback; quits this process. */
     fun rollback(installer: File, kept: File, version: String, to: String, log: File, why: String): Result<Unit>
