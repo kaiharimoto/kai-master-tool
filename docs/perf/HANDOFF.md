@@ -186,11 +186,25 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
   - cdfdae6 the 68 `// not ambient:` markers (comments only); 999ba1e `AmbientLoopLawTest`.
   - 069ae00 **IMPROVEMENTS #41**: a pointer move no longer makes Ai's face lively (`AvatarRig`; `FacePointerTest` on a 60 Hz
     grid, `SceneFrames` = the studio's `FrameAskers.wantsFrame` for tests). AiAvatar.kt untouched.
+- 4cac08a (CI build-app 47966079889, android-smoke 47966079744; 069ae00's build failed only on `ChessyMeshLeakTest`'s
+  RSS reading, fixed in 4cac08a):
+  - 4f5306d **a gift with a picture** redrew the window at every vsync (two cycles: `made++` read in its own draw, and the
+    picture sharing the solid's layer); its picture is unobserved and in a layer of its own. The studio pages
+    `chessy-room` and `world-waiting` (`--world-turn-clock=off`) are held at 0 at rest.
+  - 1fb9a04 **the structural `TableKey`**: `key()` built field by field for memory, `stored()` the text's hash for files (the
+    trainer's positions). `TableKeyTest` proves one partition on the trace's tables and the same results from 18 maps, 4
+    turn searches and 24 stress searches; searches 1.56 times as fast, half the allocation (`EngineProfileTest
+    .theTwoKeysOnTheSameSearches`, `PerfMain keys`).
+  - 4cac08a `ChessyMeshLeakTest` reads anonymous memory less the Java heap's committed size.
+- Local, not yet pushed: 7d727b3 **the banlist history's lists resolved once per lookup** (F2's first part: the inspector's
+  `CardWorth` resolved every dated list's names for every card hovered); 36d7982 `--perf=inspector`, `--perf-rounds`.
 - Proposed, not pushed: the glyph's step rounding (2 ms slack; it changes the lively glyph's cadence, 20 → 30 steps a
   second, so it waits for a yes). Chessy's rig turns to the pointer as Ai's did (left to the coordinator).
-- Next, in the coordinator's order: the studio pages for her room, the drawer and World's ring at restFps 0; F2 (the
-  inspector); the structural `TableKey`; Settings built a section at a time; AppCDS on Windows behind its proofs; ZGC
-  written up only; `LANGUAGE.md` (a)–(d).
+- Next, in the coordinator's order: the rest of F2 (the inspector's composition and its text fit); Settings built a section
+  at a time; AppCDS on Windows behind its proofs. Done: the studio pages, the structural `TableKey`, ZGC written up
+  (`PERFORMANCE.md` §2.4a), `LANGUAGE.md` (a)–(d) with one recommendation and three reopen triggers.
+- The memory limit of this container: a studio run with a JFR recording and `jfr print --json` of it was killed for memory
+  (and took the worker with it). Read recordings as streamed text (`jfr print --events jdk.ExecutionSample`), never JSON.
 
 ### The tools this session added (measuring only, nothing shipped)
 
