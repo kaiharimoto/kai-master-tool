@@ -2,7 +2,9 @@
 
     python3 -m unittest discover -s tools/configs -p 'test_*.py'
 """
+import contextlib
 import copy
+import io
 import json
 import pathlib
 import sqlite3
@@ -97,7 +99,8 @@ class SeedTest(unittest.TestCase):
                        "createdAtEpochMs INTEGER NOT NULL, updatedAtEpochMs INTEGER NOT NULL)")
             db.execute("INSERT INTO preferenceEntity VALUES ('neue.ui', ?)", (json.dumps({"scale": 1.25, "ai": {"name": "Ai", "persona": "ai"}}),))
             db.commit()
-            self.assertEqual(0, kai.cmd_seed(kai.load(), ["--data", d, "--id", "kai-desk-idle"]))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, kai.cmd_seed(kai.load(), ["--data", d, "--id", "kai-desk-idle"]))
             prefs = json.loads(db.execute("SELECT prefValue FROM preferenceEntity").fetchone()[0])
             self.assertEqual("chessy", prefs["ai"]["persona"])
             self.assertEqual("Ai", prefs["ai"]["name"])  # kept: merged, never replaced
@@ -117,7 +120,9 @@ class SoakVerdictTest(unittest.TestCase):
             (pathlib.Path(d) / "neue.log").write_text("\n".join(lines) + "\n")
             if samples is not None:
                 (pathlib.Path(d) / "samples.csv").write_text("seconds,privateMb,workingSetMb,foreground,iconic\n" + "".join(f"{n},1,8,{s}\n" for n, s in enumerate(samples)))
-            return kai.cmd_soak_verdict(cfg, [d, entry["id"]])
+            # Quiet: its ::error lines would read as the job's own annotations.
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                return kai.cmd_soak_verdict(cfg, [d, entry["id"]])
 
     def test_a_quiet_soak_passes(self):
         self.assertEqual(0, self.run_verdict([1100, 300] + [0] * 20))
