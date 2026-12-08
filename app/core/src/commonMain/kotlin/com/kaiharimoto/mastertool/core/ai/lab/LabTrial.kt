@@ -42,7 +42,15 @@ data class TrialPlan(
     val why: String = "",
     /** Where its runs start: [LabStart.BOOK], a read-only copy of the deck's own book (kai: trials write what the guide can use), or [LabStart.EMPTY]. */
     val startFrom: String = LabStart.BOOK,
+    /**
+     * The chapter each pair writes (kai, 2026-12-08: every trial's task is a chapter the guide needs): pair k writes
+     * `chapters[k % size]`, both arms the same, with [LabBriefs.chapter]. Empty: the whole [brief].
+     */
+    val chapters: List<String> = emptyList(),
 ) {
+    /** The chapter pair [pair] writes, or null for the whole brief. */
+    fun chapterOf(pair: Int): String? = chapters.takeIf { it.isNotEmpty() }?.let { it[pair % it.size] }
+
     /** The runs in the order they are made: (pair, arm), A B, B A, A B, … */
     fun order(): List<Pair<Int, String>> = (0 until repeats).flatMap { k ->
         val (a, b) = arms[0] to arms[1]
@@ -59,6 +67,7 @@ data class TrialPlan(
         if (TuneIntensity.entries.none { it.id == intensity }) add("intensity: one of ${TuneIntensity.entries.joinToString { it.id }}.")
         if (deckId.isBlank()) add("deckId: the deck the guide is written for.")
         if (startFrom !in LabStart.ALL) add("startFrom: ${LabStart.ALL.joinToString(" or ")}.")
+        if (chapters.any { it.isBlank() || it.length > 80 }) add("chapters: each a chapter's title, at most 80 characters.")
         if (connection.isBlank()) add("connection: the connection the runs use.")
         if (brief !in LabBriefs.ALL) add("brief: one of ${LabBriefs.ALL.joinToString()}.")
     }
@@ -146,6 +155,8 @@ object LabPaths {
     const val LOG = "log.jsonl"
     const val DECISIONS = "decisions.jsonl"
     const val SPEND = "spend.json"
+    /** The trials' chapters kai kept in the guide, and undid ([LabKept]). */
+    const val KEPT = "kept.jsonl"
 
     fun variant(id: String) = "variants/$id.json"
     fun trial(id: String) = "trials/$id"

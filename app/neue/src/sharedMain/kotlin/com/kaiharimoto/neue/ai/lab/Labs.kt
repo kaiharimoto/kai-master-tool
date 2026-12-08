@@ -59,6 +59,8 @@ import com.kaiharimoto.neue.ai.BookLocks
 import com.kaiharimoto.neue.ai.bookChanged
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import com.kaiharimoto.mastertool.core.ai.lab.LabKept
+import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
 import java.io.File
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -525,34 +527,41 @@ class Labs(
         return LabStart.added(startOf(snap), book)
     }
 
-    /** Whether kai has added [title] of run [run] to the guide already. */
-    fun adopted(trialId: String, run: String, title: String): Boolean =
-        events().any { it.kind == ADOPTED && it.trial == trialId && it.run == run && it.words == title }
+    /** The trials' chapters kai kept, and undid, in order. */
+    fun kept(): List<LabKept> = LabKept.read(read(LabPaths.KEPT))
+
+    /** Whether [title] of run [run] stands kept in the guide (kept, and not undone). */
+    fun adopted(trialId: String, run: String, title: String): Boolean = LabKept.standing(kept(), trialId, run, title) != null
 
     /**
-     * kai's tap alone (`LabPickDialog`, held by `LabLawTest`): chapter [chapterId] of run [run] added to the deck's real guide
-     * as a new chapter, through the shipped tool's checks — card names as printed, every number proven by what the run itself
-     * computed or by the deck's facts — under the book's lock. Never over a written chapter of the same name, never on a deck
-     * changed since the trial, never over a book this build cannot read. Returns why not, or null when it is in the guide.
+     * kai's Keep, a tap alone (`LabPickDialog`, held by `LabLawTest`): chapter [chapterId] of run [run] into the deck's real
+     * guide, through the shipped tool's checks — card names as printed, every number proven by what the run itself computed or
+     * by the deck's facts — under the book's lock, re-read before writing. A new chapter is added; a chapter the guide has is
+     * replaced only while it is still the one the run was handed (kai's own edits since are never written over). Never on a
+     * deck changed since the trial, never over a book this build cannot read. Undo ([undoKeep]) puts back what was there.
+     * Returns why not, or null when it stands in the guide.
      */
     internal suspend fun adopt(trialId: String, run: String, chapterId: String): String? = withContext(Dispatchers.IO) {
         val plan = trial(trialId) ?: return@withContext "No trial $trialId."
         val snap = snapshot(trialId) ?: return@withContext "Trial $trialId has no snapshot."
         val dir = "${LabPaths.trial(trialId)}/runs/$run"
         val runBook = GuideBook.read(read("$dir/book.json")) ?: return@withContext "This run's book is missing."
-        val chapter = LabStart.added(startOf(snap), runBook).firstOrNull { it.id == chapterId }
+        val start = startOf(snap)
+        val chapter = LabStart.added(start, runBook).firstOrNull { it.id == chapterId }
             ?: return@withContext "That chapter is not one this run wrote."
+        if (adopted(trialId, run, chapter.title)) return@withContext "“${chapter.title}” from this run is in your guide already."
         val stored = h.deps.deckRepository.byId(plan.deckId)?.entry ?: return@withContext "The deck is gone."
         val index = h.builder.index
         if (Ledger.fingerprint(stored.deck, index::byId) != plan.deckPrint) {
-            return@withContext "The deck changed since this trial: its numbers were worked out on the old list. A new trial on the deck as it is writes one you can add."
+            return@withContext "The deck changed since this trial: its numbers were worked out on the old list. A new trial on the deck as it is writes one you can keep."
         }
         val path = GuideBook.path(plan.deckId)
         val text = ai.files.read(path)
         val real = if (text == null) GuideBook(stored.name) else GuideBook.read(text)
             ?: return@withContext "Your guide book cannot be read by this version: nothing is written over it."
-        if (real.chapters.any { it.written && it.title.equals(chapter.title, ignoreCase = true) }) {
-            return@withContext "Your guide already has a chapter “${chapter.title}”: nothing is written over it."
+        val had = real.chapters.firstOrNull { it.written && it.title.equals(chapter.title, ignoreCase = true) }
+        if (had != null && start?.chapters?.firstOrNull { it.title.equals(chapter.title, ignoreCase = true) } != had) {
+            return@withContext "Your chapter “${had.title}” changed since this trial was made: nothing is written over it."
         }
         val notesHash = ReaderGuide.hashOf(ai.files.read(AiMemory.path(MemoryKind.GUIDE, plan.deckId)).orEmpty())
         val ctx = BookWriter.Context({ index.byName(it)?.name }, stored.deck.main.mapNotNull { index.byId(it)?.name }, System.currentTimeMillis(), plan.deckPrint, notesHash)
@@ -561,9 +570,15 @@ class Labs(
         val runNotes = read("$dir/notes.md")?.let { AiMemory.parse(it).entries }.orEmpty()
         val proofs = LabBook.proofs(runBook, ctx, turns, runNotes)
         val words = GuideBook.json.encodeToJsonElement(GuideBook.Chapter.serializer(), chapter) as JsonObject
-        val input = JsonObject(mapOf("action" to JsonPrimitive("write_chapter"), "chapter" to JsonObject(words - setOf("id", "deckPrint", "notesHash"))))
+        val body = JsonObject(words - setOf("id", "deckPrint", "notesHash") + (had?.let { mapOf("id" to JsonPrimitive(it.id)) } ?: emptyMap()))
+        val input = JsonObject(
+            mapOf("action" to JsonPrimitive("write_chapter"), "chapter" to body) +
+                (had?.let { mapOf("base" to JsonPrimitive(GuidePages.stamp(it))) } ?: emptyMap()),
+        )
         val result = BookCall.run(real, input, ctx, { proofs.sources }, { proofs.calculated })
         if (!result.ok) return@withContext result.message
+        val now = result.book.chapters.firstOrNull { it.title.equals(chapter.title, ignoreCase = true) && it.written }
+            ?: return@withContext "The chapter did not land in the book: nothing is written."
         val wrote = BookLocks.with(plan.deckId) {
             if (ai.files.read(path) != text) false else {
                 ai.files.write(path, GuideBook.write(result.book.copy(notesHash = notesHash)))
@@ -571,8 +586,42 @@ class Labs(
             }
         }
         if (!wrote) return@withContext "Your guide changed just now: nothing was written. Try again."
+        val chapterJson = { c: GuideBook.Chapter -> GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), c) }
+        file(LabPaths.KEPT).apply { parentFile?.mkdirs() }.appendText(
+            LabKept.line(LabKept(trialId, run, chapter.title, now.id, had?.let(chapterJson), chapterJson(now), System.currentTimeMillis())) + "\n",
+        )
         withContext(Dispatchers.Main) { ai.bookChanged() }
         log(ADOPTED, trialId, run, chapter.title)
+        null
+    }
+
+    /**
+     * kai's Undo of a Keep (a tap alone, like Keep): the guide's chapter put back as it was before — or taken out, if the Keep
+     * added it — only while it is still exactly as kept; kai's own edits since are never lost. Returns why not, or null.
+     */
+    internal suspend fun undoKeep(trialId: String, run: String, title: String): String? = withContext(Dispatchers.IO) {
+        val plan = trial(trialId) ?: return@withContext "No trial $trialId."
+        val k = LabKept.standing(kept(), trialId, run, title) ?: return@withContext "Nothing of this run is kept to undo."
+        val path = GuideBook.path(plan.deckId)
+        val text = ai.files.read(path) ?: return@withContext "Your guide book is gone."
+        val real = GuideBook.read(text) ?: return@withContext "Your guide book cannot be read by this version: nothing is changed."
+        val now = real.chapters.firstOrNull { it.id == k.chapterId } ?: return@withContext "“$title” is no longer in your guide."
+        if (GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), now) != k.after) {
+            return@withContext "You changed “$title” since you kept it: Undo would lose that, so nothing is changed."
+        }
+        val before = k.before?.let { b -> runCatching { GuideBook.json.decodeFromString(GuideBook.Chapter.serializer(), b) }.getOrNull() ?: return@withContext "The chapter as it was cannot be read: nothing is changed." }
+        val next = if (before == null) real.copy(chapters = real.chapters.filterNot { it.id == k.chapterId })
+        else real.copy(chapters = real.chapters.map { if (it.id == k.chapterId) before else it })
+        val wrote = BookLocks.with(plan.deckId) {
+            if (ai.files.read(path) != text) false else {
+                ai.files.write(path, GuideBook.write(next))
+                true
+            }
+        }
+        if (!wrote) return@withContext "Your guide changed just now: nothing was changed. Try again."
+        file(LabPaths.KEPT).appendText(LabKept.line(k.copy(undone = System.currentTimeMillis())) + "\n")
+        withContext(Dispatchers.Main) { ai.bookChanged() }
+        log(UNDONE, trialId, run, title)
         null
     }
 
@@ -664,5 +713,6 @@ class Labs(
     }.trim()
 }
 
-/** The lab log's line that kai added a trial's chapter to the deck's guide. */
-private const val ADOPTED = "adopted"
+/** The lab log's lines that kai kept a trial's chapter in the deck's guide, and undid it. */
+private const val ADOPTED = "kept"
+private const val UNDONE = "undone"

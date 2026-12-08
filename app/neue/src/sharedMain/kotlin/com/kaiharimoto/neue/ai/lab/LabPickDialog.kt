@@ -65,12 +65,21 @@ fun LabPickDialog(labs: Labs, trialId: String, onDismiss: () -> Unit) {
             labs.picks(trialId).mapNotNull { it.chosen }.distinct().flatMap { run -> labs.adoptable(trialId, run).map { run to it } }
         }
         if (offers.isNotEmpty()) {
-            Body("From the books you chose, a chapter can go into your guide as it is, checked as the guide checks every chapter:", color = c.ink70)
+            Body(
+                "Drafts from the books you chose, a chapter at a time: Keep puts it in your guide, checked as the guide checks every " +
+                    "chapter (a chapter you have is replaced only if you have not changed it since); Undo puts back what was there. " +
+                    "The other book's draft stays in the lab beside it.",
+                color = c.ink70,
+            )
             offers.forEach { (run, chapter) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Small(chapter.title, color = c.ink)
-                    if (labs.adopted(trialId, run, chapter.title)) Small("In your guide", color = c.ink70)
-                    else MuButton("Add to my guide", { scope.launch { problem = labs.adopt(trialId, run, chapter.id); version++ } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                    if (labs.adopted(trialId, run, chapter.title)) {
+                        Small("Kept", color = c.ink70)
+                        MuButton("Undo", { scope.launch { problem = labs.undoKeep(trialId, run, chapter.title); version++ } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                    } else {
+                        MuButton("Keep in my guide", { scope.launch { problem = labs.adopt(trialId, run, chapter.id); version++ } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                    }
                 }
             }
             problem?.takeIf { pick == null }?.let { Small(it, color = c.ink) }

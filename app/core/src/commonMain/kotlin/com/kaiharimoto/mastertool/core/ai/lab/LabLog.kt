@@ -86,3 +86,32 @@ data class VariantDecision(
         }
     }
 }
+
+/**
+ * A trial's chapter kai kept in the deck's guide (kai, 2026-12-08: what the trials write is used), a line of `lab/kept.jsonl`:
+ * the guide's chapter as it was ([before], none for a new chapter) and as kept ([after]), both as the book's own JSON, so Undo
+ * puts back exactly what was there — and only while the chapter is still as kept. An undo is a later line with [undone] set.
+ */
+@Serializable
+data class LabKept(
+    val trial: String,
+    val run: String,
+    val title: String,
+    val chapterId: String,
+    val before: String? = null,
+    val after: String,
+    val at: Long,
+    val undone: Long = 0,
+) {
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+        fun line(k: LabKept): String = json.encodeToString(serializer(), k)
+
+        fun read(text: String?): List<LabKept> = text.orEmpty().lines().filter { it.isNotBlank() }.mapNotNull { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
+
+        /** The last word on [title] of [run] in [trial]: kept and not undone, or null. */
+        fun standing(all: List<LabKept>, trial: String, run: String, title: String): LabKept? =
+            all.lastOrNull { it.trial == trial && it.run == run && it.title == title }?.takeIf { it.undone == 0L }
+    }
+}

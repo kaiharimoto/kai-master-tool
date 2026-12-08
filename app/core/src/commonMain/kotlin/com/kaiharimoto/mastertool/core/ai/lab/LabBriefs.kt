@@ -19,6 +19,44 @@ object LabBriefs {
         else -> WriteBrief.of(deck, intensity, book)
     }
 
+    /**
+     * The chapters kai's guide needs (kai and the orchestrator, 2026-12-08), titled as `claude/guide-textbook`'s upgrade plan
+     * titles them, and what each teaches (`docs/guide/TEXTBOOK.md` §4), in the app's own words.
+     */
+    val CHAPTERS: Map<String, String> = linkedMapOf(
+        "Start here" to "the deck on one page: its thesis in a sentence, what the book teaches and in what order, the odds of " +
+            "opening with a starter, and the list",
+        "Strengths and weaknesses" to "why the deck is good and where it is weak: each strength and each weakness a claim, with " +
+            "the mechanism that makes it so (the cards and the rules), the evidence (a computed number, a line, a ruling) and what " +
+            "the player does about it",
+        "The theory of the card choices" to "every Main Deck card: why it is here, why that many, what was considered instead, " +
+            "the flex slots, and what one copy more or fewer changes",
+        "The math" to "the mathematics from zero: drawing without replacement, at least one, two things at once, exactly k, " +
+            "going second and each draw, bricks, and what a copy more or fewer changes, every number worked from the deck's facts " +
+            "so a reader can redo it for their own list",
+        "Simultaneous Equation Cannons" to "the card taught from zero: its text in plain words, the equations behind it, every " +
+            "total this Extra Deck makes, one real board worked a step at a time, how to solve for the pair, the common " +
+            "mistakes, and what a reader can now do",
+    )
+
+    /**
+     * One chapter of the guide (a trial's pair task): added when the book lacks it, written again whole from a read to its end
+     * when the book has it (`reader_guide`'s base) — a draft either way, for kai's Keep, never written into the book by the lab.
+     */
+    fun chapter(title: String, deck: String, book: GuideBook?): String {
+        val what = CHAPTERS[title] ?: "the chapter “$title” as the guide's outline plans it"
+        val had = book?.chapters?.firstOrNull { it.title.equals(title, ignoreCase = true) && it.written }
+        val how = if (had != null) {
+            "The book has “${had.title}” written: read it to its end with reader_guide read_chapter (each page gives next_from; the " +
+                "last gives base), then write it again whole and better with that base — keep what is right, fix what is not, add what it lacks."
+        } else {
+            "Add it to the outline with set_outline (the written chapters stay) and write it."
+        }
+        return "Write one chapter of the reader's guide for “$deck”: “$title” — $what. $how " +
+            "Write this chapter alone and leave every other chapter as it is. Long prose is welcome wherever it teaches; padding is " +
+            "not. Every number from reader_guide facts, hand_odds or calculate."
+    }
+
     /** The textbook brief, in the app's own words. */
     fun textbook(deck: String, intensity: TuneIntensity, book: GuideBook?, focusCard: String = ""): String {
         val written = book?.chapters?.filter { it.written }.orEmpty()

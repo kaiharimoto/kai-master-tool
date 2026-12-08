@@ -62,6 +62,8 @@ object LabDesk {
             string("judge", "make: the API connection that judges blind, or empty for none.")
             enum("brief", "make: what both arms are asked for (default the shipped brief).", LabBriefs.ALL)
             string("focus_card", "make, textbook brief: the card taught from zero; empty lets the writer choose.")
+            strings("chapters", "make: the chapter each pair writes, by title (pair k writes the k-th, cycling): a trial of the guide's real chapters. Empty: the whole brief.")
+            enum("start_from", "make: book (a read-only copy of the deck's own guide book, the default) or empty.", LabStart.ALL)
             string("why", "make: the gap it tests (docs/harness/AI-HARNESS.md). judge: your reason, a sentence or two.")
             boolean("unblind", "results: read the measures although your blind readings of this trial are still owed, giving them up.")
             integer("offset", "results, judge_next: where the next page starts, from the last page's footer.", min = 0)
@@ -114,6 +116,8 @@ object LabDesk {
                     brief = str("brief").ifEmpty { LabBriefs.BASELINE },
                     focusCard = str("focus_card"),
                     why = need("why"),
+                    startFrom = str("start_from").ifEmpty { LabStart.BOOK },
+                    chapters = ToolArgs.strings(input, "chapters").map { it.trim() }.filter { it.isNotEmpty() },
                 )
                 val problems = plan.problems()
                 require(problems.isEmpty()) { problems.joinToString(" ") }

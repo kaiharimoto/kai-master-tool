@@ -164,4 +164,33 @@ class LabBehavioursTest {
         assertEquals(LabStart.BOOK, TrialPlan("t", deckId = "d", connection = "c", arms = listOf("a", "b")).startFrom)
         assertTrue(TrialPlan("t", deckId = "d", connection = "c", arms = listOf("a", "b"), startFrom = "kais-real-book").problems().any { it.startsWith("startFrom") })
     }
+
+    @Test
+    fun aTrialOfChaptersWritesTheGuidesOwnChapterEachPair() {
+        val plan = TrialPlan("t", deckId = "d", connection = "c", arms = listOf("a", "b"), chapters = listOf("The math", "Start here"))
+        assertEquals("The math", plan.chapterOf(0))
+        assertEquals("Start here", plan.chapterOf(1))
+        assertEquals("The math", plan.chapterOf(2))
+        assertNull(TrialPlan("t", deckId = "d", connection = "c", arms = listOf("a", "b")).chapterOf(0))
+        // A chapter the book lacks is added; one it has is read to its end and written again with its base.
+        val fresh = LabBriefs.chapter("The math", "Deck", GuideBook("Deck"))
+        assertTrue("Add it to the outline" in fresh && "drawing without replacement" in fresh, fresh)
+        val had = GuideBook("Deck", chapters = listOf(GuideBook.Chapter("m", "The math", sections = listOf(GuideBook.Section("s", "S", listOf(Block.Text("Old.")))))))
+        val again = LabBriefs.chapter("The math", "Deck", had)
+        assertTrue("read it to its end" in again && "with that base" in again, again)
+        assertTrue("Write this chapter alone" in again)
+        // The guide's five, titled as the textbook's upgrade plan titles them.
+        assertEquals(listOf("Start here", "Strengths and weaknesses", "The theory of the card choices", "The math", "Simultaneous Equation Cannons"), LabBriefs.CHAPTERS.keys.toList())
+        // Kept and undone, line by line: the last word stands.
+        val k = LabKept("t", "00-a", "The math", "m", null, "{}", 1)
+        val lines = listOf(k, k.copy(undone = 2)).joinToString("\n") { LabKept.line(it) }
+        assertNull(LabKept.standing(LabKept.read(lines), "t", "00-a", "The math"))
+        assertEquals(k, LabKept.standing(LabKept.read(LabKept.line(k)), "t", "00-a", "The math"))
+        // desk_lab makes a trial of chapters from the deck's book by default.
+        val made = LabDesk.read(kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"op":"make","trial":"c-1","deck":"d","connection":"c","arms":["baseline","b"],"why":"A/A","chapters":["The math","Start here"]}""",
+        ).let { it as JsonObject }).getOrThrow() as LabDesk.Command.Make
+        assertEquals(listOf("The math", "Start here"), made.plan.chapters)
+        assertEquals(LabStart.BOOK, made.plan.startFrom)
+    }
 }

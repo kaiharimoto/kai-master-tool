@@ -74,7 +74,9 @@ internal class LabRun(
         val startBook = snap.book?.let(GuideBook::read) ?: GuideBook(snap.deckName)
         val facts = if (variant.loop.factsUpFront) LabFacts.lines(snap.main) else ""
         // The trial's brief (the shipped one, or the textbook kai asked for), the same for both arms; an arm may add words after it.
-        val brief = LabBriefs.of(plan.brief, snap.deckName, intensity, snap.book?.let(GuideBook::read), plan.focusCard) + (variant.brief?.let { "\n\n$it" } ?: "")
+        // A trial of chapters (kai, 2026-12-08): this pair writes its one chapter of the guide; else the trial's whole brief.
+        val brief = (plan.chapterOf(pair)?.let { LabBriefs.chapter(it, snap.deckName, snap.book?.let(GuideBook::read)) }
+            ?: LabBriefs.of(plan.brief, snap.deckName, intensity, snap.book?.let(GuideBook::read), plan.focusCard)) + (variant.brief?.let { "\n\n$it" } ?: "")
         turns += ChatTurn.user(brief, snap.context() + if (facts.isEmpty()) "" else "\n\n$facts", started)
         host = LabHost(h, snap, skills, variant.loop.partialChapters, listOfNotNull(facts.takeIf { it.isNotEmpty() }), { turns.toList() }, save, startBook)
         val shipped = snap.tools.mapNotNull(AiTools::named)
