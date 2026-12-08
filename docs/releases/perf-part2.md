@@ -27,3 +27,9 @@
 - **An open gift no longer keeps the window busy.** A gift with a picture on it (a card, a photo, a note), shown in the gift
   drawer or out in Chessy's room, made the whole window redraw at every refresh for as long as it was shown. It now draws
   only when something changes.
+- **Chessy's takeover lets the window rest once it has played.** When the takeover reached Ai's question (Keep Chessy or
+  Switch back), the window went on redrawing at every refresh until someone answered: all night if a crew's fifth reply set
+  it off with nobody there. Everything on it holds still while the question waits, and it waits as long as before.
+- **A new install's art download lets the window rest.** While Neue fetches its library of full-size card art the first
+  time (about 2 GB), it told the window about every few pictures that arrived, a whole redraw five times a second even with
+  nobody there. The download carries on as before; the cards show what arrived as soon as you are back.

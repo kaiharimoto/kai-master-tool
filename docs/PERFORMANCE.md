@@ -303,7 +303,7 @@ kai's PC drew 63 frames a second minimised on 1.2.20, and nobody can see one of 
 draws and 0 frames counted over 40 changes while minimised; the first frame back held every streamed word and the latest
 crew status; a grab drew; 0 draws after it.
 
-### 2.2d What a crew of Ai leaves (open)
+### 2.2d What a crew of Ai leaves (open on kai's card)
 
 **What was seen** (kai's log, 1.2.20, the app minimised on the Builder with Chessy docked, 2026-12-07): private bytes after
 each crew 1,166 → 1,350 → 1,320 → 1,411 → 1,485 → 1,440 → 1,465 MB (six crews, a peak of 1,626 mid-run), and 1,465 → 1,387 MB
@@ -337,6 +337,70 @@ Direct3D there is Microsoft's WARP adapter, so what Skia's GPU caches cost may r
 The same soak on Linux here (`tools/perf/soak-linux.sh` under Xvfb, software drawing, the stand-in unpaced): anonymous memory a
 minute after each of three crews 542, 558, 555 MB, so no growth a crew after the first; the heap committed rose 66 → 114 MB
 with the first crew and stayed (108); the JVM's own 108–110 MB; no direct buffers; threads back to 18–20.
+
+**The Windows soak's answer** (build-app 47980790413, `windows-latest`, eight crews in 30 minutes, Chessy docked on the
+Builder, the stand-in paced at 0.15 s a chunk). Private bytes at each crew's end / a minute later: 840 / 834, 844 / 843,
+851 / 845, 856 / 851, then 867 / **1,136** at the fifth, then 1,164 / 1,162, 1,167 / 1,164, 1,156 / 1,153, and 1,152 flat for
+the eight minutes after with no input. The JVM: heap committed 166 → 182 MB (the step at the fifth), non-heap 138 → 146 MB,
+direct buffers 0 MB throughout, threads 34 at a crew's end, 22 at the last. So a crew costs about 5 MB on that runner, and
+nothing after the fifth: kai's 70–90 MB a crew is **not** reproduced with the stand-in on WARP. The step at the fifth is not
+a crew (§2.2e). What remains between the soak and kai's PC is what the soak cannot have: kai's card (Skia's GPU caches and
+glyph atlases, which on Direct3D 12 are committed memory counted as kai's private bytes; on WARP they are the CPU
+rasterizer's own and read differently) and real answers (long markdown, tables, card art). kai's next overnight minute
+lines, with the JVM's fields, say which part it is.
+
+### 2.2e Chessy's takeover held the window open with nobody there
+
+The crew soak's step at its fifth crew (+270 MB, and about 630 frames a minute for the rest of the run with no input, where
+it drew about 320 between crews before) was Chessy's takeover. The soak set `persona = chessy` but left `ai.takeover` at
+`none`, so the fifth reply played it (`AiRun.kt`, `TakeoverGate.due`), and its question (Keep Chessy / Switch back) waited
+for an answer nobody gave: "live faces: chessy 132 dp, chessy 349 dp" and Ai's 104 dp to the end. **The cause, file and
+line:** `TakeoverLayer.kt` asked for every vsync for as long as the takeover was up, `while (true) withFrameNanos { tk.tick() }`,
+though its clock stops at `Takeover.END` and the picture with it. On kai's 240 Hz display that is 240 whole-window repaints a
+second until someone answers, and the window's recording (`Takeovers.layer`) is held as long. **The fix:** the loop runs
+while the clock is short of its end (`while (tk.t < Takeover.END)`); Skip starts it again. The same pixels: from the end
+nothing it draws moves, and the faces inside rest by their own loops. `TakeoverRestTest` (a 240 Hz grid, the faces at rest):
+9 frames in 0.5 s before the end (a takeover frame costs about 60 ms in software), 0 in 2 s while the question waits; with the
+1.2.20 loop put back, 37. kai's PC is not in this state (it has seen the
+takeover, and its log shows no 349 dp face); a first install with Chessy, or an overnight crew's fifth reply, is.
+
+`AmbientLoopLawTest` did not see that loop: it read only a body in braces. It reads a body without braces now (the one
+statement that follows, to the end of its line or of a lambda opened on it; `aLoopWithoutBracesIsRead`). The soak sets the
+takeover seen, as kai's PC has it, so a crew soak measures crews. Whether the takeover should wait for someone present before
+it plays at all is what kai sees, and is kai's to decide.
+
+### 2.2f The studio's rest settle, counted in its own frames
+
+The studio counts frames at rest after a settle. The settle opened the window once a whole second passed without a frame,
+capped at five seconds of wall time. But the studio's frames advance its clock a fixed sixtieth of a second each, whatever a
+software repaint costs, so what ends by itself ends after a number of *frames*: the Groups panel's slide crossfade
+(`GroupSlides` autoplay, 320 ms) after about twenty, the deck's lean (`DeckMotion`, its step clamped to 0.1 s on a real
+display) after up to ninety. At a repaint of 0.3–1 s that is ten seconds to a minute and a half, so on a slow runner the
+window opened inside them: chessy-room read 0.3 to 2.0 frames a second at rest (`Transition.animateTo`, the slide's
+crossfade, traced with a composition tracer to `Crossfade` keyed by the slide's index; 1.0 on b789453f itself), chessy-kai
+parked 1.0 (`DeckMotion.kt:113`), and the configurations job 0.3 (the slide's two `SnapshotStateList`s). On a real display
+none of these lasts: the lean steps 0.1 s a frame however long a frame takes.
+
+The settle is bounded in the studio's frames now (`RestSettle` in core, 600 frames, ten seconds of studio time), keeping the
+second of quiet in wall time for what waits on the world's clock (faces falling asleep). Past the bound the window opens
+anyway and counts, and names, what still asks. `RestSettleTest` on a hand clock: a 2 s tween reads 0 at rest at 16 ms,
+300 ms and 1 s a repaint; one that never ends still fails; the old 5 s cap read the tween's tail as rest. On CI (build-app
+47990209195, the studio job): every page 0.0 at rest; the settles took 0 to 21 frames, and World's waiting ring 312.
+
+### 2.2g Frames at rest on a first install: the HD art sweep
+
+The Windows soaks of kai's configurations (47979318564) drew about 320 frames a minute with the window up and nobody there,
+focused or not, and 0 from 23 minutes after the start in every configuration; the studio read 0. **The cause, file and
+line:** `ArtLibrary.kt`'s ticker. While the originals download (`hdArt`, on by default; about 2 GB on a first install), it
+wakes every 400 ms and writes Compose state (`version`, the counts, the rate) that every card's art and the rail's "HD art
+N%" read: about five frames a second, whatever `Ambient` says, until the sweep is complete. The studio never runs the sweep.
+Reproduced with the packaged app on a fresh data folder under Xvfb: with HD art 698, 314, 294, 300, 296 frames a minute
+(3,891 originals in six minutes); the same with `hdArt` off 230, 530 (the start), 43, 0, 0. kai's PC has the whole library,
+so its ticker sleeps. **The fix** (61088983): the ticker waits on `Ambient.awaitAwake()` before it publishes; the downloads go
+on, and the first tick after someone is back tells everything that arrived. The same pixels while a person is there.
+`ArtTickerRestTest`: originals arriving at rest write no state the window reads; one tick after input tells them all (the
+old ticker fails it). A soak of kai's desk should still start with HD art off, or a complete library, to measure kai's desk
+rather than a first install's downloading.
 
 ### 2.3 "Cards stutter": the pointer
 
@@ -492,6 +556,53 @@ writing; not built on `claude/perf`, where the controls are about to be replaced
 **The proof to bring:** every studio page pixel-identical; a test driving a control's hover in and out on a hand clock and
 comparing its colours frame by frame against `animateColorAsState`'s; `--perf=settings` before and after.
 
+### 2.5b The class archive, on Windows (checkpoint 3)
+
+The design (accepted 2026-12-08, Windows only):
+
+- **The base archive** is dumped into the runtime the installer carries. jlink's own `--generate-cds-archive` needs the `java`
+  launcher the image is stripped of, so the build JDK's launcher goes in for the dump and comes out again
+  (`app/neue/build.gradle.kts`, the jlink task's last step; the build stops without it).
+- **The launcher's options** (the package tasks only, never `run`): `-XX:SharedArchiveFile=$APPDIR/neue-<version>.jsa
+  -XX:+AutoCreateSharedArchive`. The version in the name makes an update start from an absent file, the case the JVM handles
+  itself: it writes the archive as that version's first run ends.
+- **The app's care at every start** (`ClassArchiveCare`, core's `ClassArchive`): what the JVM did is read off its own flags,
+  since it turns `AutoCreateSharedArchive` off once it has mapped the archive and sets `ArchiveClassesAtExit` when it will
+  write one ("sharing" in `java.vm.info` alone is the base archive). Another version's archive is deleted; so is this
+  version's when the JVM could not use it (its header garbage turns class sharing off altogether and AutoCreate with it; one
+  made for other jars is passed over and never rewritten). The log says it once a start: "class archive: loaded (… MB)",
+  "absent, written as this run ends", "not loaded, deleted (…)", "off (…)".
+- **The way off, without a new build**: `<data>/class-archive-off`, or `-Dneue.classArchive=off` for one start (through
+  `JAVA_TOOL_OPTIONS`). The app puts a *folder* at the archive's path; the JVM then neither reads nor writes one, and the app
+  runs with no class sharing, as before. A mapped archive cannot be deleted on Windows, so it is set aside under another name
+  and deleted at the next start. Taking the switch away removes the folder; the run after writes the archive again.
+- Mac and Linux are left as they were: their launchers name no folder the app may write.
+
+What the JVM decides, it decides at start (measured on Linux with JDK 21, and to be shown on Windows by the proof):
+
+- **The write cannot be skipped from inside.** An exit that writes the archive cannot be told not to, by `System.exit` or by
+  `Runtime.halt`. The writing exit took 2.2–2.5 s (a 77 MB archive) and 4.3 s (95 MB, after every page was visited) here,
+  against 0.05 s for an exit that does not write. Every update and restart script waits for the old process (up to 60 s).
+  The "closed" line is written before the write begins, so a write killed part-way (a shutdown) leaves the log reading as a
+  clean end, and no crash is invented; the next start finds the file cut short (the JVM writes it again) or garbage (the app
+  deletes it, and the start after writes it).
+- **A folder that cannot be written.** The JVM does the dump's work at every exit and then ends with code 1, whatever the app
+  does; nothing outside `$APPDIR` changes what it decides at start. The app checks the folder once an archive and says it;
+  the per-user installer puts the app in `%LOCALAPPDATA%\NeueMasterTool`, the person's own.
+- **A start that turns it off while the JVM is writing** ends that run with the write failing (code 1, said in the line),
+  once: the folder of the way off already stands at the path.
+
+Measured on Linux (the packaged app under Xvfb, 4 cores, software drawing; the base archive 13 MB):
+
+| | first frame after the process began | anonymous memory 20 s after it |
+|---|---|---|
+| no archive (the base alone), the Builder with a deck, three starts | 3.66–4.92 s | 425–450 MB |
+| the app's archive mapped, three starts | **1.74–2.07 s** | 425–431 MB |
+
+The proof on Windows is `class-archive.yml` (dispatch `build-app.yml` with `soak: class-archive`): installers A and B, about
+twenty starts, the writing exit after a crew, the update A→B through `Unattended.windows` with A's exit a writing one, a
+garbage archive, a writing exit killed part-way, the folder denied, and what the upgrade and the uninstall leave.
+
 ### 2.6 What was fixed in Part 2, and what remains
 
 | | State |
@@ -499,7 +610,10 @@ comparing its colours frame by frame against `animateColorAsState`'s; `--perf=se
 | F1: the deck no longer recomposes whole while a card is carried | Fixed; the same pixels (§2.3) |
 | Start-up lines in the log: "first frame drawn, N ms after the process began", "the pool on screen, N ms after the log began" | Added, so kai's own start can be read |
 | The screen count for Present polled every 5 s on every page; the desk's Wi-Fi check every 30 s | Fixed: counted only while Present is open or slides are up; the desk's network looked at once. Measured again at rest: the UI thread wakes 6 times a minute (was 18), Swing's timer thread 4 (was 24); no change on screen |
-| A class-data archive for starts (halves a start in a measured run) | Proposed (§2.5) |
+| A class-data archive for starts (halves a start in a measured run) | Built for Windows, behind its proof (§2.5b) |
+| Chessy's takeover asked for every vsync while its question waited | Fixed: the loop stops at the clock's end; the law reads loops without braces (§2.2e) |
+| The studio's rest settle opened inside a slide's crossfade or the lean on a slow runner | Fixed: bounded in the studio's frames (§2.2f) |
+| ~320 frames a minute at rest on a first install | Fixed: the HD art sweep's ticker waits for someone present (§2.2g) |
 | Settings builds 6,748 composables at once | Remains |
 | Zen's float | Fixed (f1ddc82): holds unfocused or away, floats on with no jump; the same pixels |
 | Ambient loops in Chessy's room, the gift drawer and World's waiting ring | Fixed (e388d22): they rest with Ambient |

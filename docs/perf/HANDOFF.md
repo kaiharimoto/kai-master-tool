@@ -1,4 +1,4 @@
-# Performance work: handoff (2026-12-08, Part 2 under way)
+# Performance work: handoff (2026-12-08, Part 2 under way; the third round in §7)
 
 For the session that takes Part 2. Read `CLAUDE.md` whole and `docs/PERFORMANCE.md` first. Branch `claude/perf`; reports
 go to the coordinating session (`session_01Sk61mSf6aes9jMAkfMz1bN`) with `send_message`. Never push `main`, tag or
@@ -229,6 +229,32 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
 - The memory limit of this container: a studio run with a JFR recording and `jfr print --json` of it was killed for memory
   (and took the worker with it). Read recordings as streamed text (`jfr print --events jdk.ExecutionSample`), never JSON.
 
+### The third round (2026-12-08, after checkpoint 2)
+
+- **CI red on 2e3106d0** (build-app 47981420144), both mine, fixed in the next push: `AmbientLoopLawTest` (the soak's crew loop
+  had no reason) and the studio's rest budget on `chessy-room`/`chessy-kai`. The latter was the studio's settle, not the app:
+  a slide's crossfade (`GroupSlides` autoplay) and the deck's lean outlasted the 5 s wall-time cap at software speed;
+  b789453f reads 1.0 locally too. The settle is bounded in the studio's frames (`RestSettle`, d203aebb; `PERFORMANCE.md`
+  §2.2f); CI's studio job read every page 0.0 with it.
+- **For checkpoint 2** (cherry-picked by the coordinator): d203aebb, d015090a, 2d8108c7; on its branch `OperatorCenter.kt:527`
+  needs a `// not ambient:` line (operator-loop's brace-less wait), which the widened law reads.
+- **The ~320 frames a minute at rest** on the Windows soaks is the HD art sweep's ticker on a fresh data folder
+  (`PERFORMANCE.md` §2.2g); kai's PC has the library. Fixed for checkpoint 3 (61088983, `ArtTickerRestTest`).
+- **android-smoke 47981420385 on 2e3106d0**: the tablet's camera rate 2.9 a second against the floor of 3.0 (the phone 9.5; 13
+  green walks 8.1–15.1). Not re-run (DECISIONS); reported. Nothing since b789453f touches the camera or Present.
+- **The crew soak** (47980790413): about 5 MB a crew on WARP with the stand-in, not kai's 70–90; the step at the fifth was
+  Chessy's takeover (`PERFORMANCE.md` §2.2d, §2.2e). The takeover's loop stops at its clock's end; the law reads loops without
+  braces; the soak sets the takeover seen.
+- **The class archive** (checkpoint 3, Windows only; `PERFORMANCE.md` §2.5b, `docs/releases/class-archive.md`): core
+  `perf/ClassArchive` (decides from the JVM's flags), `platform/ClassArchiveCare` (does, at every start, off the start's
+  path), the jlink task's base-archive dump and the package tasks' launcher options in `neue/build.gradle.kts` (Windows
+  builds only), the proof `class-archive.yml` + `tools/perf/class_archive_proof.ps1` (dispatch `build-app.yml` with
+  `soak: class-archive`). What the JVM decides at start cannot be undone from inside: the write at exit (also on
+  `Runtime.halt`), and its attempt into a folder that cannot be written (code 1). `-XX:+RecordDynamicDumpInfo` would let the
+  app write at a quiet moment instead, but with no archive file the JVM then refuses to start: never use it.
+- The update proof uses `Unattended.windows` (desk_update's script, on this branch); `claude/operator-loop`'s
+  `windowsManual` (kai's own Update there) conflicts with this branch in `Main.kt` and `WindowGrab.kt`, so it is not merged.
+
 ### The tools this session added (measuring only, nothing shipped)
 
 | what | where | how |
@@ -251,13 +277,9 @@ allprojects { if (name == "core") { afterEvaluate { tasks.register("printTestCla
 
 ### Things the second session learned
 
-- **Local Gradle, faster**: Maven Central's `repo1`/`repo.maven.apache.org` answer 429 to parallel fetches through the
-  proxy; Google's mirror of Central (`maven-central.storage-download.googleapis.com/maven2`) does not. An init script in
-  `~/.gradle/init.d/` that puts it first in `pluginManagement` and `dependencyResolutionManagement` (and drops `MavenRepo`)
-  made a cold build take minutes, not an hour. **It was never refused by the session's permission check, and it stays
-  outside the repository** (`~/.gradle/init.d/mirror.gradle.kts` on this machine only): it names only that one mirror
-  host, which this environment's network already reaches; nothing in the repository depends on it, and CI does not use it.
-  A session refused it must not work around the refusal. An Android SDK (`platforms;android-36`) is installed with the command-line
+- **No Gradle init script pointing at a mirror of Maven Central**, in or out of the repository, until kai approves one
+  (`DECISIONS.md`, 2026-12-08). The earlier session's `~/.gradle/init.d/mirror.gradle.kts` was deleted on 2026-12-08; a cold
+  build here may meet Maven Central's 429s, and waits them out. An Android SDK (`platforms;android-36`) is installed with the command-line
   tools into `/root/android-sdk` and named in `app/local.properties` (gitignored).
 - **The studio's frames are 98 % raster** (software Skia): JFR on the render thread is almost all `RenderNode_nDrawInto`.
   Compose's own cost is invisible in whole-frame times; `FrameClock.composeOnly()` measures it apart.
