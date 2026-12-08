@@ -196,8 +196,20 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
     turn searches and 24 stress searches; searches 1.56 times as fast, half the allocation (`EngineProfileTest
     .theTwoKeysOnTheSameSearches`, `PerfMain keys`).
   - 4cac08a `ChessyMeshLeakTest` reads anonymous memory less the Java heap's committed size.
-- Local, not yet pushed: 7d727b3 **the banlist history's lists resolved once per lookup** (F2's first part: the inspector's
-  `CardWorth` resolved every dated list's names for every card hovered); 36d7982 `--perf=inspector`, `--perf-rounds`.
+- 4cac08a is green (build-app 47966079889, android-smoke 47966079744): zen, the loops, the lint, #41, the gift, the key.
+- Then: 7d727b3 **the banlist history's lists resolved once per lookup** (F2: the inspector's `CardWorth` resolved every
+  dated list's names for every card hovered; a new card shown 8.8/30.6 → 4.5/12.5 ms median/p95); 36d7982 `--perf=inspector`.
+- **Checkpoint 2's top item, "Chessy never rests" on 1.2.20** (`PERFORMANCE.md` §2.2b): it was the family cursor. Its clock
+  ran while its motion animated, and the motion settled only as it drew; with the pointer out of the window it drew nothing,
+  so a snap the pointer left in the middle of asked for every vsync until it came back (234 a second at 240 Hz in
+  `CursorRestTest` on the old code; kai's log: about 235, and 63 minimised). Fixed in `FamilyCursor.kt`; the overnight rule
+  (work no longer holds faces awake: `Ambient.held` and `showsWork` are gone); `OvernightRestTest`; the studio's `--leave`,
+  `--park`, `--natural-rest`, `--ai-working`; the `chessy-kai` and `chessy-bar` shots at 0 in `tools/budgets.json`.
+- `ChessyMeshLeakTest` measures in child JVMs with a fixed, pre-touched heap, drawing as the app does (one canvas, one paint),
+  plus a minute of frames at 240 Hz; the coordinator wants ten runs on main's code and ten on the branch.
+- The carry guard: `--carry-measure=true` (`PerfStudio.carryComposables`), `carryMost` in `tools/budgets.py`; the pickup is
+  counted apart (`carryPickup`), being once a carry.
+- Read `docs/harness/DECISIONS.md` on `claude/lucid-franklin-yc4auk` before every push; it outranks messages.
 - Proposed, not pushed: the glyph's step rounding (2 ms slack; it changes the lively glyph's cadence, 20 → 30 steps a
   second, so it waits for a yes). Chessy's rig turns to the pointer as Ai's did (left to the coordinator).
 - Next, in the coordinator's order: the rest of F2 (the inspector's composition and its text fit); Settings built a section

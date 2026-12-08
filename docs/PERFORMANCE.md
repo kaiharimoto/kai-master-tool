@@ -61,12 +61,11 @@ Chessy too.
 focused.
 
 - **Awake** for a minute after it.
-- **Held** awake past that while something shows work or plays by itself (`perf/AppWork.showsWork`):
-  - Ai answering, a crew, Heavy Swarm, a study, an Ai vs Ai match;
-  - talk mode, speech aloud, the microphone;
-  - the takeover, Chessy's room.
-
-  Held only until **ten minutes** after the last input. Crews run all night with nobody there.
+- **At rest** after that, **whether or not Ai works** (from 1.2.21, §2.2b). Work draws only what it changes itself: words
+  streamed, a tool's line, a status. Until 1.2.21 work (Ai answering, a crew, Heavy Swarm, a study, an Ai vs Ai match,
+  talk mode, the takeover, Chessy's room) held faces awake for ten minutes past the last input; kai's overnight case, Chessy
+  docked while Ai works with nobody at the desk, is the scenario of record now.
+- **Away** ten minutes after it (zen's float holds then too).
 - **At rest at once** when the window loses focus. **Away at once** when it is minimised, or on the Mac when the session
   locks, the system sleeps or the screen sleeps (`SessionRest`; AWT offers these on macOS only). On Windows and Linux a
   lock takes the window's focus, and the clock does the rest.
@@ -239,6 +238,69 @@ The window drew 0 frames that minute. At rest the app is quiet: 0.3 % of one cor
 Of Neue's own 18 wake-ups, 12 were the screen count for Present's second screen (every 5 s, on every page) and 2 the check
 for Wi-Fi before the art library downloads (every 30 s, on the desk, where the answer never changes). Both are fixed below.
 The rest of the 74 loops run only while their work does (a sync, a study, a download, a recording) or wait on Ambient.
+
+### 2.2b The cursor that never rested (kai's PC, 1.2.20)
+
+**What was seen** (kai's log, read through Claude at your desk, 2026-12-07; Windows 11, Direct3D, a 240 Hz display):
+
+- Settings, 17:24–17:31: 0 to 6 frames a minute.
+- The Builder, from its first minute (17:32) to 18:19: 12,837, then about 14,000 frames a minute, every vsync, with nobody
+  at the desk. Live faces: Chessy's chat box (132 dp) and her empty chat's greeting (168 dp).
+- 17:54–18:02: about 3,770 a minute (63 a second), the working set trimmed from 815 to 763 MB, as Windows trims a minimised
+  window; back to about 14,000 when it came back up at 18:03.
+- Private bytes 1,164–1,166 MB over the twenty minutes from 17:39, about 280,000 frames: no growth with the frames.
+- 1.2.19 and 1.2.20 differ in no UI code, and 1.2.19 had rested with the same two faces: a state, not a version.
+
+**The cause** was the family cursor, not Chessy. Its frame clock (`cursor/FamilyCursor.kt`, `CursorLayer`) ran while its
+motion said it was animating (a snap to a new target, a caption's fade), and the motion settled only as the cursor was drawn.
+Once the pointer is out of the window, the cursor draws nothing and returned before settling. A pointer that left within the
+200 ms of a snap — crossing a card or a button on its way out, as it does from the Builder, whose cards and buttons reach the
+window's edges — left the clock asking for every frame until the pointer came back: every vsync, and minimised too.
+
+- The studio, on 1.2.20's code: with the pointer over the deck and then out of the window two frames later
+  (`--natural-rest=960,540,out`), Ambient reached rest by itself and both faces stopped, and `FamilyCursor.kt:409` asked for
+  every frame drawn (20 of 20, then 14 of 14). Left inside the window, nothing of the cursor asked.
+- `CursorRestTest` on a 240 Hz grid: 234 frames in the second after the pointer left mid-snap on 1.2.20's code; 2 with the
+  fix. A snap inside the window still draws (about 50 frames in 0.4 s) and then nothing.
+- Ruled out: Compose's synthetic pointer moves (sent after a layout while the pointer is in the window) as input. With the
+  pointer parked over the window, Ambient reached rest on its own clock (`--natural-rest`, `--park`).
+
+**The fix.** The cursor's clock runs only while the pointer is in the window; its loop settles the motion by its own
+timestamps (`CursorMotion.settleNow`), so a draw that stops can never strand it; and a cursor that draws nothing (the pointer
+out, or the system's own pointer in its place) settles at once (`CursorMotion.rest`). What is drawn is unchanged.
+
+**Why the loop law missed it.** `AmbientLoopLawTest` holds a loop to resting on Ambient or saying why not; this one said why
+("frames only while the cursor snaps, a caption fades…"), and that was true of what it was meant to do, not of how it ended.
+A law can see that a reason is written, not that a loop ends. What holds it now is behaviour: `CursorRestTest`, and the
+studio's `chessy-kai` and `chessy-bar` rest shots, which leave the pointer out of the window mid-snap before resting
+(`--leave`), rest again with it left still over the deck (`--park`), and are budgeted at 0 in `tools/budgets.json`.
+A look through the other `// not ambient:` loops for an exit that waits on something being drawn found none.
+
+**And the overnight rule** (above, from 1.2.21): Ai's work no longer keeps faces awake. `OvernightRestTest`: Chessy's greeting
+and chat box talking and at work, and Ai's face at work, ask for nothing at rest or minimised; the `chessy-kai` shot rests with
+`ai.running` on (`--ai-working`).
+
+### 2.2c A minimised window draws nothing
+
+From 1.2.21, while the window is minimised nothing is drawn, whatever asks (`platform/MinimisedStop.kt`, the desktop's).
+kai's PC drew 63 frames a second minimised on 1.2.20, and nobody can see one of them.
+
+- **How.** Skiko renders a window's `SkiaLayer` only while the layer says it is showing: its Direct3D, Linux OpenGL and
+  software redrawers ask `isShowing()` before every frame. A minimised window is still "showing" to AWT, so while it is
+  minimised its layers say they are not (Skiko's own cache of the answer, `isShowingCached`, set by reflection). Compose is
+  never asked to draw and its frame clock waits. Restored, the layers say what AWT says and draw at once.
+- **What goes on.** Everything that is not drawing: Ai's words stream into its state, a crew or a study works, syncs and
+  backups run. Nothing in the app waits on a frame to do work (a look through every `withFrameNanos`: only drawing, dice in
+  the air, slide export and a window's hand-over do, and none of those runs minimised). The minute line counts 0 frames.
+- **What comes back.** The first frame after the window comes up holds everything that changed while it was down.
+- **The operator's screenshot** (`WindowGrab`) lifts the stop for the frames it waits on (`MinimisedStop.drawing`).
+- **The Mac.** Its Metal redrawer does not ask `isShowing`; macOS stops a minimised window's display link itself, which this
+  session could not measure. Linux follows the same path as Windows (OpenGL or software).
+- **Where Skiko keeps no such cache** (a Skiko that changed), nothing is stopped and the log says so once.
+
+`MinimisedStopTest`, a real window under Xvfb (`NEUE_WINDOW_TESTS=1`; CI's Neue job runs it and fails if it was skipped): 0
+draws and 0 frames counted over 40 changes while minimised; the first frame back held every streamed word and the latest
+crew status; a grab drew; 0 draws after it.
 
 ### 2.3 "Cards stutter": the pointer
 

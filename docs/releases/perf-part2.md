@@ -4,6 +4,16 @@
 
 ## Quieter when nobody is looking
 
+- **The window rests after you leave it, on the Builder too.** When the mouse left Neue's window in the middle of the
+  cursor's little snap onto a card or button, the cursor kept redrawing the whole window at every refresh of the display
+  until the mouse came back: on a 240 Hz monitor, 240 times a second all night, minimised too. It now stops as soon as the
+  mouse is out. Fixes the "Chessy never rests" report of 1.2.20; it was never her.
+- **A minimised Neue draws nothing.** While the window is down in the taskbar it no longer draws at all, whatever is going
+  on; Ai's work, a crew or a study carry on, and the window shows everything that happened the moment it comes back up.
+  (Windows and Linux; the Mac stops a minimised window itself.)
+- **Ai's work no longer keeps the faces moving with nobody there.** Ai and Chessy hold still a minute after you last touch
+  the app, or as soon as the window is in the background, even while Ai works through a crew or a study overnight. The work
+  itself still shows as it happens: words, tool lines and status. Before, work kept them moving for ten minutes more.
 - **Zen holds still when you are not looking.** The floating deck stops where it is when you switch to another window,
   minimise Neue, lock the computer, or leave it ten minutes untouched, and floats on from the same place as soon as you
   come back. While you watch it, it floats exactly as before.
