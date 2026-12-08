@@ -250,6 +250,11 @@ is the deck's matter, and the faint rows say so.
 Cannons just banished. kai's method — the pair from this resolution, R = N − T — is the case a player memorises. Pieces
 banished earlier can reach other targets.
 
+**When the pieces are picked** (kai confirmed, 2026-12-08): the Fusion and the two Xyz are picked as Cannons resolves, from the
+count at that moment, and nothing is named at activation. So the picture answers two questions: at this total, which pair do I
+take, and which pair comes back for their monster. Its words say "as Cannons resolves", and no caption says a pair is named or
+committed to before.
+
 **In code:** `Lookups.Cannons.splits(t)` lists every split of a target, any Level or Rank, with `paid` and, where the deck lacks
 a piece, `needs` in words:
 

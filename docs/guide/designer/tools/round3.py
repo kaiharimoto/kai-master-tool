@@ -92,9 +92,9 @@ SP = {e["t"]: e["rows"] for e in R["splits"]}
 
 def head(s, g, y):
     w = g["width"]
-    rule = ("N is every card in both hands and on both fields; T is the Level or Rank of their monster. Every total from T "
-            "to 2T − 1 has one split: two Xyz of Rank N − T and a Fusion of Level 2T − N. Together they are N, and one Xyz "
-            "with the Fusion is T.")
+    rule = ("N is every card in both hands and on both fields as Cannons resolves; T is the Level or Rank of their monster. "
+            "Every total from T to 2T − 1 has one split: banish two Xyz of Rank N − T and a Fusion of Level 2T − N, together N; "
+            "one Xyz and the Fusion come back for their monster, T.")
     y = para(s, 0, y, rule, w) + 16
     x = 0
     for role, words in (("xyz", "Xyz Monster"), ("fus", "Fusion Monster"), ("eff", "their monster")):
