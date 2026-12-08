@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryScope
 import com.kaiharimoto.mastertool.core.ai.rules.RulesPrimer
 import com.kaiharimoto.mastertool.core.ai.skills.DeckSkills
+import com.kaiharimoto.mastertool.core.ai.style.WritingStyle
 
 /**
  * Ai's instructions. Two parts, kept apart for the cache's sake:
@@ -277,6 +278,12 @@ object PromptBuilder {
                     "write_chapter, every number from reader_guide facts, every card as printed. Say in a line what each chapter covers as you go. " +
                     "Do not change their decks or settings in this conversation.",
             )
+        }
+        // What Ai writes at length for a reader (kai, 2026-12-08): one source, `WritingStyle`, read here, by the harness lab and
+        // by the book's prose pass. A `## ` section of its own, so the lab's variants can word it otherwise or leave it out.
+        if (s.mode in WritingStyle.MODES) {
+            appendLine()
+            appendLine(WritingStyle.section())
         }
         if (s.mode == "present") {
             appendLine()

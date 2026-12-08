@@ -106,9 +106,19 @@ Answer with one line of JSON and nothing else: {"better": "first" | "second" | "
     /** Which arm is shown first to the judge in pair [k]'s first reading, and Left to kai: from the trial's seed, never from the arm. */
     fun firstOf(seed: Long, k: Int, arms: List<String>): String = if (Random(seed + 7919L * k).nextBoolean()) arms[0] else arms[1]
 
-    /** kai's choice on a pair: the run on each side, the one chosen (null: "not now"), a word why. Kept in `picks.json`. */
+    /** kai's choice on a pair: the run on each side, the one chosen (null: "not now"), a word why, which reads better. Kept in `picks.json`. */
     @Serializable
-    data class Pick(val pair: Int, val left: String, val right: String, val chosen: String? = null, val why: String = "", val at: Long = 0)
+    data class Pick(
+        val pair: Int,
+        val left: String,
+        val right: String,
+        /** The run whose book teaches better: would make kai play the deck better. Null: not now. */
+        val chosen: String? = null,
+        val why: String = "",
+        val at: Long = 0,
+        /** Asked apart (2026-12-08): the run whose book reads better, its prose; null when kai did not say. */
+        val reads: String? = null,
+    )
 
     /** The judge's two readings of a pair, kept in `judge.json`: each order's winning arm or "tie", and its words. */
     @Serializable

@@ -43,6 +43,9 @@ object LabReading {
         val kaiB: Int = 0,
         val kaiOpen: Int = 0,
         val kaiP: Double = 1.0,
+        /** kai's other question, asked apart: which book reads better (the prose), A's and B's. */
+        val readsA: Int = 0,
+        val readsB: Int = 0,
         /** The blind judge, both orders read: wins for A, for B, ties, and pairs whose verdict flipped with the order. */
         val judgeA: Int = 0,
         val judgeB: Int = 0,
@@ -60,6 +63,7 @@ object LabReading {
                         (if (kaiP < ALPHA) " — ${if (kaiB > kaiA) "B" else "A"} preferred, shown." else " — no preference shown.")
                 },
             )
+            if (readsA + readsB > 0) add("Reads better, kai's word: A $readsA, B $readsB, sign test p ${fmt(PairedMath.mcnemar(readsA, readsB))}.")
             if (judgeA + judgeB + judgeTie + judgeFlipped > 0) add(
                 "Blind judge (both orders): A $judgeA, B $judgeB, tie $judgeTie, flipped with the order $judgeFlipped, p ${fmt(judgeP)}" +
                     if (judgeFlipped * 2 > judgeA + judgeB + judgeTie + judgeFlipped) " — it mostly followed the order, so it is read as no verdict." else ".",
@@ -83,6 +87,8 @@ object LabReading {
         runs: List<Pair<RunRecord, GuideMeasures>>,
         picks: Map<Int, String> = emptyMap(),
         judged: Map<Int, Pair<String, String>> = emptyMap(),
+        /** kai's "reads better" by pair (the arm chosen). */
+        reads: Map<Int, String> = emptyMap(),
     ): Reading {
         val byPair = runs.groupBy { it.first.pair }
         val paired = byPair.mapNotNull { (k, rs) ->
@@ -108,6 +114,7 @@ object LabReading {
             trial, armA, armB, paired.size, leftOut, measures,
             kaiA = pickedA, kaiB = pickedB, kaiOpen = (paired.size - pickedA - pickedB).coerceAtLeast(0), kaiP = PairedMath.mcnemar(pickedA, pickedB),
             judgeA = jA, judgeB = jB, judgeTie = tie, judgeFlipped = flipped, judgeP = PairedMath.mcnemar(jA, jB),
+            readsA = reads.values.count { it == armA }, readsB = reads.values.count { it == armB },
         )
     }
 
@@ -131,6 +138,10 @@ object LabReading {
         "tool errors" to { m -> m.toolErrors.toDouble() },
         "minutes" to { m -> m.ms / 60_000.0 },
         "cents at list price" to { m -> m.cents ?: Double.NaN },
+        // Style, reported and never a verdict (WritingStyle): kai's "reads better" decides.
+        "style: sentence-length spread (reported)" to { m -> m.styleSpread },
+        "style: longest run of like sentences (reported)" to { m -> m.styleFlatRun.toDouble() },
+        "style: stock phrases per 1,000 words (reported)" to { m -> m.styleStockPerK },
     )
 
     /** One measure over the pairs (A's value, B's value). NaN pairs (an unpriced model) are left out of it. */

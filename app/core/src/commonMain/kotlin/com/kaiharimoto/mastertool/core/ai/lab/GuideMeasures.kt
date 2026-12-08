@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.evidence.Numbers
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.style.WritingStyle
 import kotlinx.serialization.Serializable
 
 /**
@@ -70,6 +71,14 @@ data class GuideMeasures(
     // (f)
     val chaptersTarget: Int = 0,
     val completed: Boolean = false,
+    // Style (`WritingStyle.measure` over the book's prose): reported beside kai's "reads better", never a gate.
+    val styleVersion: Int = 0,
+    val styleSpread: Double = 0.0,
+    val styleFlatRun: Int = 0,
+    val styleStockPerK: Double = 0.0,
+    val styleFillerPerK: Double = 0.0,
+    val styleDashesPerK: Double = 0.0,
+    val styleOpenerRepeat: Double = 0.0,
 ) {
     val deckCoverage: Double get() = share(deckCardsCovered, deckCards)
     val rolesCoverage: Double get() = share(mainInRoles, mainCards)
@@ -130,6 +139,7 @@ data class GuideMeasures(
             val ledgers = blocks.filterIsInstance<Block.Ledger>()
             val matchups = field.count { name -> name.isNotBlank() && (ledgers.any { it.side.matchup.equals(name, ignoreCase = true) } || name.lowercase() in prose) }
             val target = target(intensity)
+            val style = WritingStyle.measure(prose(book))
             return GuideMeasures(
                 chaptersPlanned = book.chapters.size,
                 chaptersWritten = written.size,
@@ -171,7 +181,35 @@ data class GuideMeasures(
                 cents = record.cents,
                 chaptersTarget = target,
                 completed = record.end == RunRecord.DONE && written.size >= target,
+                styleVersion = WritingStyle.VERSION,
+                styleSpread = style.spread,
+                styleFlatRun = style.flatRun,
+                styleStockPerK = style.stockPerK,
+                styleFillerPerK = style.fillerPerK,
+                styleDashesPerK = style.dashesPerK,
+                styleOpenerRepeat = style.openerRepeat,
             )
+        }
+
+        /** The book's prose as a reader meets it, paragraph by paragraph: what its style is measured on. */
+        fun prose(book: GuideBook): List<String> = buildList {
+            if (book.bigIdea.isNotBlank()) add(book.bigIdea)
+            book.chapters.filter { it.written }.forEach { c ->
+                if (c.summary.isNotBlank()) add(c.summary)
+                c.sections.forEach { s ->
+                    s.blocks.forEach { b ->
+                        when (b) {
+                            is Block.Text -> b.text.split(Regex("\\n\\s*\\n")).forEach { add(it) }
+                            is Block.Callout -> add(b.text)
+                            is Block.Lesson -> add(b.maxim)
+                            is Block.Ledger -> listOf(b.side.plan, b.side.why).filter { it.isNotBlank() }.forEach { add(it) }
+                            is Block.Hands -> b.hands.map { it.answer }.filter { it.isNotBlank() }.forEach { add(it) }
+                            is Block.Line -> if (b.line.note.isNotBlank()) add(b.line.note)
+                            else -> Unit
+                        }
+                    }
+                }
+            }
         }
 
         /** Names the book plays as the deck's own: not the cards that stop it, the boards it faces or the cards it sides in. */

@@ -36,13 +36,15 @@ fun LabPickDialog(labs: Labs, trialId: String, onDismiss: () -> Unit) {
     val pick = open.firstOrNull()
     var why by remember(pick?.pair) { mutableStateOf("") }
     var problem by remember(pick?.pair) { mutableStateOf<String?>(null) }
+    // Asked apart (2026-12-08): which reads better, its prose — optional, and never the same tap as which teaches better.
+    var reads by remember(pick?.pair) { mutableStateOf<String?>(null) }
     fun choose(run: String?) {
         val p = pick ?: return
-        labs.pick(trialId, p.copy(chosen = run, why = why.trim()))
+        labs.pick(trialId, p.copy(chosen = run, why = why.trim(), reads = reads))
         version++
     }
     MuDialog(
-        title = "Which book is better?",
+        title = "Which book teaches better?",
         onDismiss = onDismiss,
         width = 560.dp,
         description = if (pick == null) "Every pair of this trial is picked. Thank you." else
@@ -64,6 +66,11 @@ fun LabPickDialog(labs: Labs, trialId: String, onDismiss: () -> Unit) {
                 Small("Pair ${pick.pair + 1}", color = c.ink70)
             }
             problem?.let { Small(it, color = c.ink) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Body("Reads better (optional):", color = c.ink70)
+                MuButton("Left", { reads = if (reads == pick.left) null else pick.left }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, toggled = reads == pick.left)
+                MuButton("Right", { reads = if (reads == pick.right) null else pick.right }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, toggled = reads == pick.right)
+            }
             Body("Why, in a word (optional):", color = c.ink70)
             MuInput(why, { why = it.take(400) }, Modifier.fillMaxWidth(), placeholder = "clearer lines, wrong ruling, too long…", dense = true)
         }

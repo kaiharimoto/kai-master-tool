@@ -1,0 +1,73 @@
+package com.kaiharimoto.mastertool.core.ai.style
+
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.lab.HarnessVariant
+import com.kaiharimoto.mastertool.core.ai.lab.LabPrompt
+import com.kaiharimoto.mastertool.core.ai.lab.PromptEdit
+import com.kaiharimoto.mastertool.core.ai.memory.Persona
+import com.kaiharimoto.mastertool.core.ai.prompt.PromptBuilder
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** The writing style: one source, in the prompts that write at length and no other, a section the lab can edit, measured. */
+class WritingStyleTest {
+    private fun prompt(mode: String) = PromptBuilder.system(PromptBuilder.Setup("Ai", Persona.default(), "", "", "", "desktop", mode = mode))
+
+    @Test
+    fun theStyleIsInThePromptsThatWriteAtLengthAndNoOther() {
+        for (mode in WritingStyle.MODES) {
+            val p = prompt(mode)
+            assertTrue(WritingStyle.section() in p, mode)
+            assertEquals(1, LabPrompt.sections(p).count { it == WritingStyle.SECTION }, mode)
+        }
+        for (mode in listOf(AiSession.MODE_CHAT, AiSession.MODE_TUNE, AiSession.MODE_DUEL, AiSession.MODE_STUDY)) {
+            assertFalse(WritingStyle.SECTION in prompt(mode), mode)
+        }
+        assertEquals(setOf(AiSession.MODE_WRITE, AiSession.MODE_REFACTOR), WritingStyle.MODES)
+    }
+
+    @Test
+    fun theLabWordsItOtherwiseOrLeavesItOut() {
+        val p = prompt(AiSession.MODE_WRITE)
+        val plain = LabPrompt.apply(HarnessVariant("no-style", "the style left out", prompt = listOf(PromptEdit(PromptEdit.REMOVE_SECTION, section = WritingStyle.SECTION))), p)
+        assertFalse(WritingStyle.SECTION in plain)
+        val other = LabPrompt.apply(HarnessVariant("style-b", "another wording", prompt = listOf(PromptEdit(PromptEdit.REPLACE_SECTION, section = WritingStyle.SECTION, text = "Write like a coach."))), p)
+        assertTrue("## ${WritingStyle.SECTION}\nWrite like a coach." in other)
+    }
+
+    @Test
+    fun itNeverAsksToChangeNamesNumbersOrThePersonsWords() {
+        assertTrue("Never change a card's name, a number, a tool's input or the person's own words" in WritingStyle.TEXT)
+    }
+
+    @Test
+    fun monotonyAndStockPhrasesAreCountedNotJudged() {
+        val flat = listOf(
+            "The deck plays four starters well. The deck runs three hand traps too. The deck ends on two negates often. The deck sides into the field well.",
+            "Furthermore, it is crucial to delve into the landscape of the format. Moreover, the deck is robust.",
+            "The deck wins long games.",
+        )
+        val m = WritingStyle.measure(flat)
+        assertEquals(4, m.flatRun)
+        assertTrue(m.spread < 0.4, "${m.spread}")
+        assertTrue(m.stock.containsAll(listOf("crucial", "delve", "landscape", "robust")), m.stock.toString())
+        assertTrue(m.fillerPerK > 0)
+        assertEquals(2.0 / 3, m.openerRepeat, 1e-9)
+
+        val varied = listOf(
+            "Open [[Arianna the Labrynth Servant]]. Her search finds the trap that turns every later card into a second play, and it is the reason the deck keeps going through one hand trap.",
+            "Ash stops it. Then you set what you have and pass, because the Welcome you kept is still a turn of its own.",
+            "A third paragraph starts with something else entirely.",
+        )
+        val v = WritingStyle.measure(varied)
+        assertTrue(v.spread > m.spread)
+        assertTrue(v.flatRun < m.flatRun)
+        assertEquals(emptyList(), v.stock)
+        assertEquals(0.0, v.fillerPerK)
+        assertTrue(v.words > 50)
+        assertEquals(1, WritingStyle.measure(listOf("It is not the opening, but the follow-up, that wins.")).notButs)
+        assertEquals(0, WritingStyle.measure(emptyList()).sentences)
+    }
+}

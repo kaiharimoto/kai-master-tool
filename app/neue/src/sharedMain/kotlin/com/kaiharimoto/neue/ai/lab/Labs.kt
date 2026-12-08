@@ -379,6 +379,7 @@ class Labs(
             plan.id, plan.arms[0], plan.arms[1], runs,
             picks = picks(trialId).mapNotNull { p -> p.chosen?.let { p.pair to armOf(runs, it) } }.toMap(),
             judged = judged(trialId).associate { it.pair to (it.first to it.second) },
+            reads = picks(trialId).mapNotNull { p -> p.reads?.let { p.pair to armOf(runs, it) } }.toMap(),
         )
     }
 
