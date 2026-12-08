@@ -125,6 +125,8 @@ class MaterialTile(
     private var groundL = 0.0
     private var dotA = 0.0
     private var cm = 0.0
+    /** The dots' strength, `A` (§3): what the shader's `uLook.x` is. */
+    val dotStrength: Double get() = dotA
     var farF = 0.0
         private set
     var q = 0.0
@@ -422,6 +424,15 @@ class MaterialTile(
         uLo = yLo
         uHi = yHi
         dMax = dm
+        offsets(p)
+    }
+
+    /**
+     * The layers' offsets for the step, in tile pixels (the end of `material.js`'s `nodes`): the far and the middle layer in
+     * sixteenths of a pixel at character 1, the near in whole pixels. The shader path takes them without the nodes.
+     */
+    fun offsets(p: Params) {
+        val s = k / pp
         val qz = FdMath.pow(2.0, -4 * settings.character)
         fun qn(v: Double) = jsRound(v / qz) * qz
         fx = qn(p.off[0] * s) + BIAS
@@ -430,6 +441,18 @@ class MaterialTile(
         my = qn(p.off[3] * s)
         nxOff = jsRound(p.off[4] * s) + BIAS
         nyOff = jsRound(p.off[5] * s) + BIAS
+    }
+
+    /**
+     * A step of the shader path (MATERIAL.md §4.3): the clock, the field, the step's parameters and the layers' offsets, and
+     * nothing per pixel; [shaderInputs] then hands the shader what it reads.
+     */
+    fun stepForShader(dt: Double, now: Double) {
+        if (dt != 0.0 && !dt.isNaN()) advance(dt)
+        stepField()
+        val p = params(now)
+        lastParams = p
+        offsets(p)
     }
 
     /** The far layer (clusters on a 45° screen of pitch Q) and Drift's dots (one pixel in each 2 × 2, shared by area). */
