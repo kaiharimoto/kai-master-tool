@@ -1,8 +1,17 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
 import kotlinx.coroutines.CancellationException
 import com.kaiharimoto.mastertool.core.ai.eval.CrewTrial
-import com.kaiharimoto.neue.kit.MuSwitch
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.withContext
@@ -50,7 +59,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.eval.EvalRun
 import com.kaiharimoto.mastertool.core.ai.eval.EvalSet
 import com.kaiharimoto.mastertool.core.ai.eval.EvalSets
@@ -60,26 +68,11 @@ import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.Viewing
-import com.kaiharimoto.neue.kit.Badge
-import com.kaiharimoto.neue.kit.Breathe
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuSelect
 import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Numeral
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -110,30 +103,31 @@ fun TrustDialog(ai: AiState) {
         description = "Graded by the app, never by a model. A score is a connection's: the same questions, asked of " +
             "another model, give another score.",
         footer = {
-            MuButton("Close", { ai.trustOpen = false; ai.trustAsking = null }, variant = BtnVariant.SECONDARY)
+            Action("Close", { ai.trustOpen = false; ai.trustAsking = null })
         },
     ) {
         val c = Mu.colors
         val connection = chosen
         if (connections.isEmpty() || connection == null) {
-            Help("Set up a connection first: test scores measure one.")
+            Words("Set up a connection first: test scores measure one.", quiet = true)
         } else {
-            Help(
-                "Right first time: the share it got right on its first try. A score is one connection's; each run is a fresh " +
+            Words(
+                quiet = true,
+                text = "Right first time: the share it got right on its first try. A score is one connection's; each run is a fresh " +
                     "sample, so a few points either way is noise.",
             )
             // The connection whole on a phone — the model is what is being scored — and Tries under it.
             val pick: @Composable (Modifier) -> Unit = { m ->
                 Column(m) {
-                    FieldLabel("Connection")
-                    MuSelect(connection, connections, { label(it) }, { chosen = it }, Modifier.fillMaxWidth(), small = true)
+                    Label("Connection")
+                    Choice.menu(connection, connections, { label(it) }, { chosen = it }, name = "connection")
                 }
             }
             val times: @Composable () -> Unit = {
                 // As wide as its control: a field label fills what it is given, and took the connection's room.
                 Column(Modifier.width(IntrinsicSize.Max)) {
-                    FieldLabel("Tries")
-                    Segmented(tries, listOf(1, 3), { if (it == 1) "Once" else "3 times" }, { tries = it }, small = true)
+                    Label("Tries")
+                    Choice.row(tries, listOf(1, 3), { if (it == 1) "Once" else "3 times" }, { tries = it }, Modifier.flushStart())
                 }
             }
             if (phone) {
@@ -147,14 +141,14 @@ fun TrustDialog(ai: AiState) {
                     times()
                 }
             }
-            ai.evalNote?.let { Small(it, Modifier.padding(top = 8.dp), color = c.ink) }
+            ai.evalNote?.let { Words(it, Modifier.padding(top = 8.dp)) }
             // Read afresh when a run is kept.
             val runs = remember(connection.id, ai.evalVersion) { ai.evalRuns(connection.id) }
             val latest = runs.groupBy { it.set }.mapValues { (_, r) -> r.maxBy { it.at } }
             // The run before each set's newest: a regression set falling below it is said (I.6).
             val before = runs.groupBy { it.set }.mapValues { (_, r) -> r.sortedBy { it.at }.dropLast(1).lastOrNull() }
-            Column(Modifier.padding(top = 20.dp)) {
-                HRule(strong = true)
+            // The sets a line apart, two lines below the choices, where the rules stood (§6.13).
+            Column(Modifier.padding(top = NuGrid.line * 2), verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
                 EvalSets.all.forEachIndexed { n, set ->
                     SetRow(
                         ai,
@@ -177,7 +171,6 @@ fun TrustDialog(ai: AiState) {
                         onCancel = { ai.trustAsking = null },
                         onStop = { ai.stopEval() },
                     )
-                    HRule()
                 }
             }
         }
@@ -212,31 +205,31 @@ private fun CrewTrialSection(ai: AiState, n: Int) {
     val scope = rememberCoroutineScope()
     val sets = remember { CrewTrial.SETS.mapNotNull { EvalSets.byId(it) } }
     val items = sets.sumOf { it.items.size }
-    Column(Modifier.padding(top = 24.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HRule(strong = true)
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Numeral(n)
-            MuText("Do agents together answer better than one", Modifier.weight(1f), style = MuType.h2(f), color = c.ink, maxLines = 2)
+    Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label(n.toString().padStart(2, '0'), quiet = true)
+            Title("Do agents together answer better than one", Modifier.weight(1f), maxLines = 2)
         }
-        Help(
-            "The $items questions of hand odds, rulings and card truth, asked twice on your connection: once by a lead that may send up to " +
+        Words(
+            quiet = true,
+            text = "The $items questions of hand odds, rulings and card truth, asked twice on your connection: once by a lead that may send up to " +
                 "${CrewTrial.SCOUTS} scouts out at once, once by one loop alone — each question held to the same ${CrewTrial.BUDGET / 1000}k tokens, " +
                 "graded by code and read as pairs. It spends on your connection, about two Test scores runs.",
         )
         when {
-            connection == null -> Small("Set up a connection first.", color = c.ink45)
-            runsAsCli(connection) -> Small("API connections only: a plan's command-line app runs its own loop.", color = c.ink45)
-            running -> Small("Asking…", color = c.ink70)
-            else -> MuButton("Run", {
+            connection == null -> Words("Set up a connection first.", quiet = true)
+            runsAsCli(connection) -> Words("API connections only: a plan's command-line app runs its own loop.", quiet = true)
+            running -> Words("Asking…")
+            else -> Action("Run", {
                 running = true
                 scope.launch {
                     // A cancellation is the scope's, never "it did not run" (the review of the brain's finish).
                     reading = runCatching { ai.crewTrial(sets, connection) }.fold({ (crew, loop) -> CrewTrial.read(crew, loop).words() }, { if (it is CancellationException) throw it; listOf("It did not run: ${it.message}") })
                     running = false
                 }
-            }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            })
         }
-        reading?.forEach { Small(it, color = c.ink70) }
+        reading?.forEach { Words(it) }
     }
 }
 
@@ -252,31 +245,30 @@ private fun PlaybookSeriesSection(ai: AiState, n: Int) {
     val deck = ai.h.builder.deckId
     var said by remember(deck) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.padding(top = 24.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HRule(strong = true)
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Numeral(n)
-            MuText("Does the search play better reading the playbook", Modifier.weight(1f), style = MuType.h2(f), color = c.ink, maxLines = 2)
+    Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label(n.toString().padStart(2, '0'), quiet = true)
+            Title("Does the search play better reading the playbook", Modifier.weight(1f), maxLines = 2)
         }
         val plan = s.plan
         when {
-            deck == null -> Small("Open a saved deck in the builder.", color = c.ink45)
+            deck == null -> Words("Open a saved deck in the builder.", quiet = true)
             s.running -> {
-                Small("Playing: ${s.played} of ${plan?.deals?.size ?: 0} deals.", color = c.ink70)
-                MuButton("Stop", { s.stop() }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                Words("Playing: ${s.played} of ${plan?.deals?.size ?: 0} deals.")
+                Action("Stop", { s.stop() })
             }
             plan == null -> {
-                said?.let { Small(it, color = c.ink70) }
-                MuButton("Prepare a run", { scope.launch { said = s.prepare(deck) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                said?.let { Words(it) }
+                Action("Prepare a run", { scope.launch { said = s.prepare(deck) } })
             }
             else -> {
-                Small(plan.words, color = c.ink70)
-                Small(s.cost(plan), color = c.ink70)
-                MuButton("Start", { s.start(deck) }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
+                Words(plan.words)
+                Words(s.cost(plan))
+                Action("Start", { s.start(deck) })
             }
         }
-        s.verdict?.let { Small((if (it.pass) "Passed: " else "Not passed: ") + it.words, color = c.ink) }
-        s.problem?.let { Small(it, color = c.ink70) }
+        s.verdict?.let { Words((if (it.pass) "Passed: " else "Not passed: ") + it.words) }
+        s.problem?.let { Words(it) }
         // After a pass (the review of slice f): the person's switch, offered only beside a pass on the deck as it is.
         if (deck != null && !s.running) {
             var tick by remember(deck) { mutableStateOf(0) }
@@ -298,15 +290,15 @@ private fun PlaybookSeriesSection(ai: AiState, n: Int) {
             state?.let { (offered, on, why) ->
                 if (offered) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MuSwitch(on, { v -> scope.launch { s.setUse(deck, v); tick++ } })
-                        Small("Use it at the table: Ai's search seat reads this deck's checked lines. $why", color = c.ink70)
+                        Toggle(on, { v -> scope.launch { s.setUse(deck, v); tick++ } }, name = "Use it at the table")
+                        Words("Use it at the table: Ai's search seat reads this deck's checked lines. $why")
                     }
                 } else if (why.isNotBlank()) {
-                    Small(why, color = c.ink45)
+                    Words(why, quiet = true)
                 }
             }
         }
-        Help("The only gate for the search reading your playbook: your deck, the web's field, the same deals both ways. Until a run passes, and you say so, the seat at the table plays as it does now.")
+        Words("The only gate for the search reading your playbook: your deck, the web's field, the same deals both ways. Until a run passes, and you say so, the seat at the table plays as it does now.", quiet = true)
     }
 }
 
@@ -320,22 +312,21 @@ private fun PredictionsSection(ai: AiState, n: Int) {
     val c = Mu.colors
     val f = LocalMuFonts.current
     val said by produceState<List<Prediction>?>(null, ai.evalVersion) { value = runCatching { ai.predictions() }.getOrDefault(emptyList()) }
-    Column(Modifier.padding(top = 24.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HRule(strong = true)
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Numeral(n)
-            MuText("${ai.name}'s predictions, against what happened", Modifier.weight(1f), style = MuType.h2(f), color = c.ink, maxLines = 2)
+    Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label(n.toString().padStart(2, '0'), quiet = true)
+            Title("${ai.name}'s predictions, against what happened", Modifier.weight(1f), maxLines = 2)
         }
         val all = said
         when {
-            all == null -> Small("Reading the predictions…", color = c.ink45)
-            all.isEmpty() -> Small(Predictions.words(all), color = c.ink)
+            all == null -> Words("Reading the predictions…", quiet = true)
+            all.isEmpty() -> Words(Predictions.words(all))
             else -> all.groupBy { it.model.ifBlank { "a model" } }.forEach { (model, ps) ->
-                Small(model, color = c.ink)
-                Small(Predictions.words(ps), color = c.ink70)
+                Words(model)
+                Words(Predictions.words(ps))
             }
         }
-        Help("When ${ai.name} gives a chance about the duel in play or a round at your event, it keeps it, and it is scored here once the duel's record or the round's games say how it went. A draw, or a round left even, is not scored.")
+        Words("When ${ai.name} gives a chance about the duel in play or a round at your event, it keeps it, and it is scored here once the duel's record or the round's games say how it went. A draw, or a round left even, is not scored.", quiet = true)
     }
 }
 
@@ -348,22 +339,21 @@ private fun BrainMeasureSection(ai: AiState, n: Int) {
     val read by produceState<BrainMeasure.Reading?>(null, ai.evalVersion, deck) {
         value = deck?.let { d -> withContext(Dispatchers.IO) { runCatching { ai.brainMeasure(d) }.getOrNull() } }
     }
-    Column(Modifier.padding(top = 24.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HRule(strong = true)
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Numeral(n)
-            MuText("Does the brain make ${ai.name} play better", Modifier.weight(1f), style = MuType.h2(f), color = c.ink, maxLines = 2)
+    Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label(n.toString().padStart(2, '0'), quiet = true)
+            Title("Does the brain make ${ai.name} play better", Modifier.weight(1f), maxLines = 2)
         }
         when {
-            deck == null -> Small("Open a saved deck in the builder: its brain is measured here.", color = c.ink45)
-            read == null -> Small("Reading the measures…", color = c.ink45)
-            else -> read!!.lines().forEach { Small(it, color = c.ink70) }
+            deck == null -> Words("Open a saved deck in the builder: its brain is measured here.", quiet = true)
+            read == null -> Words("Reading the measures…", quiet = true)
+            else -> read!!.lines().forEach { Words(it) }
         }
         // W.6b's automatic series, where it stands (2026-12): started from the Ai vs Ai dialog's More options.
         val pairs = ai.h.brainPairs
-        if (pairs.running) Small("Pairs playing: ${pairs.played} of ${pairs.total} matches.", color = c.ink70)
-        pairs.said?.takeIf { !pairs.running }?.let { Small(it, color = c.ink70) }
-        Help("The exam against its control asks the same positions with nothing learned; predictions are split by how much of the deck's brain stood checked when ${ai.name} spoke. What has too little behind it says not measured, never a number.")
+        if (pairs.running) Words("Pairs playing: ${pairs.played} of ${pairs.total} matches.")
+        pairs.said?.takeIf { !pairs.running }?.let { Words(it) }
+        Words("The exam against its control asks the same positions with nothing learned; predictions are split by how much of the deck's brain stood checked when ${ai.name} spoke. What has too little behind it says not measured, never a number.", quiet = true)
     }
 }
 
@@ -377,20 +367,19 @@ private fun SuggestionsSection(ai: AiState, n: Int) {
     val c = Mu.colors
     val f = LocalMuFonts.current
     val score by produceState<ProposalScore.Score?>(null, ai.proposalsRevision) { value = runCatching { ai.h.proposalScore() }.getOrNull() }
-    Column(Modifier.padding(top = 24.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HRule(strong = true)
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Numeral(n)
-            MuText("${ai.name}'s suggestions, against your games", Modifier.weight(1f), style = MuType.h2(f), color = c.ink, maxLines = 2)
+    Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label(n.toString().padStart(2, '0'), quiet = true)
+            Title("${ai.name}'s suggestions, against your games", Modifier.weight(1f), maxLines = 2)
         }
         val s = score
         if (s == null) {
-            Small("Reading the proposals…", color = c.ink45)
+            Words("Reading the proposals…", quiet = true)
         } else {
             val lines = ProposalScore.words(s).lines()
-            Small(lines.first(), color = c.ink)
-            lines.drop(1).forEach { Small(it.removePrefix("- "), color = c.ink70) }
-            Help("A suggestion is scored once its deck has ${ProposalScore.MIN_GAMES} games on each side of the change, at the versions it came from and made.")
+            Words(lines.first())
+            lines.drop(1).forEach { Words(it.removePrefix("- ")) }
+            Words("A suggestion is scored once its deck has ${ProposalScore.MIN_GAMES} games on each side of the change, at the versions it came from and made.", quiet = true)
         }
     }
 }
@@ -425,48 +414,48 @@ private fun SetRow(
     val price = Prices.of(connection)
     val missed = last?.items?.count { !it.firstPass } ?: 0
     val verdict = last?.let { TrustWords.verdict(set, it, greedy = if (set.id == EvalSets.PUZZLES) PUZZLE_BOUNDS.second else null) }
-    // The verdict in micro caps beside the score; "Do it yourself", the one that changes what the person does, inverted.
-    val word: @Composable () -> Unit = { verdict?.let { Badge(it.words, inverted = it == TrustWords.Verdict.YOURSELF) } }
+    // The verdict in Label beside the score (§6.18: a figure in Medium, no badge); "Do it yourself" in ink, the others quiet.
+    val word: @Composable () -> Unit = { verdict?.let { Label(it.words, quiet = it != TrustWords.Verdict.YOURSELF) } }
     val run: @Composable () -> Unit = {
         if (running == null && !confirming) {
-            MuButton(
+            Action(
                 if (last == null) "Run" else "Run again", onRun,
-                variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy, reason = "Another set is running",
+                enabled = !busy, reason = "Another set is running",
             )
         }
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Numeral(n)
-            MuText(set.title, Modifier.weight(1f), style = MuType.h2(f), color = c.ink, maxLines = 2)
-            if (last == null) Small("Not run", color = c.ink45)
-            else MuText(headline(set, last), style = MuType.mono(f, 20.sp), color = c.ink, maxLines = 1)
+            Label(n.toString().padStart(2, '0'), quiet = true)
+            Title(set.title, Modifier.weight(1f), maxLines = 2)
+            if (last == null) Words("Not run", quiet = true)
+            else Title(headline(set, last))
             if (!phone) {
                 word()
                 run()
             }
         }
         // The fact-checker is the one set whose name says nothing to a newcomer: said under its title.
-        if (set.checker) Help("The pass that checks ${ai.name}'s answers after it replies (Settings › Ai › Fact-check).", Modifier.padding(start = 30.dp))
+        if (set.checker) Words("The pass that checks ${ai.name}'s answers after it replies (Settings › Ai › Fact-check).", Modifier.padding(start = 30.dp), quiet = true)
         // A regression set, read apart (I.6): answered by the app's own tools, it should hold near every answer.
-        if (set.regression) Help("A regression set: the app's own tools answer it, so it should hold near every answer. A fall is the harness, not the model.", Modifier.padding(start = 30.dp))
-        last?.let { TrustWords.regressed(set, previous, it) }?.let { Small(it, Modifier.padding(start = 30.dp), color = c.ink) }
+        if (set.regression) Words("A regression set: the app's own tools answer it, so it should hold near every answer. A fall is the harness, not the model.", Modifier.padding(start = 30.dp), quiet = true)
+        last?.let { TrustWords.regressed(set, previous, it) }?.let { Words(it, Modifier.padding(start = 30.dp)) }
         // On a phone when and on which model is a line of its own, whole, and the verdict leads the line under it with
         // the details and Run — so the title and the model keep their room at 360 dp.
-        if (phone && last != null) MuText(ranWhen(last), Modifier.padding(start = 30.dp), style = MuType.mono(f), color = c.ink45)
+        if (phone && last != null) Label(ranWhen(last), Modifier.padding(start = 30.dp), quiet = true)
         Row(Modifier.padding(start = 30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (phone) {
                 word()
                 Spacer(Modifier.weight(1f))
             } else {
-                MuText(last?.let { ranWhen(it) }.orEmpty(), Modifier.weight(1f), style = MuType.mono(f), color = c.ink45)
+                Label(last?.let { ranWhen(it) }.orEmpty(), Modifier.weight(1f), quiet = true)
             }
-            MicroLink(
+            Action(
                 when {
-                    open -> "Less ▴"
-                    missed > 0 -> "$missed missed ▸"
-                    last != null -> "Details ▸"
-                    else -> "About ▸"
+                    open -> "Less"
+                    missed > 0 -> "$missed missed"
+                    last != null -> "Details"
+                    else -> "About"
                 },
                 onOpen,
             )
@@ -474,9 +463,8 @@ private fun SetRow(
         }
         when {
             running != null -> Row(Modifier.padding(start = 30.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Breathe()
-                Small("Asking ${running.first} of ${running.second}…", Modifier.weight(1f), color = c.ink)
-                MuButton("Stop", onStop, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                Working("Asking", "${running.first} of ${running.second}", Modifier.weight(1f))
+                Action("Stop", onStop)
             }
             confirming -> {
                 // What it will spend, in tokens and at list prices — or where to look when the model has none (finding 4).
@@ -484,13 +472,13 @@ private fun SetRow(
                 val spend = q.toLong() * tokensEach(set)
                 val words: @Composable (Modifier) -> Unit = { m ->
                     Column(m) {
-                        MuText("$q question${if (q == 1) "" else "s"} · ≈ ${tokens(spend)} tokens on this connection", style = MuType.mono(f), color = c.ink)
-                        MuText(Prices.words(price?.let { Prices.estimate(it, spend) }), style = MuType.mono(f), color = c.ink70)
+                        Words("$q question${if (q == 1) "" else "s"} · ≈ ${tokens(spend)} tokens on this connection")
+                        Words(Prices.words(price?.let { Prices.estimate(it, spend) }))
                     }
                 }
                 val buttons: @Composable () -> Unit = {
-                    MuButton("Run now", onConfirm, variant = BtnVariant.PRIMARY, size = BtnSize.SM)
-                    MuButton("Cancel", onCancel, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                    Action("Run now", onConfirm, primary = true)
+                    Action("Cancel", onCancel)
                 }
                 if (phone) {
                     Column(Modifier.padding(start = 30.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -515,26 +503,26 @@ private fun Details(ai: AiState, set: EvalSet, last: EvalRun?, provider: String)
     val c = Mu.colors
     val f = LocalMuFonts.current
     Column(Modifier.padding(start = 30.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Small(set.about, color = c.ink70)
+        Words(set.about)
         if (last != null) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (set.checker) {
                     val (_, _, alarms, clean) = TrustWords.checker(set, last)
-                    MuText("$alarms", style = MuType.mono(f, 20.sp), color = c.ink)
-                    Small("false alarm${if (alarms == 1) "" else "s"} in $clean clean answers: how often it cries wolf", Modifier.padding(bottom = 3.dp), color = c.ink70)
+                    Title("$alarms")
+                    Words("false alarm${if (alarms == 1) "" else "s"} in $clean clean answers: how often it cries wolf", Modifier.padding(bottom = 3.dp), quiet = true)
                 } else {
-                    MuText("${(last.passAt1 * 100).toInt()}%", style = MuType.mono(f, 20.sp), color = c.ink)
-                    Small(
+                    Title("${(last.passAt1 * 100).toInt()}%")
+                    Words(
                         "right first time" + if (last.tries > 1) " · right all ${last.tries} times ${(last.passAll * 100).toInt()}%" else "",
-                        Modifier.padding(bottom = 3.dp), color = c.ink70,
+                        Modifier.padding(bottom = 3.dp), quiet = true,
                     )
                 }
             }
         }
         if (set.id == EvalSets.PUZZLES) PuzzleScale(last?.items?.count { it.firstPass })
         // What the score means for you: the set's bars in words, under its own figure.
-        Help(TrustWords.barsWords(set))
-        if (last != null) MuText(costWords(set, last, provider), style = MuType.mono(f), color = c.ink45)
+        Words(TrustWords.barsWords(set), quiet = true)
+        if (last != null) Label(costWords(set, last, provider), quiet = true, maxLines = 3)
         if (last != null) Misses(ai, set, last)
     }
 }
@@ -555,7 +543,7 @@ private fun PuzzleScale(score: Int?) {
             fun x(v: Int) = w * (v.toFloat() / n)
             listOf(nothing, greedy, solved).distinct().forEach { v ->
                 val left = (x(v) - 8.dp).coerceIn(0.dp, w - 16.dp)
-                Mono("$v", Modifier.offset(x = left).width(16.dp), color = c.ink45, align = TextAlign.Center)
+                Label("$v", Modifier.offset(x = left).width(16.dp), quiet = true, align = TextAlign.Center)
             }
             Canvas(Modifier.fillMaxWidth().height(14.dp).offset(y = 16.dp)) {
                 val y = size.height / 2
@@ -571,8 +559,9 @@ private fun PuzzleScale(score: Int?) {
                 }
             }
         }
-        Help(
-            "For scale: a player who does nothing scores $nothing; one who only attacks scores $greedy; the known solutions score $solved." +
+        Words(
+            quiet = true,
+            text = "For scale: a player who does nothing scores $nothing; one who only attacks scores $greedy; the known solutions score $solved." +
                 (searched?.let { " The app's own search, with no model, scores $it." } ?: "") +
                 if (score != null) " The square is this connection's $score." else "",
         )
@@ -628,11 +617,11 @@ private fun Misses(ai: AiState, set: EvalSet, run: EvalRun) {
                         append(" — ")
                     }
                     append(miss.verdict)
-                    withStyle(SpanStyle(fontFamily = MuType.mono(f).fontFamily, color = c.ink45, fontSize = 11.sp)) { append("  ·  ${miss.id}") }
+                    withStyle(SpanStyle(color = c.ink45)) { append("  ·  ${miss.id}") }
                 }
-                MuText(line, style = MuType.small(f), color = c.ink70)
+                MuText(line, style = NuType.text(f), color = c.ink)
             }
-            if (missed.size > 5) Help("and ${missed.size - 5} more")
+            if (missed.size > 5) Words("and ${missed.size - 5} more", quiet = true)
         }
     }
 }
@@ -656,47 +645,40 @@ private fun LadderSection(ladder: Ladders, n: Int) {
     val phone = LocalPhone.current
     val r = ladder.reading
     val progress = ladder.progress
-    Column(Modifier.padding(top = 24.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HRule(strong = true)
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Numeral(n)
-            MuText("The app's own search, on its ladder", Modifier.weight(1f), style = MuType.h2(f), color = c.ink, maxLines = 2)
+    Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label(n.toString().padStart(2, '0'), quiet = true)
+            Title("The app's own search, on its ladder", Modifier.weight(1f), maxLines = 2)
             when {
-                progress != null -> MuButton("Stop", { ladder.stop() }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                r != null && r.owed > 0 -> MuButton(
+                progress != null -> Action("Stop", { ladder.stop() })
+                r != null && r.owed > 0 -> Action(
                     if (r.games == 0) "Play ${r.owed} games" else "Play ${r.owed} more", { ladder.run() },
-                    variant = BtnVariant.SUBTLE, size = BtnSize.SM,
                 )
                 // Nothing owed: tuning makes the next step from the search in use and plays it (E.5b).
-                r != null -> MuButton("Tune", { ladder.tune() }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                r != null -> Action("Tune", { ladder.tune() })
             }
         }
         Column(Modifier.padding(start = 30.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Small(
+            Words(
                 "No connection, nothing spent: every player plays the same ${LadderSeeds.COUNT} deals from both seats, on three " +
                     "bench decks whose every card is written. Each rating is an Elo against Greedy at 1,000 with its 95 % range; " +
                     "a game is counted effort, never time, so it comes out the same on every device.",
-                color = c.ink70,
             )
-            Small(
+            Words(
                 "The search in use is v${ladder.inUse.n}, at your table and in Ai vs Ai. A new version replaces it only when it beats " +
                     "it here: Tune tries one weight at a time, up and down, each step a version the gate judges — hours on the desk, " +
                     "and stopped and taken up again as you like.",
-                color = c.ink70,
             )
             if (progress != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Breathe()
-                    Small(
-                        (if (ladder.tuning) "Tuning · " else "") + "Playing ${progress.first + 1} of ${progress.second}" + (ladder.playing?.let { " · $it" } ?: ""),
-                        Modifier.weight(1f), color = c.ink, maxLines = 2,
-                    )
-                }
+                Working(
+                    (if (ladder.tuning) "Tuning · " else "") + "Playing",
+                    "${progress.first + 1} of ${progress.second}" + (ladder.playing?.let { " · $it" } ?: ""),
+                )
             }
-            ladder.problem?.let { Small(it, color = c.ink) }
+            ladder.problem?.let { Words(it) }
             when {
-                r == null -> Help("Reading the ladder…")
-                r.ratings.isEmpty() -> Help("Nothing played yet. A game takes seconds on the desk, longer on a phone; a run stopped goes on where it stood.")
+                r == null -> Words("Reading the ladder…", quiet = true)
+                r.ratings.isEmpty() -> Words("Nothing played yet. A game takes seconds on the desk, longer on a phone; a run stopped goes on where it stood.", quiet = true)
                 else -> {
                     // Tuning makes many versions: the fixed players, the one in use and the newest few are shown, the rest counted.
                     val newest = r.roster.candidates.filter { it.n >= 2 }.takeLast(SHOWN_CANDIDATES).map { LadderPlayers.fast(it.n) }.toSet()
@@ -706,22 +688,23 @@ private fun LadderSection(ladder: Ladders, n: Int) {
                     val hidden = r.ratings.size - shown.size
                     if (hidden > 0) {
                         val best = r.ratings.filterNot { keep(it.player) }.maxBy { it.elo }
-                        Help("$hidden more versions tried; the best of them, ${r.roster.of(best.player)?.name ?: best.player}, at ${elo(best.elo)} (${elo(best.low)}–${elo(best.high)}).")
+                        Words("$hidden more versions tried; the best of them, ${r.roster.of(best.player)?.name ?: best.player}, at ${elo(best.elo)} (${elo(best.low)}–${elo(best.high)}).", quiet = true)
                     }
                     val verdicts = r.verdicts.filter { (q, _) -> !q.gate || keep(q.candidate) }
                     verdicts.forEach { (q, v) -> Verdict(q, v, r.roster) }
                     val more = r.verdicts.size - verdicts.size
-                    if (more > 0) Help("$more more candidates judged: ${r.verdicts.count { (q, v) -> q.gate && !keep(q.candidate) && v.pass }} passed.")
-                    Mono(
+                    if (more > 0) Words("$more more candidates judged: ${r.verdicts.count { (q, v) -> q.gate && !keep(q.candidate) && v.pass }} passed.", quiet = true)
+                    Label(
                         "${r.games} games counted · ${r.owed} owed · cards written ${(r.coverage * 100).toInt()} %" +
                             if (r.older > 0) " · ${r.older} kept, not counted" else "",
-                        color = c.ink45,
+                        quiet = true,
                     )
                 }
             }
             val searched by produceState(PUZZLE_SEARCHED) { if (value == null) value = puzzleSearchBound() }
-            Help(
-                "A second number, never in the Elo: on the ${PUZZLE_COUNT} puzzles, Greedy (only attacking) solves ${PUZZLE_BOUNDS.second}" +
+            Words(
+                quiet = true,
+                text = "A second number, never in the Elo: on the ${PUZZLE_COUNT} puzzles, Greedy (only attacking) solves ${PUZZLE_BOUNDS.second}" +
                     (searched?.let { " and the search $it" } ?: "") + ".",
             )
         }
@@ -741,14 +724,14 @@ private fun LadderRows(ratings: List<LadderRating>, roster: LadderRoster, phone:
             val bar: @Composable (Modifier) -> Unit = { m -> LadderBar(r, lo, hi, m) }
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MuText(name, Modifier.weight(1f), style = MuType.body(f), color = c.ink, maxLines = 1)
+                    Words(name, Modifier.weight(1f), maxLines = 1)
                     if (!phone) bar(Modifier.width(220.dp))
-                    MuText(elo(r.elo), style = MuType.mono(f, 15.sp), color = c.ink, maxLines = 1)
+                    Words(elo(r.elo), medium = true, maxLines = 1)
                 }
-                Mono(
+                Label(
                     if (r.player == LadderPlayers.GREEDY) "the anchor · ${r.games} games"
                     else "${elo(r.low)}–${elo(r.high)} · ${r.games} games · ${(r.score * 100).roundToInt()} % of the points",
-                    color = c.ink45,
+                    quiet = true,
                 )
                 if (phone) bar(Modifier.fillMaxWidth())
             }
@@ -787,8 +770,8 @@ private fun Verdict(q: LadderQuestion, v: LadderVerdict, roster: LadderRoster) {
         else -> " ${parent.substringBefore(" ·")} stays the search in use."
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Badge(v.words.replaceFirstChar { it.uppercase() }, inverted = !v.pass)
-        Small("${q.label}: ${v.why}.$decides", Modifier.weight(1f), color = c.ink70)
+        Label(v.words.replaceFirstChar { it.uppercase() }, quiet = v.pass)
+        Words("${q.label}: ${v.why}.$decides", Modifier.weight(1f))
     }
 }
 
