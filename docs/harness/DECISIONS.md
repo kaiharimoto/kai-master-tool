@@ -146,3 +146,10 @@ decisions are at the top of each section, each with its date (UTC).
   pieces that make them (Level 8 at 13 cards: 5 + 5 + 3, and 5 + 3; at 12 cards: 4 + 4 + 4, and 4 + 4). Levels 6, 7 and
   8 are the ones that matter now. Colours follow the card type: Fusion purple, Xyz black (slightly translucent), the
   other player's monster brown (an Effect Monster). The three-colour palette of the first samples is dropped.
+- 2026-12-08 17:55Z. main is 5c1e9975 (the World's Files crash fix, code only from neue-ui ca4a1437; build 48119637708
+  and walk 48119649204 green). Every session merges main before its next push. Not released.
+- 2026-12-08 17:55Z. Cannons visual, round three (kai): their monster is "Level or Rank", never "Effect Monster"; the
+  whole range of totals is drawn for Level or Rank 4, 6, 7, 8, 9 and 10 (T+1 to 2T-1, Rank N-T, Fusion 2T-N), the
+  deck's own rows in full colour. kai's range: Xyz pairs at 2, 3, 4, 5, 7; Fusions 1 to 5. Ranks and Levels only in
+  the repository, no card names of kai's list.
+- 2026-12-08 17:55Z. Transaction Rollback in the Graveyard cannot copy The Bright Lights of Raise Moon (kai).
