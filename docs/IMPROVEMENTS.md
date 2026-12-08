@@ -436,6 +436,13 @@ word on why, never deleted.
   before that.
 - **Size**: S. **Release**: yes. Needs kai's PC to judge.
 
+### 47. The mesh leak test measures native memory apart from everything else
+- **What happened** (2026-12-07): `ChessyMeshLeakTest` reads the whole process's resident memory. Run inside the full
+  suite on a small machine it failed two runs of three by 0.4 MB with no change to the code it tests, and passed alone.
+- **Change**: it runs in a process of its own, or reads Skia's own resource counts, so other tests' memory cannot move
+  it. Its limit stays where it is.
+- **Size**: S. **Release**: none (tests).
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
