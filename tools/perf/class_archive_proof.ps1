@@ -256,7 +256,11 @@ $appRoot = Split-Path (Exe)
 Leftovers 'uninstall'
 $code = (Start-Process msiexec -ArgumentList @('/x', "`"$Proof\B.msi`"", '/qn', '/norestart') -Wait -PassThru).ExitCode
 # 1605: B is not installed (the update did not reach it): A is what is there to take away
-if ($code -eq 1605) { $code = "B 1605 (not installed); A $((Start-Process msiexec -ArgumentList @('/x', "`"$Proof\A.msi`"", '/qn', '/norestart') -Wait -PassThru).ExitCode)" }
+if ($code -eq 1605) {
+    $aMsi = '"' + (Join-Path $Proof 'A.msi') + '"'
+    $codeA = (Start-Process msiexec -ArgumentList @('/x', $aMsi, '/qn', '/norestart') -Wait -PassThru).ExitCode
+    $code = "B 1605 (not installed); A $codeA"
+}
 Say "`nUninstalled B: code $code. Left in $appRoot`: $((Get-ChildItem $appRoot -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName.Substring($appRoot.Length + 1)) $([math]::Round($_.Length / 1MB)) MB" }) -join ', ')"
 
 if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
