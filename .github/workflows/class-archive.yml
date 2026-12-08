@@ -1,0 +1,68 @@
+name: Class archive proof (Windows)
+
+# docs/PERFORMANCE.md §2.5b: the class archive proven on the platform it ships on, before it rides a checkpoint. Dispatch only:
+# it builds two installers and starts the app about twenty times. tools/perf/class_archive_proof.ps1 does the work:
+#   the first frame and private bytes with the archive and without it (the way off, as the app was);
+#   how long the process lives after its window is asked to close, on an exit that writes the archive (after a crew) and on
+#   one that does not; the log's "closed" and the crash journal on a writing exit killed part-way, as a shutdown does;
+#   an archive turned to garbage between starts; the app's folder denied; an update A to B through desk_update's own script
+#   (Unattended.windows) with A's exit a writing one; and what an upgrade and an uninstall leave in the install folder.
+# A hosted runner has no GPU: Direct3D there is Microsoft's WARP adapter.
+
+on:
+  # Before this file is on main it cannot be dispatched by name: build-app.yml calls it, dispatched with soak: class-archive.
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Two test versions, far above any release, so B upgrades A as a release upgrades the one before.
+      - name: Installers A and B
+        run: |
+          mkdir -p proof
+          for v in 9.9.1 9.9.2; do
+            rm -rf app/neue/build/compose/binaries/main/msi
+            (cd app && ./gradlew :neue:packageMsi -Pmastertool.android=true -Pneue.versionName=$v --stacktrace) | tee "proof/build-$v.log" | grep -E "class archive|BUILD|error:" || true
+            grep -q "BUILD SUCCESSFUL" "proof/build-$v.log" || { echo "::error::the installer for $v did not build"; exit 1; }
+            cp app/neue/build/compose/binaries/main/msi/*.msi "proof/$([ $v = 9.9.1 ] && echo A || echo B).msi"
+          done
+          ls -l proof
+
+      - name: Prove
+        shell: pwsh
+        run: |
+          ./tools/perf/class_archive_proof.ps1 -Proof proof -VersionA 9.9.1 -VersionB 9.9.2
+          Get-Content proof/report.md | Add-Content $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: class-archive-proof
+          path: |
+            proof/*.md
+            proof/*.json
+            proof/*.log
+            proof/*.cmd
+            proof/crashes

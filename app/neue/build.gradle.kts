@@ -277,6 +277,42 @@ compose.desktop {
     }
 }
 
+// The class archive (docs/PERFORMANCE.md §2.5b), Windows alone: the JVM maps the app's classes from `neue-<version>.jsa` beside
+// the app, written by the JVM itself as the first run of a version ends, under the runtime's own base archive. The per-user
+// installer puts the app in the person's own folder, so the archive can be written there; the app keeps it healthy at every
+// start (`ClassArchiveCare`) and `<data>/class-archive-off` turns it off without a new build. Mac and Linux are left as they
+// were: their launchers name no folder the app may write (`/Applications`, `/opt`).
+// The options go on the packaged launcher alone (the package tasks), never on `run`, where `$APPDIR` is no folder.
+val windowsBuild = System.getProperty("os.name").orEmpty().startsWith("Windows")
+if (windowsBuild) {
+    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+        launcherJvmArgs.addAll("-XX:SharedArchiveFile=\$APPDIR/neue-$neueVersion.jsa", "-XX:+AutoCreateSharedArchive")
+    }
+    // The runtime's base archive, dumped into the image the installer carries. jlink's own --generate-cds-archive needs the
+    // `java` launcher the image is stripped of, so the build JDK's launcher (the JDK the image was linked from) goes in for
+    // the dump and comes out again. Without the base the app's archive is neither used nor written: the build stops.
+    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
+        doLast {
+            val image = destinationDir.get().asFile
+            val launcher = File(image, "bin/java.exe")
+            File(javaHome.get(), "bin/java.exe").copyTo(launcher, overwrite = true)
+            try {
+                val dump = ProcessBuilder(launcher.path, "-Xshare:dump").redirectErrorStream(true)
+                dump.environment().remove("JAVA_TOOL_OPTIONS")
+                dump.environment().remove("_JAVA_OPTIONS")
+                val p = dump.start()
+                val said = p.inputStream.bufferedReader().readText()
+                val code = p.waitFor()
+                val base = File(image, "bin/server/classes.jsa")
+                if (code != 0 || !base.isFile) throw GradleException("The runtime's base class archive was not written (code $code):\n$said")
+                logger.lifecycle("class archive: the runtime's base archive, ${base.length() / (1024 * 1024)} MB, in ${base.path}")
+            } finally {
+                launcher.delete()
+            }
+        }
+    }
+}
+
 // The app's tests keep their data in a folder of their own (Phase I, I.4): the desk's data folder is the person's real one
 // (`Platform.dataDir`), and a test that backs up and restores, or writes Ai's notes, must never touch a real backup or note.
 tasks.withType<Test>().configureEach {

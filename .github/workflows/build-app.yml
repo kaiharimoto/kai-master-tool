@@ -23,13 +23,13 @@ on:
   workflow_dispatch:
     inputs:
       soak:
-        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}]. Empty: the build as always.'
+        description: 'Only the Windows memory soak (docs/PERFORMANCE.md §1): its runs as JSON, e.g. [{"renderer":"auto","minutes":"25","motion":"rest","ambient":"always"}]. Or class-archive: only the class archive''s proof on Windows (§2.5b). Empty: the build as always.'
         required: false
         default: ''
         type: string
 
 concurrency:
-  group: build-app-${{ github.ref }}-${{ inputs.soak && 'soak' || 'build' }}
+  group: build-app-${{ github.ref }}-${{ inputs.soak && (inputs.soak == 'class-archive' && 'class-archive' || 'soak') || 'build' }}
   cancel-in-progress: true
 
 jobs:
@@ -407,7 +407,12 @@ jobs:
 
   # The Windows memory soak, run only when a dispatch asks for it (docs/PERFORMANCE.md §1).
   soak:
-    if: ${{ inputs.soak }}
+    if: ${{ inputs.soak && inputs.soak != 'class-archive' }}
     uses: ./.github/workflows/memory-soak.yml
     with:
       runs: ${{ inputs.soak }}
+
+  # The class archive's proof on Windows, run only when a dispatch asks for it (soak: class-archive; docs/PERFORMANCE.md §2.5b).
+  class-archive:
+    if: ${{ inputs.soak == 'class-archive' }}
+    uses: ./.github/workflows/class-archive.yml
