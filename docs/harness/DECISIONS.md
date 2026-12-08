@@ -129,3 +129,20 @@ decisions are at the top of each section, each with its date (UTC).
   in the margin), on the lead's recommendation. kai left the other two to the lead: on a phone the body is one column,
   and the outer margins are as board B draws them at 1920. `claude/guide-textbook` builds it; shots at 400, 1366 and 1920
   of a prose, a cards and a maths page come back before it reaches `main`. Only kai's click updates labrynth.info.
+
+- 2026-12-08 16:30Z · kai: the guide gets a **designer** for the cases that need one: a topic that wants a visual to
+  explain it (kai's example: Simultaneous Equation Cannons) or a section better served by a tailored layout. kai's
+  rules for what it draws: no lines and no boxes, structure stays invisible; it may draw with filled shapes (colour
+  only, no outlines) and type, "in the spirit of Brockmann". Every other section keeps the standard layout. Design and
+  samples first (`claude/guide-textbook`); nothing is built until kai has seen them.
+- 2026-12-08 16:40Z · kai: the designer considers desktop and phone both, every time; where one drawing does not serve
+  both, it makes two versions (a desktop one and a phone one), and where one does, it says it was checked at both.
+- 2026-12-08 16:55Z · `main` is e8865fd3: the lost press beside a selected card (IMPROVEMENTS 66) is fixed there, with
+  build 48105495070 and walk 48105509014 green on that commit. Every session merges `main` at its next push. No release
+  yet: it rides the next checkpoint.
+- 2026-12-08 17:35Z · kai: spacing B goes to `main` as built. On the designer's Cannons samples, kai's own method is
+  the thing to draw: only two numbers matter, the total cards in both hands and on both fields (never split by hand or
+  field, or by player) and the Level of the monster to hit; the player remembers, per Level, which totals work and the
+  pieces that make them (Level 8 at 13 cards: 5 + 5 + 3, and 5 + 3; at 12 cards: 4 + 4 + 4, and 4 + 4). Levels 6, 7 and
+  8 are the ones that matter now. Colours follow the card type: Fusion purple, Xyz black (slightly translucent), the
+  other player's monster brown (an Effect Monster). The three-colour palette of the first samples is dropped.
