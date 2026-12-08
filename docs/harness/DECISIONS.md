@@ -73,3 +73,15 @@ decisions are at the top of each section, each with its date (UTC).
   pick between two unlabelled books. kai's pick outranks every other measure.
 - 2026-12-08 · One trial at a time, never beside a crew, study or campaign; budgets held in code; the daily cap is
   kai's setting and the operator cannot raise it.
+
+## The guide as a textbook (`claude/guide-textbook`)
+
+- 2026-12-08 · kai: the guide is to read "like a scientific paper or a textbook": why the deck is good, strengths and
+  weaknesses, the theory behind each card choice and count, the detailed math and ratios, and Simultaneous Equation
+  Cannons taught from zero with visual aids. Long prose is welcome; padding is not.
+- 2026-12-08 · New blocks are additive (an older build shows Unknown). Numbers come from `GuideFacts`, never Ai.
+- 2026-12-08 · A crew began the new chapters on kai's PC with today's blocks (conversation a4eef29a). The new blocks
+  upgrade that book later; they do not wait for it.
+- 2026-12-08 · kai: "you are free to make any changes to the app or harness as you see fit", and "the ultimate goal is
+  to build upon and refine this tool to be a tool that i can continually improve to be the best it can be". Autonomy
+  A5 still holds: sessions never widen their own permissions, budgets or scope.
