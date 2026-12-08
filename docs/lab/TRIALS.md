@@ -11,9 +11,12 @@ installed.
 - **One axis a trial.** Two arms that differ in one thing: the variant named, against the shipped harness.
 - **Five pairs, ABBA.** Runs go A B, B A, A B, B A, A B (`TrialPlan.order`), so a drift over the hours (the provider's
   load, its cache, the time of day) falls on both arms alike. Pair k is the k-th run of each arm.
-- **Quick, the shipped brief.** The intensity kai's crews use for a chapter's worth of work, 40 rounds at most; the
-  shipped first message (`WriteBrief`), so a result speaks for the app as it ships. A variant that wins is run once more on
-  the textbook brief before it is proposed, since that is what kai asked the guide to become.
+- **Quick, the textbook brief, from kai's own book** (kai, 2026-12-08: "anything the trials write should be used, or be
+  something that could be used for the guide"). Every run starts from a read-only copy of the deck's current book and writes
+  the textbook chapters it does not have yet (the thesis, strengths and weaknesses, the theory of the build, the mathematics,
+  and the lesson from zero on the card kai named in DECISIONS.md), leaving the written ones as they are. So each pair is two
+  candidate versions of real missing chapters, measured and judged on what each run wrote alone, and kai's pick view adds a
+  chosen chapter to the guide with one tap (**Add to my guide**, through the guide's own checks). Quick, 40 rounds at most.
 - **The same everything else.** One snapshot of the deck read when the trial is made, one connection and model, one budget.
   A trial whose deck changed is refused and made again, never mixed.
 - **Fixed before it starts.** Arms, pairs and the measure each trial is about (§3) are written in `trial.json` and
@@ -86,6 +89,9 @@ The defaults:
 | A run | 8 million | $2 |
 | A day | 60 million | $10 |
 
+**kai approved $20 in all for the trials (2026-12-08)**, held in code beside the run and day caps: the lab keeps its whole
+spend and never starts a run that could carry it past $20. The trials also wait for kai's own **Allow trials** switch.
+
 What a run costs is an estimate until the A/A measures it. From kai's own write runs on 2026-12-07 (8–24 rounds each, 96–99 %
 of input from the cache) and DeepSeek's list prices in `Prices` (read 2026-12-04: $0.30 a million input, $1.20 output,
 $0.006 a cached read), a Quick run of up to 40 rounds should take about 2–4 million tokens and cost about $0.10–0.25 (most
@@ -93,7 +99,8 @@ of it output). A trial is ten runs: about $1–2.50, and 20–40 million tokens,
 (the token cap binds before the dollar cap; cached reads are counted at full weight there). An API judge, if a trial names
 one, adds about $0.25 a trial; the operator judging costs kai nothing.
 
-The seven trials: about $10–20 in all, over about a week at one a day.
+The seven trials: about $10–20 in all, over about a week at one a day, inside kai's $20. If the A/A shows a run costs more
+than estimated, the later trials are cut (fewer trials, never fewer pairs) to stay inside it, and I say which before.
 
 **For kai, in plain words:** The lab runs about seven small experiments on your DeepSeek connection, each writing practice
 copies of your deck's guide in a folder of their own. Your real guide, book and site are never touched. A test run costs

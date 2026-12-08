@@ -67,6 +67,13 @@ class LabLawTest {
     }
 
     @Test
+    fun aTrialsChapterReachesTheGuideByKaisTapAlone() {
+        // The one way a trial's words reach the deck's real guide: kai's "Add to my guide", never Claude's, never Ai's.
+        val callers = sources().filter { f -> !f.name.startsWith("LabPick") && f.name != "Labs.kt" && Regex("""\.adopt\(""").containsMatchIn(f.readText()) }.map { it.path }.toList()
+        assertTrue(callers.isEmpty(), "a trial's chapter added to the guide from elsewhere: $callers")
+    }
+
+    @Test
     fun kaisPickIsKaisTapAlone() {
         val callers = sources().filter { f -> !f.name.startsWith("LabPick") && f.name != "Labs.kt" && Regex("""\.pick\(\s*trial""").containsMatchIn(f.readText()) }.map { it.path }.toList()
         assertTrue(callers.isEmpty(), "kai's pick written from elsewhere: $callers")

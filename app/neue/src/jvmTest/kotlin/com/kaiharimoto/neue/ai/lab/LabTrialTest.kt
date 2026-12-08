@@ -323,4 +323,37 @@ class LabTrialTest {
         assertTrue("op-1" in call("""{"op":"trials"}""").text)
         assertTrue(call("""{"op":"pick"}""").error)
     }
+
+    @Test
+    fun kaiAddsARunsChapterToTheGuideThroughTheGuidesOwnChecks() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deckId = "lab-" + UUID.randomUUID().toString().take(8)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
+        seeded(h, deckId)
+        val labs = labs(h, Writer())
+        labs.saveVariant("""{"id":"same","note":"The baseline again."}""").getOrThrow()
+        val plan = withContext(Dispatchers.Main) {
+            labs.make(TrialPlan("add-1", deckId = deckId, connection = conn.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A"))
+        }.getOrThrow()
+        // It started from the deck's own book, read once, read-only.
+        assertTrue(labs.snapshot(plan.id)!!.book!!.contains("The real book"))
+        assertNull(withContext(Dispatchers.Main) { labs.start(plan.id) })
+        withTimeout(60_000) { while (labs.busyRunning) delay(50) }
+
+        val run = labs.runs(plan.id).first().first.let { "${it.seq.toString().padStart(2, '0')}-${it.arm}" }
+        val offered = labs.adoptable(plan.id, run)
+        assertEquals(listOf("Lines"), offered.map { it.title })
+        // kai's tap: the chapter in the real guide, checked as the guide checks every chapter.
+        assertNull(labs.adopt(plan.id, run, offered.single().id))
+        val real = GuideBook.read(h.ai.files.read(GuideBook.path(deckId)))!!
+        assertTrue(real.chapters.any { it.title == "Lines" && it.written }, real.chapters.toString())
+        assertEquals("The real book", real.title, "the rest of kai's book as it was")
+        assertTrue(labs.adopted(plan.id, run, "Lines"))
+        // Never twice, never over a chapter of the same name.
+        assertTrue(labs.adopt(plan.id, run, offered.single().id)!!.contains("already has a chapter"))
+        // Never on a deck changed since the trial.
+        h.deps.deckRepository.save(deckId, "Lab deck", Deck(List(3) { pot } + List(3) { raigeki } + List(33) { ash } + listOf(pot), emptyList(), List(3) { ash }))
+        val other = labs.runs(plan.id).last().first.let { "${it.seq.toString().padStart(2, '0')}-${it.arm}" }
+        assertTrue(labs.adopt(plan.id, other, labs.adoptable(plan.id, other).single().id)!!.contains("deck changed"))
+    }
 }

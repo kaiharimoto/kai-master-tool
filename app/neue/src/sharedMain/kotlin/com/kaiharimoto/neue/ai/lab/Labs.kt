@@ -53,6 +53,12 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
+import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
+import com.kaiharimoto.mastertool.core.ai.report.book.BookCall
+import com.kaiharimoto.neue.ai.BookLocks
+import com.kaiharimoto.neue.ai.bookChanged
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -510,6 +516,66 @@ class Labs(
         return null
     }
 
+    // ---- kai's "Add to my guide" (kai, 2026-12-08: what the trials write is used, or usable for the guide) ----------------
+
+    /** The chapters run [run] (its folder, "03-arm") wrote that its starting book did not have: what kai may add to the guide. */
+    fun adoptable(trialId: String, run: String): List<GuideBook.Chapter> {
+        val snap = snapshot(trialId) ?: return emptyList()
+        val book = GuideBook.read(read("${LabPaths.trial(trialId)}/runs/$run/book.json")) ?: return emptyList()
+        return LabStart.added(startOf(snap), book)
+    }
+
+    /** Whether kai has added [title] of run [run] to the guide already. */
+    fun adopted(trialId: String, run: String, title: String): Boolean =
+        events().any { it.kind == ADOPTED && it.trial == trialId && it.run == run && it.words == title }
+
+    /**
+     * kai's tap alone (`LabPickDialog`, held by `LabLawTest`): chapter [chapterId] of run [run] added to the deck's real guide
+     * as a new chapter, through the shipped tool's checks — card names as printed, every number proven by what the run itself
+     * computed or by the deck's facts — under the book's lock. Never over a written chapter of the same name, never on a deck
+     * changed since the trial, never over a book this build cannot read. Returns why not, or null when it is in the guide.
+     */
+    internal suspend fun adopt(trialId: String, run: String, chapterId: String): String? = withContext(Dispatchers.IO) {
+        val plan = trial(trialId) ?: return@withContext "No trial $trialId."
+        val snap = snapshot(trialId) ?: return@withContext "Trial $trialId has no snapshot."
+        val dir = "${LabPaths.trial(trialId)}/runs/$run"
+        val runBook = GuideBook.read(read("$dir/book.json")) ?: return@withContext "This run's book is missing."
+        val chapter = LabStart.added(startOf(snap), runBook).firstOrNull { it.id == chapterId }
+            ?: return@withContext "That chapter is not one this run wrote."
+        val stored = h.deps.deckRepository.byId(plan.deckId)?.entry ?: return@withContext "The deck is gone."
+        val index = h.builder.index
+        if (Ledger.fingerprint(stored.deck, index::byId) != plan.deckPrint) {
+            return@withContext "The deck changed since this trial: its numbers were worked out on the old list. A new trial on the deck as it is writes one you can add."
+        }
+        val path = GuideBook.path(plan.deckId)
+        val text = ai.files.read(path)
+        val real = if (text == null) GuideBook(stored.name) else GuideBook.read(text)
+            ?: return@withContext "Your guide book cannot be read by this version: nothing is written over it."
+        if (real.chapters.any { it.written && it.title.equals(chapter.title, ignoreCase = true) }) {
+            return@withContext "Your guide already has a chapter “${chapter.title}”: nothing is written over it."
+        }
+        val notesHash = ReaderGuide.hashOf(ai.files.read(AiMemory.path(MemoryKind.GUIDE, plan.deckId)).orEmpty())
+        val ctx = BookWriter.Context({ index.byName(it)?.name }, stored.deck.main.mapNotNull { index.byId(it)?.name }, System.currentTimeMillis(), plan.deckPrint, notesHash)
+        // What the run itself computed is what proves the chapter's numbers, as it proved them in the run.
+        val turns = read("$dir/transcript.json")?.let { runCatching { json.decodeFromString(ListSerializer(ChatTurn.serializer()), it) }.getOrNull() }.orEmpty()
+        val runNotes = read("$dir/notes.md")?.let { AiMemory.parse(it).entries }.orEmpty()
+        val proofs = LabBook.proofs(runBook, ctx, turns, runNotes)
+        val words = GuideBook.json.encodeToJsonElement(GuideBook.Chapter.serializer(), chapter) as JsonObject
+        val input = JsonObject(mapOf("action" to JsonPrimitive("write_chapter"), "chapter" to JsonObject(words - setOf("id", "deckPrint", "notesHash"))))
+        val result = BookCall.run(real, input, ctx, { proofs.sources }, { proofs.calculated })
+        if (!result.ok) return@withContext result.message
+        val wrote = BookLocks.with(plan.deckId) {
+            if (ai.files.read(path) != text) false else {
+                ai.files.write(path, GuideBook.write(result.book.copy(notesHash = notesHash)))
+                true
+            }
+        }
+        if (!wrote) return@withContext "Your guide changed just now: nothing was written. Try again."
+        withContext(Dispatchers.Main) { ai.bookChanged() }
+        log(ADOPTED, trialId, run, chapter.title)
+        null
+    }
+
     /** The book a trial's runs started from: the deck's own, as read when the trial was made, or none. */
     private fun startOf(snap: LabSnapshot): GuideBook? = snap.book?.let(GuideBook::read)
 
@@ -597,3 +663,6 @@ class Labs(
         }
     }.trim()
 }
+
+/** The lab log's line that kai added a trial's chapter to the deck's guide. */
+private const val ADOPTED = "adopted"

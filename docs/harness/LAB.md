@@ -55,8 +55,11 @@ shipped prompt for every long-writing mode, so a variant removes or rewords it l
   Settings › The harness lab; the operator's `desk_set_prefs` refuses any change to it (`OperatorReach.REFUSED_PREFS`). No run
   starts until kai turns on **Allow trials** there (`LabPrefs.allowed`, off by default; `LabBudget.NOT_ALLOWED`).
 - **The folder never travels**: `<data>/lab/` is in `InboundPath.DEVICE_FOLDERS` — never synced, backed up or restored.
-- **The real stores are never written.** A trial reads the deck and Ai's stores once, into its snapshot; every run writes only
-  its own folder. `LabTrialTest` hashes the deck's guide notes, its book (kai's is live on his site), the reader's marks, its
+- **The real stores are never written by a trial.** A trial reads the deck, Ai's stores and the deck's own book once, into its
+  snapshot, read-only; every run writes only its own folder. The one way a trial's words reach the real guide is kai's own
+  **Add to my guide** in the pick view (`Labs.adopt`, held to `LabPickDialog` by `LabLawTest`): a chapter a chosen run wrote,
+  added as a new chapter through the guide's own checks (card names, every number proven by what that run computed or the
+  deck's facts), under the book's lock, never over a written chapter of the same name, never on a deck changed since the trial. `LabTrialTest` hashes the deck's guide notes, its book (kai's is live on his site), the reader's marks, its
   playbook, its evidence ledger and the site's folder before and after a whole trial: byte for byte the same.
 - **API connections only.** A plan's command-line app runs its own tools through the app's MCP server, which is the real host;
   a lab run answers every tool itself. Codex never (`BlindWork`).
@@ -152,7 +155,8 @@ Adopting means changing the shipped code, with its own tests and in a release �
 
 ## 7. Budget (A6)
 
-kai's, in Settings: by default a run may take 8 million tokens of every kind or $2 at list price, a day 60 million or $10.
+kai's, in Settings: by default a run may take 8 million tokens of every kind or $2 at list price, a day 60 million or $10, and
+the lab **$20 in all** (kai, 2026-12-08: `LabPrefs.totalCents`; the whole spend is kept across days, runs and judge alike).
 A run is stopped at its budget; a day's is judged before each run, a whole run at a time, so a day never ends over its cap by
 more than was already spent. The blind judge's spend counts in the day. On kai's DeepSeek connection (list prices in
 `Prices`, read 2026-12-04) a Quick write run is estimated at 3–4 million tokens, mostly cached, about $0.20 — my word only

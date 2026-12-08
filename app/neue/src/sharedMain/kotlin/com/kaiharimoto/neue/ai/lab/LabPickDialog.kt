@@ -60,6 +60,21 @@ fun LabPickDialog(labs: Labs, trialId: String, onDismiss: () -> Unit) {
             }
         },
     ) {
+        // kai (2026-12-08): what the trials write is used. The chapters of the books kai chose, each one tap from the guide.
+        val offers = remember(version) {
+            labs.picks(trialId).mapNotNull { it.chosen }.distinct().flatMap { run -> labs.adoptable(trialId, run).map { run to it } }
+        }
+        if (offers.isNotEmpty()) {
+            Body("From the books you chose, a chapter can go into your guide as it is, checked as the guide checks every chapter:", color = c.ink70)
+            offers.forEach { (run, chapter) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Small(chapter.title, color = c.ink)
+                    if (labs.adopted(trialId, run, chapter.title)) Small("In your guide", color = c.ink70)
+                    else MuButton("Add to my guide", { scope.launch { problem = labs.adopt(trialId, run, chapter.id); version++ } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                }
+            }
+            problem?.takeIf { pick == null }?.let { Small(it, color = c.ink) }
+        }
         if (pick != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MuButton("Open both side by side", { scope.launch { problem = labs.openPair(trialId, pick) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
