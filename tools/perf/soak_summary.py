@@ -67,6 +67,23 @@ def main(argv):
     frames = [int(m.group(1)) for m in (re.search(r"(\d+) frames in the last minute", l) for l in lines) if m]
     if frames:
         print(f"\nFrames a minute: median {sorted(frames)[len(frames) // 2]}, last {frames[-1]}.")
+    # A soak's crews (docs/PERFORMANCE.md §2.2d): each crew's end and a minute after, with the process and the JVM then.
+    crews = []
+    for log in sorted(soak.glob("neue*.log")):
+        for line in log.read_text(errors="replace").splitlines():
+            if " soak: " in line:
+                crews.append(line)
+    if crews:
+        print("\nThe crews (private bytes after each, and what the JVM holds: heap committed, non-heap, direct, threads):\n\n```")
+        print("\n".join(crews))
+        print("```")
+        ends = [int(m.group(1)) for m in (re.search(r"soak: a minute after crew \d+ .*process (?:private|resident) (\d+) MB", l) for l in crews) if m]
+        print("\nA hosted runner has no GPU: Direct3D there is Microsoft's WARP adapter (or Skia's software path), so Skia's GPU "
+              "caches and glyph atlases do not sit in a graphics driver's memory as on kai's card, and what they cost may read "
+              "differently there. The heap, the JVM and the app's own native memory read the same.")
+        if len(ends) >= 3:
+            per = (ends[-1] - ends[1]) / (len(ends) - 2)
+            print(f"\nPrivate bytes a minute after each crew: {', '.join(map(str, ends))} MB; after the second, {per:+.1f} MB a crew.")
     if any(soak.glob("hs_err*")):
         print("\n**A native crash report was written** (hs_err in the artifact).")
     return 0

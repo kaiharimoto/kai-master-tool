@@ -64,6 +64,8 @@ fun AiAvatar(
     modifier: Modifier = Modifier,
     pointer: () -> Offset? = { null },
     name: String = "Ai",
+    /** Hands the face's rig to a test (FacePointerTest reads which frames a blink asked for), as Chessy's face does. */
+    rigHook: (AvatarRig) -> Unit = {},
 ) {
     // Chessy has taken Ai's place (kai): her face, in the same spot, at the same size
     com.kaiharimoto.neue.ai.chessy.LocalChessy.current?.let { look ->
@@ -79,6 +81,7 @@ fun AiAvatar(
     }
     val glyph = size.value < AvatarRig.GLYPH_BELOW_DP
     val rig = remember(glyph) { AvatarRig(glyph = glyph, seed = (System.nanoTime() % 100_000).toInt()) }
+    LaunchedEffect(rig) { rigHook(rig) }
     val tick = remember { mutableIntStateOf(0) }
     LiveFaces.Showing("ai", size.value.toInt())
     val wearing by rememberUpdatedState(expression)
@@ -89,6 +92,11 @@ fun AiAvatar(
         var last = 0L
         var owed = 0f
         var restAt = 0L
+        // The display's frame interval, as seen: the shortest time between two frames asked back to back. Waking a fixed
+        // 8 ms early spanned one or two whole vsyncs at 144 and 240 Hz, each a frame that stepped nothing (kai's display is
+        // 240 Hz: the face asked for two to three times its own steps).
+        var gap = Long.MAX_VALUE
+        var backToBack = false
         // The glyph is small: thirty frames a second are all it can show.
         val frame = if (glyph) 1f / 30f else 1f / 60f
         while (true) {
@@ -112,16 +120,34 @@ fun AiAvatar(
             // Asleep until the next step is nearly due (1.0.92): a frame asked for that steps nothing
             // still redraws the window, and the bar's glyph asked for one every vsync. It wakes early
             // enough to ask for the same vsync the step fell on before, so the face moves as it did.
+            backToBack = true
             if (last != 0L) {
                 val since = System.nanoTime() - last
-                val wait = (every * 1e9f).toLong() - (owed * 1e9f).toLong() - since.coerceAtLeast(0L) - WAKE_EARLY_NANOS
-                if (since in 0L until 1_000_000_000L && wait > 0L) delay(wait / 1_000_000L)
+                // When the step falls due, from the last frame drawn.
+                val due = ((every - STEP_SLACK) * 1e9f).toLong() - (owed * 1e9f).toLong()
+                // Wake just after the vsync before the one the step falls on, counted from the last frame in the display's
+                // own intervals, so the next frame asked for is the step's; until the interval is known, 8 ms early.
+                val wake = if (gap in MIN_GAP_NANOS..MAX_GAP_NANOS) {
+                    val k = ((due + gap - 1) / gap).coerceAtLeast(1L)
+                    (k - 1) * gap + gap / 2
+                } else {
+                    (every * 1e9f).toLong() - (owed * 1e9f).toLong() - WAKE_EARLY_NANOS
+                }
+                val wait = wake - since.coerceAtLeast(0L)
+                if (since in 0L until 1_000_000_000L && wait > 1_000_000L) {
+                    // whole milliseconds, rounded up, never before the wake
+                    delay((wait + 999_999L) / 1_000_000L)
+                    backToBack = false
+                }
             }
             withFrameNanos { now ->
+                if (backToBack && last != 0L && now > last) gap = minOf(gap, now - last)
                 val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, .1f)
                 last = now
                 owed += dt
-                if (owed >= every || dt == 0f) {
+                // Due within STEP_SLACK: two 60 Hz frames are 0.033333334 s, a hair under the glyph's 1/30, and without it
+                // the glyph stepped every third frame and asked for two frames a step.
+                if (owed >= every - STEP_SLACK || dt == 0f) {
                     rig.show(wearing)
                     val at = look()
                     // a calm stretch is stepped a frame's worth at a time, so the face it ends on is the one drawn every frame
@@ -192,6 +218,13 @@ private const val WAKE_EARLY_NANOS = 8_000_000L
 
 /** Seconds between the face's steps while it is calm: about fifteen a second, as Chessy's calm steps. */
 private const val CALM_STEP = .065f
+
+/** The display intervals the face counts in: 500 Hz to 20 Hz; outside them it wakes [WAKE_EARLY_NANOS] early. */
+private const val MIN_GAP_NANOS = 2_000_000L
+private const val MAX_GAP_NANOS = 50_000_000L
+
+/** How early a frame may come and still be the step that is due: a frame's time is rounded, and a display's jitters. */
+private const val STEP_SLACK = .002f
 
 // ---- the palette: the reference's own colours, flat ------------------------------------
 

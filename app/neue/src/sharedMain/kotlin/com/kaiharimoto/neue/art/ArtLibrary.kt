@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.art
 
 import com.kaiharimoto.neue.cards.ArtSource
+import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -135,6 +136,14 @@ class ArtLibrary(
         if (missing.add(id)) missingCount += times[id] ?: 0
     }
 
+    /** An original of [bytes] on disk for [id]: counted, its arrival timed, and the ticker told. */
+    internal fun arrived(id: Int, bytes: Long) {
+        markPresent(id)
+        onDisk.addAndGet(bytes)
+        arrivals.addLast(System.currentTimeMillis())
+        changed()
+    }
+
     private fun changed() {
         dirty = true
         tick.trySend(Unit)
@@ -186,10 +195,13 @@ class ArtLibrary(
             recount()
             // A few times a second at most, tell the cards what has arrived — and with nothing to
             // tell (nothing arriving, nothing failing, the rate at rest), wait to be told.
-            // not ambient: off the frame thread: arrivals told a few times a second while art downloads, else it waits
             while (isActive) {
                 if (!dirty && arrivals.isEmpty() && perSecond == 0.0 && fault == problem) tick.receive()
                 delay(400)
+                // At rest nobody sees art arrive: the sweep goes on downloading, and what arrived is told once someone is
+                // back. Told at rest, each tick redrew the whole window, about five frames a second for the twenty minutes
+                // to hours a first install's library takes (docs/PERFORMANCE.md §2.2g).
+                Ambient.awaitAwake()
                 if (dirty) {
                     dirty = false
                     version++
@@ -440,10 +452,7 @@ class ArtLibrary(
             }
             val file = File(dir, "$id.jpg")
             Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            markPresent(id)
-            onDisk.addAndGet(file.length())
-            arrivals.addLast(System.currentTimeMillis())
-            changed()
+            arrived(id, file.length())
             return file
         } finally {
             inFlight -= id
