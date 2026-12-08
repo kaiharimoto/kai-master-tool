@@ -942,8 +942,67 @@ waited for work to settle.
 | The engine's text key and its allocation | Fixed (1fb9a04): searches 1.56 times as fast, half the allocation, the same partition proven |
 | G1's pauses during searches | Measured; ZGC is an option with a memory cost, not a default (§2.4a) |
 
-## 3. The language question
+## 3. The language question (the decision's material, 2026-12-08)
 
-Answered in `docs/perf/LANGUAGE.md`: stay with Kotlin and Compose, and fix what was measured. A faithful Rust port of the
-duel's physics is 1.1–2 times as fast and uses a tenth of the memory for the same job. But none of kai's three complaints
-comes from the language, and the engine's biggest cost is an algorithm that would cost the same in Rust.
+The full study is `docs/perf/LANGUAGE.md`: the engine in Kotlin and in Rust, the collector's pauses, every option. This
+section is the material for kai's decision in one place, with what has been measured since. **m** = measured (the run or test
+is named), **e** = estimated (how is said).
+
+### 3.1 What was measured, and what the language caused
+
+| Problem | Measured | Cause | The language's part |
+|---|---|---|---|
+| 1.2.18 grew to 52 GB and died 17 times | m: 6.0 MB a second at rest on kai's PC; `ChessyMeshLeakTest`: 84,288 KB for 2,000 `drawVertices` calls, none since the fix | a leak in Skia's C++ under a Java call (Skiko 0.144.6) | **none**: native drawing code; anything that draws through Skia can have it |
+| Frames with nobody there | m: 33+ a second on 1.2.18, about 235 a second on 1.2.20 (the cursor); 0 a minute at rest on 1.2.21 (kai's minute lines) | loops that never rested, the cursor's clock | **none**: app design, fixed |
+| Memory a crew leaves | m: 70–90 MB a crew on kai's PC (1.2.20). On the runner the live set is flat at 80–81 MB after every crew, the heap G1 keeps is 256–294 MB, and native memory held by dead objects goes at a collection (§2.2j: 48077019605, 48089193633) | the collector keeps committed heap; Java objects hold native drawing memory until they are collected | **yes, the runtime's**: a collected runtime frees late, Rust frees when a value is dropped. The JVM's own settings answer most of it (§2.2j's proposal: about 260 MB back at rest on the runner after crews, e from the measured parts) |
+| The memory floor | m: beyond the heap, the JVM's native memory is 95–106 MB, and its metadata and code 130–137 MB (NMT, 48089193633). The engine benchmark's process is 453–578 MB for a job Rust does in 34–36 MB (`LANGUAGE.md` §8) | the JVM itself | **yes**: about 230 MB the JVM carries whatever the app does (m), plus the heap it keeps |
+| Searches bog the PC down | m: 44 KB allocated an engine move, the text key 45 % of a search. The structural key: 1.56 times the moves a second, half the allocation (1fb9a04) | the algorithm | **mostly not**: the same key costs the same in Rust (m). Rust's physics is 1.1–1.9 times as fast (m) |
+| Pauses during a search | m: G1, 34 pauses in 24 searches, median 17.9 ms, worst 40.3 ms. Generational ZGC: worst 0.05 ms, at about three times the heap | the collector | **yes, the runtime's**. A JVM flag answers it, at a memory cost |
+| Cards stutter | m: Compose's own work 14 ms crossing onto a card (the inspector) and 10.7 ms carrying one (F1: 1.8 ms); the inspector's lookup of a new card 8.8 → 4.5 ms median (7d727b3). kai's PC drew about 235 whole frames a second on 1.2.20, so a frame there costs at most about 4 ms (m, an upper bound from the count) | screens recomposing too much; every frame repaints the whole window, by Compose's design | **no** for the spikes (app code). The whole-window repaint is the toolkit's, and cheap on kai's card |
+| Opening is slow | m: first frame 3.3–3.5 s (Linux, packaged), 6.3–7.2 s on a Windows runner (WARP's own start included). About half is class loading: with an archive, 1.5–2.1 s on Linux and 3.0–5.2 s on Windows | the JVM loading and checking classes | **yes, the runtime's**: about 2 s of a start (m, Linux). The archive that removes it cost 16.5 s on each version's first start and 130–140 MB on every run (m, §2.5b), so it was rejected |
+
+**So the JVM caused four measured things:**
+- a floor of about 230 MB;
+- the heap it keeps and native memory it frees late, about 260 MB at rest after crews on the runner (e);
+- collector pauses of 18–40 ms during searches;
+- about 2 s of each start.
+
+It caused none of the crash, the frames at rest, or the stutter's spikes.
+
+### 3.2 The three options
+
+The UI toolkit assumed for a full rewrite is **Slint**. It is the one Rust toolkit that today covers Neue's three places: the
+desktop, Android and the browser (WebAssembly). It has its own renderers, Skia among them. It was not measured here.
+
+| | A. Kotlin and Compose, with the fixes | B. Kotlin with a Rust engine and search | C. A full Rust rewrite on Slint |
+|---|---|---|---|
+| **Memory at rest** | m: about 1,230–1,255 MB private on kai's PC (1.2.21, Settings, two Chessy faces). §2.2j's proposal would give back about 260 MB after crews (e, from the runner's parts; kai's yes needed). The floor of about 230 MB stays (m) | e: unchanged. The engine does not run at rest; the floor, the kept heap and the drawing memory are the window's and Ai's, which stay Kotlin | e: about 700–750 MB on kai's PC instead of 1,255. That is today's private less the JVM's heap (288, m), its metadata and code (148, m) and its other native memory (about 100, m on the runner). The drawing memory (Skia, the driver, decoded card art) stays |
+| **Frame cost** | m: a frame costs at most about 4 ms on kai's card. The spikes are fixed screen by screen (F1, the inspector's lookup) | e: unchanged; fewer collector pauses while a search runs | Not measured. The pixels to paint are the same, and Slint's renderer replaces Compose's composition. With a frame already under about 4 ms on kai's card (m), there is little to win there |
+| **Start-up** | m: 3.3–3.5 s (Linux). e: JDK 25's ahead-of-time cache (JEP 483, JEP 515) is the next way to cut class loading. It needs a JDK upgrade and a proof like the archive's, with its first-start and memory costs measured | e: unchanged, plus loading a native library | e: a native start of a fraction of a second, plus reading the pool and preferences as today |
+| **The engine's speed** | m: 50,524 engine moves a second. The next ceiling is the interpreter's allocation (m, the profile) | m: the ported slice 1.1–1.9 times (physics) and 1.9 times (the structural key). e: a whole search 1.4–2 times, since the effects interpreter is not ported (Amdahl on the measured shares) | e: about twice, from the slice's ratios |
+| **What it costs** | Changes one at a time; nothing rewritten | The engine is `core/duel`: 40,549 lines (m), with 19,841 lines and 887 tests of its own (m). What a search needs is about 25,000–30,000 of them (e). Also a JNI or FFM boundary with a call back for every choice the engine asks (`Chooser`, the Shortcut window), and native builds for Windows, two Macs, Linux and three Android ABIs | Everything: about 308,600 lines of program (m: `:core` 163,373, `:neue` 117,652, `:table` 16,736, `:studio` 6,511, `:builder` 2,798, `:guest` 774, `:androidApp` 736) and about 114,400 lines of tests, 5,436 tests (m). Every library replaced: Compose and its Android host, the foil's Skia shaders, CameraX, ZXing, Rhino, JavaCV and FFmpeg, ONNX Runtime, the Anthropic SDK, Ktor, SQLDelight, kotlinx.serialization, whisper-jni. The Android app (`androidMain` 3,096 lines) and the browser's table (`:table`) rebuilt on Slint's Android and WebAssembly backends |
+| **Risk to stored data** | Lowest: every change is held by the existing tests and `OldDataTest` | The duel log, replays, puzzles, maps and combos get a second reader and writer, in another language | Highest. About 744 `@Serializable` declarations (m, a count), the SQLite schema at 4, the `.ydkx` payload kept as equal JSON, and the 117 `OldDataTest` cases of older shapes (m), all read again by new serializers whose defaults and unknown keys behave differently. A mistake is kai's progress lost on an update |
+| **Risk to the three platforms** | None new | The browser (the Lounge's guest) keeps the Kotlin physics, because the Lounge allows no npm or bundler. So **two engines must agree for ever**: every rule change made twice and proven equal. The trace harness shows it can be done (11,959 tables equal, m), not that it stays done. The law tests do not read Rust | Slint's Android and web backends are younger than its desktop (e). Master UI's law tests, the family cursor, the foil, Chessy's mesh and the duel table's portability would all be built and proven again |
+
+### 3.3 The recommendation, judged on the finished program over years
+
+**A: stay with Kotlin and Compose, keep fixing what is measured, and use the JVM's own levers for the four things the
+runtime causes:**
+- **The memory it keeps:** §2.2j's rest proposal, a periodic collection and a lower free ratio at rest, on kai's yes.
+- **The pauses:** ZGC behind a preference on kai's PC, its memory read first.
+- **The start:** JDK 25 LTS and its ahead-of-time cache, proven as the class archive was, its costs measured before it ships.
+
+**Why:**
+- **What only a rewrite buys:** a floor of about 230 MB and about 2 s of each start (both measured), and probably most of the
+  kept heap.
+- **What it costs:** every line, every test and every reader of kai's stored data written again. Over years that is the
+  largest risk there is to what kai has built up in the app.
+- **B** buys engine speed, about twice on its measured slice, at the price of two engines for ever, because the browser
+  keeps Kotlin's. It does nothing for memory at rest, frames or start-up.
+
+**Reopen the question if any of these is measured on kai's machines:**
+1. **The engine.** A Rust port of the engine as it then stands, with the structural key in both, does **three times**
+   Kotlin's engine moves a second or more.
+2. **The window.** With F1, F2 and Settings fixed, *Show frame times* puts Compose's own work above **one frame of kai's
+   display** (4.2 ms at 240 Hz) at the 95th percentile while hovering or carrying.
+3. **Memory.** With the rest proposal shipped, private bytes **still rise for days** at rest.
