@@ -31,6 +31,7 @@ object AiSettings {
         "textScale" to "Text size apart from the interface: 1, 1.15 or 1.3; null is the device's default.",
         "contrast" to "\"standard\" or \"high\" (darker greys and lines).",
         "look" to "Neue UI's look beyond light and dark: null, or \"material\" once that look is built; light and dark are theme.",
+        "logo" to "The app's logo: \"ai\" (Ai's still mark, the default) or \"basic\" (the family's mark). With Ai disabled the basic one shows whatever this says; the icon on a desktop or home screen changes only where the system allows it.",
         "poolVisible" to "The card pool beside the deck is shown.",
         "inspectorVisible" to "The inspector (the card read large) is shown.",
         "poolWidth" to "The pool's width in dp (280–960).",

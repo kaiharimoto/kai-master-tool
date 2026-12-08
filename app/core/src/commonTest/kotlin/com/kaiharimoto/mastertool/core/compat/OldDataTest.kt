@@ -156,6 +156,22 @@ class OldDataTest {
     }
 
     @Test
+    fun settingsFromBeforeTheLogoReadAsAisAndAnUnknownLogoIsKept() {
+        // Every document before the logo setting (2026-12) has none: the app's logo is Ai's (NEUE-UI §16).
+        val old = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"PAPER","ai":{"enabled":true}}""").sanitised()
+        assertEquals(NeuePreferences.LOGO_AI, old.logo)
+        assertEquals(NeuePreferences.LOGO_AI, old.logoInForce())
+        // Ai disabled hides every trace of Ai: the basic logo, whatever the setting says.
+        val off = prefs.decodeFromString(NeuePreferences.serializer(), """{"ai":{"enabled":false},"logo":"ai"}""").sanitised()
+        assertEquals(NeuePreferences.LOGO_BASIC, off.logoInForce())
+        // A logo a later build wrote and this one has not got reads as Ai's, and is kept as written.
+        val later = prefs.decodeFromString(NeuePreferences.serializer(), """{"logo":"sparkle","ai":{"enabled":true}}""").sanitised()
+        assertEquals("sparkle", later.logo)
+        assertEquals(NeuePreferences.LOGO_AI, later.logoInForce())
+        assertTrue("\"logo\":\"sparkle\"" in prefs.encodeToString(NeuePreferences.serializer(), later))
+    }
+
+    @Test
     fun aiSettingsFromBeforeTheTiersReadAsTheyBehaved() {
         // 1.1.83 and before: deleting asked or not by alwaysAllow alone, and every other tool ran. Read with no tiers, the
         // same: changes and outside allowed, deleting asked unless never asked (H.4).

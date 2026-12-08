@@ -36,6 +36,8 @@ data class SiteState(
     val bookAt: Long = 0,
     /** The SHA-256 of the page last written: an Update that would write the same page writes nothing. */
     val pageHash: String = "",
+    /** The SHA-256 of the mark's files last written beside it ([SiteHead.ASSETS]): written again only when they change. */
+    val assetsHash: String = "",
 )
 
 /**

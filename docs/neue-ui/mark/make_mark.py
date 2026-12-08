@@ -16,6 +16,12 @@ smaller; the SVGs kept here are the masters at their own sizes (16 for the head 
   mark-48/96/192/512.png   the whole face, transparent
   favicon.ico        16 and 32 (the master) and 48 (the whole face), each drawn at its own size
   apple-touch-icon.png     180 × 180, the whole face on an opaque square of paper
+
+    python3 docs/neue-ui/mark/make_mark.py --app  # also the app's own icons (NEUE-UI §16: the installers' icons are Ai's)
+
+  app/neue/icons/neue-ai.ico, .icns, .png        the installers' icons (Windows, macOS, Linux)
+  app/neue/src/jvmMain/resources/icons/neue-ai.png   the window's icon while the logo is Ai's
+  app/neue/src/commonMain/composeResources/files/site/   the files the site's publish writes beside the page (SiteHead)
 """
 import io, os, struct, subprocess, sys, tempfile
 
@@ -90,6 +96,43 @@ def main():
     check()
 
 
+def icns(images):
+    """An .icns holding each (type, PNG bytes): macOS reads PNG entries for every type from icp4 (16) to ic10 (1024)."""
+    body = b''.join(kind.encode() + struct.pack('>I', 8 + len(data)) + data for kind, data in images)
+    return b'icns' + struct.pack('>I', 8 + len(body)) + body
+
+
+def app():
+    """The app's icons: Ai's mark for the installers and the window (the basic ones stay `neue.*`, by tools/neue/mark.py)."""
+    root = os.path.join(HERE, '..', '..', '..', 'app', 'neue')
+    icons = os.path.join(root, 'icons')
+
+    def face(px):
+        return png(px < 40, px)
+
+    with open(os.path.join(icons, 'neue-ai.png'), 'wb') as f:
+        f.write(face(512))
+    with open(os.path.join(icons, 'neue-ai.ico'), 'wb') as f:
+        f.write(ico([(px, face(px)) for px in (16, 24, 32, 48, 64, 128, 256)]))
+    with open(os.path.join(icons, 'neue-ai.icns'), 'wb') as f:
+        f.write(icns([('icp4', face(16)), ('icp5', face(32)), ('icp6', face(64)), ('ic07', face(128)),
+                      ('ic08', face(256)), ('ic09', face(512)), ('ic10', face(1024))]))
+    with open(os.path.join(root, 'src', 'jvmMain', 'resources', 'icons', 'neue-ai.png'), 'wb') as f:
+        f.write(face(256))
+    # The published site's files (core/site/SiteHead.ASSETS): the same bytes as here, carried in the app.
+    site = os.path.join(root, 'src', 'commonMain', 'composeResources', 'files', 'site')
+    os.makedirs(site, exist_ok=True)
+    for name in ('favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'mark-192.png', 'mark-512.png'):
+        src = os.path.join(HERE, 'mark.svg' if name == 'favicon.svg' else name)
+        with open(src, 'rb') as a, open(os.path.join(site, name), 'wb') as b:
+            b.write(a.read())
+    from PIL import Image
+    assert Image.open(os.path.join(icons, 'neue-ai.png')).size == (512, 512)
+    assert sorted(Image.open(os.path.join(icons, 'neue-ai.ico')).info['sizes'])[-1] == (256, 256)
+    assert Image.open(os.path.join(icons, 'neue-ai.icns')).size[0] >= 512
+    print('mark: the app\'s icons written and checked')
+
+
 def check():
     """Every PNG is the size it says, the transparent ones have a transparent corner, the touch icon none."""
     from PIL import Image
@@ -106,3 +149,5 @@ def check():
 
 if __name__ == '__main__':
     main()
+    if '--app' in sys.argv[1:]:
+        app()

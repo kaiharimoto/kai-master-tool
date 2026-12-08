@@ -421,6 +421,13 @@ data class NeuePreferences(
      * before Neue UI still reads a theme; a look this build does not know is kept as written and read as [theme]'s.
      */
     val look: String? = null,
+    /**
+     * The app's logo (`docs/neue-ui/NEUE-UI.md` §16; kai, 2026-12-07: "the app itself's logo should be Ai, and toggle-able
+     * in settings to be the basic one if they don't like it"): [LOGO_AI], Ai's still mark, or [LOGO_BASIC], the family's
+     * mark. A string, never an enum (an unknown enum value drops the whole document to its defaults): a value this build
+     * does not know reads as Ai's and is kept as written. Read through [logoInForce].
+     */
+    val logo: String = LOGO_AI,
     val window: WindowBounds? = null,
     /**
      * The deck the builder opens with, by its id (1.0.14). Null, or a deck since
@@ -595,6 +602,9 @@ data class NeuePreferences(
     fun lookInForce(lookBuilt: (String) -> Boolean = { false }): String =
         look?.takeIf(lookBuilt) ?: if (theme == NeueTheme.INK) LOOK_DARK else LOOK_LIGHT
 
+    /** The logo in force: the basic one whenever Ai is disabled (it hides every trace of Ai), else [logo]'s, Ai's by default. */
+    fun logoInForce(): String = if (!ai.enabled || logo == LOGO_BASIC) LOGO_BASIC else LOGO_AI
+
     fun sanitised(): NeuePreferences = copy(
         legalAsOf = legalAsOf.trim().takeIf { Legality.isDate(it) }.orEmpty(),
         genesysCap = genesysCap.coerceIn(MIN_GENESYS_CAP, MAX_GENESYS_CAP),
@@ -676,6 +686,8 @@ data class NeuePreferences(
         const val LOOK_LIGHT = "light"
         const val LOOK_DARK = "dark"
         const val LOOK_MATERIAL = "material"
+        const val LOGO_AI = "ai"
+        const val LOGO_BASIC = "basic"
         const val COVERS = 3
         const val DEFAULT_PALETTE = "prism"
         const val SHOT_PICTURE = "picture"

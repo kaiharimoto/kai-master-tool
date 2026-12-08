@@ -48,7 +48,7 @@ object SyncedPrefs {
     const val FORMAT_PATH = "prefs/format.json"
 
     val SYNCED = setOf(
-        "theme", "look", "foil", "foilNames", "limitMarks", "contrast", "groupPalette", "groupArrangement", "slidesAutoplay",
+        "theme", "look", "logo", "foil", "foilNames", "limitMarks", "contrast", "groupPalette", "groupArrangement", "slidesAutoplay",
         "autoSaveOn", "shotStyle", "sidingView", "sidingExtra", "sidingGroups", "sidingArrangement", "sidingTheirs", "autoZen", "zenLabels", "poolToSide",
         "defaultDeckId", "covers", "arts", "cardLists", "activeList", "ai", "present", "duel",
         "legalAsOf", "genesys", "genesysCap",

@@ -83,6 +83,7 @@ import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.NameStyles
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Breathe
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
@@ -178,6 +179,21 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                     // Which way the screen turns (kai, v1.3.5): also one tap in the bar's menu.
                     if (touch) SettingRow("Screen", "Portrait stands the phone up, Landscape lays it down, Auto follows how it is held. The rotation lock is respected.") {
                         Segmented(neue.orientation, ScreenOrientation.entries, { it.label }, { o -> neue.update { it.copy(orientation = o.key) } })
+                    }
+                    // The app's logo (NEUE-UI §16): Ai's mark, or the basic one. Basic whenever Ai is disabled.
+                    val aiOff = !prefs.ai.enabled
+                    SettingRow(
+                        "Logo",
+                        if (aiOff) "Ai is disabled, so the basic logo shows wherever the app can change it."
+                        else "Ai's mark, or the basic one, in the bar and on the window. The icon on your desktop or home screen changes only where the system allows it.",
+                    ) {
+                        Choice.row(
+                            prefs.logoInForce(),
+                            listOf(NeuePreferences.LOGO_AI, NeuePreferences.LOGO_BASIC),
+                            { if (it == NeuePreferences.LOGO_AI) "Ai" else "Basic" },
+                            { v -> neue.update { it.copy(logo = v) } },
+                            reasonOf = { if (aiOff) "Ai is disabled: the basic logo shows" else null },
+                        )
                     }
                     SettingRow("Contrast", "High darkens the grey text, the outlines of controls and the rules between rows, in both themes.") {
                         Segmented(prefs.contrast, listOf(NeuePreferences.CONTRAST_STANDARD, NeuePreferences.CONTRAST_HIGH), { if (it == NeuePreferences.CONTRAST_HIGH) "High" else "Standard" }, { v -> neue.update { it.copy(contrast = v) } })

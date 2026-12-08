@@ -228,6 +228,9 @@ fun neueMain(args: Array<String>) {
             }
             // --persona=chessy: Chessy in Ai's place (her face wherever Ai's is)
             map["persona"]?.let { p -> h.neue.update { it.copy(ai = it.ai.copy(persona = p)) } }
+            // --logo=ai|basic: the app's logo (NEUE-UI §16); --ai-off=true: Ai disabled, so the basic logo whatever it says.
+            map["logo"]?.let { v -> h.neue.update { it.copy(logo = v) } }
+            if (map["ai-off"] == "true") h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
             // --touch=true: a tablet's touch idioms on the desk (a finger's switches, hints that say tap).
             map["touch"]?.let { h.neue.touchOverride = it == "true" }
             // --lens=roles etc. is below; --dock=PEEK|HALF|FULL sets the phone's pool dock.
@@ -787,6 +790,23 @@ fun neueMain(args: Array<String>) {
                     java.io.File(dir, "book.json").writeText(GuideBook.write(book))
                     println("[neue-studio] book: json to ${dir}/book.json")
                 }
+            }
+            // --site=dir: the sample guide as the site's publish writes it — the page with its head, and the outside mark's
+            // files beside it (NEUE-UI §17) — to a folder, as if the folder were the repository.
+            map["site"]?.let { path ->
+                val dir = java.io.File(path).also { it.mkdirs() }
+                val book = com.kaiharimoto.mastertool.core.site.SitePublish.bookFor(BookSample.labrynth)
+                val head = com.kaiharimoto.mastertool.core.site.SiteHead
+                val page = head.into(
+                    kotlinx.coroutines.runBlocking { AiDocs.bookHtml(h, book, notes = com.kaiharimoto.mastertool.core.site.SitePublish.NOTES) },
+                    book.title, head.description(book.title, "Labrynth"), "https://labrynth.info",
+                )
+                java.io.File(dir, com.kaiharimoto.mastertool.core.site.SitePublish.PAGE).writeText(page)
+                head.ASSETS.forEach { name ->
+                    java.io.File(dir, name).writeBytes(kotlinx.coroutines.runBlocking { com.kaiharimoto.neue.site.siteFile(name) })
+                }
+                val tags = Regex("<(?:link|meta) [^>]*(?:icon|og:|twitter:)[^>]*>").findAll(page).count()
+                println("[neue-studio] site: index.html (${page.length / 1024} KiB, $tags head tags) and ${head.ASSETS.size} files to $dir: ${head.ASSETS.joinToString()}")
             }
             map["ydkw"]?.let { path ->
                 h.webs.open(java.io.File(path).readText()) { made -> println("[neue-studio] opened web ${made?.name}: ${made?.entries?.size} decks") }

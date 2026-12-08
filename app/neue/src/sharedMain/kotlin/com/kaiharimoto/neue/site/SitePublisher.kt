@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
+import com.kaiharimoto.mastertool.core.site.SiteHead
 import com.kaiharimoto.mastertool.core.site.SitePublish
 import com.kaiharimoto.mastertool.core.site.SiteState
 import com.kaiharimoto.mastertool.core.sync.Sha256
@@ -16,6 +17,7 @@ import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.res.Res
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
@@ -139,42 +141,86 @@ class SitePublisher(private val h: NeueHolders) {
         // The deck's own list from the library, so the page never depends on what the builder has open.
         fun names(section: DeckSection) = stored.entry.deck[section].mapNotNull { h.builder.index.byId(it)?.name }.takeIf { it.isNotEmpty() }
         val names = names(DeckSection.MAIN)
-        val page = AiDocs.bookHtml(h, SitePublish.bookFor(book), names, SitePublish.NOTES, names(DeckSection.EXTRA), names(DeckSection.SIDE))
-        val hash = Sha256.hex(page)
         val title = book.title.ifBlank { stored.entry.name }
+        // The site's own address first, so the head can name its picture absolutely (a previewer needs that).
+        learnAddress()
+        // The head a link previewer reads, and Ai's mark as the page's icon (NEUE-UI §17).
+        val page = SiteHead.into(
+            AiDocs.bookHtml(h, SitePublish.bookFor(book), names, SitePublish.NOTES, names(DeckSection.EXTRA), names(DeckSection.SIDE)),
+            title,
+            SiteHead.description(title, stored.entry.name),
+            state.address,
+        )
+        val hash = Sha256.hex(page)
         val now = System.currentTimeMillis()
         if (hash == state.pageHash && state.deck == deckId) {
+            putMark()?.let { return it }
             save(state.copy(bookAt = book.updatedAt))
             return "Already up to date at ${SitePublish.shownAt(state)}."
         }
         upload(page.encodeToByteArray(), SitePublish.message(title))?.let { return it }
+        putMark()?.let { return it }
         save(state.copy(deck = deckId, title = title, publishedAt = now, bookAt = book.updatedAt, pageHash = hash))
         DiagnosticLog.event("the site: a guide published (${page.length / 1024} KB)")
         return "Published “$title” at ${SitePublish.shownAt(state)}. It shows there in a minute or two."
     }
 
     private suspend fun takeDownNow(): String {
-        upload(SitePublish.PLACEHOLDER.encodeToByteArray(), SitePublish.TAKE_DOWN)?.let { return it }
-        save(state.copy(deck = "", title = "", publishedAt = System.currentTimeMillis(), bookAt = 0, pageHash = Sha256.hex(SitePublish.PLACEHOLDER)))
+        // The placeholder wears the mark too, so the address keeps its icon while no guide is up.
+        val page = SiteHead.into(SitePublish.PLACEHOLDER, "Guide", SiteHead.description("Guide", ""), state.address)
+        upload(page.encodeToByteArray(), SitePublish.TAKE_DOWN)?.let { return it }
+        putMark()?.let { return it }
+        save(state.copy(deck = "", title = "", publishedAt = System.currentTimeMillis(), bookAt = 0, pageHash = Sha256.hex(page)))
         return "Taken down: ${SitePublish.shownAt(state)} shows the placeholder in a minute or two."
     }
 
-    /** Writes [page] to the repository's `index.html`, over the one there; the problem in words, or null. */
-    private suspend fun upload(page: ByteArray, message: String): String? {
+    /**
+     * The outside mark's files beside the page (NEUE-UI §17: the favicon, the touch icon, the previewer's picture), written by
+     * the same click as the page and only when they differ from the ones last written. The problem in words, or null.
+     */
+    private suspend fun putMark(): String? {
+        val files = SiteHead.ASSETS.map { it to siteFile(it) }
+        val hash = Sha256.hex(files.joinToString("\n") { (name, bytes) -> name + " " + Sha256.hex(bytes) })
+        if (hash == state.assetsHash) return null
+        files.forEach { (name, bytes) -> upload(bytes, "The guide's icon: $name", name)?.let { return it } }
+        save(state.copy(assetsHash = hash))
+        return null
+    }
+
+    /** The site's own address from the repository's `CNAME`, once, when it is not known yet; quiet when it cannot be read. */
+    private suspend fun learnAddress() {
+        if (state.address.isNotBlank() || problem != null) return
+        val token = SecretStore.get(SitePublish.TOKEN) ?: return
+        val s = state
+        val http: HttpClient = HttpClientFactory.create()
+        try {
+            val cname = http.get(SitePublish.contentsUrl(s.repo, "CNAME", s.branch)) { SitePublish.headers(token).forEach { (k, v) -> header(k, v) } }
+            if (cname.status.value == 200) {
+                SitePublish.addressFrom(SitePublish.textIn(cname.bodyAsText())).takeIf { it.isNotEmpty() }?.let { save(state.copy(address = it)) }
+            }
+        } catch (_: Exception) {
+            // The address is a nicety for the previewer's picture; the publish goes on without it.
+        } finally {
+            http.close()
+        }
+    }
+
+    /** Writes [page] to the repository's [path] (`index.html`), over the one there; the problem in words, or null. */
+    private suspend fun upload(page: ByteArray, message: String, path: String = SitePublish.PAGE): String? {
         problem?.let { return it }
         val token = SecretStore.get(SitePublish.TOKEN) ?: return "Save a token first (Settings › Your site)."
         val s = state
         val http: HttpClient = HttpClientFactory.create()
         try {
             fun HttpRequestBuilder.signed() = SitePublish.headers(token).forEach { (k, v) -> header(k, v) }
-            val there = http.get(SitePublish.contentsUrl(s.repo, SitePublish.PAGE, s.branch)) { signed() }
+            val there = http.get(SitePublish.contentsUrl(s.repo, path, s.branch)) { signed() }
             val sha = when (there.status.value) {
                 200 -> SitePublish.shaIn(there.bodyAsText())
                 404 -> null
                 else -> return SitePublish.failure(there.status.value, there.bodyAsText(), s)
             }
             val body = SitePublish.putBody(message, page, s.branch, sha).toString()
-            val put = http.put(SitePublish.contentsUrl(s.repo, SitePublish.PAGE)) {
+            val put = http.put(SitePublish.contentsUrl(s.repo, path)) {
                 signed()
                 setBody(TextContent(body, ContentType.Application.Json))
             }
@@ -192,3 +238,6 @@ class SitePublisher(private val h: NeueHolders) {
         }
     }
 }
+
+/** One of the outside mark's files the site's publish writes beside the page ([SiteHead.ASSETS]), as the app carries it. */
+suspend fun siteFile(name: String): ByteArray = Res.readBytes("files/site/$name")

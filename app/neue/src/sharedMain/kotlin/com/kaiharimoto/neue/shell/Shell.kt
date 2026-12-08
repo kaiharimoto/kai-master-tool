@@ -171,8 +171,8 @@ fun TitleBar(
 fun BarGap() = Space()
 
 /**
- * Where you are, from the margin: the page's numeral in Label and its name in Text. A press opens the index — or, with the
- * index pinned out, goes home to the builder (kai, 1.0.89: it was the logo's).
+ * Where you are, from the margin: the app's logo ([AppLogo]), the page's numeral in Label and its name in Text. A press
+ * opens the index — or, with the index pinned out, goes home to the builder (kai, 1.0.89: the logo's).
  */
 @Composable
 private fun Place(neue: NeueState) {
@@ -183,6 +183,8 @@ private fun Place(neue: NeueState) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3),
     ) {
+        // The app's logo first (NEUE-UI §16): Ai's still mark, or the basic one, at a line's height.
+        AppLogo(neue.prefs, NuGrid.line - NuGrid.unit)
         neue.page.numeral?.let { Label(it.toString().padStart(2, '0')) }
         Words(neue.page.title, maxLines = 1)
     }

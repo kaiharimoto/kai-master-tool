@@ -89,6 +89,9 @@ import com.kaiharimoto.neue.kit.Ambient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import java.awt.Dimension
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import java.awt.Taskbar
+import javax.imageio.ImageIO
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
@@ -454,7 +457,8 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 exit()
             },
             title = "Neue Master Tool",
-            icon = painterResource("icons/neue.png"),
+            // The app's logo (NEUE-UI §16): Ai's mark or the basic one, live — the window's icon, and with it the taskbar's.
+            icon = painterResource(windowIcon(h.neue.prefs.logoInForce())),
             state = shownState,
             undecorated = full != null,
             // A borderless window that is resizable gets Compose's own resize border — an
@@ -463,6 +467,9 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             resizable = full == null,
             onPreviewKeyEvent = h::onKey,
         ) {
+            // The Dock's icon follows the logo while the app runs (macOS); the installed bundle's is Ai's, fixed at install.
+            val logo = h.neue.prefs.logoInForce()
+            LaunchedEffect(logo) { dockIcon(windowIcon(logo)) }
             LaunchedEffect(Unit) {
                 host = window
                 window.minimumSize = Dimension(1024, 680)
@@ -521,4 +528,22 @@ private object ReleasePageUpdater : AppUpdater {
         return InstallOutcome.HandedToInstaller
     }
     override fun openReleasePage(url: String) = Platform.browse(url)
+}
+
+/** The window's icon for [logo] (NEUE-UI §16): Ai's mark, drawn by `docs/neue-ui/mark/make_mark.py --app`, or the basic one. */
+private fun windowIcon(logo: String): String =
+    if (logo == NeuePreferences.LOGO_AI) "icons/neue-ai.png" else "icons/neue.png"
+
+/**
+ * The Dock's icon while the app runs, where the system lets an app set it (macOS's Dock; elsewhere the window's icon is the
+ * taskbar's already). Never throws: an icon is not worth a crash.
+ */
+private fun dockIcon(resource: String) {
+    runCatching {
+        if (!Taskbar.isTaskbarSupported()) return
+        val bar = Taskbar.getTaskbar()
+        if (!bar.isSupported(Taskbar.Feature.ICON_IMAGE)) return
+        val image = Thread.currentThread().contextClassLoader.getResourceAsStream(resource)?.use { ImageIO.read(it) } ?: return
+        bar.iconImage = image
+    }
 }
