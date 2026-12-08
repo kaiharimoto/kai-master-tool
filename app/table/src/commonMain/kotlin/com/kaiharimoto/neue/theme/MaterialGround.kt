@@ -143,6 +143,18 @@ class MaterialGroundState {
     /** Set if the ground could not be drawn: it is then its flat paper. */
     internal var failed by mutableStateOf(false)
 
+    /**
+     * Bitmaps made since this ground began (§4.4: made once per size, the colour table again on a recede, **nothing native per
+     * step**, on either path). `MaterialAllocTest` holds it still across steps.
+     */
+    @Volatile var bitmapsMade: Int = 0
+        private set
+
+    private fun pixels(w: Int, h: Int): GroundPixels {
+        bitmapsMade += 1
+        return GroundPixels(w, h)
+    }
+
     /** The ground's size in device pixels and its density, from the window's thread: what the overlays draw it at. */
     @Volatile internal var size: IntSize = IntSize.Zero
     @Volatile internal var k: Float = 1f
@@ -267,7 +279,7 @@ class MaterialGroundState {
         path = "cpu"
         shaderStep = null
         val tile = fresh()
-        val buffers = arrayOf(GroundPixels(tile.cols, tile.rows), GroundPixels(tile.cols, tile.rows))
+        val buffers = arrayOf(pixels(tile.cols, tile.rows), pixels(tile.cols, tile.rows))
         var which = 0
         fun present() {
             val b = buffers[which]
@@ -342,14 +354,14 @@ class MaterialGroundState {
         path = "shader"
         apply(tile)
         // The colour table, made again when a dialog recedes the ground or lets it go (§4.3): a new image, never one drawn.
-        fun table() = MaterialShaderInputs.lut(tile).let { GroundPixels(it.w, it.h).also { p -> p.write(words(it.bytes)) } }
+        fun table() = MaterialShaderInputs.lut(tile).let { pixels(it.w, it.h).also { p -> p.write(words(it.bytes)) } }
         var lut = table()
         val nbx = (tile.cols shr 1) + 2 + 2 * MARGIN
         val nby = (tile.rows shr 1) + 2 + 2 * MARGIN
         val fieldW = tile.field.fc * 2
         val fieldH = tile.field.fr
-        val fields = arrayOf(GroundPixels(fieldW, fieldH), GroundPixels(fieldW, fieldH))
-        val hashes = arrayOf(GroundPixels(nbx, nby), GroundPixels(nbx, nby))
+        val fields = arrayOf(pixels(fieldW, fieldH), pixels(fieldW, fieldH))
+        val hashes = arrayOf(pixels(nbx, nby), pixels(nbx, nby))
         var which = 0
         // The hash window: the cells in view and MARGIN more each way, placed again only when the near layer passes its margin.
         // Each buffer keeps the origin it was written for and is written only as it is about to be shown, never while drawn.
