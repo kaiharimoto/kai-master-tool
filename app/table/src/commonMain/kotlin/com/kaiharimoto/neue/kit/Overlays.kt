@@ -251,9 +251,10 @@ private fun Modifier.blockClicks() = pointerInput(Unit) {
 }
 
 /**
- * A dialog (§6.10): **words on the veil**. The page recedes behind it to an eighth of itself and the dialog is the only ink
- * left — no frame, no box, no close button (Esc, Back and a press on the veil close it, as before). Its title in Title, its
- * words in Text, its actions at the foot on the right, the one to press last and in Medium. Five modules wide by default.
+ * A dialog (§6.10): **words on a paper field** over the veil. The page recedes behind it and the dialog stands on an
+ * opaque field of the paper colour a margin wider than its words (kai, 2026-12-08) — no edge, no shadow, no radius, no
+ * close button (Esc, Back and a press on the veil close it, as before). Its title in Title, its words in Text, its actions
+ * at the foot on the right, the one to press last and in Medium. Five modules of words wide by default.
  *
  * It fits any window (the phone, v1.3.5): never wider than the window less a margin each side, never taller than it; the
  * body scrolls between the title and the footer, which always stay on screen, and the footer's actions wrap onto a second
@@ -289,12 +290,17 @@ fun NuDialog(
         val phone = maxWidth < 600.dp
         val margin = if (phone) NuGrid.phoneMargin else NuGrid.margin
         val fitted = minOf(width, maxWidth - margin * 2)
+        // The dialog stands on paper (kai, 2026-12-08): an opaque field of the paper colour a margin wider than its words,
+        // no edge, no shadow, no radius, so a busy page behind (the duel's zones, a full deck) never runs through them.
+        val field = margin
         Column(
             modifier
-                .width(fitted)
-                .heightIn(max = (maxHeight - margin * 2).coerceAtLeast(120.dp))
+                .width(fitted + field * 2)
+                .heightIn(max = (maxHeight - margin * 2 + field * 2).coerceAtMost(maxHeight).coerceAtLeast(120.dp))
                 // A press on the dialog's own words is the dialog's, never the veil's.
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .hold()
+                .padding(field),
         ) {
             Title(title, maxLines = 2)
             Column(

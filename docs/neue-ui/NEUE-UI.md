@@ -262,11 +262,14 @@ above, as now.
 
 ### 6.10 Interrupting: dialogs and drawers
 
-A dialog is **words on the veil**: its title in Title, its words in Text, its fields with labels above, its actions at
-the foot on the right, the one to press last and in Medium. **No frame**: the veil makes the page recede to 12 %, and
-the dialog is the only ink left. (On Material the veil is the ground's own `recede`, §9.2.) It is laid on the grid — five modules wide (584) by default, centred on the window's
-modules, its top on a line. Esc, Back and a press on the veil close it, as now (`Overlays.dialogs`). A drawer is the same
-over the veil, its words from the window's right edge, a whole pane wide.
+A dialog is **words on a paper field** (kai, 2026-12-08): its title in Title, its words in Text, its fields with labels
+above, its actions at the foot on the right, the one to press last and in Medium. The veil makes the page recede to 12 %,
+and the dialog stands on an **opaque field of the paper colour**, a margin wider than its words — **no edge, no shadow, no
+radius**, so a busy page (the duel's zones, a full deck) never runs through its words. (On Material the veil is the
+ground's own `recede`, §9.2, and the field is `hold`.) It is laid on the grid — its words five modules wide (584) by
+default, centred on the window's modules, its top on a line. Esc, Back and a press on the veil close it, as now
+(`Overlays.dialogs`). A drawer stays words over the veil, from the window's right edge, a whole pane wide: kai's paper field
+was ruled for dialogs, and a drawer's ground waits on kai's word.
 
 ### 6.11 Fields — where to type
 
@@ -440,7 +443,7 @@ Material is a third. A ground provides:
 | `band` | the luminance range the ground stays within, everywhere and at every moment — **two figures**: the band itself, and the contrast `quiet` (62 %) keeps over it, which must still clear 4.5 : 1 | 1.0 / 0.0; quiet 6.2 : 1 / 7.8 : 1 |
 | `ink`, `quiet` | the two word colours that clear 4.5 : 1 (ink 7 : 1) against every luminance in the band | black and black at 62 % / white and white at 62 % |
 | `selection`, `caret` | the text field's two marks, from `ink` | from ink |
-| `recede` | how the ground settles under a dialog, the palette or a drawer: **the ground's own quieter state** (slower, closer to one end of its band), drawn by the ground. **A dialog over a ground that is not flat stands on `recede` alone** — never `hold` as well, which behind a dialog would be a scrim. The Material session finds 92 % rather than Light's 88 % may be wanted there | the veil, paper at 88 % |
+| `recede` | how the ground settles under a dialog, the palette or a drawer: **the ground's own quieter state** (slower, closer to one end of its band), drawn by the ground. **A dialog stands on a `hold` field over `recede`** (kai, 2026-12-08, §6.10): the field is the dialog's own paper, a margin past its words, never a scrim over the page. The Material session finds 92 % rather than Light's 88 % may be wanted there | the veil, paper at 88 % |
 | `hold(rect)` | how the ground calms locally under a menu, a tip or a note: the ground's own still, even state inside the rect, with **no edge** | paper inside the rect |
 | `still` | the frame it shows at rest (`Ambient`: unfocused, hidden or idle), for reduced motion, and while it yields to card work | itself |
 | `budget` | its declared step rate (≤ 15 a second) and its measured cost a step (≤ 2 ms), held in `tools/budgets.json` | 0 and 0 |

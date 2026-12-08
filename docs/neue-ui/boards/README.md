@@ -9,7 +9,7 @@ and beside it the same screen in Master UI as the app draws it today.
 | `01-builder` | the builder with lab and its groups (Fitted), a card selected, a group row hovered, a card in the inspector |
 | `02-decks` | the library: covers as square art, a table with no rules, one row hovered with its actions |
 | `03-settings` | Settings: sections named in module 1, rows from module 3, choices as words, Material waiting |
-| `04-dialog` | a dialog (New opponent) on the veil: fields with labels above, choices, the action to press last in Medium |
+| `04-dialog` | a dialog (New opponent) on its paper field over the veil (kai, 2026-12-08): fields with labels above, choices, the action to press last in Medium |
 | `05-menu` | a card's right-click menu on a ground of paper (recommended); no Master UI picture beside it (the studio shots here open no context menu) |
 | `06-ai` | the Ai panel docked in the inspector's place, mid-conversation: tool lines, a plan, cards as art, a check, the composer |
 | `07-duel` | the duel table: the bar's verbs, the score column, phases in words, the chain, the log, the keys |

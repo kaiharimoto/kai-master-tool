@@ -420,7 +420,10 @@ def dialog(theme, name='04-dialog'):
     d.append(at(x, y + 340, '<div class="label">Their share of the field</div><div class="row gap16"><span>−</span><span class="m">12%</span><span>+</span></div>', 584))
     d.append(at(x, y + 400, '<div class="label">Plays first</div>' + words(('Often', 'm'), ('Sometimes', 'q'), ('Never', 'q')), 584))
     d.append(line(x, y + 480, 584, f'<span class="grow"></span>{words("Cancel", ("Add the opponent", "m"), gap=32)}'))
-    body = under + '<div class="veil"></div>' + ''.join(d)
+    # The dialog stands on a paper field a margin past its words (kai, 2026-12-08): no edge, no shadow, no radius.
+    m = 24
+    field = f'<div class="ground" style="left:{x - m}px;top:{y - m}px;width:{584 + 2 * m}px;height:{504 + 2 * m}px"></div>'
+    body = under + '<div class="veil"></div>' + field + ''.join(d)
     page(name, theme, W, H, body)
 
 
