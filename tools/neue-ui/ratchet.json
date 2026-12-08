@@ -504,6 +504,7 @@
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/EffectsViews.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperCompare.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperPage.kt": 1,
+    "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorCenter.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorOperate.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsPage.kt": 1,
     "neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/PresentEditor.kt": 1,

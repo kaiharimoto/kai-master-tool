@@ -14,7 +14,17 @@ import json
 import pathlib
 import sys
 
-CHECKS = (("medianMs", "median", "ms"), ("p95Ms", "p95", "ms"), ("heapMb", "heap", "MB"), ("restFps", "frames at rest", "/s"))
+CHECKS = (
+    ("medianMs", "median", "ms"),
+    ("p95Ms", "p95", "ms"),
+    ("heapMb", "heap", "MB"),
+    ("restFps", "frames at rest", "/s"),
+    # The rest again with the pointer left still over the window (--park=x,y).
+    ("parkedRestFps", "frames at rest, the pointer still over the window", "/s"),
+    # F1's guard (docs/PERFORMANCE.md §2.3): the composables a move of a carried card runs, at the 90th percentile of 80 moves
+    # across cells and back (--carry-measure=true). Before F1 a move into a new cell recomposed every card in the deck.
+    ("carryP90", "a carry's move (90th percentile)", "composables"),
+)
 
 
 def main(argv):
@@ -29,7 +39,7 @@ def main(argv):
         m = measured.get(name)
         if m is None:
             breaches.append(f"{name}: budgeted, not measured")
-            rows.append(f"| {name} | — | — | — | — | — | not measured |")
+            rows.append(f"| {name} | — | — | — | — | — | — | — | not measured |")
             continue
         over = []
         budget = dict(budget)
@@ -53,11 +63,11 @@ def main(argv):
         rows.append(f"| {name} | {' | '.join(cells)} | {idle} | {'over: ' + '; '.join(over) if over else 'within'} |")
     for name in measured:
         if name not in pages:
-            rows.append(f"| {name} | {measured[name].get('medianMs')} | {measured[name].get('p95Ms')} | {measured[name].get('heapMb')} | {measured[name].get('restFps')} | — | no budget |")
+            rows.append(f"| {name} | {measured[name].get('medianMs')} | {measured[name].get('p95Ms')} | {measured[name].get('heapMb')} | {measured[name].get('restFps')} | {measured[name].get('parkedRestFps', '—')} | {measured[name].get('carryP90', '—')} | — | no budget |")
     print("### Frame and memory budgets\n")
     print(f"Measured at {next(iter(measured.values()), {}).get('width', '?')}×{next(iter(measured.values()), {}).get('height', '?')}, software Skia: measured / budget.\n")
-    print("| page | median ms | p95 ms | heap MB | frames/s at rest | when still | verdict |")
-    print("|---|---|---|---|---|---|---|")
+    print("| page | median ms | p95 ms | heap MB | frames/s at rest | at rest, pointer still | composables a carry's move (p90) | when still | verdict |")
+    print("|---|---|---|---|---|---|---|---|---|")
     print("\n".join(rows))
     if breaches:
         print("\n**Over budget:** " + "; ".join(breaches))

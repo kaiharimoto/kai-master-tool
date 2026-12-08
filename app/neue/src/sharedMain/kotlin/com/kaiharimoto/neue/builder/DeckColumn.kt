@@ -75,8 +75,10 @@ import com.kaiharimoto.mastertool.core.layout.DeckZoom
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -281,6 +283,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
     val zoomTarget = neue.prefs.deckZoom
     LaunchedEffect(zoomTarget) {
         if (glide.shown.isNaN()) return@LaunchedEffect
+        // not ambient: the wheel's zoom glide, frames until it reaches the size asked for
         while (true) {
             val now = withFrameNanos { it }
             // A notch mid-glide restarts this with the frame before it still in hand, so the
@@ -587,6 +590,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
             val edge = with(density) { AUTOSCROLL_EDGE.toPx() }
             val most = with(density) { AUTOSCROLL_STEP.toPx() }
             var last = 0L
+            // not ambient: autoscroll while a card is carried
             while (drag.held != null) {
                 val now = withFrameNanos { it }
                 val dt = if (last == 0L) 16f else ((now - last) / 1_000_000f).coerceAtMost(64f)
@@ -947,7 +951,7 @@ private fun DeckSectionPane(
     val roleKeys = roleKeying.keyOfCell
     val hover = drag.hover?.takeIf { it.section == section && drag.held != null }
     val keying = state.keying(section)
-    val ring by rememberRing(state)
+    val ring = rememberRing(state)
     val aimed = section == DeckSection.SIDE && neue.touchFirst && neue.prefs.poolToSide
     // A section's taps are counted together (rec 11): a double-tap that drifts is still the first card's.
     val taps = rememberTapSurface(repeats = false, key = section)
@@ -971,6 +975,10 @@ private fun DeckSectionPane(
     // The cards glide to the preview's places while a card of this section is carried, and
     // are simply there otherwise, so a re-fit or the groups opening never trails a frame.
     val gliding = drag.held?.from == section
+    // Built afresh with each composition of the pane, and read by each card as it is placed and drawn: through states,
+    // so a card whose own inputs did not change skips its recomposition (F1, docs/PERFORMANCE.md §2).
+    val placerNow = rememberUpdatedState(placer)
+    val rolePiecesNow = rememberUpdatedState(rolePieces)
 
     // The whole pane accepts a drop, label included: aiming at a label is
     // aiming at the section. The grid's own geometry is measured separately,
@@ -1031,7 +1039,7 @@ private fun DeckSectionPane(
         val gridHeight = with(density) { fit.gridHeight.toDp() }
         // The card the bump is over is drawn above its neighbours, so its lift is never
         // tucked under the next card along. Recomposes when the pointer crosses a card, not every frame.
-        val onTop by remember(section, placer.cardWidth, ids.size, restPlaces) {
+        val onTop = remember(section, placer.cardWidth, ids.size, restPlaces) {
             derivedStateOf {
                 val p = motion.point() ?: return@derivedStateOf -1
                 val o = laid.grid?.origin ?: return@derivedStateOf -1
@@ -1169,109 +1177,13 @@ private fun DeckSectionPane(
                 // remembers (its press, its art, its glide) stays with it when the deck is edited.
                 val copyOf = remember(ids) { copyNumbers(ids) }
                 ids.forEachIndexed { position, id -> key(id, copyOf[position]) {
-                    val card = state.index.byId(id)
-                    val keyId = keying.keyAt(position)
-                    val key = keying.keyById(keyId)
-                    val held = drag.held?.let { it.from == section && it.index == position } == true
-                    val covered = state.isolatedKey != null && state.isolatedKey != keyId
-                    val left = restPlaces[position].x
-                    val top = restPlaces[position].y
-                    // Both edges snapped to the pixel, not the corner and the size apart:
-                    // truncating one and rounding the other opened a one-pixel seam
-                    // between flush cards wherever the pitch was fractional.
-                    val l = round(left).toInt()
-                    val t = round(top).toInt()
-                    val r = round(left + fit.cardWidth).toInt()
-                    val b = round(top + fit.cardHeight).toInt()
-                    val zenKey = ZenArrangement.key(section.ordinal, position)
-                    val drawnAt = drawnPlaces[position]
-                    val glide = remember(section) { Animatable(drawnAt, Offset.VectorConverter) }
-                    LaunchedEffect(drawnAt, gliding) {
-                        if (gliding) glide.animateTo(drawnAt, tween(MuMotion.BASE, easing = MuMotion.ease)) else glide.snapTo(drawnAt)
-                    }
-                    Box(
-                        Modifier
-                            .offset {
-                                val o = zen.offsetOf(zenKey)
-                                // In zen the pieces may open or close; at rest this is exactly (l, t),
-                                // or where the preview is taking it while a card is carried.
-                                val d = zen.deep
-                                val g = if (gliding) glide.value else null
-                                val x = if (d > 0f) round(placer.x(position, d, zen.pieceAmount)).toInt() else g?.let { round(it.x).toInt() } ?: l
-                                val y = if (d > 0f) round(placer.y(position, d, zen.pieceAmount)).toInt() else g?.let { round(it.y).toInt() } ?: t
-                                IntOffset(x + o.x.roundToInt(), y + o.y.roundToInt())
-                            }
-                            .size(with(density) { (r - l).toDp() }, with(density) { (b - t).toDp() })
-                            // A selected card over its neighbours, so its frame is seen whole (1.0.41).
-                            // Read as the card is placed: the bump crossing a card, or zen's layers
-                            // shifting, places the cards again and recomposes none of them.
-                            .zIndexAsPlaced {
-                                zen.layerOf(zenKey).takeIf { it > 0f }
-                                    ?: if ((neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true) 2f else if (position == onTop) 1f else 0f
-                            }
-                            // The carried card's own place is the slot it will land in: a faint ghost of it.
-                            .alpha(if (held) 0.3f else if (covered) 0.3f else 1f),
-                    ) {
-                        if (card == null) {
-                            Box(Modifier.fillMaxSize().background(c.ink06)) {
-                                Hatch(Modifier.fillMaxSize(), color = c.ink25)
-                                Box(Modifier.align(Alignment.Center).background(c.paper).padding(2.dp)) {
-                                    Mono(id.value.toString(), color = c.ink, size = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp))
-                                }
-                            }
-                        } else {
-                            val selected = (neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true
-                            val press = rememberPress()
-                            NeueCard(
-                                card = card,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .cardPointer(
-                                        card = card,
-                                        neue = neue,
-                                        drag = drag,
-                                        from = section,
-                                        index = position,
-                                        target = MouseTarget.DECK,
-                                        press = press,
-                                        onAction = { action, at -> CardActions.onDeck(action, at, card, section, position, state, neue) },
-                                        zenKey = zenKey,
-                                        drafting = state.groupDraft != null,
-                                        // Drawing up a group, each tap is its own card's vote: a quick tap on a
-                                        // neighbour counted with the section's would un-vote the first (the red team, 2026-10).
-                                        taps = if (state.groupDraft != null) null else taps,
-                                        scrolls = scrolls,
-                                    ),
-                                motion = {
-                                    // Where the card is at rest: zen's lean works out from there where it has gone.
-                                    val o = laid.restOrigin ?: laid.grid?.origin ?: Offset.Zero
-                                    val moved = zen.offsetOf(zenKey)
-                                    val lean = if (held) LeanPose.REST else motion.poseAt(Offset(o.x + left + moved.x + fit.cardWidth / 2f, o.y + top + moved.y + fit.cardHeight / 2f))
-                                    val pressed = press.pose()
-                                    val deep = zen.deep
-                                    val drift = if (deep > 0f) zenFloat(zen, section, position, rolePieces, keyId, roleKeys.getOrNull(position), zen.time).times(deep) else LeanPose.REST
-                                    val carried = if (zenKey in zen.carrying) HELD_LIFT * deep else 0f
-                                    lean.copy(lift = lean.lift + pressed.lift + carried) + drift
-                                },
-                                format = state.format,
-                                marks = state.marks,
-                                section = section,
-                                // No artwork chip on the card (kai, 1.0.89: "distracting and not necessary"): the
-                                // inspector's arrows and A step the art.
-                                artChip = false,
-                                // In deep zen, the cards picked out to move together.
-                                selected = selected && neue.zen != ZenPhase.DEEP || zen.isSelected(zenKey),
-                                foil = neue.prefs.foil,
-                                // The group's name is on its piece's tab now (1.0.18), not a mark on every card.
-                                marker = null,
-                            )
-                            // Where a finger's add or drop landed (touch swarm, rec 15): a ring inside the
-                            // card for a moment, then gone at once — nothing moves, nothing is re-fitted.
-                            if (ring?.let { it.section == section && it.position == position } == true) {
-                                Box(Modifier.fillMaxSize().border(2.dp, c.ink))
-                            }
-                        }
-                    }
+                    DeckCardSlot(
+                        state = state, neue = neue, drag = drag, section = section, position = position, id = id,
+                        keyId = keying.keyAt(position), roleKey = roleKeys.getOrNull(position),
+                        left = restPlaces[position].x, top = restPlaces[position].y, cardWidth = fit.cardWidth, cardHeight = fit.cardHeight,
+                        drawnAt = drawnPlaces[position], gliding = gliding, placer = placerNow, rolePieces = rolePiecesNow, onTop = onTop,
+                        ring = ring, laid = laid, motion = motion, taps = taps, scrolls = scrolls,
+                    )
                 } }
 
                 // Where a card from elsewhere will land: a 2px ink bar in the gap, on the row the
@@ -1306,6 +1218,141 @@ private fun DeckSectionPane(
             }
         }
         HRule(Modifier.zenQuiet(), color = c.ink)
+    }
+}
+
+/**
+ * One card of a section's grid, in a scope of its own (docs/PERFORMANCE.md §2, F1): the pane recomposes as a carried card
+ * crosses a cell (the preview's order is read there), and until this was split out every card of the deck ran again with it.
+ * Now only the cards whose own inputs changed do — the ones gliding to a new cell. What it draws and does is exactly what the
+ * pane's inline block drew and did; what the pane builds afresh on each composition (the placer, the role pieces) it reads
+ * through states, as the inline block's lambdas read the newest at layout and draw.
+ */
+@Composable
+private fun DeckCardSlot(
+    state: DeckBuilderState,
+    neue: NeueState,
+    drag: NeueDrag,
+    section: DeckSection,
+    position: Int,
+    id: CardId,
+    keyId: String?,
+    roleKey: String?,
+    left: Float,
+    top: Float,
+    cardWidth: Float,
+    cardHeight: Float,
+    drawnAt: Offset,
+    gliding: Boolean,
+    placer: State<PiecePlacer>,
+    rolePieces: State<PieceLayout>,
+    onTop: State<Int>,
+    ring: State<RevealRequest?>,
+    laid: PaneLayout,
+    motion: DeckMotion,
+    taps: TapSurface,
+    scrolls: Boolean,
+) {
+    val c = Mu.colors
+    val density = LocalDensity.current
+    val zen = LocalZen.current
+    val card = state.index.byId(id)
+    val held = drag.held?.let { it.from == section && it.index == position } == true
+    val covered = state.isolatedKey != null && state.isolatedKey != keyId
+        // Both edges snapped to the pixel, not the corner and the size apart:
+    // truncating one and rounding the other opened a one-pixel seam
+    // between flush cards wherever the pitch was fractional.
+    val l = round(left).toInt()
+    val t = round(top).toInt()
+    val r = round(left + cardWidth).toInt()
+    val b = round(top + cardHeight).toInt()
+    val zenKey = ZenArrangement.key(section.ordinal, position)
+        val glide = remember(section) { Animatable(drawnAt, Offset.VectorConverter) }
+    LaunchedEffect(drawnAt, gliding) {
+        if (gliding) glide.animateTo(drawnAt, tween(MuMotion.BASE, easing = MuMotion.ease)) else glide.snapTo(drawnAt)
+    }
+    Box(
+        Modifier
+            .offset {
+                val o = zen.offsetOf(zenKey)
+                // In zen the pieces may open or close; at rest this is exactly (l, t),
+                // or where the preview is taking it while a card is carried.
+                val d = zen.deep
+                val g = if (gliding) glide.value else null
+                val x = if (d > 0f) round(placer.value.x(position, d, zen.pieceAmount)).toInt() else g?.let { round(it.x).toInt() } ?: l
+                val y = if (d > 0f) round(placer.value.y(position, d, zen.pieceAmount)).toInt() else g?.let { round(it.y).toInt() } ?: t
+                IntOffset(x + o.x.roundToInt(), y + o.y.roundToInt())
+            }
+            .size(with(density) { (r - l).toDp() }, with(density) { (b - t).toDp() })
+            // A selected card over its neighbours, so its frame is seen whole (1.0.41).
+            // Read as the card is placed: the bump crossing a card, or zen's layers
+            // shifting, places the cards again and recomposes none of them.
+            .zIndexAsPlaced {
+                zen.layerOf(zenKey).takeIf { it > 0f }
+                    ?: if ((neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true) 2f else if (position == onTop.value) 1f else 0f
+            }
+            // The carried card's own place is the slot it will land in: a faint ghost of it.
+            .alpha(if (held) 0.3f else if (covered) 0.3f else 1f),
+    ) {
+        if (card == null) {
+            Box(Modifier.fillMaxSize().background(c.ink06)) {
+                Hatch(Modifier.fillMaxSize(), color = c.ink25)
+                Box(Modifier.align(Alignment.Center).background(c.paper).padding(2.dp)) {
+                    Mono(id.value.toString(), color = c.ink, size = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp))
+                }
+            }
+        } else {
+            val selected = (neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true
+            val press = rememberPress()
+            NeueCard(
+                card = card,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .cardPointer(
+                        card = card,
+                        neue = neue,
+                        drag = drag,
+                        from = section,
+                        index = position,
+                        target = MouseTarget.DECK,
+                        press = press,
+                        onAction = { action, at -> CardActions.onDeck(action, at, card, section, position, state, neue) },
+                        zenKey = zenKey,
+                        drafting = state.groupDraft != null,
+                        // Drawing up a group, each tap is its own card's vote: a quick tap on a
+                        // neighbour counted with the section's would un-vote the first (the red team, 2026-10).
+                        taps = if (state.groupDraft != null) null else taps,
+                        scrolls = scrolls,
+                    ),
+                motion = {
+                    // Where the card is at rest: zen's lean works out from there where it has gone.
+                    val o = laid.restOrigin ?: laid.grid?.origin ?: Offset.Zero
+                    val moved = zen.offsetOf(zenKey)
+                    val lean = if (held) LeanPose.REST else motion.poseAt(Offset(o.x + left + moved.x + cardWidth / 2f, o.y + top + moved.y + cardHeight / 2f))
+                    val pressed = press.pose()
+                    val deep = zen.deep
+                    val drift = if (deep > 0f) zenFloat(zen, section, position, rolePieces.value, keyId, roleKey, zen.time).times(deep) else LeanPose.REST
+                    val carried = if (zenKey in zen.carrying) HELD_LIFT * deep else 0f
+                    lean.copy(lift = lean.lift + pressed.lift + carried) + drift
+                },
+                format = state.format,
+                marks = state.marks,
+                section = section,
+                // No artwork chip on the card (kai, 1.0.89: "distracting and not necessary"): the
+                // inspector's arrows and A step the art.
+                artChip = false,
+                // In deep zen, the cards picked out to move together.
+                selected = selected && neue.zen != ZenPhase.DEEP || zen.isSelected(zenKey),
+                foil = neue.prefs.foil,
+                // The group's name is on its piece's tab now (1.0.18), not a mark on every card.
+                marker = null,
+            )
+            // Where a finger's add or drop landed (touch swarm, rec 15): a ring inside the
+            // card for a moment, then gone at once — nothing moves, nothing is re-fitted.
+            if (ring.value?.let { it.section == section && it.position == position } == true) {
+                Box(Modifier.fillMaxSize().border(2.dp, c.ink))
+            }
+        }
     }
 }
 

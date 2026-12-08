@@ -60,6 +60,7 @@ fun SeminarBar(h: NeueHolders, modifier: Modifier = Modifier) {
     // The clock, read once a second while it records: nothing asks for frames otherwise.
     var shown by remember { mutableLongStateOf(s.elapsed) }
     LaunchedEffect(s.recorder) {
+        // not ambient: a recording's clock, real content, while a seminar records; paused, the same value writes nothing
         while (true) {
             shown = s.elapsed
             delay(250)

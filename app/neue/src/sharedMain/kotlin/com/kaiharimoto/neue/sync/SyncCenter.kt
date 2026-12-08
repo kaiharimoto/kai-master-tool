@@ -167,6 +167,7 @@ class SyncCenter(private val h: NeueHolders) {
         val b = h.builder
         if (!b.dirty || b.deckId == null || !h.neue.prefs.autoSave) return
         withContext(Dispatchers.Main) { b.save(quiet = true) }
+        // not ambient: waits at most three seconds for the open deck's save before a sync
         repeat(30) { if (!b.dirty) return; delay(100) }
     }
 

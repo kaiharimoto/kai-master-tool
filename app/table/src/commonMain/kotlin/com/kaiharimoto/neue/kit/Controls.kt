@@ -259,6 +259,7 @@ fun Field(
                     var count = 0
                     var lastAt = 0L
                     var lastPos = Offset.Zero
+                    // not ambient: a pointer loop counting a triple click; its frame wait selects the text once
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull() ?: continue

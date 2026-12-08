@@ -41,6 +41,7 @@ internal actual fun PlatformTip(tooltip: @Composable () -> Unit, modifier: Modif
             coroutineScope {
                 var timer: Job? = null
                 awaitPointerEventScope {
+                    // not ambient: a pointer loop; its delay is a tip's 300 ms wait
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         when (event.type) {

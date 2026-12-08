@@ -436,6 +436,27 @@ word on why, never deleted.
   it. Its limit stays where it is.
 - **Size**: S. **Release**: none (tests).
 
+### 48. Publishing the site's files is one commit
+- **What happened** (2026-12-08): the site's icons and page go up through GitHub's contents API, one commit a file, so a
+  first publish of five files starts five Pages builds.
+- **Change**: the publish writes blobs, one tree, one commit and moves the ref (the Git Data API, within the token's
+  Contents scope), so any publish is one commit and one build.
+- **Size**: M. **Release**: desktop.
+
+### 49. Keep Neue running never starts the app in the middle of an install
+- **What happened** (2026-12-08): an update closes the app without the quit file. If the keeper's ten-minute task fires
+  while the installer runs, it starts the old or half-replaced build, whose `alive.json` then fails the new one's check
+  and rolls a good update back: about one update in ten to twenty with the keeper on.
+- **Change**: every update, rollback and restart script holds the quit file while it works and clears it on every way
+  out; a start clears it too. Being built for the next release.
+- **Size**: S. **Release**: desktop.
+
+### 50. Opening the app twice shows the window that is already open
+- **What happened** (2026-12-08): with the data folder's lock, a second start beside a running app waits 20 s unseen
+  and leaves. kai sees nothing happen.
+- **Change**: the second start asks the running one to come to the front, then leaves at once.
+- **Size**: S. **Release**: desktop.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest

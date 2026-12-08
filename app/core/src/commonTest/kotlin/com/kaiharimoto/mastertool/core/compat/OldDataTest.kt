@@ -1962,6 +1962,21 @@ class OldDataTest {
      * its advisor's blocks in a part every build already reads (`opaque`, its provider "anthropic-beta"), which the plain
      * wire never sends back, and its advisor in a key an older build ignores.
      */
+    /**
+     * `docs/operator/REDTEAM.md` S1: a turn from before `ChatTurn.by` has no mark, and its words stay the person's — every
+     * conversation already kept reads as it did.
+     */
+    @Test
+    fun aTurnFromBeforeItsSpeakerWasMarkedIsThePersons() {
+        val json = Json { ignoreUnknownKeys = true }
+        val old = json.decodeFromString(
+            com.kaiharimoto.mastertool.core.ai.AiSession.serializer(),
+            """{"id":"s1","connection":"c1","system":"s","mode":"chat","turns":[{"role":"USER","parts":[{"type":"text","text":"Ash is 33.8%."}],"at":0}]}""",
+        )
+        assertEquals("", old.turns.single().by)
+        assertEquals(listOf("Ash is 33.8%."), old.turns.single().personWords)
+    }
+
     @Test
     fun aConversationFromBeforeTheAdvisorHasNoneAndOneThatUsedItStillReads() {
         val json = Json { ignoreUnknownKeys = true }
@@ -2308,5 +2323,148 @@ class OldDataTest {
         )
         assertEquals(null, com.kaiharimoto.mastertool.core.ai.Compaction.cutAt(convo, keepTokens = 1), "never a cut at the turn answering a call")
         assertTrue(turn.isToolResults)
+    }
+
+    /**
+     * `docs/operator/REDTEAM.md` S5: the operator's inbox and log gained fields (Ai's envelope; a refusal's code, `because`,
+     * `reads`). Every line S4a wrote reads as it did: the app's own message, from "app", locking nothing; a call with no code.
+     */
+    @Test
+    fun anInboxLineAndALogLineFromBeforeAisMessagesReadAsTheyDid() = kotlinx.coroutines.test.runTest {
+        val box = com.kaiharimoto.mastertool.core.operator.OperatorInbox({ 0L })
+        box.restore(sequenceOf("""{"id":7,"at":1765000000000,"kind":"crew_ended","words":"crew c1 finished","about":["crew:c1"]}"""))
+        val m = box.after(0).single()
+        assertEquals("app", m.from)
+        assertFalse(m.isAi)
+        assertEquals(emptyList(), m.taint)
+        assertEquals("", m.thread)
+        assertTrue(com.kaiharimoto.mastertool.core.operator.OperatorLock.targets(m).isEmpty(), "the app's own signals hold nothing")
+        val calls = com.kaiharimoto.mastertool.core.operator.OperatorLog.read(
+            """{"at":1765000000000,"door":"here","address":"127.0.0.1","tool":"desk_crew","input":"op: keep","ok":false,"ms":3,"why":"No crew"}""",
+        )
+        assertEquals("", calls.single().code)
+        assertEquals(emptyList(), calls.single().because)
+        assertEquals(emptyList(), calls.single().reads)
+    }
+
+    /**
+     * REDTEAM X5: a World script's output no longer proves a number. A ledger record written before, CHECKED on `world_run`,
+     * is kept as it was and said with its kind; one beside a real check keeps that check's word.
+     */
+    @Test
+    fun aLedgerRecordAWorldScriptProvedBeforeKeepsItsStatusAndSaysItsKind() {
+        val old = com.kaiharimoto.mastertool.core.ai.evidence.Ledger.read(
+            """[{"entry":"Ash is live 96.0% of the time.","proofs":[{"tool":"world_run","input":"{\"path\":\"lib/odds.js\"}","excerpt":"96.0%","at":1,"deck":"d"}],"status":"CHECKED","checkedAt":1},""" +
+                """{"entry":"Opens 74.2% and bricks 25%.","proofs":[{"tool":"hand_odds","input":"{}","excerpt":"74.2%"},{"tool":"world_run","input":"{}","excerpt":"25%"}],"status":"CHECKED"}]""",
+        )
+        assertEquals(2, old.size)
+        assertEquals(com.kaiharimoto.mastertool.core.ai.evidence.Proven.Status.CHECKED, old[0].status, "kept as it was")
+        assertEquals("computed by a World script, not checked by the app", com.kaiharimoto.mastertool.core.ai.evidence.Ledger.mark(old[0]))
+        assertEquals("checked by hand_odds; a World script's numbers not checked by the app", com.kaiharimoto.mastertool.core.ai.evidence.Ledger.mark(old[1]))
+    }
+
+    /**
+     * G1 (2026-12): a crew's log keeps why its root's run ended (`why`, on `root-idle` and the run's end). A log written before
+     * reads as it did, its end said by nothing; the shape written now reads back its reason.
+     */
+    @Test
+    fun aCrewLogFromBeforeTheEndReasonReadsAsItDidAndTheNewShapeReadsBack() {
+        val before = """
+            {"seq":1,"at":1765000000000,"from":"root","kind":"root-busy"}
+            {"seq":2,"at":1765000001000,"from":"root","kind":"root-idle"}
+            {"seq":3,"at":1765000001000,"from":"supervisor","kind":"budget","text":"The crew's run is over.","state":"over"}
+        """.trimIndent()
+        val old = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(before), live = false)
+        assertTrue(old.over)
+        assertEquals(null, old.overWhy)
+        val now = """
+            {"seq":2,"at":1765000001000,"from":"root","kind":"root-idle","why":"the supervisor stopped cueing: 3 cues in a row changed nothing"}
+            {"seq":3,"at":1765000001000,"from":"supervisor","kind":"budget","text":"The crew's run is over.","state":"over","why":"the supervisor stopped cueing: 3 cues in a row changed nothing"}
+        """.trimIndent()
+        val read = com.kaiharimoto.mastertool.core.ai.crew.CrewFold.fold(com.kaiharimoto.mastertool.core.ai.crew.CrewLog.read(now), live = false)
+        assertEquals("the supervisor stopped cueing: 3 cues in a row changed nothing", read.overWhy)
+    }
+
+    /**
+     * The review of S5: Ai's messages moved to `operator/channel.json` and reads to "id@at" keys. An inbox file written before,
+     * with Ai's lines in it and no channel file, keeps them holding; a `delivered.json` of ids alone is matched to them.
+     */
+    @Test
+    fun anInboxAndItsReadsFromBeforeTheChannelFileStillHold() = kotlinx.coroutines.test.runTest {
+        val box = com.kaiharimoto.mastertool.core.operator.OperatorInbox({ 1765000100000L })
+        box.restore(
+            sequenceOf(
+                """{"id":7,"at":1765000000000,"kind":"crew_ended","words":"crew c1 finished","about":["crew:c1"]}""",
+                """{"id":8,"at":1765000050000,"kind":"ai_done","words":"Done.","about":["crew:c1"],"from":"ai:c1/root","thread":"c1@1","hop":1}""",
+            ),
+        )
+        val ai = box.fromAi()
+        assertEquals(listOf(8L), ai.map { it.id })
+        val read = com.kaiharimoto.mastertool.core.operator.OperatorDeliveries.decode("""{"8":1765000060000}""", ai)!!
+        assertEquals(1765000060000L, read[com.kaiharimoto.mastertool.core.operator.OperatorDeliveries.key(ai.single())])
+        val lock = com.kaiharimoto.mastertool.core.operator.OperatorLock
+        assertNotNull(lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.TARGETED, ai, read, 1765000070000L))
+        assertEquals(null, lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.TARGETED, ai, read, 1765000060000L + lock.WINDOW_MS))
+    }
+
+    /**
+     * The review of G2, C(d): an answer of Ai's kept before `opened` was stamped reads as a thread Claude did not open, so it
+     * holds in full — never the lighter hold an answer in Claude's own thread has.
+     */
+    @Test
+    fun anAnswerKeptBeforeOpenedWasStampedHoldsInFull() = kotlinx.coroutines.test.runTest {
+        val box = com.kaiharimoto.mastertool.core.operator.OperatorInbox({ 1765000100000L })
+        box.restore(
+            emptySequence(),
+            """[{"id":9,"at":1765000050000,"kind":"ai_reply","words":"Done.","about":["crew:c1"],"from":"ai:c1/root","thread":"c1@1","hop":2,"replyTo":1765000040000}]""",
+        )
+        val m = box.fromAi().single()
+        val lock = com.kaiharimoto.mastertool.core.operator.OperatorLock
+        assertEquals(false, m.opened)
+        assertEquals(false, lock.light(m))
+        val read = mapOf(com.kaiharimoto.mastertool.core.operator.OperatorDeliveries.key(m) to 1765000060000L)
+        // Past the light hold's five minutes, within the full thirty: still held.
+        assertNotNull(lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.CHANGING, listOf(m), read, 1765000060000L + lock.LIGHT_MS + 1))
+    }
+
+    /**
+     * G2: the decision log reads the stores as older builds wrote them. A crew's write kept before K6 (no `why`), a proposal
+     * decided with no word of who, and a swarm entry with no `by`: each names no one, and is read as kai's, never as Claude's.
+     */
+    @Test
+    fun decisionsOlderBuildsWroteAreReadAsKaisWhenTheyNameNoOne() {
+        val writes = com.kaiharimoto.mastertool.core.ai.crew.CrewReview.read(
+            """[{"n":1,"task":"t1","role":"worker","tool":"memory","resource":"guide:d1","words":"Added an entry","at":1765000000000,"path":"guides/d1.md","kind":"memory","added":["x"],"state":"kept"}]""",
+        )
+        val crew = com.kaiharimoto.mastertool.core.operator.DecisionLog.crew("c1", writes, "ai/crews/c1/wrote.json").single()
+        assertEquals(com.kaiharimoto.mastertool.core.operator.DecidedWho.UNKNOWN, crew.who)
+        assertTrue(crew.who.kais)
+        val book = com.kaiharimoto.mastertool.core.ai.proposals.ProposalCodec.decode(
+            """{"deckId":"d1","proposals":[{"id":"p1","deckId":"d1","title":"Ash in","ops":[{"op":"add","card":"Ash Blossom & Joyous Spring","count":1}],"state":"declined","decidedAt":1765000000000}]}""",
+        )
+        assertTrue(com.kaiharimoto.mastertool.core.operator.DecisionLog.proposals(book.proposals, "ai/proposals/d1.json").single().who.kais)
+        val journal = com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal.read(
+            """{"n":1,"at":1765000000000,"campaign":"camp1","draft":"a","outcome":"HELD"}""",
+        )
+        assertTrue(com.kaiharimoto.mastertool.core.operator.DecisionLog.swarm(journal, "ai/swarm/camp1/journal.jsonl").single().who.kais)
+    }
+
+    /** REDTEAM R10: `operator/alive.json` gained `serverAt`; a stamp written before reads with the server's time unknown (0). */
+    @Test
+    fun anAliveStampFromBeforeTheServersOwnTimeReadsAsItDid() {
+        val old = com.kaiharimoto.mastertool.core.operator.OperatorAlive.decode("""{"version":"1.2.10","at":1765000000000,"port":47700}""")!!
+        assertEquals("1.2.10", old.version)
+        assertEquals(47700, old.port)
+        assertEquals(0L, old.serverAt)
+        assertTrue("\"1.2.11\"" in com.kaiharimoto.mastertool.core.operator.OperatorAlive.encode(old.copy(version = "1.2.11", serverAt = 5)), "the updater finds its version")
+    }
+
+    /** G3: `operator/readers.json` gained each reader's cadence (`every`); a file written before reads with none expected. */
+    @Test
+    fun readersFromBeforeTheCadenceExpectNothing() {
+        val r = com.kaiharimoto.mastertool.core.operator.OperatorReader.read("""{"claude":{"cursor":41,"at":1765000000000}}""")
+        assertEquals(41L, r.getValue("claude").cursor)
+        assertEquals(0L, r.getValue("claude").every)
+        assertTrue(com.kaiharimoto.mastertool.core.operator.CheckIns.missed(r, 1765000000000L + 30L * 24 * 3_600_000L).isEmpty())
     }
 }

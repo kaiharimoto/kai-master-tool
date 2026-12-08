@@ -226,6 +226,7 @@ class ChromeSurface private constructor(private val process: Process, private va
         var last = -1
         var steady = 0
         val until = System.currentTimeMillis() + 20_000
+        // not ambient: a page in the study's browser watched until it settles, at most 20 s
         while (System.currentTimeMillis() < until) {
             val s = runCatching { Json.parseToJsonElement(eval(PageScripts.SETTLED)).jsonObject }.getOrNull()
             val ready = s?.get("ready")?.jsonPrimitive?.contentOrNull == "complete"
@@ -428,6 +429,7 @@ class ChromeSurface private constructor(private val process: Process, private va
                 .start()
             // The browser writes the port it chose, and its WebSocket's path, once it listens.
             val until = System.currentTimeMillis() + 30_000
+            // not ambient: waits for the study's browser to say its port, at most 30 s
             while (!port.isFile || port.readLines().size < 2) {
                 if (!process.isAlive) error("The browser closed as it started (is another window of it using this profile?).")
                 if (System.currentTimeMillis() > until) {

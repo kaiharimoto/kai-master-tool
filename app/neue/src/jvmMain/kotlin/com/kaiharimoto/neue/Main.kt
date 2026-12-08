@@ -72,6 +72,8 @@ import com.kaiharimoto.mastertool.ui.update.InstallOutcome
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.InstanceLock
+import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.WindowFrames
 import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.CrashJournalWriter
@@ -107,6 +109,13 @@ import kotlin.system.exitProcess
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    // One app on one data folder (REDTEAM R9): a second start — the keeper's, a script's, a double-click — leaves before it
+    // touches a file, so the log, the crash journal and the operator stay the first one's. It waits for the app before it
+    // first (InstanceLock.WAIT_MS): an update's new build starts while the one it replaced may still be letting go.
+    if (!InstanceLock.take(Platform.dataDir)) {
+        System.err.println("Neue Master Tool is still open on ${Platform.dataDir} after ${InstanceLock.WAIT_MS / 1000} s: this start leaves.")
+        exitProcess(0)
+    }
     if (Platform.os == DesktopOs.MAC) MacChrome.prepare()
     // What the app does, written down as it goes: the record of an end the app could not catch (1.1.60).
     DiagnosticLog.started()
@@ -150,6 +159,8 @@ fun main() {
     if (System.getProperty("neue.ambient") == "always") Ambient.alwaysAwake = true
 
     application {
+        // A restart or an update closes through here, flushing what waits to be saved (REDTEAM R8), never a bare exit.
+        DeskLaunch.closeApp = { exitApplication() }
         var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
         // A person's quit (the window's close, the menu's Quit, ⌘Q): Keep Neue running leaves the app closed (K.2b).
         val quit = {
@@ -388,10 +399,15 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // The presenter view (1.0.70): with a second screen, the slides go to a borderless window over
     // it while this window shows the notes, the next slide and the clock.
     LaunchedEffect(Unit) {
+        // not ambient: the screens counted every five seconds, only while Present is open or slides are up
         while (true) {
             // Not while the window is down in the taskbar or the dock, unless slides are up on another
             // screen: nothing else shows the count there, and it is read again the moment the window is back.
-            snapshotFlow { !windowState.isMinimized || h.present.playing != null }.first { it }
+            // Only on Present (docs/PERFORMANCE.md §2): no other page reads the count, and it was a wake-up every five seconds
+            // on every page. Read again the moment Present opens.
+            snapshotFlow {
+                (!windowState.isMinimized && h.neue.page == Page.PRESENT) || (h.presentStarted && h.present.playing != null)
+            }.first { it }
             h.present.screens = runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.size }.getOrDefault(1)
             delay(5_000)
         }
@@ -434,6 +450,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             if (pl != null) PresentAudience(h, com.kaiharimoto.neue.present.rememberSlideContext(h, pl.show.presentation))
         }
     }
+    // not ambient: composes a window for each one shown, not a loop in time; the effects inside are read on their own
     for (me in shown) key(me.id) {
         val full = me.full
         val shownState = if (full == null) {
@@ -475,6 +492,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 window.minimumSize = Dimension(1024, 680)
                 window.background = if (h.neue.prefs.theme == NeueTheme.INK) java.awt.Color.BLACK else java.awt.Color.WHITE
                 // On screen and painted: the window it takes over from may go.
+                // not ambient: the new window's handover, waiting for it to be shown, once a window; it draws nothing itself
                 while (!window.isShowing) delay(16)
                 withFrameNanos { }
                 withFrameNanos { }
@@ -482,9 +500,14 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 // Its frames counted where Skia draws them, and its render API, for the minute line (docs/PERFORMANCE.md §1).
                 WindowFrames.attach(window)
             }
-            // Minimised, nobody can see it: ambient motion stops at once, and the window's return wakes it (docs/PERFORMANCE.md §1).
+            // Minimised, nobody can see it: ambient motion stops at once, and the window's return wakes it (docs/PERFORMANCE.md §1);
+            // and nothing is drawn at all until it comes back, whatever asks (§2.2c).
             LaunchedEffect(shownState) {
-                snapshotFlow { shownState.isMinimized }.collect { if (it) Ambient.gone() else Ambient.input() }
+                snapshotFlow { shownState.isMinimized }.collect { down ->
+                    if (down) Ambient.gone()
+                    MinimisedStop.minimised(window, down)
+                    if (!down) Ambient.input()
+                }
             }
             if (mac) {
                 MacMenuBar(h)

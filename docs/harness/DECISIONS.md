@@ -1,0 +1,107 @@
+# Decisions in force
+
+Written only by the orchestrating session, on `claude/lucid-franklin-yc4auk`. Every build session reads the newest copy
+before each push:
+
+    git fetch origin claude/lucid-franklin-yc4auk && git show FETCH_HEAD:docs/harness/DECISIONS.md
+
+A message can arrive hours late; this file cannot. Where a message and this file disagree, this file wins. Newest
+decisions are at the top of each section, each with its date (UTC).
+
+## Everyone
+
+- 2026-12-08 · A claim names its evidence: a CI run id, a line of kai's log, a test's name, or "my word only". A claim
+  about speed or memory is unproven until kai's PC's log shows it.
+- 2026-12-08 · kai's PC is the configuration of record: Windows 11, Direct3D, a 240 Hz display, Chessy as the persona,
+  docked on the Builder, left overnight while Ai works, often minimized. A rest or speed rule is tested in that state.
+- 2026-12-08 · `main` is 28651ae3 or later; merge it, never rebase.
+- 2026-12-07 · Only the orchestrating session edits `docs/IMPROVEMENTS.md`. Put candidates in your report.
+- 2026-12-07 · Never re-run CI to get green on a test that touches memory, rest or timing of your own change. Say so.
+- 2026-12-07 · The app never updates itself. Claude installs a checked release through `desk_update`, by hand.
+
+## Releases
+
+- Checkpoint 2 (neue-v1.2.21 / v1.4.96): the operator branch after its second review's fixes, and the performance
+  round. It waits on: Chessy resting (frames 0 at rest, minimized 0), the overnight rule (Ai working keeps only the
+  work's own drawing awake), the mesh leak test's numbers, the review's findings A to H.
+- Neue UI ships whole, on both tracks, at the end. No slice is released alone.
+- 2026-12-08: checkpoint 2 is `claude/operator-loop` a53320c0 + `claude/perf` b789453f + its minute-line commit (7ba9b419, cherry-picked) + `claude/harness` 8dca845f, merged on the orchestrator's branch. It is released only after build-app, android-smoke and the Windows soak of kai's configurations (soak=kai) are read on that merge.
+- Nothing else rides along: perf's later commits, the lab, the textbook blocks and Neue UI ship at later checkpoints.
+
+## Operator (`claude/operator-loop`)
+
+- 2026-12-08 · Fix the second review's findings A to H, a test each, on top of 25a0314. No new features before that.
+- 2026-12-08 · The update health check requires the operator's server up when it was on before the update.
+- 2026-12-08 · L5 as built: tray answer, resume and open are held with Keep, Start and PERSON_ONLY for five minutes.
+- After checkpoint 2: AUTONOMY step 3 (paired measures, one-tap feedback), R14. The Windows runner job (#36) is the
+  harness session's.
+- 2026-12-08: "not begun on this desk" and "arrived from another device" count only where Claude at the desk reads or decides (the envelope of Ai's messages, the turn's hold, OperatorKeep). Crew review and Heavy Swarm read real taint only, as on 1.2.20. Every conversation code creates on this desk is marked before anything can spawn. The two meanings are two values in code.
+
+## Performance (`claude/perf`)
+
+- 2026-12-08 · Top: why Chessy never rests on 1.2.20 (235 frames a second visible, 63 minimized, on kai's PC), with
+  file and line before the fix. Then rest shots with persona = chessy at 60, 144 and 240 Hz, and minimized.
+- 2026-12-08 · Faces rest after a minute without input or when unfocused, whether or not Ai works. Same pixels while
+  a person is present.
+- 2026-12-08 · `ChessyMeshLeakTest`: isolate it, keep its limit, ten runs on main and ten on the branch, numbers.
+- Then: F2, the structural table key, Settings by section, the class archive (with its proofs), `LANGUAGE.md` final.
+- 2026-12-08: the per-crew memory growth on kai's PC (about 70–90 MB a crew, partly released after) comes first in the next round: the Windows soak with crews, dispatch-only, before Chessy's pointer rule and the rest.
+- A hosted Windows runner has no real GPU: every summary of a soak says Direct3D there is WARP.
+
+## Neue UI (`claude/neue-ui`)
+
+- 2026-12-08 · Order: the other pages (4b) with the merges and the touch-target test in one push; then read
+  `docs/neue-ui/LAYOUT.md` (claude/neue-ui-material 6c42621) whole; then the builder's panes; then Material
+  (`docs/neue-ui/MATERIAL.md`, c0dc268) as its own slice.
+- 2026-12-08 · The builder is kai's layout 2, One side column. Say before building if a rule cannot be met.
+- 2026-12-08 · Android's launcher icon is Ai's, one icon, no alias; the Logo setting changes the in-app logo only.
+- 2026-12-08 · Site publishing is this branch's, under five conditions: a closed file list held by `SiteLawTest`;
+  take-down leaves the icons and says so; a file the app did not write is named in the confirm; only kai's click;
+  og and icon links point only at the site's own address.
+- 2026-12-07 · Chessy's name is `chessy` in lower case with a Japanese emoticon, terminal style. No logo for her.
+- 2026-12-07 · Captions sit on a paper halo shaped by the glyphs, never a rectangle.
+- 2026-12-07 · Material rests with `Ambient`. The shader path is primary.
+- 2026-12-08: kai's copy-set rule for Fitted stands (sets whole, blocks at most four rows) and outranks LAYOUT.md §6's "never below 90 %". Groups-on is held to "never above the table + 0.5" and "never below the figure in tools/budgets.json"; the share of the plain card is printed, not required.
+- A value that can be typed into must be told apart at rest from one that cannot, in type and spacing only. The model's name in the Ai panel's head is never cut with an ellipsis.
+
+## Harness (`claude/harness`)
+
+- 2026-12-08 · Scope and order: `docs/harness/PLAN.md`. Nothing here widens a permission (AUTONOMY A5).
+- 2026-12-08: kai-desk-idle's budgets are 350/380 ms and 120 MB after one more reading on main. Item 7 (the orchestrator's state file) starts now; item 6 (CLAUDE.md in two) after checkpoint 2 is on main. The neue CI job uploads its test report.
+
+## Ai's harness lab (`claude/ai-lab`)
+
+- 2026-12-08 · kai: improve Ai's own harness by measured A/B trials, first on writing the reader's guide for the
+  open "Raise Moon Labrynth" deck on kai's DeepSeek connection. Trials run inside the app on kai's PC, started and
+  read by Claude through the operator.
+- 2026-12-08 · The repository is public: kai's decks, guides and keys never enter it.
+- 2026-12-08 · A trial works on copies in a lab folder (device-only) and never touches the deck's real guide, book,
+  playbook or ledger, nor the site. Ai cannot start, read or grade a trial.
+- 2026-12-08 · A variant is data, not a build. It becomes the default only on a named trial's numbers and kai's own
+  pick between two unlabelled books. kai's pick outranks every other measure.
+- 2026-12-08 · One trial at a time, never beside a crew, study or campaign; budgets held in code; the daily cap is
+  kai's setting and the operator cannot raise it.
+- 2026-12-08: first trials in order: A/A (the noise floor, reported first), tools scoped to the book's, the skill in the prompt, the style section with and without, DeepSeek effort low against high (lab runs only), the outline instead of chapters, rounds left. One axis a trial, ABBA, five an arm, Quick.
+- The style asset is `core/ai/style/WritingStyle`: TEXT (under 1,500 characters) in every full prompt, BOOK in the write and refactor prompts only, `full()` for the book's prose pass.
+- One push per finished CI run. A fact-check that ran out of steps says so, and lists what it did not check as unchecked.
+
+## The guide as a textbook (`claude/guide-textbook`)
+
+- 2026-12-08 · kai: the guide is to read "like a scientific paper or a textbook": why the deck is good, strengths and
+  weaknesses, the theory behind each card choice and count, the detailed math and ratios, and Simultaneous Equation
+  Cannons taught from zero with visual aids. Long prose is welcome; padding is not.
+- 2026-12-08 · New blocks are additive (an older build shows Unknown). Numbers come from `GuideFacts`, never Ai.
+- 2026-12-08 · A crew began the new chapters on kai's PC with today's blocks (conversation a4eef29a). The new blocks
+  upgrade that book later; they do not wait for it.
+- 2026-12-08 · kai: "you are free to make any changes to the app or harness as you see fit", and "the ultimate goal is
+  to build upon and refine this tool to be a tool that i can continually improve to be the best it can be". Autonomy
+  A5 still holds: sessions never widen their own permissions, budgets or scope.
+- 2026-12-08 · kai: a prose pass, so the writing "doesn't feel overtly ai generated … eloquent and reading
+  flow/rhythm should not be monotonous". It runs after a chapter's facts are settled, rewrites prose only, and code
+  holds every number, card name, proof and non-prose block identical before and after. Style measures are reported,
+  never gates; kai's pick decides, asked as "reads better" apart from "teaches better".
+- 2026-12-08 · kai: the writing style is part of Ai's harness, not only the book's. One source in core, owned by
+  `claude/ai-lab`, read by Ai's prompt for everything it writes at length, by the lab as a variant, and by the book's
+  prose pass (`claude/guide-textbook`). It never touches card names, numbers, tool inputs or the person's own words.
+- 2026-12-08: no Gradle init script pointing at a mirror of Maven Central, in or out of the repository, until kai approves it. A copies chart for one card name stops at 3; a total the Extra Deck cannot hit says so in words. Every report that changes the write skill shows one chapter written through the real BookWriter path.
+

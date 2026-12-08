@@ -97,6 +97,7 @@ fun PresentStage(present: Presentations, ctx: SlideContext, modifier: Modifier =
     val lastMove = remember(pl) { longArrayOf(System.nanoTime()) }
     var idle by remember(pl) { mutableStateOf(false) }
     LaunchedEffect(pl) {
+        // not ambient: presenting: hides the pointer once it has been still IDLE_MS, writing only on a change
         while (true) {
             delay(250)
             val still = System.nanoTime() - lastMove[0] > IDLE_MS * 1_000_000L
@@ -113,6 +114,7 @@ fun PresentStage(present: Presentations, ctx: SlideContext, modifier: Modifier =
     // The frame clock: every frame while a transition, a build, the whole-deck view, the laser
     // or the pen moves; asleep once they have settled, until the next move wakes it.
     LaunchedEffect(pl) {
+        // not ambient: presenting's frame clock, asleep once transitions, builds and the laser have settled
         while (true) {
             withFrameNanos { pl.now = it }
             if (pl.since == 0L) pl.since = pl.now
@@ -428,6 +430,7 @@ private fun NotesPanel(pl: Playing, modifier: Modifier) {
     val next = pl.show.next(pl.cursor)?.let { if (it.slide != pl.cursor.slide) pl.show.slides.getOrNull(it.slide) else null }
     var now by remember { mutableLongStateOf(System.nanoTime()) }
     LaunchedEffect(pl) {
+        // not ambient: the presentation's clock, real content, a step a second while presenting
         while (true) {
             delay(1000 - (System.nanoTime() - pl.startedAt) / 1_000_000 % 1000)
             now = System.nanoTime()

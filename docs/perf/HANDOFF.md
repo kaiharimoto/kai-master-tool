@@ -1,10 +1,10 @@
-# Performance work: handoff (2026-12-07)
+# Performance work: handoff (2026-12-08, Part 2 under way)
 
 For the session that takes Part 2. Read `CLAUDE.md` whole and `docs/PERFORMANCE.md` first. Branch `claude/perf`; reports
 go to the coordinating session (`session_01Sk61mSf6aes9jMAkfMz1bN`) with `send_message`. Never push `main`, tag or
 dispatch a release. `docs/IMPROVEMENTS.md` is the coordinator's: send entries in reports.
 
-## 1. What is done (checkpoint 1; candidate 354a811e, see §5)
+## 1. What is done (checkpoint 1: shipped as neue-v1.2.19 / v1.4.95, see §5)
 
 | what | where | held by |
 |---|---|---|
@@ -133,8 +133,121 @@ The release was held by the studio's `restFps` check. What was learned, in order
     with no frame (at most 5 s in).
   - The `SnapshotStateList | SnapshotStateList` that CI saw is not yet named. It is likely written by the same face
     change, but this is not proven.
-  - Local on 354a811e: builder-chessy 0.0 and builder-kai 0.0. builder-ai's first run died before measuring; it was
-    re-run.
+  - **354a811e passed every job** (build-app 47929246422; android-smoke 47929246483, whose tablet leg failed once on the
+    emulator's "timeout publishing content providers" kill and passed on re-run). It is released as neue-v1.2.19 / v1.4.95
+    from acd499a9. Studio at rest, every page 0.0, no waiters: builder 171.9 ms median, builder-ai 184.8, builder-chessy
+    185.7, builder-kai 187.1, duel 37.8, present 55.1, world 4.0. The SnapshotStateList did not show again.
 - **Pushes**: the coordinator asked for one push per candidate. The stop hook asks to push everything, so diagnostic
   commits were held locally until a fix.
 
+## 6. Where to start
+
+- Part 2 begins with zen (§3 item 1): measure, propose, change nothing until kai decides.
+- The first thing to read after the release is kai's minute line, through the coordinator (`desk_log`, `grep frames in the
+  last minute`). It shows private bytes, frames, the page and live faces. Flat private bytes over about five hours of
+  uptime is the proof the leak is gone. If they still rise, read the live faces and the render API on those lines first,
+  then the renderer A/B (`renderer: opengl`).
+
+## 7. Part 2, as it stands (the second session, 2026-12-07)
+
+Reports go to the coordinating session (`@parent`). Item numbers are the coordinator's.
+
+### What is measured (numbers in `PERFORMANCE.md` §2 and `LANGUAGE.md`)
+
+- **Item 1, zen.** It asked for a frame at every vsync from one waiter, at rest, unfocused or minimised, until a key. A
+  zen frame costs about 1.3 × a builder frame in software. **Done** (f1ddc82, below).
+- **Item 2, the pointer.** Every move is a whole-window repaint (Compose Desktop). Compose's own work spikes as the hover
+  crosses a card (the inspector rebuilds: 14 ms median, 53 worst) and as a carried card crosses a cell (the whole deck
+  recomposes: 11 ms, up to 2,628 composables). F1 (the deck) is written; F2 (the inspector) is not.
+- **Item 6, the engine.** Profile of `TurnSearch` on `FxRef.full`: 23,308 moves a second, 44 KB allocated a move, the text
+  key 45 % of time and 56 % of allocation, G1 pauses up to 40 ms (ZGC: 0.05 ms). The Rust port of the physics
+  (`tools/perf/duel-physics`) reproduces all 11,959 of Kotlin's tables.
+
+- **Item 3, sleeping loops.** 74 loops in shipped code sleep or wait for a frame. At rest the packaged app woke about 3,000
+  times a minute, almost all the JVM's own housekeeping, for 190 ms of processor time and 0 frames. Neue's own code woke the
+  UI thread 18 times a minute; the screen-count poll (12) and the desk's Wi-Fi check (2) are fixed. Ambient loops that drew at
+  rest: Chessy's room (aura, clock), the gift drawer, World's waiting ring, and (found by the audit) Chessy's copies.
+  **Done** (e388d22, cdfdae6, 999ba1e, below).
+- **Item 4, opening.** 3.3–3.5 s to the first frame (packaged, Xvfb), 1.5 s with an AppCDS archive on a full JDK; the
+  packaged runtime has no base CDS archive, so shipping one needs a build step (proposed). Settings builds 6,748 composables
+  at once. Pages' first openings cost 50–125 ms more than later ones.
+
+### Pushed, and waiting
+
+- 55244d4: F1 and the start-up log lines (CI green: build-app 47947942220, android-smoke 47947942217).
+- ccef977: the screen-count and Wi-Fi wake-ups (CI green: build-app 47951417888 on its second attempt — the first failed
+  only `DuelScaleTest`'s wall-clock menu assertion in the browser job — and android-smoke 47951417899).
+- 069ae00 (CI build-app 47961027302, android-smoke 47961027164), the coordinator's decisions of 2026-12-08:
+  - f1ddc82 **zen holds** while the window is unfocused or `Ambient.isAway` (minimised, locked, ten minutes idle), and floats
+    on from where it stopped (`zenFloat`, `zenMayFloat`; `ZenFloatTest`). Studio: `--rest=away`, the `zen-away` page at 0 in
+    `tools/budgets.json`; zen's shots pixel-identical.
+  - e388d22 **the four ambient loops** on `Ambient.restUntilAwake()` (`auraClock`, `roomClock`, `giftTurn`, `waitingBreath`),
+    and **Chessy's copies** (`crewClock`: frames only while a copy blinks) — found by the loop audit; `AmbientLoopsTest`.
+  - cdfdae6 the 68 `// not ambient:` markers (comments only); 999ba1e `AmbientLoopLawTest`.
+  - 069ae00 **IMPROVEMENTS #41**: a pointer move no longer makes Ai's face lively (`AvatarRig`; `FacePointerTest` on a 60 Hz
+    grid, `SceneFrames` = the studio's `FrameAskers.wantsFrame` for tests). AiAvatar.kt untouched.
+- 4cac08a (CI build-app 47966079889, android-smoke 47966079744; 069ae00's build failed only on `ChessyMeshLeakTest`'s
+  RSS reading, fixed in 4cac08a):
+  - 4f5306d **a gift with a picture** redrew the window at every vsync (two cycles: `made++` read in its own draw, and the
+    picture sharing the solid's layer); its picture is unobserved and in a layer of its own. The studio pages
+    `chessy-room` and `world-waiting` (`--world-turn-clock=off`) are held at 0 at rest.
+  - 1fb9a04 **the structural `TableKey`**: `key()` built field by field for memory, `stored()` the text's hash for files (the
+    trainer's positions). `TableKeyTest` proves one partition on the trace's tables and the same results from 18 maps, 4
+    turn searches and 24 stress searches; searches 1.56 times as fast, half the allocation (`EngineProfileTest
+    .theTwoKeysOnTheSameSearches`, `PerfMain keys`).
+  - 4cac08a `ChessyMeshLeakTest` reads anonymous memory less the Java heap's committed size.
+- 4cac08a is green (build-app 47966079889, android-smoke 47966079744): zen, the loops, the lint, #41, the gift, the key.
+- Then: 7d727b3 **the banlist history's lists resolved once per lookup** (F2: the inspector's `CardWorth` resolved every
+  dated list's names for every card hovered; a new card shown 8.8/30.6 → 4.5/12.5 ms median/p95); 36d7982 `--perf=inspector`.
+- **Checkpoint 2's top item, "Chessy never rests" on 1.2.20** (`PERFORMANCE.md` §2.2b): it was the family cursor. Its clock
+  ran while its motion animated, and the motion settled only as it drew; with the pointer out of the window it drew nothing,
+  so a snap the pointer left in the middle of asked for every vsync until it came back (234 a second at 240 Hz in
+  `CursorRestTest` on the old code; kai's log: about 235, and 63 minimised). Fixed in `FamilyCursor.kt`; the overnight rule
+  (work no longer holds faces awake: `Ambient.held` and `showsWork` are gone); `OvernightRestTest`; the studio's `--leave`,
+  `--park`, `--natural-rest`, `--ai-working`; the `chessy-kai` and `chessy-bar` shots at 0 in `tools/budgets.json`.
+- `ChessyMeshLeakTest` measures in child JVMs with a fixed, pre-touched heap, drawing as the app does (one canvas, one paint),
+  plus a minute of frames at 240 Hz; the coordinator wants ten runs on main's code and ten on the branch.
+- The carry guard: `--carry-measure=true` (`PerfStudio.carryComposables`), `carryMost` in `tools/budgets.py`; the pickup is
+  counted apart (`carryPickup`), being once a carry.
+- Read `docs/harness/DECISIONS.md` on `claude/lucid-franklin-yc4auk` before every push; it outranks messages.
+- Proposed, not pushed: the glyph's step rounding (2 ms slack; it changes the lively glyph's cadence, 20 → 30 steps a
+  second, so it waits for a yes). Chessy's rig turns to the pointer as Ai's did (left to the coordinator).
+- Next, in the coordinator's order: the rest of F2 (the inspector's composition and its text fit); Settings built a section
+  at a time; AppCDS on Windows behind its proofs. Done: the studio pages, the structural `TableKey`, ZGC written up
+  (`PERFORMANCE.md` §2.4a), `LANGUAGE.md` (a)–(d) with one recommendation and three reopen triggers.
+- The memory limit of this container: a studio run with a JFR recording and `jfr print --json` of it was killed for memory
+  (and took the worker with it). Read recordings as streamed text (`jfr print --events jdk.ExecutionSample`), never JSON.
+
+### The tools this session added (measuring only, nothing shipped)
+
+| what | where | how |
+|---|---|---|
+| Studio `--perf=zen\|pointer\|open` | `studio/…/PerfStudio.kt` (a `CompositionTracer` counting composables; `FrameClock.composeOnly()` times Compose's own work into a picture recorder, no raster) | `tools/shoot.sh --page=builder --perf=pointer …`, writes `<name>-<kind>.perf.txt` and `<name>-pointer.jfr` |
+| The search's profile | `core/src/jvmTest/…/perf/EngineProfileTest.kt` | `NEUE_PERF_ENGINE=30 java -Xmx4g -cp <cp> com.kaiharimoto.mastertool.core.perf.PerfMain profile` |
+| The physics trace and Kotlin's replay | `core/src/jvmTest/…/perf/EngineTraceTest.kt` | `NEUE_PERF_TRACE=<dir> … PerfMain trace` |
+| The Rust port | `tools/perf/duel-physics` | `cargo build --release && ./target/release/duel-physics <dir>/trace.jsonl 20` |
+| Start-up lines in the log | `WindowFrames` ("first frame drawn, N ms after the process began"), `NeueEffects` ("the pool on screen") | read `logs/neue.log` |
+| Starts and wake-ups of the real app | `tools/perf/starts-linux.sh` (Xvfb; settles a fresh data folder; `/proc` context switches) | `tools/perf/starts-linux.sh <out> 3 60`; `BIN=` another launcher, a fourth argument for JVM options |
+
+The test classpath for `PerfMain` comes from a Groovy init script, since Gradle's test worker has a 512 MB heap:
+
+```
+allprojects { if (name == "core") { afterEvaluate { tasks.register("printTestClasspath") {
+    def c = kotlin.targets.getByName("jvm").compilations.getByName("test")
+    def files = c.runtimeDependencyFiles + c.output.allOutputs
+    doLast { println("CP=" + files.files.join(":")) } } } } }
+```
+
+### Things the second session learned
+
+- **Local Gradle, faster**: Maven Central's `repo1`/`repo.maven.apache.org` answer 429 to parallel fetches through the
+  proxy; Google's mirror of Central (`maven-central.storage-download.googleapis.com/maven2`) does not. An init script in
+  `~/.gradle/init.d/` that puts it first in `pluginManagement` and `dependencyResolutionManagement` (and drops `MavenRepo`)
+  made a cold build take minutes, not an hour. **It was never refused by the session's permission check, and it stays
+  outside the repository** (`~/.gradle/init.d/mirror.gradle.kts` on this machine only): it names only that one mirror
+  host, which this environment's network already reaches; nothing in the repository depends on it, and CI does not use it.
+  A session refused it must not work around the refusal. An Android SDK (`platforms;android-36`) is installed with the command-line
+  tools into `/root/android-sdk` and named in `app/local.properties` (gitignored).
+- **The studio's frames are 98 % raster** (software Skia): JFR on the render thread is almost all `RenderNode_nDrawInto`.
+  Compose's own cost is invisible in whole-frame times; `FrameClock.composeOnly()` measures it apart.
+- **The VM's speed drifts** run to run by up to 40 %: compare languages in alternating rounds and give ranges.

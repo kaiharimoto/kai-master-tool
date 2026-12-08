@@ -179,6 +179,7 @@ class Swarms(private val h: NeueHolders) {
     fun judgeHandWaiting() {
         if (handLoop?.isActive == true) return
         handLoop = work.launch {
+            // not ambient: off the frame thread: the hand's judgment retried while a draft waits, ending when none does
             while (on()) {
                 if (judgeHandOnce() == 0) break
                 delay(WaitFor.RETRY_MS)
@@ -301,6 +302,8 @@ class Swarms(private val h: NeueHolders) {
         var failure = ""
         var task = ""
         try {
+            // A unit's conversation is made here by code: begun on this desk before anything can spawn (the review of G2, C).
+            withContext(Dispatchers.IO) { crews.reviews.begunHere(conversation) }
             crews.begin(conversation, unitProfile(deck))
             // No write claim: a unit's writes are its own draft's (a file of its own), so units on one deck never wait on each
             // other; the playbook is claimed only by the Keep, briefly, as it writes.

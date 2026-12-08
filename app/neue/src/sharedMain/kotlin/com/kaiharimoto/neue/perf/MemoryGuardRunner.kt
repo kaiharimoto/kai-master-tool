@@ -40,6 +40,7 @@ suspend fun NeueHolders.guardMemory() {
     val rise = MemoryRise()
     var roseSaid = false
     restartedNote(data)?.let { withContext(Dispatchers.Main) { neue.note = it } }
+    // not ambient: off the frame thread: the memory guard's reading each EVERY_MS, writing only a note
     while (true) {
         delay(EVERY_MS)
         val r = withContext(Dispatchers.IO) { DiagnosticSystem.guardReading() } ?: continue

@@ -138,6 +138,7 @@ class Seminars(private val h: NeueHolders) {
         }
         hooks = scope.launch { listen(r) }
         scope.launch {
+            // not ambient: off the frame thread: the working copy saved each SAVE_MS while a seminar records
             while (recorder === r) {
                 delay(SAVE_MS)
                 if (recorder === r) saveWorking(r.finish())
@@ -150,6 +151,7 @@ class Seminars(private val h: NeueHolders) {
     private suspend fun openMic(r: SeminarRecorder, id: String) {
         val raw = SeminarAudio.rawOf(File(dataDir, SeminarPaths.audio(deck, id)))
         var m: LiveMic? = null
+        // not ambient: the microphone tried again MIC_TRIES times as a seminar begins
         for (attempt in 0 until MIC_TRIES) {
             if (attempt > 0) delay(MIC_RETRY_MS)
             m = withContext(Dispatchers.IO) {
@@ -302,9 +304,11 @@ class Seminars(private val h: NeueHolders) {
             var spent = 0L
             listening = Listening(deck, id, at, total)
             try {
+            // not ambient: off the frame thread: a seminar's sound transcribed, giving Whisper to another microphone first
             while (true) {
                 ensureActive()
                 // The microphone in use (the duel's push-to-talk, Ai's voice) shares Whisper: it goes first.
+                // not ambient: off the frame thread, waiting for another microphone to give Whisper back; it draws nothing
                 while (Mic.owner != null && Mic.owner != Mic.SEMINAR) delay(YIELD_MS)
                 val n = minOf((buf.size - size).toLong(), rd.framesLeft)
                 if (n > 0) {

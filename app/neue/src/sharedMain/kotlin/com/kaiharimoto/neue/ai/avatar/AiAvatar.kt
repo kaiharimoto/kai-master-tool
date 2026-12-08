@@ -98,7 +98,7 @@ fun AiAvatar(
             // Calm (only a slow breath moving), a step every ~65 ms instead of every frame (the red team, 2026-10, as
             // Chessy's): it asked for a frame for ever, asleep too, and each one repaints the whole window.
             val every = if (rig.lively) frame else CALM_STEP
-            // At rest (`Ambient`: no input for a minute, or the window unfocused, and Ai not working) the face holds
+            // At rest (`Ambient`: no input for a minute, or the window unfocused, whether or not Ai works) the face holds
             // the frame it last drew and asks for nothing until it wakes (docs/PERFORMANCE.md §1).
             // It finishes settling first (falling asleep as rest begins), for at most REST_SETTLE_NS.
             if (!Ambient.awake) {

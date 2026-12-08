@@ -147,30 +147,32 @@ class BanlistHistory(val region: Format, lists: List<LimitationList>) {
 
     /** [card]'s status on [date], through [lookup] where given (see [LimitationList.match]); null when no list was in force. */
     fun statusOf(card: Card, date: String, lookup: ((String) -> Card?)? = null): BanStatus? {
-        val list = asOf(date) ?: return null
-        return if (lookup == null) list.statusOf(card) else statusOn(list, card, lookup)
+        val i = lists.indexOfLast { it.start <= date }
+        if (i < 0) return null
+        return if (lookup == null) lists[i].statusOf(card) else statusOn(i, card, lookup)
     }
 
     /**
      * The card written [name] through every list, from the first that names it: each stretch at one status. Empty
      * when no list ever named it (unlimited throughout).
      */
-    fun historyOf(name: String): List<BanSpell> = spells { it.statusOf(name) to it.names(name) }
+    fun historyOf(name: String): List<BanSpell> = spells { i -> lists[i].statusOf(name) to lists[i].names(name) }
 
     /** [card]'s history; with [lookup], names the pool resolves to the card count too (a name written another way). */
     fun historyOf(card: Card, lookup: ((String) -> Card?)? = null): List<BanSpell> =
-        spells { list ->
+        spells { i ->
+            val list = lists[i]
             if (lookup == null) list.statusOf(card) to list.names(card.name)
-            else statusOn(list, card, lookup) to (list.names(card.name) || namedAs(list, card, lookup))
+            else statusOn(i, card, lookup) to (list.names(card.name) || card.id in reached(i, lookup))
         }
 
-    private fun spells(read: (LimitationList) -> Pair<BanStatus, Boolean>): List<BanSpell> {
-        val first = lists.indexOfFirst { read(it).second }
+    private fun spells(read: (Int) -> Pair<BanStatus, Boolean>): List<BanSpell> {
+        val first = lists.indices.firstOrNull { read(it).second } ?: -1
         if (first < 0) return emptyList()
         val out = mutableListOf<BanSpell>()
         for (i in first until lists.size) {
             val list = lists[i]
-            val s = read(list).first
+            val s = read(i).first
             val last = out.lastOrNull()
             if (last != null && last.status == s) {
                 out[out.size - 1] = last.copy(lists = last.lists + list.title)
@@ -183,17 +185,37 @@ class BanlistHistory(val region: Format, lists: List<LimitationList>) {
         return out
     }
 
-    private fun statusOn(list: LimitationList, card: Card, lookup: (String) -> Card?): BanStatus {
+    private fun statusOn(i: Int, card: Card, lookup: (String) -> Card?): BanStatus {
+        val list = lists[i]
         if (list.names(card.name)) return list.statusOf(card.name)
-        for ((name, s) in list.statuses) {
-            val c = lookup(name) ?: continue
-            if (c.id == card.id || card.id in c.passcodes) return s
-        }
-        return BanStatus.UNLIMITED
+        return reached(i, lookup)[card.id] ?: BanStatus.UNLIMITED
     }
 
-    private fun namedAs(list: LimitationList, card: Card, lookup: (String) -> Card?): Boolean =
-        list.statuses.keys.any { n -> lookup(n)?.let { c -> c.id == card.id || card.id in c.passcodes } == true }
+    /** Each list's names resolved by the last lookup asked ([reached]), built once a list: an immutable snapshot. */
+    private class Reached(val by: (String) -> Card?, val lists: List<Map<CardId, BanStatus>?>)
+
+    @kotlin.concurrent.Volatile
+    private var resolved: Reached? = null
+
+    /**
+     * The ids list [i]'s names reach through [lookup] (each resolved card's own and its printings'), with the status of
+     * the first name in the list's order to reach each: a card's status where the list names it another way is the first
+     * such name's, as it always was. Built once a list for each lookup, not again for every card read: the inspector read
+     * every list's names through the pool for every card hovered (docs/PERFORMANCE.md §2.3, F2). Read from more than one
+     * thread: each snapshot is complete before it is published, and two threads at worst build one list twice.
+     */
+    private fun reached(i: Int, lookup: (String) -> Card?): Map<CardId, BanStatus> {
+        val now = resolved?.takeIf { it.by == lookup }
+        now?.lists?.get(i)?.let { return it }
+        val out = HashMap<CardId, BanStatus>()
+        for ((name, s) in lists[i].statuses) {
+            val c = lookup(name) ?: continue
+            out.getOrPut(c.id) { s }
+            for (p in c.passcodes) out.getOrPut(p) { s }
+        }
+        resolved = Reached(lookup, (now?.lists ?: List(lists.size) { null }).toMutableList().also { it[i] = out })
+        return out
+    }
 
     companion object {
         /** What moved between [from] and [to]: every name either list carries whose status differs. */

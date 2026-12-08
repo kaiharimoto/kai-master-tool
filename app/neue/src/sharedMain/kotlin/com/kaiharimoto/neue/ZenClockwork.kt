@@ -3,7 +3,10 @@ package com.kaiharimoto.neue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalWindowInfo
+import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.runtime.withFrameNanos
 import com.kaiharimoto.mastertool.core.motion.ZenClock
 import com.kaiharimoto.mastertool.core.motion.ZenPhase
@@ -40,6 +43,7 @@ internal fun ZenClockwork(h: NeueHolders) {
         // The bar's Zen switch (1.0.16): off, zen comes only when asked for (Z).
         if (!h.zenAuto || !neue.prefs.autoZen) return@LaunchedEffect
         h.lastInput = System.nanoTime()
+        // not ambient: zen's idle clock sleeps to its next phase, waits once deep, writes only a deeper phase
         while (true) {
             // A menu, a dialog or a card in the hand is someone doing something.
             if (h.drag.held != null || neue.overlayOpen || h.updates.dialogOpen) h.lastInput = System.nanoTime()
@@ -112,16 +116,39 @@ internal fun ZenClockwork(h: NeueHolders) {
         }
     }
     val floating by remember { derivedStateOf { h.zen.deep > 0f } }
+    // The float is the window's to see (docs/PERFORMANCE.md §2.2): it holds still where it last drew the moment this window
+    // loses focus or Ambient is away (minimised, the session locked, ten minutes since the last input), and any input floats it
+    // on from there. While it floats nothing differs: the same clock, the same frames.
+    val focused by rememberUpdatedState(LocalWindowInfo.current.isWindowFocused)
     LaunchedEffect(floating) {
-        var last = 0L
-        while (floating && h.zen.deep > 0f) {
-            withFrameNanos { now ->
-                if (last != 0L) h.zen.time += ((now - last) / 1e9f).coerceIn(0f, 0.1f)
-                last = now
-            }
+        zenFloat(floating = { floating && h.zen.deep > 0f }, mayFloat = { zenMayFloat(focused) }) { h.zen.time += it }
+    }
+}
+
+/**
+ * Zen's float clock: [advance] by each frame's time, at most a tenth of a second, while [floating]. While [mayFloat] is
+ * false it asks for no frame (one asked for before the hold may still be drawn) and waits, and takes up where it stopped:
+ * the time held is not the float's (ZenFloatTest).
+ * Both are read as snapshot state.
+ */
+internal suspend fun zenFloat(floating: () -> Boolean, mayFloat: () -> Boolean, advance: (Float) -> Unit) {
+    var last = 0L
+    // not ambient: holds by its own rule, zenMayFloat (unfocused, or Ambient away); ZenFloatTest
+    while (floating()) {
+        if (!mayFloat()) {
+            snapshotFlow { mayFloat() }.first { it }
+            last = 0L
+        }
+        withFrameNanos { now ->
+            // A frame asked for before the hold began, drawn after it, moves nothing.
+            if (last != 0L && mayFloat()) advance(((now - last) / 1e9f).coerceIn(0f, 0.1f))
+            last = now
         }
     }
 }
+
+/** Whether zen's float may move now: the window focused and Ambient not away (minimised, locked, ten minutes idle). */
+internal fun zenMayFloat(focused: Boolean): Boolean = Ambient.alwaysAwake || (focused && !Ambient.isAway)
 
 /** Zen's fades, in milliseconds: a breath in, a longer one for the deck to come forward, and back a little slower. */
 private const val ZEN_IN = 1400

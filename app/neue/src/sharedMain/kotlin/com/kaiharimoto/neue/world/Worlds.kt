@@ -360,6 +360,7 @@ class Worlds(val dir: File) {
             val frame = 16L
             val perFrame = maxOf(cps * frame / 1000.0, text.length / (MAX_TYPING_MS / frame.toDouble())).toInt().coerceAtLeast(1)
             var n = 0
+            // not ambient: Ai's code typed into the editor once, to its end
             while (n < text.length && !skipTyping && !stopAsked && !takenOver) {
                 n = minOf(text.length, n + perFrame)
                 editorText = text.take(n)

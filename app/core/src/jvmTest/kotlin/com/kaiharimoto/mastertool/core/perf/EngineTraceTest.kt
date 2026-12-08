@@ -1,0 +1,225 @@
+package com.kaiharimoto.mastertool.core.perf
+
+import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
+import com.kaiharimoto.mastertool.core.duel.DuelRules
+import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.Outcome
+import com.kaiharimoto.mastertool.core.duel.PileKind
+import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
+import com.kaiharimoto.mastertool.core.duel.effects.FxPlay
+import com.kaiharimoto.mastertool.core.duel.effects.FxRef
+import com.kaiharimoto.mastertool.core.duel.effects.FxTable
+import com.kaiharimoto.mastertool.core.duel.effects.FxWalker
+import kotlinx.serialization.builtins.ListSerializer
+import java.io.File
+import java.lang.management.ManagementFactory
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * The duel's physics as a trace, for the language comparison (docs/perf/LANGUAGE.md): seeded walks over the reference table
+ * ([FxRef.full]), each engine move's actions as the engine made them, with the table it started from. A port of the physics
+ * (`DuelRules`) in another language replays the same actions from the same tables and must reach the same [canon] after
+ * every move; both are then timed on the same work.
+ *
+ * Measuring only: it runs when `NEUE_PERF_TRACE` names the folder to write to (`trace.jsonl`, `kotlin.txt`).
+ */
+class EngineTraceTest {
+    /** One engine move: the table before it (the walk's first only, else null: it is the last move's result) and its actions. */
+    private class Step(val start: DuelState?, val actions: List<DuelAction>, val canon: Long, val structural: Long)
+
+    private fun walks(seeds: LongRange, steps: Int): List<Step> {
+        val out = ArrayList<Step>()
+        for (seed in seeds) {
+            val r = Random(seed)
+            var t: FxTable = FxWalker.start(seed).second
+            val choose = FxWalker.chooser(r, cancelOneIn = 0)
+            var first = true
+            repeat(steps) {
+                val seat = FxEngine.next(t)
+                val moves = FxEngine.moves(t, seat)
+                if (moves.isEmpty()) return@repeat
+                val p = FxEngine.play(t, seat, moves[r.nextInt(moves.size)], choose)
+                if (p is FxPlay.Done && p.actions.isNotEmpty()) {
+                    out += Step(if (first) t.state else null, p.actions, hash(canon(p.state)), structural(p.state))
+                    first = false
+                    t = FxTable(p.state, p.fx, t.book, t.facts, t.seed)
+                }
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun physicsTrace() {
+        val dir = System.getenv("NEUE_PERF_TRACE")?.let(::File) ?: return
+        dir.mkdirs()
+        val steps = walks(1L..400L, 60)
+        val json = DuelCodec.json
+        // The trace, one move a line: {"start": table or null, "actions": [...], "canon": hash}.
+        dir.resolve("trace.jsonl").bufferedWriter().use { w ->
+            steps.forEach { s ->
+                w.write("{\"start\":")
+                w.write(s.start?.let { json.encodeToString(DuelState.serializer(), it) } ?: "null")
+                w.write(",\"actions\":")
+                w.write(json.encodeToString(ListSerializer(DuelAction.serializer()), s.actions))
+                w.write(",\"canon\":\"${java.lang.Long.toUnsignedString(s.canon)}\",\"structural\":\"${java.lang.Long.toUnsignedString(s.structural)}\"}\n")
+            }
+        }
+        // What kinds of action the physics is asked to make, so the port covers every one.
+        val kinds = steps.flatMap { s -> s.actions.map { it::class.simpleName } }.groupingBy { it }.eachCount()
+        // The trace replayed by DuelRules alone, as the port will replay it: the canon must match the engine's after each move.
+        val tables = ArrayList<DuelState>(steps.size)
+        var state: DuelState? = null
+        for (s in steps) {
+            var at = s.start ?: state!!
+            for (a in s.actions) at = (DuelRules.apply(at, a, null) as Outcome.Ok).state
+            assertEquals(s.canon, hash(canon(at)), "the physics alone reaches the engine's table")
+            tables += at
+            state = at
+        }
+        // Timed: the same replay again and again (warm), then the keys of every table.
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val id = Thread.currentThread().id
+        val actions = steps.sumOf { it.actions.size }
+        fun replay(): Long {
+            var sum = 0L
+            var st: DuelState? = null
+            for (s in steps) {
+                var at = s.start ?: st!!
+                for (a in s.actions) at = (DuelRules.apply(at, a, null) as Outcome.Ok).state
+                sum += at.turn
+                st = at
+            }
+            return sum
+        }
+        fun keys(): Long { var sum = 0L; for (t in tables) sum += hash(canon(t)); return sum }
+        fun structuralKeys(): Long { var sum = 0L; for (t in tables) sum += structural(t); return sum }
+        // The structural key must tell apart exactly the tables the text does, on this trace.
+        val byText = HashMap<Long, Long>()
+        for (t in tables) {
+            val k = hash(canon(t))
+            val st = structural(t)
+            val was = byText.put(k, st)
+            check(was == null || was == st) { "the structural key differs on equal tables" }
+        }
+        check(byText.values.toSet().size == byText.size) { "the structural key joins tables the text keeps apart" }
+        val lines = ArrayList<String>()
+        lines += "moves ${steps.size}, actions $actions, kinds $kinds"
+        for ((label, op, unit) in listOf(Triple("physics", ::replay, actions), Triple("keys", ::keys, tables.size), Triple("keys (structural)", ::structuralKeys, tables.size))) {
+            val w0 = System.nanoTime()
+            while (System.nanoTime() - w0 < 20_000_000_000L) op()
+            val rates = ArrayList<Double>()
+            var bytes = 0L
+            val gcs = ManagementFactory.getGarbageCollectorMXBeans()
+            val gc0 = gcs.sumOf { it.collectionTime }
+            val n0 = gcs.sumOf { it.collectionCount }
+            repeat(20) {
+                val b0 = threads.getThreadAllocatedBytes(id)
+                val t0 = System.nanoTime()
+                op()
+                rates += unit * 1e9 / (System.nanoTime() - t0)
+                bytes += threads.getThreadAllocatedBytes(id) - b0
+            }
+            rates.sort()
+            lines += "$label: median ${"%.0f".format(rates[10])} a second (best ${"%.0f".format(rates.last())}), ${bytes / (20L * unit)} bytes allocated each, " +
+                "${gcs.sumOf { it.collectionCount } - n0} collections taking ${gcs.sumOf { it.collectionTime } - gc0} ms over 20 passes"
+        }
+        // Each move's time, every move of 20 passes: the tail is where a collector's pause shows.
+        val each = DoubleArray(steps.size * 20)
+        var k = 0
+        repeat(20) {
+            var st: DuelState? = null
+            for (s in steps) {
+                val t0 = System.nanoTime()
+                var at = s.start ?: st!!
+                for (a in s.actions) at = (DuelRules.apply(at, a, null) as Outcome.Ok).state
+                each[k++] = (System.nanoTime() - t0) / 1000.0
+                st = at
+            }
+        }
+        each.sort()
+        fun pct(p: Double) = each[((each.size - 1) * p).toInt()]
+        lines += "a move (µs): median ${"%.2f".format(pct(0.5))}, p99 ${"%.2f".format(pct(0.99))}, p99.9 ${"%.2f".format(pct(0.999))}, worst ${"%.1f".format(each.last())}"
+        val status = File("/proc/self/status").takeIf { it.exists() }?.readLines().orEmpty()
+        fun kb(key: String) = status.firstOrNull { it.startsWith(key) }?.split(Regex("\\s+"))?.getOrNull(1)?.toLongOrNull() ?: 0L
+        val rt = Runtime.getRuntime()
+        lines += "resident ${kb("VmRSS:") / 1024} MB now, ${kb("VmHWM:") / 1024} MB at most; heap in use ${(rt.totalMemory() - rt.freeMemory()) / 1_000_000} MB of ${rt.totalMemory() / 1_000_000} MB committed"
+        dir.resolve("kotlin.txt").writeText(lines.joinToString("\n") + "\n")
+        lines.forEach { println("EngineTrace: $it") }
+    }
+
+    companion object {
+        /** The table as one text, every field the physics writes, in a fixed order: the same in any port. */
+        fun canon(s: DuelState): String {
+            val b = StringBuilder(4096)
+            b.append(s.turn).append('|').append(s.active).append('|').append(s.phase.ordinal).append('|')
+            fun list(xs: List<Int?>) { xs.forEach { b.append(it ?: -1).append(',') }; b.append(';') }
+            s.seats.forEach { seat ->
+                b.append(seat.lp).append(':')
+                PileKind.entries.forEach { k -> list(seat.pile(k)) }
+                list(seat.monsters); list(seat.spells); b.append(seat.field ?: -1).append(';')
+            }
+            list(s.emz)
+            s.cards.keys.sorted().forEach { uid ->
+                val c = s.card(uid)!!
+                b.append(uid).append(':').append(c.code).append(':').append(c.owner).append(':').append(c.controller).append(':')
+                    .append(c.pos.ordinal).append(':').append(if (c.token) 1 else 0).append(':')
+                c.counters.entries.sortedBy { it.key }.forEach { (k, v) -> b.append(k).append('=').append(v).append(',') }
+                b.append(':'); list(c.under)
+            }
+            s.chain.forEach { l -> b.append(l.seat).append(':').append(l.uid ?: -1).append(':').append(if (l.negated) 1 else 0).append(':'); list(l.targets) }
+            b.append('|')
+            s.seen.keys.sorted().forEach { u -> b.append(u).append(':'); list(s.seen.getValue(u).sorted()) }
+            b.append('|'); list(s.resolved)
+            s.attacks.forEach { a -> b.append(a.seat).append(':').append(a.attacker).append(':').append(a.target ?: -1).append(';') }
+            return b.toString()
+        }
+
+        /**
+         * The same fields as [canon], hashed as they are read: no text is built, nothing allocated but the sorted uids. What a
+         * structural `TableKey` would do (docs/perf/LANGUAGE.md §3).
+         */
+        fun structural(s: DuelState): Long {
+            var h = -0x340d631b7bdddcdbL
+            // A word at a time: multiply by the golden ratio's 64 bits, fold the high half down (FNV's byte-wise prime, fed
+            // whole words, let two different tables of this trace meet).
+            fun mix(x: Int) { h = (h xor x.toLong()) * -0x61c8864680b583ebL; h = h xor (h ushr 32) }
+            fun list(xs: List<Int?>) { mix(xs.size); for (x in xs) mix(x ?: -1) }
+            mix(s.turn); mix(s.active); mix(s.phase.ordinal)
+            for (seat in s.seats) {
+                mix(seat.lp)
+                for (k in PileKind.entries) list(seat.pile(k))
+                list(seat.monsters); list(seat.spells); mix(seat.field ?: -1)
+            }
+            list(s.emz)
+            val uids = s.cards.keys.toIntArray().also { it.sort() }
+            mix(uids.size)
+            for (uid in uids) {
+                val c = s.card(uid)!!
+                mix(uid); mix(c.code); mix(c.owner); mix(c.controller); mix(c.pos.ordinal); mix(if (c.token) 1 else 0)
+                if (c.counters.isNotEmpty()) c.counters.entries.sortedBy { it.key }.forEach { (k, v) -> mix(k.hashCode()); mix(v) }
+                mix(-7)
+                list(c.under)
+            }
+            mix(s.chain.size)
+            for (l in s.chain) { mix(l.seat); mix(l.uid ?: -1); mix(if (l.negated) 1 else 0); list(l.targets) }
+            val seen = s.seen.keys.toIntArray().also { it.sort() }
+            mix(seen.size)
+            for (u in seen) { mix(u); val v = s.seen.getValue(u).toIntArray().also { it.sort() }; mix(v.size); for (x in v) mix(x) }
+            list(s.resolved)
+            mix(s.attacks.size)
+            for (a in s.attacks) { mix(a.seat); mix(a.attacker); mix(a.target ?: -1) }
+            return h
+        }
+
+        /** FNV-1a over the text's UTF-16 units, as `TableKey` hashes its own text. */
+        fun hash(text: String): Long {
+            var a = -0x340d631b7bdddcdbL
+            for (ch in text) a = (a xor ch.code.toLong()) * 0x100000001b3L
+            return a
+        }
+    }
+}

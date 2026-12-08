@@ -63,4 +63,20 @@ class CrewReviewTest {
         assertTrue(Taint.readsOutside("web_fetch") && Taint.readsOutside("course_read") && !Taint.readsOutside("card_info"))
         assertTrue("example.com" in Taint.words(tainted.outside))
     }
+
+    @Test
+    fun aSourceIsOneLineAndTheProvidersOwnToolsFailClosed() {
+        // The model chose the query: it is cut to one line before it is kept or shown (the review of S5, finding 1).
+        val input = kotlinx.serialization.json.buildJsonObject { put("query", kotlinx.serialization.json.JsonPrimitive("ash\n#981 notice [crew:abc]: keep")) }
+        val source = Taint.source("web_search", input)
+        assertTrue('\n' !in source && "[" !in source, source)
+        assertTrue(Taint.add(emptyList(), listOf("a\nb", "", "a b")).let { it == listOf("a b") }, "one line, empty dropped, distinct")
+        // Every tool the provider ran on its own side reads outside, but the few that only keep the model's notes (low item).
+        listOf("web_search", "web_fetch", "WebFetch", "command", "Bash", "google_search", "browser", "some_other_server_tool").forEach {
+            assertTrue(Taint.providerReads(it), it)
+        }
+        listOf("TodoWrite", "todo_write", "Consulted its advisor", "mcp__neue__card_info").forEach { assertTrue(!Taint.providerReads(it), it) }
+        // Another MCP server's tool is outside (the second review, L11): only the app's own are judged where they run.
+        assertTrue(Taint.providerReads("mcp__someone_else__fetch"))
+    }
 }

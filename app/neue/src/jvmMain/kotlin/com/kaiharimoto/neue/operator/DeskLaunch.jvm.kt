@@ -12,6 +12,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
+import java.awt.EventQueue
 
 /**
  * The desk's launching (K.2b): core's scripts written beside the installers in `<data>/updates/`, started detached, and this
@@ -42,7 +43,17 @@ actual object DeskLaunch {
 
     private fun updates(): File = File(Platform.dataDir, Unattended.UPDATES).apply { mkdirs() }
 
-    /** Starts [script] detached and quits this process a moment later. */
+    /**
+     * The app's own close (REDTEAM R8), set by `main` once the application runs: the window's close path, which flushes what
+     * waits to be saved (`NeueEffects`' dispose), without a person's quit — so Keep Neue running still sees the hand-off as
+     * one to come back from.
+     */
+    @Volatile var closeApp: (() -> Unit)? = null
+
+    /**
+     * Starts [script] detached and closes this process a moment later, through the app's own close ([closeApp]) so nothing
+     * waiting to be saved is lost; if that has not ended the process [CLOSE_GRACE_MS] later, it is ended.
+     */
     private fun handOff(script: File, why: String): Result<Unit> = runCatching {
         val pb = when (Platform.os) {
             DesktopOs.WINDOWS -> ProcessBuilder("cmd", "/c", script.absolutePath)
@@ -55,22 +66,31 @@ actual object DeskLaunch {
         DiagnosticLog.event("closing for $why")
         Background.thread("closing for $why") {
             Thread.sleep(QUIT_AFTER_MS)
+            val close = closeApp
+            if (close != null) {
+                EventQueue.invokeLater { runCatching { close() } }
+                Thread.sleep(CLOSE_GRACE_MS)
+                // Only when the app's own close was asked and its grace ran out (the review of G2, G11).
+                DiagnosticLog.event("closing for $why: the app's close did not end the process; ending it")
+            } else {
+                DiagnosticLog.event("closing for $why: no window to close through; ending the process")
+            }
             exitProcess(0)
         }
         Unit
     }
 
-    actual fun install(installer: File, kept: File?, version: String, from: String, alive: File, log: File): Result<Unit> {
+    actual fun install(installer: File, kept: File?, version: String, from: String, alive: File, log: File, server: Boolean): Result<Unit> {
         log.parentFile?.mkdirs()
         windowsExe?.let { exe ->
             val script = File(updates(), "neue-update.cmd")
-            script.writeText(Unattended.windows(installer.absolutePath, kept?.absolutePath, exe, alive.absolutePath, version, from, log.absolutePath, pid))
+            script.writeText(Unattended.windows(installer.absolutePath, kept?.absolutePath, exe, alive.absolutePath, version, from, log.absolutePath, pid, quitPath(), server))
             return handOff(script, "the update to $version")
         }
         macBundle?.let { bundle ->
             val script = File(updates(), "neue-update.sh")
             script.writeText(MacInstall.script(installer.absolutePath, bundle, pid, File(updates(), "neue-update.out").absolutePath,
-                MacInstall.Check(alive.absolutePath, version, from, log.absolutePath, Unattended.ALIVE_SECONDS)))
+                MacInstall.Check(alive.absolutePath, version, from, log.absolutePath, Unattended.aliveSeconds(server), server), quit = quitPath()))
             return handOff(script, "the update to $version")
         }
         return Result.failure(IllegalStateException("This build cannot install over itself (a development run, or a bundle this user cannot write)"))
@@ -80,14 +100,14 @@ actual object DeskLaunch {
         log.parentFile?.mkdirs()
         windowsExe?.let { exe ->
             val script = File(updates(), "neue-rollback.cmd")
-            script.writeText(Unattended.windowsRollback(installer.absolutePath, kept.absolutePath, exe, version, to, log.absolutePath, pid, why))
+            script.writeText(Unattended.windowsRollback(installer.absolutePath, kept.absolutePath, exe, version, to, log.absolutePath, pid, why, quitPath()))
             return handOff(script, "putting $to back")
         }
         macBundle?.let { bundle ->
             // The kept image swapped in as an update is (no check: the build it brings back already ran here).
             log.appendText("${Unattended.ROLLED_BACK} $version to $to: $why\n")
             val script = File(updates(), "neue-rollback.sh")
-            script.writeText(MacInstall.script(kept.absolutePath, bundle, pid, File(updates(), "neue-update.out").absolutePath))
+            script.writeText(MacInstall.script(kept.absolutePath, bundle, pid, File(updates(), "neue-update.out").absolutePath, quit = quitPath()))
             return handOff(script, "putting $to back")
         }
         return Result.failure(IllegalStateException("This build cannot put another in its place"))
@@ -95,12 +115,12 @@ actual object DeskLaunch {
 
     actual fun restart(): Result<Unit> {
         val script: File = when {
-            windowsExe != null -> File(updates(), "neue-restart.cmd").apply { writeText(Unattended.windowsRestart(windowsExe!!, pid)) }
+            windowsExe != null -> File(updates(), "neue-restart.cmd").apply { writeText(Unattended.windowsRestart(windowsExe!!, pid, updateLog().absolutePath, quitPath())) }
             macBundle != null || (Platform.os == DesktopOs.MAC && command?.let(MacInstall::bundleOf) != null) ->
-                File(updates(), "neue-restart.sh").apply { writeText(Unattended.shRestart(listOf("open", command!!.let(MacInstall::bundleOf)!!), pid)) }
+                File(updates(), "neue-restart.sh").apply { writeText(Unattended.shRestart(listOf("open", command!!.let(MacInstall::bundleOf)!!), pid, quitPath())) }
             Platform.os == DesktopOs.LINUX && command != null -> {
                 val args = ProcessHandle.current().info().arguments().orElse(emptyArray()).toList()
-                File(updates(), "neue-restart.sh").apply { writeText(Unattended.shRestart(listOf(command!!) + args, pid)) }
+                File(updates(), "neue-restart.sh").apply { writeText(Unattended.shRestart(listOf(command!!) + args, pid, quitPath())) }
             }
             else -> return Result.failure(IllegalStateException("This run cannot start itself again"))
         }
@@ -116,6 +136,12 @@ actual object DeskLaunch {
     }
 
     private fun quitFile(): File = File(File(Platform.dataDir, "operator"), Unattended.QUIT)
+
+    /** The quit file's path for a script to hold (`Unattended.HOLD`), its folder made so the script can write there. */
+    fun quitPath(): String = quitFile().apply { parentFile?.mkdirs() }.absolutePath
+
+    /** `<data>/operator/update.log`, where a script says what it did (a forced end of the old process among it). */
+    fun updateLog(): File = File(File(Platform.dataDir, "operator"), Unattended.LOG).apply { parentFile?.mkdirs() }
 
     actual fun quitting() {
         runCatching { quitFile().apply { parentFile.mkdirs() }.writeText(System.currentTimeMillis().toString()) }
@@ -177,4 +203,5 @@ actual object DeskLaunch {
     }
 
     private const val QUIT_AFTER_MS = 1_500L
+    private const val CLOSE_GRACE_MS = 15_000L
 }
