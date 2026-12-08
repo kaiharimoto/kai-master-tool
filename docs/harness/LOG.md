@@ -113,3 +113,17 @@ of these, in this order of preference:
 3. **A floor, once the code lands.** "Not in this build" is honest only before the feature reaches main. After it does,
    the job's floor lists it (the hold, the ceiling, the wait by image, the manual script), and a build without it reads
    **wrong**, not "not in this build".
+
+### 2026-12-08: a file a test writes beside its reports does not come back from the build cache
+
+**What happened.** Run 48001603745 (the budgets, HD art and `CLAUDE.md` slices) took `:core:jvmTest` from Gradle's
+build cache: nothing in `:core` had changed. The cache brings back a task's declared outputs, the test reports, but not
+`core/build/windows-scripts/`, which `WindowsScriptsExportTest` writes and Gradle does not know about. The upload found
+nothing and failed *Core tests*, and *Windows scripts* was skipped. Every other job passed. The job had passed before
+only because each earlier run had changed `:core`.
+
+**Fixed in** the commit that adds this entry: when the scripts are missing after the tests, that one test runs again
+with `--rerun`, and the step fails if they are still missing.
+
+**The rule this asks for.** A CI step that reads a file a test writes on the side checks for it and has it written
+again, or the file is declared as the test task's output (in `app/`'s build files, which are not this branch's).
