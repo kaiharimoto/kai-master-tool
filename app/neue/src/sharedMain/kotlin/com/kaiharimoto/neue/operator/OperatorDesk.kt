@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.operator.PairedMeasures
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.operator.OperatorRefusal
@@ -57,6 +58,9 @@ interface OperatorDesk {
      * window, and each is a reason for the next operate call (REDTEAM S5, E5).
      */
     fun delivered(messages: List<InboxMessage>) {}
+
+    /** Each deck's evidence for the paired measures (AUTONOMY §4.4): its exam sittings and the games played with it. */
+    suspend fun measureDecks(): List<PairedMeasures.Deck> = emptyList()
 }
 
 /**

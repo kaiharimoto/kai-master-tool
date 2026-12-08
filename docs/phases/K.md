@@ -379,3 +379,13 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
     `alive.json` with the new version and `serverAt`; with it off, the version alone. A script waits on the old process by
     its image and pid, never a pid reused.
   - **The tunnel.** A door that joins hears every connection up; a drop that names no connection changes nothing.
+- **Paired measures (checkpoint 3, AUTONOMY §4.4).** `desk_measures` reads each change the loop makes against records it
+  never writes (`PairedMeasures`):
+  - each release against the one before: crashes per launch from the crash journal, and Ai's failed runs, refusals and
+    spend per run from the traces, over the hours it ran here (`RunHours`, `operator/hours.json`, kept by the diagnostic
+    minute line alone);
+  - each deck's exam, sitting after sitting, beside its playbook's size;
+  - the people's games by the deck's version (games Ai logged never count).
+
+  Every number carries its count and a 95% range, and below its count (10 launches, 20 runs, 10 positions, 8 games) it is
+  "unmeasured". No model's words are read. The digest carries the newest release's line.

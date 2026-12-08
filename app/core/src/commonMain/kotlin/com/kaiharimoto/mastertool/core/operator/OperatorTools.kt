@@ -27,9 +27,10 @@ object OperatorTools {
     const val TREE = "desk_tree"
     const val DECISIONS = "desk_decisions"
     const val DIGEST = "desk_digest"
+    const val MEASURES = "desk_measures"
 
     /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. */
-    const val CONTRACT = 7
+    const val CONTRACT = 8
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -180,6 +181,18 @@ object OperatorTools {
                 "came from. A quiet night is a few lines. Read it first at each check-in. $PAGE",
             schema {
                 integer("hours", "The window, in hours back from now (default: since your last digest, else 24; at most 168).", min = 1, max = 168)
+                integer("offset", "Where to continue, from the last page's footer.", min = 0)
+            },
+            ToolGroup.APP, readOnly = true,
+        ),
+        ToolSpec(
+            MEASURES,
+            "Paired measures (AUTONOMY §4.4): each thing the loop changes read against records it never writes — each release " +
+                "against the one before (crashes per launch, Ai's failed runs, refusals and spend a run, over the hours it ran " +
+                "here), each deck's exam sitting after sitting beside its playbook's size, and the people's games by the deck's " +
+                "version (games Ai logged never count). Every number has its count and a 95% range, and below the counts it needs " +
+                "it is said unmeasured, never guessed. Computed by the app's code from its own records. $PAGE",
+            schema {
                 integer("offset", "Where to continue, from the last page's footer.", min = 0)
             },
             ToolGroup.APP, readOnly = true,

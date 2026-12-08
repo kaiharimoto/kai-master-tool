@@ -69,7 +69,12 @@ object DiagnosticLog {
         write("started · ${Platform.systemLine()}${DiagnosticSystem.process()} · memory ${DiagnosticSystem.memory()}", at)
         // Where the Java runtime writes its own report of a crash inside native code (an hs_err_pid file).
         write("a native crash's report (hs_err_pid<number>.log) goes to $cwd, else $tmp")
-        DiagnosticSystem.onExit { write("closed · memory ${DiagnosticSystem.memory()}") }
+        // The hours this version runs here (AUTONOMY §4.4): what a release's crash and cost rates are read against.
+        runCatching { RunHoursKeeper.launched() }
+        DiagnosticSystem.onExit {
+            write("closed · memory ${DiagnosticSystem.memory()}")
+            runCatching { RunHoursKeeper.closing() }
+        }
         Background.thread("the diagnostic log") {
             while (true) {
                 Thread.sleep(EVERY_MS)
@@ -78,6 +83,7 @@ object DiagnosticLog {
                     val now = doing.entries.sortedBy { it.key }.joinToString(" · ") { (k, v) -> "$k: $v" }
                     write("memory ${DiagnosticSystem.memory()}" + if (now.isNotBlank()) " · $now" else "")
                 }
+                runCatching { RunHoursKeeper.minute() }
             }
         }
     }

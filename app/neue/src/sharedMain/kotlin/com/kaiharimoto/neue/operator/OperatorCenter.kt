@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.neue.prep.ledger
+import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
+import com.kaiharimoto.mastertool.core.operator.PairedMeasures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -600,6 +603,24 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     override suspend fun live(): String =
         withTimeoutOrNull(3_000) { withContext(Dispatchers.Main) { OperatorStatus.live(h) } } ?: OperatorStatus.live(h)
+
+    /**
+     * Each deck with an exam sitting or a game (AUTONOMY §4.4): its sittings from `ai/exams/`, its games from the one ledger
+     * (`NeueHolders.ledger`: the people's, and the sources the person counts). Read off the main thread.
+     */
+    override suspend fun measureDecks(): List<PairedMeasures.Deck> {
+        val doc = withContext(Dispatchers.Main) { h.prep.doc }
+        return withContext(Dispatchers.IO) {
+            val exams = File(h.ai.files.root, ExamLog.DIR).listFiles { f -> f.isFile && f.name.endsWith(".json") && ".sitting" !in f.name }.orEmpty()
+                .flatMap { f -> runCatching { ExamLog.read(f.readText()) }.getOrDefault(emptyList()) }
+                .groupBy { it.deckId }
+            (doc.games.mapNotNull { it.deckId } + exams.keys).distinct().mapNotNull { id ->
+                val games = runCatching { h.ledger(id, null, doc).games }.getOrDefault(emptyList())
+                val name = runCatching { h.deps.deckRepository.byId(id)?.entry?.name }.getOrNull().orEmpty()
+                PairedMeasures.Deck(id, name, exams[id].orEmpty(), games).takeIf { it.exams.isNotEmpty() || it.games.isNotEmpty() }
+            }
+        }
+    }
 
     override suspend fun prefsJson(): String = OperatorPrefsView.redact(prefsJson.encodeToString(NeuePreferences.serializer(), h.neue.prefs))
 

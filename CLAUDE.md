@@ -1389,6 +1389,10 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       (`check_in_hours`, kept as `OperatorReader.every`); past it and its grace, the app tells kai once a spell (at opening
       and hourly) and the digest says it; any call stamps the reader it names, and a missed check-in's note stays until
       dismissed, said once a miss across restarts (`operator/checkins.json`). A new log the loop writes joins the digest.
+      **Paired measures** (checkpoint 3, `desk_measures`, `core/operator/PairedMeasures`): each release against the one before
+      (crashes per launch, Ai's failed runs and spend a run, over `RunHours`' hours — `operator/hours.json`, written by the
+      diagnostic minute line's `RunHoursKeeper` alone), each deck's exam against its playbook's size, the people's games by
+      the deck's print; counts and 95% ranges, "unmeasured" below the counts, never a model's words (`OperatorLawTest`).
     - **Seeing the window** (S7): `desk_tree` is the window's accessibility tree through Java's own API (`WindowSight`, on
       the window's thread), and `desk_screenshot` crops and compares (`ShotCompare`) in the window's pixels. Never a second
       tree or an offscreen render over the live holders.
