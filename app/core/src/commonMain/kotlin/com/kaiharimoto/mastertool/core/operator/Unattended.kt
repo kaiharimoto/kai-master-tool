@@ -163,6 +163,26 @@ object Unattended {
         appendLine("endlocal")
     }
 
+    /**
+     * kai's own Update on Windows (the bar's Install, not the operator's): waits for this process ([pid]) to end, installs
+     * [msi] in place, then starts [exe] when the launcher is known. The wait is the review of R9's (2026-12): before it, the
+     * installer ran while the app was still closing, and the build it started could find `neue.lock` held and leave, so kai
+     * pressed Update and was left with no app. The new start waits for the lock too (`InstanceLock.WAIT_MS`).
+     */
+    fun windowsManual(msi: String, exe: String?, pid: Long): String = buildString {
+        appendLine("@echo off")
+        appendLine("setlocal")
+        appendLine("set \"NEW=${cmdValue(msi)}\"")
+        appendLine(":wait")
+        appendLine("tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul && (${pause(1)} & goto wait)")
+        appendLine("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
+        if (exe != null) {
+            appendLine("set \"EXE=${cmdValue(exe)}\"")
+            appendLine("start \"\" \"%EXE%\"")
+        }
+        appendLine("endlocal")
+    }
+
     /** A restart on Windows: waits for [pid], then starts [exe]. */
     fun windowsRestart(exe: String, pid: Long): String = buildString {
         appendLine("@echo off")

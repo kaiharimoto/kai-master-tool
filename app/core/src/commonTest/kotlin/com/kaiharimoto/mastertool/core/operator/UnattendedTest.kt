@@ -74,8 +74,13 @@ class UnattendedTest {
             Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 1),
             Unattended.windowsRollback("n.msi", "o.msi", "N.exe", "1.2.19", "1.2.18", "l", 1, "why"),
             Unattended.windowsRestart("N.exe", 1),
+            Unattended.windowsManual("n.msi", "N.exe", 1),
         )
         scripts.forEach { assertTrue("timeout" !in it, "timeout ends at once without a console: wait with ping") }
+        // Nothing else that reads the console either: the app starts these with none (Java's CREATE_NO_WINDOW).
+        scripts.flatMap { it.lines() }.map { it.trim().lowercase() }.forEach { line ->
+            assertTrue(line != "pause" && !line.startsWith("choice") && "set /p" !in line && " con" !in line, "reads the console: $line")
+        }
         val s = scripts[0]
         assertTrue("ping -n 6 127.0.0.1 >nul" in s, "each of the 24 steps waits five seconds")
         assertTrue("ping -n 2 127.0.0.1 >nul & goto wait" in s, "and the wait for the old build is a second a turn")
@@ -148,5 +153,23 @@ class UnattendedTest {
         val notes = mapOf("1.2.17" to "No schema change.", "1.2.18" to "The database moves to schema 5.", "1.2.19" to "x", "1.2.20" to "Schema 6, a migration.")
         assertEquals(listOf("1.2.18"), Unattended.schemaChanges(notes, "1.2.17", "1.2.19").map { it.first })
         assertEquals(emptyList(), Unattended.schemaChanges(notes, "1.2.18", "1.2.19"))
+    }
+
+    /**
+     * The review of R9 (2026-12): kai's own Update installed while the app was still closing, and the build it started could
+     * find `neue.lock` held and leave. Its script waits for the old process first, as the operator's do, and only then
+     * installs and starts the new build.
+     */
+    @Test
+    fun kaisOwnUpdateWaitsForTheAppToCloseBeforeItInstalls() {
+        val s = Unattended.windowsManual("C:\\Users\\kai\\Temp\\neue 100%.msi", "C:\\Program Files\\Neue Master Tool\\Neue Master Tool.exe", 4242)
+        val wait = s.indexOf("tasklist /FI \"PID eq 4242\" /NH | find \"4242\" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)")
+        val install = s.indexOf("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
+        val start = s.indexOf("start \"\" \"%EXE%\"")
+        assertTrue(wait in 0 until install && install < start, s)
+        assertTrue("set \"NEW=C:\\Users\\kai\\Temp\\neue 100%%.msi\"" in s, "a percent sign is never expanded")
+        // A launcher that is not known (a development run) is not started; the install still waits.
+        val noExe = Unattended.windowsManual("n.msi", null, 7)
+        assertTrue("%EXE%" !in noExe && "PID eq 7" in noExe)
     }
 }

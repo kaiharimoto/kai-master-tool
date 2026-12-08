@@ -1305,7 +1305,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     and no knock through it for 30 minutes it is tested from outside and the result logged. `alive.json` is written at
     launch and again when the server opens (`serverAt`, R10). A restart or an update closes through the app's own close
     path (`DeskLaunch.closeApp`, R8), and **one app runs on one data folder** (`InstanceLock`, `<data>/neue.lock`, R9): a
-    second start leaves before it touches a file.
+    second start leaves before it touches a file, after waiting `InstanceLock.WAIT_MS` for the app before it — an update's
+    new build starts while the old one lets go — and kai's own Update waits for the old process before it installs
+    (`Unattended.windowsManual`), as the operator's scripts do.
   - **Crashes are kept and answered** (K.1b, `K.md` §3½): every caught crash, an unclean end, and the runtime's native
     reports go to `<data>/crashes/` (`CrashJournalWriter`, fingerprint `CrashFingerprint`: class + our first frames, no line
     numbers); `desk_crashes` lists them with a computed status ("fixed in vX" when release X's notes say `Fixes crash

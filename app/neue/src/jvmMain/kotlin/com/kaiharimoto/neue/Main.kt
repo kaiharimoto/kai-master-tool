@@ -106,9 +106,10 @@ import kotlin.system.exitProcess
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     // One app on one data folder (REDTEAM R9): a second start — the keeper's, a script's, a double-click — leaves before it
-    // touches a file, so the log, the crash journal and the operator stay the first one's.
+    // touches a file, so the log, the crash journal and the operator stay the first one's. It waits for the app before it
+    // first (InstanceLock.WAIT_MS): an update's new build starts while the one it replaced may still be letting go.
     if (!InstanceLock.take(Platform.dataDir)) {
-        System.err.println("Neue Master Tool is already open on ${Platform.dataDir}: this start leaves.")
+        System.err.println("Neue Master Tool is still open on ${Platform.dataDir} after ${InstanceLock.WAIT_MS / 1000} s: this start leaves.")
         exitProcess(0)
     }
     if (Platform.os == DesktopOs.MAC) MacChrome.prepare()

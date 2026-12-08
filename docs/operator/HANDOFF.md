@@ -308,6 +308,27 @@ The independent review of f47d7ded..b6cc8145, M1–M4 and L5–L13, in one commi
 - Built regardless: `McpIcon` and `McpServerCore(icons)`; the operator's `serverInfo.icons` (MCP 2025-11-25), from
   `resources/operator/icon.svg`, `icon-48/96/192/512.png` and their `icon-dark` forms when they exist, else the app's own
   `icons/neue.png`, as data URIs (`OperatorIcons`). Read by clients that read the protocol's field; claude.ai does not today.
+- **Decided: B**, built. The files are the Neue UI branch's mark (claude/neue-ui 6592235), in `files/mark/` under their
+  published names. `SitePublish.FILES` is the closed list the publisher writes (`putUrl` refuses the rest), on the person's
+  Publish or Update only; Take down leaves the icons. A file of the list the app did not write (`SiteState.written`, by
+  blob) is named in the confirm (`survey`, `replacing`) and replaced only at that blob; Settings' Update replaces none.
+  `serverInfo.icons` are the same four PNGs, and the `resources/operator/` seam is gone. Once kai publishes, claude.ai's
+  picture follows labrynth.info's `favicon.ico` (Google's cache may take days).
+
+## 4⅞+++++++. kai's own Update against neue.lock (successor, 2026-12-08)
+
+- The coordinator's question: what happens when kai's Update installs over a running app? Before: the bar's Install wrote
+  `neue-update.cmd` (msiexec with `/wait`, then the exe) and called `exitProcess(0)` at once, with no wait for the old
+  process. The new build, started the moment msiexec returned, could find `neue.lock` still held (Windows lets a dead
+  process's locks go "depending on available system resources") and leave unseen: kai would press Update and have no app.
+  Untested.
+- Now: the script is `Unattended.windowsManual`, which waits for the old pid as the operator's scripts do, and every start
+  waits `InstanceLock.WAIT_MS` (20 s) for the lock before it leaves. Tested: `UnattendedTest` (the order: wait, install,
+  start; no console reads) and `InstanceLockTest` (a second process holds the lock; the start waits and takes it, or leaves
+  after the wait).
+- Not fixed, reported: Keep Neue running's keeper can fire while an install runs (the operator's update leaves no quit
+  file), start the old build, and make the 120 s check roll a good update back. The fix proposed: the scripts write the quit
+  file before they wait and delete it at their end; the new build's start deletes it too.
 
 ## 5. S5 as it was planned
 
