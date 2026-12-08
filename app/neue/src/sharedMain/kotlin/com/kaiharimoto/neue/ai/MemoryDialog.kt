@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypothesis
 import com.kaiharimoto.mastertool.core.ai.brain.insight.Hypotheses
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
@@ -16,22 +19,24 @@ import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
 import com.kaiharimoto.mastertool.core.ai.text.Block
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
-import com.kaiharimoto.neue.kit.BtnSize
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,7 +57,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -60,16 +64,8 @@ import com.kaiharimoto.mastertool.core.ai.memory.Persona
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
 import com.kaiharimoto.neue.theme.LocalMuFonts
@@ -126,25 +122,25 @@ fun MemoryDialog(ai: AiState) {
         description = "The markdown ${ai.name} thinks with. Read it, or edit it: entries are the lines that start with a dash, and what you save is what it reads next.",
         footer = {
             if (path.startsWith("guides/")) {
-                MuButton("Open as the guide", {
+                Action("Open as the guide", {
                     save()
                     val id = path.removePrefix("guides/").removeSuffix(".md")
                     ai.memoryOpen = null
                     ai.docOpen = LivingDoc.Guide(id, deckName(ai, id))
-                }, variant = BtnVariant.GHOST)
+                }, opens = true)
             }
             if (path == "USER.md") {
-                MuButton("Open as your profile", {
+                Action("Open as your profile", {
                     save()
                     ai.memoryOpen = null
                     ai.docOpen = LivingDoc.Profile
-                }, variant = BtnVariant.GHOST)
+                }, opens = true)
             }
-            MuButton("Close", {
+            Action("Close", {
                 save()
                 ai.memoryOpen = null
-            }, variant = BtnVariant.GHOST)
-            MuButton(if (saved) "Saved" else "Save", { save() }, variant = BtnVariant.PRIMARY, enabled = !saved, reason = "Nothing changed")
+            })
+            Action(if (saved) "Saved" else "Save", { save() }, primary = true, enabled = !saved, reason = "Nothing changed")
         },
     ) {
         // A narrow or short window (a phone; the red team, 2026-10): the files stand above the file read, and the reader is
@@ -157,9 +153,10 @@ fun MemoryDialog(ai: AiState) {
             val pane = (maxHeight - above).coerceIn(140.dp, 460.dp)
             // The files, by what they are.
             val list: @Composable (Modifier) -> Unit = { m ->
-                Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    groups.forEach { (group, files) ->
-                        Micro(group, Modifier.padding(start = 8.dp, top = 10.dp, bottom = 4.dp), color = c.ink45)
+                // The files by what they are: each group's name in Label, a line above it; the open file in Medium (§6.5 A).
+                Column(m.verticalScroll(rememberScrollState())) {
+                    groups.forEachIndexed { g, (group, files) ->
+                        Label(group, Modifier.padding(top = if (g == 0) 0.dp else NuGrid.line), quiet = true)
                         files.forEach { file -> BrainRow(ai, file, file == path) { open(file) } }
                     }
                 }
@@ -168,35 +165,34 @@ fun MemoryDialog(ai: AiState) {
                 Column(m, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
-                            MuText(label(ai, path), style = MuType.h2(LocalMuFonts.current), color = c.ink, maxLines = 1)
-                            Mono(path + (loaded?.let { fullness(path, it) }?.let { " · $it" } ?: ""), color = c.ink45)
+                            Title(label(ai, path))
+                            Label(path + (loaded?.let { fullness(path, it) }?.let { " · $it" } ?: ""), quiet = true)
                         }
-                        if (!path.startsWith("$BRAIN/")) Segmented(editing, listOf(false, true), { if (it) "Edit" else "Read" }, { editing = it }, small = true)
+                        if (!path.startsWith("$BRAIN/")) Choice.row(editing, listOf(false, true), { if (it) "Edit" else "Read" }, { editing = it })
                     }
                     when {
                         path.startsWith("$BRAIN/") -> BrainPane(ai, path.removePrefix("$BRAIN/"), pane)
-                        loaded == null -> Box(Modifier.fillMaxWidth().height(pane).padding(16.dp)) { Help("Reading…") }
+                        loaded == null -> Box(Modifier.fillMaxWidth().height(pane)) { Words("Reading…", quiet = true) }
                         editing -> {
                             if (loaded.paged) {
                                 // A very large file is edited a page of entries at a time; reading shows it whole.
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     val (from, to) = loaded.pageRange(page)
-                                    Small("Entries ${from + 1}–$to of ${loaded.entryCount}", Modifier.weight(1f), color = c.ink70)
-                                    MuButton("Previous", { save(); page-- }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = page > 0, reason = "This is the first page")
-                                    MuButton("Next", { save(); page++ }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = page < loaded.pages - 1, reason = "This is the last page")
+                                    Label("Entries ${from + 1}–$to of ${loaded.entryCount}", Modifier.weight(1f))
+                                    Action("Previous", { save(); page-- }, enabled = page > 0, reason = "This is the first page")
+                                    Action("Next", { save(); page++ }, enabled = page < loaded.pages - 1, reason = "This is the last page")
                                 }
                             }
                             val source = remember { MutableInteractionSource() }
                             val focused by source.collectIsFocusedAsState()
                             val style = MuType.mono(LocalMuFonts.current).copy(color = c.ink)
+                            // A multi-line field (§6.11): no box; the caret is its one mark, its text flush with the title above.
                             Box(
                                 Modifier
                                     .fillMaxWidth()
                                     .height(pane)
-                                    .border(1.dp, animatedColor(if (focused) c.ink else c.ink25))
                                     .cursor(CursorMode.TEXT, fontSize = style.fontSize, singleLine = false, focused = focused)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(12.dp),
+                                    .verticalScroll(rememberScrollState()),
                             ) {
                                 BasicTextField(
                                     value = text,
@@ -213,10 +209,10 @@ fun MemoryDialog(ai: AiState) {
                             // lazy list, so a guide of thousands of entries scrolls as lightly as one of ten.
                             LazyColumn(
                                 Modifier.fillMaxWidth().height(pane),
-                                contentPadding = PaddingValues(16.dp),
+                                contentPadding = PaddingValues(vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                if (loaded.blocks.isEmpty()) item { Help("Empty: ${ai.name} writes here as it learns, or switch to Edit and write it yourself.") }
+                                if (loaded.blocks.isEmpty()) item { Words("Empty: ${ai.name} writes here as it learns, or switch to Edit and write it yourself.", quiet = true) }
                                 items(loaded.blocks.size) { i -> MarkdownBlock(ai, loaded.blocks[i]) }
                             }
                         }
@@ -338,20 +334,18 @@ private fun fullness(path: String, file: BrainFile): String? {
 
 @Composable
 private fun BrainRow(ai: AiState, file: String, on: Boolean, onClick: () -> Unit) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
+    // A file is its name on a line; the open one in Medium (§6.5 A). No fill, nothing on hover.
+    val name = label(ai, file)
     Row(
         Modifier
             .fillMaxWidth()
-            .background(animatedColor(if (on) c.ink else if (hovered) c.ink06 else Color.Transparent))
-            .hoverable(source)
-            .cursorPointer(caption = "Open")
-            .muClickable(interactionSource = source, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .heightIn(min = NuGrid.line)
+            .cursorPointer(caption = if (on) null else "Open", label = name, showsWords = true)
+            .muClickable(role = Role.Tab, onClick = onClick)
+            .semantics { selected = on },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MuText(label(ai, file), Modifier.weight(1f), style = MuType.small(LocalMuFonts.current), color = if (on) c.paper else c.ink, maxLines = 1)
+        Words(name, Modifier.weight(1f), medium = on, maxLines = 1)
     }
 }
 
@@ -377,7 +371,6 @@ private const val BRAIN = "brain"
  */
 @Composable
 private fun BrainPane(ai: AiState, deck: String, height: Dp) {
-    val c = Mu.colors
     val scope = rememberCoroutineScope()
     // Sleep (W.3a): the latest sleep, its changes reviewed in place of the items; a change kept or undone reads the brain again.
     var version by remember(deck) { mutableStateOf(0) }
@@ -393,19 +386,18 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
         value = runCatching { ai.sleepResume(deck) }.getOrNull() ?: value
     }
     val list = items
-    Column(Modifier.fillMaxWidth().height(height).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().height(height), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
-            list == null -> Help("Reading…")
-            list.isEmpty() -> Help("Nothing learned about this deck yet.")
+            list == null -> Words("Reading…", quiet = true)
+            list.isEmpty() -> Words("Nothing learned about this deck yet.", quiet = true)
             else -> {
                 val counts = BrainItems.count(list)
-                Small(
-                    BrainState.entries.filter { counts.of(it) > 0 }.joinToString(" · ") { "${counts.of(it)} ${it.word}" },
-                    color = c.ink,
-                )
-                Help("Only checked is proven: a run of the app proved it on the deck as it is. Said is ${ai.name}'s or a source's word.")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MuButton(if (sleeping) "Sleeping…" else "Sleep", {
+                // Counts are shown, never typed: Label, in their row (§6.11).
+                Label(BrainState.entries.filter { counts.of(it) > 0 }.joinToString(" · ") { "${counts.of(it)} ${it.word}" })
+                Words("Only checked is proven: a run of the app proved it on the deck as it is. Said is ${ai.name}'s or a source's word.", quiet = true)
+                // Sleep's actions, the first flush with the words above (board `04-dialog`).
+                Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+                    Action(if (sleeping) "Sleeping…" else "Sleep", {
                         sleeping = true
                         scope.launch {
                             note = ai.sleepLight(deck).fold({ r -> SleepWords.summary(r) }, { it.message })
@@ -413,9 +405,9 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                             reviewing = true
                             version++
                         }
-                    }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !sleeping)
+                    }, enabled = !sleeping, reason = "Sleeping")
                     // With Ai (W.3c): its merges and distils for your review, within the minutes you give it, priced in the review.
-                    MuButton("Sleep with Ai", {
+                    Action("Sleep with Ai", {
                         sleeping = true
                         scope.launch {
                             note = ai.sleepWithAi(deck, aiMinutes.toIntOrNull() ?: 10).fold({ r -> SleepWords.summary(r) }, { it.message })
@@ -423,12 +415,12 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                             reviewing = true
                             version++
                         }
-                    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !sleeping && ai.sleepConnection(ai.prefs.sleep) != null)
-                    MuInput(aiMinutes, { aiMinutes = it.filter(Char::isDigit).take(3) }, Modifier.width(56.dp), placeholder = "min", mono = true, dense = true)
+                    }, enabled = !sleeping && ai.sleepConnection(ai.prefs.sleep) != null, reason = if (sleeping) "Sleeping" else "No connection for Sleep")
+                    Field(aiMinutes, { aiMinutes = it.filter(Char::isDigit).take(3) }, Modifier.width(56.dp), placeholder = "min", dense = true)
                     // Sleep's own profile (2026-12): its cap, connection, thinking and parts, set in Settings › Ai › Sleep.
-                    Small(ai.prefs.sleep.copy(connection = ai.prefs.sleepConnection).words(ai.prefs.connections.firstOrNull { it.id == ai.prefs.sleepConnection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), color = Mu.colors.ink70, maxLines = 2)
+                    Words(ai.prefs.sleep.copy(connection = ai.prefs.sleepConnection).words(ai.prefs.connections.firstOrNull { it.id == ai.prefs.sleepConnection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), maxLines = 2)
                     // Deep (W.3d): its cost said first; the person starts it.
-                    MuButton(if (deepSaid == null) "Deep…" else "Start Deep sleep", {
+                    Action(if (deepSaid == null) "Deep" else "Start Deep sleep", {
                         val said = deepSaid
                         if (said == null) {
                             scope.launch { deepSaid = ai.deepEstimate(deck) }
@@ -442,32 +434,32 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                                 version++
                             }
                         }
-                    }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !sleeping && ai.sleepConnection(ai.prefs.sleep) != null)
+                    }, opens = deepSaid == null, enabled = !sleeping && ai.sleepConnection(ai.prefs.sleep) != null, reason = if (sleeping) "Sleeping" else "No connection for Sleep")
                     sleep?.let { r ->
-                        MuButton(if (reviewing) "Back to what it knows" else "Review sleep ${r.n}", { reviewing = !reviewing }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                        Action(if (reviewing) "Back to what it knows" else "Review sleep ${r.n}", { reviewing = !reviewing })
                     }
                 }
-                Help("Sleep tidies by code alone: what is said twice becomes one, and what others cover cools. It never loses a source, a number, a check, your own words or a refutation, and nothing changes until you keep it.")
+                Words(quiet = true, text = "Sleep tidies by code alone: what is said twice becomes one, and what others cover cools. It never loses a source, a number, a check, your own words or a refutation, and nothing changes until you keep it.")
                 // Suggested (W.3e): a line, never a sleep started alone.
                 val suggested by androidx.compose.runtime.produceState<String?>(null, deck, version) { value = withContext(Dispatchers.IO) { ai.sleepSuggestion(deck) } }
-                suggested?.let { Small("Sleep suggested: $it.", color = c.ink) }
-                deepSaid?.let { Small(it, color = c.ink) }
-                note?.let { Small(it, color = c.ink) }
+                suggested?.let { Words("Sleep suggested: $it.") }
+                deepSaid?.let { Words(it) }
+                note?.let { Words(it) }
                 // Slice i (W.5a, behind the brain's insights): a hypothesis your later games supported, made an entry by your click.
                 if (ai.prefs.brainInsights) {
                     val hyps by androidx.compose.runtime.produceState(emptyList<Hypothesis>(), deck, version) { value = withContext(Dispatchers.IO) { ai.hypotheses(deck) } }
                     hyps.filter { it.status == Hypotheses.SUPPORTED }.forEach { hyp ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Small("Supported by your games: ${hyp.statement}", Modifier.weight(1f), color = c.ink, maxLines = 2)
+                            Words("Supported by your games: ${hyp.statement}", Modifier.weight(1f), maxLines = 2)
                             if (hyp.promoted.isBlank()) {
-                                MuButton("Add to the playbook", {
+                                Action("Add to the playbook", {
                                     scope.launch {
                                         note = ai.promoteHypothesis(deck, hyp.id).fold({ it }, { it.message })
                                         version++
                                     }
-                                }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                                })
                             } else {
-                                Micro("In the playbook as ${hyp.promoted}", color = c.ink45)
+                                Label("In the playbook as ${hyp.promoted}", quiet = true)
                             }
                         }
                     }
@@ -475,23 +467,23 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                 val r = sleep
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (reviewing && r != null) {
-                        item { Small(SleepWords.summary(r), color = c.ink) }
+                        item { Words(SleepWords.summary(r)) }
                         items(r.ops.size) { i ->
                             val op = r.ops[i]
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Mono(SleepWords.status(op), color = if (op.status == SleepOp.KEPT) c.ink else c.ink45)
-                                    Small(SleepWords.op(op), Modifier.weight(1f), color = c.ink, maxLines = 3)
+                                    Label(SleepWords.status(op), quiet = op.status != SleepOp.KEPT)
+                                    Words(SleepWords.op(op), Modifier.weight(1f), maxLines = 3)
                                 }
-                                if (op.status == SleepOp.REFUSED) Micro(op.refused, color = c.ink45)
-                                else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (op.status == SleepOp.REFUSED) Label(op.refused, quiet = true)
+                                else Row(Modifier.flushStart()) {
                                     val keep = op.status != SleepOp.KEPT
-                                    MuButton(if (keep) "Keep" else "Undo", {
+                                    Action(if (keep) "Keep" else "Undo", {
                                         scope.launch {
                                             note = ai.sleepDecide(deck, r.n, op.n, keep).fold({ if (keep) "Kept." else "Undone." }, { it.message })
                                             version++
                                         }
-                                    }, variant = if (keep) BtnVariant.SUBTLE else BtnVariant.GHOST, size = BtnSize.SM)
+                                    })
                                 }
                             }
                         }
@@ -500,10 +492,10 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
                             val it = list[i]
                             Column {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Mono(it.state.word, color = if (it.state == BrainState.CHECKED) c.ink else c.ink45)
-                                    Small(it.title, Modifier.weight(1f), color = c.ink, maxLines = 2)
+                                    Label(it.state.word, quiet = it.state != BrainState.CHECKED)
+                                    Words(it.title, Modifier.weight(1f), maxLines = 2)
                                 }
-                                Micro("${it.layer} · ${it.kind}" + (if (it.why.isNotBlank()) " · ${it.why}" else "") + (if (it.source.isNotBlank()) " · ${it.source}'s word" else ""), color = c.ink45)
+                                Label("${it.layer} · ${it.kind}" + (if (it.why.isNotBlank()) " · ${it.why}" else "") + (if (it.source.isNotBlank()) " · ${it.source}'s word" else ""), quiet = true)
                             }
                         }
                     }
@@ -537,7 +529,6 @@ fun ReviewDialog(ai: AiState) {
     val report = ai.endReport
     val changes = ai.review
     if (report == null && changes == null) return
-    val c = Mu.colors
     val n = changes?.let { MemoryReview.count(it) } ?: 0
     MuDialog(
         title = if (report != null) "Fine Tuning · ${report.deckName}" else "What ${ai.name} learned",
@@ -550,30 +541,31 @@ fun ReviewDialog(ai: AiState) {
             else -> "$n change${if (n == 1) "" else "s"} to its memory. Keep them, or put its memory back as it was."
         },
         footer = {
-            if (changes != null) MuButton("Undo all", { ai.undoReview() }, variant = BtnVariant.GHOST)
-            MuButton(if (changes != null) "Keep" else "Done", { ai.keepReview() }, variant = BtnVariant.PRIMARY)
+            if (changes != null) Action("Undo all", { ai.undoReview() })
+            Action(if (changes != null) "Keep" else "Done", { ai.keepReview() }, primary = true)
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // A form of the report and each file's changes; where a rule stood between them, the space doubles (§6.13).
+        Form {
             if (report != null) EndReport(ai, report)
-            if (report != null && changes != null) Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink12))
+            if (report != null && changes != null) Space()
             changes?.forEach { change ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Mono(label(ai, change.path), color = c.ink45)
+                Column {
+                    Label(label(ai, change.path))
                     // Keep or undo each change (W.1b): Undo on an entry puts that one back, nothing else in the file touched.
                     val one = entryWise(change.path)
                     change.added.forEach { e ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                            Mono("+", color = c.ink)
-                            Small(e, Modifier.weight(1f), color = c.ink)
-                            if (one) MicroLink("Undo", { ai.undoEntry(change.path, e, added = true) })
+                            Words("+")
+                            Words(e, Modifier.weight(1f))
+                            if (one) Action("Undo", { ai.undoEntry(change.path, e, added = true) })
                         }
                     }
                     change.removed.forEach { e ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                            Mono("−", color = c.ink45)
-                            Small(e, Modifier.weight(1f), color = c.ink45)
-                            if (one) MicroLink("Undo", { ai.undoEntry(change.path, e, added = false) })
+                            Words("−", quiet = true)
+                            Words(e, Modifier.weight(1f), quiet = true)
+                            if (one) Action("Undo", { ai.undoEntry(change.path, e, added = false) })
                         }
                     }
                 }

@@ -2793,6 +2793,7 @@ private suspend fun neueUiShot(map: Map<String, String>, scene: ImageComposeScen
         "versions" -> { h.builder.deckId?.let { h.neue.versionsOf = it to h.builder.deckName }; clock.run(90) }
         "rename-set" -> { h.neue.renamingSet = h.builder.groupSets.current.id; clock.run(20) }
         "journal" -> { h.swarm.journalOpen = true; clock.run(60) }
+        "replays" -> { h.ai.replays.open = true; clock.run(60) }
     }
     // --point=x,y (fractions): the pointer there at the end, for the cursor and its caption in the picture.
     map["point"]?.let { spec ->

@@ -372,6 +372,13 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   are dear): moving, every 2 × 2 block whole; resting, kai's pixel (99.5 % of blocks broken, as at the start). Not measured on
   a desk yet: what rung four costs there (§4.4's V8 figure: about 3 %). `MaterialGroundState.rung` says the rung.
 
+**The tablet's double-tap** (red on 0a09952 and d43c23b, green on 85b4132): both reds hold the same trace — the first
+tap SELECTs card 7, the second, handled 1.8 s and then 3.2 s later by the app's clock, SELECTs card 37 (same column, three
+rows down) and no burst joins them. The keyboard wait (db55c7b) changed nothing (`keyboard=false`). The burst counts by the
+events' own times, so a slow frame alone does not break it; the trace now says, per tap, what the burst found and left,
+the press's place and the card's, and which surface counted it (`TapSurface.trace`), so the next red says which of the
+burst's three tests failed (`TapBurst`: gap, place, the anchor).
+
 **Slice 5, first pieces** (dialogs, menus and drawers; the coordinator's list for it):
 - **The controls carry no transition** (the perf session's ask: Settings' idle machinery was the old controls'
   `animate*AsState` and `LaunchedEffect`s). Neue UI's controls change state at once and collect no hover of their own;
@@ -404,7 +411,19 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   and `QuickSettings`. Shots `slice-5/{qr,versions,rename-set,journal,solve,quick,voice}-{paper,before}`, `quick-ink`;
   `--open=qr|versions|rename-set|journal` in the studio. The ratchet with the pilot: the kit 1,833 → 1,779, boxes and lines
   510 → 505, one family 393 → 388, two fills one quiet 287 → 284.
-- Next: the other ~60 `MuDialog` sites and 31 menu files, board by board, with shots.
+- **Ai's dialogs** (the next push): `ContextPanel` (figures in words: the one figure in Title, what fills it a table of
+  names, tokens quiet and shares right, §6.14, §6.19; the cells are deleted), Fine Tuning and Learn About You's launchers,
+  the brain (`MemoryDialog`: the open file in Medium, no fills; the editor a multi-line field with no box; the review's
+  rule doubled space), the living guide and the end report (`LivingDoc`: the three scores are Figures with what moved, no
+  meter; the history chart stays, as data, §6.19; section heads a number quiet and a name in Medium, two lines above, no
+  rule; a contradicted number in Medium), and the replay library. The setup wizard's and Fine Tuning's big choice is
+  **`Option`** (it was a second `Choice`, which clashed with the kit's): its title in Medium ink chosen, quiet not, what it
+  does quiet under it, no box, no inversion, nothing on hover. Shots `slice-5/{ai-context,ai-teach,ai-about,ai-brain,
+  ai-end,ai-guide,ai-wizard,replays}-{paper,before}`, `ai-brain-ink`; `--open=replays`. The ratchet: the kit 1,779 →
+  1,705, one family 388 → 370, fills 246 → 238, two fills one quiet 284 → 280, boxes and lines 505 → 502, three sizes
+  134 → 131, icons 184 → 182, two weights 12 → 10.
+- **`TrustDialog`** (Test scores) is a page of numbered sections in a dialog; it is the next batch on its own.
+- Next: the other ~50 `MuDialog` sites and 31 menu files, board by board, with shots.
 
 ## 3. What is decided, and why
 

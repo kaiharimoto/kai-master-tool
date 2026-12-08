@@ -1,8 +1,10 @@
 package com.kaiharimoto.neue.ai
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -78,6 +80,7 @@ import com.kaiharimoto.neue.kit.MuSelect
 import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Tag
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.animatedColor
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
@@ -253,7 +256,7 @@ private fun SavedStep(ai: AiState, w: WizardState) {
     val active = ai.prefs.connection?.id
     ai.prefs.connections.forEach { conn ->
         val provider = Providers.byId(conn.provider)
-        Choice(
+        Option(
             title = conn.label.ifBlank { provider?.label ?: conn.provider },
             line = listOfNotNull(
                 conn.model.ifBlank { "Default model" },
@@ -313,7 +316,7 @@ private fun ConnectStep(w: WizardState) {
     }
     ConnectKind.entries.forEach { kind ->
         val enabled = kind != ConnectKind.PLAN || desk
-        Choice(
+        Option(
             title = kind.title,
             line = if (enabled) kind.line else "The Claude and ChatGPT plans work through apps on a computer: set this up in the desktop app, or use an API key here.",
             selected = w.kind == kind,
@@ -332,7 +335,7 @@ private fun ProviderStep(w: WizardState) {
     val kind = w.kind ?: return
     Providers.of(kind).forEach { p ->
         val enabled = Providers.available(p, Platform.os)
-        Choice(p.label, p.blurb, selected = w.provider == p, enabled = enabled, reason = "Desktop only") {
+        Option(p.label, p.blurb, selected = w.provider == p, enabled = enabled, reason = "Desktop only") {
             w.choose(p)
             w.next()
         }
@@ -649,8 +652,8 @@ private suspend fun probeTools(p: Provider, w: WizardState): Boolean {
 @Composable
 private fun PermissionsStep(ai: AiState, w: WizardState) {
     Help("${w.name.ifBlank { ai.name }} changes decks, webs and settings when you ask, and every deck edit can be undone. Deleting cannot:")
-    Choice("Ask me before deleting anything", "Deleting a deck, a web or a deck from a web waits for your OK in the chat. Recommended.", selected = !w.alwaysAllow) { w.alwaysAllow = false }
-    Choice("Never ask", "It deletes when you ask it to, without checking first.", selected = w.alwaysAllow) { w.alwaysAllow = true }
+    Option("Ask me before deleting anything", "Deleting a deck, a web or a deck from a web waits for your OK in the chat. Recommended.", selected = !w.alwaysAllow) { w.alwaysAllow = false }
+    Option("Never ask", "It deletes when you ask it to, without checking first.", selected = w.alwaysAllow) { w.alwaysAllow = true }
     MuButton("Next", { w.next() }, variant = BtnVariant.PRIMARY, arrow = true)
 }
 
@@ -698,25 +701,21 @@ private fun Steps(lines: List<String>) {
     }
 }
 
-/** A big choice: a title and a line, boxed, inverted when chosen. */
+/**
+ * A big choice (NEUE-UI §6.5 A): its title in Medium ink when chosen, Regular quiet when not, and what it does under it,
+ * quiet. No box, no inversion, nothing that moves on hover; the title is its name to the cursor and a screen reader.
+ */
 @Composable
-internal fun Choice(title: String, line: String, selected: Boolean, enabled: Boolean = true, reason: String? = null, onClick: () -> Unit) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
+internal fun Option(title: String, line: String, selected: Boolean, enabled: Boolean = true, reason: String? = null, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, animatedColor(if (selected || (hovered && enabled)) c.ink else c.ink25))
-            .background(animatedColor(if (selected) c.ink else androidx.compose.ui.graphics.Color.Transparent))
-            .hoverable(source, enabled)
-            .cursorPointer(caption = "Choose", enabled = enabled, reason = reason)
-            .muClickable(enabled = enabled, interactionSource = source, onClick = onClick)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .cursorPointer(label = title, showsWords = true, enabled = enabled, reason = reason)
+            .muClickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected },
     ) {
-        MuText(title, style = MuType.row(LocalMuFonts.current).copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = if (selected) c.paper else if (enabled) c.ink else c.ink45)
-        Small(line, color = if (selected) c.paper else if (enabled) c.ink70 else c.ink45)
+        Words(title, medium = selected, quiet = !selected || !enabled)
+        Words(line, quiet = true)
     }
 }
 
