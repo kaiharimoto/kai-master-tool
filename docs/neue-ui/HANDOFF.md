@@ -290,7 +290,11 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   Lounge's page gets Light and Dark only) and drawn with one `drawImage` in its own layer. The ladder's first three rungs
   (15, 7.5, 5 steps a second by the last 30 steps' cost, changed at most every 10 s). The window's pointer feeds it from the
   window's root, never consumed.
-- `tools/shoot.sh --look=material` photographs it.
+- `tools/shoot.sh --look=material` photographs it. Measured here (software Skia, 1920 × 1080, two runs each): the builder's
+  repaint median 168.5 and 152.4 ms on Light, 171.8 and 147.2 on Material — the difference is inside this machine's
+  run-to-run noise of about 16 ms, so the ground's frame cost is under what the studio can tell apart here (§4.4's 2 ms is
+  for the next measure, in CI's studio); 0 frames a second at rest on both; the heap 11–14 MB more (the tile's arrays).
+  Shots: `docs/neue-ui/shots/material-1/`.
 - Not yet (parts two and three): the shader path (the primary on a GPU), `hold` and `recede` live over the page (today
   they are its flat paper and veil), the yields (`GroundRest`), rung four, Part on a phone's tilt, `MaterialAllocTest`.
 
@@ -398,6 +402,9 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
   in a column its words stand 8 dp in from the Label above them (Prep's plan, Settings), where the boards align them.
   Moving the words back by an offset would also move their hit area and close up the bar's gaps; the fix wants the hit
   area grown outside the layout bounds instead. Slice 5's, with the dialogs' fields.
+- **A group's name field keeps a horizontal scroll** from an earlier, narrower frame: at 900 dp the column read
+  "abrynth engine" (`shots/material-1/layer-pool-900.png`). A `MuInput` scrolled to its end while the column was being
+  laid out stays there. Found in Material part one, not fixed; slice 5 has the fields.
 - `WindowHandoverTest.aHandoverCalledOffBringsTheTreeBack` is frame-timing and flaky on CI (failed once on `dbf48e2`, passed
   on its re-run and 3 of 3 locally). Re-run, don't chase it.
 

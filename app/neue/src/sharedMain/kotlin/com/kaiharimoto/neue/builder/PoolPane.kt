@@ -175,7 +175,8 @@ fun PoolPane(
             )
             val shown = state.results.size
             val meta = buildString {
-                append(if (shown < state.matchCount) "$shown of ${"%,d".format(state.matchCount)}" else "%,d".format(state.matchCount))
+                // A tablet's 224 pool writes it as the kit's "i / n" ("Artwork 1 / 2"), so it fits beside Text and Side.
+                append(if (shown < state.matchCount) "$shown${if (tablet) " / " else " of "}${"%,d".format(state.matchCount)}" else "%,d".format(state.matchCount))
                 if (state.searchEffects && state.effectMatchCount > 0) append(" · ${state.effectMatchCount} by text")
                 // Side mode can be seen, not only the word's shade (rec 17).
                 if (touch && neue.prefs.poolToSide) append(" · double-tap adds to side")
@@ -187,6 +188,7 @@ fun PoolPane(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
                 verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ListsRow(neue)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
@@ -198,8 +200,9 @@ fun PoolPane(
                     Tip(if (neue.prefs.poolToSide) "Adding to the side deck. Shift adds to the main" else "Add to the side deck with right-click and Enter. Shift adds to the main") {
                         Toggle(neue.prefs.poolToSide, { on -> neue.update { it.copy(poolToSide = on) } }, name = if (touch && neue.prefs.poolToSide) "To side" else "Side", bar = true)
                     }
-                    if (tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
                 }
+                // Its own item, so where it does not fit beside them it takes the next line whole, never cut.
+                if (tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
             }
             if (!tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
         }
