@@ -15,6 +15,9 @@ data class CardStats(
 ) {
     val fusion: Boolean get() = frame.contains("fusion", ignoreCase = true)
     val xyz: Boolean get() = frame.contains("xyz", ignoreCase = true)
+
+    /** A monster, by its frame: not a Spell, a Trap, a token or a skill. */
+    val isMonster: Boolean get() = listOf("spell", "trap", "token", "skill").none { frame.contains(it, ignoreCase = true) }
 }
 
 /**
@@ -40,9 +43,10 @@ object Lookups {
         val note: String = "",
     )
 
-    val NAMES: Set<String> = setOf(CANNONS)
+    val NAMES: Set<String> = setOf(CANNONS, SMALL_WORLD)
 
     const val CANNONS = "cannons"
+    const val SMALL_WORLD = "small-world"
 
     /** The table [name] makes of [extra] (the Extra Deck by name, every copy) with [stats]; null when it cannot make one. */
     fun of(name: String, extra: List<String>, stats: (String) -> CardStats?, from: Int? = null, to: Int? = null): Table? = when (name) {
@@ -170,4 +174,43 @@ object Lookups {
 
     /** The card the Cannons lookup is about, as printed. */
     const val CARD_NAME = "Simultaneous Equation Cannons"
+
+    // ---- Small World (its text read from the app's card data, YGOPRODeck, 2026-12-08) -----------------------------------
+    // "Reveal 1 monster in your hand, choose 1 monster from your Deck that has exactly 1 of the same Type, Attribute, Level,
+    // ATK or DEF … Then add, from the Deck to your hand, 1 monster that has exactly 1 of the same Type, Attribute, Level, ATK
+    // or DEF as the monster chosen from your Deck."
+
+    /** A way to a card: reveal [reveal], choose [bridge] from the Deck, add the target. */
+    data class Route(val reveal: String, val bridge: String)
+
+    /** Every way to each of [targets] (main-deck monsters) from a monster in the hand, through one in the Deck. */
+    data class Paths(val targets: List<Pair<String, List<Route>>>)
+
+    /** How many of Type, Attribute, Level, ATK and DEF [a] and [b] share: Small World asks for exactly one. */
+    fun shared(a: CardStats, b: CardStats): Int = listOf(
+        a.race != null && a.race == b.race,
+        a.attribute != null && a.attribute == b.attribute && a.attribute != "UNKNOWN",
+        a.level != null && a.level == b.level,
+        a.atk != null && a.atk == b.atk,
+        a.def != null && a.def == b.def,
+    ).count { it }
+
+    /**
+     * Small World's routes in [main] (the main deck by name, every copy) to each of [targets]: a monster that can be in the
+     * hand, a different card in the Deck sharing exactly one property with it and exactly one with the target. A route needs
+     * the bridge to be in the Deck while the revealed card is in the hand, and the target in the Deck after the bridge is
+     * chosen: copies are counted.
+     */
+    fun smallWorld(main: List<String>, stats: (String) -> CardStats?, targets: List<String>): Paths {
+        val copies = main.groupingBy { it }.eachCount()
+        val monsters = copies.keys.mapNotNull { n -> stats(n)?.takeIf { it.isMonster }?.let { n to it } }.toMap()
+        fun left(name: String, used: List<String>) = (copies[name] ?: 0) - used.count { it == name }
+        return Paths(targets.map { target ->
+            val t = monsters[target] ?: return@map target to emptyList()
+            target to monsters.flatMap { (reveal, r) ->
+                monsters.filter { (bridge, b) -> bridge != reveal && shared(r, b) == 1 && shared(b, t) == 1 && left(bridge, listOf(reveal)) > 0 && left(target, listOf(reveal, bridge)) > 0 }
+                    .map { (bridge, _) -> Route(reveal, bridge) }
+            }
+        })
+    }
 }

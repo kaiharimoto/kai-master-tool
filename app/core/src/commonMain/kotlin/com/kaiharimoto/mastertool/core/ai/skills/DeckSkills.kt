@@ -488,7 +488,7 @@ Once a chapter is kept and its facts are settled, read it back with `reader_guid
 - "formula": math in the formula language: words and numbers, frac(a, b), binom(n, k), sum(j = 1, 3, body), sub(x, i); arguments separated by a comma and a space; " - " is minus, "*" is times, ">=" and "<=". words (what it says), ref.
 - "worked": compute (at-least-one, none, exactly, at-least, both) with role or cards, hand, k, and other or otherCards for both; or title, steps [{math, words}] and result {value, words}.
 - "matrix": title, rows {label, heads}, cols {label, heads}, cells [[a cell a column] a row a row head]: a decision of two inputs.
-- "lookup": of (cannons), from, to: a table the app works out from the deck's Extra Deck.
+- "lookup": of cannons (from, to): the Cannons table the app works out from the deck's Extra Deck; or of small-world with cards (the cards to find): every way Small World reaches each from the main deck.
 - "stepper": of (cannons) with position {you: {hand, monsters, spells}, them: {...}} and target (their monster to clear by); or title and frames [{words, math, you, them, cards, lit}].
 - "abstract": text. "objectives": items, title. "term": term, definition, also. "caption": text, ref. "note": text, ref, source.
 

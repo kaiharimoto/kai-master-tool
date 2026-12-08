@@ -165,8 +165,11 @@ twice the phone), and what code checks. The slides set a block as the desk does,
   - The key: each Rank with its Xyz Monsters, each Level with its Fusions.
   - The method in one sentence, which the stepper teaches and the `worked` block proves: **with N cards counted and
     their monster at Level or Rank T, banish Rank N − T and Level 2T − N** — the two equations solved.
-- **`small-world`** (Small World, a second honest use, if time allows in this slice): from each monster in the hand,
-  through a monster in the deck sharing exactly one of Type, Attribute, Level, ATK and DEF, to each target.
+- **`small-world`** (Small World, its text read from the card data the same day: reveal a monster in the hand, choose one
+  in the Deck sharing exactly one of Type, Attribute, Level, ATK or DEF, add one sharing exactly one with that): `{"type":
+  "lookup", "of": "small-world", "cards": ["…"]}` lists, for each card to find, every card you can reveal and the Deck's
+  card it goes through, worked out from the main deck as drawn, copies counted (a card revealed and found needs two).
+  Drawn as words — "To find" over the card, a route a line — since its heads are card names, not numbers.
 - **Checks**: `of` names a lookup the app has; the parameters are in range.
 
 ### 3.6 `stepper` — one board through a method
@@ -335,7 +338,9 @@ web page and the reader (the reader's stepper one frame at a time, Back a step /
 - Tests: `BookTextbookTest`, `BookFrameATest` and `BookLayoutLawTest` on `BookSample.textbook` (every new kind, on the
   phone, the desk and the slides' words), `BookWriterTest`, `OldDataTest`.
 
-Not yet: the prose pass (DECISIONS, 2026-12-08), `small-world`, links on references and first uses, ticks on objectives.
+Since: the prose pass (`reader_guide` revise_prose, `BookProse`: words only, every number, card, reference, quote, id and
+non-prose field held by code; `BookProseTest`), and `small-world`. Not yet: links on references and first uses, ticks on
+objectives, style measures on the pass (they come with `claude/ai-lab`'s `WritingStyle` once it is on `main`).
 
 ## 9. Questions for kai (through the orchestrator)
 

@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
 import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.Lookups
 import com.kaiharimoto.mastertool.core.ai.report.book.Pen
 import com.kaiharimoto.mastertool.core.ai.report.book.RecordingInk
 import com.kaiharimoto.mastertool.core.pdf.PdfImage
@@ -197,5 +198,32 @@ class BookTextbookTest {
         val words = flow.block(choice).flatMap { i -> i.pieces.flatMap { p -> p.drawing.flat().filterIsInstance<Drawing.Text>().map { it.text } } }.joinToString(" ")
         val three = com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts.percent(com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts.atLeast(1, 3, 40, 5).p)
         assertTrue("with 3, $three" in words && "Why three" in words && "Computed" in words, words)
+    }
+
+    @Test
+    fun smallWorldsRoutesShareExactlyOnePropertyEachStep() {
+        // A made-up deck, worked by hand: A and B share only their Type; B and C only their Attribute; D shares four with A.
+        val stats = mapOf(
+            "A" to com.kaiharimoto.mastertool.core.ai.report.book.CardStats("effect", 4, "Fiend", "DARK", 1800, 1000),
+            "B" to com.kaiharimoto.mastertool.core.ai.report.book.CardStats("effect", 3, "Fiend", "LIGHT", 1200, 0),
+            "C" to com.kaiharimoto.mastertool.core.ai.report.book.CardStats("effect", 8, "Dragon", "LIGHT", 3000, 2500),
+            "D" to com.kaiharimoto.mastertool.core.ai.report.book.CardStats("effect", 4, "Dragon", "DARK", 1800, 1000),
+            "S" to com.kaiharimoto.mastertool.core.ai.report.book.CardStats("spell"),
+        )
+        val sw = com.kaiharimoto.mastertool.core.ai.report.book.Lookups
+        val one = sw.smallWorld(listOf("A", "B", "C", "D", "S"), stats::get, listOf("C")).targets.single().second
+        assertEquals(listOf(Lookups.Route("A", "B")), one, "only A, through B")
+        // With a second C, C itself can be revealed: through B (only the Attribute shared) or D (only the Type), to the other copy.
+        val two = sw.smallWorld(listOf("A", "B", "C", "C", "D"), stats::get, listOf("C")).targets.single().second
+        assertEquals(setOf(Lookups.Route("A", "B"), Lookups.Route("C", "B"), Lookups.Route("C", "D")), two.toSet())
+        // Drawn: a route a line under "To find", every word inside its piece, on the phone and the desk.
+        listOf(BookGrid.PHONE, BookGrid.DESK).forEach { g ->
+            val flow = BookFlow.of(faces, book, deck = listOf("A", "B", "C", "C", "D"), marks = BookMarks(card = { it }, stats = stats::get), grid = g)
+            val items = flow.block(Block.Lookup("small-world", cards = listOf("C"), id = "sw"))
+            val d = items.single().pieces.single().drawing
+            val words = d.flat().filterIsInstance<Drawing.Text>()
+            assertTrue(words.any { it.text == "To find" } && words.count { it.text.startsWith("Reveal") } == 3, words.joinToString { it.text })
+            words.forEach { t -> assertTrue(t.baseline <= d.height && t.x >= 0f && t.x + faces.byWeight.getValue(t.weight).width(t.text, t.size) <= d.width + 0.5f, "${g.name}: ${t.text}") }
+        }
     }
 }

@@ -297,6 +297,13 @@ object BookWriter {
     /** Why a lookup cannot be drawn for this deck, or null when it can (or the deck is not known here). */
     fun lookup(b: Block.Lookup, ctx: Context): String? {
         if (b.of !in Lookups.NAMES) return "a lookup is one of ${Lookups.NAMES.joinToString()}, not \"${b.of}\"."
+        if (b.of == Lookups.SMALL_WORLD) {
+            if (b.cards.isEmpty()) return "a small-world lookup names the cards to find in \"cards\"."
+            val deck = ctx.deck ?: return null
+            val printed = b.cards.map { ctx.known(it) ?: it }
+            val none = Lookups.smallWorld(deck, ctx.stats, printed).targets.filter { it.second.isEmpty() }.map { it.first }
+            return if (none.isEmpty()) null else "Small World reaches none of ${none.joinToString()} in this deck: name cards it can find, or leave them out."
+        }
         val extra = ctx.extra ?: return null
         if (Lookups.of(b.of, extra, ctx.stats, b.from, b.to) != null) return null
         return when (b.of) {
@@ -502,6 +509,7 @@ object BookWriter {
                     is Block.Chart -> b.copy(cards = b.cards.map(::n))
                     is Block.Worked -> b.copy(cards = b.cards.map(::n), otherCards = b.otherCards.map(::n))
                     is Block.Choice -> b.copy(card = n(b.card), instead = b.instead.map(::n))
+                    is Block.Lookup -> b.copy(cards = b.cards.map(::n))
                     is Block.Stepper -> {
                         fun side(x: Block.Stepper.Side) = x.copy(monsters = x.monsters.map(::n), spells = x.spells.map(::n))
                         b.copy(

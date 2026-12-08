@@ -395,12 +395,21 @@ sealed interface Block {
 
     /**
      * A table worked out from the deck when it is drawn (TEXTBOOK.md §3.5): [of] names the computation in [Lookups]
-     * ("cannons"), [from] and [to] bound its rows. Nothing of the table is stored.
+     * ("cannons": [from] and [to] bound its rows; "small-world": the routes to each of [cards]). Nothing of it is stored.
      */
     @Serializable
     @SerialName("lookup")
-    data class Lookup(val of: String, val title: String = "", val from: Int? = null, val to: Int? = null, override val id: String = "") : Block {
+    data class Lookup(
+        val of: String,
+        val title: String = "",
+        val from: Int? = null,
+        val to: Int? = null,
+        /** "small-world": the cards to find. */
+        val cards: List<String> = emptyList(),
+        override val id: String = "",
+    ) : Block {
         override fun withId(id: String) = copy(id = id)
+        override fun cards() = cards
     }
 
     /**

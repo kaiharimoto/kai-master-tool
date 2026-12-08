@@ -30,6 +30,8 @@ class BookFlow(
      */
     val extra: List<String>? = null,
     val side: List<String>? = null,
+    /** The main deck by name, every copy, when known: what a lookup over the main deck (Small World) is worked out from. */
+    val main: List<String>? = null,
 ) {
     /** A piece of a page: [drawing] from column 1's left edge and a line's top, [lines] whole lines tall. */
     class Piece(val drawing: Drawing, val lines: Int)
@@ -483,6 +485,7 @@ class BookFlow(
      * and the cards behind each head. Without the deck, one line saying so.
      */
     private fun lookup(b: Block.Lookup): List<Item> {
+        if (b.of == Lookups.SMALL_WORLD) return smallWorld(b)
         val t = lookupTable(b) ?: return listOf(Item(listOf(piece {
             var y = if (b.title.isNotBlank()) label(b.title, c(2), 0f, w(2)) else 0f
             y += set("Worked out from the deck's Extra Deck: open the guide with its deck to see it.", c(2), y, w(2), T.body)
@@ -523,6 +526,33 @@ class BookFlow(
         if (t.note.isNotBlank()) out += Item(listOf(piece { label("How to read it", c(2), 0f, w(2)) + set(t.note, c(2), L, w(2), T.body) }))
         t.key.forEach { k -> out += Item(listOf(counted(k.head, k.cards.sumOf { it.second }, k.cards))) }
         return out
+    }
+
+    /**
+     * Small World's routes (§3.5), worked out from the main deck as it is drawn: for each card to find, "To find" over it,
+     * then each card you can reveal and the Deck's card it goes through, a line each, the cards marked; at most eight a
+     * card, the rest counted. Without the deck, one line saying so.
+     */
+    private fun smallWorld(b: Block.Lookup): List<Item> {
+        val deck = main
+        if (deck == null || b.cards.isEmpty()) return listOf(Item(listOf(piece {
+            var y = if (b.title.isNotBlank()) label(b.title, c(2), 0f, w(2)) else 0f
+            y += set("Worked out from the main deck: open the guide with its deck to see it.", c(2), y, w(2), T.body)
+            y
+        }), block = b, id = b.id))
+        val paths = Lookups.smallWorld(deck, marks::statsOf, b.cards)
+        return paths.targets.mapIndexed { i, (target, routes) ->
+            Item(listOf(piece {
+                var y = 0f
+                if (i == 0 && b.title.isNotBlank()) y += label(b.title, c(2), y, w(2))
+                y += label("To find", c(2), y, w(2))
+                y += set("[[$target]]", c(2), y, w(2), T.body, faces.medium)
+                if (routes.isEmpty()) y += set("No card of this deck reaches it.", c(2), y, w(2), T.body)
+                routes.take(SMALL_WORLD_ROUTES).forEach { r -> y += set("Reveal [[${r.reveal}]], through [[${r.bridge}]].", c(2), y, w(2), T.body) }
+                if (routes.size > SMALL_WORLD_ROUTES) y += label("and ${routes.size - SMALL_WORLD_ROUTES} more ways", c(2), y, w(2))
+                y
+            }), Gap.LINE, b, if (i == 0) b.id else "${b.id}/${i + 1}")
+        }
     }
 
     /** A stepper's frames: the app's, walked from its position through its lookup's method, or the writer's. */
@@ -1148,6 +1178,9 @@ class BookFlow(
         /** The glossary's id: where the contents and a link land. */
         const val GLOSSARY = "glossary"
 
+        /** Small World's ways to one card, shown at most. */
+        const val SMALL_WORLD_ROUTES = 8
+
         /** A lookup's rows a piece: a page breaks between rows, four at a time. */
         const val LOOKUP_ROWS = 4
 
@@ -1193,7 +1226,7 @@ class BookFlow(
                 ({ byName[it.lowercase()] ?: 0 })
             }
             val guessed = guessKind(book)
-            return BookFlow(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks, grid, aside, extra, side)
+            return BookFlow(faces, book, facts, { name -> kind?.invoke(name) ?: guessed(name) }, counts, marks, grid, aside, extra, side, deck)
         }
     }
 }
