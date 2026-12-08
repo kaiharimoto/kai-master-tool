@@ -761,7 +761,7 @@ off, every card face is plain and the glyph is a bare outline. Beside it,
 and the main deck has whatever they give up (`extraVisible`, `sideVisible`); a
 hidden section takes no drops and leaves no slots in zen. The row is the deck's and never clips a tab: narrower
 than 860 px it drops the words "Main deck", narrower than 720 px it shortens
-Archetype, Legality, Extra and Side and keeps the count only when it is out of range.
+Archetype, Legality, Extra and Side. The counts take the room that is left (below).
 
 **The Groups panel is centred down its column** (1.0.16) — the column is taller
 than its groups, and a reach for the first row at the top brought the window's bar
@@ -1524,10 +1524,17 @@ deck doesn't get too close to the bottom edge"; "have the scroll to scale be mor
 grained"; "it's a bit hard to tell which card is being selected, let's have the
 indicator be more intuitive"; and the bar was cutting off the deck's name.
 
-- **The extra and side decks carry no names or counts.** `DeckLabels` is asked for no
+- **The extra and side decks carry no names or counts of their own.** `DeckLabels` is asked for no
   labels, so the rows and the gutter they took are the cards'. On a tablet the side
-  deck the pool adds to is ringed (it was its name, inverted). The main deck keeps
-  its count on its row.
+  deck the pool adds to is ringed (it was its name, inverted). **Their counts live on the
+  main deck's row, on one line with its own** (kai, 2026-12-08: "add a side deck card count
+  too beside the maindeck one, dont need to mention 40-60 … Main 40 - Extra 15 - Side 15";
+  `DeckCounts`): `Main 40 · Extra 15 · Side 15`, the live counts in kai's order, a dot
+  between them, a zero as 0, no range, limit or target — whether the deck is legal is the
+  bar's, in words. Where the row is short of room it draws the first of its forms that fits
+  (`Main 40 · Ex 15 · Si 15`, the row's own short words, then `40 · 15 · 15`), and a screen
+  reader is told `Main 40, Extra 15, Side 15` whichever is drawn. The 40–60 range and
+  "out of range" are gone from the row.
 - **Paper under the deck** (`BOTTOM_SAFE`, 28 dp, not on a phone): the deck is fitted
   to what is left, so the last section never meets the window's edge.
 - **Air between the sections** (kai: "the extra deck and side deck are too close to

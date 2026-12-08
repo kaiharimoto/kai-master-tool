@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.builder
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.kaiharimoto.mastertool.core.deck.DeckCounts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
@@ -568,10 +571,8 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         // full size itself, so a glide does not stir the pool's columns as it goes.
         val fullCard = with(density) { (full.fit.sections.firstOrNull()?.cardWidth ?: 0f).toDp() }
         SideEffect { if (zen.deep == 0f && fullCard > 0.dp) neue.deckCardWidth = fullCard }
-        val mainIds = state.deck[DeckSection.MAIN]
         val mainRefused = drag.hover?.let { it.section == DeckSection.MAIN && drag.held != null && !it.accepted } == true
-        val mainOut = mainIds.size > DeckSection.MAIN.maxSize || mainIds.size < DeckSection.MAIN.minSize
-        LensRow(state, neue, "${mainIds.size} · ${DeckSection.MAIN.minSize}–${DeckSection.MAIN.maxSize}", mainOut, mainRefused, inset = rowInset)
+        LensRow(state, neue, mainRefused, inset = rowInset)
         // A deck that does not fit scrolls (a phone lying down). A card carried near its top or
         // bottom edge scrolls it, so a card can be taken anywhere in it (the red team, 2026-10).
         val scrolls = !fit.fits
@@ -737,7 +738,7 @@ private fun standing(fraction: Float): Arrangement.Vertical = when (fraction) {
 
 /** The main deck's one row: the Groups button in the deck's corner, its name and count, and the lens. */
 @Composable
-private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, outOfRange: Boolean, refused: Boolean, inset: Dp) {
+private fun LensRow(state: DeckBuilderState, neue: NeueState, refused: Boolean, inset: Dp) {
     BoxWithConstraints(Modifier.zenQuiet().fillMaxWidth().height(lensRow(neue)).padding(start = inset, end = inset)) {
     // A narrow deck (the rail pinned, the pool, the inspector and the groups all out)
     // gives up the section's name first, then the tabs' long words, and never a tab.
@@ -782,10 +783,10 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, out
         Tip(if (neue.prefs.sideVisible) "Hide the side deck" else "Show the side deck") {
             BoxToggle(if (tight) "Si" else "Side", flashed(DeckSection.SIDE, neue.prefs.sideVisible)) { neue.update { it.copy(sideVisible = !it.sideVisible) } }
         }
-        Box(Modifier.weight(1f))
-        // The count and the deck's first question in Label (board `01-builder`: `40 cards · opens 99%`), ink when the
-        // count is out of range. At its tightest the row keeps the count only when it is something to act on.
-        if (!tight || outOfRange) Label(if (outOfRange) "$count · out of range" else count, quiet = !outOfRange)
+        // The deck's three counts on one line (kai, 2026-12-08: "Main 40 · Extra 15 · Side 15"), quiet, in the room the row
+        // leaves: the longest form that fits it (`DeckCounts.forms`), a screen reader told the words whatever is drawn. No
+        // range, limit or target: whether the deck is legal is the bar's, in words.
+        CountLine(state, Modifier.weight(1f))
         // The deck's first question, the one number that moves as you edit (Phase G, G.3).
         if (!tight) {
             val first = remember(state.deck, state.groups, state.goals, state.index) { headline(state) }
@@ -812,6 +813,24 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, out
             }
         }
     }
+    }
+}
+
+/**
+ * The deck's counts (`DeckCounts`), at the end of the room [modifier] gives it: the first of its forms whose words fit, in
+ * Label quiet, or nothing where none does. Read off the deck as it stands, so each edit moves it.
+ */
+@Composable
+private fun CountLine(state: DeckBuilderState, modifier: Modifier) {
+    val deck = state.deck
+    val forms = remember(deck.main.size, deck.extra.size, deck.side.size) { DeckCounts.forms(deck) }
+    val spoken = remember(deck.main.size, deck.extra.size, deck.side.size) { DeckCounts.spoken(deck) }
+    val measurer = rememberTextMeasurer(cacheSize = 4)
+    val style = NuType.label(LocalNuFonts.current)
+    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterEnd) {
+        val room = constraints.maxWidth
+        val shown = remember(forms, room, style) { forms.firstOrNull { measurer.measure(it, style, maxLines = 1).size.width <= room } }
+        if (shown != null) Label(shown, Modifier.clearAndSetSemantics { contentDescription = spoken }, quiet = true)
     }
 }
 

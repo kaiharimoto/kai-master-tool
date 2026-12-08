@@ -609,6 +609,18 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
    The APK is at v1.4.98: the next is v1.4.99, and the one after it v1.5.0.
 2. **Owed** (the lead: not now): a studio scene of a Lounge room between games, so the siding strip (`SidingStrip`) is shot
    once. Settings › The Lounge is shot (`slice-9/settings-lounge.png`).
+3. **Done for the checkpoint, kai's words of 2026-12-08 evening** (pictures in `slice-9/`):
+   - *"the side deck foils seem to be warped"*: from slice 4c to slice 8 part one each section drew the old rule as 12 dp
+     the fitter did not count, and the side deck was pressed to 64 × 69. A deck card is now laid out at its fitted size,
+     unbounded, and `DeckAspectTest` composes the real `DeckColumn` at seven shapes and refuses a card off 59:86, a card in
+     the paper under the deck, or two cards over each other (`side-deck-*.png`).
+   - *"top left corner doesnt need the logo … the app icon itself though should be Ai"*: the corner is the page's title
+     alone, and its press opens the index; `AppLogo.kt` is gone. The Logo setting left Settings (`logo` kept, internal,
+     `OldDataTest`); the window's icon is Ai's but while Ai is disabled; the APK's launcher is Ai's mark, adaptive with a
+     monochrome layer (`make_mark.py --app`'s `apk()`; `drawable-nodpi/ic_launcher_ai*.png`; the old cards foreground is
+     deleted). The launcher component is unchanged, so a pinned icon stays.
+   - *"Main 40 - Extra 15 - Side 15"*: the row over the main deck says the three counts on one line (`DeckCounts`), the
+     longest form that fits, said in full to a screen reader; the 40–60 range and "out of range" are gone (NEUE.md §3).
 
 ## 7. Things a successor would otherwise rediscover
 
