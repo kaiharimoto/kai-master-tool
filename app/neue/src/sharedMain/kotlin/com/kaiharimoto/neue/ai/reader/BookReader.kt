@@ -153,9 +153,10 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     val marks = remember(cards, covers) {
         BookMarks(card = { n -> cards(n)?.name }, deck = { n -> covers[n.lowercase()] }, frame = { n -> cards(n)?.frameType }, stats = { n -> AiDocs.stats(cards(n), h.builder.limits) })
     }
-    val flow = remember(faces, book, deck, extra, side, marks) {
+    // The contents in the rail and the drawer: set on the phone's grid whatever the page's layout.
+    val railFlow = remember(faces, book, marks) {
         val f = faces
-        if (f != null && book != null) BookFlow.of(f, book, deck, AiDocs.kind(h), marks, extra = extra, side = side) else null
+        if (f != null && book != null) BookFlow.of(f, book, deck, AiDocs.kind(h), marks) else null
     }
     val open: (String) -> Unit = { name -> cards(name)?.let { h.neue.viewing = Viewing(it, null, 0) } }
     val write = {
@@ -191,6 +192,13 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     ) {
         val wide = maxWidth >= 1000.dp
         var contents by remember { mutableStateOf(wide) }
+        // The page's layout (kai's board B, 2026-12-08), as the HTML's: the phone's, the desk's or the wide desk's, by the
+        // room beside the contents' rail.
+        val lay = ReaderLay.of(maxWidth.value - if (contents && wide) RAIL_ROOM else 0f)
+        val flow = remember(faces, book, deck, extra, side, marks, lay) {
+            val f = faces
+            if (f != null && book != null) BookFlow.of(f, book, deck, AiDocs.kind(h), marks, grid = lay.grid, extra = extra, side = side, scroll = lay.scroll) else null
+        }
         val orphans = remember(book, notes) { book?.let { notes.orphans(it) }.orEmpty() }
         val rows = remember(flow, orphans.isNotEmpty()) { flow?.let { rowsOf(it) }.orEmpty().let { if (orphans.isNotEmpty()) it + Row(ORPHANS, Int.MAX_VALUE, 3, null) else it } }
         val list = rememberLazyListState(initialFirstVisibleItemIndex = (ai.bookPlaces[deckId] ?: 0).coerceAtMost((rows.size - 1).coerceAtLeast(0)))
@@ -203,7 +211,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         LaunchedEffect(rows.isNotEmpty()) {
             if (rows.isNotEmpty() && !placed) {
                 placed = true
-                val asked = ai.bookLanding.remove(deckId)?.let { id -> rows.indexOfFirst { it.id == id || it.item?.block?.id == id }.takeIf { it >= 0 } }
+                val asked = ai.bookLanding.remove(deckId)?.let { id -> rows.rowOf(id).takeIf { it >= 0 } }
                 val at = (asked ?: ai.bookPlaces[deckId] ?: 0).coerceIn(0, rows.lastIndex)
                 if (at > 0) {
                     snapshotFlow { headPx }.first { it > 0 }
@@ -214,7 +222,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         DisposableEffect(deckId) { onDispose { if (placed) ai.bookPlaces[deckId] = list.firstVisibleItemIndex } }
         val chapter by remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.chapter?.takeIf { it < Int.MAX_VALUE - 1 } ?: -1 } }
         val jump: (String) -> Unit = { id ->
-            val at = rows.indexOfFirst { it.id == id }
+            val at = rows.rowOf(id)
             if (at >= 0) scope.launch { list.scrollToItem(at, under(at)) }
             if (!wide) contents = false
         }
@@ -266,14 +274,18 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 // The phone's column (§2): 352 at a point a dp, less on a window narrower than the phone's page. At a desk
                 // the contents stand in a rail to its left, the two centred together, as the HTML sets them.
                 val rail = contents && wide
-                val railW = (f.width + 2 * BookGrid.PHONE.margin).dp
+                val rf = railFlow ?: f
+                val railW = (rf.width + 2 * BookGrid.PHONE.margin).dp
                 val gap = (4 * BookGrid.LINE).dp
                 val room = maxWidth - if (rail) railW + gap else 0.dp
-                val z = minOf(1f, (room.value - 2 * BookGrid.PHONE.margin) / f.width).coerceAtLeast(0.5f)
-                val column = (f.width * z).dp
-                val page = column + (2 * BookGrid.PHONE.margin * z).dp
+                // The phone's page scales down on a window narrower than it; a desk's is a point a dp.
+                val z = if (lay == ReaderLay.PHONE) minOf(1f, (room.value - 2 * BookGrid.PHONE.margin) / f.width).coerceAtLeast(0.5f) else 1f
+                // The words' column (a block's own width), and the page's: on the wide desk its ten columns, the margin in them.
+                val words = (f.width * z).dp
+                val column = if (lay == ReaderLay.WIDE) (BookGrid.WIDE.content * z).dp else words
+                val page = column + (2 * f.grid.margin * z).dp
                 // The running head's height below: its line, then a line under it (the Box over the scroll).
-                val headHeight = with(LocalDensity.current) { ((BookGrid.PHONE.headLine + 2 * BookGrid.LINE) * z).dp.roundToPx() }
+                val headHeight = with(LocalDensity.current) { ((f.grid.headLine + 2 * BookGrid.LINE) * z).dp.roundToPx() }
                 SideEffect { headPx = headHeight }
                 // The chapter whose head stands at the top: once its opener has gone under it (§8: an opener's head is its folio).
                 val headOf by remember(rows) {
@@ -285,7 +297,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
                     if (rail) {
                         Box(Modifier.width(railW).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = BookGrid.PHONE.margin.dp, top = BookGrid.PHONE.top.dp, bottom = 24.dp)) {
-                            Contents(f, jump, cards)
+                            Contents(rf, jump, cards)
                         }
                         Box(Modifier.width(gap))
                     }
@@ -296,15 +308,23 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                                     // A stepper shows one frame at a time (TEXTBOOK.md §3.6): the others take no room. Never a
                                     // return@ out of this lambda (CLAUDE.md, NonLocalReturnTest): an if keeps it whole.
                                     if (!hiddenFrame(row)) Box(Modifier.width(column).padding(top = (row.before * BookGrid.LINE * z).dp)) {
+                                        val beside = row.item?.side
                                         when {
                                             row.id == SOURCES -> Pieces(sourcePieces(f, book), z, cards) {}
                                             row.id == ORPHANS -> Orphans(orphans) { gone -> keep(notes.remove(gone)) }
                                             row.cover -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("chapter:")) jump(chapterId(f, tag)) else open(tag.substringAfter(':')) }
+                                            // The wide desk's margin (board B): a callout or a formula's words beside the block, on its first line.
+                                            beside != null -> Row(horizontalArrangement = Arrangement.spacedBy((BookGrid.WIDE.gutter * z).dp)) {
+                                                Box(Modifier.width(words)) { ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older) }
+                                                Box(Modifier.width((BookGrid.MARGIN.content * z).dp)) {
+                                                    ItemView(f.margin ?: f, Row(beside.id.ifBlank { "${row.id}/beside" }, row.chapter, 0, beside), z, cards, open, notes, keep, ai.name, false)
+                                                }
+                                            }
                                             row.item != null -> ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older)
                                             else -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
                                         }
                                         if (row.unwritten && onBuilder) {
-                                            Box(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp, top = (3 * BookGrid.LINE * z).dp)) {
+                                            Box(Modifier.padding(start = (f.grid.col(2) * z).dp, top = (3 * BookGrid.LINE * z).dp)) {
                                                 Action("Write it", write, Modifier.flushStart(), goes = true)
                                             }
                                         }
@@ -316,7 +336,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                         // The running head over the scroll, on the line 24 below its top, once the chapter's opener is gone.
                         headOf?.let { ci ->
                             val head = remember(f, ci) { f.runningHead(ci + 1, f.book.chapters[ci].title, "") }
-                            Box(Modifier.fillMaxWidth().hold().padding(top = (BookGrid.PHONE.headLine * z).dp, bottom = (BookGrid.LINE * z).dp), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.fillMaxWidth().hold().padding(start = (f.grid.margin * z).dp, top = (f.grid.headLine * z).dp, bottom = (BookGrid.LINE * z).dp), contentAlignment = Alignment.TopStart) {
                                 DrawingView(head.drawing, z, cards)
                             }
                         }
@@ -325,7 +345,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
             }
         }
         // A narrow window's contents: a drawer over the page, from the left.
-        val f = flow
+        val f = railFlow
         if (book != null && f != null && contents && !wide) {
             // The page recedes under the contents (the veil, §6.10); the contents stand on paper, no edge, no rule.
             Box(Modifier.fillMaxSize().padding(top = 48.dp).recede().muClickable { contents = false })
@@ -363,9 +383,17 @@ private class Row(
     val opener: Boolean = false,
 )
 
+/**
+ * The row that shows [id]: its own, its block's, or the one a margin piece stands beside — on the wide desk a callout is not
+ * a row of its own (board B), and a landing or a reference on it goes to the row it stands by.
+ */
+private fun List<Row>.rowOf(id: String): Int = indexOfFirst { r ->
+    r.id == id || r.item?.block?.id == id || r.item?.side?.let { s -> s.id == id || s.block?.id == id } == true
+}
+
 /** The book as rows, spaced as the scroll spaces them (§2): whole lines from each section's start. */
 private fun rowsOf(f: BookFlow): List<Row> = buildList {
-    val g = BookGrid.PHONE
+    val g = f.grid
     // The cover (§8): its head, its art and name, its figure, its contents.
     // The page's top (§2): the head on the line 24 below the scroll's edge.
     add(Row("cover/head", -1, 1, null, listOf(f.coverHead()), cover = true))
@@ -373,7 +401,7 @@ private fun rowsOf(f: BookFlow): List<Row> = buildList {
     add(Row("cover", -1, 1, null, listOf(top), cover = true))
     var line = 1 + top.lines
     f.coverFigure()?.let { fig ->
-        val at = maxOf(11, g.nextField(line + 1))
+        val at = if (g == BookGrid.PHONE) maxOf(11, g.nextField(line + 1)) else line + 1
         add(Row("cover/figure", -1, at - line, null, listOf(fig), cover = true))
         line = at + fig.lines
     }
@@ -383,7 +411,7 @@ private fun rowsOf(f: BookFlow): List<Row> = buildList {
         val seen = HashMap<Block, Int>()
         fun put(item: BookFlow.Item, idPrefix: String, k: Int, opener: Boolean = false) {
             // A chapter starts four lines under the last, as the scroll's chapters do.
-            val before = if (opener && k == 0) 4 else gapOf(item.gap, line)
+            val before = if (opener && k == 0) 4 else f.gapLines(item.gap, line)
             val part = item.block?.let { b -> seen.getOrElse(b) { 0 }.also { seen[b] = it + 1 } } ?: 0
             val id = item.id.ifBlank { "$idPrefix/$k" }
             add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, item, part = part, unwritten = !f.book.chapters[ci].written && k == 0, opener = opener))
@@ -392,10 +420,10 @@ private fun rowsOf(f: BookFlow): List<Row> = buildList {
         ch.opener.forEachIndexed { k, item -> put(item, ch.id, k, opener = true) }
         ch.sections.forEach { s ->
             line = 1
-            s.items.forEachIndexed { k, item -> put(if (k == 0) BookFlow.Item(item.pieces, BookFlow.Gap.NONE, item.block, item.id.ifBlank { s.id }) else item, s.id, k) }
-            // A section starts three lines down, as the scroll's sections do.
+            s.items.forEachIndexed { k, item -> put(if (k == 0) BookFlow.Item(item.pieces, BookFlow.Gap.NONE, item.block, item.id.ifBlank { s.id }, item.wide, item.side) else item, s.id, k) }
+            // A section starts two lines down, as the scroll's sections do (board B).
             val first = indexOfLast { it.id == s.items.firstOrNull()?.id?.ifBlank { s.id } || it.id == s.id }
-            if (first >= 0) this[first] = this[first].let { r -> Row(r.id, r.chapter, 3, r.item, r.pieces, r.part, r.cover, r.unwritten) }
+            if (first >= 0) this[first] = this[first].let { r -> Row(r.id, r.chapter, 2, r.item, r.pieces, r.part, r.cover, r.unwritten) }
         }
     }
     // The glossary at the back (TEXTBOOK.md §3.9): four lines under the last chapter, an entry a line apart.
@@ -403,17 +431,27 @@ private fun rowsOf(f: BookFlow): List<Row> = buildList {
     if (f.book.sources.isNotEmpty()) add(Row(SOURCES, Int.MAX_VALUE, 4, null))
 }
 
-private fun gapOf(g: BookFlow.Gap, line: Int): Int {
-    if (line == 1) return 0
-    val grid = BookGrid.PHONE
-    return when (g) {
-        BookFlow.Gap.NONE -> 0
-        BookFlow.Gap.LINE -> 1
-        BookFlow.Gap.TWO -> 2
-        BookFlow.Gap.FIELD -> grid.nextField(line + 1) - line
-        BookFlow.Gap.KICKER -> grid.nextField(line + 2) - 1 - line
+/**
+ * The reader's layouts, as the HTML's (kai's board B, 2026-12-08): the phone's grid with its one-column body; the desk's six
+ * columns, the small labels in column 1; and the wide desk's ten, the margin beside the words. Chosen by the room the page has.
+ */
+private enum class ReaderLay(val grid: BookGrid, val scroll: BookFlow.Scroll) {
+    PHONE(BookGrid.PHONE, BookFlow.Scroll.PHONE),
+    DESK(BookGrid.DESK, BookFlow.Scroll.DESK),
+    WIDE(BookGrid.DESK, BookFlow.Scroll.WIDE);
+
+    companion object {
+        /** The layout a page of [room] dp holds: the wide desk's 1280, the desk's 800, else the phone's. */
+        fun of(room: Float): ReaderLay = when {
+            room >= BookGrid.WIDE.width -> WIDE
+            room >= BookGrid.DESK.width -> DESK
+            else -> PHONE
+        }
     }
 }
+
+/** The room the contents' rail takes beside the page: the phone's page and four lines. */
+private val RAIL_ROOM = BookGrid.PHONE.width + 4 * BookGrid.LINE
 
 private fun chapterId(f: BookFlow, tag: String): String = tag.removePrefix("chapter:").let { id -> f.book.chapters.firstOrNull { it.id == id }?.id ?: id }
 
@@ -521,7 +559,7 @@ private fun StepperView(f: BookFlow, b: Block.Stepper, item: BookFlow.Item, z: F
     Column {
         Pieces(item.pieces, z, cards, openTag)
         if (of > 1) {
-            Row(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp, top = (BookGrid.LINE * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.padding(start = (f.bodyX * z).dp, top = (BookGrid.LINE * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Word("Back a step", enabled = k > 0) { StepperFrames.at[b.id] = k - 1 }
                 Word("Next step", enabled = k < of - 1) { StepperFrames.at[b.id] = k + 1 }
             }
@@ -554,7 +592,7 @@ private fun LineBoard(f: BookFlow, b: Block.Line, z: Float, cards: (String) -> C
     Column {
         DrawingView(d, z, cards, onTag = { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }, from = from, t = { t.value })
         if (last > 0) {
-            Row(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.padding(start = (f.bodyX * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Word("Back a step", enabled = step > 0) { LineSteps.steps[b.id] = step - 1 }
                 Word("Next step", enabled = step < last) { LineSteps.steps[b.id] = step + 1 }
             }
@@ -591,7 +629,7 @@ private fun PuzzleHand(
     Column {
         DrawingView(d, z, cards, onTag = onTag)
         if (asks) {
-            Row(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.padding(start = (f.bodyX * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 when {
                     !shown -> Word("Show the answer") { shown = true }
                     graded == null -> {
@@ -616,7 +654,7 @@ private fun OddsView(f: BookFlow, b: Block.Odds, z: Float, cards: (String) -> Ca
     Column {
         DrawingView(d, z, cards, onTag = onTag)
         if (b.hand == 5 || b.hand == 6) {
-            Row(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.padding(start = (f.bodyX * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Word("Five cards", enabled = hand != 5) { hand = 5 }
                 Word("Six cards", enabled = hand != 6) { hand = 6 }
             }
@@ -639,7 +677,7 @@ private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, 
     val highlighted = mark?.highlight == true
     Column(Modifier.fillMaxWidth().hoverable(source)) {
         if (editing) {
-            Column(Modifier.fillMaxWidth().padding(start = (BookGrid.PHONE.col(2) * z).dp, top = BookGrid.LINE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = (f.bodyX * z).dp, top = BookGrid.LINE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field(draft, { draft = it.take(BookNotes.NOTE_MAX) }, Modifier.fillMaxWidth(), placeholder = "What to remember here", imeAction = androidx.compose.ui.text.input.ImeAction.Default)
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Word("Keep") { keep(notes.note(block, draft, System.currentTimeMillis())); editing = false }
@@ -654,7 +692,7 @@ private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, 
         }
         Box(Modifier.height(BookGrid.LINE.dp)) {
             if (hot || touch || mark != null) {
-                Row(Modifier.padding(start = (BookGrid.PHONE.col(2) * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.padding(start = (f.bodyX * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Word(if (highlighted) "Unhighlight" else "Highlight") { keep(notes.highlight(block, !highlighted, System.currentTimeMillis())) }
                     if (!editing) Word(if (note.isBlank()) "Note" else "Edit note") { editing = true }
                 }

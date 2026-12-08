@@ -22,16 +22,24 @@ import kotlin.test.assertTrue
 class BookLayoutLawTest {
     private val faces = GuideTestType.faces
 
-    private val grids = listOf(BookGrid.PHONE to false, BookGrid.DESK to false, BookSlides.WORDS to true)
+    /** A layout: its grid, the slides' aside, and the scroll's spacing (kai's board B) or none for a page. */
+    private data class Lay(val g: BookGrid, val aside: Boolean = false, val scroll: BookFlow.Scroll? = null, val name: String = g.name)
+
+    private val grids = listOf(
+        Lay(BookGrid.PHONE), Lay(BookGrid.DESK), Lay(BookSlides.WORDS, aside = true),
+        Lay(BookGrid.PHONE, scroll = BookFlow.Scroll.PHONE, name = "phone scroll"),
+        Lay(BookGrid.DESK, scroll = BookFlow.Scroll.DESK, name = "desk scroll"),
+        Lay(BookGrid.DESK, scroll = BookFlow.Scroll.WIDE, name = "wide desk"),
+    )
 
     @Test
-    fun theSampleKeepsItsSpace() = grids.forEach { (g, aside) -> check(BookSample.labrynth, g, aside, "sample") }
+    fun theSampleKeepsItsSpace() = grids.forEach { check(BookSample.labrynth, it, "sample") }
 
     @Test
-    fun aBookWrittenToBreakItKeepsItsSpace() = grids.forEach { (g, aside) -> check(stress, g, aside, "stress") }
+    fun aBookWrittenToBreakItKeepsItsSpace() = grids.forEach { check(stress, it, "stress") }
 
     @Test
-    fun theTextbooksBlocksKeepTheirSpace() = grids.forEach { (g, aside) -> check(BookSample.textbook, g, aside, "textbook") }
+    fun theTextbooksBlocksKeepTheirSpace() = grids.forEach { check(BookSample.textbook, it, "textbook") }
 
     @Test
     fun theSampleHasALineWhoseNameWraps() {
@@ -46,7 +54,7 @@ class BookLayoutLawTest {
         val book = BookSample.labrynth
         val extra = listOf("Gruesome Grave Squirmer", "Gruesome Grave Squirmer", "Muckraker From the Underworld")
         val side = listOf("Dimension Shifter", "Rescue-ACE Impulse", "Dimension Shifter")
-        grids.forEach { (g, aside) ->
+        grids.filter { it.scroll == null }.forEach { (g, aside) ->
             val flow = BookFlow.of(faces, book, grid = g, aside = aside, extra = extra, side = side)
             val cells = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Cells>().single()
             val items = flow.block(cells)
@@ -72,14 +80,18 @@ class BookLayoutLawTest {
         }
     }
 
-    /** Every piece the flow lays out for [book] on [g]: the cover's, each chapter's opener and sections, every board after a step. */
-    private fun pieces(book: GuideBook, g: BookGrid, aside: Boolean): List<Pair<String, BookFlow.Piece>> {
+    /**
+     * Every piece the flow lays out for [book] on [lay]: the cover's, each chapter's opener and sections (and what stands in
+     * the wide desk's margin beside them), every board after a step.
+     */
+    private fun pieces(book: GuideBook, lay: Lay): List<Pair<String, BookFlow.Piece>> {
+        val g = lay.g
         // The Extra Deck the textbook's Cannons table and stepper are worked out from, with the cards' stats; the main deck its
         // Small World table is (every copy of the book's roles).
         val main = book.roles.flatMap { r -> r.cards.flatMap { c -> List(c.copies) { c.card } } }.ifEmpty { null }
         val flow = BookFlow.of(
-            faces, book, main, grid = g, aside = aside, marks = BookMarks(card = { it }, stats = BookSample.cannonsStats),
-            extra = listOf("Muckraker From the Underworld") + BookSample.cannonsExtra, side = listOf("Dimension Shifter"),
+            faces, book, main, grid = g, aside = lay.aside, marks = BookMarks(card = { it }, stats = BookSample.cannonsStats),
+            extra = listOf("Muckraker From the Underworld") + BookSample.cannonsExtra, side = listOf("Dimension Shifter"), scroll = lay.scroll,
         )
         val out = mutableListOf<Pair<String, BookFlow.Piece>>()
         out += "cover head" to flow.coverHead()
@@ -89,7 +101,12 @@ class BookLayoutLawTest {
         out += "running head" to flow.runningHead(1, book.chapters.first().title, "3 / 9")
         flow.chapters().forEach { ch ->
             ch.opener.forEach { i -> i.pieces.forEach { out += "${ch.title}: opener" to it } }
-            ch.sections.forEach { s -> s.items.forEach { i -> i.pieces.forEach { out += "${s.title}: ${i.block?.let { it::class.simpleName }}" to it } } }
+            ch.sections.forEach { s ->
+                s.items.forEach { i ->
+                    i.pieces.forEach { out += "${s.title}: ${i.block?.let { it::class.simpleName }}" to it }
+                    i.side?.pieces?.forEach { out += "${s.title}: beside ${i.block?.let { it::class.simpleName }}" to it }
+                }
+            }
         }
         flow.glossary().forEach { i -> i.pieces.forEach { out += "glossary" to it } }
         book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Line>().filter { flow.hasBoard(it) }.forEach { b ->
@@ -100,12 +117,13 @@ class BookLayoutLawTest {
 
     private class Box(val what: String, val l: Float, val t: Float, val r: Float, val b: Float)
 
-    private fun check(book: GuideBook, g: BookGrid, aside: Boolean, name: String) {
-        val all = pieces(book, g, aside)
+    private fun check(book: GuideBook, lay: Lay, name: String) {
+        val g = lay.g
+        val all = pieces(book, lay)
         assertTrue(all.size > 10)
         all.forEach { (where, p) ->
             val d = p.drawing
-            val at = "$name on ${g.name}, $where"
+            val at = "$name on ${lay.name}, $where"
             val words = d.flat().filterIsInstance<Drawing.Text>().map { t ->
                 val face = faces.byWeight.getValue(t.weight)
                 // The run's ink: from a little over its capital's top to its descender (Instrument Sans: 250 of 1000).

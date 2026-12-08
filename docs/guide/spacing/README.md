@@ -1,7 +1,41 @@
-# The guide's spacing: two directions, for kai to choose
+# The guide's spacing: kai picked board B
 
 kai, 2026-12-08: "the guide has so much wasted space in desktop mode, let's figure out the best way to treat spacing for
-both mobile and desktop". These are boards, not a build. **Nothing here is built until kai picks.**
+both mobile and desktop". kai picked **board B** (A's density by block type, the small labels in the margin) at 16:20Z and
+left two things to the lead, who decided them: on a phone the body is one column, and the outer margins are as board B
+draws them at 1920. It is built on `claude/guide-textbook`; `docs/guide/FORMAT.md` §2 holds the rules.
+
+## What was built, measured
+
+The boards in `built/` set today's page beside the built one, both the real `BookHtml` page of the public sample, shot in
+Chromium by `tools/shoot-built.js` and laid side by side by `tools/boards-built.py`; every number is in `built/measures.json`.
+Height in px, then characters a line of the body:
+
+| Stretch | Width | Today | Built | Board (B, or A where B falls back) |
+|---|---|---|---|---|
+| Prose with callouts | 1920 | 1,464 · 68 | 744 (51 %) · 68 | 672 |
+| Prose with callouts | 1366 | 1,464 · 68 | 984 (67 %) · 71 | 868 |
+| Prose with callouts | 400 | 1,344 · 33 | 1,176 (88 %) · 39 | 1,144 |
+| Card by card | 1920 | 2,496 · 44 | 816 (33 %) · 74 | 721 |
+| Card by card | 1366 | 2,496 · 44 | 816 (33 %) · 46 | 721 |
+| Card by card | 400 | 1,416 · 32 | 960 (68 %) · 36 | 1,036 |
+| Maths | 1920 | 1,800 · 77 | 1,368 (76 %) · 63 | 1,360 |
+| Maths | 1366 | 1,800 · 77 | 1,464 (81 %) · 76 | 1,456 |
+| Maths | 400 | 2,184 · 38 | 1,920 (88 %) · 45 | 1,960 |
+
+**The whole page**, measured: 36,360 → 28,416 px at 1920 (78 %), 36,360 → 29,304 at 1366 (81 %), 36,384 → 32,808 at 400
+(90 %). The estimate below (53 % at a desk) took the three stretches as the whole book, and they are its densest: the rest
+is boards, steppers, charts and lessons, which the boards never drew and the build leaves as frame A sets them (in lines,
+the desk's chapters went 266 → 141 for How it works and 62 → 45 for Where it breaks, but 194 → 175 for the Cannons and
+226 → 209 for the mathematics; `BookSpacingTest` writes them to `build/report-samples/spacing.txt`).
+
+Where the built page differs from the board: every word starts on a column (frame A's law), so a card's art is a column's
+square (104 at a desk, 52 on the phone) and its words start at the next column, where the board drew 64 × 93 art with the
+words 16 after it; a callout with nothing as tall beside it stays in the words' column; and the margin holds callouts and a
+formula's words but no thumbnails of the cards a paragraph names (the board's B had them in its code but never showed one).
+The rail at 1366 is the one today has; board A drew a wider field there.
+
+## The boards kai chose from
 
 Each board puts one stretch of the sample book (the public `BookSample` textbook with its made-up deck, never kai's) at one
 window width three ways: **Today** (the real web page `BookHtml` writes, shot in Chromium), **A** and **B** (HTML mocks of

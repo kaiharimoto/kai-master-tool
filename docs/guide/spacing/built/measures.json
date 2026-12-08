@@ -1,0 +1,122 @@
+{
+  "today-1920": {
+    "page": 36360,
+    "stretches": {
+      "prose": {
+        "top": 16800,
+        "height": 1464,
+        "chars": 68
+      },
+      "cards": {
+        "top": 9528,
+        "height": 2496,
+        "chars": 44
+      },
+      "maths": {
+        "top": 31056,
+        "height": 1800,
+        "chars": 77
+      }
+    }
+  },
+  "today-1366": {
+    "page": 36360,
+    "stretches": {
+      "prose": {
+        "top": 16800,
+        "height": 1464,
+        "chars": 68
+      },
+      "cards": {
+        "top": 9528,
+        "height": 2496,
+        "chars": 44
+      },
+      "maths": {
+        "top": 31056,
+        "height": 1800,
+        "chars": 77
+      }
+    }
+  },
+  "today-400": {
+    "page": 36384,
+    "stretches": {
+      "prose": {
+        "top": 15240,
+        "height": 1344,
+        "chars": 33
+      },
+      "cards": {
+        "top": 9792,
+        "height": 1416,
+        "chars": 32
+      },
+      "maths": {
+        "top": 30264,
+        "height": 2184,
+        "chars": 38
+      }
+    }
+  },
+  "built-1920": {
+    "page": 28416,
+    "stretches": {
+      "prose": {
+        "top": 12240,
+        "height": 744,
+        "chars": 68
+      },
+      "cards": {
+        "top": 8184,
+        "height": 816,
+        "chars": 74
+      },
+      "maths": {
+        "top": 23712,
+        "height": 1368,
+        "chars": 63
+      }
+    }
+  },
+  "built-1366": {
+    "page": 29304,
+    "stretches": {
+      "prose": {
+        "top": 12744,
+        "height": 984,
+        "chars": 71
+      },
+      "cards": {
+        "top": 8688,
+        "height": 816,
+        "chars": 46
+      },
+      "maths": {
+        "top": 24504,
+        "height": 1464,
+        "chars": 76
+      }
+    }
+  },
+  "built-400": {
+    "page": 32808,
+    "stretches": {
+      "prose": {
+        "top": 13584,
+        "height": 1176,
+        "chars": 39
+      },
+      "cards": {
+        "top": 9168,
+        "height": 960,
+        "chars": 36
+      },
+      "maths": {
+        "top": 27216,
+        "height": 1920,
+        "chars": 45
+      }
+    }
+  }
+}

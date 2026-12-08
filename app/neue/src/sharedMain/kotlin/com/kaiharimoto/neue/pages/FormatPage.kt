@@ -525,7 +525,7 @@ private fun WebNameField(value: String, onChange: (String) -> Unit) {
         value = value,
         onValueChange = { onChange(it.replace('\n', ' ')) },
         singleLine = true,
-        // The soft keyboard's Done ends the rename, as every MuInput's does (the red team, 2026-10).
+        // The soft keyboard's Done ends the rename, as every Field's does (the red team, 2026-10).
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }),
         textStyle = NuType.title(LocalNuFonts.current).copy(color = c.ink),
