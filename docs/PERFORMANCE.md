@@ -773,7 +773,8 @@ waited for work to settle.
 | F1: the deck no longer recomposes whole while a card is carried | Fixed; the same pixels (§2.3) |
 | Start-up lines in the log: "first frame drawn, N ms after the process began", "the pool on screen, N ms after the log began" | Added, so kai's own start can be read |
 | The screen count for Present polled every 5 s on every page; the desk's Wi-Fi check every 30 s | Fixed: counted only while Present is open or slides are up; the desk's network looked at once. Measured again at rest: the UI thread wakes 6 times a minute (was 18), Swing's timer thread 4 (was 24); no change on screen |
-| A class-data archive for starts (halves a start in a measured run) | Built for Windows and proven to work (§2.5b); as built it costs 16.5 s on each version's first start and 140 MB on every run, so it is not to ship until measured further |
+| A class-data archive for starts (halves a start in a measured run) | Built for Windows and proven to work (§2.5b); it costs 16.5 s on each version's first start and 130–140 MB on every run, with or without `ArchiveRelocationMode=0`, so it was rejected for checkpoint 3 and is off unless a build asks (`-Pneue.classArchive=true`, 419d90b2) |
+| Where the ~750 MB private beyond the JVM goes on kai's 1.2.21 | Measured on Linux in kai's configuration (§2.7): about 205 MB native there, so roughly 450 MB more with Direct3D on kai's PC; kai's desk in software for one restart would split it |
 | Chessy's takeover asked for every vsync while its question waited | Fixed: the loop stops at the clock's end; the law reads loops without braces (§2.2e) |
 | The studio's rest settle opened inside a slide's crossfade or the lean on a slow runner | Fixed: bounded in the studio's frames (§2.2f) |
 | ~320 frames a minute at rest on a first install | Fixed: the HD art sweep's ticker waits for someone present (§2.2g) |

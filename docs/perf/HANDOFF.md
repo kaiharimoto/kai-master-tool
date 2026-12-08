@@ -1,4 +1,4 @@
-# Performance work: handoff (2026-12-08, Part 2 under way; the third round in §7)
+# Performance work: handoff (2026-12-08: the branch whole on main at checkpoint 3; §7 ends with what is open)
 
 For the session that takes Part 2. Read `CLAUDE.md` whole and `docs/PERFORMANCE.md` first. Branch `claude/perf`; reports
 go to the coordinating session (`session_01Sk61mSf6aes9jMAkfMz1bN`) with `send_message`. Never push `main`, tag or
@@ -268,6 +268,69 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
   three warm-ups in the same run; the 3,000 ms is held on the JVM alone (`DuelMenuSpeedJvmTest`). Ratios on a3949c0a: the
   JVM 9.3 here, 9.2 on CI (322 / 35 ms); wasm 8.6 (3,075 / 357 ms, over the old 3 s, which is why it is the JVM's alone).
   K = 20, about twice the larger.
+
+### Checkpoint 3 (2026-12-08): the branch whole on main
+
+- **On main.** The orchestrator first took slices as cherry-picks (main 8c332de9), then the whole branch at 20ce3187
+  (build-app 48040601960, android-smoke 48040601793, green on every job): main 6063efd7, with the guide's textbook beside it
+  (build-app 48046878012, android-smoke 48046877887, green). No release yet; `claude/perf` was fast-forwarded to 6063efd7.
+- **Four flaky tests, each fixed at its cause, never re-run to green:**
+  - `StudyCrewProofTest` under load: the study's scripted search reached the live web through Ai's own HTTP client. Ai's web
+    tools take their client from `AppDependencies.webClient` (733cf412); `TestHolders.make` hands them an offline one
+    (`import io.ktor.client.HttpClient as KtorClient`, since `java.net.http.HttpClient` clashes). `AiWebClientTest` (5a5e717d)
+    holds that the guarded client still follows no redirect itself: one onto this computer is refused and never asked for,
+    one to another public page is followed by hand and checked. Ktor's `HttpRedirect` refuses an https→http downgrade on its
+    own, so a test of the guard redirects https→https, or a plain client passes it too.
+  - `FacePointerTest` (ff5e2d48): `AvatarRig`'s blink schedule is seeded from `System.nanoTime()`, and a double blink (one in
+    five) is lively about 0.57 s, some 34 frames at 60 Hz, which read as the pointer's. The test counts only the frames no
+    blink asked for (`AvatarRig.blinkNear()`, now public; `AiAvatar(rigHook = …)`). Chessy's test is unchanged.
+  - World's taskbar clock (ae1e9fd5): `taskbarClock` steps at the turn of the minute (of the second while Ai's turn is
+    counted, `turnSince`), its clock and sleep injected (`TaskbarClockTest`); budgeted by name (`restFramesPerMinute: 1`) on
+    `world-waiting` as on `world`.
+  - `MinimisedStopTest` hung the Neue job (48014938598, on 9f8dcb2b): under Xvfb the JVM's exit deadlocked in libGLX (the VM
+    thread in `_dl_call_fini` → `XESetCloseDisplay` waiting for the X lock, which AWT-XAWT held in `XGetWindowProperty` with
+    its error handler parked at the safepoint). OpenGL hung 2 starts of 4 here, software 0 of 5. The test draws in software,
+    so it proves the stop on Skiko's software path only (`PERFORMANCE.md` §2.2c); the step has `timeout-minutes: 10` and
+    `--rerun`, the Neue job 45 (c50c7d23; green on 48035065532, the step 8 s).
+- **The class archive: rejected, and off unless a build asks** (`-Pneue.classArchive=true`, 419d90b2; `PERFORMANCE.md` §2.5b,
+  `docs/releases/class-archive.md`).
+  - The first proof proved nothing: Compose's `launcherJvmArgs.set(…)` replaced the `addAll`, and the proof acted on jpackage's
+    launcher, not the app's process.
+  - The second (48017205923) shows it works and is safe: 33 starts, no crash entry, A→B through kai's own Update. But it saves
+    about 2.5 s a start, costs about 16.5 s on each version's first start (the JVM's dynamic dump, everything about 3.4 times
+    slower) and about 140 MB private on every run.
+  - `-XX:ArchiveRelocationMode=0` (48030399016): the same, about 130 MB. The variant that writes the archive at update time
+    was not run: it cannot remove the memory.
+  - If it is ever taken up, three defects wait: HotSpot writes the archive read-only and Windows refuses to delete it; the
+    proof's garbage case wrote nothing for that reason; an unwritable folder is never probed again.
+  - The proof: dispatch `build-app.yml` with `soak: class-archive` or `soak: class-archive-relocation0` (`class-archive.yml`'s
+    `variant`).
+- **Where the memory goes** (`PERFORMANCE.md` §2.7; `tools/perf/memory-linux.sh`, bb95fc9e). kai's 1.2.21 holds about
+  1,090 MB private a minute in, of which about 440 is the JVM's. On Linux in software the same configuration is 563 MB
+  anonymous: 358 the JVM's by NMT, about 205 native. So roughly 450 MB more sits with the Direct3D path on kai's PC (an
+  inference from two machines). The updater streams its downloads to disk. Sent to the orchestrator as IMPROVEMENTS
+  candidates: cap Coil's memory cache absolutely (a quarter of the heap today, about 1 GB on kai's), and G1's periodic
+  collection while idle. Both want a soak before and after.
+- **kai's 1.2.21 at rest** (the orchestrator's readings, 2026-12-08; Settings, Chessy at 132 and 168 dp live, 0 frames a
+  minute): 1,232 MB private at 09:04Z, 1,239 at 09:29Z, read again at 10:06Z and 10:37Z, 1,229 at 11:08Z. Flat so far. The
+  orchestrator gives no verdict before five hours flat.
+
+### Open, for the next round
+
+- kai's 1.2.21 with the pointer moving and after a crew (they wait for kai to be awake). They say whether the cursor's fix is
+  enough, or Chessy's own liveliness under the pointer needs the rule Ai's face got. A 60-a-second cap on faces is kai's call.
+- The renderer A/B on kai's desk (software for one restart, two minute lines, then back) splits the ~450 MB. The orchestrator
+  holds it until the five-hour flat run is done.
+- Settings builds 6,748 composables at once; F2's composition and text fit; the Compose and Skiko upgrade (§3 item 6).
+
+### Things learned in this round
+
+- Compose's `AbstractJPackageTask` sets `launcherJvmArgs` in its own configuration, after any `configureEach`. Add options in
+  `gradle.taskGraph.whenReady`, and refuse to package without them in `doFirst`.
+- jpackage's Windows launcher runs the app as a second process. Read the app's pid from its log ("started · … · process N").
+- A JVM whose attach listener is wedged still answers `jhsdb jstack --pid`; gdb gives the native stacks.
+- PowerShell is not run here (a downloaded `pwsh` was refused), so a proof script's first parse is on the runner: 40f65772
+  fixed one found there, pushed alone (`tools/perf/` starts no build).
 
 ### The tools this session added (measuring only, nothing shipped)
 
