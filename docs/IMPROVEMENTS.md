@@ -577,6 +577,16 @@ word on why, never deleted.
 - **Change**: in `RemoteServer.close()`, shorten each live socket's `soTimeout` before closing it. Not built.
 - **Size**: S. **Release**: desktop.
 
+### 68. The target lock can shut out a Claude whose tool list is older than the app
+- **What happened** (2026-12-08): kai's PC went from 1.2.21 to 1.2.22 under a connected session. A crew Claude started left
+  Ai's message #15; the next `desk_crew start` was refused "[refused_lock] … Read it first (desk_inbox …)". That session's
+  tool list was fetched on 1.2.21 and has no `desk_inbox`, so the message could not be read and every change as kai was
+  held without end. Reads and notes stayed open.
+- **Change**: the server announces a changed tool list after an update (MCP `tools/list_changed`), and a way through that
+  needs no new tool: `desk_read` of the inbox counts as the read, or the refusal carries the message itself (in its
+  envelope) and logs that as the read.
+- **Size**: S. **Release**: desktop.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
