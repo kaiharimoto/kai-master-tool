@@ -2,7 +2,10 @@
 
 Material is Neue UI's third version, between Light and Dark: a ground that is a pixel matrix, digital and in colour,
 subtle, layered and alive (kai, 2026-12-07). These are proposals for kai to react to; nothing here is app code.
-`MATERIAL.md` is the app's side, a draft until kai chooses round five's motion and colour.
+**kai chose on 2026-12-08** (round five): *"Material r5 · Halftone · ambient Weather · pointer part 1.00, wake 0.60/400,
+light 1.00/400 · character 1.00 · colour own · inks 147° 0.020 / 320° 0.016 · ground 0.30 · far 4× · boldness 0.31 · specks
++0.055 · intensity 1.00 · pixel 1 · speed 2.2× · ink 7 : 1 · quiet 62 %"*. The final spec is `../MATERIAL.md`; its reference
+implementation is `tools/neue-ui-material/material.js`, proved to draw this page's pixels, with the goldens in `golden/`.
 
 ## Round five (2026-12-07): Halftone, in motion
 
