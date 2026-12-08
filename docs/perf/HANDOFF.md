@@ -257,13 +257,17 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
   main window answers (`taskkill` without `/F`, c16ddfed). The proof on 5ede062f (47994252740) ran the older script; the
   main-based proof is dispatched once it ends (`build-app.yml`, `soak: class-archive`: one group, so a second dispatch
   cancels the first).
-- **The tablet's camera floor** became a rule against the same emulator's own rate (5e701060): `TakeRate` (core, tested)
-  judges a take's pictures against the synthetic camera alone for two seconds just before it, at half of that rate and never
-  under 1.0 a second. Green on 5e701060: the walk (android-smoke 47996909543) and build-app 47996909530.
+- **The walk's camera rule** (`TakeRate`, `PERFORMANCE.md` §2.2i): first a rule against the camera alone, timed two seconds
+  before the take, at half of it (5e701060; green on android-smoke 47996909543). It failed both emulators on a3949c0a
+  (48003494610): the take kept the same, the baseline read 7.8 one run and 28.0 the next. Now what an emulator can tell: at
+  least 1.0 a second, never a second between two kept pictures, the camera alone said and never judged. The CPU's share is
+  kai's PC's question and the soak's.
+- **Chessy's mind at rest** (`PERFORMANCE.md` §2.2h): on the textbook branch's studio she fell asleep inside the rest window
+  (48000994084). `mindBeat` holds at rest with her room and gives the time back to her clocks (`ChessyAmie.rested`).
 - **`DuelScaleTest`** (6c4ed566): the menu on a full table is held to K × the opening table's, both best of three after
-  three warm-ups in the same run; the 3,000 ms is held on the JVM alone (`DuelMenuSpeedJvmTest`). JVM here: 497 / 53 ms, a
-  ratio of 9.3. K stays at a provisional 30 until wasm's ratio is read from the Browser job's report; then K is about twice
-  the larger of the two, stated in the commit.
+  three warm-ups in the same run; the 3,000 ms is held on the JVM alone (`DuelMenuSpeedJvmTest`). Ratios on a3949c0a: the
+  JVM 9.3 here, 9.2 on CI (322 / 35 ms); wasm 8.6 (3,075 / 357 ms, over the old 3 s, which is why it is the JVM's alone).
+  K = 20, about twice the larger.
 
 ### The tools this session added (measuring only, nothing shipped)
 

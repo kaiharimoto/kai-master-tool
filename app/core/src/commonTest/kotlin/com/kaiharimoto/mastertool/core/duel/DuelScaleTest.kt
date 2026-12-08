@@ -108,7 +108,12 @@ class DuelScaleTest {
         /** What a person waits for the menu on a full table, held on the JVM (DuelMenuSpeedJvmTest). */
         const val MENU_MS = 3_000L
 
-        /** The full table's menu against the opening table's, in the same run: provisional until wasm's ratio is read. */
-        const val SCALE_MOST = 30.0
+        /**
+         * The full table's menu against the opening table's, each the best of three after three warm calls in the same run, so
+         * a slow runner slows both alike. Measured on a3949c0a: the JVM 9.3 (497 / 53 ms, here) and 9.2 (322 / 35 ms, CI's core
+         * tests, build-app 48003494585); wasm 8.6 (3,075 / 357 ms, the same run's Browser job). About twice the larger: a menu
+         * whose cost grows with the table twice as fast as today's fails on either.
+         */
+        const val SCALE_MOST = 20.0
     }
 }
