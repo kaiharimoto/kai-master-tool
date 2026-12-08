@@ -223,6 +223,13 @@ object PromptBuilder {
         appendLine("## Skills")
         appendLine("Step-by-step know-how for kinds of tasks. Read one with skill_view before doing its task.")
         appendLine(s.skillsIndex.trim().ifEmpty { "(none)" })
+        // How Ai writes at length (kai, 2026-12-08: "this writing style should probably be a part of the harness as well"): one
+        // source, `WritingStyle`, read here, by the harness lab and by the book's prose pass. A `## ` section of its own, so a
+        // lab variant words it otherwise or leaves it out. Short replies stay short: the section says so.
+        if (WritingStyle.inPrompt(s.mode)) {
+            appendLine()
+            appendLine(WritingStyle.section())
+        }
         if (s.mode == "tune") {
             appendLine()
             appendLine("## This conversation is Fine Tuning: the person teaches you their deck")
@@ -279,12 +286,7 @@ object PromptBuilder {
                     "Do not change their decks or settings in this conversation.",
             )
         }
-        // What Ai writes at length for a reader (kai, 2026-12-08): one source, `WritingStyle`, read here, by the harness lab and
-        // by the book's prose pass. A `## ` section of its own, so the lab's variants can word it otherwise or leave it out.
-        if (s.mode in WritingStyle.MODES) {
-            appendLine()
-            appendLine(WritingStyle.section())
-        }
+
         if (s.mode == "present") {
             appendLine()
             appendLine("## This conversation builds a deck profile on the Present page")

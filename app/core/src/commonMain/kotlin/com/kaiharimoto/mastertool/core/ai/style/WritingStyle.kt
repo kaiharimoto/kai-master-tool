@@ -3,26 +3,32 @@ package com.kaiharimoto.mastertool.core.ai.style
 import kotlin.math.sqrt
 
 /**
- * How Ai writes at length (kai, 2026-12-08: the guide is to read "like a scientific paper or a textbook", and the writing should
- * not "feel overtly ai generated … eloquent and reading flow/rhythm should not be monotonous"). **One source**, in the app's own
- * words: Ai's prompt reads it for what it writes at length ([MODES]), the harness lab edits it as a variant (it is a `## `
- * section, so a variant replaces or removes it), and the book's prose pass reads it too.
+ * How Ai writes (kai, 2026-12-08: the guide is to read "like a scientific paper or a textbook"; the writing should not "feel
+ * overtly ai generated … eloquent and reading flow/rhythm should not be monotonous"; "this writing style should probably be a
+ * part of the harness as well"). **One source**, in the app's own words, read by:
  *
- * It is about prose alone: it never touches a card's name, a number, a tool's input or the person's own words. Its [measure]s
- * are reported beside kai's own pick ("reads better" apart from "teaches better"), **never gates**: a style number is easy to
- * game, and only a reader can say a page reads well.
+ * - Ai's prompt, in every mode that has the full prompt ([inPrompt]): everything it writes at length — the reader's book, guide
+ *   entries, playbook notes, session reports, long chat answers. A short reply stays short: style is not length. Chessy's voice
+ *   (`ChessyVoice`) sits above it in the prompt and keeps its own rules; this is how long writing reads, not who is speaking.
+ * - the book's prose pass (`claude/guide-textbook`), which reads [TEXT] and [measure], never a text of its own;
+ * - the harness lab, as a variant axis: it is a `## ` section ([SECTION]), so an arm words it otherwise or leaves it out.
+ *
+ * It is about prose alone: it never touches a card's name, a number, a tool's input or the person's own words. Prompts are frozen
+ * for a conversation, so a change here reaches the next conversation. Its [measure]s are reported beside kai's own pick ("reads
+ * better" apart from "teaches better"), **never gates**: a style number is easy to game, and only a reader can say a page reads well.
  */
 object WritingStyle {
     /** Raised when [TEXT] changes, so a measured result names the wording it was measured on. */
-    const val VERSION = 1
+    const val VERSION = 2
 
     /** The prompt's heading for it: what a lab variant names to replace or remove it. */
     const val SECTION = "How you write at length"
 
-    /** The modes whose output is long prose for a reader: the reader's guide, and the guide's rewrite. */
-    val MODES: Set<String> = setOf("write", "refactor")
+    /** Whether a conversation in [mode] has it: every mode with the full prompt; the duel table's lean one has none. */
+    fun inPrompt(mode: String): Boolean = mode != "duel"
 
     val TEXT: String = """
+This is for what you write at length: a chapter, a guide entry, a playbook note, a report, a long answer. A short reply stays short; style is not length. Your voice above says who is speaking; this says how long writing reads.
 Write for a player who will read every word, the way a good textbook is written: plainly, exactly, and with a pulse.
 - Lead with the point, then the reason, then the example from this deck. A paragraph does one job.
 - Vary the rhythm. Let a short sentence land after a long one; never three sentences of the same length and shape in a row. Open paragraphs differently.
@@ -45,6 +51,9 @@ Write for a player who will read every word, the way a good textbook is written:
         "it's worth noting", "it is worth noting", "navigate", "navigating", "embark", "realm", "intricate", "multifaceted",
         "a myriad of", "plays a vital role", "at the end of the day",
     )
+
+    /** How a paragraph's last sentence opens when it only sums up what came before. */
+    val SUMMING: List<String> = listOf("in short", "in summary", "to sum up", "overall", "all in all", "in the end", "ultimately", "in conclusion", "in essence", "simply put", "the bottom line")
 
     /** Connectives that open a sentence without carrying its logic. */
     val FILLER: List<String> = listOf("furthermore", "moreover", "additionally", "in addition", "notably", "importantly", "overall")
@@ -73,6 +82,8 @@ Write for a player who will read every word, the way a good textbook is written:
         val notButs: Int,
         /** The share of paragraphs opened by the most common first word (0 with fewer than three paragraphs). */
         val openerRepeat: Double,
+        /** Paragraphs whose last sentence opens by summing up ([SUMMING]): the closing line that restates. */
+        val summaryEndings: Int = 0,
     )
 
     private val BRACKETS = Regex("""\[\[([^\]]+)]]""")
@@ -83,7 +94,8 @@ Write for a player who will read every word, the way a good textbook is written:
 
     fun measure(paragraphs: List<String>): Measures {
         val clean = paragraphs.map { p -> MARKUP.replace(BRACKETS.replace(p) { it.groupValues[1] }, "").trim() }.filter { it.isNotEmpty() }
-        val sentences = clean.flatMap { p -> p.split(SENTENCE_END).map { it.trim() }.filter { it.isNotEmpty() } }
+        val byParagraph = clean.map { p -> p.split(SENTENCE_END).map { it.trim() }.filter { it.isNotEmpty() } }
+        val sentences = byParagraph.flatten()
         val lengths = sentences.map { s -> s.split(Regex("\\s+")).count { it.any(Char::isLetterOrDigit) } }.filter { it > 0 }
         val words = clean.sumOf { p -> p.split(Regex("\\s+")).count { it.any(Char::isLetterOrDigit) } }
         val mean = if (lengths.isEmpty()) 0.0 else lengths.average()
@@ -113,6 +125,7 @@ Write for a player who will read every word, the way a good textbook is written:
             dashesPerK = perK(dashes),
             notButs = clean.sumOf { NOT_BUT.findAll(it).count() },
             openerRepeat = repeat,
+            summaryEndings = byParagraph.count { ss -> ss.size > 1 && ss.last().lowercase().let { last -> SUMMING.any { last.startsWith("$it ") || last.startsWith("$it,") } } },
         )
     }
 }

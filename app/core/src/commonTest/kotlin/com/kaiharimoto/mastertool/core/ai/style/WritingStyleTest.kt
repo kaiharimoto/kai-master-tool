@@ -16,16 +16,20 @@ class WritingStyleTest {
     private fun prompt(mode: String) = PromptBuilder.system(PromptBuilder.Setup("Ai", Persona.default(), "", "", "", "desktop", mode = mode))
 
     @Test
-    fun theStyleIsInThePromptsThatWriteAtLengthAndNoOther() {
-        for (mode in WritingStyle.MODES) {
+    fun theStyleIsInEveryFullPromptOnceAndNotAtTheDuelTable() {
+        for (mode in listOf(AiSession.MODE_CHAT, AiSession.MODE_WRITE, AiSession.MODE_REFACTOR, AiSession.MODE_TUNE, AiSession.MODE_STUDY, AiSession.MODE_PRESENT)) {
             val p = prompt(mode)
             assertTrue(WritingStyle.section() in p, mode)
             assertEquals(1, LabPrompt.sections(p).count { it == WritingStyle.SECTION }, mode)
         }
-        for (mode in listOf(AiSession.MODE_CHAT, AiSession.MODE_TUNE, AiSession.MODE_DUEL, AiSession.MODE_STUDY)) {
-            assertFalse(WritingStyle.SECTION in prompt(mode), mode)
-        }
-        assertEquals(setOf(AiSession.MODE_WRITE, AiSession.MODE_REFACTOR), WritingStyle.MODES)
+        // The table's lean prompt: a sentence or two in the log, never long writing.
+        assertFalse(WritingStyle.SECTION in prompt(AiSession.MODE_DUEL))
+        // Short replies stay short, and Chessy's voice keeps its own rules: the section says both.
+        assertTrue("A short reply stays short; style is not length." in WritingStyle.TEXT)
+        assertTrue("Your voice above says who is speaking" in WritingStyle.TEXT)
+        // Her voice stands above it in the prompt.
+        val chessy = PromptBuilder.system(PromptBuilder.Setup("chessy", Persona.default("chessy"), "", "", "", "desktop", mode = AiSession.MODE_CHAT, voice = "## Her voice\nNya."))
+        assertTrue(chessy.indexOf("## Her voice") < chessy.indexOf("## ${WritingStyle.SECTION}"))
     }
 
     @Test
@@ -69,5 +73,6 @@ class WritingStyleTest {
         assertTrue(v.words > 50)
         assertEquals(1, WritingStyle.measure(listOf("It is not the opening, but the follow-up, that wins.")).notButs)
         assertEquals(0, WritingStyle.measure(emptyList()).sentences)
+        assertEquals(1, WritingStyle.measure(listOf("Ash stops the search. You set two and pass. In short, the deck folds to Ash.", "One line.")).summaryEndings)
     }
 }

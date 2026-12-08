@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.lab.LabBudget
+import com.kaiharimoto.mastertool.core.ai.lab.LabJudge
 import com.kaiharimoto.mastertool.core.ai.lab.LabPaths
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrefs
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrompt
@@ -184,6 +185,21 @@ class LabTrialTest {
         labs.pick(plan.id, pick.copy(chosen = if (pick.left.endsWith("-same")) pick.left else pick.right))
         assertNull(labs.decide(VariantDecision(0, "same", VariantDecision.ADOPT, plan.id, "kai chose it, 1 of 1", "claude for kai")))
         assertTrue(labs.decisions().single().kaiPicked)
+
+        // The first chapter was kept in round 4 (the script writes it in its fourth turn).
+        runs.forEach { (r, m) -> assertEquals(4, r.firstChapterRound); assertEquals(4, m!!.firstChapterRound) }
+
+        // Claude at the desk as a judge: a pair handed over as Left and Right, no arm named, then the sides swapped.
+        val first = labs.operatorNext(plan.id)!!
+        assertEquals(1, first.ask)
+        assertFalse("baseline" in first.left + first.right)
+        assertNull(labs.operatorVerdict(plan.id, first.pair, 1, "left", "tie", "clearer"))
+        assertNotNull(labs.operatorVerdict(plan.id, first.pair, 1, "right", "tie", "changed my mind"), "a kept verdict never changes")
+        val second = labs.operatorNext(plan.id)!!
+        assertEquals(2, second.ask)
+        assertNull(labs.operatorVerdict(plan.id, second.pair, 2, "right", "tie", ""))
+        assertNull(labs.operatorNext(plan.id))
+        assertTrue(labs.reading(plan.id)!!.judges.any { it.judge == LabJudge.OPERATOR })
     }
 
     @Test

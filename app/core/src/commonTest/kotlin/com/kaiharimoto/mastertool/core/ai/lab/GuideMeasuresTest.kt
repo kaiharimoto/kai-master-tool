@@ -100,4 +100,58 @@ class GuideMeasuresTest {
         assertEquals(0.0, m.matchupCoverage)
         assertEquals(0.0, m.coveragePerKiloword)
     }
+
+    @Test
+    fun theTextbooksBlocksAreCountedWhetherThisBuildReadsThemOrKeepsThemUnknown() {
+        fun unknown(json: String) = Block.Unknown(f.obj(json))
+        val book = GuideBook(
+            "Deck",
+            chapters = listOf(
+                GuideBook.Chapter(
+                    "why", "Why it is good",
+                    sections = listOf(
+                        GuideBook.Section(
+                            "s", "S",
+                            listOf(
+                                Block.Text("Each Rank counts a turn."),
+                                unknown("""{"type":"term","term":"Rank","definition":"A turn of the trap cycle."}"""),
+                                unknown("""{"type":"term","term":"Loop","definition":"The traps set again."}"""),
+                                Block.Text("The Loop wins long games."),
+                                unknown("""{"type":"claim","kind":"strength","claim":"It wins long games.","mechanism":"[[Lady Labrynth of the Silver Castle]] sets a trap a turn.","evidence":"It answers two plays in 61% of hands.","consequence":"Trade early."}"""),
+                                unknown("""{"type":"claim","kind":"weakness","claim":"It starts slow.","mechanism":"Few starters."}"""),
+                                unknown("""{"type":"choice","card":"Welcome Labrynth","copies":3,"why":"It is the engine.","count":"Three, to see one."}"""),
+                                unknown("""{"type":"choice","card":"Pot of Greed","copies":1,"why":"Draws.","count":"Draws."}"""),
+                                unknown("""{"type":"worked","compute":"at-least-one","role":"Starters","hand":5}"""),
+                                unknown("""{"type":"worked","title":"One step","steps":[{"math":"1","words":"x"}],"result":{"value":"1"}}"""),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val t = GuideMeasures.textbook(book, f.deck)
+        assertEquals(2, t.claims)
+        assertEquals(1, t.claimsWhole)
+        assertEquals(1, t.claimsEvidenced)
+        assertEquals(2, t.choices)
+        assertEquals(1, t.choicesReasoned, "a count that repeats the why carries no reason")
+        assertEquals(1, t.mainExplained, "Pot of Greed is not the deck's")
+        assertEquals(1, t.worked, "a written example needs two steps")
+        assertEquals(2, t.terms)
+        assertEquals(1, t.termsBeforeUse, "Rank is used before it is defined; Loop after")
+        val m = GuideMeasures.of(book, f.deck, emptyList(), record.copy(firstChapterRound = 4), LabBook.proofs(GuideBook("x"), f.ctx, emptyList(), emptyList()), "quick", f.text)
+        assertEquals(4, m.firstChapterRound)
+        assertEquals(0.25, m.choicesCoverage)
+        assertTrue(m.claimsWholePerK > 0)
+        assertEquals(0.5, m.termsInOrder)
+    }
+
+    @Test
+    fun theTextbookBriefAsksForWhatKaiAskedFor() {
+        val b = LabBriefs.of(LabBriefs.TEXTBOOK, "Deck", com.kaiharimoto.mastertool.core.ai.TuneIntensity.QUICK, null)
+        listOf("thesis", "strengths and its weaknesses", "mechanism", "evidence", "consequence", "why that card and why that many", "worked step by step", "lesson from zero", "hardest to use well", "padding is not")
+            .forEach { assertTrue(it in b, it) }
+        assertTrue("on Pot of Greed:" in LabBriefs.textbook("Deck", com.kaiharimoto.mastertool.core.ai.TuneIntensity.QUICK, null, "Pot of Greed"))
+        assertEquals(com.kaiharimoto.mastertool.core.ai.report.book.WriteBrief.of("Deck", com.kaiharimoto.mastertool.core.ai.TuneIntensity.QUICK, null), LabBriefs.of(LabBriefs.BASELINE, "Deck", com.kaiharimoto.mastertool.core.ai.TuneIntensity.QUICK, null))
+    }
 }

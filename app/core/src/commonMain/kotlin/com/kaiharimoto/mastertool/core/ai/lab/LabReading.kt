@@ -46,12 +46,8 @@ object LabReading {
         /** kai's other question, asked apart: which book reads better (the prose), A's and B's. */
         val readsA: Int = 0,
         val readsB: Int = 0,
-        /** The blind judge, both orders read: wins for A, for B, ties, and pairs whose verdict flipped with the order. */
-        val judgeA: Int = 0,
-        val judgeB: Int = 0,
-        val judgeTie: Int = 0,
-        val judgeFlipped: Int = 0,
-        val judgeP: Double = 1.0,
+        /** Each judge's tally, both orders read: the API judge (weak when it is the writer's own connection) and the operator. */
+        val judges: List<JudgeCount> = emptyList(),
     ) {
         fun words(): List<String> = buildList {
             add("Trial $trial: $armA (A) against $armB (B), $pairs pairs read" + if (leftOut > 0) ", $leftOut left out (a run void or stopped)." else ".")
@@ -64,10 +60,17 @@ object LabReading {
                 },
             )
             if (readsA + readsB > 0) add("Reads better, kai's word: A $readsA, B $readsB, sign test p ${fmt(PairedMath.mcnemar(readsA, readsB))}.")
-            if (judgeA + judgeB + judgeTie + judgeFlipped > 0) add(
-                "Blind judge (both orders): A $judgeA, B $judgeB, tie $judgeTie, flipped with the order $judgeFlipped, p ${fmt(judgeP)}" +
-                    if (judgeFlipped * 2 > judgeA + judgeB + judgeTie + judgeFlipped) " — it mostly followed the order, so it is read as no verdict." else ".",
-            )
+            judges.forEach { j ->
+                val total = j.a + j.b + j.tie + j.flipped
+                if (total == 0) return@forEach
+                val who = if (j.judge == LabJudge.OPERATOR) "Claude at the desk" else "the blind judge"
+                add(
+                    "Teaches better, $who${if (j.weak) " (the writer's own connection: weak)" else ""}, both orders: A ${j.a}, B ${j.b}, tie ${j.tie}, " +
+                        "flipped with the order ${j.flipped}, p ${fmt(j.p)}" +
+                        (if (j.flipped * 2 > total) " — it mostly followed the order, so it is read as no verdict." else ".") +
+                        " Reads better: A ${j.readsA}, B ${j.readsB}, flipped ${j.readsFlipped}.",
+                )
+            }
             measures.forEach { m ->
                 add("${m.name}: A ${num(m.a)}, B ${num(m.b)}; B − A ${num(m.meanDiff)} (${num(m.low)} to ${num(m.high)}), p ${fmt(m.p)} — ${m.call}.")
             }
@@ -89,6 +92,8 @@ object LabReading {
         judged: Map<Int, Pair<String, String>> = emptyMap(),
         /** kai's "reads better" by pair (the arm chosen). */
         reads: Map<Int, String> = emptyMap(),
+        /** Every judge's readings, beside [judged] (an API judge's teaches-better alone, as older callers give it). */
+        judges: List<JudgeInput> = emptyList(),
     ): Reading {
         val byPair = runs.groupBy { it.first.pair }
         val paired = byPair.mapNotNull { (k, rs) ->
@@ -100,27 +105,56 @@ object LabReading {
         val measures = METRICS.map { (name, f) -> measure(name, paired.map { f(it.second) to f(it.third) }) }
         val pickedA = picks.values.count { it == armA }
         val pickedB = picks.values.count { it == armB }
-        var jA = 0; var jB = 0; var tie = 0; var flipped = 0
-        judged.values.forEach { (first, second) ->
-            when {
-                first == second && first == armA -> jA++
-                first == second && first == armB -> jB++
-                first == second -> tie++
-                first == "tie" || second == "tie" -> when (if (first == "tie") second else first) { armA -> jA++; armB -> jB++; else -> tie++ }
-                else -> flipped++
-            }
-        }
         return Reading(
             trial, armA, armB, paired.size, leftOut, measures,
             kaiA = pickedA, kaiB = pickedB, kaiOpen = (paired.size - pickedA - pickedB).coerceAtLeast(0), kaiP = PairedMath.mcnemar(pickedA, pickedB),
-            judgeA = jA, judgeB = jB, judgeTie = tie, judgeFlipped = flipped, judgeP = PairedMath.mcnemar(jA, jB),
             readsA = reads.values.count { it == armA }, readsB = reads.values.count { it == armB },
+            judges = (judges + listOfNotNull(judged.takeIf { it.isNotEmpty() }?.let { JudgeInput(LabJudge.API, false, it) })).map { count(it, armA, armB) },
         )
+    }
+
+    /** What a judge said, by pair: each order's winning arm (or "tie"), for which teaches better and which reads better. */
+    class JudgeInput(val judge: String, val weak: Boolean, val teaches: Map<Int, Pair<String, String>>, val reads: Map<Int, Pair<String, String>> = emptyMap())
+
+    @Serializable
+    data class JudgeCount(
+        val judge: String,
+        val weak: Boolean = false,
+        val a: Int = 0,
+        val b: Int = 0,
+        val tie: Int = 0,
+        val flipped: Int = 0,
+        val p: Double = 1.0,
+        val readsA: Int = 0,
+        val readsB: Int = 0,
+        val readsFlipped: Int = 0,
+    )
+
+    /** Both orders of each pair read together: the same arm twice wins, a tie beside an arm leans to the arm, two arms are flipped. */
+    private fun tally(byPair: Map<Int, Pair<String, String>>, armA: String, armB: String): IntArray {
+        var a = 0; var b = 0; var tie = 0; var flipped = 0
+        byPair.values.forEach { (first, second) ->
+            when {
+                first == second && first == armA -> a++
+                first == second && first == armB -> b++
+                first == second -> tie++
+                first == "tie" || second == "tie" -> when (if (first == "tie") second else first) { armA -> a++; armB -> b++; else -> tie++ }
+                else -> flipped++
+            }
+        }
+        return intArrayOf(a, b, tie, flipped)
+    }
+
+    private fun count(j: JudgeInput, armA: String, armB: String): JudgeCount {
+        val t = tally(j.teaches, armA, armB)
+        val r = tally(j.reads, armA, armB)
+        return JudgeCount(j.judge, j.weak, t[0], t[1], t[2], t[3], PairedMath.mcnemar(t[0], t[1]), r[0], r[1], r[3])
     }
 
     /** The measures read, by name: each a number from a run's [GuideMeasures]. */
     val METRICS: List<Pair<String, (GuideMeasures) -> Double>> = listOf(
         "completed (1 = finished with its chapters)" to { m -> if (m.completed) 1.0 else 0.0 },
+        "round of the first chapter kept (all rounds when none)" to { m -> (if (m.firstChapterRound > 0) m.firstChapterRound else m.rounds).toDouble() },
         "chapters written" to { m -> m.chaptersWritten.toDouble() },
         "writes refused" to { m -> m.writesRefused.toDouble() },
         "cards played that the deck does not run" to { m -> m.playedNotInDeck.toDouble() },
@@ -131,6 +165,11 @@ object LabReading {
         "lines" to { m -> m.lines.toDouble() },
         "field matchups covered (share)" to { m -> m.matchupCoverage },
         "coverage per 1,000 words" to { m -> m.coveragePerKiloword },
+        "textbook: whole claims per 1,000 words" to { m -> m.claimsWholePerK },
+        "textbook: claims with evidence" to { m -> m.claimsEvidenced.toDouble() },
+        "textbook: Main Deck cards whose choice is explained (share)" to { m -> m.choicesCoverage },
+        "textbook: worked examples per 1,000 words" to { m -> m.workedPerK },
+        "textbook: terms defined before use (share)" to { m -> m.termsInOrder },
         "words" to { m -> m.words.toDouble() },
         "tokens (every kind)" to { m -> m.tokens.toDouble() },
         "output tokens" to { m -> m.output.toDouble() },

@@ -379,8 +379,27 @@ class Labs(
         return LabReading.read(
             plan.id, plan.arms[0], plan.arms[1], runs,
             picks = picks(trialId).mapNotNull { p -> p.chosen?.let { p.pair to armOf(runs, it) } }.toMap(),
-            judged = judged(trialId).associate { it.pair to (it.first to it.second) },
             reads = picks(trialId).mapNotNull { p -> p.reads?.let { p.pair to armOf(runs, it) } }.toMap(),
+            judges = judgeInputs(trialId, runs),
+        )
+    }
+
+    /** Every judge's readings: the API judge's (weak when it is the writer's own connection), and Claude at the desk's. */
+    private fun judgeInputs(trialId: String, runs: List<Pair<RunRecord, GuideMeasures>>): List<LabReading.JudgeInput> {
+        val api = judged(trialId).filter { it.judge == LabJudge.API }
+        val op = operatorVerdicts(trialId)
+        return listOfNotNull(
+            api.takeIf { it.isNotEmpty() }?.let { j ->
+                LabReading.JudgeInput(
+                    LabJudge.API, j.any { it.weak },
+                    j.associate { it.pair to (it.first to it.second) },
+                    j.filter { it.readsFirst.isNotEmpty() }.associate { it.pair to (it.readsFirst to it.readsSecond) },
+                )
+            },
+            op.takeIf { it.isNotEmpty() }?.let { v ->
+                val arm = { run: String -> armOf(runs, run) }
+                LabReading.JudgeInput(LabJudge.OPERATOR, false, LabJudge.operatorRead(v, arm) { it.teaches }, LabJudge.operatorRead(v, arm) { it.reads })
+            },
         )
     }
 
@@ -407,16 +426,75 @@ class Labs(
         val firstArm = LabJudge.firstOf(plan.seed, pair, plan.arms)
         val one = if (firstArm == a.arm) (a.arm to bookA) to (b.arm to bookB) else (b.arm to bookB) to (a.arm to bookA)
         val session = "lab-${plan.id}-judge-$pair"
-        val (w1, why1, u1) = LabRun.judge(h, judge, snap, one.first, one.second, session, make, close)
-        val (w2, why2, u2) = LabRun.judge(h, judge, snap, one.second, one.first, session, make, close)
-        val cents = (Prices.of(judge)?.let { Prices.cost(it, u1 + u2) * 100 })
+        val r1 = LabRun.judge(h, judge, snap, one.first, one.second, session, make, close)
+        val r2 = LabRun.judge(h, judge, snap, one.second, one.first, session, make, close)
+        val spent = r1.usage + r2.usage
+        val cents = (Prices.of(judge)?.let { Prices.cost(it, spent) * 100 })
         withContext(Dispatchers.IO) {
-            write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), u1 + u2, cents)))
-            val all = judged(plan.id) + LabJudge.Judged(pair, w1 ?: "none", w2 ?: "none", why1, why2, judge.model)
+            write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), spent, cents)))
+            val all = judged(plan.id) + LabJudge.Judged(
+                pair, r1.teaches ?: "none", r2.teaches ?: "none", r1.why, r2.why, judge.model,
+                readsFirst = r1.reads ?: "none", readsSecond = r2.reads ?: "none", judge = LabJudge.API, weak = plan.judgeWeak,
+            )
             write(LabPaths.judged(plan.id), json.encodeToString(ListSerializer(LabJudge.Judged.serializer()), all))
         }
-        log("judged", plan.id, "pair $pair", "${w1 ?: "no verdict"} / ${w2 ?: "no verdict"}")
+        log("judged", plan.id, "pair $pair", "${r1.teaches ?: "no verdict"} / ${r2.teaches ?: "no verdict"}${if (plan.judgeWeak) " (weak: the writer's own connection)" else ""}")
     }
+
+    // ---- Claude at the desk as a judge (the orchestrator, 2026-12-08) ---------------------------------------------------
+
+    fun operatorVerdicts(trialId: String): List<LabJudge.OperatorVerdict> =
+        read("${LabPaths.trial(trialId)}/judge-operator.json")?.let { runCatching { json.decodeFromString(ListSerializer(LabJudge.OperatorVerdict.serializer()), it) }.getOrNull() }.orEmpty()
+
+    /** What Claude at the desk is handed to judge: a pair's two books as words, Left and Right, which arm is which withheld. */
+    class OperatorAsk(val pair: Int, val ask: Int, val left: String, val right: String, val deck: GuideMeasures.Deck)
+
+    /**
+     * The next reading owed by Claude at the desk, or null when every counted pair has both: the first ask in the seed's order,
+     * the second with the sides swapped, never shown together and never with the arms' names.
+     */
+    fun operatorNext(trialId: String): OperatorAsk? {
+        val plan = trial(trialId) ?: return null
+        val snap = snapshot(trialId) ?: return null
+        val done = operatorVerdicts(trialId).map { it.pair to it.ask }.toSet()
+        val runs = runs(trialId).filter { it.first.counts }
+        for (k in runs.map { it.first.pair }.distinct().sorted()) {
+            val a = runs.firstOrNull { it.first.pair == k && it.first.arm == plan.arms[0] }?.first ?: continue
+            val b = runs.firstOrNull { it.first.pair == k && it.first.arm == plan.arms[1] }?.first ?: continue
+            for (ask in 1..2) {
+                if ((k to ask) in done) continue
+                val (left, right) = LabJudge.operatorSides(plan.seed, k, ask, runName(a), runName(b))
+                val l = GuideBook.read(read("${LabPaths.trial(trialId)}/runs/$left/book.json")) ?: continue
+                val r = GuideBook.read(read("${LabPaths.trial(trialId)}/runs/$right/book.json")) ?: continue
+                return OperatorAsk(k, ask, LabJudge.text(l), LabJudge.text(r), snap.deck)
+            }
+        }
+        return null
+    }
+
+    /**
+     * Claude's verdict on [pair]'s [ask] ("left", "right" or "tie", for which teaches and which reads better), kept once and never
+     * changed; the sides it judged are the ones [operatorNext] handed over. Returns why not, or null when kept.
+     */
+    fun operatorVerdict(trialId: String, pair: Int, ask: Int, teaches: String, reads: String, why: String): String? {
+        val plan = trial(trialId) ?: return "No trial $trialId."
+        if (ask !in 1..2) return "ask is 1 or 2."
+        val words = setOf("left", "right", "tie")
+        if (teaches !in words || reads !in words) return "teaches and reads are each left, right or tie."
+        val all = operatorVerdicts(trialId)
+        if (all.any { it.pair == pair && it.ask == ask }) return "Pair $pair's reading $ask is kept already: a verdict never changes."
+        val runs = runs(trialId).filter { it.first.counts && it.first.pair == pair }
+        val a = runs.firstOrNull { it.first.arm == plan.arms[0] }?.first ?: return "Pair $pair has no counted run of ${plan.arms[0]}."
+        val b = runs.firstOrNull { it.first.arm == plan.arms[1] }?.first ?: return "Pair $pair has no counted run of ${plan.arms[1]}."
+        val (left, right) = LabJudge.operatorSides(plan.seed, pair, ask, runName(a), runName(b))
+        val kept = all + LabJudge.OperatorVerdict(pair, ask, left, right, teaches, reads, why.take(600), System.currentTimeMillis())
+        write("${LabPaths.trial(trialId)}/judge-operator.json", json.encodeToString(ListSerializer(LabJudge.OperatorVerdict.serializer()), kept))
+        log("judged", trialId, "pair $pair", "Claude at the desk, reading $ask")
+        writeReading(plan)
+        return null
+    }
+
+    private fun runName(r: RunRecord) = "${r.seq.toString().padStart(2, '0')}-${r.arm}"
 
     /** The pairs kai has to pick, each with its two runs on the sides the trial's seed gives; unlabelled. */
     fun toPick(trialId: String): List<LabJudge.Pick> {

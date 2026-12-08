@@ -27,8 +27,15 @@ data class TrialPlan(
     val created: Long = 0,
     /** For the sides kai's pick shows and the judge's order: fixed when the trial is made. */
     val seed: Long = 0,
-    /** The connection that reads the books blind, or empty for none. */
+    /**
+     * The connection that reads the books blind, or empty for none. The writer's own connection may judge too (kai has one API
+     * connection): its verdicts are then marked weak ([judgeWeak]) and read apart. Claude at the desk judges as "operator".
+     */
     val judge: String = "",
+    /** What the writer is asked for: [LabBriefs.BASELINE] (the shipped write brief) or [LabBriefs.TEXTBOOK]. */
+    val brief: String = LabBriefs.BASELINE,
+    /** The textbook brief's card taught from zero; empty lets the writer choose the deck's hardest to use well. Kept on the desk. */
+    val focusCard: String = "",
     /** What the deck's fingerprint was when the trial was made: a run on another is void. */
     val deckPrint: String = "",
     /** Why this trial: the gap it tests (AUTONOMY A8). */
@@ -50,8 +57,11 @@ data class TrialPlan(
         if (TuneIntensity.entries.none { it.id == intensity }) add("intensity: one of ${TuneIntensity.entries.joinToString { it.id }}.")
         if (deckId.isBlank()) add("deckId: the deck the guide is written for.")
         if (connection.isBlank()) add("connection: the connection the runs use.")
-        if (judge.isNotEmpty() && judge == connection) add("judge: another connection than the one that writes.")
+        if (brief !in LabBriefs.ALL) add("brief: one of ${LabBriefs.ALL.joinToString()}.")
     }
+
+    /** The judge is the writer's own connection: its reading of its own books is weak, and said so. */
+    val judgeWeak: Boolean get() = judge.isNotEmpty() && judge == connection
 
     companion object {
         const val GUIDE = "guide"
@@ -91,6 +101,11 @@ data class RunRecord(
     val verified: Boolean = false,
     /** Rounds whose prompt the provider read from its cache, and what share of the prompt it was over the run. */
     val cacheShare: Double = 0.0,
+    /**
+     * The round in which the first chapter was kept, from 1; 0 when none was. On 1.2.20 two guide crews spent all 24 rounds
+     * reading and wrote nothing (kai's desk, 2026-12-08): how long a run reads before it writes is measured.
+     */
+    val firstChapterRound: Int = 0,
 ) {
     @Serializable
     data class Call(

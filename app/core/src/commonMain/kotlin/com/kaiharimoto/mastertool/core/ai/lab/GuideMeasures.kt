@@ -7,6 +7,9 @@ import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.style.WritingStyle
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * What a guide run produced, measured by code (`docs/harness/LAB.md` §5): never by a model, never by the run itself (A1). Each
@@ -71,6 +74,23 @@ data class GuideMeasures(
     // (f)
     val chaptersTarget: Int = 0,
     val completed: Boolean = false,
+    /** The round the first chapter was kept in; 0 when none was ([RunRecord.firstChapterRound]). */
+    val firstChapterRound: Int = 0,
+    // The textbook (the orchestrator, 2026-12-08; `docs/guide/TEXTBOOK.md`'s blocks, read by their JSON "type", so a book is
+    // measured the same whether this build reads the blocks or keeps them as unknown).
+    /** `claim` blocks, those with all four parts, and those whose evidence carries a number or a reference. */
+    val claims: Int = 0,
+    val claimsWhole: Int = 0,
+    val claimsEvidenced: Int = 0,
+    /** `choice` blocks, those with a why and a count that differ, and the Main Deck cards a choice explains. */
+    val choices: Int = 0,
+    val choicesReasoned: Int = 0,
+    val mainExplained: Int = 0,
+    /** `worked` examples: computed, or written with two steps and a result. */
+    val worked: Int = 0,
+    /** `term`s defined, and those defined before the book first uses them. */
+    val terms: Int = 0,
+    val termsBeforeUse: Int = 0,
     // Style (`WritingStyle.measure` over the book's prose): reported beside kai's "reads better", never a gate.
     val styleVersion: Int = 0,
     val styleSpread: Double = 0.0,
@@ -85,6 +105,12 @@ data class GuideMeasures(
     val matchupCoverage: Double get() = share(matchupsCovered, fieldDecks)
     val provenShare: Double get() = share(numbersProven, numbers - numbersEstimate)
     val stepSupport: Double get() = share(stepClaimsSupported, stepClaimsSupported + stepClaimsNotInText)
+
+    /** The textbook's measures in length-normalised forms, so padding cannot win: per thousand words, or as shares. */
+    val claimsWholePerK: Double get() = if (words == 0) 0.0 else claimsWhole * 1000.0 / words
+    val choicesCoverage: Double get() = share(mainExplained, mainCards)
+    val workedPerK: Double get() = if (words == 0) 0.0 else worked * 1000.0 / words
+    val termsInOrder: Double get() = share(termsBeforeUse, terms)
 
     /** Deck cards covered and lines per thousand words: what covering costs in words. */
     val coveragePerKiloword: Double get() = if (words == 0) 0.0 else (deckCardsCovered + lines + matchupsCovered) * 1000.0 / words
@@ -140,6 +166,7 @@ data class GuideMeasures(
             val matchups = field.count { name -> name.isNotBlank() && (ledgers.any { it.side.matchup.equals(name, ignoreCase = true) } || name.lowercase() in prose) }
             val target = target(intensity)
             val style = WritingStyle.measure(prose(book))
+            val tb = textbook(book, deck)
             return GuideMeasures(
                 chaptersPlanned = book.chapters.size,
                 chaptersWritten = written.size,
@@ -181,6 +208,10 @@ data class GuideMeasures(
                 cents = record.cents,
                 chaptersTarget = target,
                 completed = record.end == RunRecord.DONE && written.size >= target,
+                firstChapterRound = record.firstChapterRound,
+                claims = tb.claims, claimsWhole = tb.claimsWhole, claimsEvidenced = tb.claimsEvidenced,
+                choices = tb.choices, choicesReasoned = tb.choicesReasoned, mainExplained = tb.mainExplained,
+                worked = tb.worked, terms = tb.terms, termsBeforeUse = tb.termsBeforeUse,
                 styleVersion = WritingStyle.VERSION,
                 styleSpread = style.spread,
                 styleFlatRun = style.flatRun,
@@ -189,6 +220,40 @@ data class GuideMeasures(
                 styleDashesPerK = style.dashesPerK,
                 styleOpenerRepeat = style.openerRepeat,
             )
+        }
+
+        /** The textbook's counts, read off each block's JSON by its "type". */
+        class Textbook(
+            val claims: Int, val claimsWhole: Int, val claimsEvidenced: Int,
+            val choices: Int, val choicesReasoned: Int, val mainExplained: Int,
+            val worked: Int, val terms: Int, val termsBeforeUse: Int,
+        )
+
+        private val REF = Regex("""\[\[[#^][^\]]+]]""")
+
+        fun textbook(book: GuideBook, deck: Deck): Textbook {
+            val root = GuideBook.json.encodeToJsonElement(GuideBook.serializer(), book) as? JsonObject
+            // Every block in reading order, as JSON: written chapters, their sections, their blocks.
+            val blocks = (root?.get("chapters") as? JsonArray).orEmpty().flatMap { c ->
+                ((c as? JsonObject)?.get("sections") as? JsonArray).orEmpty().flatMap { sec -> ((sec as? JsonObject)?.get("blocks") as? JsonArray).orEmpty() }
+            }.mapNotNull { it as? JsonObject }
+            fun str(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
+            fun type(o: JsonObject) = str(o, "type")
+            val claims = blocks.filter { type(it) == "claim" }
+            val whole = claims.filter { o -> listOf("claim", "mechanism", "evidence", "consequence").all { str(o, it).isNotEmpty() } }
+            val evidenced = claims.filter { o -> str(o, "evidence").let { e -> Numbers.claimed(e).isNotEmpty() || REF.containsMatchIn(e) } }
+            val choices = blocks.filter { type(it) == "choice" }
+            val reasoned = choices.filter { o -> str(o, "why").isNotEmpty() && str(o, "count").isNotEmpty() && !str(o, "why").equals(str(o, "count"), ignoreCase = true) }
+            val main = deck.main.map { it.lowercase() }.toSet()
+            val explained = choices.map { str(it, "card").lowercase() }.filter { it in main }.toSet().size
+            val worked = blocks.count { o ->
+                type(o) == "worked" && (str(o, "compute").isNotEmpty() || ((o["steps"] as? JsonArray)?.size ?: 0) >= 2 && o["result"] != null)
+            }
+            // A term is in order when no block before its definition uses it in words.
+            val words = blocks.map { o -> LabBook.textsOf(o).joinToString(" ").lowercase() }
+            val termAt = blocks.withIndex().filter { type(it.value) == "term" }.map { (i, o) -> str(o, "term").lowercase() to i }.filter { it.first.isNotEmpty() }
+            val inOrder = termAt.count { (term, at) -> (0 until at).none { i -> Regex("""(?<![\w-])${Regex.escape(term)}(?![\w-])""").containsMatchIn(words[i]) } }
+            return Textbook(claims.size, whole.size, evidenced.size, choices.size, reasoned.size, explained, worked, termAt.size, inOrder)
         }
 
         /** The book's prose as a reader meets it, paragraph by paragraph: what its style is measured on. */

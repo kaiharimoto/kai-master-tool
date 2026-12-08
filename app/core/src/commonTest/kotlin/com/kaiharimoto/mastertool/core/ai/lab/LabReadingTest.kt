@@ -17,7 +17,11 @@ class LabReadingTest {
         assertEquals(listOf(0 to "a", 0 to "b", 1 to "b", 1 to "a", 2 to "a", 2 to "b", 3 to "b", 3 to "a"), plan.order())
         assertTrue(plan.problems().isEmpty())
         assertTrue(plan.copy(arms = listOf("a")).problems().isNotEmpty())
-        assertTrue(plan.copy(judge = "c").problems().isNotEmpty())
+        // The writer's own connection may judge (kai has one API connection): allowed, and marked weak.
+        assertTrue(plan.copy(judge = "c").problems().isEmpty())
+        assertTrue(plan.copy(judge = "c").judgeWeak)
+        assertTrue(plan.copy(brief = "poem").problems().isNotEmpty())
+        assertTrue(plan.copy(arms = listOf("a", "a")).problems().isNotEmpty())
         assertTrue(plan.copy(task = "duel").problems().isNotEmpty())
     }
 
@@ -53,11 +57,25 @@ class LabReadingTest {
         )
         assertEquals(6, r.kaiB)
         assertTrue(r.kaiP < LabReading.ALPHA)
-        assertEquals(2, r.judgeB)
-        assertEquals(1, r.judgeA)
-        assertEquals(1, r.judgeTie)
-        assertEquals(1, r.judgeFlipped)
+        val j = r.judges.single()
+        assertEquals(LabJudge.API, j.judge)
+        assertEquals(2, j.b)
+        assertEquals(1, j.a)
+        assertEquals(1, j.tie)
+        assertEquals(1, j.flipped)
         assertTrue(r.words().any { "B preferred, shown" in it })
+        // Two judges, each on both questions; the writer's own connection said weak; Claude at the desk named as such.
+        val two = LabReading.read(
+            "t", "a", "b", runs,
+            judges = listOf(
+                LabReading.JudgeInput(LabJudge.API, true, mapOf(0 to ("a" to "a")), mapOf(0 to ("b" to "b"))),
+                LabReading.JudgeInput(LabJudge.OPERATOR, false, mapOf(0 to ("b" to "b"), 1 to ("b" to "a")), mapOf(0 to ("a" to "a"))),
+            ),
+        )
+        assertEquals(listOf(1, 0), two.judges.map { it.readsB })
+        assertEquals(1, two.judges[1].flipped)
+        assertTrue(two.words().any { "weak" in it && "Reads better: A 0, B 1" in it }, two.words().toString())
+        assertTrue(two.words().any { "Claude at the desk" in it })
     }
 
     @Test
@@ -69,6 +87,23 @@ class LabReadingTest {
         assertTrue("3 Arianna the Labrynth Servant" in brief)
         assertEquals("second", LabJudge.verdict("""Sure. {"better": "Second", "why": "clearer lines"}"""))
         assertNull(LabJudge.verdict("Both are fine."))
+        val both = """{"teaches": "first", "reads": "second", "why": "x"}"""
+        assertEquals("first", LabJudge.verdict(both, "teaches"))
+        assertEquals("second", LabJudge.verdict(both, "reads"))
+        assertTrue("Which teaches better" in LabJudge.INSTRUCTIONS && "Which reads better" in LabJudge.INSTRUCTIONS)
+        // Claude at the desk: the seed's order on the first ask, swapped on the second; read back as arms.
+        val one = LabJudge.operatorSides(9L, 3, 1, "06-a", "07-b")
+        val two = LabJudge.operatorSides(9L, 3, 2, "06-a", "07-b")
+        assertEquals(one.first, two.second)
+        assertEquals(one.second, two.first)
+        val v = listOf(
+            LabJudge.OperatorVerdict(3, 1, one.first, one.second, "left", "tie"),
+            LabJudge.OperatorVerdict(3, 2, two.first, two.second, "right", "tie"),
+        )
+        val arm = { run: String -> run.substringAfter('-') }
+        // Left on the first ask and right on the second is the same book both times: no order effect.
+        assertEquals(mapOf(3 to (arm(one.first) to arm(one.first))), LabJudge.operatorRead(v, arm) { it.teaches })
+        assertEquals(mapOf(3 to ("tie" to "tie")), LabJudge.operatorRead(v, arm) { it.reads })
         assertEquals("b", LabJudge.winner("second", "a", "b"))
         // The side each pair shows first comes from the seed, both ways over the pairs, never from the arm.
         val firsts = (0 until 20).map { LabJudge.firstOf(42L, it, listOf("a", "b")) }

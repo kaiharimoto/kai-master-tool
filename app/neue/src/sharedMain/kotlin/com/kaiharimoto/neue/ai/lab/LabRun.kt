@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.TuneIntensity
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.lab.HarnessVariant
+import com.kaiharimoto.mastertool.core.ai.lab.LabBriefs
 import com.kaiharimoto.mastertool.core.ai.lab.LabBudget
 import com.kaiharimoto.mastertool.core.ai.lab.LabFacts
 import com.kaiharimoto.mastertool.core.ai.lab.LabHistory
@@ -27,7 +28,6 @@ import com.kaiharimoto.mastertool.core.ai.lab.RunRecord
 import com.kaiharimoto.mastertool.core.ai.lab.TrialPlan
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
-import com.kaiharimoto.mastertool.core.ai.report.book.WriteBrief
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
@@ -72,7 +72,8 @@ internal class LabRun(
         val system = LabPrompt.apply(variant, snap.shippedPrompt(Skills.index(shippedSkills)), skills)
         val startBook = snap.book?.let(GuideBook::read) ?: GuideBook(snap.deckName)
         val facts = if (variant.loop.factsUpFront) LabFacts.lines(snap.main) else ""
-        val brief = WriteBrief.of(snap.deckName, intensity, snap.book?.let(GuideBook::read)) + (variant.brief?.let { "\n\n$it" } ?: "")
+        // The trial's brief (the shipped one, or the textbook kai asked for), the same for both arms; an arm may add words after it.
+        val brief = LabBriefs.of(plan.brief, snap.deckName, intensity, snap.book?.let(GuideBook::read), plan.focusCard) + (variant.brief?.let { "\n\n$it" } ?: "")
         turns += ChatTurn.user(brief, snap.context() + if (facts.isEmpty()) "" else "\n\n$facts", started)
         host = LabHost(h, snap, skills, variant.loop.partialChapters, listOfNotNull(facts.takeIf { it.isNotEmpty() }), { turns.toList() }, save, startBook)
         val shipped = snap.tools.mapNotNull(AiTools::named)
@@ -85,6 +86,7 @@ internal class LabRun(
         var end = ""
         var why = ""
         var verified = false
+        var firstChapter = 0
         val model = make(connection)
         try {
             suspend fun loop(history: List<ChatTurn>, used: Int) {
@@ -108,6 +110,10 @@ internal class LabRun(
                                 LabBudget.stopRefusal(prefs, usage, cents(usage, served))?.let { throw Stop(RunRecord.BUDGET, it) }
                                 stillAlone()?.let { throw Stop(RunRecord.VOID, it) }
                             }
+                            // The round the first chapter was kept in: how long the run read before it wrote.
+                            is AgentEvent.ToolDone -> if (firstChapter == 0 && !e.result.isError && e.result.content.startsWith("Kept ") &&
+                                host.calls[e.result.id]?.action == "write_chapter"
+                            ) firstChapter = rounds
                             is AgentEvent.Done -> {
                                 if (e.served.isNotBlank()) served = e.served
                                 end = if (e.outOfSteps) RunRecord.OUT_OF_STEPS else RunRecord.DONE
@@ -143,6 +149,7 @@ internal class LabRun(
                 started = started, ended = System.currentTimeMillis(), end = end.ifEmpty { RunRecord.FAILED }, why = why,
                 usage = usage, rounds = rounds, cents = cents(usage, served), calls = host.calls.values.toList(), deckPrint = snap.deckPrint,
                 verified = verified, cacheShare = if (usage.read > 0) usage.cacheRead.toDouble() / usage.read else 0.0,
+                firstChapterRound = firstChapter,
             )
         }
         return record
@@ -160,8 +167,8 @@ internal class LabRun(
 
     companion object {
         /**
-         * The blind judge's reading of two books, in the order given: the arm whose book it chose (or "tie"), its words, what it
-         * spent. A backend of its own, no tools, one round, traced (mode "lab-judge").
+         * The blind judge's reading of two books, in the order given: for each question the arm whose book it chose (or "tie"), its
+         * words, what it spent. A backend of its own, no tools, one round, traced (mode "lab-judge").
          */
         suspend fun judge(
             h: NeueHolders,
@@ -172,7 +179,7 @@ internal class LabRun(
             session: String,
             make: (AiConnection) -> ModelBackend,
             close: (ModelBackend) -> Unit,
-        ): Triple<String?, String, Usage> {
+        ): JudgeAnswer {
             val model = make(judge)
             var said = ""
             var spent = Usage()
@@ -190,7 +197,15 @@ internal class LabRun(
             } finally {
                 close(model)
             }
-            return Triple(LabJudge.winner(LabJudge.verdict(said), first.first, second.first), said.take(600), spent)
+            return JudgeAnswer(
+                LabJudge.winner(LabJudge.verdict(said, "teaches"), first.first, second.first),
+                LabJudge.winner(LabJudge.verdict(said, "reads"), first.first, second.first),
+                said.take(600),
+                spent,
+            )
         }
+
+        /** A judge's reading of one order: the arm that teaches better and the one that reads better (or "tie"; null: unsaid). */
+        class JudgeAnswer(val teaches: String?, val reads: String?, val why: String, val usage: Usage)
     }
 }

@@ -63,15 +63,17 @@ object LabJudge {
         is Block.Unknown -> ""
     }
 
-    /** The judge's instructions: written for this app, in its own words. */
+    /** The judge's instructions: written for this app, in its own words. Two questions, asked apart: a book can win one and lose the other. */
     const val INSTRUCTIONS = """You judge two guides to the same Yu-Gi-Oh! deck, written for a player who wants to master it. You are shown the deck and the two guides, called First and Second. You do not know who or what wrote them, and the order means nothing.
 
-Judge which guide would make a reader play the deck better:
-- Correct: lines that are legal step by step and that this deck can make; card names as printed; rulings that hold.
-- Useful: what to do and why, the choices that decide games, how to play through interruption, the matchups and siding.
-- Clear: easy to follow and to find your way in; every page earns its place. Length is not a merit on its own.
+Answer two questions apart.
+1. Which teaches better: which would make a reader play the deck better?
+- Correct: lines that are legal step by step and that this deck can make; card names as printed; rulings that hold; numbers that follow from the deck.
+- Useful: why the deck is good and where it is weak, the theory of its card choices, the choices that decide games, how to play through interruption, the matchups and siding.
+- Clear: easy to follow and to find your way in. Length is not a merit on its own.
+2. Which reads better: whose prose is clearer, livelier and less monotonous to read, whatever it teaches?
 
-Answer with one line of JSON and nothing else: {"better": "first" | "second" | "tie", "why": "one or two sentences"}"""
+Answer with one line of JSON and nothing else: {"teaches": "first" | "second" | "tie", "reads": "first" | "second" | "tie", "why": "one or two sentences"}"""
 
     /** The message the judge reads: the deck, then the two books in the given order. */
     fun brief(deck: GuideMeasures.Deck, first: GuideBook, second: GuideBook): String = buildString {
@@ -89,9 +91,13 @@ Answer with one line of JSON and nothing else: {"better": "first" | "second" | "
 
     private fun counted(names: List<String>) = names.groupingBy { it }.eachCount().entries.joinToString { (n, k) -> "$k $n" }
 
-    /** The judge's answer: "first", "second" or "tie"; null when it said none of them. */
-    fun verdict(answer: String): String? {
-        val m = Regex(""""better"\s*:\s*"(first|second|tie)"""", RegexOption.IGNORE_CASE).find(answer) ?: return null
+    /**
+     * The judge's answer to one question ([key]: "teaches" or "reads"; "better", an older answer's key, reads as "teaches"):
+     * "first", "second" or "tie"; null when it said none of them.
+     */
+    fun verdict(answer: String, key: String = "teaches"): String? {
+        val keys = if (key == "teaches") "teaches|better" else key
+        val m = Regex(""""(?:$keys)"\s*:\s*"(first|second|tie)"""", RegexOption.IGNORE_CASE).find(answer) ?: return null
         return m.groupValues[1].lowercase()
     }
 
@@ -120,7 +126,60 @@ Answer with one line of JSON and nothing else: {"better": "first" | "second" | "
         val reads: String? = null,
     )
 
-    /** The judge's two readings of a pair, kept in `judge.json`: each order's winning arm or "tie", and its words. */
+    /**
+     * A judge's two readings of a pair, kept in `judge.json`: each order's winning arm (or "tie", or "none" when it said nothing)
+     * for which teaches better ([first], [second]) and which reads better ([readsFirst], [readsSecond]), and its words. [judge] is
+     * [API] (a connection's model, [model]) or [OPERATOR] (Claude at the desk); [weak] when the judge is the writer's own connection.
+     */
     @Serializable
-    data class Judged(val pair: Int, val first: String, val second: String, val whyFirst: String = "", val whySecond: String = "", val model: String = "")
+    data class Judged(
+        val pair: Int,
+        val first: String,
+        val second: String,
+        val whyFirst: String = "",
+        val whySecond: String = "",
+        val model: String = "",
+        val readsFirst: String = "",
+        val readsSecond: String = "",
+        val judge: String = API,
+        val weak: Boolean = false,
+    )
+
+    const val API = "api"
+    const val OPERATOR = "operator"
+
+    /**
+     * Claude at the desk as a judge (the orchestrator, 2026-12-08): a pair handed over unlabelled, Left and Right, its order from
+     * the trial's seed on the first ask and swapped on the second; which arm wrote which is withheld until the verdict is kept,
+     * and a kept verdict never changes.
+     */
+    @Serializable
+    data class OperatorVerdict(
+        val pair: Int,
+        /** 1 or 2: the first reading, or the second with the sides swapped. */
+        val ask: Int,
+        val left: String,
+        val right: String,
+        /** "left", "right" or "tie". */
+        val teaches: String,
+        val reads: String,
+        val why: String = "",
+        val at: Long = 0,
+    )
+
+    /** The run on the left for [pair]'s [ask]: the seed's order on the first ask, the other on the second. */
+    fun operatorSides(seed: Long, pair: Int, ask: Int, a: String, b: String): Pair<String, String> {
+        val aLeft = Random(seed + 104_729L * pair).nextBoolean()
+        val first = if (aLeft) a to b else b to a
+        return if (ask == 1) first else first.second to first.first
+    }
+
+    /** An operator's verdicts as the arms they chose, by pair: (first ask's, second ask's), "tie" kept. [arm] names a run's arm. */
+    fun operatorRead(verdicts: List<OperatorVerdict>, arm: (String) -> String, question: (OperatorVerdict) -> String): Map<Int, Pair<String, String>> =
+        verdicts.groupBy { it.pair }.mapNotNull { (k, vs) ->
+            val one = vs.firstOrNull { it.ask == 1 } ?: return@mapNotNull null
+            val two = vs.firstOrNull { it.ask == 2 } ?: return@mapNotNull null
+            fun won(v: OperatorVerdict) = when (question(v)) { "left" -> arm(v.left); "right" -> arm(v.right); else -> "tie" }
+            k to (won(one) to won(two))
+        }.toMap()
 }
