@@ -372,6 +372,20 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   are dear): moving, every 2 × 2 block whole; resting, kai's pixel (99.5 % of blocks broken, as at the start). Not measured on
   a desk yet: what rung four costs there (§4.4's V8 figure: about 3 %). `MaterialGroundState.rung` says the rung.
 
+**Slice 5, first pieces** (dialogs, menus and drawers; the coordinator's list for it):
+- **The controls carry no transition** (the perf session's ask: Settings' idle machinery was the old controls'
+  `animate*AsState` and `LaunchedEffect`s). Neue UI's controls change state at once and collect no hover of their own;
+  `HoverFrameTest` drives a pointer in and out of an `Action`, a `Choice.row` and a `Toggle` on a hand clock: the same pixels
+  every frame, no frame asked once it has moved. `--perf=settings` on this machine (my word only, software Skia), main
+  7c734a52 against this branch: 6,648 composables on opening against 5,303; `LaunchedEffect` ×461 against ×49;
+  `animateValueAsState` ×219, `animateColorAsState` ×196, `animatedColor` ×194 and `animateDpAsState` ×22 against none; the
+  first frame 597 ms against 560 on the first open, 328 and 409 against 313 and 336 after.
+- **`Choice.row`'s options say no caption**: they show their words, which the cursor repeated beside them.
+- **`flushStart()`**: a form's first word control flush with its Label (board `04-dialog`), laid out 8 dp narrower and
+  placed 8 dp to the start, its press reaching past the column's edge; only the line's first word control takes it (a field
+  has no inset). `FlushStartTest`. The dialogs' bodies take it as they are redone.
+- Next: the 72 `MuDialog` sites (52 files) and 31 menu files onto the form grammar, board by board, with shots.
+
 ## 3. What is decided, and why
 
 kai (via the coordinator), 2026-12-07:
