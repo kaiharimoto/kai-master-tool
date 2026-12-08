@@ -30,7 +30,8 @@ object AiSettings {
         "scale" to "Interface scale: 0.875, 1, 1.125, 1.25, 1.5, 1.75 or 2.",
         "textScale" to "Text size apart from the interface: 1, 1.15 or 1.3; null is the device's default.",
         "contrast" to "\"standard\" or \"high\" (darker greys and lines).",
-        "look" to "Neue UI's look beyond light and dark: null, or \"material\" once that look is built; light and dark are theme.",
+        "look" to "Neue UI's look beyond light and dark: null, or \"material\" (a coloured, slowly moving pixel ground between light and dark); light and dark are theme, and Material writes theme as INK for older builds.",
+        "materialMotion" to "Material moves on this device; off, its ground holds one still frame.",
         "logo" to "The app's logo: \"ai\" (Ai's still mark, the default) or \"basic\" (the family's mark). With Ai disabled the basic one shows whatever this says; the icon on a desktop or home screen changes only where the system allows it.",
         "poolVisible" to "The card pool beside the deck is shown.",
         "inspectorVisible" to "The inspector (the card read large) is shown.",
@@ -121,6 +122,8 @@ object AiSettings {
         // Gameplay Mapper's training (I.10, M.md §4.4): whether the helper runs the person's Python, which Python, and their own
         // plan are the person's alone — Ai reads the plan through train_status and never switches the helper on.
         "mapperTrain",
+        // Material's tuning (MATERIAL.md §7, §11): its contrast is proved for kai's values; a change that spends the margin is kai's.
+        "material",
         // Claude at your desk (Phase K, K.md §2 law 1): the operator's switches are the person's alone — Ai can neither set
         // nor read them as settings it may change, and no action or command turns them on.
         "operator",

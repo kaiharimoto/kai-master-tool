@@ -551,5 +551,21 @@ class MaterialTile(
     companion object {
         private const val BIAS = 840.0 * 10000
         private val SPK = doubleArrayOf(0.35, 0.6, 0.9)
+
+        /**
+         * The ground with no layer (§10's `hold` at full strength): the colour table at lightness offset 0, in the middle of
+         * the two inks' mix — the flat fill the kit's `paper` is on Material. Little-endian RGBA, alpha 255.
+         */
+        fun flat(settings: MaterialSettings = MaterialSettings.KAI, recede: Boolean = false): Int {
+            val t = MaterialTile(4.0, 4.0, 1.0, settings = settings, recede = recede)
+            val sc = (LUT_L - 1) / (LUT_HI - LUT_LO)
+            val li = ((0 - LUT_LO) * sc + 0.5).toInt()
+            val mi = ((0.5 * (LUT_M - 1)) + 0.5).toInt()
+            return t.lut[mi * LUT_L + li]
+        }
+
+        /** The band of luminance kai's Material keeps to (MATERIAL.md §7, proved by `MaterialProofTest`). */
+        const val BAND_LOW = 0.01735
+        const val BAND_HIGH = 0.06691
     }
 }

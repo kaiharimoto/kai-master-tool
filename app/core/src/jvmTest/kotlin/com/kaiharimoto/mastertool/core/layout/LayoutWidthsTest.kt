@@ -21,6 +21,11 @@ import kotlin.test.assertTrue
  * break, so 90 % of the plain card is GroupBands' cost, not a floor).
  */
 class LayoutWidthsTest {
+    private companion object {
+        /** The tablet's pinned strip of page numerals: a touch row, 56 dp. */
+        const val TABLET_STRIP = 56
+    }
+
     /** A window (the whole window; the page is it less the 48 bar) and what the table says of it. */
     private class Row(
         val name: String,
@@ -36,7 +41,10 @@ class LayoutWidthsTest {
         val off: Pair<Double, Double>,
         val offAi: Pair<Double, Double>,
         val phone: Boolean = false,
-    )
+    ) {
+        /** The page's width: the window less the tablet's pinned strip of page numerals (LAYOUT.md §1, amended 2026-12-08). */
+        val page: Int get() = if (touch && !phone) w - TABLET_STRIP else w
+    }
 
     private val table = listOf(
         Row("desk-1920", 1920, 1080, false, "344", "344", 1120 to 976, 1000 to 976, 101.8 to 74.7, 94.6 to 59.9, 112.0 to 74.7, 100.0 to 66.7),
@@ -44,8 +52,10 @@ class LayoutWidthsTest {
         Row("desk-1440", 1440, 900, false, "344", "344", 640 to 796, 520 to 796, 66.0 to 36.8, 62.1 to 33.1, 64.0 to 42.7, 52.0 to 34.7),
         Row("laptop-1366", 1366, 768, false, "344", "344", 566 to 664, 566 to 664, 57.6 to 37.7, 57.6 to 37.7, 56.6 to 37.7, 56.6 to 37.7),
         Row("laptop-1280", 1280, 720, false, "224", "344", 600 to 616, 600 to 616, 54.7 to 36.0, 54.7 to 36.0, 60.0 to 40.0, 60.0 to 40.0),
-        Row("tablet-1280", 1280, 800, true, "224", "344", 600 to 672, 600 to 672, 60.9 to 39.8, 60.9 to 39.8, 60.0 to 40.0, 60.0 to 40.0),
-        Row("tablet-800", 800, 1280, true, "layer", "layer", 752 to 1152, 752 to 1152, 94.0 to 50.1, 94.0 to 50.1, 75.2 to 50.1, 75.2 to 50.1),
+        // The tablet's rows are worked out on the window less its 56 dp strip (LAYOUT.md §1, §6 as amended 2026-12-08); the page's
+        // groups-on figure was for the whole window, so these hold the app's own.
+        Row("tablet-1280", 1280, 800, true, "224", "344", 544 to 672, 544 to 672, 52.9 to 36.3, 52.9 to 36.3, 54.4 to 36.3, 54.4 to 36.3),
+        Row("tablet-800", 800, 1280, true, "layer", "layer", 696 to 1152, 696 to 1152, 85.7 to 46.4, 85.7 to 46.4, 69.6 to 46.4, 69.6 to 46.4),
         Row("phone-412", 412, 916, true, "dock", "dock", 380 to 390, 380 to 390, 34.5 to 25.3, 34.5 to 25.3, 38.0 to 25.3, 38.0 to 25.3, phone = true),
     )
 
@@ -59,7 +69,7 @@ class LayoutWidthsTest {
         if (r.phone) {
             PaneBudget.tall(r.w, r.h).let { it.deck to it.deckHeight }
         } else {
-            PaneBudget.solve(r.w, r.h - 48, r.touch, groupsOn = groupsOn, aiDocked = ai, poolHidden = false, columnHidden = false).let { it.deck to it.deckHeight }
+            PaneBudget.solve(r.page, r.h - 48, r.touch, groupsOn = groupsOn, aiDocked = ai, poolHidden = false, columnHidden = false).let { it.deck to it.deckHeight }
         }
 
     @Test
@@ -67,13 +77,13 @@ class LayoutWidthsTest {
         assertEquals(listOf(224, 344, 464), listOf(PaneBudget.modules(2), PaneBudget.modules(3), PaneBudget.modules(4)))
         table.filterNot { it.phone }.forEach { r ->
             listOf(true, false).forEach { groupsOn ->
-                val p = PaneBudget.solve(r.w, r.h - 48, r.touch, groupsOn = groupsOn, aiDocked = false, poolHidden = false, columnHidden = false)
+                val p = PaneBudget.solve(r.page, r.h - 48, r.touch, groupsOn = groupsOn, aiDocked = false, poolHidden = false, columnHidden = false)
                 assertEquals(r.deck, p.deck to p.deckHeight, "${r.name}: the deck's box, groups ${if (groupsOn) "on" else "off"}")
                 if (r.pool == "layer") assertTrue(p.poolLayer && p.pool == 0, "${r.name}: the pool is a layer") else assertEquals(r.pool.toInt(), p.pool, "${r.name}: the pool")
                 if (r.column == "layer") assertTrue(p.columnLayer && p.column == 0, "${r.name}: the column is a layer") else assertEquals(r.column.toInt(), p.column, "${r.name}: the column")
             }
             listOf(true, false).forEach { groupsOn ->
-                val a = PaneBudget.solve(r.w, r.h - 48, r.touch, groupsOn = groupsOn, aiDocked = true, poolHidden = false, columnHidden = false)
+                val a = PaneBudget.solve(r.page, r.h - 48, r.touch, groupsOn = groupsOn, aiDocked = true, poolHidden = false, columnHidden = false)
                 assertEquals(r.deckAi, a.deck to a.deckHeight, "${r.name}: the deck's box with Ai docked")
                 assertEquals(Holds.AI, a.holds)
             }

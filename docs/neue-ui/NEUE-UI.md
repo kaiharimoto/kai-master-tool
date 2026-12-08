@@ -276,6 +276,12 @@ line. Empty, the value is a **placeholder in quiet** that says what goes there (
 type. No underline: the label above and the placeholder or value below are the field. A multi-line field (the Ai
 composer) is the same, growing by lines.
 
+**A value that cannot be typed into is told apart at rest by type and spacing alone** (the rule for forms, 2026-12-08;
+board 08 is silent, so this is the rule): an editable value stands **in Text on its own line under its Label**, as above;
+a value that is only shown (a date worked out, days left, a count) is **set in Label, in its row**, beside the words it
+belongs to (Prep's countdown: `Decklist due · 2026-12-18 · in 10 days`). Nothing else marks the difference: no box, no
+tint, no icon.
+
 ### 6.12 Errors
 
 **The label says it**: `Name · needed`, `Passcode · not a card`. The label stays where it is, in ink; the reason is in

@@ -24,7 +24,10 @@ Everything here keeps `NEUE-UI.md`'s grid and `docs/NEUE.md` §3's rule ("every 
   4 → 464). Panes are 32 apart.
 - The bar is two lines (48). The deck's row is one line and a gap on the desk (24 + 8 = 32), and a touch row and a gap on
   a tablet (48 + 8 = 56). The deck keeps 24 below its last section.
-- The rail folds away and comes out over the page, as now; it never takes width from the builder.
+- The rail folds away and comes out over the page, as now; it never takes width from the builder. **On touch it stays
+  pinned** (amended 2026-12-08, the coordinator's decision (a)): a finger cannot hover to bring it out, so the tablet's
+  strip of page numerals keeps its 56 dp, and the tablet's rows below are worked out on the window less that strip
+  (`LayoutWidthsTest` does the same).
 
 ## 2. The panes, as rules of the window's width
 
@@ -136,9 +139,12 @@ steps of §2 that the state takes.
 | Desk 1440 × 900 | 344 | 344 | 640 × 796 | 66.0 / 36.8 | 62.1 / 33.1 | 64.0 / 42.7 | 52.0 / 34.7 |
 | Laptop 1366 × 768 | 344 | 344 | 566 × 664 | 57.6 / 37.7 | 57.6 / 37.7 (1) | 56.6 / 37.7 | 56.6 / 37.7 (1) |
 | Laptop 1280 × 720 | 224 | 344 | 600 × 616 | 54.7 / 36.0 (1) | 54.7 / 36.0 (1, 2) | 60.0 / 40.0 (1) | 60.0 / 40.0 (1, 2) |
-| Tablet 1280 × 800 | 224 | 344 | 600 × 672 | 60.9 / 39.8 (1) | 60.9 / 39.8 (1, 2) | 60.0 / 40.0 (1) | 60.0 / 40.0 (1, 2) |
-| Tablet 800 × 1280 | layer | layer | 752 × 1152 | 94.0 / 50.1 (1–4) | 94.0 / 50.1 (1–4) | 75.2 / 50.1 (1, 3, 4) | 75.2 / 50.1 (1–4) |
+| Tablet 1280 × 800 | 224 | 344 | 544 × 672 | 52.9 / 36.3 (1) † | 52.9 / 36.3 (1, 2) † | 54.4 / 36.3 (1) | 54.4 / 36.3 (1, 2) |
+| Tablet 800 × 1280 | layer | layer | 696 × 1152 | 85.7 / 46.4 (1–4) † | 85.7 / 46.4 (1–4) † | 69.6 / 46.4 (1, 3, 4) | 69.6 / 46.4 (1–4) |
 | Phone 412 × 916 | dock | dock | 380 × 390 | 34.5 / 25.3 | 34.5 / 25.3 | 38.0 / 25.3 | 38.0 / 25.3 |
+
+† The tablet's rows were worked out again on the window less its pinned 56 dp strip (§1, amended 2026-12-08); the page
+had no such strip, so their groups-on figures are the app's own (`LayoutWidthsTest`), not the page's.
 
 Today's builder at 1920 × 1080 measures 82 (the slice-2 shot: 80), and 33 at 1366 × 768.
 
@@ -162,8 +168,8 @@ Today's builder at 1920 × 1080 measures 82 (the slice-2 shot: 80), and 33 at 13
   | Desk 1440 × 900 | 64.7 (101 %) | 55.1 (106 %) |
   | Laptop 1366 × 768 | 52.2 (92.1 %) | 52.2 (92.1 %) |
   | Laptop 1280 × 720 | 53.6 (89.3 %) | 53.6 (89.3 %) |
-  | Tablet 1280 × 800 | 52.9 (88.2 %) | 52.9 (88.2 %) |
-  | Tablet 800 × 1280 | 80.9 (107.6 %) | 80.9 (107.6 %) |
+  | Tablet 1280 × 800 | 52.9 (97.3 %) | 52.9 (97.3 %) |
+  | Tablet 800 × 1280 | 85.7 (123.2 %) | 85.7 (123.2 %) |
   | Phone 412 × 916 | 29.1 (76.6 %) | 29.1 (76.6 %) |
 
   It cannot be held to a pixel, and this is why:

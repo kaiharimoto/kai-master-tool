@@ -263,6 +263,9 @@ private fun SideColumn(
                 Box(Modifier.fillMaxWidth().then(part)) {
                     GroupsPanel(state, neue, Modifier.zenQuiet().chessySpot(ChessyPoint.GROUPS), column = true, onHide = hide)
                 }
+                // The card part a section's gap below (§3): the desk's twelve lines leave it; a finger's part, sized to its
+                // rows, does not (the coordinator, 2026-12-08).
+                if (neue.touchFirst) Spacer(Modifier.height(NuGrid.line))
                 CardPart(state, neue, Modifier.fillMaxWidth().weight(1f))
             }
         }
@@ -277,7 +280,7 @@ private fun SideColumn(
  * or its word or key again. It keeps its presses, so the deck under it hears none.
  */
 @Composable
-private fun BoxScope.PaneLayer(edge: Alignment, width: Dp, margin: Dp, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun BoxScope.PaneLayer(edge: Alignment, width: Dp, margin: Dp, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier.matchParentSize().pointerInput(Unit) {
             awaitPointerEventScope {

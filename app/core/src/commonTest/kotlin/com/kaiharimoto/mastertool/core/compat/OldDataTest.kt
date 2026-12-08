@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.compat
 
+import com.kaiharimoto.mastertool.core.look.material.MaterialSettings
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
@@ -169,6 +170,24 @@ class OldDataTest {
         assertEquals("sparkle", later.logo)
         assertEquals(NeuePreferences.LOGO_AI, later.logoInForce())
         assertTrue("\"logo\":\"sparkle\"" in prefs.encodeToString(NeuePreferences.serializer(), later))
+    }
+
+    @Test
+    fun settingsFromBeforeMaterialReadKaisMaterialWithMotionOn() {
+        // Every document before Material (2026-12) has neither field: kai's choice, moving (MATERIAL.md §11).
+        val old = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"INK","look":"material"}""").sanitised()
+        assertEquals(MaterialSettings.KAI, old.material)
+        assertTrue(old.materialMotion)
+        // The page's own line reads straight in, and a key a later page adds is ignored, not a reason to drop the document.
+        val tuned = prefs.decodeFromString(
+            NeuePreferences.serializer(),
+            """{"material":{"round":6,"speed":1.5,"react":{"wake":{"on":false}},"sparkle":3},"materialMotion":false}""",
+        ).sanitised()
+        assertEquals(1.5, tuned.material.speed)
+        assertEquals(false, tuned.material.react.wake.on)
+        assertEquals(MaterialSettings.KAI.react.light, tuned.material.react.light)
+        assertEquals(MaterialSettings.KAI.inkA, tuned.material.inkA)
+        assertEquals(false, tuned.materialMotion)
     }
 
     @Test

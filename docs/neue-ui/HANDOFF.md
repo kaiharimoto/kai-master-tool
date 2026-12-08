@@ -255,6 +255,45 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
 - Not yet: the tablet's pinned strip of page numerals (56 dp) still takes width from the builder (LAYOUT §1 says the rail
   never does) — asked of the coordinator.
 
+**Slice 4c's follow-ups** (the coordinator's acceptance, 2026-12-08):
+- The tablet keeps its strip pinned (decision (a)); LAYOUT §1 and §6 amended, and `LayoutWidthsTest` works the tablet's
+  rows out on the window less its 56 dp (tablet 1280: deck 544 × 672, groups on 52.9, off 54.4; tablet 800: 696 × 1152,
+  85.7 and 69.6). The strip's words are at the kit's 12, never the tablet's larger text, 4 dp in from each side.
+- A tablet's pool head: Advanced is under Filters (in the filters' own panel) and the count shares the Text / Side line,
+  four lines before the first card where there were six. The card part stands a section's gap below a finger's Groups part.
+- The Ai composer's hint is shown whole or not at all (`WholeOrNothing`), never "Enter…". The model's "…" stays (the kit's
+  opens mark).
+- The rule for forms, now NEUE-UI §6.11: an editable value stands in Text under its own Label; a value that is only shown
+  is set in Label in its row.
+- `PaneLayerTest`: a press outside a pane's layer puts it away and a press on it does not; Esc (`dismiss()`) and Back
+  (`canGoBack()`, `back()`) put a layer away first. `tools/shoot.sh --layer=pool|column` photographs one (with
+  `--width=900`).
+
+**Material, part one** (`docs/neue-ui/MATERIAL.md`, kai's choice of 2026-12-08; parts two and three follow):
+- **The port** is `core/look/material/`: `MaterialTile` (`material.js`'s `Ground`), `MaterialField`, `MaterialTables`, kai's
+  `MaterialSettings` in the page's round-five shape, and `FdMath` (an `expect`: `StrictMath` on the JVM and Android, the
+  page's own maths on wasm). It keeps `material.js`'s expression order, its 32-bit stores (read back as doubles before they
+  meet), JavaScript's `Math.round`, V8's `hypot`, `toInt()` for `| 0` and `Int` arithmetic for `Math.imul`.
+- **Held by** `MaterialGoldenTest` (the tables' hashes, kai's colour table, every step of the five golden cases: 305
+  hashes, identical), `MaterialProofTest` (the band 0.01735–0.06691 to the last bit, ink 8.98 : 1, quiet 4.63 : 1; the most
+  colourful pixel 0.0247 in OKLab, under card art's 0.046; ten minutes of rest at step 30 draws the same hashes) and
+  `MaterialCadenceTest` (15 steps a second of awake time, the remainder carried, a late step never made up twice, at most
+  four steps a span, a wake starting the cadence afresh).
+- **The look**: `NuLook.MATERIAL` (`"material"`), its tokens in `MaterialLook` (white ink, quiet at 62 %, the flat paper and
+  veil from kai's colour table, the band); Master UI's views get Material's paper, so the legacy surfaces stand on the
+  ground's colour, not Dark's black. `NeuePreferences.material` (synced, `AiSettings.INTERNAL`: the contrast proof holds for
+  kai's values) and `materialMotion` (this device's). Settings › Look offers Light, Dark and Material, and Motion under
+  Material; Material is written with the theme Dark, so an older build reads Dark. The bar's switch leaves Material for Light.
+- **The ground** is `MaterialGround.kt` (`:table`, the one file in chrome allowed Material's colour and motion): the CPU path
+  (§4.4), the tile stepped on a worker at the cadence, resting with `Ambient`, each step written into one of two bitmaps made
+  once per size (`GroundPixels`: Skia's own pixel memory through a direct buffer on the desk, `setPixels` on Android; the
+  Lounge's page gets Light and Dark only) and drawn with one `drawImage` in its own layer. The ladder's first three rungs
+  (15, 7.5, 5 steps a second by the last 30 steps' cost, changed at most every 10 s). The window's pointer feeds it from the
+  window's root, never consumed.
+- `tools/shoot.sh --look=material` photographs it.
+- Not yet (parts two and three): the shader path (the primary on a GPU), `hold` and `recede` live over the page (today
+  they are its flat paper and veil), the yields (`GroundRest`), rung four, Part on a phone's tilt, `MaterialAllocTest`.
+
 ## 3. What is decided, and why
 
 kai (via the coordinator), 2026-12-07:

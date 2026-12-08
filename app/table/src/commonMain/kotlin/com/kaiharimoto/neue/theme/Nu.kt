@@ -23,12 +23,16 @@ import androidx.compose.ui.unit.dp
  * secondary words, outlines, hairlines and washes, and outlines, hairlines and washes are gone.
  */
 enum class NuLook {
-    LIGHT, DARK;
+    LIGHT, DARK,
+
+    /** The coloured pixel ground between Light and Dark (`docs/neue-ui/MATERIAL.md`): light ink, drawn by [MaterialGround]. */
+    MATERIAL;
 
     companion object {
         /** A look by its stored word (`NeuePreferences.lookInForce`); one this build has not got reads as Light. */
         fun of(word: String?): NuLook = when (word) {
             "dark" -> DARK
+            "material" -> MATERIAL
             else -> LIGHT
         }
     }
@@ -96,6 +100,7 @@ data class NuColors(
         const val QUIET_HIGH = 0.80f
 
         fun of(look: NuLook, high: Boolean = false): NuColors {
+            if (look == NuLook.MATERIAL) return MaterialLook.colors(high)
             val dark = look == NuLook.DARK
             val paper = if (dark) Color.Black else Color.White
             val ink = if (dark) Color.White else Color.Black
@@ -158,7 +163,8 @@ object Nu {
 @Composable
 fun NuTheme(look: NuLook, high: Boolean = false, content: @Composable () -> Unit) {
     val nu = NuColors.of(look, high)
-    val mu = MuColors.of(ink = look == NuLook.DARK, high = high)
+    // Master UI's views of the tokens: Material's light ink is Dark's ramp, on Material's own paper and veil.
+    val mu = MuColors.of(ink = look != NuLook.LIGHT, high = high).let { if (look == NuLook.MATERIAL) it.copy(paper = nu.paper, overlay = nu.veil) else it }
     val fonts = MuType.rememberFamilies()
     // One measurer for the window's reserved widths (§6.5), kept for the theme's lifetime: its own cache is ours.
     val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 0)

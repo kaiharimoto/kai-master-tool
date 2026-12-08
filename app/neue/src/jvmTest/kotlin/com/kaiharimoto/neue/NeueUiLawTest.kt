@@ -29,7 +29,8 @@ class NeueUiLawTest {
             .flatMap { File(it, "kotlin").walkTopDown().filter { f -> f.isFile && f.extension == "kt" }.toList() }
 
     /** Content (§11): what Neue UI does not touch. The inventory's list (`tools/neue-ui/inventory.py`), and the cursor's drawing. */
-    private val content = Regex("""(/cards/|Foil|Holo|GroupMarkers|AiAvatar|/chessy/|Chessy|Takeover|Gift|SlidePaint|SlideColors|WorldPaint|GuideInk|/zen/|PetToys|/dice/|Dice|CardBack|IconPaint|DeskAvatar|/cursor/)""")
+    /** Material's ground (MATERIAL.md §2) is drawn there alone, its two exceptions, colour and motion: the ground, never chrome. */
+    private val content = Regex("""(/cards/|Foil|Holo|GroupMarkers|AiAvatar|/chessy/|Chessy|Takeover|Gift|SlidePaint|SlideColors|WorldPaint|GuideInk|/zen/|PetToys|/dice/|Dice|CardBack|IconPaint|DeskAvatar|/cursor/|MaterialGround|GroundPixels)""")
 
     /** The marks on cards and play surfaces (§12): lines allowed, in these files alone. */
     private val playMarks = setOf("Pieces.kt", "GroupMarkers.kt", "DuelTable.kt", "WindowFrame.kt", "WorldPaint.kt")
@@ -137,12 +138,18 @@ class NeueUiLawTest {
             val (hi, lo) = listOf(luminance(a), luminance(b)).sortedDescending()
             return (hi + 0.05) / (lo + 0.05)
         }
+        // A ground that is not flat (Material) is held at the ends of its band too (MATERIAL.md §7): a grey of that luminance.
+        fun grey(y: Float): Color {
+            val v = if (y <= 0.0031308f) 12.92f * y else (1.055 * Math.pow(y.toDouble(), 1 / 2.4) - 0.055).toFloat()
+            return Color(v, v, v)
+        }
         val misses = buildList {
             for (look in NuLook.entries) for (high in listOf(false, true)) {
                 val c = NuColors.of(look, high)
-                for ((name, colour, bar) in listOf(Triple("ink", c.ink, 7.0), Triple("quiet", c.quiet, 4.5))) {
-                    val ratio = contrast(over(colour, c.paper), c.paper)
-                    if (ratio < bar) add("$look${if (high) " high" else ""}: $name is ${"%.2f".format(ratio)}:1, under $bar:1")
+                val grounds = if (c.ground.bandLow == c.ground.bandHigh) listOf(c.paper) else listOf(c.paper, grey(c.ground.bandLow), grey(c.ground.bandHigh))
+                for (ground in grounds) for ((name, colour, bar) in listOf(Triple("ink", c.ink, 7.0), Triple("quiet", c.quiet, 4.5))) {
+                    val ratio = contrast(over(colour, ground), ground)
+                    if (ratio < bar) add("$look${if (high) " high" else ""}: $name is ${"%.2f".format(ratio)}:1 over $ground, under $bar:1")
                 }
             }
         }

@@ -84,6 +84,7 @@ import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.NameStyles
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Breathe
 import com.kaiharimoto.neue.kit.BtnSize
@@ -174,8 +175,28 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
             ) {
                 Column {
                     SectionTitle(1, "Appearance")
-                    SettingRow("Theme", "Paper is the default. Ink is its exact inversion.") {
-                        Segmented(prefs.theme, NeueTheme.entries, { if (it == NeueTheme.PAPER) "Paper" else "Ink" }, { t -> neue.update { it.copy(theme = t) } })
+                    // Three looks (NEUE-UI §9, MATERIAL.md §11): Light and Dark are the theme; Material is a look, written with the
+                    // theme Dark so a build from before it reads Dark, its nearest flat look.
+                    val lookNow = prefs.lookInForce { it == NeuePreferences.LOOK_MATERIAL }
+                    SettingRow("Look", "Light is the default. Dark is its exact inversion. Material is a coloured ground of slowly moving pixels between the two.") {
+                        Choice.row(
+                            lookNow,
+                            listOf(NeuePreferences.LOOK_LIGHT, NeuePreferences.LOOK_DARK, NeuePreferences.LOOK_MATERIAL),
+                            { when (it) { NeuePreferences.LOOK_DARK -> "Dark"; NeuePreferences.LOOK_MATERIAL -> "Material"; else -> "Light" } },
+                            { v ->
+                                neue.update {
+                                    when (v) {
+                                        NeuePreferences.LOOK_MATERIAL -> it.copy(look = NeuePreferences.LOOK_MATERIAL, theme = NeueTheme.INK)
+                                        NeuePreferences.LOOK_DARK -> it.copy(look = null, theme = NeueTheme.INK)
+                                        else -> it.copy(look = null, theme = NeueTheme.PAPER)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    // Material's one switch (§11): kai's tuning is the design page's, never sliders here.
+                    if (lookNow == NeuePreferences.LOOK_MATERIAL) SettingRow("Motion", "Material's ground drifts and answers the pointer. Off, it holds one still picture. This device only.") {
+                        Toggle(prefs.materialMotion, { on -> neue.update { it.copy(materialMotion = on) } }, name = if (prefs.materialMotion) "On" else "Off")
                     }
                     // Which way the screen turns (kai, v1.3.5): also one tap in the bar's menu.
                     if (touch) SettingRow("Screen", "Portrait stands the phone up, Landscape lays it down, Auto follows how it is held. The rotation lock is respected.") {

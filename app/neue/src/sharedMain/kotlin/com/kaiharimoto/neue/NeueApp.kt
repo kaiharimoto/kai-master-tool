@@ -1,6 +1,10 @@
 package com.kaiharimoto.neue
 
 import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.rememberMaterialGround
+import com.kaiharimoto.neue.theme.materialPointer
+import com.kaiharimoto.neue.theme.MaterialGround
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.builder.GroupSlides
 import com.kaiharimoto.mastertool.core.layout.PaneBudget
@@ -254,7 +258,7 @@ private fun NeueWindowContent(h: NeueHolders) {
         // A finger stepping a card's art feels it turn over (touch swarm, rec 13).
         neue.actingBy(finger = neue.touchFirst) { neue.felt(DeskEvent.ART_STEPPED) }
     }, LocalCustomArt provides h.customArt, LocalCustomPictures provides h.customArt, LocalEffectsHolders provides h) {
-        NuTheme(NuLook.of(neue.prefs.lookInForce()), high = neue.prefs.contrast == NeuePreferences.CONTRAST_HIGH) {
+        NuTheme(NuLook.of(neue.prefs.lookInForce { it == NeuePreferences.LOOK_MATERIAL }), high = neue.prefs.contrast == NeuePreferences.CONTRAST_HIGH) {
             ProvideTextMenus {
                 Shell(h)
             }
@@ -391,14 +395,18 @@ private fun ShellIn(h: NeueHolders) {
     PoolSource(h)
     // The cursor's triangle is the window's pointer, over every child's own icon (NEUE-UI §8): its own scope, so a new
     // pointer (a press, a field entered) recomposes the box alone and never the window's content.
+    // Material's ground (docs/neue-ui/MATERIAL.md) is the window's own, under the page; a flat look's is its paper.
+    val material = Nu.colors.look == NuLook.MATERIAL
+    val ground = rememberMaterialGround()
     CursorIconBox(
         h.cursor,
         Modifier
             .fillMaxSize()
-            .hold()
+            .let { if (material) it.materialPointer(ground) else it.hold() }
             .onSizeChanged { h.zen.window = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
             .windowPointer(h, neue, state, measured),
     ) {
+        if (material) MaterialGround(ground, neue.prefs.material, neue.prefs.materialMotion, Modifier.fillMaxSize())
         // The app drawn as it is, and held while Chessy's takeover plays: the takeover glitches the live app (kai, 2026-10).
         val takeoverLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
         Box(

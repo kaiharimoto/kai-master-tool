@@ -16,6 +16,7 @@ class MaterialCadence(val periodNs: Long = 1_000_000_000L / MaterialTables.STEPS
     private var restFrom = -1L
     private var lastStep = 0L
     private var due = 0L
+    private var wokeWall = 0L
 
     val resting: Boolean get() = restFrom >= 0
 
@@ -25,11 +26,18 @@ class MaterialCadence(val periodNs: Long = 1_000_000_000L / MaterialTables.STEPS
     /** Awake milliseconds, the `now` the ground's pointer and ease read. */
     fun nowMs(wallNs: Long): Double = awake(wallNs) / 1e6
 
+    /**
+     * Awake milliseconds of an input that came at [wallNs]: an input from before the last wake (the one that woke it) enters
+     * at the wake's own awake time (MATERIAL.md §5: "a pointer move enters the pointer's state at the awake time").
+     */
+    fun nowMsAt(wallNs: Long): Double = awake(maxOf(wallNs, wokeWall)) / 1e6
+
     /** The first step's moment: the ground takes one step at once, of span 0. */
     fun start(wallNs: Long) {
         started = true
         restedNs = wallNs
         restFrom = -1
+        wokeWall = wallNs
         lastStep = 0
         due = periodNs
     }
@@ -42,6 +50,7 @@ class MaterialCadence(val periodNs: Long = 1_000_000_000L / MaterialTables.STEPS
         if (restFrom < 0) return
         restedNs += wallNs - restFrom
         restFrom = -1
+        wokeWall = wallNs
         val a = awake(wallNs)
         lastStep = a
         due = a + periodNs

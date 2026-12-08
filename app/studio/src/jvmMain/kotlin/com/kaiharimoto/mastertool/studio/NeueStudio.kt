@@ -215,7 +215,9 @@ fun neueMain(args: Array<String>) {
             val h = holders ?: error("the scene never composed")
             h.neue.update {
                 it.copy(
-                    theme = if (map["theme"] == "ink") NeueTheme.INK else NeueTheme.PAPER,
+                    // --look=material: Material's ground (docs/neue-ui/MATERIAL.md), written as the app writes it (theme Dark).
+                    theme = if (map["theme"] == "ink" || map["look"] == "material") NeueTheme.INK else NeueTheme.PAPER,
+                    look = map["look"]?.takeIf { it == "material" },
                     scale = map["scale"]?.toFloat() ?: 1f,
                     filtersOpen = map["filters"] == "true",
                     poolWidth = map["pool"]?.toFloat() ?: it.poolWidth,
@@ -225,6 +227,12 @@ fun neueMain(args: Array<String>) {
             if (map["form"] == "phone") {
                 h.neue.formOverride = FormFactor.PHONE
                 h.neue.form = FormFactor.PHONE
+            }
+            // --layer=pool|column: a builder pane out over the deck as a layer (LAYOUT.md §2), at a width that makes it one
+            // (--width=900 puts both panes in layers).
+            when (map["layer"]) {
+                "pool" -> h.neue.poolOut = true
+                "column" -> h.neue.columnOut = true
             }
             // --persona=chessy: Chessy in Ai's place (her face wherever Ai's is)
             map["persona"]?.let { p -> h.neue.update { it.copy(ai = it.ai.copy(persona = p)) } }

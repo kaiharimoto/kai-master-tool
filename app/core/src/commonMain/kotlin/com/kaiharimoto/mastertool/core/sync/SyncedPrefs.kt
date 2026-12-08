@@ -48,7 +48,7 @@ object SyncedPrefs {
     const val FORMAT_PATH = "prefs/format.json"
 
     val SYNCED = setOf(
-        "theme", "look", "logo", "foil", "foilNames", "limitMarks", "contrast", "groupPalette", "groupArrangement", "slidesAutoplay",
+        "theme", "look", "logo", "material", "foil", "foilNames", "limitMarks", "contrast", "groupPalette", "groupArrangement", "slidesAutoplay",
         "autoSaveOn", "shotStyle", "sidingView", "sidingExtra", "sidingGroups", "sidingArrangement", "sidingTheirs", "autoZen", "zenLabels", "poolToSide",
         "defaultDeckId", "covers", "arts", "cardLists", "activeList", "ai", "present", "duel",
         "legalAsOf", "genesys", "genesysCap",
@@ -63,6 +63,8 @@ object SyncedPrefs {
         "operator",
         // What draws the window (docs/PERFORMANCE.md §1): this computer's graphics card, never another's.
         "renderer",
+        // Material's motion (MATERIAL.md §11): a phone may want it off where the desk does not.
+        "materialMotion",
     )
 
     /** Ai's settings that travel; its connections are this device's (their keys never leave it). */

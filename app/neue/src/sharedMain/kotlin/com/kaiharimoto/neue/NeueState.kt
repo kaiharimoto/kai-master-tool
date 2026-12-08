@@ -532,7 +532,11 @@ class NeueState(
     /** Every artwork [card] can be drawn with: the pool's, then its own pictures. */
     fun artChoices(card: Card): List<Int> = customArt?.choices(card) ?: CardArt.arts(card).map { it.value }
 
-    fun toggleTheme() = update { it.copy(theme = if (it.theme == NeueTheme.PAPER) NeueTheme.INK else NeueTheme.PAPER) }
+    /** Light to Dark and back; from Material, to Light (the bar's word reads Light while Material is dark-ish). */
+    fun toggleTheme() = update {
+        if (it.look != null) it.copy(look = null, theme = NeueTheme.PAPER)
+        else it.copy(theme = if (it.theme == NeueTheme.PAPER) NeueTheme.INK else NeueTheme.PAPER)
+    }
 
     /** A keyboard is attached to the tablet (set by the activity); the desk always has one. */
     var hardwareKeyboard by mutableStateOf(false)

@@ -855,19 +855,20 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
                     ai.hearing -> VoiceMeter(ai)
                     ai.voiceDownload != null -> Label("Downloading the speech model · ${((ai.voiceDownload ?: 0f) * 100).toInt()}%", quiet = true)
                     ai.talkMode -> Label(if (ai.aloud) "Talk mode · speaking · End talk ends it" else "Talk mode · End talk ends it", quiet = true)
-                    else -> Label(
-                        when {
-                            ai.running && enterSends -> "Enter queues it · Esc stops"
-                            ai.running -> "${ai.name} is answering · Queue to add"
-                            !enterSends && phone -> "Tap Send to send"
-                            !enterSends -> "Tap Send to send · Enter for a new line"
-                            phone -> "Enter sends"
-                            else -> "Enter sends"
-                        },
-                        Modifier.fillMaxWidth(),
-                        quiet = true,
-                        align = androidx.compose.ui.text.style.TextAlign.End,
-                    )
+                    // A hint is shown whole or not at all: at 344 dp "Enter sends" was cut to "Enter…" (slice 4c).
+                    else -> WholeOrNothing {
+                        Label(
+                            when {
+                                ai.running && enterSends -> "Enter queues it · Esc stops"
+                                ai.running -> "${ai.name} is answering · Queue to add"
+                                !enterSends && phone -> "Tap Send to send"
+                                !enterSends -> "Tap Send to send · Enter for a new line"
+                                phone -> "Enter sends"
+                                else -> "Enter sends"
+                            },
+                            quiet = true,
+                        )
+                    }
                 }
             }
             if (ai.running) {
@@ -1257,4 +1258,14 @@ private fun Modifier.avatarHand(ai: AiState): Modifier = composed {
                 },
             )
         }
+}
+
+/** [content] at the end of the width it is given, whole, or nothing at all where it does not fit: never cut with an ellipsis. */
+@Composable
+private fun WholeOrNothing(content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth()) { measurables, c ->
+        val p = measurables.firstOrNull()?.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+        val w = if (c.hasBoundedWidth) c.maxWidth else (p?.width ?: 0)
+        if (p == null || p.width > w) layout(w, 0) {} else layout(w, p.height) { p.place(w - p.width, 0) }
+    }
 }

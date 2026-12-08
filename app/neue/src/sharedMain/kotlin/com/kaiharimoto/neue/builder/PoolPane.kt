@@ -119,6 +119,8 @@ fun PoolPane(
     val c = Mu.colors
     val focus = remember { FocusRequester() }
     val touch = neue.touchFirst
+    // A tablet: touch, not a phone (whose dock is wider and keeps its words as they are).
+    val tablet = touch && !neue.phone
     val keyboard = LocalHardwareKeyboard.current
     LaunchedEffect(neue.focusSearchTick) {
         if (neue.focusSearchTick > 0) runCatching { focus.requestFocus() }
@@ -162,14 +164,26 @@ fun PoolPane(
                 onFilters = { neue.update { it.copy(filtersOpen = !it.filtersOpen) } },
                 onAdvanced = { neue.studio = Studio(focus = !neue.touchFirst) },
                 onHide = { neue.update { it.copy(poolVisible = false) } },
+                // A tablet's Advanced is under Filters, in the filters' own panel (the coordinator, 2026-12-08: a 224 pool's
+                // head took six lines before its first card).
+                advanced = !tablet,
                 focusRequester = focus,
                 onFocusChange = {
                     neue.searchFocused = it
                     state.onTextFieldFocusChanged(it)
                 },
             )
+            val shown = state.results.size
+            val meta = buildString {
+                append(if (shown < state.matchCount) "$shown of ${"%,d".format(state.matchCount)}" else "%,d".format(state.matchCount))
+                if (state.searchEffects && state.effectMatchCount > 0) append(" · ${state.effectMatchCount} by text")
+                // Side mode can be seen, not only the word's shade (rec 17).
+                if (touch && neue.prefs.poolToSide) append(" · double-tap adds to side")
+                // The pool's sync lives here since the title bar gave it up.
+                if (state.isSyncing) append(" · syncing")
+            }
             // The lists, then Text and Side; in a pool too narrow for both on one line the two words take the next (slice 4c:
-            // beside the lists in a row, a pool 224 wide cut "All cards" short).
+            // beside the lists in a row, a pool 224 wide cut "All cards" short). On a tablet the count shares their line.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
                 verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
@@ -184,20 +198,14 @@ fun PoolPane(
                     Tip(if (neue.prefs.poolToSide) "Adding to the side deck. Shift adds to the main" else "Add to the side deck with right-click and Enter. Shift adds to the main") {
                         Toggle(neue.prefs.poolToSide, { on -> neue.update { it.copy(poolToSide = on) } }, name = if (touch && neue.prefs.poolToSide) "To side" else "Side", bar = true)
                     }
+                    if (tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
                 }
             }
-            val shown = state.results.size
-            val meta = buildString {
-                append(if (shown < state.matchCount) "$shown of ${"%,d".format(state.matchCount)}" else "%,d".format(state.matchCount))
-                if (state.searchEffects && state.effectMatchCount > 0) append(" · ${state.effectMatchCount} by text")
-                // Side mode can be seen, not only the word's shade (rec 17).
-                if (touch && neue.prefs.poolToSide) append(" · double-tap adds to side")
-                // The pool's sync lives here since the title bar gave it up.
-                if (state.isSyncing) append(" · syncing")
-            }
-            Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
+            if (!tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
         }
         if (neue.prefs.filtersOpen) {
+            // A tablet's Advanced, under Filters: the search pop-out with every filter and the card read large.
+            if (tablet) Action("Advanced", { neue.studio = Studio(focus = false) }, Modifier.padding(start = 16.dp), opens = true, caption = "Advanced search")
             // Every facet is a long panel: it scrolls within the upper part of the pool,
             // and the results keep the rest.
             val scroll = rememberScrollState()
@@ -425,6 +433,8 @@ internal fun PoolSearchLine(
     onFilters: () -> Unit,
     onAdvanced: () -> Unit,
     onHide: () -> Unit,
+    /** Advanced among the words; a tablet's is under Filters instead. */
+    advanced: Boolean = true,
     focusRequester: FocusRequester? = null,
     onFocusChange: (Boolean) -> Unit = {},
 ) {
@@ -456,7 +466,7 @@ internal fun PoolSearchLine(
             toggled = filtersOpen || facets > 0,
             caption = if (filtersOpen) "Fold the filters" else "Every filter, under the search",
         )
-        Tip("Advanced search: every filter, and the card read large", kbd = DeskShortcuts.chordFor(DeskAction.ADVANCED_SEARCH)?.let(DeskShortcuts::kbd)) {
+        if (advanced) Tip("Advanced search: every filter, and the card read large", kbd = DeskShortcuts.chordFor(DeskAction.ADVANCED_SEARCH)?.let(DeskShortcuts::kbd)) {
             Action("Advanced", onAdvanced, opens = true, caption = "Advanced search")
         }
         // Hidden from where it stands (kai, 1.0.19), rather than from the window's bar.

@@ -17,7 +17,8 @@ import kotlin.test.fail
  * character's colours, a slide's own paint (1.0.70), and what Ai pins to a world's
  * boards (1.0.97, `WorldPaint.kt`: "ink, with colour as content" — a chart's series, a
  * web's groups, a heatmap's shades). The boards keep every other law: square, flat.
- * Chessy's marks (kai, 2026-10, `ChessyInk.kt`) wear her colours as Ai's wear Ai's.
+ * Chessy's marks (kai, 2026-10, `ChessyInk.kt`) wear her colours as Ai's wear Ai's. Material's ground (kai, 2026-12-08,
+ * `MaterialGround.kt`) is the third look's own colour, under the page.
  */
 class MasterUiLawTest {
 
@@ -27,7 +28,7 @@ class MasterUiLawTest {
     private val roots = listOf(root, File("../table/src"), File("../guest/src"))
     // Chessy's gifts (kai, 1.1.31: a crystal heart "that glistens prismatically", a cupcake, a polaroid) are content, as card art is.
     // The reader's guide's card thumbnails wear their frame's colours (frame A, FORMAT.md §6a), in `GuideInk.kt` alone.
-    private val colourAllowed = setOf("Foil.kt", "Holo.kt", "GroupMarkers.kt", "AiAvatar.kt", "SlidePaint.kt", "SlideColors.kt", "WorldPaint.kt", "ChessyInk.kt", "TakeoverInk.kt", "GiftInk.kt", "GuideInk.kt")
+    private val colourAllowed = setOf("Foil.kt", "Holo.kt", "GroupMarkers.kt", "AiAvatar.kt", "SlidePaint.kt", "SlideColors.kt", "WorldPaint.kt", "ChessyInk.kt", "TakeoverInk.kt", "GiftInk.kt", "GuideInk.kt", "MaterialGround.kt")
 
     /**
      * Slides are the creator's content (kai, 1.0.70: "slides are content: full colour"): what

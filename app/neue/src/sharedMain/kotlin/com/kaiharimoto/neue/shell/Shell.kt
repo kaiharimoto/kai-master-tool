@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.shell
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Dp
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import androidx.compose.foundation.rememberScrollState
@@ -116,11 +119,12 @@ fun TitleBar(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val narrow = maxWidth < 1500.dp
         val width = maxWidth
+        // No ground of its own: the bar stands on the window's (Material's moves under it, MATERIAL.md §1); out over the page in
+        // immersive mode, the column that slides it holds it.
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(NuGrid.bar)
-                .hold()
                 .padding(horizontal = NuGrid.margin),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
@@ -323,7 +327,11 @@ private fun RailRow(page: Page, active: Boolean, count: String?, onClick: () -> 
  * in Label (NEUE-UI §3.3): `?`, `Search`, `Settings`, and the look to go to.
  */
 @Composable
-private fun IndexStrip(neue: NeueState, counts: Map<Page, String>, modifier: Modifier, status: ShellStatus?) {
+private fun IndexStrip(neue: NeueState, counts: Map<Page, String>, modifier: Modifier, status: ShellStatus?) =
+    CompositionLocalProvider(LocalStripScale provides neue.prefs.textScaleOn(neue.touchFirst, neue.phone)) { IndexStripIn(neue, modifier, status) }
+
+@Composable
+private fun IndexStripIn(neue: NeueState, modifier: Modifier, status: ShellStatus?) {
     Column(
         modifier
             .width(MuShell.strip)
@@ -357,9 +365,22 @@ private fun IndexStrip(neue: NeueState, counts: Map<Page, String>, modifier: Mod
     }
 }
 
-/** A word of the strip's: Label, ink when it is where you are, quiet otherwise. */
+/**
+ * A word of the strip's: Label, ink when it is where you are, quiet otherwise. At the kit's own 12, never the tablet's larger
+ * text: the strip is a finger's 56 wide, and "Settings" at the tablet's size took all of it, touching the window's edge
+ * (the coordinator, 2026-12-08). Its cell keeps 4 dp each side.
+ */
 @Composable
-private fun StripWord(text: String, active: Boolean) = Label(text, quiet = !active)
+private fun StripWord(text: String, active: Boolean) {
+    val d = LocalDensity.current
+    val neue = LocalStripScale.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale / neue)) {
+        Label(text, quiet = !active, maxLines = 1)
+    }
+}
+
+/** The tablet's text size the strip's words undo, from the shell's preferences ([IndexStrip]). */
+private val LocalStripScale = androidx.compose.runtime.staticCompositionLocalOf { 1f }
 
 @Composable
 private fun StripCell(name: String, active: Boolean, onClick: () -> Unit, height: Dp = MuShell.railRow, content: @Composable (Boolean) -> Unit) {
@@ -369,7 +390,8 @@ private fun StripCell(name: String, active: Boolean, onClick: () -> Unit, height
                 .fillMaxWidth()
                 .height(height)
                 .cursorPointer(caption = name, label = name)
-                .muClickable(onClick = onClick),
+                .muClickable(onClick = onClick)
+                .padding(horizontal = NuGrid.unit),
             contentAlignment = Alignment.Center,
         ) { content(active) }
     }

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.prefs
 
+import com.kaiharimoto.mastertool.core.look.material.MaterialSettings
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPrefs
@@ -428,6 +429,13 @@ data class NeuePreferences(
      * does not know reads as Ai's and is kept as written. Read through [logoInForce].
      */
     val logo: String = LOGO_AI,
+    /**
+     * Material's settings (`docs/neue-ui/MATERIAL.md` §11): one object in the design page's round-five shape, kai's choice
+     * of 2026-12-08 by default, so the page's settings line reads straight in. Read while [look] is "material". Synced.
+     */
+    val material: MaterialSettings = MaterialSettings.KAI,
+    /** Material's motion on this device (§11): off, the ground shows one step and takes no more. This device's alone. */
+    val materialMotion: Boolean = true,
     val window: WindowBounds? = null,
     /**
      * The deck the builder opens with, by its id (1.0.14). Null, or a deck since
