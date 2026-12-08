@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -165,6 +166,10 @@ internal class SuggestionsState(
     /** The suggestions on [id] (a chapter, section or block) the page shows: every open one, from any pass. */
     fun on(id: String): List<BookSuggestions.Suggestion> =
         doc.items.filter { it.target.id == id && it.kind != BookSuggestions.MOVE && it.state == BookSuggestions.OPEN }
+
+    /** The open moves of [target]'s parts (the book's chapters, or a chapter's sections), from any pass: shown by the outline. */
+    fun moves(target: Target): List<BookSuggestions.Suggestion> =
+        doc.items.filter { it.kind == BookSuggestions.MOVE && it.target == target && it.state == BookSuggestions.OPEN }
 
     /** A title wanted in place of [was]: one open retitle a part a pass, taken back when the title is put back. */
     fun retitle(target: Target, was: String, title: String) {
@@ -328,6 +333,8 @@ internal fun SuggestOutline(book: GuideBook, s: SuggestionsState, wide: Boolean)
                     val sec = sById[sid]
                     if (sec != null) OutlinePart(s, Target(ch.id, sec.id), "$number.${k + 1}", sec.title, moved = sections.indexOf(sid) != k, sectionHandle) {}
                 }
+                // The chapter's open moves of its sections, from any pass, each with the order it asks for and its thread.
+                s.moves(Target(ch.id)).forEach { m -> Entry(m, s, where = true, detail = orderWords(m.order) { sById[it]?.title }) }
             }
         }
         if (wanted != present) {
@@ -335,6 +342,8 @@ internal fun SuggestOutline(book: GuideBook, s: SuggestionsState, wide: Boolean)
             Label("The order now", color = c.ink45)
             present.forEachIndexed { i, id -> Label("${(i + 1).toString().padStart(2, '0')}  ${byId[id]?.title.orEmpty()}", color = c.ink45) }
         }
+        // Every open move of the chapters, from any pass, with its thread: a declined one waits here with its reason.
+        s.moves(Target()).forEach { m -> Entry(m, s, where = true, detail = orderWords(m.order) { byId[it]?.title }) }
         PassRecord(s)
         if (!wide) Box(Modifier.height(8.dp))
     }
@@ -423,8 +432,8 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
                 }
             },
     ) {
-        Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Label(number + if (moved) " ·" else "", color = c.ink, modifier = handle.padding(vertical = 8.dp))
+        Row(Modifier.heightIn(min = 32.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label(number + if (moved) " ·" else "", color = c.ink, modifier = handle.padding(top = 4.dp, bottom = 8.dp))
             if (renaming) {
                 MuInput(draft, { draft = it.take(BookSuggestions.TITLE_MAX) }, Modifier.weight(1f), placeholder = title, onSubmit = { s.retitle(target, title, draft); renaming = false })
             } else {
@@ -449,7 +458,8 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
                 }
             }
         }
-        s.on(target.id).filter { it.kind != BookSuggestions.RETITLE }.forEach { Entry(it, s) }
+        // A retitle shows as its new title beside the old; its entry comes too once anyone has spoken on it (a decline, a question).
+        s.on(target.id).filter { it.kind != BookSuggestions.RETITLE || it.thread.isNotEmpty() }.forEach { Entry(it, s) }
         under()
     }
 }
@@ -525,7 +535,7 @@ private fun Change(words: String, onKeep: (String, String) -> Unit, onCancel: ()
  * wrote them and the model; then Reply, Reopen, Withdraw, Edit or Take back, as its state allows.
  */
 @Composable
-private fun Entry(sg: BookSuggestions.Suggestion, s: SuggestionsState, where: Boolean = false) {
+private fun Entry(sg: BookSuggestions.Suggestion, s: SuggestionsState, where: Boolean = false, detail: String = "") {
     val c = Mu.colors
     var replying by remember(sg.id) { mutableStateOf(false) }
     var reopening by remember(sg.id) { mutableStateOf(false) }
@@ -550,6 +560,7 @@ private fun Entry(sg: BookSuggestions.Suggestion, s: SuggestionsState, where: Bo
         }.orEmpty()
         val passName = s.doc.pass(sg.pass)?.name?.takeIf { sg.pass != s.pass || where }?.let { " · $it" }.orEmpty()
         Label("$kind$passName · $state$talk", color = c.ink45)
+        if (detail.isNotBlank()) Small(detail, color = c.ink)
         if (sg.was.isNotBlank() && sg.kind == BookSuggestions.CHANGE) Small("“${sg.was}”", color = c.ink)
         if (editing) {
             Ask("Your words", sg.text, onKeep = { t -> s.edit(sg.id, t); editing = false }, onCancel = { editing = false })
@@ -587,6 +598,10 @@ private fun ThreadLine(e: BookSuggestions.Comment) {
         if (e.text.isNotBlank()) Small(e.text, color = c.ink)
     }
 }
+
+/** A move's wanted order in words: "Order wanted: 01 Lessons, 02 The deck on one page…", by the parts' titles now. */
+private fun orderWords(order: List<String>, title: (String) -> String?): String =
+    "Order wanted: " + order.mapIndexedNotNull { i, id -> title(id)?.let { "${(i + 1).toString().padStart(2, '0')} $it" } }.joinToString(", ")
 
 /** Suggestions on parts a rewrite took out: they wait, never dropped, until answered or withdrawn. */
 @Composable

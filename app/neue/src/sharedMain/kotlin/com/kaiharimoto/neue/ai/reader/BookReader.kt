@@ -403,6 +403,11 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         if (book != null && f != null && contents && !wide) {
             Box(Modifier.fillMaxSize().padding(top = 49.dp).background(c.ink.copy(alpha = 0.12f)).muClickable { contents = false })
             Column(Modifier.padding(top = 49.dp).width(minOf(maxWidth - 24.dp, (f.width + 48).dp)).fillMaxHeight().background(c.paper)) {
+                // The drawer stands over the mode's strip, so it carries the strip itself: Save, Close and the passes in reach.
+                if (suggesting) {
+                    SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
+                    HRule()
+                }
                 Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp)) {
                     if (suggesting) SuggestOutline(book, suggestions, false) else Contents(f, jump, cards)
                 }
