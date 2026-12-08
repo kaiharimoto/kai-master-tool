@@ -64,6 +64,8 @@ fun AiAvatar(
     modifier: Modifier = Modifier,
     pointer: () -> Offset? = { null },
     name: String = "Ai",
+    /** Hands the face's rig to a test (FacePointerTest reads which frames a blink asked for), as Chessy's face does. */
+    rigHook: (AvatarRig) -> Unit = {},
 ) {
     // Chessy has taken Ai's place (kai): her face, in the same spot, at the same size
     com.kaiharimoto.neue.ai.chessy.LocalChessy.current?.let { look ->
@@ -79,6 +81,7 @@ fun AiAvatar(
     }
     val glyph = size.value < AvatarRig.GLYPH_BELOW_DP
     val rig = remember(glyph) { AvatarRig(glyph = glyph, seed = (System.nanoTime() % 100_000).toInt()) }
+    LaunchedEffect(rig) { rigHook(rig) }
     val tick = remember { mutableIntStateOf(0) }
     LiveFaces.Showing("ai", size.value.toInt())
     val wearing by rememberUpdatedState(expression)
