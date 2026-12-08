@@ -584,6 +584,12 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   checked ones (`BookWriter.numberTexts`). `BookWriter` refuses thin, never short; the prose pass (`revise_prose`,
   `BookProse`) changes words only, code holding every number, card, reference, quote, id and non-prose field. Its review keeps or undoes a chapter at a time (`BookReview.revert`); the style it writes to is Ai's one
   (`WritingStyle`, `claude/ai-lab`) through `BookStyle`, never a second text (`docs/guide/STYLE.md` is the book's part only).
+  **The scroll's spacing is kai's board B** (2026-12-08, `docs/guide/FORMAT.md` §2, `docs/guide/spacing/`): `BookFlow.Scroll`
+  — on the phone the body is one column; at a desk a small label over words hangs in column 1; on the wide desk (1600 px and
+  up in the HTML, a 1280 room in the reader; `BookGrid.WIDE`) callouts and a formula's words stand in the margin
+  (`BookGrid.MARGIN`, `Item.side`) and card entries, the deck and a too-wide table lie across ten columns (`Item.wide`); space
+  is lines (`BookFlow.gapLines`). A page (the PDF, the slides) keeps its own spacing. A new block decides its scroll form
+  there, and `BookSpacingTest` and `BookLayoutLawTest` hold the three scroll layouts.
 
 - **Sync: bring your cloud** (1.0.68, `docs/SYNC.md`, `NEUE.md` §4m): Settings › Sync meets the other
   devices in a synced **folder** (desk path, or an Android `OpenDocumentTree` grant), **WebDAV**, or

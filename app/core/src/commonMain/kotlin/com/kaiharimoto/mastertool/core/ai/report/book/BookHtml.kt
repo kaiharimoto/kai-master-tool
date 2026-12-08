@@ -31,6 +31,26 @@ object BookHtml {
     const val RAIL_FROM = 1232
 
     /**
+     * The window width from which the wide desk shows (kai's board B, 2026-12-08): the rail ([WIDE_RAIL] and [WIDE_GAP]) and
+     * the wide desk's ten columns, the margin beside the words — centred, so 1920 leaves board B's 208 either side.
+     */
+    const val WIDE_FROM = 1600
+    const val WIDE_RAIL = 256
+    const val WIDE_GAP = 64
+
+    /** What a wide desk layout's id starts with. */
+    const val WIDE_ID = "w-"
+
+    /** One layout of the page: its class, its grid and its scroll, the prefix its ids carry, and whether a rail stands beside it. */
+    private class Lay(val name: String, val grid: BookGrid, val scroll: BookFlow.Scroll, val pre: String, val rail: Boolean)
+
+    private val LAYS = listOf(
+        Lay("phone", BookGrid.PHONE, BookFlow.Scroll.PHONE, "", rail = false),
+        Lay("desk", BookGrid.DESK, BookFlow.Scroll.DESK, DESK_ID, rail = true),
+        Lay("wide", BookGrid.DESK, BookFlow.Scroll.WIDE, WIDE_ID, rail = true),
+    )
+
+    /**
      * The word in the sticky head's folio and over the contents (kai, 4 Dec: "no way to jump between sections on mobile"):
      * the head is the button that opens them, and says so.
      */
@@ -69,14 +89,16 @@ object BookHtml {
         @Suppress("NAME_SHADOWING") val book = GuideBook.forExport(book, kept)
         val svg = SvgInk.Writer(faces, art, hero, back)
         val body = StringBuilder()
-        listOf(BookGrid.PHONE to "", BookGrid.DESK to DESK_ID).forEach { (grid, pre) ->
-            val flow = BookFlow.of(faces, book, deck, kind, marks, grid, extra = extra, side = side)
-            val toc = "toc-${grid.name}"
-            body.append("<div class=\"lay ").append(grid.name).append("\">")
+        LAYS.forEach { lay ->
+            val grid = lay.grid
+            val pre = lay.pre
+            val flow = BookFlow.of(faces, book, deck, kind, marks, grid, extra = extra, side = side, scroll = lay.scroll)
+            val toc = "toc-${lay.name}"
+            body.append("<div class=\"lay ").append(lay.name).append("\">")
             body.append("<div class=\"page\">")
-            if (grid == BookGrid.DESK) body.append("<nav class=\"rail\" aria-label=\"Contents\">").append(list(book, pre)).append("</nav>")
+            if (lay.rail) body.append("<nav class=\"rail\" aria-label=\"Contents\">").append(list(book, pre)).append("</nav>")
             body.append("<main>")
-            Scroll(body, flow, svg, notes, grid, pre, toc).run {
+            Scroll(body, flow, svg, notes, grid, pre, toc, phone = lay.name == "phone").run {
                 cover()
                 book.chapters.forEachIndexed { ci, c -> chapter(ci, c) }
                 // The glossary at the back (TEXTBOOK.md §3.9), where the contents' last line goes.
@@ -151,13 +173,14 @@ object BookHtml {
     /** The scroll being written on [grid]: each item's pieces as figures, spaced by whole lines from the section's start. */
     private class Scroll(
         val out: StringBuilder, val flow: BookFlow, val svg: SvgInk.Writer, val notes: BookNotes,
-        val grid: BookGrid, val pre: String, val toc: String,
+        val grid: BookGrid, val pre: String, val toc: String, val phone: Boolean,
     ) {
         /** The first free line since the section began, from 1: where the next field is. */
         var line = 1
 
-        fun piece(p: BookFlow.Piece, before: Int = 0, links: Boolean = false, id: String? = null) {
+        fun piece(p: BookFlow.Piece, before: Int = 0, links: Boolean = false, id: String? = null, wide: Boolean = false) {
             out.append("<figure")
+            if (wide) out.append(" class=\"w\"")
             if (id != null) out.append(" id=\"").append(attr(pre + id)).append('"')
             if (before > 0) out.append(" style=\"--b:").append(before).append('"')
             out.append('>')
@@ -188,23 +211,25 @@ object BookHtml {
 
         private fun chapterTitle(tag: String): String = flow.book.chapters.firstOrNull { "chapter:${it.id}" == tag }?.title.orEmpty()
 
-        fun gap(g: BookFlow.Gap): Int {
-            if (line == 1) return 0
-            return when (g) {
-                BookFlow.Gap.NONE -> 0
-                BookFlow.Gap.LINE -> 1
-                BookFlow.Gap.TWO -> 2
-                BookFlow.Gap.FIELD -> grid.nextField(line + 1) - line
-                BookFlow.Gap.KICKER -> grid.nextField(line + 2) - 1 - line
-            }
-        }
-
         fun item(i: BookFlow.Item) {
-            val before = gap(i.gap)
-            i.pieces.forEachIndexed { k, p ->
-                piece(p, if (k == 0) before else 0, id = if (k == 0 && i.id.isNotBlank()) i.id else null)
-                line += (if (k == 0) before else 0) + p.lines
+            val before = flow.gapLines(i.gap, line)
+            val side = i.side
+            if (side == null) {
+                i.pieces.forEachIndexed { k, p ->
+                    piece(p, if (k == 0) before else 0, id = if (k == 0 && i.id.isNotBlank()) i.id else null, wide = i.wide)
+                    line += (if (k == 0) before else 0) + p.lines
+                }
+                return
             }
+            // The wide desk's margin (board B): the item and what stands beside it, one row, its top on the item's first line.
+            out.append("<div class=\"r\"")
+            if (before > 0) out.append(" style=\"--b:").append(before).append('"')
+            out.append("><div class=\"m\">")
+            i.pieces.forEachIndexed { k, p -> piece(p, id = if (k == 0 && i.id.isNotBlank()) i.id else null, wide = i.wide) }
+            out.append("</div><aside>")
+            side.pieces.forEachIndexed { k, p -> piece(p, id = if (k == 0 && side.id.isNotBlank()) side.id else null) }
+            out.append("</aside></div>")
+            line += before + maxOf(i.lines, side.lines)
         }
 
         fun cover() {
@@ -217,7 +242,7 @@ object BookHtml {
             flow.coverFigure()?.let { f ->
                 // The phone's figure on line 11 (§8). On the desk a line under the art: its square is a third of a line taller
                 // than a field of nine, and the next field left ten empty lines under it.
-                val at = if (grid == BookGrid.PHONE) maxOf(11, grid.nextField(line + 1)) else line + 1
+                val at = if (phone) maxOf(11, grid.nextField(line + 1)) else line + 1
                 piece(f, at - line)
                 line = at + f.lines
             }
@@ -252,15 +277,26 @@ object BookHtml {
         }
 
         /** The person's marks on an item's block (H.6): "Highlighted" above it, "Your note" and their words under it. */
-        private fun marked(item: BookFlow.Item): List<BookFlow.Item> {
+        private fun marked(given: BookFlow.Item): List<BookFlow.Item> {
+            val item = given.side?.let { s -> given.beside(sideMarked(s)) } ?: given
             val mark = item.id.takeIf { it.isNotBlank() && item.block?.id == it }?.let { notes.of(it) } ?: return listOf(item)
             val out = mutableListOf<BookFlow.Item>()
             if (mark.highlight) {
                 out += BookFlow.Item(listOf(flow.labelPiece("Highlighted")), item.gap)
-                out += BookFlow.Item(item.pieces, BookFlow.Gap.NONE, item.block, item.id)
+                out += BookFlow.Item(item.pieces, BookFlow.Gap.NONE, item.block, item.id, item.wide, item.side)
             } else out += item
             mark.note?.takeIf { it.isNotBlank() }?.let { n -> out += BookFlow.Item(listOf(flow.labelPiece("Your note"), flow.wordsPiece(n, body = true)), BookFlow.Gap.LINE) }
             return out
+        }
+
+        /** A margin piece with the person's marks on its block, in the margin's own columns: Highlighted over it, their note under. */
+        private fun sideMarked(s: BookFlow.Item): BookFlow.Item {
+            val m = flow.margin ?: return s
+            val mark = s.block?.id?.takeIf { it == s.id }?.let { notes.of(it) } ?: return s
+            val note = mark.note?.takeIf { it.isNotBlank() }
+            val pieces = (if (mark.highlight) listOf(m.labelPiece("Highlighted", 1)) else emptyList()) + s.pieces +
+                (if (note != null) listOf(m.labelPiece("Your note", 1), m.wordsPiece(note, 1, body = true)) else emptyList())
+            return BookFlow.Item(pieces, s.gap, s.block, s.id)
         }
     }
 
@@ -282,13 +318,15 @@ object BookHtml {
         "D.querySelectorAll('.toc').forEach(function(t){t.addEventListener('click',function(e){shut(!e.target.closest('a'))})});" +
         "D.addEventListener('keydown',function(e){if(e.key==='Escape')shut(true)});" +
         "function shown(el){return el&&el.offsetParent!==null}" +
-        "var rail=D.querySelector('.rail'),marks=[].slice.call(D.querySelectorAll('.desk .chapter,.desk article')),last=null;" +
-        "function track(){if(!shown(rail))return;var cur=null;marks.forEach(function(m){if(m.getBoundingClientRect().top<120)cur=m});" +
+        // Each layout's rail with the chapters and sections it marks: the one shown tracks the reading.
+        "var rails=[].slice.call(D.querySelectorAll('.rail')).map(function(r){var l=r.closest('.lay');return[r,[].slice.call(l.querySelectorAll('.chapter,article'))]}),last=null;" +
+        "function track(){var p=rails.filter(function(q){return shown(q[0])})[0];if(!p)return;var rail=p[0],cur=null;p[1].forEach(function(m){if(m.getBoundingClientRect().top<120)cur=m});" +
         "if(cur===last)return;last=cur;rail.querySelectorAll('.cur').forEach(function(x){x.classList.remove('cur')});if(!cur)return;" +
         "var ch=cur.closest('.chapter');[ch,cur].forEach(function(m){var a=m&&rail.querySelector('a[href=\"#'+m.id+'\"]');if(a){a.classList.add('cur');if(m===ch)a.parentNode.classList.add('cur')}})}" +
         "var ticking=false;addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(function(){ticking=false;heads();track()})}},{passive:true});addEventListener('resize',function(){heads();track()});heads();track();" +
         "function find(){var h=decodeURIComponent(location.hash.slice(1));if(!h)return;var el=D.getElementById(h);if(shown(el))return;" +
-        "var o=D.getElementById(h.indexOf('${DESK_ID}')===0?h.slice(${DESK_ID.length}):'${DESK_ID}'+h);if(shown(o))o.scrollIntoView()}" +
+        "var b=h.indexOf('${DESK_ID}')===0?h.slice(${DESK_ID.length}):h.indexOf('${WIDE_ID}')===0?h.slice(${WIDE_ID.length}):h;" +
+        "['','${DESK_ID}','${WIDE_ID}'].some(function(x){var o=D.getElementById(x+b);if(shown(o)){o.scrollIntoView();return true}return false})}" +
         "addEventListener('hashchange',find);addEventListener('load',find)})()"
 
     internal fun esc(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -300,21 +338,24 @@ object BookHtml {
     /** [v] points of [grid] as CSS: scaled by the layout's unit, a pixel wherever the page is wide enough. */
     private fun u(v: Float) = "calc(${n(v)}*var(--u))"
 
-    /** A layout's rules, its lengths in [grid]'s points. */
-    private fun layout(grid: BookGrid): String {
+    /**
+     * A layout's rules, its lengths in [grid]'s points, under the class [name]: a chapter four lines under the last, a
+     * section two (kai's board B, 2026-12-08).
+     */
+    private fun layout(grid: BookGrid, name: String = grid.name): String {
         val l = BookGrid.LINE
         val m = grid.margin
         return """
-            .${grid.name} .page{width:${u(grid.width)};max-width:100%;margin:0 auto;padding:0 ${u(m)} ${u(6 * l)}}
-            .${grid.name} figure{margin:calc(var(--b,0)*${n(l)}*var(--u)) 0 0}
-            .${grid.name} .cover{padding-top:${u(grid.headLine)}}
-            .${grid.name} .chapter{margin-top:${u(4 * l)}}
-            .${grid.name} article{margin-top:${u(3 * l)}}
-            .${grid.name} .head .bar{left:${u(-m)};right:${u(-m)};padding:${u(grid.headLine)} ${u(m)} ${u(l)}}
-            .${grid.name} .chapter,.${grid.name} article,.${grid.name} figure[id]{scroll-margin-top:${u(3 * l)}}
-            .${grid.name} footer{margin-top:${u(4 * l)}}
-            .${grid.name} .lst{--c:${u(grid.column + grid.gutter)}}
-            .${grid.name} .toc .page{padding-top:${u(grid.headLine)}}
+            .$name .page{width:${u(grid.width)};max-width:100%;margin:0 auto;padding:0 ${u(m)} ${u(6 * l)}}
+            .$name figure{margin:calc(var(--b,0)*${n(l)}*var(--u)) 0 0}
+            .$name .cover{padding-top:${u(grid.headLine)}}
+            .$name .chapter{margin-top:${u(4 * l)}}
+            .$name article{margin-top:${u(2 * l)}}
+            .$name .head .bar{left:${u(-m)};right:${u(-m)};padding:${u(grid.headLine)} ${u(m)} ${u(l)}}
+            .$name .chapter,.$name article,.$name figure[id]{scroll-margin-top:${u(3 * l)}}
+            .$name footer{margin-top:${u(4 * l)}}
+            .$name .lst{--c:${u(grid.column + grid.gutter)}}
+            .$name .toc .page{padding-top:${u(grid.headLine)}}
         """.trimIndent()
     }
 
@@ -327,6 +368,9 @@ object BookHtml {
         val l = BookGrid.LINE
         val s = BookGrid.SLIDES
         val rail = s.span(3)
+        // The wide desk (board B): its ten columns, the rail and its gap beside them.
+        val w = BookGrid.WIDE
+        val main = w.content
         """
         :root{color-scheme:light}
         *{box-sizing:border-box}
@@ -334,6 +378,7 @@ object BookHtml {
         body{margin:0;background:#fff;color:#000;font-family:${SvgInk.FAMILY},${SvgInk.FALLBACK},sans-serif}
         .phone{--u:min(1px,calc(100vw / ${n(G.width)}))}
         .desk{--u:1px;display:none}
+        .wide{--u:1px;display:none}
         main{min-width:0}
         figure svg,.tocb svg{display:block;width:100%;height:auto;overflow:visible}
         .links{position:relative}
@@ -356,6 +401,7 @@ object BookHtml {
         a:focus-visible,.tocb:focus-visible,.lab .x:focus-visible{outline:2px solid #000;outline-offset:2px}
         ${layout(BookGrid.PHONE)}
         ${layout(BookGrid.DESK)}
+        ${layout(BookGrid.DESK, "wide")}
         @media (min-width:${DESK_FROM}px){.phone{display:none}.desk{display:block}}
         @media (min-width:${RAIL_FROM}px){
         .desk>.page{display:grid;grid-template-columns:${n(rail)}px ${n(DESK_COLUMN)}px;column-gap:${n(s.col(5) - rail)}px;width:${n(s.width)}px;padding:0 ${n(s.margin)}px ${n(6 * l)}px}
@@ -363,6 +409,19 @@ object BookHtml {
         .desk .rail .lst{--c:${n(s.column + s.gutter)}px}
         .js .rail .lst>li:not(.cur) ol{display:none}
         .desk .contents{display:none}
+        }
+        @media (min-width:${WIDE_FROM}px){
+        .desk{display:none}.wide{display:block}
+        .wide>.page{display:grid;grid-template-columns:${WIDE_RAIL}px ${n(main)}px;column-gap:${WIDE_GAP}px;width:${WIDE_FROM}px;max-width:none;padding:0 ${n(w.margin)}px ${n(6 * l)}px}
+        .wide .rail{display:block;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:${n(BookGrid.DESK.top)}px 0 ${n(2 * l)}px}
+        .wide .rail .lst{--c:${n(2 * l - 8)}px}
+        .js .wide .rail .lst>li:not(.cur) ol{display:none}
+        .wide .contents{display:none}
+        .wide main figure,.wide .tocb svg{width:${n(DESK_COLUMN)}px}
+        .wide main figure.w{width:${n(main)}px}
+        .wide .r{display:grid;grid-template-columns:${n(DESK_COLUMN)}px ${n(BookGrid.MARGIN.content)}px;column-gap:${n(w.gutter)}px;align-items:start;margin-top:calc(var(--b,0)*${n(l)}px)}
+        .wide .r figure{margin-top:0}
+        .wide .r aside figure{width:${n(BookGrid.MARGIN.content)}px}
         }
         """.trimIndent().replace("\n", "")
     }

@@ -98,6 +98,25 @@ data class BookGrid(
             headLine = 24f, fieldLines = 9, type = THREE,
         )
 
+        /**
+         * The wide desk's scroll (kai's board B, 2026-12-08; FORMAT.md §2): the slides' ten columns of 104 with the desk's
+         * lines — the words still in columns 2 to 6 (584), the margin in 7 to 10 (464), and a block too wide for the words'
+         * columns (a table, the deck, card entries two across, the engine) across all ten. Its normal pieces are the desk's.
+         */
+        val WIDE = BookGrid(
+            "wide", 1280f, 866f, columns = 10, column = 104f, gutter = 16f, margin = 48f, top = 72f, lines = 29,
+            headLine = 24f, fieldLines = 9, type = THREE,
+        )
+
+        /** The wide desk's margin (columns 7–10 of [WIDE], 464): what stands there is laid out on its own four columns. */
+        val MARGIN = BookGrid(
+            "margin", 560f, 866f, columns = 4, column = 104f, gutter = 16f, margin = 48f, top = 72f, lines = 29,
+            headLine = 24f, fieldLines = 9, type = THREE,
+        )
+
+        /** The wide desk's first margin column: where [MARGIN]'s column 1 stands on [WIDE]. */
+        const val MARGIN_FROM = 7
+
         val ALL = listOf(PHONE, SLIDES)
 
         /** A card's height for its width: the printed card's 813 : 1185, the thumbnail's 1 : 1.4583 (§6). */

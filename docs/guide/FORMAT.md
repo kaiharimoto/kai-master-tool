@@ -44,21 +44,34 @@ what went). Where these words and a picture disagree, the picture wins. kai's ca
 | Folio | in the head | on the line at y 672, right: `14 / 31` |
 
 - **The scroll** (the HTML and the reader in the app) is a grid without a page end, its head sticking to the top. Since
-  4 Dec (kai's words in §1) the web page carries **two layouts of the same flow** and the window shows one:
-  - **The phone** (a window under 800 px): the phone's grid, the 352 column with 24 margins. Under 400 px the whole page
-    scales as one unit, so nothing scrolls sideways and a link stays on its words.
+  4 Dec (kai's words in §1) the web page carries layouts of the same flow and the window shows one; since 2026-12-08 its
+  spacing is **kai's board B** (`docs/guide/spacing/`): A's density by block type, the small labels in the margin.
+  - **The phone** (a window under 800 px): the phone's grid, the 352 column with 24 margins, and **the body one column**:
+    words, a label over them, a section's title, a callout and a formula from column 1. A chapter's number still hangs in
+    column 1 beside its title, and a numbered list (steps, a checklist, notes) keeps its numbers there. Under 400 px the
+    whole page scales as one unit, so nothing scrolls sideways and a link stays on its words.
   - **The desk** (800 px and wider): `BookGrid.DESK`, the slides' six word columns — 6 of 104, gutters 16, 704 between
-    margins of 48, the same three sizes and lines of 24. Its field is the two-column square's: 224 and its gutter are 240,
-    ten lines, so **fields of nine lines with one between**. Squares, cards, boards and the engine are twice the phone's;
-    words run from column 2 to 6 (584).
+    margins of 48, the same three sizes and lines of 24. Words run from column 2 to 6 (584); **a small label over words
+    ("In the lines", "Why it is here", "How to read it", "Step 2 of 6") hangs in column 1** beside their first line.
   - **The rail** (1232 px and wider): the slides' 1184 between margins of 48 — the contents in columns 1–3, the flow in
     columns 5–10. The rail lists the chapters, the current chapter's sections under it, the current chapter and section in
     Medium; set like the cover's contents, at these sizes, with no rule.
+  - **The wide desk** (1600 px and wider, `BookGrid.WIDE`, `BookFlow.Scroll.WIDE`): the rail (256, then 64) beside the
+    slides' ten columns, centred, so 1920 leaves 208 either side as board B drew it. The words keep columns 2–6; **the
+    margin is columns 7–10** (464, `BookGrid.MARGIN`): a callout stands there beside the block after it — or before it — when
+    that block is at least half its height, and a formula's words beside the formula. A run of callouts is its section's
+    words and stays in the flow. Card entries, the deck and a table or lookup too wide for the words' columns lie across
+    all ten.
+  - **By block type, on every scroll**: square art is **one column** beside its words (a callout, a card entry, a card's
+    theory, a matchup) — twice the phone's at a desk; card entries go two across at a desk; a lookup's key stands side by
+    side, two columns a head. **Space is lines, not fields**: one line between blocks, two at a break within a section,
+    two before a section, four before a chapter (`BookFlow.gapLines`).
   - **The contents over the page**: the sticky head's chapter name (12 Medium) is a button that opens the contents —
     chapters, each with its sections — over the page, paper and ink at these sizes, no boxes or rules. A tap jumps and
     closes; Esc or a tap off a line closes. Every jump lands below the head. With no script the page still reads, its
     contents on the cover.
-  The reader in the app keeps the phone's grid.
+  The reader in the app takes the same layouts by the room beside its rail: the wide desk's from 1280, the desk's from 800,
+  else the phone's. **A page keeps its own spacing**: the PDF and the slides are laid out as before, fields and all.
 - **Capitals and picture tops hang from lines**: a picture's top edge and the top of a capital sit on a line, so a
   picture and the words beside it start level. The offset is computed from the face's metrics — Instrument Sans: units
   per em 1000, typo ascender 970, descender 250, cap height 720, `USE_TYPO_METRICS` set — which puts a capital's top
