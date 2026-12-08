@@ -304,9 +304,11 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
 - **The shader** is `tools/neue-ui-material/material.sksl`, carried in `:table` as `MaterialSksl.SOURCE` (generated;
   `MaterialShaderParityTest` holds it to the file and draws it in Skia's 32-bit floats against the port's tile: 99.9926 to
   99.9997 % of pixels identical, at most 10 of 255 apart, over the cases).
-- **The seam** gained `ShaderUniforms.floats` (`uTrail[40]`) and `image(…, nearest = true)` for numbers in bytes: on Android
-  a buffer (`setInputBuffer`, never colour-managed), on Skia an untagged image read at texel centres (Skiko 0.144.6 has no
-  raw image shader; its window surfaces are sRGB and an untagged image is read as sRGB, so nothing is converted).
+- **The seam** gained `ShaderUniforms.floats` (`uTrail[40]`) and, on `image`, `nearest` (texel centres, no filtering) and
+  `data` (numbers, never converted). The field and the hashes are data: on Android a buffer (`setInputBuffer`, never
+  colour-managed), on Skia an untagged image (Skiko 0.144.6 has no raw image shader; its window surfaces are sRGB and an
+  untagged image is read as sRGB, so nothing is converted). The colour table is colour (§4.5): an sRGB bitmap, so a
+  Display P3 window on Android converts it as every other sRGB colour. Unconfirmed on a wide-gamut device.
 - **In the app** `MaterialGround` compiles it once; the worker steps by `stepForShader` and writes the field into one of two
   small images, and the hash window (the cells in view and 64 more each way) only when the near layer passes its margin,
   each buffer only as it is about to be shown; the window's thread makes the brush once a step and fills one rectangle. A

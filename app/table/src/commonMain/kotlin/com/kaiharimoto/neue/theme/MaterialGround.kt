@@ -395,9 +395,10 @@ fun MaterialGround(state: MaterialGroundState, settings: MaterialSettings, motio
                                     else -> float4(name, v[0].toFloat(), v[1].toFloat(), v[2].toFloat(), v[3].toFloat())
                                 }
                             }
-                            image("field", step.field, nearest = true)
+                            // The field and the hashes are numbers, unconverted; the colour table is sRGB colour (§4.5).
+                            image("field", step.field, nearest = true, data = true)
                             image("lut", step.lut, nearest = true)
-                            image("hash", step.hash, nearest = true)
+                            image("hash", step.hash, nearest = true, data = true)
                         }
                     }.getOrElse {
                         // Never the app's end: the worker goes on by the CPU path, the paper meanwhile.

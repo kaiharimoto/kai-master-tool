@@ -107,7 +107,7 @@ private class DesktopUniforms(private val builder: RuntimeShaderBuilder) : Shade
         builder.uniform(name, columnMajor)
     }
 
-    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean, nearest: Boolean) {
+    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean, nearest: Boolean, data: Boolean) {
         val tile = if (repeat) FilterTileMode.REPEAT else FilterTileMode.CLAMP
         builder.child(
             name,

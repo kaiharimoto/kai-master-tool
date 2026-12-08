@@ -104,7 +104,8 @@ private class UniformRecord : ShaderUniforms {
     private val kinds = ArrayList<Int>(16)
     private var values = FloatArray(32)
     private var used = 0
-    private val images = ArrayList<Triple<ImageBitmap, Boolean, Boolean>>(0)
+    private class Img(val bitmap: ImageBitmap, val repeat: Boolean, val nearest: Boolean, val data: Boolean)
+    private val images = ArrayList<Img>(0)
     private val lengths = ArrayList<Int>(16)
 
     val hasImages: Boolean get() = images.isNotEmpty()
@@ -154,8 +155,8 @@ private class UniformRecord : ShaderUniforms {
         put(name, MATRIX3)
     }
 
-    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean, nearest: Boolean) {
-        images.add(Triple(bitmap, repeat, nearest))
+    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean, nearest: Boolean, data: Boolean) {
+        images.add(Img(bitmap, repeat, nearest, data))
         put(name, IMAGE)
     }
 
@@ -187,7 +188,7 @@ private class UniformRecord : ShaderUniforms {
                 FLOAT4 -> target.float4(name, v[at], v[at + 1], v[at + 2], v[at + 3])
                 COLOUR -> target.colour(name, v[at], v[at + 1], v[at + 2], v[at + 3])
                 MATRIX3 -> target.matrix3(name, v.copyOfRange(at, at + 9))
-                IMAGE -> images[image++].let { (bitmap, repeat, nearest) -> target.image(name, bitmap, repeat, nearest) }
+                IMAGE -> images[image++].let { target.image(name, it.bitmap, it.repeat, it.nearest, it.data) }
                 FLOATS -> target.floats(name, v.copyOfRange(at, at + lengths[i]))
             }
             at += when (kinds[i]) {
@@ -332,11 +333,13 @@ interface ShaderUniforms {
      * filter mode on an input shader is NEAREST and ignores `Paint`'s own
      * filtering flag. Miss that and every tap is blocky, with no error.
      *
-     * [nearest] is for numbers packed into bytes (Material's field, colour table and hashes): read at texel centres with no
-     * filtering and **no colour management** — on Android a buffer (`setInputBuffer`); on Skia an untagged image, which
-     * Skiko's sRGB surfaces read as their own space, so no conversion runs (Skiko has no raw image shader).
+     * [nearest] reads texels at their centres with no filtering (Material's field, colour table and hashes). [data] says the
+     * bytes are numbers, not colours, and must reach the shader **unconverted** (Material's field and hashes): on Android a
+     * buffer (`setInputBuffer`), never colour-managed into a wide-gamut window; on Skia an untagged image, which Skiko's
+     * sRGB surfaces read as their own space, so nothing is converted (Skiko has no raw image shader). A colour (Material's
+     * colour table, `MATERIAL.md` §4.5) is not data: an sRGB bitmap, converted as every other sRGB colour is.
      */
-    fun image(name: String, bitmap: ImageBitmap, repeat: Boolean = false, nearest: Boolean = false)
+    fun image(name: String, bitmap: ImageBitmap, repeat: Boolean = false, nearest: Boolean = false, data: Boolean = false)
 
     /**
      * A uniform array's floats, all of them in one call (`float3 uTrail[40]` is 120: Material's wake, MATERIAL.md §2). Both
