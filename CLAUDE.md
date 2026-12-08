@@ -1180,7 +1180,12 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       exceptions until 5 minutes after it is read, changes until read). **Claude's turn holds from its acceptance**: a wordless
       `ai_turn` written by code (`OperatorInbox.holdTurn`) until its answer is read, or the code's `ai_turn_end` (`endTurn`:
       refused, failed, the person spoke, the app closed), kept in Ai's store where the lock looks; neither is ever counted as
-      Ai's (`OperatorInbox.CODE_KINDS`).
+      Ai's (`OperatorInbox.CODE_KINDS`). **A refused call hands over what holds it** (IMPROVEMENTS 68): its refusal carries
+      Ai's unread messages in their envelopes and keeps them as Claude's read (`OperatorCenter.lockHandingOver`,
+      `OperatorLock.handOver`/`handedOver`), so a client whose tool list predates `desk_inbox` is never held without end; the
+      call is not made, and `lockRefusal` stays a judgment that reads nothing. **A session is stamped with its tool list**
+      (`McpServerCore(sessions = true)`, the operator's alone): one whose list changed under it hears
+      `notifications/tools/list_changed` before its answer, as events, never a 404.
       Reads are keyed by id and time and pruned only with their messages (`OperatorDeliveries.retain`); an unreadable file
       reads every message unread, which a refusal's `after:` shows again. A call's reach is worked out once (`reachOf`) and
       logged (`OperatorCall.reach`); `because` goes only on a call that acts. A new operate tool takes its place in

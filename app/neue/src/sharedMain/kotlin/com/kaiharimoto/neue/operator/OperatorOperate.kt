@@ -131,7 +131,7 @@ class OperatorOperate(private val h: NeueHolders) {
         // One reading of what a call is, shared with the log line (`OperatorCall.reach`).
         val reach = OperatorLock.reachOf(name, input)
         if (!OperatorLock.acts(reach)) return null
-        h.operator.lockRefusal(reach)?.let { return Operated(it.said, true) }
+        h.operator.lockHandingOver(reach)?.let { return Operated(it.said, true) }
         if (name == OperatorTools.CREW && op == "keep") h.operator.keepNeedsRead(targetsOf(op, input))?.let { return Operated(it.said, true) }
         return null
     }
