@@ -342,11 +342,14 @@ fun ChessyAmieLayer(ai: AiState) {
     LaunchedEffect(amie) {
         auraClock(calm = { !toys.moving && particles.live.isEmpty() }) { auraT = (it / 1_000_000L % 1_000_000L) / 1000f }
     }
-    // left alone she wonders where you went, then dozes; catnip has its own beats; a worn face goes back to listening
+    // left alone she wonders where you went, then dozes; catnip has its own beats; a worn face goes back to listening. At rest
+    // her mind holds with her room and face, and the time held is none she was left alone: she takes up where she was
     LaunchedEffect(amie) {
-        // not ambient: her mind's half-second beat writes only on a change: lonely, asleep, catnip, a gift due
-        while (true) {
-            delay(500)
+        mindBeat(rested = { s ->
+            amie.rested(s)
+            moodUntil += s
+            newGift?.let { newGift = it.first to it.second + s }
+        }) {
             amie.idle(now())?.let { react(it, head(), voice = if (amie.high(now()) > 0f) (if (kotlin.random.Random.nextBoolean()) PetSound.NYAA else PetSound.GIGGLE) else null) }
             if (now() > moodUntil && mood != Expression.SLEEPING) mood = Expression.LISTENING
             refill = kotlin.math.ceil(amie.nipRefill(now())).toInt()
@@ -1099,6 +1102,23 @@ internal suspend fun auraClock(calm: () -> Boolean, frame: (Long) -> Unit) {
         Ambient.awaitAwake()
         withFrameNanos(frame)
         if (calm()) delay(AURA_CALM_MS)
+    }
+}
+
+/**
+ * Her mind's beat, every half second: [beat] reads her clocks and answers only on a change (lonely, asleep, catnip, a gift
+ * due). At rest it holds, as her room and face do, and [rested] is told the seconds it held before it beats again, so she
+ * takes up where she was: whatever she says or does comes only while someone could see it. It beat on at rest until
+ * 2026-12-08, and on a slow runner she fell asleep inside the studio's rest window, typing "five more minutes" there
+ * (`docs/PERFORMANCE.md` §2.2h). AmbientLoopsTest.
+ */
+internal suspend fun mindBeat(rested: (Double) -> Unit, beat: () -> Unit) {
+    while (true) {
+        val held = Ambient.restUntilAwake()
+        if (held > 0L) rested(held / 1000.0)
+        delay(500)
+        // rest that began during the wait is held before she beats, never after
+        if (Ambient.awake) beat()
     }
 }
 
