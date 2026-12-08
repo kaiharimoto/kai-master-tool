@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.ai.report.SessionQuestions
 import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
+import com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.skills.BuiltInSkills
 import com.kaiharimoto.mastertool.core.ai.skills.Skill
@@ -366,36 +367,17 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             { state.index.byName(it)?.name }, main, System.currentTimeMillis(), Ledger.fingerprint(deck, state.index::byId), notesHash,
             // What a lookup or a stepper is worked out from (TEXTBOOK.md §3.5): the Extra Deck, and what each card is.
             extra = deck.extra.mapNotNull { state.index.byId(it)?.name },
-            stats = { n -> AiDocs.stats(state.index.byName(n)) },
+            stats = { n -> AiDocs.stats(state.index.byName(n), state.limits) },
+            appVersion = com.kaiharimoto.neue.platform.Platform.version,
         )
-        val w = BookWriter
-        // A chapter's percentages and odds are the deck's facts or a check's (1.0.98, the evidence ledger), like the guide's.
-        if (ToolArgs.string(i, "action") == "write_chapter") {
-            val facts = w.facts(book, ctx)
-            val said = Evidence.sources(said(null, agent))
-            val sources = said.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + facts + ai.files.entries(MemoryKind.GUIDE, deckId)
-            val calculated = said.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content }
-            // Every string, and a written chart's values as the percentages they are (TEXTBOOK.md §7).
-            val unsourced = BookWriter.numberTexts(ToolArgs.element(i, "chapter")).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, sources, calculated) }
-            if (unsourced.isNotEmpty()) {
-                return fail(
-                    "Not written: the book's numbers are the deck's facts (the facts action) or a check's, and nothing computed " +
-                        unsourced.distinctBy { it.written }.joinToString { "“${it.written}”" } + ". Compute it first, or leave the number out, or mark the line “(estimate)”.",
-                )
-            }
-        }
-        val result = when (ToolArgs.string(i, "action")) {
-            "outline" -> BookWriter.Result(book, w.outline(book, ctx))
-            "set_outline" -> w.setOutline(book, ToolArgs.objects(i, "chapters"))
-            "set_front" -> w.setFront(book, i, ctx)
-            "write_chapter" -> w.writeChapter(book, ToolArgs.element(i, "chapter"), ctx)
-            "read_chapter" -> w.readChapter(book, ToolArgs.string(i, "id").orEmpty())
-            "remove_chapter" -> w.removeChapter(book, ToolArgs.string(i, "id").orEmpty())
-            "facts" -> BookWriter.Result(book, w.facts(book, ctx))
-            // The prose pass (DECISIONS 2026-12-08): the words only; every number, card and proof held as it was (BookProse).
-            "revise_prose" -> w.reviseProse(book, ToolArgs.element(i, "chapter"), ctx)
-            else -> return fail("Actions: outline, set_outline, set_front, write_chapter, read_chapter, remove_chapter, facts, revise_prose.")
-        }
+        // One path for every call (ReaderGuideTool): a chapter's numbers held to the facts, the conversation's checks and the
+        // notes on the deck, then the action; a scripted model in the tests takes the same one.
+        val evidence by lazy { Evidence.sources(said(null, agent)) }
+        val result = ReaderGuideTool.run(
+            book, i, ctx,
+            sources = { evidence.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + ai.files.entries(MemoryKind.GUIDE, deckId) },
+            calculated = { evidence.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content } },
+        )
         if (!result.ok) return fail(result.message)
         if (result.book != book) {
             // Which version of Ai's notes it was written from, so the app can say when it is out of date. One writer of the
