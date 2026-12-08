@@ -97,6 +97,7 @@ fun OpeningDice(duels: Duels, s: DuelState, layout: DuelLayout, playsBoth: Boole
     val started = remember { mutableStateMapOf<Int, Long>() }
     var now by remember { mutableLongStateOf(0L) }
     LaunchedEffect(o.throws) {
+        // not ambient: dice in the air: frames until every throw has landed, then it ends
         while (true) {
             val t = withFrameNanos { it }
             now = t

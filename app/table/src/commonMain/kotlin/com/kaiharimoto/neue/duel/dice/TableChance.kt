@@ -91,6 +91,7 @@ fun TableChance(duels: Duels, s: DuelState, layout: DuelLayout, playsBoth: Boole
     val started = remember { mutableStateMapOf<Pair<Int, Boolean>, Long>() }
     var now by remember { mutableLongStateOf(0L) }
     LaunchedEffect(chance) {
+        // not ambient: a die or coin in the air: frames until it lands, then it ends
         while (true) {
             val t = withFrameNanos { it }
             now = t

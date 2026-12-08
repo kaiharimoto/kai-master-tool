@@ -368,6 +368,7 @@ fun ChessyGlitchName(name: String, color: Color, modifier: Modifier = Modifier, 
             delay(1800L + r.nextLong(3200L))
             // At rest her name holds still (docs/PERFORMANCE.md §1): each tear is five frames of the whole window.
             Ambient.awaitAwake()
+            // not ambient: the five frames of one tear of her name, begun only after Ambient.awaitAwake() above
             repeat(5) { tear = r.nextInt(1, 1000); delay(55L) }
             tear = 0
         }

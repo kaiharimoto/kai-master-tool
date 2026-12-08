@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
@@ -432,16 +433,22 @@ internal fun GiftSolid(
     }
 }
 
-/** A picture drawn out of sight at [w] by [h] into [layer], to be laid onto a face; [made] after each drawing. */
+/**
+ * A picture drawn out of sight at [w] by [h] into [layer], to be laid onto a face; [made] after each drawing. Each drawing
+ * asked for the next — a frame at every vsync for as long as a gift with a picture was shown (docs/PERFORMANCE.md §2.2) —
+ * twice over: [made] reads the count it bumps, which made this drawing its reader, and the solid redrawn for it shared this
+ * picture's layer, so redrawing the solid drew the picture again. So [made] is called unobserved, and the picture draws in a
+ * layer of its own. It draws nothing on screen itself: neither changes a pixel.
+ */
 @Composable
 private fun Picture(layer: GraphicsLayer, w: Dp, h: Dp, made: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        Modifier.layout { m, _ ->
+        Modifier.graphicsLayer().layout { m, _ ->
             val p = m.measure(Constraints.fixed(w.roundToPx(), h.roundToPx()))
             layout(0, 0) { p.place(0, 0) }
         },
     ) {
-        Box(Modifier.size(w, h).drawWithContent { layer.record { this@drawWithContent.drawContent() }; made() }) { content() }
+        Box(Modifier.size(w, h).drawWithContent { layer.record { this@drawWithContent.drawContent() }; Snapshot.withoutReadObservation(made) }) { content() }
     }
 }
 

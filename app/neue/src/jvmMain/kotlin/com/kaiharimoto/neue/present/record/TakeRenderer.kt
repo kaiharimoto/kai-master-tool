@@ -206,6 +206,7 @@ object TakeRenderer {
             }
             val start = System.currentTimeMillis()
             var ready = 0
+            // not ambient: a take rendered offscreen, a slide's art awaited for at most PER_SLIDE_MS
             while (System.currentTimeMillis() - start < PER_SLIDE_MS) {
                 currentCoroutineContext().ensureActive()
                 Snapshot.sendApplyNotifications()

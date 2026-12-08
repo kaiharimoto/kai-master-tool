@@ -37,8 +37,12 @@ import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPlace
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
 import com.kaiharimoto.mastertool.core.ai.chessy.Side
 import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.theme.Mu
 import kotlinx.serialization.json.JsonObject
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -165,10 +169,7 @@ fun ChessyCrewLayer(crew: ChessyCrew) {
     var clock by remember { mutableLongStateOf(crew.clock()) }
     val out = crew.copies.isNotEmpty()
     LaunchedEffect(out) {
-        while (out) {
-            withFrameNanos { clock = crew.clock() }
-            if (!crew.sweep(clock)) break
-        }
+        if (out) crewClock(crew) { clock = it }
     }
     Box(
         Modifier
@@ -276,3 +277,37 @@ private fun Words(c: ChessyCrew.Copy, origin: Spot, k: Float) {
 }
 
 private data class Quad(val a: Float, val b: Float, val c: Float, val d: Float)
+
+/**
+ * The copies' clock, to [tick]: every frame while one blinks in or out, and nothing between. A copy standing beside her
+ * work is drawn the same whatever the time (`ChessyCrewPlan.shown` is 1; her face keeps its own clock), so it waits for
+ * the next blink, a copy sent or done, or Ambient waking — it asked for every frame for as long as a tool ran, through a
+ * crew's night too (docs/PERFORMANCE.md §2.2). At rest it asks for none, and a copy that has left is still let go on
+ * time. Ends when the last has gone. AmbientLoopsTest.
+ */
+internal suspend fun crewClock(crew: ChessyCrew, tick: (Long) -> Unit) {
+    // The time last given to the copies: drawn with it until it is given again.
+    var drawn = Long.MIN_VALUE
+    // not ambient: rests on Ambient.awake itself: frames only while a copy blinks (AmbientLoopsTest)
+    while (true) {
+        val now = crew.clock()
+        if (!crew.sweep(now)) return
+        val awake = Ambient.awake
+        if (awake && crew.copies.any { ChessyCrewPlan.blinking(now, it.came, it.goes) }) {
+            withFrameNanos { drawn = crew.clock(); tick(drawn) }
+            continue
+        }
+        // A blink that ended between two frames is drawn at its end, so a copy never stands a hair short of whole; the same
+        // on waking, for a copy sent while it rested.
+        if (awake && (drawn == Long.MIN_VALUE || crew.copies.any { ChessyCrewPlan.shown(drawn, it.came, it.goes) != ChessyCrewPlan.shown(now, it.came, it.goes) })) {
+            drawn = now
+            tick(now)
+        }
+        // Nothing moves until the next blink is due (only a leaving at rest), or the copies or Ambient change.
+        val due = crew.copies.mapNotNull { ChessyCrewPlan.nextBlink(now, it.came, it.goes, leavingOnly = !awake) }.minOrNull()
+        val seen = crew.copies.map { it.id to it.goes } to awake
+        withTimeoutOrNull(due ?: Long.MAX_VALUE) {
+            snapshotFlow { crew.copies.map { it.id to it.goes } to Ambient.awake }.first { it != seen }
+        }
+    }
+}

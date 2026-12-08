@@ -1,0 +1,62 @@
+diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ZenClockwork.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ZenClockwork.kt
+index b6fd382..f02f7db 100644
+--- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ZenClockwork.kt
++++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ZenClockwork.kt
+@@ -1,6 +1,9 @@
+ package com.kaiharimoto.neue
+ 
+ import androidx.compose.animation.core.Animatable
++import com.kaiharimoto.neue.kit.Ambient
++import androidx.compose.ui.platform.LocalWindowInfo
++import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.snapshotFlow
+@@ -112,9 +115,20 @@ internal fun ZenClockwork(h: NeueHolders) {
+         }
+     }
+     val floating by remember { derivedStateOf { h.zen.deep > 0f } }
++    // The float is the window's to see (docs/PERFORMANCE.md §2.2): it holds still where it last drew the moment this window
++    // loses focus, and when Ambient is away — minimised, the session locked, or ten minutes since the last input
++    // (Ambient.awayAfterMs) — and any input floats it on from there. While it floats nothing differs: the same clock, the
++    // same frames.
++    val focused = LocalWindowInfo.current.isWindowFocused
++    val focusedNow by rememberUpdatedState(focused)
+     LaunchedEffect(floating) {
+         var last = 0L
+         while (floating && h.zen.deep > 0f) {
++            if (!zenMayFloat(focusedNow)) {
++                snapshotFlow { zenMayFloat(focusedNow) }.first { it }
++                // Its clock takes up where it stopped: the time held is not the float's.
++                last = 0L
++            }
+             withFrameNanos { now ->
+                 if (last != 0L) h.zen.time += ((now - last) / 1e9f).coerceIn(0f, 0.1f)
+                 last = now
+@@ -123,6 +137,9 @@ internal fun ZenClockwork(h: NeueHolders) {
+     }
+ }
+ 
++/** Whether zen's float may move now: the window focused and Ambient not away (minimised, locked, ten minutes idle). */
++private fun zenMayFloat(focused: Boolean): Boolean = Ambient.alwaysAwake || (focused && !Ambient.isAway)
++
+ /** Zen's fades, in milliseconds: a breath in, a longer one for the deck to come forward, and back a little slower. */
+ private const val ZEN_IN = 1400
+ private const val ZEN_DEEP_IN = 2600
+diff --git a/app/table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Ambient.kt b/app/table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Ambient.kt
+index fa782a2..2df967b 100644
+--- a/app/table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Ambient.kt
++++ b/app/table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Ambient.kt
+@@ -55,6 +55,12 @@ object Ambient {
+      */
+     var alwaysAwake by mutableStateOf(false)
+ 
++    /**
++     * Nobody can see the window: minimised, the session locked, the system asleep ([gone]), until the next input. Snapshot
++     * state. Motion with a longer hold of its own (zen's float, `ZenClockwork`) stops on it at once.
++     */
++    val isAway: Boolean get() = away
++
+     /** Ambient motion may ask for frames now. Snapshot state: read it in a `snapshotFlow` to wait. */
+     val awake: Boolean get() = alwaysAwake || !idle || (held && !away)
+ 

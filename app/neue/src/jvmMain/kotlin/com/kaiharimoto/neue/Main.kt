@@ -73,6 +73,7 @@ import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.InstanceLock
+import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.WindowFrames
 import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.CrashJournalWriter
@@ -395,10 +396,15 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // The presenter view (1.0.70): with a second screen, the slides go to a borderless window over
     // it while this window shows the notes, the next slide and the clock.
     LaunchedEffect(Unit) {
+        // not ambient: the screens counted every five seconds, only while Present is open or slides are up
         while (true) {
             // Not while the window is down in the taskbar or the dock, unless slides are up on another
             // screen: nothing else shows the count there, and it is read again the moment the window is back.
-            snapshotFlow { !windowState.isMinimized || h.present.playing != null }.first { it }
+            // Only on Present (docs/PERFORMANCE.md §2): no other page reads the count, and it was a wake-up every five seconds
+            // on every page. Read again the moment Present opens.
+            snapshotFlow {
+                (!windowState.isMinimized && h.neue.page == Page.PRESENT) || (h.presentStarted && h.present.playing != null)
+            }.first { it }
             h.present.screens = runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.size }.getOrDefault(1)
             delay(5_000)
         }
@@ -485,9 +491,14 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 // Its frames counted where Skia draws them, and its render API, for the minute line (docs/PERFORMANCE.md §1).
                 WindowFrames.attach(window)
             }
-            // Minimised, nobody can see it: ambient motion stops at once, and the window's return wakes it (docs/PERFORMANCE.md §1).
+            // Minimised, nobody can see it: ambient motion stops at once, and the window's return wakes it (docs/PERFORMANCE.md §1);
+            // and nothing is drawn at all until it comes back, whatever asks (§2.2c).
             LaunchedEffect(shownState) {
-                snapshotFlow { shownState.isMinimized }.collect { if (it) Ambient.gone() else Ambient.input() }
+                snapshotFlow { shownState.isMinimized }.collect { down ->
+                    if (down) Ambient.gone()
+                    MinimisedStop.minimised(window, down)
+                    if (!down) Ambient.input()
+                }
             }
             if (mac) {
                 MacMenuBar(h)

@@ -58,12 +58,14 @@ internal fun AiDemoView(ai: AiState, modifier: Modifier = Modifier) {
     LaunchedEffect(at) {
         if (still) return@LaunchedEffect
         kotlinx.coroutines.delay(500)
+        // not ambient: the demo's few activity lines, one each 420 ms, once, when What can you do? is shown
         repeat(scene.activity.size) {
             kotlinx.coroutines.delay(420)
             lines = it + 1
         }
         kotlinx.coroutines.delay(300)
         var start = -1L
+        // not ambient: the demo's reply typed once to its end, about 260 letters a second
         while (shown < reply.length) {
             withFrameMillis { now ->
                 if (start < 0) start = now

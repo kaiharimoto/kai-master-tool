@@ -70,6 +70,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         if (started || !crews.here) return
         started = true
         scope.launch {
+            // not ambient: off the frame thread: the schedules' minute tick, writing only when a schedule is due
             while (true) {
                 runCatching { tick(System.currentTimeMillis()) }.onFailure { DiagnosticLog.note("schedules", it.message) }
                 delay(TICK_MS)

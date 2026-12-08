@@ -1,8 +1,6 @@
 package com.kaiharimoto.neue
 
 import com.kaiharimoto.neue.kit.Ambient
-import kotlinx.coroutines.withTimeoutOrNull
-import com.kaiharimoto.neue.perf.showsWork
 import com.kaiharimoto.neue.perf.LiveFaces
 import com.kaiharimoto.neue.perf.guardMemory
 import com.kaiharimoto.neue.remote.RemoteDoor
@@ -62,15 +60,8 @@ import kotlinx.coroutines.withContext
 fun NeueEffects(h: NeueHolders) {
     val neue = h.neue
     val state = h.builder
-    // Ambient motion's rest (docs/PERFORMANCE.md §1): idle after a minute without input; Ai's work and shows keep it moving, never past ten.
+    // Ambient motion's rest (docs/PERFORMANCE.md §1): idle after a minute without input, whether or not Ai works (§2.2b).
     LaunchedEffect(Unit) { Ambient.watch() }
-    LaunchedEffect(Unit) {
-        // Some of the work is not snapshot state (a swarm's units, a study's job): read again every half minute too.
-        while (true) {
-            Ambient.held = h.showsWork()
-            withTimeoutOrNull(30_000L) { snapshotFlow { h.showsWork() }.first { it != Ambient.held } }
-        }
-    }
     // The memory guard (docs/PERFORMANCE.md §1): the desk only; Android ends an app for memory itself.
     LaunchedEffect(Unit) {
         if (Platform.os == DesktopOs.ANDROID) return@LaunchedEffect
@@ -261,6 +252,11 @@ fun NeueEffects(h: NeueHolders) {
             }
         }
         LaunchedEffect(neue.inspected) { neue.inspected?.let(h.art::want) }
+        // How long opening took (docs/PERFORMANCE.md §2): the settings read and the pool's cards on screen, said once.
+        LaunchedEffect(Unit) {
+            snapshotFlow { neue.ready && h.builder.index.size > 0 }.first { it }
+            DiagnosticLog.event("the pool on screen (${h.builder.index.size} cards, the deck ${h.builder.deck.totalCards}), ${DiagnosticLog.sinceStartedMs()} ms after the log began")
+        }
         // As the app opens (1.0.69): a backup first when this version is new here, then the setup still to do.
         LaunchedEffect(neue.ready) {
             if (!neue.ready) return@LaunchedEffect
@@ -271,6 +267,7 @@ fun NeueEffects(h: NeueHolders) {
         LaunchedEffect(neue.ready, neue.prefs.sync.service, neue.prefs.sync.auto) {
             if (!neue.ready || !neue.prefs.sync.auto) return@LaunchedEffect
             snapshotFlow { h.webs.loaded && h.prep.loaded }.first { it }
+            // not ambient: work, not motion: a sync every SyncCenter.EVERY_MS while sync is on; it writes only what came in
             while (true) {
                 h.sync.syncNow(quiet = true)
                 kotlinx.coroutines.delay(SyncCenter.EVERY_MS)
@@ -281,13 +278,15 @@ fun NeueEffects(h: NeueHolders) {
             if (!neue.ready) return@LaunchedEffect
             h.sync.followChanges()
         }
-        // The ~2 GB library waits for Wi-Fi on a tablet (touch swarm, rec 27); looked at again each half minute.
+        // The ~2 GB library waits for Wi-Fi on a tablet (touch swarm, rec 27); looked at again each half minute there. The desk's
+        // network is never metered (Platform.onUnmeteredNetwork), so it is looked at once: no wake-up every half minute for ever.
         LaunchedEffect(neue.prefs.hdArt) {
+            // not ambient: a phone's network looked at again each half minute, while the library waits for Wi-Fi
             while (true) {
                 val free = Platform.onUnmeteredNetwork()
                 neue.waitingForWifi = neue.prefs.hdArt && !free
                 h.art.enable(neue.prefs.hdArt && free)
-                if (!neue.prefs.hdArt) break
+                if (!neue.prefs.hdArt || Platform.os != DesktopOs.ANDROID) break
                 kotlinx.coroutines.delay(30_000)
             }
         }

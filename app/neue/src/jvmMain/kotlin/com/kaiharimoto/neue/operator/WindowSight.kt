@@ -2,6 +2,8 @@ package com.kaiharimoto.neue.operator
 
 import com.kaiharimoto.mastertool.core.operator.ShotBox
 import com.kaiharimoto.mastertool.core.operator.SightNode
+import com.kaiharimoto.neue.platform.MinimisedStop
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -21,9 +23,22 @@ object WindowSight {
     const val NODES = 6_000
     const val DEPTH = 60
     private const val WAIT_MS = 5_000L
+    /** How long a minimised window is given to draw what changed while it drew nothing, before it is read. */
+    private const val CATCH_UP_MS = 250L
 
     suspend fun tree(): Result<SightNode> = runCatching {
-        withTimeoutOrNull(WAIT_MS) { withContext(Dispatchers.Main) { read() } }
+        withTimeoutOrNull(WAIT_MS) {
+            withContext(Dispatchers.Main) {
+                // A minimised window draws nothing (MinimisedStop), and Compose builds its semantics on a frame: so the
+                // read lifts the stop and gives the window a moment to catch up, or the tree would be the one it had
+                // when it was minimised.
+                val behind = MinimisedStop.stopped
+                MinimisedStop.drawing {
+                    if (behind) delay(CATCH_UP_MS)
+                    read()
+                }
+            }
+        }
             ?: error("The window did not answer in ${WAIT_MS / 1000} s (its thread is busy or hung)")
     }
 

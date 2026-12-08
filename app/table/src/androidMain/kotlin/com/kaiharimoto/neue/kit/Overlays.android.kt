@@ -51,6 +51,7 @@ internal actual fun PlatformTip(tooltip: @Composable () -> Unit, modifier: Modif
                 var holding = false
                 var from = Offset.Zero
                 awaitPointerEventScope {
+                    // not ambient: a pointer loop; its delay is a press's hold timer
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull() ?: continue

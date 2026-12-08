@@ -715,6 +715,7 @@ private fun SidingDrills(prep: Prep, webs: Webs, mine: StoredDeck?, state: DeckB
     var score by remember(drill.key, current) { mutableStateOf<Drill.Score?>(null) }
     var left by remember(drill.key, current) { mutableStateOf(Policy.SIDING_MINUTES * 60) }
     LaunchedEffect(drill.key, current, score) {
+        // not ambient: the siding drill's countdown, a second a step, until it is scored or reaches zero
         while (score == null && left > 0) {
             delay(1000)
             left--

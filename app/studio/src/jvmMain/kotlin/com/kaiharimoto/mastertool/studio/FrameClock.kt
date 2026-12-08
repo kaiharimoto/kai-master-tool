@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.studio
 
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.asComposeCanvas
 import kotlinx.coroutines.delay
 
 private const val FRAME_NANOS = 16_666_667L
@@ -33,5 +34,31 @@ internal class FrameClock(private val scene: ImageComposeScene, private val paus
         val took = System.nanoTime() - started
         nanos += FRAME_NANOS
         return took
+    }
+
+    /**
+     * One frame with Compose's own work only — recomposition, layout and recording the layers — drawn into a picture
+     * recorder rather than rastered, and how long it took (PerfStudio: software raster hides everything else). The layers
+     * a recording canvas is handed are kept as references, not drawn.
+     */
+    fun composeOnly(): Long {
+        val inner = composeScene ?: return timed()
+        val recorder = org.jetbrains.skia.PictureRecorder()
+        val canvas = recorder.beginRecording(org.jetbrains.skia.Rect.makeWH(4096f, 4096f))
+        val started = System.nanoTime()
+        renderInto.invoke(inner, canvas.asComposeCanvas(), nanos)
+        val took = System.nanoTime() - started
+        recorder.finishRecordingAsPicture().close()
+        recorder.close()
+        nanos += FRAME_NANOS
+        return took
+    }
+
+    private val composeScene: Any? = runCatching {
+        ImageComposeScene::class.java.getDeclaredField("scene").apply { isAccessible = true }.get(scene)
+    }.getOrNull()
+
+    private val renderInto by lazy {
+        composeScene!!.javaClass.methods.first { it.name == "render" && it.parameterCount == 2 }
     }
 }

@@ -183,8 +183,11 @@ object TrainingExport {
         return "${deal.hand.sorted().joinToString(".")}$fodder/${if (deal.first) "1st" else "2nd"}"
     }
 
-    /** A table's identity, for the trainer to tell positions it trained on from those it did not. */
-    private fun position(t: FxTable): String = TableKey(t, false).key().let { it.a.toULong().toString(16) + it.b.toULong().toString(16) }
+    /**
+     * A table's identity, for the trainer to tell positions it trained on from those it did not. Written to its files, so the
+     * canonical text's key ([TableKey.stored]), as every version wrote it; never the in-memory [TableKey.key].
+     */
+    private fun position(t: FxTable): String = TableKey(t, false).stored().let { it.a.toULong().toString(16) + it.b.toULong().toString(16) }
 
     /**
      * The records of one traced map ([MapSearch] with `trace = true`): a line a decision table whose moves reach any end, at
