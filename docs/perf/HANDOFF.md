@@ -252,8 +252,18 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
   `soak: class-archive`). What the JVM decides at start cannot be undone from inside: the write at exit (also on
   `Runtime.halt`), and its attempt into a folder that cannot be written (code 1). `-XX:+RecordDynamicDumpInfo` would let the
   app write at a quiet moment instead, but with no archive file the JVM then refuses to start: never use it.
-- The update proof uses `Unattended.windows` (desk_update's script, on this branch); `claude/operator-loop`'s
-  `windowsManual` (kai's own Update there) conflicts with this branch in `Main.kt` and `WindowGrab.kt`, so it is not merged.
+- **main merged** (a622f7db, after checkpoint 2 reached main): the update proof now updates A to B through
+  `Unattended.windowsManual`, kai's own Update as main has it (56dd2e54), and closes the app as a person does even when no
+  main window answers (`taskkill` without `/F`, c16ddfed). The proof on 5ede062f (47994252740) ran the older script; the
+  main-based proof is dispatched once it ends (`build-app.yml`, `soak: class-archive`: one group, so a second dispatch
+  cancels the first).
+- **The tablet's camera floor** became a rule against the same emulator's own rate (5e701060): `TakeRate` (core, tested)
+  judges a take's pictures against the synthetic camera alone for two seconds just before it, at half of that rate and never
+  under 1.0 a second. Green on 5e701060: the walk (android-smoke 47996909543) and build-app 47996909530.
+- **`DuelScaleTest`** (6c4ed566): the menu on a full table is held to K × the opening table's, both best of three after
+  three warm-ups in the same run; the 3,000 ms is held on the JVM alone (`DuelMenuSpeedJvmTest`). JVM here: 497 / 53 ms, a
+  ratio of 9.3. K stays at a provisional 30 until wasm's ratio is read from the Browser job's report; then K is about twice
+  the larger of the two, stated in the commit.
 
 ### The tools this session added (measuring only, nothing shipped)
 
