@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
+import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
@@ -61,12 +62,24 @@ data class RunProfile(
      * (`AgentLoop.MAX_STEPS`). Within [ROOT_STEPS_MAX]; never written at 0.
      */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val rootSteps: Int = 0,
+    /**
+     * Nothing from outside the app (IMPROVEMENTS #74, crew 1054d497): the root and every agent are offered no tool that
+     * brings outside words in ([Taint.readsOutside]: the web, rulings sites, the community's lists, a course's kept pages and
+     * replays), the provider's own search is off, and the outward tier is Off — so what the crew writes from the app and the
+     * person's own words stays an inside write. Only ever narrows; never written false, so an older profile's print is
+     * unchanged, and an older build that drops it still holds the outward tier Off ([sanitised]).
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val insideOnly: Boolean = false,
 ) {
     /** Unknown words read as the strictest, numbers within the engine's bounds: a profile from anywhere is safe to run. */
     fun sanitised(bounds: CrewBounds = CrewBounds()): RunProfile = copy(
         version = VERSION,
         name = name.trim().take(60).ifBlank { LOOK_ONLY },
-        tiers = TierCeiling(strictest(tiers.write), strictest(tiers.outward), strictest(tiers.destructive).let { if (it == TierPrefs.ALLOW) TierPrefs.ASK else it }),
+        tiers = TierCeiling(
+            strictest(tiers.write),
+            if (insideOnly) TierPrefs.OFF else strictest(tiers.outward),
+            strictest(tiers.destructive).let { if (it == TierPrefs.ALLOW) TierPrefs.ASK else it },
+        ),
         scope = scope.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(50),
         writeEffects = strictest(writeEffects),
         budget = budget.sanitised(),
@@ -122,6 +135,27 @@ data class RunProfile(
         }
     }
 
+    /**
+     * Whether [tool] is closed to this crew because it brings outside words in (IMPROVEMENTS #74): under [insideOnly], every
+     * tool [Taint.readsOutside] names — a course's kept pages and the replay library too, which no tier names.
+     */
+    fun barsOutside(tool: String): Boolean = insideOnly && Taint.readsOutside(tool.removePrefix("mcp__neue__"))
+
+    /**
+     * Whether a run under this profile may reach the provider's own web (`TurnRequest.serverWeb`): only where its outward
+     * tier, the person's and the connection's all allow the outside without asking (IMPROVEMENTS #74). A profile whose outward
+     * tier is Off — Look only, or nothing from outside — has none, as it has no `web_search`.
+     */
+    fun serverWeb(prefs: AiPrefs, connection: AiConnection?): Boolean =
+        !insideOnly && policy(ToolTier.OUTWARD, prefs, connection) == TierPrefs.ALLOW
+
+    /**
+     * Whether [spec] is offered to the crew's root (IMPROVEMENTS #74): never a tool that needs the outside where this profile
+     * turns it off, nor one [barsOutside] closes. The host refuses both besides, whatever is offered.
+     */
+    fun offersOutward(spec: ToolSpec, prefs: AiPrefs, connection: AiConnection?): Boolean =
+        !barsOutside(spec.name) && (ToolTier.OUTWARD !in ToolTiers.tiersOf(spec, null) || policy(ToolTier.OUTWARD, prefs, connection) != TierPrefs.OFF)
+
     /** The rounds the root may take in one answer: [rootSteps], or the panel's own when 0. */
     val rootRounds: Int get() = if (rootSteps > 0) rootSteps else AgentLoop.MAX_STEPS
 
@@ -131,7 +165,7 @@ data class RunProfile(
         val b = other.sanitised()
         return a.tiers.within(b.tiers) && strict(a.writeEffects) >= strict(b.writeEffects) && a.effectsBudget <= b.effectsBudget && a.scope.toSet().let { s -> b.scope.containsAll(s) || "*" in b.scope } &&
             a.parallel <= b.parallel && a.depth <= b.depth && a.budget.within(b.budget) && (!a.resume || b.resume) &&
-            a.rootRounds <= b.rootRounds
+            a.rootRounds <= b.rootRounds && (a.insideOnly || !b.insideOnly)
     }
 
     companion object {
@@ -141,6 +175,11 @@ data class RunProfile(
         const val ROOT_STEPS_MAX = 400
         const val PARTS_MAX = 40
         const val PART_MAX = 200
+
+        /** The host's word to a crew started with nothing from outside (IMPROVEMENTS #74). */
+        const val INSIDE_ONLY_REFUSAL = "This crew was started to read nothing from outside the app: no web, rulings sites, " +
+            "community lists, course pages or replays. Work from the app and the person's own words, and say in your report what " +
+            "an outside source would have settled."
 
         /**
          * Tools whose only write is a proof the app computed — a check's record, never the model's words — which a crew's

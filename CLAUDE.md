@@ -1037,7 +1037,10 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   - **A crew the person starts runs under a `RunProfile` and its budget, held by `CrewEngine` in code** (O.2a): never
     looser than the person's tiers, failing closed when the budget cannot be measured. Only the person's Start begins
     one (`profile_propose` fills the dialog). A plan's own meter (`PlanUsage`) gets a reader only from a real capture of
-    kai's plan.
+    kai's plan. **Its outward tier holds the provider's own search too** (`RunProfile.serverWeb`, for the root, agents
+    and helpers alike), and **Nothing from outside the app** (`RunProfile.insideOnly`, IMPROVEMENTS #74) closes every
+    tool `Taint.readsOutside` names, in what is offered and in the host. A new tool that brings outside words in joins
+    `Taint.readsOutside`.
   - **Every task's end and the crew's own go to `DiagnosticLog.event` with their reasons** (`CrewEnds`, 2026-12), and a crew
     that stops short puts a note up; names and reasons only. The Orchestrator row has the `ModelPicker`.
   - **Routes mix providers** (2026-12): scouts, workers and advisors each take any connection and a model from its live

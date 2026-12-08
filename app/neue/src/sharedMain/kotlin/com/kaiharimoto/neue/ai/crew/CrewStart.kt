@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxCost
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
@@ -24,6 +26,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.Route
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.neue.ai.use
 import com.kaiharimoto.neue.kit.MuSelect
+import com.kaiharimoto.neue.kit.MuSwitch
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.kit.BtnVariant
@@ -57,6 +60,8 @@ fun CrewStartDialog(ai: AiState) {
     var dollars by remember(p) { mutableStateOf(p?.dollars?.toString() ?: "2") }
     var effects by remember(p) { mutableStateOf(TierPrefs.ASK) }
     var effectCards by remember(p) { mutableStateOf("") }
+    // Nothing from outside the app (IMPROVEMENTS #74): the person's, never a preset's or a proposal's; off by default.
+    var insideOnly by remember(p) { mutableStateOf(false) }
     // The form read by core (CrewForm): a profile the engine can hold, or why not — never a quiet default.
     val connection = ai.prefs.connection
     // Each agent's model as its route resolves now (O.3c): said, priced or "price unknown", before the person starts.
@@ -67,7 +72,7 @@ fun CrewStartDialog(ai: AiState) {
     // A budget in dollars needs every model priced, and no plan's app anywhere in the crew (O.3c's review).
     val (priced, plan) = connection?.let { Routes.budgetable(it, routes.orEmpty().values.toList()) } ?: (false to false)
     val read = CrewForm.read(
-        CrewForm.Fields(brief, preset, kind, minutes, dollars, ai.h.builder.deckId, ai.h.builder.deckId?.let { ai.h.webs.library.webOf(it)?.id }, effects, effectCards),
+        CrewForm.Fields(brief, preset, kind, minutes, dollars, ai.h.builder.deckId, ai.h.builder.deckId?.let { ai.h.webs.library.webOf(it)?.id }, effects, effectCards, insideOnly),
         priced = priced,
         plan = plan,
     )
@@ -182,6 +187,23 @@ fun CrewStartDialog(ai: AiState) {
                         Small("Changed since you last started this: ${role}s now run on ${was.second}, not ${was.first}.", Modifier.padding(top = 4.dp), color = c.ink)
                     }
                 }
+            }
+            // Nothing from outside the app (IMPROVEMENTS #74): held in code for the root and every agent, whatever the brief says.
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MuSwitch(insideOnly, { insideOnly = it }, label = "Nothing from outside the app")
+                    Small("Nothing from outside the app", color = c.ink)
+                }
+                Help(
+                    if (insideOnly) {
+                        "No web, no rulings or community lists, no course pages, no provider's own search, for the crew and every " +
+                            "agent. What it writes from your own words and the app's stays an inside write: kept by the review, never " +
+                            "waiting on your Keep for an outside source."
+                    } else {
+                        "Off: it may read outside as its preset and Settings › Ai allow, and a write made after that waits for your Keep."
+                    },
+                    Modifier.padding(top = 4.dp),
+                )
             }
             // Card effects under this crew (O.4e): the person's choice in every preset, Ask by default.
             Segmented(effects, TierPrefs.POLICIES, { w -> when (w) { TierPrefs.ALLOW -> "Write effects"; TierPrefs.OFF -> "No effects"; else -> "Ask me" } }, { effects = it }, small = true)

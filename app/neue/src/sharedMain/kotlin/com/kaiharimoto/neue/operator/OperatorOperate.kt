@@ -261,6 +261,8 @@ class OperatorOperate(private val h: NeueHolders) {
                 if (preset !in RunProfile.PRESETS) return Operated("No preset $preset: ${RunProfile.PRESETS.joinToString()}.", true)
                 val minutes = ToolArgs.int(input, "minutes")
                 val parts = ToolArgs.strings(input, "parts")
+                // Nothing from outside the app (IMPROVEMENTS #74): the dialog's switch, held in code; it only narrows.
+                val insideOnly = ToolArgs.bool(input, "inside_only") == true
                 onMain {
                     if (!ai.crews.here) return@onMain Operated("Crews run on the desktop app only.", true)
                     // Read as kai's own Start reads its dialog (CrewForm.read, CrewStart): Study's scope is the deck open in the
@@ -270,7 +272,7 @@ class OperatorOperate(private val h: NeueHolders) {
                     val read = CrewForm.read(
                         CrewForm.Fields(
                             brief, preset, RunBudget.CLOCK, (minutes ?: RunProfile.preset(preset).budget.minutes).toString(), "",
-                            deck, deck?.let { h.webs.library.webOf(it)?.id },
+                            deck, deck?.let { h.webs.library.webOf(it)?.id }, insideOnly = insideOnly,
                         ),
                         priced = false, plan = false,
                     )
@@ -285,7 +287,8 @@ class OperatorOperate(private val h: NeueHolders) {
                         ?: return@onMain Operated("Not started: Ai has no connection in the panel, or it began to answer. desk_status says which.", true)
                     DiagnosticLog.event("Claude at your desk started a crew ($preset, ${profile.budget.words})")
                     val may = profile.mayChange { d -> h.builder.deckName.takeIf { d == h.builder.deckId } }
-                    Operated("Started a crew under '$preset' with a budget of ${profile.budget.words}, in conversation $id; it may change $may. desk_wait tells you when it ends.")
+                    val reads = if (profile.insideOnly) " It reads nothing from outside the app." else ""
+                    Operated("Started a crew under '$preset' with a budget of ${profile.budget.words}, in conversation $id; it may change $may.$reads desk_wait tells you when it ends.")
                 }
             }
             "stop" -> {

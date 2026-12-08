@@ -400,6 +400,14 @@ RunProfile(
   - *Overnight*: as Free hand, asks `assume`, resume on, destructive Off.
 - **No preset decides the engine** (kai: "it's for them to decide"): writing card effects, and its budget, is a line
   every profile shows. It starts at Ask, and the person's last choice is kept.
+- **Nothing from outside the app** (IMPROVEMENTS #74, crew 1054d497): a switch in the start dialog and `desk_crew`'s
+  `inside_only`, off by default, the person's in every preset (`RunProfile.insideOnly`). The root and every agent are
+  offered no tool that brings outside words in (`Taint.readsOutside`: the web, rulings sites, the community's lists, a
+  course's kept pages and replays), the host refuses a call to one, the outward tier is Off and the provider's own search
+  is off — so a crew writing the person's own words writes an inside write, kept by the review. It only narrows: a
+  proposal may add it, never take it away. **A profile's outward tier holds the provider's own search too**
+  (`RunProfile.serverWeb`): under Off — Look only — no task or root is handed it, where before it went by the person's
+  settings alone and tainted every task it was handed to.
 - **Who sets it.** A profile is the person's.
   - Ai can *propose* one: `profile_propose` shows it as a card to accept or edit.
   - Ai can never accept or widen one: profiles are `AiSettings.INTERNAL`.
