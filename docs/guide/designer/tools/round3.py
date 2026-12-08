@@ -118,8 +118,9 @@ def mark(s, x, y, paid, size):
     s.rect(x + half + 2, y, half, size, "fus", not paid)
 
 
-def table(s, g, form, y):
-    """Totals by Level or Rank: a mark at every total in a target's range, so the row is what a player memorises."""
+def table(s, g, form, y, view=None):
+    """Totals by Level or Rank: a mark at every total in a target's range, so the row is what a player memorises. With
+    [view], that target's row says it is the one drawn below (in words, beside its label: no box, no line)."""
     lo = min(LEAD)
     hi = max(2 * t - 1 for t in LEAD)
     label = 104 + 16 if form == "desk" else 40
@@ -132,6 +133,8 @@ def table(s, g, form, y):
     y += L
     for t in LEAD:
         s.text(0, y, str(t), "body", weight=500)
+        if t == view:
+            s.text(28, y + 2, "below", "label")
         for r in SP[t]:
             mark(s, label + (r["n"] - lo) * cw, y + 4, r["paid"], size)
         y += L + (8 if form == "desk" else 4)
@@ -177,6 +180,50 @@ def rods_panel(s, x0, y0, t, pw, form):
             yy = para(s, x0, yy, words[0].upper() + words[1:], pw)
         yy += 12
     return yy
+
+
+def wide_panel(s, g, y0, t):
+    """The Level or Rank in view, across the width: its notation in column 1, the rods from column 2 at one square size for
+    every target (so a 5 is as long at Level 10 as at Level 6), and the words beside the rods."""
+    gap = 4
+    x0 = cx(g, 2)
+    longest = max(2 * v - 1 for v in LEAD)
+    u = min(24, (span(g, 5) - 2 * gap) / longest)
+    cell = u - 2
+    hh = 16
+    s.text(0, y0, f"Level or Rank {t}", "big")
+    yy = y0 + 48
+    for r in SP[t]:
+        n, rank, level, paid = r["n"], r["rank"], r["level"], r["paid"]
+        wt = 500 if paid else 400
+        s.text(0, yy + 6, f"{n}", "body", weight=wt)
+        s.text(32, yy + 6, f"{rank} + {rank} + {level}", "body", weight=wt)
+        x = x0
+        for k, role in ((rank, "xyz"), (rank, "xyz"), (level, "fus")):
+            for i in range(k):
+                s.rect(x + i * u, yy, cell, hh, role, not paid)
+            x += k * u + (gap if k else 0)
+        tail = x0 + rank * u + (gap if rank else 0)
+        for i in range(rank):
+            s.rect(tail + i * u, yy + hh + 3, cell, hh, "eff", not paid)
+        for i in range(level):
+            s.rect(tail + rank * u + (gap if rank else 0) + i * u, yy + hh + 3, cell, hh, "eff", not paid)
+        end = x0 + (2 * rank + level) * u + 2 * gap + 16
+        words = "Pays it" if paid else r["needs"][0].upper() + r["needs"][1:]
+        bottom = para(s, end, yy + 6, words, g["width"] - end)
+        yy = max(yy + 2 * hh + 3, bottom) + 16
+    return yy
+
+
+def desk_one(view):
+    """The desktop composition the lead asked after: the table, then only the Level or Rank in view."""
+    g = GRID["desk"]
+    s = Svg(g["width"])
+    y = head(s, g, 0)
+    y = table(s, g, "desk", y, view)
+    y = wide_panel(s, g, y + 8, view)
+    footer(s, g, y + 8)
+    return s
 
 
 def footer(s, g, y):
@@ -236,6 +283,9 @@ def page(form, mode, svg, title=True):
 n = 0
 for mode in PALETTE:
     open(f"{out}/r3-desk-{mode}.html", "w").write(page("desk", mode, desk()))
+    for view in (6, 8):
+        open(f"{out}/r3-desk1-{view}-{mode}.html", "w").write(page("desk", mode, desk_one(view)))
+        n += 1
     n += 1
     for i, s in enumerate(phone_screens()):
         open(f"{out}/r3-phone-{i}-{mode}.html", "w").write(page("phone", mode, s, title=(i == 0)))

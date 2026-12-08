@@ -322,6 +322,18 @@ screen.
 The other option was a table with the shapes for the one Level in view. It needs a choice made by touch, which the PDF and a
 printed page cannot make. A screen a target reads the same in every painter: in the scroll they simply follow one another.
 
+**Desktop, the table and the one in view** (`designer/cannons3-rods-one.png`), drawn after seeing the six panels at size.
+The table is what a player memorises: which totals pay each target, for this deck. A panel teaches the lengths, and one
+panel teaches them as well as six do. So under the table there is one panel, across the width, for the target in view:
+
+- Its notation sits in column 1, the rods run from column 2, and the words stand beside the rods.
+- One square size serves every target, so a 5 is as long at Level 10 as at Level 6. In the six panels, each shrank to fit.
+- The table's row for it says "below" beside its label, with no box and no line.
+- A press on a row chooses it in the HTML and the reader. The default is the lowest target that matters, which is 6.
+- The slides make one slide per target. The PDF keeps the phone composition.
+
+It is 1,112 px tall against the six panels' 2,168, and I recommend it over them. kai has the say.
+
 **Rods only**, as the lead allowed:
 
 - **Towers** would stand up to 19 squares tall a row, ten rows to a panel.
