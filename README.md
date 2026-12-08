@@ -56,13 +56,7 @@ that had it updates itself onto Neue and keeps its saved decks. Tap reads a card
 double-tap adds or removes it, press and hold opens it large, drag moves it; a
 mouse and a keyboard work exactly as on the desktop.
 
-### New 3DS
-
-Install **`kai-master-tool-1.0.0.cia`** from the
-[`3ds-v*` track](https://github.com/kaiharimoto/kai-master-tool/releases/tag/3ds-v1.0.0)
-with FBI. See [`3ds/README.md`](3ds/README.md).
-
-> The `neue-v*` and `3ds-v*` releases are pre-releases *on purpose*.
+> The `neue-v*` releases (and the retired `3ds-v*` ones) are pre-releases *on purpose*.
 > `/releases/latest` returns the newest non-pre-release of any tag shape, and
 > every installed APK reads exactly that endpoint for its next version.
 
@@ -156,7 +150,6 @@ with FBI. See [`3ds/README.md`](3ds/README.md).
 | **`app/neue`** | **Neue Master Tool** — every screen, in Master UI. Packaged as `.msi` / `.dmg` (Apple silicon and Intel) / `.deb`. |
 | **`app/androidApp`** | The APK: Neue on an Android tablet, from v1.3.0. |
 | **`app/studio`** | Draws the app to PNG headlessly — every picture above. Opt-in, ships in nothing. |
-| **`3ds/`** | A separate C rewrite for the New 3DS. Shares no code — shares the arithmetic, and proves it. |
 
 Three ideas do most of the work:
 
@@ -205,8 +198,7 @@ Kotlin Multiplatform · Compose Multiplatform · Ktor · SQLDelight · Coil · J
 | | |
 |---|---|
 | `app/` | The app. [`app/README.md`](app/README.md) has the detail. |
-| `docs/` | [`NEUE.md`](docs/NEUE.md), the authority on the app; `master-ui/` for the design kit's cursor; [`PORT.md`](docs/PORT.md) for the 3DS; `classic/` for the tablet app and its play stage. |
-| `3ds/` | The New 3DS port. |
+| `docs/` | [`NEUE.md`](docs/NEUE.md), the authority on the app; `master-ui/` for the design kit's cursor; `classic/` for the tablet app, its play stage and the retired 3DS port. |
 | `tools/` | `shoot.sh` (render the app headlessly), `compare.py`, `neue/mark.py` (the app's mark), `foil/` (the Blender foil mockups). |
 | `legacy/` | The archived original: a ~36k-line single-file HTML tool. Kept as a record. |
 | `ydk/`, `lab.ydkx` | Sample decks. `ydk/lab.ydkx` carries groups and hand goals, and is what the screenshots are of. |
@@ -218,7 +210,6 @@ Kotlin Multiplatform · Compose Multiplatform · Ktor · SQLDelight · Coil · J
 |---|---|
 | [`docs/NEUE.md`](docs/NEUE.md) | **The app.** Master UI and its two exceptions, the window, the mouse and the keyboard, groups, zen, finding cards, the library, releases — with the reasoning attached. |
 | [`docs/master-ui/CURSOR.md`](docs/master-ui/CURSOR.md) | The Master UI family cursor, ported. |
-| [`docs/PORT.md`](docs/PORT.md) | The 3DS port — why it is a rewrite rather than a port. |
 | [`docs/classic/`](docs/classic) | The tablet app and its play stage: the design handbook, the tuning panel, the photoreal road. Retired; kept for play mode's rebuild inside Neue. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to change something without breaking an installed app. |
 
