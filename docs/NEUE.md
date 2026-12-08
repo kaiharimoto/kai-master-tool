@@ -403,41 +403,50 @@ card-art cache in `filesDir`; nonlinear font scaling under the interface scale.
 
 ---
 
-## 2. Master UI, and the two exceptions
+## 2. Neue UI, and the exceptions
 
-`neue/theme/` is `MASTER-UI.md` §2–§7 translated into Compose: `MuColors` is
-paper, ink and the ink alpha ramp; Ink is `MuColors.of(ink = true)`, the exact
-inversion; `MuType` is the 96/56/32/20/14/12/11 scale in Inter (bundled, OFL)
-with JetBrains Mono for numbers; `MuMotion` is one easing and three durations.
-`neue/kit/` is the component set — buttons, underline inputs, selects,
-segmented controls, tabs, switches, sliders, meters, the hatch, the breathing
-square, tooltips, menus, dialogs, drawers, toasts — built on foundation
-primitives. **Material is not used**, not restyled: it is not imported.
+Neue Master Tool is drawn in **Neue UI** (2026-12, slices 1–8; `docs/neue-ui/NEUE-UI.md` is the authority on the look,
+`docs/neue-ui/PLAN.md` the slices, `HANDOFF.md` what was built and why). It replaced Master UI, which is history now
+(`docs/master-ui/`). The short version:
 
-**`MasterUiLawTest` is the kit's `check.mjs` for Kotlin** and runs in CI: a
-radius, a shadow, a gradient, a colour literal, a Material import, weight 600,
-a spring or an exclamation mark anywhere in `neue/` fails the build.
+- **The theme is `:table`'s `theme/`** (`Nu.kt`, `NuType.kt`, `NuWidths.kt`). `NuColors` has two fills and one quiet
+  step: `ink`, `quiet`, `paper`, the `veil`, the caret and the selection. Content's faint shades `ink25`/`ink12`/`ink06`
+  are lines and washes, never words. The looks are **Light**, **Dark** (its exact inversion) and **Material**, which
+  waits on kai's eye (`MATERIAL.md`, `NuLook`); each has a High contrast setting. `NuType` is **Instrument Sans** in two
+  weights (Regular, Medium) and three sizes (12, 14, 20), its figures tabular. **JetBrains Mono** is chessy's line
+  (§15) and code alone. `NuGrid` is the guide's desk grid: a 4 dp unit, 24 dp lines, modules of 104 with gutters of 16,
+  a 48 dp bar and a 232 dp rail (kai, 2026-12-08). `NuMotion` is one easing and a few durations, for the veil and the
+  panels only.
+- **The kit is `:table`'s `kit/`**: `Action` (a verb in words; `primary` is the one to press, last on its line, in
+  Medium), `Glyph`, `Field`, `Choice.row`/`.menu`, `Toggle`, `Amount`, `Menu`, `NuDialog` (**words on a paper field**,
+  kai, 2026-12-08), `NuDrawer` (over the veil), `Note`, `Tag`, `Keys`, `Working`, and the words `Label`, `Words`,
+  `Title`, `Figure` and `NuText`. Surfaces stand on `hold()`/`holdOver()` and the page recedes under a dialog
+  (`recede()`); fills live in the kit's `Grounds.kt` alone. **No boxes, no lines, no icons and no capitals in chrome**:
+  an action is its words (Import…, Export…, Picture…), a choice is its word set in Medium, a group is space.
+  **Material is not used**, not restyled: it is not imported.
+- **`NeueUiLawTest` holds it, and refuses** (slice 8): one family, two weights, three sizes, no icons, no capitals, ink
+  and quiet, lines only in the files named for marks, fills only on the kit's grounds, no glyph the family lacks; and
+  for every file, content's too, a radius, a shadow, a gradient, a colour literal, a Material import, weight 600, a
+  spring or an exclamation mark fails the build. Content that lives in chrome's tree (a chart, a picture, a PDF's font,
+  the crash report, the windows' icons, the app's mark) is in a file of its own, named in the law with exactly the laws
+  its drawing needs (NEUE-UI §13's table; `namedAllowancesAreExact`).
 
-kai granted three exceptions. The law test names the files the two colour
-ones live in; the third is motion, and lives in `core/motion/DeskLean.kt`:
+kai granted the exceptions. The law test names the files the colour ones live in; motion lives in
+`core/motion/DeskLean.kt`:
 
-- **`cards/Foil.kt`** and **`cards/Holo.kt`** — the foil border on a card's
-  face. It is kept, as kai asked, and it is content rather than chrome (§17:
-  the pixels of a picture keep their colour). See §2a.
-- **`cards/GroupMarkers.kt`** — *"colors are allowed for deckbuilding markers
-  only (like card groups in the deck itself assigned by the user)"*. A group's
-  hue shows in the deck's cracks, on its key, on its mark. Lenses that are
-  facts rather than the user's own drawing — type, copies, legality — are told
-  apart by ink weight, the way everything else in Master UI is.
+- **`cards/Foil.kt`** and **`cards/Holo.kt`** — the foil border on a card's face. It is kept, as kai asked, and it is
+  content rather than chrome (the pixels of a picture keep their colour). See §2a.
+- **`cards/GroupMarkers.kt`** — *"colors are allowed for deckbuilding markers only (like card groups in the deck itself
+  assigned by the user)"*. A group's hue shows in the deck's cracks, on its key, on its mark. Lenses that are facts rather
+  than the user's own drawing — type, copies, legality — are told apart by ink and quiet, the way everything else is.
+- **Ai's face, Chessy, the gifts, the World's paint, slides, Material's ground** — each in the files CLAUDE.md names,
+  content kai approved.
+- **Cards move** — *"have the cards animate and react by tilting in a satisfying way"*, and a card that *"slightly tilts
+  and lifts in 3d space"* when picked up. See §2b. Cards only: chrome never moves, and nothing uses a spring (the law
+  test still refuses one) — a thing that follows a pointer has no duration, so its easing is `DeskLean.approach`, a
+  frame-rate independent half-life.
 
-- **Cards move** — *"have the cards animate and react by tilting in a
-  satisfying way"*, and a card that *"slightly tilts and lifts in 3d space"*
-  when picked up. See §2b. Cards only: chrome never moves, and nothing uses a
-  spring (the law test still refuses one) — a thing that follows a pointer has
-  no duration, so its easing is `DeskLean.approach`, a frame-rate independent
-  half-life.
-
-Card art keeps its colour inside a §17 content frame. Nothing else does.
+Card art keeps its colour as content. Nothing else in chrome has one.
 
 ### 2a. The holographic foil
 
@@ -523,71 +532,34 @@ light together. Holographic foil only; the screenshot carries it too.
 
 ---
 
-### 2d. The family cursor
+### 2d. The cursor: a triangle with a bare caption
 
-Neue uses the pointer every Master app uses, **Crop caption** — four 2 px trim
-marks around a 2 px point, in difference mode; over something clickable they
-open out and frame it, and a micro-caps caption in the slug under the frame says
-what a click will do. `docs/master-ui/CURSOR.md` is the spec, vendored from the
-Master UI repo (where it lives, with `kit/cursor/cursor.js`, on the
-`claude/beautiful-bell-7du12e` branch; `main` does not carry it yet).
+kai, 2026-12-07: *"We'll make a new cursor, a triangle, that will still have captions but no box around the caption."*
+It replaced Master UI's Crop caption. `docs/neue-ui/CURSOR.md` is the spec and NEUE-UI §8 the brief. The arithmetic is
+core's (`TriangleCursor.kt`, `CursorTarget.kt`, tested in `TriangleCursorTest`); `:table`'s `cursor/NeueCursor.kt` holds
+it, with each platform's own pointer (`NeueCursor.jvm.kt`, `.android.kt`, `.wasmJs.kt`). One drawing for every ground: a
+solid triangle, paper with a 1 dp ink edge, hollow while pressed, half strength when disabled, a caret over text, two
+triangles apart while resizing; its caption is bare words beside it, never in a box.
 
-`cursor.js` cannot run here — it reads intent off a DOM, and Compose has none —
-so it is **ported, not installed**: the arithmetic is `core/input/CropCaption.kt`
-(the reference script's numbers: 5 px pad, 6 px inset past 480 × 160, the caret
-at 1.8 × the type between 20 and 56, the 36 × 14 drag bar, the caption 6 px
-under the frame and flipped above near the bottom, 180 ms snaps, 120 ms fades,
-a tick every 300 ms), tested in `CropCaptionTest`; the drawing is
-`neue/cursor/FamilyCursor.kt`. Three differences are forced by Compose and
-worth knowing:
+- **Intent is declared, not read.** A target says what it is with `Modifier.cursor(…)` / `cursorPointer(…)`: `caption`,
+  `label`, `reason`, `value`, `showsWords`. Which targets are under the pointer is Compose's own hit testing, so a dialog
+  occludes what is under it exactly as it does for a click; the innermost wins. **A new clickable needs one**, with a verb
+  caption where it shows no words and a `reason` where it can be disabled for a reason that is not obvious.
+- **Menus are not popups.** A Compose `Popup` draws above everything in the window, the cursor's caption included, so
+  the context menu and the select list open in the window's own layer (`AnchoredBox`, `Overlays`). A tip at the bottom
+  of the window opens `above`, or it covers its own control.
+- **The crash reporter's window has no cursor of ours**: it is drawn theme-free, to render when nothing else can, and
+  keeps the system arrow. `tools/shoot.sh --neue --hovers=card@0.3,0.2;undo@0.47,0.02` photographs the cursor at each
+  point and logs what it resolved to.
 
-- **Intent is declared, not read.** A target says what it is with
-  `Modifier.cursor(…)` / `cursorPointer(…)` — `caption`, `label` (the
-  `aria-label`), `reason`, `value`, `showsWords` — which is the kit's
-  `data-cursor*` hooks as parameters. Which targets are under the pointer is
-  Compose's own hit testing (their hover), so a dialog occludes what is under it
-  exactly as it does for a click; the innermost wins.
-- **Menus are not popups any more.** A Compose `Popup` draws above everything in
-  the window, the cursor included, and the kit's menus must keep the family
-  cursor. The context menu and the select list now open in the window's own layer
-  (`AnchoredBox`, `Overlays`), under the cursor. Tooltips are still popups; they
-  sit under the caption slot now (36 px below the component), so the two never
-  overlap. The text field's own Cut/Copy/Paste menu is still a popup, and the
-  system pointer shows over it — as over a native top-layer surface.
-- **The system pointer is hidden by the window's root** (`pointerHoverIcon(…,
-  overrideDescendants = true)` with a one-pixel transparent cursor), over every
-  child's own icon, and comes back wherever the cursor steps aside. Where the
-  toolkit cannot make that cursor (headless), the arrow stays, as the kit's
-  does when its script never loads.
-
-**Over a card the marks are heavier** (kai, 1.0.12): difference-mode marks two
-pixels thick go muddy on card art, so framing a card draws them 3 px thick with
-12 px arms and a 4 px point, in paper with a 1 px ink edge — they read on any
-picture. It is `emphasis` on the target (`CropCaption.arm`, `weight`, `point`),
-set by every card and nothing else; everywhere else the kit's marks are as
-specified.
-
-Busy: the pool while the card pool syncs (a region, `Working`), the update
-download (`Downloading` and its percent) and the screenshot export
-(`Exporting`). The crash reporter's window has no family cursor: it is drawn
-theme-free, to render when nothing else can, and keeps the system arrow.
-`tools/shoot.sh --neue --hovers=card@0.3,0.2;undo@0.47,0.02` photographs the
-cursor at each point and logs what it resolved to.
-
-**The cursor's words are a screen reader's too** (Phase I, I.3). The cursor's
-modifier is a semantics node as well: a target that shows no words is named by
-its `label` (the kit's `aria-label`, which every icon button already gave the
-cursor), a disabled control says its `reason`, a slider its `value`. The kit
-says what each control is — `MuButton`, `IconButton` and `MicroLink` a button
-(`muClickable(role = …)`), `MuSwitch` a switch and `MuCheckbox` a checkbox
-(`toggleable`, with an optional `label`), `MuSlider` a slider with its name,
-value and a step either way, `MuTabs` a tab and whether it is chosen — and an
-enabled one is reached by the keyboard. `ScreenReaderTest` reads it all off the
-kit's semantics headlessly (`compose.uiTest`; it caught `MuSlider` throwing
-when laid out narrower than its thumb). **Contrast is a law** now:
-`MasterUiLawTest` works out every step of the four ramps over its paper as the
-screen shows it — `ink`/`ink70` 7:1, `ink45` 4.5:1, `ink25` 3:1 — and refuses
-words drawn in `ink25` or fainter; a glyph that carries no word may be.
+**The cursor's words are a screen reader's too** (Phase I, I.3). The cursor's modifier is a semantics node as well: a
+target that shows no words is named by its `label`, a disabled control says its `reason`, an amount its `value`. The kit
+says what each control is — `Action` and `Glyph` a button (`muClickable(role = …)`), `Toggle` a switch (`toggleable`),
+`Amount` its value and a step either way, `Choice.row` a tab or a radio and whether it is chosen — and an enabled one is
+reached by the keyboard. `ScreenReaderTest` reads it all off the kit's semantics headlessly (`compose.uiTest`).
+**Contrast is a law**: `NeueUiLawTest` works out ink and quiet over every look's ground, standard and High contrast, as
+the screen shows them — ink 7 : 1, quiet 4.5 : 1 — and refuses words drawn in `ink25` or fainter; a glyph that carries
+no word may be.
 
 ## 3. The window
 
@@ -668,15 +640,19 @@ out. On a large display the fitter simply hands back larger cards.
 again for 1.0.10. The exploration behind it measured the column at 1920 × 1080:
 432 px of the 1080 went to bars, strips and padding, and the cards had 648.
 
-| | 1.0.8 | 1.0.9 | 1.0.10 |
-|---|---|---|---|
-| app bar | 40 | 40 | **one bar, 48** — the app's and the builder's merged |
-| page header | 92 | builder bar, 48 | (in the one bar) |
-| footer | 64 | gone | gone |
-| main strip + lens keys | 45 + 45 | 36 + 36 | **one row, 40**: Groups button, name, count, lens |
-| extra and side strips | 37 each | 28 each | **none** — the names go where the deck has room to spare |
-| padding round each grid | 24 | 12 | 12 |
-| gap between cards | 2 | 0 | 0; with a lens on, the deck in pieces (1.0.15) |
+| | 1.0.8 | 1.0.9 | 1.0.10 | Neue UI (2026-12) |
+|---|---|---|---|---|
+| app bar | 40 | 40 | **one bar, 48** — the app's and the builder's merged | one bar, 48 |
+| page header | 92 | builder bar, 48 | (in the one bar) | (in the bar) |
+| footer | 64 | gone | gone | gone |
+| main strip + lens keys | 45 + 45 | 36 + 36 | **one row, 40**: Groups button, name, count, lens | **one row, 32** — a line and a gap: Groups, the counts, the arrangement |
+| extra and side strips | 37 each | 28 each | **none** — the names go where the deck has room to spare | none |
+| padding round each grid | 24 | 12 | 12 | a line (24) between sections |
+| gap between cards | 2 | 0 | 0; with a lens on, the deck in pieces (1.0.15) | 0; pieces with Groups on |
+
+**Measured again for Neue UI** (slice 9, 2026-12-08; the studio, 1920 × 1080, the lab deck plain, the pool and the
+inspector out): the main deck's card is 112 × 163 px, the extra and side decks' 75 × 109, and the cards take 871 of the
+1080 rows (main 653, extra 109, side 109, a line between sections) — they had 648 in 1.0.8.
 
 **The section names go in the deck's own empty space** (`core/layout/DeckLabels.kt`).
 A fitted deck is limited by one side and has room along the other: limited by

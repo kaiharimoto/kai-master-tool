@@ -495,7 +495,29 @@ events' own times are 60 ms apart), cancelled, or read as a scroll. The trace no
   which draws board 05 since slice 2 (paper ground with no edge, entries a line, groups half a line apart, keys right in
   Label quiet; shots `slice-2/settings-menu-*`); their words were read, not changed.
 - Next: slice 6, per the plan.
-- **Slices 6 and 7** are in their commits and reports (shots `slice-6/`, `slice-7/`); writing them up here is slice 9's.
+- **Slice 6, the Duel** (c2ff514, board 07-duel, §12): the score column, phases, chain, open piles, verb menu, life-point
+  pad, bands, the Spotlight, the Shortcut window, the selection and order windows, the log, the inspector and the key
+  table, the bar, the replay bar, Ai vs Ai's status, the online bar, Ai's cues and the microphone are words, Labels and
+  actions on the ground held for them. The table's marks stay, quietly: zones a 1 dp quiet outline, pile names in Label,
+  the focus the cursor's triangle at the card's corner, the Spotlight's and the Shortcut's dim and rings in
+  `DuelTable.kt`; the marks on a card in `cards/CardMarks.kt`. A pick's name breaks between words, and a token's face
+  under 72 dp sets its name in Label (f635aeb). Shots `slice-6/duel-*`, before and after.
+- **Slice 6, the World** (55e146d, 0eeb2a8): every window keeps its ink title bar, its title in Label on ink with its
+  tools in paper beside it, and a 1 dp ink edge for the 3 dp keep-out, all drawn in `WindowFrame.kt`; the taskbar, the
+  launcher, the switcher, the tray, the phone's dock, the browser's chrome, Thoughts, Instruments, the Library, Files, the
+  Editor, the Terminal and Ai's apps' widgets are words on the ground. Apps are named in chrome; their icons stay the
+  desktop's own (`IconPaint.kt`). The paint's own words live in `WorldPaint.kt`. Thoughts says what it did in a word
+  (19ee53b). Shots `slice-6/world-*`.
+- **Slice 6, Present** (bdcc1ed, 19ee53b): the editor's bar is verbs in Text, Present last and in Medium; the properties
+  panel is a form (Labels, Amounts, Choices, On Off); the sorter, the presenter console, the recording bar and the export
+  lose their wells; a slide's edge on the page is one quiet line. The editor's marks over a slide (safe margin,
+  selection, handles, camera frame, guides, marquee) are in `present/SlideMarks.kt`, named in the law; kai decides
+  whether they stay. Shots `slice-6/present-*`, including `present-canvas-marks.png`.
+- **Slice 7, the Lounge's page** (dac583d): the lobby, a room, its seats, Ai's line, the match, getting ready, kai's room
+  settings, the chat and who is here are lines of words with their presses at the end; "Legal" / "Not legal" in words.
+  The browser's shell (passcode, name, bar, the reconnecting note), its decks page and Settings › The Lounge use the
+  kit. `tools/lounge/smoke.sh` clicks where the page now draws and passes end to end. Shots `slice-7/`. Not shot:
+  Settings › The Lounge (too tall for one picture) and the siding strip between games.
 - **Slice 8, the law switched over** (2026-12-08). Every page's chrome is on the kit (part one, 145 files). Master UI's
   kit, its theme files and `MasterUiLawTest` are gone, with their rules ported into `NeueUiLawTest` (part two). A dialog
   stands on a paper field (kai, 18:55Z). The law then refuses: the ratchet is deleted (§4). Content left in chrome's tree
@@ -575,22 +597,16 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 
 ## 6. What is next, in order
 
-0. **Now** (2026-12-08): slices 4b and 4c are built (§2); 4c's run of record is in §8. Next, by
-   `docs/harness/DECISIONS.md` (on `claude/lucid-franklin-yc4auk`; read it before every push, it outranks any message):
-   Material (`MATERIAL.md`) as its own slice. Its first code push carries one 4c leftover: at 344 dp the Ai composer's
-   `Enter sends` is cut to `Enter…` (shot `slice-4c/laptop-1280-ai-paper`); drop the hint where it does not fit. Slice 5 carries the word controls' 8 dp inset (§7) and `Choice.row`'s caption that
-   repeats its option's own words.
-1. Slices 1 and 2 are reported and green (§8). Slice 3 is built (§2); its run of record is in §8.
-2. 3½: the outside mark's files are done (`docs/neue-ui/mark/`, `make_mark.py`); what is left is the app's side — the
-   `logo` setting (`"ai"`/`"basic"`, a string, synced, `AiSettings`, `OldDataTest`), Ai's mark where the logo stands (the
-   bar's place opens the index today, with no mark), the window and Dock icon live, Android's two launcher aliases, the
-   basic logo when Ai is disabled, and the site's head and asset files (`SitePublish`, `SitePublishTest`; publishing stays
-   kai's click).
-3. Then 4–6 (pages, dialogs, Duel/World/Present chrome; subagents allowed now that 3 is built and once it is green), 7 (the
-   Lounge page), 8 (the law switched over; `Mono` stays for chessy and code), 8½ (Material from its spec), 9 (docs).
-   Slice 4 inherits from 3: the builder's lens row (boxed Groups/Extra/Side), the Questions and Groups panels, the pool's
-   head and the Decks page's rows are still Master UI's; a page whose head is in the bar may want its search on its first
-   line instead (board `02-decks`).
+0. **Now** (2026-12-08, evening): slices 1–8 are built and green on CI, and kai's decisions are in (a legal deck in
+   words, the rail 232, the drawer's veil, the dice clear of the opening roll's words). Slice 8½, Material, is built
+   (the look in Settings, the shader path, `hold` and `recede` live) and waits on kai's own eye. Slice 9, the docs, is
+   under way: NEUE.md §2 and §2d, CLAUDE.md's Neue section, both READMEs and `docs/master-ui/` as history are written;
+   §3's budget is re-measured; the README pictures (`shots.yml` on this branch, never on `main`) are what is left of it.
+1. **Before "Neue UI whole" can be a release checkpoint:** slice 9 finished; the lead's word on Material at the
+   checkpoint (offered in Settings as now, or held back until kai has seen it); the two screens never shot (Settings ›
+   The Lounge, the siding strip between games) shot once; a phone pass at 360 dp of the pages slice 4 changed; and the
+   release itself, on both tracks (everything in `sharedMain` changed), its notes saying the stored preferences that
+   arrived (`look`, `logo`; no schema change, `OldDataTest` holds both).
 
 ## 7. Things a successor would otherwise rediscover
 

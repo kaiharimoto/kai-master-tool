@@ -2,6 +2,10 @@
      (kit/guides/CURSOR.md). Neue ports it to Compose: app/neue/.../cursor/FamilyCursor.kt and
      app/core/.../input/CropCaption.kt. A change to the spec is a change to both. -->
 
+> **History.** Neue Master Tool is drawn in Neue UI since its slices 1–8 (2026-12). Its cursor is a triangle with a bare
+> caption (kai, 2026-12-07), specified in `docs/neue-ui/CURSOR.md`; `FamilyCursor.kt` and `CropCaption.kt` are deleted.
+> This file is kept as the record of Master UI's Crop caption, which the app used from 1.0.10 to Neue UI.
+
 # Cursor
 
 Every Master app uses the same pointer: **Crop caption**. Four 2px trim marks around a 2px point. Over something clickable the marks open out and frame it, the way a selected tile gets its ring; a micro-caps caption sits in the slug under the frame, as a printer notes the job outside the trim, and says what a click will do. The frame says what you are on; the caption says what happens.

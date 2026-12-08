@@ -70,7 +70,7 @@ jobs:
           shoot --page=builder --name=neue-builder-ink --theme=ink --groups=true
           shoot --page=builder --name=neue-search --studio=deck --query=labrynth
           shoot --page=decks --name=neue-decks --save=true --default=true
-          shoot --page=odds --name=neue-odds
+          shoot --page=duel --name=neue-duel --duel=two
           shoot --page=builder --name=neue-zen --zen=deep --zen-seconds=4 --groups=true --zen-groups=true
 
       # Pictures for a decision (a page's look, before it is built): each line is shoot.sh's flags, read as words and never
@@ -104,7 +104,7 @@ jobs:
           import os, sys
           from PIL import Image
           raw = os.path.join(os.environ["RUNNER_TEMP"], "shots")
-          names = ["neue-builder", "neue-builder-ink", "neue-search", "neue-decks", "neue-odds", "neue-zen"]
+          names = ["neue-builder", "neue-builder-ink", "neue-search", "neue-decks", "neue-duel", "neue-zen"]
           bad = []
           for n in names:
               path = os.path.join(raw, n + ".png")
@@ -112,7 +112,7 @@ jobs:
                   bad.append(f"{n}: missing"); continue
               im = Image.open(path).convert("RGB")
               colours = len(im.getcolors(maxcolors=1 << 20) or [])
-              floor = 64 if n in ("neue-decks", "neue-odds") else 2000
+              floor = 64 if n == "neue-decks" else 2000
               if colours < floor:
                   bad.append(f"{n}: {colours} colours, an empty page")
                   continue
