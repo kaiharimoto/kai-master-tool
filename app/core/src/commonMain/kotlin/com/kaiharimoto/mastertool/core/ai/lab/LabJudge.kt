@@ -64,6 +64,9 @@ object LabJudge {
     }
 
     /** The judge's instructions: written for this app, in its own words. Two questions, asked apart: a book can win one and lose the other. */
+    /** The longest reason a verdict keeps. */
+    const val WHY_MAX = 600
+
     const val INSTRUCTIONS = """You judge two guides to the same Yu-Gi-Oh! deck, written for a player who wants to master it. You are shown the deck and the two guides, called First and Second. You do not know who or what wrote them, and the order means nothing.
 
 Answer two questions apart.

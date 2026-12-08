@@ -487,7 +487,7 @@ class Labs(
         val a = runs.firstOrNull { it.first.arm == plan.arms[0] }?.first ?: return "Pair $pair has no counted run of ${plan.arms[0]}."
         val b = runs.firstOrNull { it.first.arm == plan.arms[1] }?.first ?: return "Pair $pair has no counted run of ${plan.arms[1]}."
         val (left, right) = LabJudge.operatorSides(plan.seed, pair, ask, runName(a), runName(b))
-        val kept = all + LabJudge.OperatorVerdict(pair, ask, left, right, teaches, reads, why.take(600), System.currentTimeMillis())
+        val kept = all + LabJudge.OperatorVerdict(pair, ask, left, right, teaches, reads, why.take(LabJudge.WHY_MAX), System.currentTimeMillis())
         write("${LabPaths.trial(trialId)}/judge-operator.json", json.encodeToString(ListSerializer(LabJudge.OperatorVerdict.serializer()), kept))
         log("judged", trialId, "pair $pair", "Claude at the desk, reading $ask")
         writeReading(plan)
