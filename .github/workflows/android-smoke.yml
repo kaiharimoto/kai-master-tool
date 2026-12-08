@@ -73,7 +73,8 @@ jobs:
           script: |
             # The pictures are pulled whether the test passed or not: a failing step is
             # exactly when they are wanted.
-            ./gradlew :androidApp:connectedDebugAndroidTest -Pmastertool.android=true -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --stacktrace || touch smoke-failed
+            # Tried once more when the emulator never started the app (tools/android/walk.sh says when).
+            ../tools/android/walk.sh
             mkdir -p smoke && adb pull /sdcard/Android/data/com.kaiharimoto.mastertool/files/. smoke/ || true
             # The device's log, so a crash before the walk's first step leaves its trace (a run that only said
             # "Process crashed", 2026-10).
