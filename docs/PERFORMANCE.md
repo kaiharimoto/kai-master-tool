@@ -550,10 +550,37 @@ kai-crews-chessy-builder; three crews of four legs each; `gc` on; read from the 
   the last crew's forced collection it fell 88 MB (582 → 494; private bytes 1,014 → 926), with the heap committed and
   non-heap unchanged. In the harness's run, with no collection at rest, it stayed at 577–579 for 13 minutes. The likely holders
   are Skia's wrappers (the paragraphs, pictures and images laid out as answers stream into the panel), whose native memory goes
-  only when the collector finds them dead; G1 does not collect at rest. **A collection alone frees that part**, whatever the
+  only when the collector finds them dead (an inference; NMT's run below shows it is outside the JVM and freed by
+  collections); G1 does not collect at rest. **A collection alone frees that part**, whatever the
   free ratio, so a periodic collection while idle would give back the drawn native memory even with the default ratios. The
   committed heap needs `MaxHeapFreeRatio` lowered as well. Minimised, the native part stays flat (453 → 441). One more drop of
   19 MB came there at 14:57 with nothing running, unexplained.
+
+**NMT's split** (48089193633 on efeffa25, the window normal, the same setup with `"nmt": "summary"`; NMT read by the runner's
+`jcmd` within 15 s of each point; `nmt.txt` in the artifact):
+
+| MB | after crew 1 | after crew 2 | after crew 3 | 10 min at rest |
+|---|---|---|---|---|
+| private | 909 | 996 | 953 | 945 |
+| the live set | 80 | 80 | 80 | 80 |
+| **the JVM's own, by NMT** | 486 | 518 | 512 | 513 |
+| — the Java heap (committed) | 250 | 288 | 280 | 280 |
+| — metaspace, class space and compiled code | 130 | 134 | 137 | 137 |
+| — the rest of the JVM's (GC 46–47, symbols 36, arenas, threads, NMT) | 106 | 96 | 95 | 96 |
+| **not the JVM's** (private less NMT's total: Skia, WARP, fonts, AWT, the C runtime) | 423 | 478 | 441 | 432 |
+| NMT itself | 4.9 | 5.0 | 5.0 | 5.0 |
+
+- **The JVM's own native memory does not grow with crews.** Beyond the heap and its metadata it holds at 95–106 MB: no
+  threads left behind (2 MB of stacks), no direct buffers, no arenas kept.
+- **What moves is outside the JVM, and collections free it.** Within the crews the minute line's rest rose while the panel drew
+  streamed answers (to 622 MB at 15:24:49). Each large fall came with a collection, since G1 resizes the heap only at one: 622
+  → 506 as the heap committed went 270 → 304, 618 → 591 as it went 288 → 280, and 602 → 524 as it went 290 → 312 → 288. After the last crew, what is
+  not the JVM's stood at 432 MB, near where crew 1 left it (423). With 48077019605's drop after its forced collection, two runs
+  now show that **the drawn native memory is held by Java objects and freed when they are collected**. Which library owns it
+  NMT cannot say, since it tracks only the JVM's own. Skia's wrappers stay the likely holders, an inference.
+- **NMT's cost is small here**: about 5 MB of its own. Private bytes stayed within the spread of the run without it (909, 996,
+  953, 945 against 876, 965, 1,014, 926). In this run the forced collection after crew 3 gave back only 8 MB (953 → 945),
+  because collections during the crew had already freed most of it.
 
 **What the soak adds** (measuring only; built 2026-12-08 on the orchestrator's word, the give-back variant left to kai):
 - **A crew is counted as a crew** (`perf/SoakCrews.kt`): it is over when its crew is (`CrewSnapshot.over`, or a limit), each
