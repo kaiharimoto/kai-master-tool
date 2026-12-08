@@ -45,7 +45,35 @@ object BookWriter {
             )
             c.sections.forEach { s -> appendLine("   - [${s.id}] ${s.title} (${s.blocks.joinToString(", ") { kind(it) }})") }
         }
+        // What the textbook still lacks (TEXTBOOK.md §7): listed, never refused.
+        gaps(book, ctx).takeIf { it.isNotEmpty() }?.let { g ->
+            appendLine()
+            appendLine("Still to do for a textbook:")
+            g.forEach { appendLine("- $it") }
+        }
     }.trim()
+
+    /**
+     * What a textbook of [book] still lacks: main-deck cards no "choice" explains, written chapters with no "abstract" or no
+     * "objectives", terms the glossary defines that no chapter's words use. Said once the book has begun to be a textbook
+     * (a claim, a choice or an abstract in it), so a guide of the older kind is not told what it never meant to be.
+     */
+    fun gaps(book: GuideBook, ctx: Context?): List<String> {
+        val blocks = book.chapters.flatMap { it.sections }.flatMap { it.blocks }
+        if (blocks.none { it is Block.Claim || it is Block.Choice || it is Block.Abstract }) return emptyList()
+        return buildList {
+            ctx?.deck?.let { deck ->
+                val explained = blocks.filterIsInstance<Block.Choice>().map { (ctx.known(it.card) ?: it.card).lowercase() }.toSet()
+                val missing = deck.distinct().filter { it.lowercase() !in explained }
+                if (missing.isNotEmpty()) add("cards no \"choice\" explains yet: ${missing.joinToString()}.")
+            }
+            val written = book.chapters.filter { it.written && !GuideBook.isView(it) }
+            written.filter { c -> c.sections.firstOrNull()?.blocks?.firstOrNull() !is Block.Abstract }.takeIf { it.isNotEmpty() }
+                ?.let { add("chapters with no \"abstract\" first: ${it.joinToString { c -> c.title }}.") }
+            written.filter { c -> c.sections.flatMap { it.blocks }.none { it is Block.Objectives } }.takeIf { it.isNotEmpty() }
+                ?.let { add("chapters with no \"objectives\": ${it.joinToString { c -> c.title }}.") }
+        }
+    }
 
     /** The order of the chapters and the ones still to write. Written chapters keep their sections; none is dropped here. */
     fun setOutline(book: GuideBook, chapters: List<JsonObject>): Result {

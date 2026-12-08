@@ -220,4 +220,18 @@ class BookWriterTest {
         ), ctx)
         assertTrue(ok.ok, ok.message)
     }
+
+    @Test
+    fun theOutlineListsWhatATextbookStillLacksAndNeverRefusesForIt() {
+        // A guide of the older kind is told nothing new.
+        assertFalse("Still to do for a textbook" in BookWriter.outline(BookSample.labrynth, ctx))
+        val r = BookWriter.writeChapter(GuideBook("Labrynth"), chapter(
+            """{"type":"choice","card":"Welcome Labrynth","copies":3,"why":"It starts the deck.","count":"Two would miss a hand in four more."}""",
+        ), ctx)
+        assertTrue(r.ok, r.message)
+        val outline = BookWriter.outline(r.book, ctx)
+        assertTrue("Still to do for a textbook" in outline, outline)
+        assertTrue("Arianna the Labrynth Servant" in outline && "cards no \"choice\" explains yet" in outline, outline)
+        assertTrue("no \"abstract\" first: Maths" in outline && "no \"objectives\": Maths" in outline, outline)
+    }
 }
