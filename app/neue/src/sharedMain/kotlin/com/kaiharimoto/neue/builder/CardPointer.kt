@@ -220,6 +220,9 @@ fun Modifier.cardPointer(
             awaitEachGesture {
                 // A press something above has already spent (the click that wakes zen) is not a card's.
                 val down = awaitAnyDown()
+                // Every press a deck card hears, before it is read as a tap or a hold (the tablet's drifting double-tap,
+                // 2026-12-08: its second press left no line, so the next red says whether any card heard it at all).
+                if (down.byFinger) surface.trace?.invoke("down ${down.uptimeMillis} at ${down.position.x.toInt() + origin.x.toInt()},${down.position.y.toInt() + origin.y.toInt()} card at ${origin.x.toInt()},${origin.y.toInt()}")
                 val buttons = currentEvent.buttons
                 val shift = currentEvent.keyboardModifiers.isShiftPressed
                 // Deep zen: the cards are the garden. A press picks one up — or every card

@@ -1,19 +1,23 @@
 package com.kaiharimoto.neue.duel
 
 import com.kaiharimoto.neue.ai.avatar.AiBadge
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Kbd
+import com.kaiharimoto.neue.kit.Labelled
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.run
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,20 +38,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
 import com.kaiharimoto.neue.kit.Small
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
-import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.coach.Mark
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
@@ -63,17 +62,11 @@ import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.Help
 import com.kaiharimoto.neue.kit.IconButton
 import com.kaiharimoto.neue.kit.Icons
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuDrawer
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.VRule
 import com.kaiharimoto.neue.lounge.LoungeDialog
@@ -85,6 +78,7 @@ import com.kaiharimoto.mastertool.core.duel.coach.MisplayLessons
 import com.kaiharimoto.mastertool.core.duel.coach.AiBesideYou
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
@@ -556,11 +550,11 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
         description = "Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the window loses nothing.",
         footer = {
             if (where != "here") {
-                MuButton("Close", { duels.setupOpen = false }, variant = BtnVariant.GHOST)
+                Action("Close", { duels.setupOpen = false })
             } else {
-            MuButton("Cancel", { duels.setupOpen = false }, variant = BtnVariant.GHOST)
-            MuButton("Shuffle and draw", {
-                if (mine.deck.main.isEmpty()) { neue.note = Note("That deck has no Main Deck to draw from."); return@MuButton }
+            Action("Cancel", { duels.setupOpen = false })
+            Action("Shuffle and draw", {
+                if (mine.deck.main.isEmpty()) { neue.note = Note("That deck has no Main Deck to draw from."); return@Action }
                 neue.update { it.copy(duel = it.duel.copy(deckId = mine.id, opponentDeckId = if (solo) "-" else theirs.id, names = listOf(me, them))) }
                 duels.start(
                     DuelHeader(
@@ -577,45 +571,38 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
                     ),
                 )
                 duels.setupOpen = false
-            }, variant = BtnVariant.PRIMARY)
+            }, primary = true)
             }
         },
-    ) {
+    ) { Form {
         // The Lounge (docs/LOUNGE.md) is its own dialog: friends from a browser, rooms instead of one table.
-        Segmented(where, listOfNotNull("here", "host", "join", "lounge".takeIf { h.lounge.available }), {
-            when (it) { "here" -> "On this screen"; "host" -> "Host on the network"; "lounge" -> "The Lounge"; else -> "Join a table" }
-        }, { if (it == "lounge") { duels.setupOpen = false; h.lounge.dialogOpen = true } else where = it }, small = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                FieldLabel("Your deck")
-                MuSelect(mine, choices, { it.name }, { mine = it }, Modifier.fillMaxWidth())
-            }
-            Column(Modifier.weight(0.6f)) {
-                FieldLabel("Your name")
-                MuInput(me, { me = it }, Modifier.fillMaxWidth())
-            }
+        Labelled("Where") {
+            Choice.row(where, listOfNotNull("here", "host", "join", "lounge".takeIf { h.lounge.available }), {
+                when (it) { "here" -> "On this screen"; "host" -> "Host on the network"; "lounge" -> "The Lounge"; else -> "Join a table" }
+            }, { if (it == "lounge") { duels.setupOpen = false; h.lounge.dialogOpen = true } else where = it }, Modifier.flushStart())
+        }
+        // A deck and a name a seat, side by side on a gutter (§6.5 B: each named over its control).
+        Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+            Labelled("Your deck", Modifier.weight(1f)) { Choice.menu(mine, choices, { it.name }, { mine = it }, name = "Your deck") }
+            Field(me, { me = it }, Modifier.weight(0.6f), label = "Your name")
         }
         if (where == "here") {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) {
-                    FieldLabel("Across the table")
-                    MuSelect(theirs, choices + nobody, { it.name }, { theirs = it }, Modifier.fillMaxWidth())
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+                    Labelled("Across the table", Modifier.weight(1f)) { Choice.menu(theirs, choices + nobody, { it.name }, { theirs = it }, name = "Across the table") }
+                    Field(them, { them = it }, Modifier.weight(0.6f), label = "Their name")
                 }
-                Column(Modifier.weight(0.6f)) {
-                    FieldLabel("Their name")
-                    MuInput(them, { them = it }, Modifier.fillMaxWidth())
-                }
+                Words("Two seats on one screen is a hot-seat: Tab sits you at the other.", quiet = true)
             }
-            Help("Two seats on one screen is a hot-seat: Tab sits you at the other.")
-            // A quiet way to a match of two Ai players instead (`docs/phases/C.md` §6): a link above the footer, never a
-            // third footer button that reads as the dialog's action (the design review, finding 15).
+            // A quiet way to a match of two Ai players instead (`docs/phases/C.md` §6): an action above the footer, never a
+            // third footer action that reads as the dialog's own (the design review, finding 15).
             if (neue.prefs.ai.enabled && !duels.matches.running) {
-                MicroLink("Or watch Ai play Ai →", { duels.setupOpen = false; duels.matches.dialogOpen = true }, Modifier.padding(top = 12.dp))
+                Action("Or watch Ai play Ai", { duels.setupOpen = false; duels.matches.dialogOpen = true }, Modifier.flushStart(), goes = true)
             }
         } else {
             OnlineSetup(h, duels, hosting = where == "host", mine = seat)
         }
-    }
+    } }
 }
 
 /** Ai throws its dice this long after the duel is dealt, and chooses this long after the last die lands (1.0.87). */

@@ -1,6 +1,20 @@
 package com.kaiharimoto.neue.remote
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Labelled
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
@@ -26,15 +40,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.neue.ai.AiState
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.launch
 
@@ -76,47 +82,57 @@ fun RemotePanel(ai: AiState) {
         width = 560.dp,
         description = if (remote.connected) "${ai.name}'s crews on your computer, live. Every yes asks you to unlock this phone first." else null,
         footer = {
-            if (!remote.connected) MuButton("Try again", { scope.launch { remote.connect() } }, variant = BtnVariant.SUBTLE)
-            MuButton("Close", { ai.remoteOpen = false }, variant = BtnVariant.PRIMARY)
+            Action("Close", { ai.remoteOpen = false })
+            if (!remote.connected) Action("Try again", { scope.launch { remote.connect() } }, primary = true)
         },
     ) {
-        remote.note?.let { Small(it, color = c.ink) }
-        fromSync?.problem?.let { Small(it, color = c.ink) }
-        if (synced != null) {
-            Small("Not reachable now: through sync instead. What you send is signed and taken at your desk's next sync; this is the desk as it last wrote.", color = c.ink70)
-            replies.takeLast(3).forEach { r -> Small("Letter ${r.seq}: ${r.said}", color = c.ink70, maxLines = 2) }
-        }
-        val feed = remote.feed ?: synced
-        if (remote.connected && feed == null) Small("Waiting for the desk…")
-        if (feed != null) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Questions(feed, remote.busy, send)
-            Reviews(feed, remote.busy, send)
-            Crews(feed, remote.busy, send)
-            StartCrew(feed, remote.busy, send)
-            Schedules(feed, remote.busy, send)
-            feed.swarm?.let { SwarmSection(it, remote.busy, send) }
+        // One form (§6.13): what the line says, then a section a part, a line apart.
+        Form {
+            remote.note?.let { Words(it, medium = true) }
+            fromSync?.problem?.let { Words(it, medium = true) }
+            if (synced != null) {
+                Column {
+                    Words("Not reachable now: through sync instead. What you send is signed and taken at your desk's next sync; this is the desk as it last wrote.", quiet = true)
+                    replies.takeLast(3).forEach { r -> Words("Letter ${r.seq}: ${r.said}", maxLines = 2) }
+                }
+            }
+            val feed = remote.feed ?: synced
+            if (remote.connected && feed == null) Working("Waiting for the desk")
+            if (feed != null) {
+                Questions(feed, remote.busy, send)
+                Reviews(feed, remote.busy, send)
+                Crews(feed, remote.busy, send)
+                StartCrew(feed, remote.busy, send)
+                Schedules(feed, remote.busy, send)
+                feed.swarm?.let { SwarmSection(it, remote.busy, send) }
+            }
         }
     }
 }
+
+// Each section below is a part of the panel's form: a Label over it, its items a line apart's half (a unit), each item's
+// actions flush on the line under its words, the one that signs last. No `return@forEach` out of a composable's inline
+// lambda (NonLocalReturnTest): an item too long to show is an else.
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Questions(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
     if (feed.questions.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldLabel("Waiting for you")
+    Labelled("Waiting for you") {
         feed.questions.forEach { q ->
-            // Shown whole, and the print worked out here from what is shown (the red team on 680dbe9c): never the desk's word for it.
-            Body(q.title)
-            if (q.tooLong) {
-                Small(TOO_LONG)
-                return@forEach
-            }
-            if (q.detail.isNotBlank()) Small(q.detail)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Yes", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.YES, print = RemoteMessages.print(q)), q.title) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
-                MuButton("No", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.NO), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
-                MuButton("Assume", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.ASSUME), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+            Column(Modifier.padding(vertical = NuGrid.unit)) {
+                // Shown whole, and the print worked out here from what is shown (the red team on 680dbe9c): never the desk's word for it.
+                Words(q.title, medium = true)
+                if (q.tooLong) {
+                    Words(TOO_LONG, quiet = true)
+                } else {
+                    if (q.detail.isNotBlank()) Words(q.detail)
+                    FlowRow(Modifier.flushStart()) {
+                        Action("No", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.NO), "") }, enabled = !busy)
+                        Action("Assume", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.ASSUME), "") }, enabled = !busy)
+                        Action("Yes", { send(RemoteMessage.Answer(q.conversation, q.id, RemoteMessages.YES, print = RemoteMessages.print(q)), q.title) }, primary = true, enabled = !busy)
+                    }
+                }
             }
         }
     }
@@ -130,20 +146,22 @@ private fun Questions(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
 @Composable
 private fun Reviews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
     if (feed.reviews.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldLabel("Changes waiting for your Keep", hint = "Each one signed after you unlock: nothing is kept by itself.")
+    Labelled("Changes waiting for your Keep") {
+        Words("Each one signed after you unlock: nothing is kept by itself.", quiet = true)
         feed.reviews.forEach { r ->
-            Body("${r.on} — ${r.summary}")
-            if (r.tooLong) {
-                Small(TOO_LONG)
-                return@forEach
-            }
-            Small(r.who + if (r.outside) " · it read outside the app" else "")
-            if (r.words.isNotBlank()) Small(r.words)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val asked = "${r.on}, ${r.summary}"
-                MuButton("Keep", { send(RemoteMessage.Review(r.conversation, r.n, keep = true, print = RemoteMessages.print(r)), asked) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
-                MuButton("Undo", { send(RemoteMessage.Review(r.conversation, r.n, keep = false, print = RemoteMessages.print(r)), asked) }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+            Column(Modifier.padding(vertical = NuGrid.unit)) {
+                Words("${r.on} — ${r.summary}", medium = true)
+                if (r.tooLong) {
+                    Words(TOO_LONG, quiet = true)
+                } else {
+                    Words(r.who + if (r.outside) " · it read outside the app" else "", quiet = true)
+                    if (r.words.isNotBlank()) Words(r.words)
+                    FlowRow(Modifier.flushStart()) {
+                        val asked = "${r.on}, ${r.summary}"
+                        Action("Undo", { send(RemoteMessage.Review(r.conversation, r.n, keep = false, print = RemoteMessages.print(r)), asked) }, enabled = !busy)
+                        Action("Keep", { send(RemoteMessage.Review(r.conversation, r.n, keep = true, print = RemoteMessages.print(r)), asked) }, primary = true, enabled = !busy)
+                    }
+                }
             }
         }
     }
@@ -151,21 +169,22 @@ private fun Reviews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Strin
 
 @Composable
 private fun Crews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldLabel("Crews")
-        if (feed.crews.isEmpty()) Small("None running.")
+    Labelled("Crews") {
+        if (feed.crews.isEmpty()) Words("None running.", quiet = true)
         feed.crews.forEach { crew ->
-            Body(crew.title + if (crew.over) " · over" else "")
-            if (crew.limit.isNotBlank()) Small(crew.limit)
-            crew.tasks.forEach { t ->
-                val state = TaskState.entries.firstOrNull { it.name.lowercase() == t.state }
-                Small("${t.role} · ${state?.word ?: t.state}" + if (t.progress.isNotBlank()) " · ${t.progress}" else "", maxLines = 2)
-                if (t.report.isNotBlank()) Small(t.report, maxLines = 6)
-                if (!crew.over && (state == TaskState.RUNNING || state == TaskState.QUEUED)) {
-                    MuButton("Stop this ${t.role}", { send(RemoteMessage.Stop(crew.conversation, t.id), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
+            Column(Modifier.padding(vertical = NuGrid.unit)) {
+                Words(crew.title + if (crew.over) " · over" else "", medium = true)
+                if (crew.limit.isNotBlank()) Words(crew.limit, quiet = true)
+                crew.tasks.forEach { t ->
+                    val state = TaskState.entries.firstOrNull { it.name.lowercase() == t.state }
+                    Words("${t.role} · ${state?.word ?: t.state}" + if (t.progress.isNotBlank()) " · ${t.progress}" else "", maxLines = 2)
+                    if (t.report.isNotBlank()) Words(t.report, quiet = true, maxLines = 6)
+                    if (!crew.over && (state == TaskState.RUNNING || state == TaskState.QUEUED)) {
+                        Action("Stop this ${t.role}", { send(RemoteMessage.Stop(crew.conversation, t.id), "") }, Modifier.flushStart(), enabled = !busy)
+                    }
                 }
+                if (!crew.over) Action("Stop the crew", { send(RemoteMessage.Stop(crew.conversation), "") }, Modifier.flushStart(), enabled = !busy)
             }
-            if (!crew.over) MuButton("Stop the crew", { send(RemoteMessage.Stop(crew.conversation), "") }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
         }
     }
 }
@@ -182,14 +201,16 @@ private fun StartCrew(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
         m == null || m !in 1..CrewForm.MAX_MINUTES -> "Between 1 and ${CrewForm.MAX_MINUTES} minutes."
         else -> null
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldLabel("Start a crew", hint = "Under a profile saved on your desk; what it may do is set there.")
-        Small(if (feed.deckName.isBlank()) "No deck is open on your desk." else "On ${feed.deckName}, the deck open on your desk.")
-        MuSelect(profile, feed.profiles, { it.name }, { profile = it }, Modifier.fillMaxWidth())
-        MuInput(brief, { brief = it.take(RemoteMessages.MOST / 2) }, Modifier.fillMaxWidth(), placeholder = "What to do")
-        MuInput(minutes, { minutes = it.filter(Char::isDigit).take(4) }, placeholder = "minutes", mono = true)
-        why?.let { Small(it) }
-        MuButton("Start", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0, deck = feed.deck, deckName = feed.deckName), ""); brief = "" }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy && why == null)
+    Labelled("Start a crew") {
+        Words("Under a profile saved on your desk; what it may do is set there.", quiet = true)
+        Words(if (feed.deckName.isBlank()) "No deck is open on your desk." else "On ${feed.deckName}, the deck open on your desk.")
+        Choice.menu(profile, feed.profiles, { it.name }, { profile = it }, name = "Profile")
+        Field(brief, { brief = it.take(RemoteMessages.MOST / 2) }, Modifier.fillMaxWidth(), label = "What to do")
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+            Field(minutes, { minutes = it.filter(Char::isDigit).take(4) }, Modifier.width(96.dp), label = "Minutes")
+            Action("Start the crew", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0, deck = feed.deck, deckName = feed.deckName), ""); brief = "" }, primary = true, enabled = !busy && why == null, reason = why)
+        }
+        why?.let { Words(it, quiet = true) }
     }
 }
 
@@ -197,31 +218,34 @@ private fun StartCrew(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
 @Composable
 private fun Schedules(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
     if (feed.schedules.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldLabel("Schedules")
+    Labelled("Schedules") {
         feed.schedules.forEach { s ->
             // The schedule's whole card, and the print worked out from it here (the red team on 680dbe9c). A desk that sent no
             // schedule (older) offers nothing to sign.
             val whole = s.schedule
-            if (s.tooLong) {
-                Body(s.brief)
-                Small(TOO_LONG)
-                return@forEach
-            }
-            if (whole == null) {
-                Body(s.brief)
-                Small("Update Neue on your computer to act on this schedule from here.")
-                return@forEach
-            }
-            val card = ScheduleCards.card(whole)
-            val print = ScheduleCards.print(whole)
-            Body(whole.brief)
-            Small(card)
-            Small(s.rhythm + (if (s.paused) " · paused" else "") + if (s.runsHere) "" else " · not confirmed on the desk")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val op = if (s.paused) "resume" else "pause"
-                MuButton(op.replaceFirstChar(Char::uppercase), { send(RemoteMessage.Schedule(s.id, op, print), "") }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !busy)
-                if (!s.runsHere) MuButton("Confirm", { send(RemoteMessage.Schedule(s.id, "confirm", print), card) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy)
+            Column(Modifier.padding(vertical = NuGrid.unit)) {
+                when {
+                    s.tooLong -> {
+                        Words(s.brief, medium = true)
+                        Words(TOO_LONG, quiet = true)
+                    }
+                    whole == null -> {
+                        Words(s.brief, medium = true)
+                        Words("Update Neue on your computer to act on this schedule from here.", quiet = true)
+                    }
+                    else -> {
+                        val card = ScheduleCards.card(whole)
+                        val print = ScheduleCards.print(whole)
+                        Words(whole.brief, medium = true)
+                        Words(card)
+                        Words(s.rhythm + (if (s.paused) " · paused" else "") + if (s.runsHere) "" else " · not confirmed on the desk", quiet = true)
+                        FlowRow(Modifier.flushStart()) {
+                            val op = if (s.paused) "resume" else "pause"
+                            Action(op.replaceFirstChar(Char::uppercase), { send(RemoteMessage.Schedule(s.id, op, print), "") }, enabled = !busy)
+                            if (!s.runsHere) Action("Confirm", { send(RemoteMessage.Schedule(s.id, "confirm", print), card) }, primary = true, enabled = !busy)
+                        }
+                    }
+                }
             }
         }
     }

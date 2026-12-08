@@ -16,13 +16,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.site.SitePublish
-import com.kaiharimoto.neue.kit.Body
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.theme.Mu
 
@@ -133,20 +135,21 @@ fun SitePublishDialog(site: SitePublisher) {
         close,
         width = 520.dp,
         footer = {
-            MuButton("Cancel", close, variant = BtnVariant.GHOST)
-            MuButton(
-                if (state.deck == deckId) "Update it" else "Publish",
+            Action("Cancel", close)
+            Action(
+                if (state.deck == deckId) "Update the guide" else "Publish the guide",
                 { site.publish(deckId); close() },
-                variant = BtnVariant.PRIMARY,
+                primary = true,
                 enabled = site.ready && book != null && site.working == null && site.foreign != null,
                 reason = site.problem ?: site.working ?: if (book == null) "This deck has no guide yet" else if (site.foreign == null) "Reading the repository" else null,
             )
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            site.problem?.let { Body(it) }
+        // One form (§6.13): what happens first, in Medium when it cannot; then what goes, what stays and who reads it.
+        Form {
+            site.problem?.let { Words(it, medium = true) }
             if (site.problem == null) {
-                Body(
+                Words(
                     "“$title” goes up at ${SitePublish.shownAt(state)}" + when {
                         state.deck == deckId -> ", over the copy there now."
                         state.deck.isNotBlank() -> ", in place of “${state.title}”."
@@ -154,11 +157,13 @@ fun SitePublishDialog(site: SitePublisher) {
                     },
                 )
             }
-            site.foreign?.let { SitePublish.replacing(it) }?.takeIf { it.isNotEmpty() }?.let { Body(it) }
-            site.foreignProblem?.let { Small(it, color = c.ink70) }
-            Small("What goes: every chapter as the reader shows it, and every card in the artwork you chose. One page, fonts and pictures inside it.", color = c.ink70)
-            Small("What stays here: your notes and highlights, and Heavy Swarm's chapters.", color = c.ink70)
-            Small("Anyone with the address can read it. Where the guide quotes a course someone sells, check they are happy for it to be public.", color = c.ink70)
+            site.foreign?.let { SitePublish.replacing(it) }?.takeIf { it.isNotEmpty() }?.let { Words(it, medium = true) }
+            site.foreignProblem?.let { Words(it, quiet = true) }
+            Column {
+                Words("What goes: every chapter as the reader shows it, and every card in the artwork you chose. One page, fonts and pictures inside it.", quiet = true)
+                Words("What stays here: your notes and highlights, and Heavy Swarm's chapters.", quiet = true)
+                Words("Anyone with the address can read it. Where the guide quotes a course someone sells, check they are happy for it to be public.", quiet = true)
+            }
         }
     }
 }

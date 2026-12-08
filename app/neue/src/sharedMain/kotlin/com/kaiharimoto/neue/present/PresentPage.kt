@@ -46,6 +46,7 @@ import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.EmptyState
@@ -62,7 +63,6 @@ import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.MuSelect
 import com.kaiharimoto.neue.kit.MuSwitch
 import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.present.paint.SlideContext
@@ -106,8 +106,8 @@ fun PresentPage(h: NeueHolders) {
             { present.confirmDelete = null },
             description = "Its slides, notes and takes go. Its pictures stay until no presentation uses them.",
             footer = {
-                MuButton("Keep it", { present.confirmDelete = null }, variant = BtnVariant.GHOST)
-                MuButton("Delete", { present.delete(p); present.confirmDelete = null }, variant = BtnVariant.PRIMARY, icon = Icons.Trash)
+                Action("Keep it", { present.confirmDelete = null })
+                Action("Delete it", { present.delete(p); present.confirmDelete = null }, primary = true)
             },
         ) {}
     }

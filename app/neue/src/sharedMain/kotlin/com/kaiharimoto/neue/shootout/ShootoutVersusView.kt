@@ -54,23 +54,26 @@ import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Breathe
 import com.kaiharimoto.neue.kit.EmptyState
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.H2
 import com.kaiharimoto.neue.kit.HRule
 import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.MicroLink
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.MuSelect
 import com.kaiharimoto.neue.kit.RowText
 import com.kaiharimoto.neue.kit.SectionTitle
 import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.present.SEARCH_DEBOUNCE_MS
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -242,11 +245,12 @@ internal fun SubstituteChooser(h: NeueHolders) {
         scrolls = false,
         description = v.card?.let { "It takes the place of every copy of ${nameOf(h, it)}." },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MuInput(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Search by name, or text: what it says")
-            if (results.isEmpty()) Help(if (query.isBlank()) "Your side deck has no Main Deck card: type a card's name." else "No card matches.")
-            else if (query.trim().length < 2) Help("From your side deck")
-            LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxWidth().height(420.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Form {
+            Field(query, { query = it }, Modifier.fillMaxWidth(), label = "Search", placeholder = "A name, or text: what it says")
+            // What the cards below are, named over them; the grid keeps its height so the dialog never jumps as you type.
+            Label(if (query.trim().length < 2) "From your side deck" else "Cards")
+            if (results.isEmpty()) Words(if (query.isBlank()) "Your side deck has no Main Deck card: type a card's name." else "No card matches.", quiet = true)
+            LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxWidth().height(420.dp), horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2), verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
                 items(results, key = { it.id.value }) { card ->
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(CARD_RATIO)

@@ -21,25 +21,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.duel.DuelAction
-import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.net.PairCode
 import com.kaiharimoto.mastertool.core.duel.net.Windows
-import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.qr.QrMatrix
 import com.kaiharimoto.neue.qr.QrPicture
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.delay
 
 /** The words for each response-window setting. */
@@ -111,40 +113,41 @@ internal fun NetBar(h: NeueHolders, duels: Duels, overlay: Boolean = false) {
  */
 @Composable
 internal fun OnlineSetup(h: NeueHolders, duels: Duels, hosting: Boolean, mine: () -> SeatSetup) {
-    val c = Mu.colors
     val prefs = h.neue.prefs.duel
     var code by remember { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FieldLabel("Response windows")
-        Segmented(prefs.windows, Windows.ALL, ::windowsLabel, { v -> h.neue.update { it.copy(duel = it.duel.copy(windows = v)) } }, small = true)
-        Help("When the other player's move opens a window, the table holds for your Respond or Pass. Chat, pings and Thinking never wait.")
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Small("Pass by myself after", color = c.ink70)
-            Segmented(prefs.autoPass, listOf(0, 5, 10, 20), { if (it == 0) "Never" else "$it s" }, { v -> h.neue.update { it.copy(duel = it.duel.copy(autoPass = v)) } }, small = true)
-        }
-        if (hosting) {
-            val shared = duels.netCode
-            if (duels.role == Duels.NetRole.HOST && shared != null) {
-                FieldLabel("The table's code")
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Parts of New duel's form, a line apart: no column of their own.
+    Labelled("Response windows") {
+        Choice.row(prefs.windows, Windows.ALL, ::windowsLabel, { v -> h.neue.update { it.copy(duel = it.duel.copy(windows = v)) } }, Modifier.flushStart())
+        Words("When the other player's move opens a window, the table holds for your Respond or Pass. Chat, pings and Thinking never wait.", quiet = true)
+    }
+    Labelled("Pass by myself after") { Choice.row(prefs.autoPass, listOf(0, 5, 10, 20), { if (it == 0) "Never" else "$it s" }, { v -> h.neue.update { it.copy(duel = it.duel.copy(autoPass = v)) } }, Modifier.flushStart()) }
+    if (hosting) {
+        val shared = duels.netCode
+        if (duels.role == Duels.NetRole.HOST && shared != null) {
+            Labelled("The table's code") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+                    // The code is one figure (§6.19); the QR is content, black on white, with no frame of its own.
                     val matrix = remember(shared) { QrMatrix.of(PairCode.qr(shared)) }
-                    if (matrix != null) Box(Modifier.size(120.dp).border(1.dp, c.ink)) { QrPicture(matrix, Modifier.size(120.dp)) }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Mono(shared, color = c.ink, size = 22.sp)
-                        Help("Read it out, or show the QR. The other player joins from New duel › Join, on the same Wi-Fi.")
-                        Small(duels.netStatus ?: "", color = c.ink70)
+                    if (matrix != null) QrPicture(matrix, Modifier.size(120.dp))
+                    Column {
+                        Title(shared)
+                        Words("Read it out, or show the QR. The other player joins from New duel › Join, on the same Wi-Fi.", quiet = true)
+                        duels.netStatus?.let { Words(it) }
                     }
                 }
-            } else {
-                Help("Opens this device to the local network for one other player. Your deck sits at your seat; theirs comes with them.")
-                MuButton("Open the table", { duels.host(mine()) }, variant = BtnVariant.PRIMARY)
             }
         } else {
-            FieldLabel("The table's code")
-            MuInput(code, { code = it }, Modifier.fillMaxWidth(), placeholder = "K7Q2-M9XA-3FBCP", mono = true, onSubmit = { duels.join(code, mine()) })
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                MuButton("Join", { duels.join(code, mine()) }, variant = BtnVariant.PRIMARY, enabled = PairCode.decode(code) != null, reason = "Type the code the host shows")
-                Small(duels.netStatus.takeIf { duels.role == Duels.NetRole.GUEST } ?: "", color = c.ink70)
+            Column {
+                Words("Opens this device to the local network for one other player. Your deck sits at your seat; theirs comes with them.", quiet = true)
+                Action("Open the table", { duels.host(mine()) }, Modifier.flushStart(), primary = true)
+            }
+        }
+    } else {
+        Column {
+            Field(code, { code = it }, Modifier.fillMaxWidth(), label = "The table's code", placeholder = "K7Q2-M9XA-3FBCP", onSubmit = { duels.join(code, mine()) })
+            Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+                Action("Join the table", { duels.join(code, mine()) }, primary = true, enabled = PairCode.decode(code) != null, reason = "Type the code the host shows")
+                duels.netStatus.takeIf { duels.role == Duels.NetRole.GUEST }?.let { Words(it, Modifier.padding(horizontal = NuGrid.unit)) }
             }
         }
     }

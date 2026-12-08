@@ -444,7 +444,32 @@ events' own times are 60 ms apart), cancelled, or read as a scroll. The trace no
   is gone); the seminars' start, list and reader (the recording plates above them are the page's chrome, left for it). Shots
   `slice-5/{crew-start,swarm-start,seminar-start,seminars}-{paper,before}`; the studio's `--open=swarm-start|seminar-start|
   seminars`. The kit 1,642 → 1,608.
-- Next: the other ~35 `MuDialog` sites and 31 menu files, board by board, with shots.
+- **Shootout, the Mapper, the Duel page, the phone's remote, the site, the Lounge, the World** (eighteen sites): Shootout's
+  hands behind a number (a trial a part; its date and stratum quiet, the verdict a Label; Erase asks with the primary last),
+  Into the guide (each line a `Toggle(bar = true)` named Write), the substitute picker, Trust (one form: the answer in Medium,
+  the switch, then the parts — the ceiling in Medium when it caps the bar, the kinds with their bars as data, the bar and Sure
+  from as menus, the audits, the details) and the rubric; the Mapper's Map again (the runs in the footer, `RunButtons`
+  deleted), Save as puzzle (goals as words that stay on), Compare with… (Measured by, Against, the cut cards, Add, Copies;
+  the result's three Titles; running is `Working` with the hands as its figure; its `return@Column`s became a `when`) and
+  Search the ratios (a call is a Label, a better one in ink; no badge); New duel (where, each seat's deck and name, the online
+  part's code a Title by its QR with no frame), Ai and combos (three blocks, each led by its name in Medium; every setting a
+  `Labelled` with its help inside), Replays (column heads Labels with no rule; the chart stays, §6.19), Teach Ai and Ai vs
+  Ai (each seat a part; More options an action that opens); the phone's Your desk and its Heavy Swarm section (each section
+  a `Labelled`; every `return@forEach` out of a composable loop an `else`; the signing action last); Publish the guide; the
+  Lounge's two; the World's new file, rename and delete (a path keeps the code face, §6.5 B). **`Choice.menu` takes no
+  `flushStart`**: it has no side pad of its own, so the modifier pulled it a word's pad left of its label (seen in the first
+  Trust shot, fixed before the push). Shots `slice-5/{so-trust,so-rubric,so-trials,map-compare,map-compared,map-ratios,
+  duel-setup,duel-ai,duel-records,duel-match,duel-puzzle,lounge}-{paper,before}`, `duel-setup-ink`, `so-trust-ink`; the
+  studio's `--open=duel-setup|duel-ai|trials|compare|save-puzzle`. The ratchet: the kit 1,608 → 1,414, boxes and lines 493
+  → 476, one family 354 → 344, icons 180 → 179, three sizes 129 → 128, glyphs the family lacks 88 → 86.
+- **The tablet's drifting double-tap, df3b85e's red**: the trace now names every touch's end, and the second press left no
+  line at all on the main deck's surface — not a tap, not a hold, not a cancel's — though it landed where the green run's
+  did, on the neighbour at (772, 424). So no deck card's handler took that press (a press something above has spent is not
+  a card's; a cancelled gesture writes nothing). Two lines more for the next red, still tracing only: every press a deck
+  card hears (`down …`, before it is read), and every finger press as it leaves the window's last pass with whether
+  anything spent it (`window press … spent=`, `pressTrace` in `WindowPointer.kt`); the ring holds 24 lines now.
+- Next: the other ~20 `MuDialog` sites (Present's New, modules and takes; the art crop; pictures; the palette; Settings;
+  the search pop-out) and the 31 menu files, board by board, with shots.
 
 ## 3. What is decided, and why
 

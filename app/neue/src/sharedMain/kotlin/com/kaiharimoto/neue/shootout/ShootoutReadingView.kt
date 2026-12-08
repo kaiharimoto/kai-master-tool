@@ -24,19 +24,24 @@ import com.kaiharimoto.mastertool.core.shootout.bench.WriteUpEntry
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPriors
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.readProblem
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Body
 import com.kaiharimoto.neue.kit.Breathe
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.HRule
 import com.kaiharimoto.neue.kit.Help
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuCheckbox
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.RowText
 import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 
 /*
  * Ai reads the deck first, and the results go into the guide (Phase S, S4.3; `docs/phases/S.md` §6 1, §6 4).
@@ -146,23 +151,25 @@ internal fun WriteUpDialog(h: NeueHolders, lines: List<WriteUpEntry>) {
         "Into the guide of ${s.deckName}", { s.deckReading.writeUp = null }, width = 760.dp,
         description = "What the hands have called, each line written from the results with its proof kept beside the guide. A change to the deck marks them stale; writing again replaces these lines.",
         footer = {
-            MuButton("Cancel", { s.deckReading.writeUp = null }, variant = BtnVariant.GHOST)
-            MuButton(
+            Action("Cancel", { s.deckReading.writeUp = null })
+            Action(
                 "Write ${chosen.size} line${if (chosen.size == 1) "" else "s"}", { s.deckReading.keepWriteUp(lines.filterIndexed { i, _ -> i in chosen }) },
-                variant = BtnVariant.PRIMARY, enabled = chosen.isNotEmpty(), reason = "Tick a line to write",
+                primary = true, enabled = chosen.isNotEmpty(), reason = "Turn on a line to write",
             )
         },
     ) {
-        lines.forEachIndexed { i, line ->
-            key(i) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                    MuCheckbox(i in chosen, { on -> chosen = if (on) chosen + i else chosen - i })
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Small(line.text, color = c.ink)
-                        Micro("Proof: Shootout · ${line.proof.excerpt}", color = c.ink45)
+        // Each line a part (§6.13): the word that stays on while it will be written, flush, then the line and its proof.
+        Form {
+            lines.forEachIndexed { i, line ->
+                key(i) {
+                    Row(Modifier.fillMaxWidth().flushStart(), horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2), verticalAlignment = Alignment.Top) {
+                        Toggle(i in chosen, { on -> chosen = if (on) chosen + i else chosen - i }, name = "Write", bar = true)
+                        Column(Modifier.weight(1f)) {
+                            Words(line.text)
+                            Words("Proof: Shootout · ${line.proof.excerpt}", quiet = true)
+                        }
                     }
                 }
-                HRule()
             }
         }
     }

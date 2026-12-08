@@ -1,8 +1,6 @@
 package com.kaiharimoto.neue.mapper
 
 import com.kaiharimoto.neue.cursor.FocusMark
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -35,24 +33,29 @@ import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.PuzzleSolve
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Breathe
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.H2
 import com.kaiharimoto.neue.kit.HRule
 import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.Numeral
-import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.VRule
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Inverted
 import com.kaiharimoto.neue.theme.Mu
 
 /*
@@ -214,34 +217,21 @@ internal fun SavePuzzleDialog(h: NeueHolders) {
         width = 520.dp,
         description = "The table as it stands, kept with a goal for the seat whose turn it is. Solve it on the Mapper's Puzzles tab.",
         footer = {
-            MuButton("Cancel", { z.saving = false }, variant = BtnVariant.GHOST)
-            MuButton("Save", { goal?.let { z.save(it, title) } }, variant = BtnVariant.PRIMARY, enabled = why == null && goal != null, reason = why)
+            Action("Cancel", { z.saving = false })
+            Action("Save puzzle", { goal?.let { z.save(it, title) } }, primary = true, enabled = why == null && goal != null, reason = why)
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (why != null) Small(why, color = c.ink)
-            Micro("Its name", color = c.ink45)
-            MuInput(title, { title = it }, Modifier.fillMaxWidth(), placeholder = h.duel.shown?.state?.turn?.let { "Turn $it" }.orEmpty())
-            Micro("The goal, by the end of the turn", color = c.ink45)
-            BoardGoals.kinds.forEach { k ->
-                key(k.key) {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .cursorPointer(caption = "Choose").muClickable { kind = k }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FocusMark(k.key == kind.key, Modifier.padding(end = 8.dp))
-                        Small(k.words.replace(" N ", " $count "), color = c.ink)
-                    }
+        Form {
+            if (why != null) Words(why, medium = true)
+            Field(title, { title = it }, Modifier.fillMaxWidth(), label = "Its name", placeholder = h.duel.shown?.state?.turn?.let { "Turn $it" }.orEmpty())
+            // One goal of several, each a word that stays on while chosen (§6.5 A), one under another and flush.
+            Labelled("The goal, by the end of the turn") {
+                BoardGoals.kinds.forEach { k ->
+                    key(k.key) { Action(k.words.replace(" N ", " $count "), { kind = k }, Modifier.flushStart(), toggled = k.key == kind.key, caption = "Choose") }
                 }
             }
-            if (kind.counted) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Small("At least", color = c.ink)
-                    Segmented(count, (1..5).toList(), { it.toString() }, { count = it }, small = true)
-                }
-            }
-            Help("What the search will know of their cards is what you see of them now.")
+            if (kind.counted) Labelled("At least") { Choice.row(count, (1..5).toList(), { it.toString() }, { count = it }, Modifier.flushStart()) }
+            Words("What the search will know of their cards is what you see of them now.", quiet = true)
         }
     }
 }

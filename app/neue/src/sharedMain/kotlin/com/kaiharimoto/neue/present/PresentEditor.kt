@@ -49,6 +49,7 @@ import com.kaiharimoto.mastertool.core.ai.text.MicroCaps
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskScope
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.present.record.keyFor
 import com.kaiharimoto.neue.present.record.record
 import com.kaiharimoto.mastertool.core.input.PresentAction
@@ -513,11 +514,11 @@ private fun FromGroupsDialog(h: NeueHolders, p: Presentation) {
         { present.confirmFromGroups = false },
         description = "This replaces the $n deck slides with one for each group, as a new profile has. Their notes, builds and anything added to them go with them; Undo brings them back.",
         footer = {
-            MuButton("Keep them", { present.confirmFromGroups = false }, variant = BtnVariant.GHOST)
-            MuButton("Make them again", {
+            Action("Keep them", { present.confirmFromGroups = false })
+            Action("Make them again", {
                 present.confirmFromGroups = false
                 present.open?.let { o -> present.commit(PresentEdits.stepsFromGroups(o), "Deck slides from groups") }
-            }, variant = BtnVariant.PRIMARY)
+            }, primary = true)
         },
     ) {}
 }

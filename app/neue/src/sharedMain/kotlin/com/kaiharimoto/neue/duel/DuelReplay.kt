@@ -1,15 +1,12 @@
 package com.kaiharimoto.neue.duel
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,7 +25,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.coach.Judged
 import com.kaiharimoto.mastertool.core.duel.coach.Mark
 import com.kaiharimoto.mastertool.core.duel.coach.MarkCount
@@ -41,12 +38,14 @@ import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.neue.ai.avatar.AiName
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Badge
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.HRule
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.Mono
@@ -56,8 +55,12 @@ import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.RowText
 import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.delay
 
 private fun kbd(a: DeskAction) = DeskShortcuts.chordFor(a)?.let(DeskShortcuts::kbd)
@@ -301,14 +304,10 @@ private val TALLY_WEIGHTS = listOf(0.9f, 1.1f, 1.1f, 1.1f, 1.2f)
 /** A micro-caps header strip over a ruled table (the kit's §12): [cells] side by side, or one [label] across. */
 @Composable
 private fun TallyHead(cells: List<String>) {
-    val c = Mu.colors
-    Row(
-        Modifier.fillMaxWidth().drawBehind { drawLine(c.ink, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (cells.size == 1) Micro(cells.single(), Modifier.weight(1f), color = c.ink70)
-        else cells.forEachIndexed { i, t -> Micro(t, Modifier.weight(TALLY_WEIGHTS[i]), color = c.ink70) }
+    // Column heads are Labels (§6.5): no rule under them, the space below says where the rows begin.
+    Row(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit), horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+        if (cells.size == 1) Label(cells.single(), Modifier.weight(1f))
+        else cells.forEachIndexed { i, t -> Label(t, Modifier.weight(TALLY_WEIGHTS[i])) }
     }
 }
 
@@ -325,18 +324,17 @@ private fun ResultsTable(scores: List<DuelResults.Score>, aiName: String) {
         scores.forEach { s ->
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (phone) {
-                    Small(DuelResults.words(s, aiName), color = c.ink70)
+                    Words(DuelResults.words(s, aiName))
                 } else {
                     val cells = DuelResults.cells(s, aiName)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(cells.against, cells.result, cells.aiSaw, cells.theySaw, cells.first).forEachIndexed { i, t ->
-                            Small(t, Modifier.weight(TALLY_WEIGHTS[i]), color = if (i == 0) c.ink else c.ink70)
+                            Words(t, Modifier.weight(TALLY_WEIGHTS[i]), quiet = i != 0)
                         }
                     }
-                    cells.note?.let { Help(it) }
+                    cells.note?.let { Words(it, quiet = true) }
                 }
             }
-            HRule()
         }
     }
 }
@@ -348,8 +346,7 @@ private fun MatchesTable(matches: List<DuelResults.MatchScore>) {
     Column {
         TallyHead(listOf("Ai vs Ai"))
         matches.forEach { m ->
-            Small(DuelResults.matchWords(m), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = c.ink70)
-            HRule()
+            Words(DuelResults.matchWords(m), Modifier.fillMaxWidth().padding(vertical = NuGrid.unit))
         }
     }
 }
@@ -371,58 +368,55 @@ internal fun ReplayLibrary(duels: Duels, aiName: String = "Ai", coach: Reviews? 
     // Ai vs Ai (two sessions, one a seat): counted apart, a line per pairing of models.
     val matches = remember(duels.results) { DuelResults.aiVsAi(duels.results) }
     MuDialog("Replays", { duels.libraryOpen = false }, width = 560.dp, description = "Every duel can be kept and watched again, a step, a phase or a turn at a time, either way — and edited, noted, or played on from any point.") {
+        // One form; where a rule stood between its blocks the space doubles (§6.13).
+        Form {
         if (duels.game != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuInput(name, { name = it }, Modifier.weight(1f), placeholder = "Name this duel", dense = true, onSubmit = { duels.saveReplay(name); name = "" })
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                Field(name, { name = it }, Modifier.weight(1f), label = "The duel in play", placeholder = "Its name", onSubmit = { duels.saveReplay(name); name = "" })
                 // A networked duel still going is two people's (R8): kept once it has ended.
                 val refusal = duels.keepRefusal
-                MuButton("Keep the duel in play", { duels.saveReplay(name); name = "" }, size = BtnSize.SM, variant = BtnVariant.PRIMARY, enabled = refusal == null, reason = refusal)
+                Action("Keep the duel", { duels.saveReplay(name); name = "" }, primary = true, enabled = refusal == null, reason = refusal)
             }
-            HRule()
+            Space()
         }
         if (scores.isNotEmpty() || matches.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AiName(aiName, c.ink)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                AiName(aiName, Mu.colors.ink)
                 if (scores.isNotEmpty()) ResultsTable(scores, aiName)
                 if (matches.isNotEmpty()) MatchesTable(matches)
             }
-            HRule()
+            Space()
         }
         if (months.isNotEmpty()) {
             MisplayChart(months)
-            HRule()
+            Space()
         }
         if (duels.replays.isEmpty()) {
-            Help("No replays yet. Keep a duel above and it is here to watch.")
+            Words("No replays yet. Keep a duel above and it is here to watch.", quiet = true)
         }
-        duels.replays.forEach { r ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // The replays a row each, together: a list is one part.
+        Column { duels.replays.forEach { r ->
+            Row(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
                 Column(Modifier.weight(1f)) {
-                    RowText(r.name, color = c.ink)
-                    Small(
-                        listOfNotNull(
+                    Words(r.name)
+                    Words(listOfNotNull(
                             java.text.SimpleDateFormat("d MMM yyyy, HH:mm").format(java.util.Date(r.saved)),
                             "${r.entries} steps",
                             r.decks.ifBlank { null },
                             if (r.parent != null) "a what-if" else null,
-                        ).joinToString(" · "),
-                        color = c.ink45,
-                    )
+                        ).joinToString(" · "), quiet = true)
                     coach?.books?.get(r.id)?.let { b ->
-                        Small(
-                            "Reviewed: " + MarkCount.of(b).words + when {
+                        Words("Reviewed: " + MarkCount.of(b).words + when {
                                 !b.fits(r.entries) -> " (edited since: review it again)"
                                 !b.complete -> " (stopped part way)"
                                 else -> ""
-                            },
-                            color = c.ink70,
-                        )
+                            })
                     }
                 }
-                MuButton("Watch", { duels.openReplay(r.id) }, size = BtnSize.SM)
-                MuButton("Delete", { duels.deleteReplay(r.id) }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Action("Delete", { duels.deleteReplay(r.id) })
+                Action("Watch", { duels.openReplay(r.id) }, goes = true)
             }
-            HRule()
+        } }
         }
     }
 }
@@ -436,13 +430,14 @@ private fun MisplayChart(months: List<MisplayRate.Month>) {
     val c = Mu.colors
     val shown = months.takeLast(MAX_MONTHS)
     val top = maxOf(10.0, shown.maxOf { it.range.second })
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        RowText("Your misplays by month", color = c.ink)
-        Help("Mistakes and blunders per 100 of your decisions, judged by the app's own search from your view of the table; the line is the range the count allows.")
+    // A chart of data stays a chart (§6.19); its name in Medium over it.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(NuGrid.unit)) {
+        Words("Your misplays by month", medium = true)
+        Words("Mistakes and blunders per 100 of your decisions, judged by the app's own search from your view of the table; the line is the range the count allows.", quiet = true)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
             shown.forEach { m ->
                 Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Micro(fmt(m.rate), color = c.ink)
+                    Label(fmt(m.rate))
                     Box(
                         Modifier.width(52.dp).height(72.dp).drawBehind {
                             val h = size.height
@@ -456,8 +451,8 @@ private fun MisplayChart(months: List<MisplayRate.Month>) {
                             drawLine(c.ink12, Offset(0f, h), Offset(size.width, h), 1.dp.toPx())
                         },
                     )
-                    Micro(m.label, color = c.ink70)
-                    Micro("${m.misplays}/${m.decisions}", color = c.ink45)
+                    Label(m.label)
+                    Label("${m.misplays}/${m.decisions}", quiet = true)
                 }
             }
         }
@@ -486,39 +481,32 @@ private fun LessonsDialog(review: ReviewView, onClose: () -> Unit) {
             "becomes a decision in the playbook of the deck ${review.aiName} played, which it reads at the table when the same cards are in " +
             "play. The search's numbers are its estimate of the turn, not a proof: keep what you agree with.",
         footer = {
-            MuButton("Close", onClose, variant = BtnVariant.GHOST)
-            MuButton(
-                "Keep all ${left.size}",
-                {
+            Action("Close", onClose)
+            Action("Keep all ${left.size}", {
                     said = review.keep(left)
                     gone = gone + left.map { it.ref }
-                },
-                variant = BtnVariant.PRIMARY,
-                enabled = left.isNotEmpty(),
-                reason = "Nothing left to keep",
-            )
+                }, primary = true, enabled = left.isNotEmpty(), reason = "Nothing left to keep")
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            said?.let { Small(it, color = c.ink70) }
-            if (left.isEmpty()) Help("Nothing left: every lesson is kept or put aside.", color = c.ink70)
+        // A lesson a part (§6.13): its title in Medium, the position quiet, the better choice in ink, and its two actions.
+        Form {
+            said?.let { Words(it, medium = true) }
+            if (left.isEmpty()) Words("Nothing left: every lesson is kept or put aside.", quiet = true)
             left.forEach { lesson ->
                 val d = lesson.draft
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    RowText(d.title.orEmpty(), color = c.ink)
-                    Small(d.situation.orEmpty(), color = c.ink70)
-                    Small("Better: " + d.choice.orEmpty(), color = c.ink)
-                    Small(d.why.orEmpty(), color = c.ink70)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MuButton(
-                            "Keep",
-                            {
+                key(lesson.ref) {
+                    Column {
+                        Words(d.title.orEmpty(), medium = true)
+                        Words(d.situation.orEmpty(), quiet = true)
+                        Words("Better: " + d.choice.orEmpty())
+                        Words(d.why.orEmpty(), quiet = true)
+                        Row(Modifier.flushStart()) {
+                            Action("Not now", { gone = gone + lesson.ref })
+                            Action("Keep", {
                                 said = review.keep(listOf(lesson))
                                 gone = gone + lesson.ref
-                            },
-                            size = BtnSize.SM,
-                        )
-                        MuButton("Not now", { gone = gone + lesson.ref }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                            })
+                        }
                     }
                 }
             }

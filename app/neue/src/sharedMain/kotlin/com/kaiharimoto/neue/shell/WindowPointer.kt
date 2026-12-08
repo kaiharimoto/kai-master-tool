@@ -241,3 +241,19 @@ internal class FoldedBars {
     var top: Int = 0
     var bottom: Int = 0
 }
+
+/**
+ * Every finger's press as it leaves the window's last pass — where it went down and whether anything under it spent it
+ * (the tablet's drifting double-tap, 2026-12-08: a press no deck card heard). Into the trace the emulator's walk reads;
+ * consuming nothing.
+ */
+internal fun Modifier.pressTrace(neue: NeueState): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Final)
+            if (event.type != PointerEventType.Press) continue
+            val change = event.changes.firstOrNull { it.byFinger && it.pressed && !it.previousPressed } ?: continue
+            neue.noteAction("window press ${change.uptimeMillis} at ${change.position.x.toInt()},${change.position.y.toInt()} spent=${change.isConsumed}")
+        }
+    }
+}

@@ -2800,6 +2800,13 @@ private suspend fun neueUiShot(map: Map<String, String>, scene: ImageComposeScen
         // The seminars: their start (with --save=true, so the deck can be recorded) and their list.
         "seminar-start" -> { h.seminars.asking = true; clock.run(40) }
         "seminars" -> { h.seminars.listOpen = true; clock.run(60) }
+        // The Duel page's New duel and Ai and combos (with --page=duel), Shootout's hands behind a number (with
+        // --shootout=demo), the Mapper's Compare with… before a run (with --mapper=demo), and Save as puzzle (with --duel=two).
+        "duel-setup" -> { h.duel.setupOpen = true; clock.run(40) }
+        "duel-ai" -> { h.duel.combosOpen = true; clock.run(40) }
+        "trials" -> { h.shootout.behind = com.kaiharimoto.mastertool.core.shootout.bench.Behind.All; clock.run(60) }
+        "compare" -> { h.mapper.comparing = true; clock.run(60) }
+        "save-puzzle" -> { h.puzzles.saving = true; clock.run(30) }
     }
     // --point=x,y (fractions): the pointer there at the end, for the cursor and its caption in the picture.
     map["point"]?.let { spec ->

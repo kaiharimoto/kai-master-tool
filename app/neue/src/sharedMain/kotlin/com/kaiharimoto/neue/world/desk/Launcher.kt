@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.world.desk
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.world.type.Body
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
@@ -42,14 +45,12 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.world.WorldEvent
 import com.kaiharimoto.mastertool.core.world.desk.AppRef
 import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
 import com.kaiharimoto.mastertool.core.world.desk.Notice
 import com.kaiharimoto.mastertool.core.world.desk.NoticeKind
 import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
-import com.kaiharimoto.mastertool.core.world.desk.WorldIcons
 import com.kaiharimoto.mastertool.core.world.desk.WorldNotices
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
@@ -72,11 +73,9 @@ import com.kaiharimoto.neue.kit.onPointer
 import com.kaiharimoto.neue.theme.Inverted
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
 import com.kaiharimoto.neue.world.newWorld
 import com.kaiharimoto.neue.world.system.openAddress
 import com.kaiharimoto.neue.world.system.openFile
-import com.kaiharimoto.neue.world.system.openInEditor
 import kotlinx.coroutines.delay
 
 /*
@@ -448,11 +447,11 @@ internal fun DeskDialogs(h: NeueHolders) {
             onDismiss = { desk.dialog = null },
             description = "${d.path} goes from this world. Its runs and pages stay.",
             footer = {
-                MuButton("Cancel", { desk.dialog = null }, variant = BtnVariant.SUBTLE)
-                MuButton("Delete", {
+                Action("Cancel", { desk.dialog = null })
+                Action("Delete it", {
                     desk.dialog = null
                     world.launch { world.delete(d.path, WorldEvent.YOU) }
-                })
+                }, primary = true)
             },
         ) {}
     }
@@ -473,11 +472,12 @@ private fun NameDialog(desk: WorldDeskState, title: String, hint: String, start:
         onDismiss = { desk.dialog = null },
         description = hint,
         footer = {
-            MuButton("Cancel", { desk.dialog = null }, variant = BtnVariant.SUBTLE)
-            MuButton(action, { submit() }, variant = BtnVariant.PRIMARY, enabled = name.isNotBlank(), reason = "Give it a name")
+            Action("Cancel", { desk.dialog = null })
+            Action(action, { submit() }, primary = true, enabled = name.isNotBlank(), reason = "Give it a name")
         },
     ) {
-        MuInput(name, { name = it }, Modifier.fillMaxWidth(), mono = true, focusRequester = focus, onSubmit = { submit() })
+        // A path is typed, so the field keeps the code face (§6.5 B: Mono for code alone).
+        Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Path", focusRequester = focus, onSubmit = { submit() }, textStyle = NuType.code(LocalMuFonts.current))
     }
 }
 

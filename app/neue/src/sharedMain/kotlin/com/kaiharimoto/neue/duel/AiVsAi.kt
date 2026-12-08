@@ -34,26 +34,29 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Breathe
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
 import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
 import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuGrid
 
 /** A deck a seat of the match can sit down with: the builder's, or one from the library. */
 private data class MatchDeck(val id: String?, val name: String, val deck: Deck)
@@ -145,52 +148,48 @@ internal fun AiVsAiDialog(h: NeueHolders) {
         rules = rules,
     )
     val problems = matchProblems(h, choice)
-    val gap = 16.dp
     MuDialog(
         "Ai vs Ai",
         { duels.matches.dialogOpen = false },
         width = 600.dp,
         description = "Two Ai players play each other, each seeing only its own hand, deck guide and combos. You watch both hands. Your own duel waits, untouched.",
         footer = {
-            // What it may spend, said before it starts, beside the button that spends it (the kit's §16.4): in tokens, and
+            // What it may spend, said before it starts, beside the action that spends it (the kit's §16.4): in tokens, and
             // in money at each seat's list prices with the table's date — or where to look when a model has none (finding 4).
             val dollars = if (choice.connections.size == 2) AiMatch.dollars(cost, choice.connections.map(DuelMatches::priceOf)) else null
-            Column(Modifier.align(Alignment.CenterVertically).padding(end = 8.dp)) {
-                Mono("≈ ${tokens(cost.estimate)} tokens${if (cost.capped) "" else " at most"} · stops at ${tokens(budget)}", color = c.ink70)
-                Mono(Prices.words(dollars), color = c.ink70)
+            Column(Modifier.weight(1f, fill = false).align(Alignment.CenterVertically).padding(end = NuGrid.unit * 2)) {
+                Words("≈ ${tokens(cost.estimate)} tokens${if (cost.capped) "" else " at most"} · stops at ${tokens(budget)}", quiet = true, maxLines = 1)
+                Words(Prices.words(dollars), quiet = true, maxLines = 1)
             }
-            MuButton("Cancel", { duels.matches.dialogOpen = false }, variant = BtnVariant.GHOST)
-            MuButton(
+            Action("Cancel", { duels.matches.dialogOpen = false })
+            Action(
                 if (pairs > 0 && blank != null) "Start $pairs pairs" else "Start the match",
                 {
                     val seat = blank
                     val why = if (pairs > 0 && seat != null) h.brainPairs.start(choice, seat, pairs) else startAiVsAi(h, choice)
                     if (why != null) h.neue.note = Note(why) else duels.matches.dialogOpen = false
                 },
-                variant = BtnVariant.PRIMARY,
+                primary = true,
                 enabled = problems.isEmpty(),
                 reason = problems.firstOrNull(),
             )
         },
     ) {
-        // The seats, bottom then top: each its deck and its connection.
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        // One form (§6.13): a seat a block, each its deck and its connection named over them; then the match's bounds.
+        Form {
             listOf(near, 1 - near).forEach { i ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Micro(if (i == near) "Bottom seat" else "Top seat", color = c.ink)
+                // A seat a block, led by its name in Medium (as Ai and combos' blocks), its two parts a gutter apart.
+                Column(verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                    Words(if (i == near) "Bottom seat" else "Top seat", medium = true)
                     val deckField: @Composable (Modifier) -> Unit = { m ->
-                        Column(m) {
-                            FieldLabel("Deck")
-                            MuSelect(deck[i].value, decks, { it.name }, { deck[i].value = it }, Modifier.fillMaxWidth())
-                        }
+                        Labelled("Deck", m) { Choice.menu(deck[i].value, decks, { it.name }, { deck[i].value = it }, name = "Deck") }
                     }
                     val connField: @Composable (Modifier) -> Unit = { m ->
-                        Column(m) {
-                            FieldLabel("Connection")
-                            MuSelect(conn[i].value, connections, { it?.let(::connectionWords) ?: "—" }, { conn[i].value = it }, Modifier.fillMaxWidth())
+                        Labelled("Connection", m) {
+                            Choice.menu(conn[i].value, connections, { it?.let(::connectionWords) ?: "—" }, { conn[i].value = it }, name = "Connection")
                             if (conn[i].value?.provider == DuelMatches.SEARCH_PROVIDER) {
                                 val st = SearchPlayer.Strength.of(h.neue.prefs.duel.aiStrength)
-                                Help("Searches every line the written effects allow: ${st.label}, ${"%,d".format(st.moves)} engine moves over ${st.worlds} guesses at the other hand a decision. A card with no written effect plays as its printed facts.")
+                                Words("Searches every line the written effects allow: ${st.label}, ${"%,d".format(st.moves)} engine moves over ${st.worlds} guesses at the other hand a decision. A card with no written effect plays as its printed facts.", quiet = true)
                             }
                         }
                     }
@@ -198,79 +197,70 @@ internal fun AiVsAiDialog(h: NeueHolders) {
                         deckField(Modifier.fillMaxWidth())
                         connField(Modifier.fillMaxWidth())
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
                             deckField(Modifier.weight(1f))
                             connField(Modifier.weight(1f))
                         }
                     }
                 }
             }
-        }
-        // The match's bounds.
-        Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+            Space()
+            // The match's bounds.
             val turnField: @Composable (Modifier) -> Unit = { m ->
-                Column(m, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FieldLabel("Turns at most")
-                    Segmented(turns, listOf(6, 12, 20, 40), { "$it" }, { turns = it }, if (phone) Modifier.fillMaxWidth() else Modifier, small = true, fill = phone)
-                    Help("Then a draw by limit.")
+                Labelled("Turns at most", m) {
+                    Choice.row(turns, listOf(6, 12, 20, 40), { "$it" }, { turns = it }, Modifier.flushStart())
+                    Words("Then a draw by limit.", quiet = true)
                 }
             }
             val budgetField: @Composable (Modifier) -> Unit = { m ->
-                Column(m, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FieldLabel("Token budget")
-                    Segmented(budget, AiMatch.BUDGETS, { tokens(it) }, { chosenBudget = it }, if (phone) Modifier.fillMaxWidth() else Modifier, small = true, fill = phone)
-                    Help("Both players together.")
+                Labelled("Token budget", m) {
+                    Choice.row(budget, AiMatch.BUDGETS, { tokens(it) }, { chosenBudget = it }, Modifier.flushStart())
+                    Words("Both players together.", quiet = true)
                 }
             }
             if (phone) {
                 turnField(Modifier.fillMaxWidth())
                 budgetField(Modifier.fillMaxWidth())
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
                     turnField(Modifier.weight(1f))
                     budgetField(Modifier.weight(1f))
                 }
             }
             // Where the cap still bites, said on its own line.
-            if (cost.capped) Small("— ${tokens(budget)} stops it at about turn ${AiMatch.stopsAt(budget)}, decided on life points.", color = c.ink)
-            MicroLink(if (more) "Fewer options ▾" else "More options ▸", { more = !more })
+            if (cost.capped) Words("${tokens(budget)} stops it at about turn ${AiMatch.stopsAt(budget)}, decided on life points.", medium = true)
+            Action(if (more) "Fewer options" else "More options", { more = !more }, Modifier.flushStart(), opens = !more)
             if (more) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FieldLabel("Seed")
-                    MuInput(seed, { seed = it.filter(Char::isDigit).take(12) }, Modifier.fillMaxWidth(), placeholder = "A fresh one each match")
-                    Help("The same seed deals the same hands.")
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FieldLabel("Response windows")
-                    Segmented(
+                Field(seed, { seed = it.filter(Char::isDigit).take(12) }, Modifier.fillMaxWidth(), label = "Seed", placeholder = "A fresh one each match")
+                Words("The same seed deals the same hands.", quiet = true)
+                Labelled("Response windows") {
+                    Choice.row(
                         windows, listOf(Windows.FULL, Windows.SUMMONS, Windows.ACTIVATIONS),
                         { when (it) { Windows.FULL -> "Attacks and phases too"; Windows.SUMMONS -> "Summons too"; else -> "On activations" } }, { windows = it },
-                        if (phone) Modifier.fillMaxWidth() else Modifier, small = true, fill = phone,
+                        Modifier.flushStart(),
                     )
-                    Help("When the other player is asked whether it responds.")
+                    Words("When the other player is asked whether it responds.", quiet = true)
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FieldLabel("Without its brain")
-                    Segmented(
-                        blank ?: -1, listOf(-1, 0, 1), { if (it < 0) "Both with it" else "${names[it]} without" }, { blank = it.takeIf { s -> s >= 0 } },
-                        if (phone) Modifier.fillMaxWidth() else Modifier, small = true, fill = phone,
-                    )
-                    Help("A seat without its brain plays with no guide, playbook or study. Played on the same seed both ways, Test scores pairs the two: does the brain help.")
+                Labelled("Without its brain") {
+                    Choice.row(blank ?: -1, listOf(-1, 0, 1), { if (it < 0) "Both with it" else "${names[it]} without" }, { blank = it.takeIf { s -> s >= 0 } }, Modifier.flushStart())
+                    Words("A seat without its brain plays with no guide, playbook or study. Played on the same seed both ways, Test scores pairs the two: does the brain help.", quiet = true)
                 }
                 if (blank != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FieldLabel("Pairs, played by themselves")
-                        Segmented(pairs, BrainPairs.COUNTS, { if (it == 0) "Off" else "$it" }, { pairs = it }, if (phone) Modifier.fillMaxWidth() else Modifier, small = true, fill = phone)
-                        Help(
+                    Labelled("Pairs, played by themselves") {
+                        Choice.row(pairs, BrainPairs.COUNTS, { if (it == 0) "Off" else "$it" }, { pairs = it }, Modifier.flushStart())
+                        Words(
                             if (pairs == 0) "Off: one match. Or play each deal both ways, one match after another, from this one Start."
                             else BrainPairs.words(seed.trim().toLongOrNull() ?: 0L, pairs).let { w -> if (seed.isBlank()) w.substringBefore(" on seeds") + ", from a fresh seed" else w } +
                                 ". Each match spends as above; Stop ends the series.",
+                            quiet = true,
                         )
                     }
                 }
             }
-            Help("Each turn costs both players a few requests. The budget is a hard stop: past it the player ahead on life points wins, or it is a draw when they are level. Stop ends both at once.")
-            problems.forEach { Small(it, color = c.ink) }
+            Column {
+                Words("Each turn costs both players a few requests. The budget is a hard stop: past it the player ahead on life points wins, or it is a draw when they are level. Stop ends both at once.", quiet = true)
+                problems.forEach { Words(it, medium = true) }
+            }
         }
     }
 }

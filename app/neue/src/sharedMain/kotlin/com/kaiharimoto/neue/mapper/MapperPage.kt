@@ -78,11 +78,13 @@ import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.effects.goldfishDeck
 import com.kaiharimoto.neue.effects.goldfishKit
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Badge
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Breathe
 import com.kaiharimoto.neue.kit.EmptyState
+import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.H2
 import com.kaiharimoto.neue.kit.HRule
 import com.kaiharimoto.neue.kit.Help
@@ -116,6 +118,7 @@ import com.kaiharimoto.neue.theme.Inverted
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlin.math.max
 import kotlin.math.sqrt
 import com.kaiharimoto.neue.ai.AiLearn
@@ -305,12 +308,15 @@ private fun RunLine(h: NeueHolders, phone: Boolean, moment: Moment) {
     }
     HRule()
     if (phone && m.runSettings) {
-        MuDialog("Map again", { m.runSettings = false }) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                RunSettings(h, phone)
-                RunButtons(h, stacked = true) { m.runSettings = false }
-            }
-        }
+        // A phone's way to map again (board 04): hands and seed in the form, the two runs in the footer, the primary last.
+        val why = remember(h.builder.deck, h.effects.loaded, h.effects.revision, m.loaded, m.first, m.side, m.running) { refusal(h) }
+        MuDialog(
+            "Map again", { m.runSettings = false },
+            footer = {
+                Action("Map the starters", { runStarters(h); m.runSettings = false }, enabled = why == null, reason = why)
+                Action("Map hands", { runHands(h); m.runSettings = false }, primary = true, enabled = why == null, reason = why)
+            },
+        ) { RunSettings(h, phone) }
     }
 }
 
@@ -327,32 +333,12 @@ private fun countedFrom(h: NeueHolders): String {
 @Composable
 private fun RunSettings(h: NeueHolders, phone: Boolean) {
     val m = h.mapper
-    val c = Mu.colors
     val default = if (phone) Mappers.PHONE_HANDS else Mappers.DESK_HANDS
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro("Hands", color = c.ink45)
-        MuInput(m.handsText ?: default.toString(), { t -> m.handsText = t.filter(Char::isDigit).take(5) }, Modifier.width(72.dp), mono = true, dense = true)
-        Micro("Seed", color = c.ink45)
-        MuInput(m.seedText, { t -> m.seedText = t.filter { it.isDigit() || it == '-' }.take(18) }, Modifier.width(if (phone) 88.dp else 120.dp), mono = true, dense = true)
-        MuButton("Re-roll", { m.reroll() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
-    }
-}
-
-/** Map hands and Map the starters, side by side or (a phone's dialog) one under the other; [then] after a press. */
-@Composable
-private fun RunButtons(h: NeueHolders, stacked: Boolean, then: () -> Unit = {}) {
-    val m = h.mapper
-    val why = remember(h.builder.deck, h.effects.loaded, h.effects.revision, m.loaded, m.first, m.side, m.running) { refusal(h) }
-    val hands: @Composable () -> Unit = {
-        MuButton("Map hands", { runHands(h); then() }, Modifier.let { if (stacked) it.fillMaxWidth() else it }, variant = BtnVariant.PRIMARY, enabled = why == null, reason = why)
-    }
-    val starters: @Composable () -> Unit = {
-        MuButton("Map the starters", { runStarters(h); then() }, Modifier.let { if (stacked) it.fillMaxWidth() else it }, enabled = why == null, reason = why)
-    }
-    if (stacked) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { hands(); starters() }
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { hands(); starters() }
+    // Two typed values, each named over its field (§6.5 B), and Re-roll on their foot line.
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+        Field(m.handsText ?: default.toString(), { t -> m.handsText = t.filter(Char::isDigit).take(5) }, Modifier.width(72.dp), label = "Hands")
+        Field(m.seedText, { t -> m.seedText = t.filter { it.isDigit() || it == '-' }.take(18) }, Modifier.width(if (phone) 88.dp else 120.dp), label = "Seed")
+        Action("Re-roll", { m.reroll() })
     }
 }
 

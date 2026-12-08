@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.shootout
 
-import androidx.compose.foundation.border
 import com.kaiharimoto.mastertool.core.shootout.bench.Call
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Spacer
@@ -52,22 +51,28 @@ import com.kaiharimoto.mastertool.core.shootout.teach.HandKind
 import com.kaiharimoto.mastertool.core.shootout.teach.TeachModes
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Body
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.Breathe
 import com.kaiharimoto.neue.kit.EmptyState
+import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.HRule
 import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Micro
 import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
 import com.kaiharimoto.neue.kit.MuSelect
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.RowText
 import com.kaiharimoto.neue.kit.SectionTitle
 import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.Mu
 import java.time.Instant
@@ -451,13 +456,11 @@ internal fun TrialsDialog(h: NeueHolders, behind: Behind) {
         title, { s.behind = null }, width = 760.dp,
         description = "${ShootoutWords.hands(trials.size)} behind this number, newest first. Change an answer you gave, or erase a hand: the ratings are read again.",
     ) {
-        trials.take(MAX_LISTED).forEach { t ->
-            key(t.id) {
-                TrialLine(s, t, alone, h.ai.name)
-                HRule()
-            }
+        // One trial a part of the form, a line between them (§6.13): no rules.
+        Form {
+            trials.take(MAX_LISTED).forEach { t -> key(t.id) { TrialLine(s, t, alone, h.ai.name) } }
+            if (trials.size > MAX_LISTED) Words("And ${trials.size - MAX_LISTED} older.", quiet = true)
         }
-        if (trials.size > MAX_LISTED) Help("And ${trials.size - MAX_LISTED} older.", Modifier.padding(top = 8.dp))
     }
 }
 
@@ -467,12 +470,12 @@ private const val MAX_LISTED = 200
 private fun TrialLine(s: Shootouts, t: StoredTrial, alone: Boolean, ai: String) {
     val c = Mu.colors
     fun names(ids: List<Int>) = ids.joinToString(", ") { s.card(it)?.name ?: it.toString() }
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Mono(if (t.at > 0) WHEN.format(Instant.ofEpochMilli(t.at).atZone(ZoneId.systemDefault())) else "", color = c.ink45)
-            Small(Stratum.entries.firstOrNull { it.name == t.stratum }?.let(ShootoutWords::stratum) ?: t.stratum, color = c.ink45, maxLines = 1)
+    Column(Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2), verticalAlignment = Alignment.CenterVertically) {
+            Label(if (t.at > 0) WHEN.format(Instant.ofEpochMilli(t.at).atZone(ZoneId.systemDefault())) else "", quiet = true)
+            Words(Stratum.entries.firstOrNull { it.name == t.stratum }?.let(ShootoutWords::stratum) ?: t.stratum, quiet = true, maxLines = 1)
             val verdict = verdictWords(t.kind, t.given, alone)
-            Micro(verdict, Modifier.weight(1f), color = c.ink)
+            Label(verdict, Modifier.weight(1f))
             val marks = listOfNotNull(
                 t.reason.takeIf { it == "plain" && t.judge == StoredTrial.PERSON }?.let { "shuffled" },
                 t.reason.takeIf { it == "repeat" }?.let { "shown again" },
@@ -482,12 +485,12 @@ private fun TrialLine(s: Shootouts, t: StoredTrial, alone: Boolean, ai: String) 
                 "older plan".takeIf { s.bench?.underOlderPlan(t) == true },
                 t.first?.takeIf { t.adjusted != null }?.let { "changed from ${verdictWords(t.kind, it, alone).lowercase()}" },
             )
-            if (marks.isNotEmpty()) Small(marks.joinToString(" · "), color = c.ink45, maxLines = 1)
+            if (marks.isNotEmpty()) Words(marks.joinToString(" · "), quiet = true, maxLines = 1)
         }
         // Ai's own line (stage 3): how sure it said it was, and why.
         t.ai?.takeIf { t.judge == StoredTrial.AI }?.let { v ->
             val sure = v.sure?.let(ShootoutWords::certainty)
-            Small(listOfNotNull(sure, v.why?.let { "“$it”" }).joinToString(" · "), color = c.ink70, maxLines = 2)
+            Words(listOfNotNull(sure, v.why?.let { "“$it”" }).joinToString(" · "), maxLines = 2)
         }
         // Why, in the person's words (S4.1): the reasons given, the card that decided it, and whether the model was surprised.
         val why = listOfNotNull(
@@ -495,15 +498,15 @@ private fun TrialLine(s: Shootouts, t: StoredTrial, alone: Boolean, ai: String) 
             t.decisive?.let { "decided by ${s.card(it)?.name ?: it}" },
             t.surprised?.let { "the model gave it ${ShootoutWords.chance(it)}" },
         )
-        if (why.isNotEmpty()) Small("Why: " + why.joinToString(" · "), color = c.ink70, maxLines = 2)
-        s.log?.notesOn(t.id)?.forEach { n -> Small("Note: ${n.text}", color = c.ink70, maxLines = 3) }
+        if (why.isNotEmpty()) Words("Why: " + why.joinToString(" · "), maxLines = 2)
+        s.log?.notesOn(t.id)?.forEach { n -> Words("Note: ${n.text}", maxLines = 3) }
         if (t.kind == StoredTrial.COMPARE) {
-            Small("First: ${names(t.left)}", maxLines = 2)
-            Small("Second: ${names(t.right)}", maxLines = 2)
+            Words("First: ${names(t.left)}", maxLines = 2)
+            Words("Second: ${names(t.right)}", maxLines = 2)
         } else {
-            Small("Yours: ${names(t.hand)}", maxLines = 2)
+            Words("Yours: ${names(t.hand)}", maxLines = 2)
         }
-        t.opponent?.let { Small("Theirs: ${names(it)}", color = c.ink45, maxLines = 2) }
+        t.opponent?.let { Words("Theirs: ${names(it)}", quiet = true, maxLines = 2) }
         TrialEdits(s, t, alone)
     }
 }
@@ -524,15 +527,12 @@ private fun TrialEdits(s: Shootouts, t: StoredTrial, alone: Boolean) {
     var changing by remember(t.id) { mutableStateOf(false) }
     var erasing by remember(t.id) { mutableStateOf(false) }
     val mine = t.judge == StoredTrial.PERSON
-    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(Modifier.flushStart()) {
         when {
             erasing -> {
-                Small(
-                    if (mine) "Erase this hand? Its notes, and any answer of Ai's to it, go too." else "Erase this answer?",
-                    Modifier.align(Alignment.CenterVertically), maxLines = 2,
-                )
-                MuButton("Erase", { erasing = false; s.erase(t) }, size = BtnSize.SM)
-                MuButton("Keep", { erasing = false }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                Words(if (mine) "Erase this hand? Its notes, and any answer of Ai's to it, go too." else "Erase this answer?", Modifier.align(Alignment.CenterVertically).padding(horizontal = NuGrid.unit), maxLines = 2)
+                Action("Keep", { erasing = false })
+                Action(if (mine) "Erase hand" else "Erase answer", { erasing = false; s.erase(t) }, primary = true)
             }
             changing -> {
                 val options = if (t.kind == StoredTrial.COMPARE) {
@@ -541,16 +541,16 @@ private fun TrialEdits(s: Shootouts, t: StoredTrial, alone: Boolean) {
                     ShootoutWords.SCALE.map { it.name to ShootoutWords.label(it, alone) }
                 }
                 options.forEach { (value, words) ->
-                    MuButton(words, {
+                    Action(words, {
                         changing = false
                         if (value != t.given) s.adjust(t, value)
-                    }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, toggled = value == t.given)
+                    }, toggled = value == t.given)
                 }
-                MuButton("Cancel", { changing = false }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                Action("Cancel", { changing = false })
             }
             else -> {
-                if (mine) MuButton("Change answer", { changing = true }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                MuButton("Erase", { erasing = true }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                if (mine) Action("Change answer", { changing = true })
+                Action("Erase", { erasing = true })
             }
         }
     }

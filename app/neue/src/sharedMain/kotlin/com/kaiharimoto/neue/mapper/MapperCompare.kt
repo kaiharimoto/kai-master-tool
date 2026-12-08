@@ -2,7 +2,6 @@ package com.kaiharimoto.neue.mapper
 
 import com.kaiharimoto.mastertool.core.duel.match.series.SeriesDeck
 import com.kaiharimoto.mastertool.core.duel.match.series.MatchSeries
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -50,27 +49,30 @@ import com.kaiharimoto.neue.effects.CoverageStrip
 import com.kaiharimoto.neue.effects.WriteThese
 import com.kaiharimoto.neue.effects.goldfishDeck
 import com.kaiharimoto.neue.effects.goldfishKit
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Breathe
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.HRule
 import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
 import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Progress
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Segmented
 import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.Tag
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuGrid
 
 /*
  * Phase G on page 10 (`docs/phases/G.md` §G.2, mockup D): the library led by board depth — how many hands end on at least
@@ -204,16 +206,18 @@ internal fun CompareDialog(h: NeueHolders) {
             "The deck as it is against a change or another deck, ${if (m.first) "going first" else "going second"}, on the same hands: each hand dealt both ways, so only the hands the change touches can differ."
         },
         footer = {
+            // Close first, the run last (board 04: the primary last, a verb and its object).
+            Action("Close", { m.closeCompare() })
             if (by == MeasuredBy.MATCHES) {
-                if (shownRun != null && h.series.running == null) MuButton("New comparison", { shownRun = null }, variant = BtnVariant.SECONDARY)
+                if (shownRun != null && h.series.running == null) Action("New comparison", { shownRun = null })
             } else if (editing || m.compared == null) {
-                MuButton(
-                    "Compare",
+                Action(
+                    "Compare the two",
                     {
-                        val v = variant ?: return@MuButton
+                        val v = variant ?: return@Action
                         if (m.startCompare(a, v.first, v.second, ask, kit) != null || m.compared?.result != null) editing = false
                     },
-                    variant = BtnVariant.PRIMARY,
+                    primary = true,
                     enabled = variant != null && guard?.ok == true && !m.busy,
                     reason = when {
                         m.busy -> "A run is going"
@@ -222,73 +226,66 @@ internal fun CompareDialog(h: NeueHolders) {
                     },
                 )
             } else {
-                MuButton("Change it", { editing = true }, enabled = !m.busy, reason = "Stop the comparison first")
+                Action("Change it", { editing = true }, enabled = !m.busy, reason = "Stop the comparison first")
             }
-            MuButton("Close", { m.closeCompare() }, variant = BtnVariant.GHOST)
         },
     ) {
         val result = m.compared
         val run = shownRun
-        if (by == MeasuredBy.MATCHES && run != null) {
-            SeriesResultPanel(h, run)
-            return@MuDialog
-        }
-        if (by == MeasuredBy.HANDS && !editing && result != null) {
-            CompareResult(h, result, ::name)
-            return@MuDialog
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Segmented(by, MeasuredBy.entries, { it.words }, { by = it }, small = true)
-            Segmented(against, Against.entries, { it.words }, { against = it }, small = true)
-            when (against) {
-                Against.CHANGE -> {
-                    Micro("Cut", color = c.ink45)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        deckCards.forEach { code -> key(code) { Tag(name(code), out == code, { out = if (out == code) null else code }, caption = "Cut") } }
-                    }
-                    Micro("Add", color = c.ink45)
-                    MuInput(typed, { typed = it }, Modifier.widthIn(max = 360.dp).fillMaxWidth(), placeholder = "A card's name")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        into?.let { code -> Tag(name(code), true, { into = null }, caption = "Remove") }
-                        found.filter { it.id.value != into }.forEach { card -> key(card.id.value) { Tag(card.name, false, { into = kit.canonical(card.id.value); typed = "" }, caption = "Add") } }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Micro("Copies", color = c.ink45)
-                        Segmented(copies, listOf(1, 2, 3), { it.toString() }, { copies = it }, small = true)
-                    }
-                    Help("Cut and add together swap them: each new copy is dealt where a cut one was.", color = c.ink45)
-                }
-                Against.DECK -> {
-                    if (library.isEmpty()) Small("No other saved deck yet.", color = c.ink70)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        library.forEach { s -> key(s.entry.id) { Tag(s.entry.name, other?.entry?.id == s.entry.id, { other = if (other?.entry?.id == s.entry.id) null else s }, caption = "Against") } }
-                    }
-                }
-            }
-            if (by == MeasuredBy.MATCHES) {
-                val (b, bId) = seriesB ?: (null to null)
-                // A card the change brings in or cuts that is not written would play as a blank: refused, as on the same hands.
-                val unwritten = guard?.takeIf { it.unwritten.isNotEmpty() }?.let { CompareWords.refused(it, ::name) }
-                SeriesSetupPanel(h, seriesA, b, bId, variant?.second ?: b?.name.orEmpty(), kit, unwritten) { id -> shownRun = id }
-                if (unwritten != null) WriteThese(h, guard.unwritten, "the cards a comparison of ${h.builder.deckName} needs")
-            } else {
-                Micro("What a hand is asked", color = c.ink45)
-                Segmented(
-                    depth,
-                    listOfNotNull(1, 2, 3, 0.takeIf { m.query.filters.isNotEmpty() }),
-                    { if (it == 0) "Your filters" else if (it == 1) "≥ 1 interruption" else "≥ $it interruptions" },
-                    { depth = it },
-                    small = true,
-                )
-                variant?.let { (_, words) -> Small("$words. ${if (m.first) "Going first" else "Going second"}, from seed ${m.seed}.", color = c.ink) }
-                guard?.let { g ->
-                    if (!g.ok) {
-                        Column(Modifier.fillMaxWidth().border(1.dp, c.ink).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Small(CompareWords.refused(g, ::name), color = c.ink)
-                            if (g.unwritten.isNotEmpty()) WriteThese(h, g.unwritten, "the cards a comparison of ${h.builder.deckName} needs")
+        when {
+            by == MeasuredBy.MATCHES && run != null -> SeriesResultPanel(h, run)
+            by == MeasuredBy.HANDS && !editing && result != null -> CompareResult(h, result, ::name)
+            else -> Form {
+                Labelled("Measured by") { Choice.row(by, MeasuredBy.entries, { it.words }, { by = it }, Modifier.flushStart()) }
+                Labelled("Against") { Choice.row(against, Against.entries, { it.words }, { against = it }, Modifier.flushStart()) }
+                when (against) {
+                    Against.CHANGE -> {
+                        // The cards to choose from, each a word that stays on while chosen (§6.5 A), flush on wrapping lines.
+                        Labelled("Cut") {
+                            FlowRow(Modifier.flushStart()) {
+                                deckCards.forEach { code -> key(code) { Action(name(code), { out = if (out == code) null else code }, toggled = out == code, caption = "Cut") } }
+                            }
+                        }
+                        Column {
+                            Field(typed, { typed = it }, Modifier.widthIn(max = 360.dp).fillMaxWidth(), label = "Add", placeholder = "A card's name")
+                            FlowRow(Modifier.flushStart()) {
+                                into?.let { code -> Action(name(code), { into = null }, toggled = true, caption = "Remove") }
+                                found.filter { it.id.value != into }.forEach { card -> key(card.id.value) { Action(card.name, { into = kit.canonical(card.id.value); typed = "" }, toggled = false, caption = "Add") } }
+                            }
+                        }
+                        Labelled("Copies") {
+                            Choice.row(copies, listOf(1, 2, 3), { it.toString() }, { copies = it }, Modifier.flushStart())
+                            Words("Cut and add together swap them: each new copy is dealt where a cut one was.", quiet = true)
                         }
                     }
-                    g.questions.forEach { q -> Small(q, color = c.ink70) }
+                    Against.DECK -> Labelled("The other deck") {
+                        if (library.isEmpty()) Words("No other saved deck yet.", quiet = true)
+                        FlowRow(Modifier.flushStart()) {
+                            library.forEach { s -> key(s.entry.id) { Action(s.entry.name, { other = if (other?.entry?.id == s.entry.id) null else s }, toggled = other?.entry?.id == s.entry.id, caption = "Against") } }
+                        }
+                    }
+                }
+                if (by == MeasuredBy.MATCHES) {
+                    val (b, bId) = seriesB ?: (null to null)
+                    // A card the change brings in or cuts that is not written would play as a blank: refused, as on the same hands.
+                    val unwritten = guard?.takeIf { it.unwritten.isNotEmpty() }?.let { CompareWords.refused(it, ::name) }
+                    SeriesSetupPanel(h, seriesA, b, bId, variant?.second ?: b?.name.orEmpty(), kit, unwritten) { id -> shownRun = id }
+                    if (unwritten != null) WriteThese(h, guard.unwritten, "the cards a comparison of ${h.builder.deckName} needs")
+                } else {
+                    Labelled("What a hand is asked") {
+                        Choice.row(depth, listOfNotNull(1, 2, 3, 0.takeIf { m.query.filters.isNotEmpty() }), { if (it == 0) "Your filters" else if (it == 1) "≥ 1 interruption" else "≥ $it interruptions" }, { depth = it }, Modifier.flushStart())
+                        variant?.let { (_, words) -> Words("$words. ${if (m.first) "Going first" else "Going second"}, from seed ${m.seed}.") }
+                    }
+                    guard?.let { g ->
+                        // Why it cannot be compared yet, in Medium: no box (§6.11).
+                        if (!g.ok) {
+                            Column {
+                                Words(CompareWords.refused(g, ::name), medium = true)
+                                if (g.unwritten.isNotEmpty()) WriteThese(h, g.unwritten, "the cards a comparison of ${h.builder.deckName} needs")
+                            }
+                        }
+                        g.questions.forEach { q -> Words(q) }
+                    }
                 }
             }
         }
@@ -300,59 +297,66 @@ internal fun CompareDialog(h: NeueHolders) {
 @Composable
 private fun CompareResult(h: NeueHolders, x: Mappers.Compared, name: (Int) -> String) {
     val m = h.mapper
-    val c = Mu.colors
     var all by remember(x) { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RowText(x.label, color = c.ink, maxLines = 2)
-        Help("Asked: ${x.ask}. ${if (x.first) "Going first" else "Going second"}, from seed ${x.seed}.", color = c.ink45)
-        val r = x.result
-        if (r == null) {
-            val p = x.progress
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Breathe()
-                Small(
-                    if (p == null) "Dealing the first hands both ways" else "${GoldfishWords.count(p.hands)} hands so far: ${PairedMath.points(p.paired.difference)} points (95 %: ${CompareWords.interval(p.paired.interval)})",
-                    Modifier.weight(1f),
-                    color = c.ink,
-                )
-                MuButton("Stop", m::stop, size = BtnSize.SM)
-            }
-            Progress(p?.let { it.hands.toFloat() / it.most })
-            Help("It stops by itself once the answer is known: the interval clear of zero, or within a point either way.", color = c.ink45)
-            return@Column
+    val r = x.result
+    val refused = r?.guard?.takeIf { !it.ok }
+    // One form; no `return@Column` out of its inline lambda (NonLocalReturnTest): the three states are a when.
+    Form {
+        Column {
+            Words(x.label, medium = true, maxLines = 2)
+            Words("Asked: ${x.ask}. ${if (x.first) "Going first" else "Going second"}, from seed ${x.seed}.", quiet = true)
         }
-        r.guard?.takeIf { !it.ok }?.let { g ->
-            Small(CompareWords.refused(g, name), color = c.ink)
-            if (g.unwritten.isNotEmpty()) WriteThese(h, g.unwritten, "the cards a comparison of ${h.builder.deckName} needs")
-            return@Column
-        }
-        val p = r.paired
-        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            Column {
-                Micro("As it is", color = c.ink70)
-                MuText(GoldfishWords.pct(p.a), style = MuType.h2(LocalMuFonts.current), color = c.ink)
+        when {
+            r == null -> {
+                val p = x.progress
+                // Working, its figure the hands so far (§6.19: a meter is a figure); Stop beside it.
+                Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+                    Working(
+                        if (p == null) "Dealing the first hands both ways" else "Comparing",
+                        p?.let { "${GoldfishWords.count(it.hands)} of ${GoldfishWords.count(it.most)} hands · ${PairedMath.points(it.paired.difference)} points (95 %: ${CompareWords.interval(it.paired.interval)})" },
+                        Modifier.weight(1f, fill = false).padding(horizontal = NuGrid.unit),
+                    )
+                    Action("Stop", m::stop)
+                }
+                Words("It stops by itself once the answer is known: the interval clear of zero, or within a point either way.", quiet = true)
             }
-            Column {
-                Micro("With the change", color = c.ink70)
-                MuText(GoldfishWords.pct(p.b), style = MuType.h2(LocalMuFonts.current), color = c.ink)
+            refused != null -> Column {
+                Words(CompareWords.refused(refused, name), medium = true)
+                if (refused.unwritten.isNotEmpty()) WriteThese(h, refused.unwritten, "the cards a comparison of ${h.builder.deckName} needs")
             }
-            Column {
-                Micro("Difference", color = c.ink70)
-                MuText("${PairedMath.points(p.difference)} pts", style = MuType.h2(LocalMuFonts.current), color = c.ink)
-                Help("95 %: ${CompareWords.interval(p.interval)}", color = c.ink45)
+            else -> {
+                val p = r.paired
+                Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.pane)) {
+                    Column {
+                        Label("As it is")
+                        Title(GoldfishWords.pct(p.a))
+                    }
+                    Column {
+                        Label("With the change")
+                        Title(GoldfishWords.pct(p.b))
+                    }
+                    Column {
+                        Label("Difference")
+                        Title("${PairedMath.points(p.difference)} pts")
+                        Words("95 %: ${CompareWords.interval(p.interval)}", quiet = true)
+                    }
+                }
+                Column {
+                    CompareWords.all(r, x.ask).drop(1).forEach { Words(it) }
+                    Words(
+                        "${GoldfishWords.count(p.hands)} hands dealt both ways · ${GoldfishWords.count(r.mappedA + r.mappedB)} maps searched, ${GoldfishWords.count(r.cachedA + r.cachedB)} already known" +
+                            if (r.rechecked > 0) " · ${r.rechecked} undecided hands searched again with five times the room" else "",
+                        quiet = true,
+                    )
+                }
+                if (r.changed.isNotEmpty()) {
+                    Labelled("The hands that changed") {
+                        val shown = if (all) r.changed else r.changed.take(10)
+                        shown.forEach { ch -> key(ch.k) { ChangedRow(h, x, ch, name) } }
+                        if (r.changed.size > 10) Action(if (all) "Fewer" else "All ${r.changed.size}", { all = !all }, Modifier.flushStart())
+                    }
+                }
             }
-        }
-        CompareWords.all(r, x.ask).drop(1).forEach { Small(it, color = c.ink) }
-        Help(
-            "${GoldfishWords.count(p.hands)} hands dealt both ways · ${GoldfishWords.count(r.mappedA + r.mappedB)} maps searched, ${GoldfishWords.count(r.cachedA + r.cachedB)} already known" +
-                if (r.rechecked > 0) " · ${r.rechecked} undecided hands searched again with five times the room" else "",
-            color = c.ink45,
-        )
-        if (r.changed.isNotEmpty()) {
-            Micro("The hands that changed", color = c.ink45)
-            val shown = if (all) r.changed else r.changed.take(10)
-            shown.forEach { ch -> key(ch.k) { ChangedRow(h, x, ch, name) } }
-            if (r.changed.size > 10) MicroLink(if (all) "Fewer" else "All ${r.changed.size}", { all = !all })
         }
     }
 }
@@ -366,13 +370,13 @@ private fun ChangedRow(h: NeueHolders, x: Mappers.Compared, ch: ChangedHand, nam
         HandAnswer.UNDECIDED -> "undecided"
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Mono("#${ch.k + 1}", Modifier.width(48.dp), color = c.ink45)
+        Label("#${ch.k + 1}", Modifier.width(48.dp), quiet = true)
         Column(Modifier.weight(1f)) {
-            RowText(ch.handB.joinToString(", ") { name(it) }, color = c.ink, maxLines = 2)
-            Help("As it is ${word(ch.a)}; with the change ${word(ch.b)}.", color = c.ink70)
+            Words(ch.handB.joinToString(", ") { name(it) }, maxLines = 2)
+            Words("As it is ${word(ch.a)}; with the change ${word(ch.b)}.")
         }
-        MicroLink("As it is", { openHand(h, x.a, x, ch.k, "as it is") })
-        MicroLink("With it", { openHand(h, x.b, x, ch.k, "with the change") })
+        Action("As it is", { openHand(h, x.a, x, ch.k, "as it is") })
+        Action("With it", { openHand(h, x.b, x, ch.k, "with the change") })
     }
 }
 

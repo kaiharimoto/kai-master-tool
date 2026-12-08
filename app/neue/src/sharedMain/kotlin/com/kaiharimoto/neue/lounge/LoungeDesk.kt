@@ -1,11 +1,11 @@
 package com.kaiharimoto.neue.lounge
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,16 +23,15 @@ import com.kaiharimoto.mastertool.core.ydk.YdkDocument
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 
 /**
  * kai's way into the Lounge from the Duel page (`docs/LOUNGE.md`): opening it, and the lobby friends see — rooms, seats,
@@ -51,14 +50,18 @@ internal fun LoungeDialog(h: NeueHolders) {
             description = "Friends duel at your tables from a browser, with a passcode you give them: rooms to sit or watch in, " +
                 "their decks kept on this computer. Open while Neue is.",
             footer = {
-                MuButton("Close", close, variant = BtnVariant.GHOST)
-                MuButton("Open the Lounge", lounge::openLounge, variant = BtnVariant.PRIMARY, enabled = lounge.hasPasscode, reason = "Set a passcode first")
+                Action("Close", close)
+                Action("Open the Lounge", lounge::openLounge, primary = true, enabled = lounge.hasPasscode, reason = "Set a passcode first")
             },
         ) {
-            lounge.problem?.let { Small(it, color = Mu.colors.ink) }
-            if (!lounge.hasPasscode) {
-                Help("A passcode, the address and Cloudflare's tunnel are set in Settings › The Lounge.")
-                MuButton("Settings", { close(); h.neue.go(Page.SETTINGS) }, variant = BtnVariant.SECONDARY, size = BtnSize.SM, arrow = true)
+            Form {
+                lounge.problem?.let { Words(it, medium = true) }
+                if (!lounge.hasPasscode) {
+                    Column {
+                        Words("A passcode, the address and Cloudflare's tunnel are set in Settings › The Lounge.", quiet = true)
+                        Action("Settings", { close(); h.neue.go(Page.SETTINGS) }, Modifier.flushStart(), goes = true)
+                    }
+                }
             }
         }
         return
@@ -73,21 +76,25 @@ internal fun LoungeDialog(h: NeueHolders) {
         width = 760.dp,
         scrolls = false,
         footer = {
-            MuButton("Close the Lounge", { lounge.closeLounge(); close() }, variant = BtnVariant.GHOST)
+            Action("Close the Lounge", { lounge.closeLounge(); close() })
             Box(Modifier.weight(1f))
-            MuButton("Done", close, variant = BtnVariant.SECONDARY)
+            Action("Done", close, primary = true)
         },
     ) {
-        val c = Mu.colors
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Mono(lounge.prefs.address.ifBlank { "http://localhost:${lounge.prefs.port}" }, color = c.ink)
-            if (lounge.prefs.address.isNotBlank()) MuButton("Copy", { Platform.copy(lounge.prefs.address) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-            lounge.tunnel?.let { Small(it, Modifier.weight(1f), color = c.ink45, maxLines = 2) }
-        }
-        BringDeck(h, client)
-        Results(h)
-        Box(Modifier.fillMaxWidth().height(480.dp)) {
-            LoungeLobby(client, Modifier.fillMaxWidth(), onTable = close, cardOf = { id -> h.builder.index.byId(CardId(id)) })
+        // One form (§6.13): the address and its tunnel, a deck to bring, the results, then the lobby itself.
+        Form {
+            Labelled("The address") {
+                Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+                    Words(lounge.prefs.address.ifBlank { "http://localhost:${lounge.prefs.port}" }, Modifier.padding(horizontal = NuGrid.unit), maxLines = 1)
+                    if (lounge.prefs.address.isNotBlank()) Action("Copy", { Platform.copy(lounge.prefs.address) })
+                }
+                lounge.tunnel?.let { Words(it, quiet = true, maxLines = 2) }
+            }
+            BringDeck(h, client)
+            Results(h)
+            Box(Modifier.fillMaxWidth().height(480.dp)) {
+                LoungeLobby(client, Modifier.fillMaxWidth(), onTable = close, cardOf = { id -> h.builder.index.byId(CardId(id)) })
+            }
         }
     }
 }
@@ -100,15 +107,16 @@ private fun BringDeck(h: NeueHolders, client: LoungeClient) {
     var chosen by remember(library) { mutableStateOf(library.firstOrNull { it.entry.id == h.builder.deckId } ?: library.firstOrNull()) }
     var brought by remember { mutableStateOf<String?>(null) }
     val pick = chosen ?: return
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Small("Bring a deck", color = Mu.colors.ink70)
-        MuSelect(pick, library, { it.entry.name }, { chosen = it; brought = null }, Modifier.widthIn(min = 220.dp, max = 320.dp))
-        MuButton("Bring", {
-            // Its library id goes with it: Ai playing it reads its guide, combos and playbook.
-            client.ask(LoungeWire.DeckSave(null, pick.entry.name, YdkCodec.write(YdkDocument(pick.entry.deck)), library = pick.entry.id))
-            brought = "${pick.entry.name} is in your Lounge decks"
-        }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-        brought?.let { Small(it, color = Mu.colors.ink45) }
+    Labelled("Bring a deck") {
+        Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+            Choice.menu(pick, library, { it.entry.name }, { chosen = it; brought = null }, name = "Bring a deck")
+            Action("Bring it", {
+                // Its library id goes with it: Ai playing it reads its guide, combos and playbook.
+                client.ask(LoungeWire.DeckSave(null, pick.entry.name, YdkCodec.write(YdkDocument(pick.entry.deck)), library = pick.entry.id))
+                brought = "${pick.entry.name} is in your Lounge decks"
+            })
+        }
+        brought?.let { Words(it, quiet = true) }
     }
 }
 
@@ -118,13 +126,14 @@ private fun Results(h: NeueHolders) {
     var pairings by remember { mutableStateOf<List<DuelResults.Pairing>>(emptyList()) }
     LaunchedEffect(Unit) { pairings = DuelResults.lounge(h.duel.readResults()) }
     if (pairings.isEmpty()) return
-    Small(
-        "Results here: " + pairings.take(RESULTS_SHOWN).joinToString(" · ") { p ->
-            "${p.names[0]} ${p.wins[0]} – ${p.wins[1]} ${p.names[1]}" + if (p.draws > 0) " (${p.draws} drawn)" else ""
-        },
-        color = Mu.colors.ink70,
-        maxLines = 2,
-    )
+    Labelled("Results here") {
+        Words(
+            pairings.take(RESULTS_SHOWN).joinToString(" · ") { p ->
+                "${p.names[0]} ${p.wins[0]} – ${p.wins[1]} ${p.names[1]}" + if (p.draws > 0) " (${p.draws} drawn)" else ""
+            },
+            maxLines = 2,
+        )
+    }
 }
 
 /** The pairings the dialog names, most played first. */
