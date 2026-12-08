@@ -184,7 +184,9 @@ class EngineTraceTest {
          */
         fun structural(s: DuelState): Long {
             var h = -0x340d631b7bdddcdbL
-            fun mix(x: Int) { h = (h xor x.toLong()) * 0x100000001b3L }
+            // A word at a time: multiply by the golden ratio's 64 bits, fold the high half down (FNV's byte-wise prime, fed
+            // whole words, let two different tables of this trace meet).
+            fun mix(x: Int) { h = (h xor x.toLong()) * -0x61c8864680b583ebL; h = h xor (h ushr 32) }
             fun list(xs: List<Int?>) { mix(xs.size); for (x in xs) mix(x ?: -1) }
             mix(s.turn); mix(s.active); mix(s.phase.ordinal)
             for (seat in s.seats) {

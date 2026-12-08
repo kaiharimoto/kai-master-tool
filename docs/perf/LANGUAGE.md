@@ -17,15 +17,16 @@ feels:
   The first two are already fixed (1.2.19), and the third is the engine's algorithm.
 - **Cards stutter.** Every pointer move repaints the whole window, and on top of that two of Neue's own screens recompose far
   more than they need to: the deck while a card is carried, and the inspector while the pointer hovers.
-- **Opening is slow.** Measured in §2.3.
+- **Opening is slow.** More than half of a start is the JVM loading the app's classes for the first time; the JVM's own
+  class-data archive halved it in a measured run (§2.3).
 
 None of these is caused by the language itself, and each has a fix that keeps every pixel and every stored file as it is.
 
 The engine is where Rust is genuinely faster. A faithful port of the duel's physics (§3) ran **1.1 to 2 times as fast** as
-the Kotlin. It used **a tenth of the memory** for the same small job, and its slowest moves were a fifth to a tenth as slow.
+the Kotlin. It used **a tenth of the memory or less** for the same small job, and its slowest moves were a fifth to a tenth as slow.
 That is real, but it is a percentage on part of the work. The biggest single cost in the search (45 % of its time, 56 % of
 what it allocates) is building a text key for every table it visits. Built the same way in Rust it is **no faster**. Built
-differently it is cheaper in either language.
+field by field instead of as text, it is **3.5 times as fast in Kotlin**, and Rust adds about two times on top of that.
 
 So the gains are found by changing what the program does, in the language it is in, and keeping the ~400,000 lines and
 5,112 tests that hold kai's data and rules true.
@@ -56,10 +57,14 @@ Measured in the studio at 1920×1080, in kai's look (`PERFORMANCE.md` §2).
 
 ### 2.3 "Opening things is slow"
 
-Measured in `PERFORMANCE.md` §2: cold start, each page's first opening and the pool's first search. The JVM's part is real.
-Classes are loaded and compiled as they are first used, so a start or a page's first opening pays for that. The engine
-takes about six seconds to reach full speed (`EngineWarmup`). The JVM has answers that keep the program as it is: an AOT
-cache of the loaded and linked classes (JDK 24+, JEP 483; JDK 25 adds profiles, JEP 515), or class-data sharing on 21.
+Measured in `PERFORMANCE.md` §2.5. The packaged app shows its first frame 3.3–3.5 s after the process begins (Linux, Xvfb).
+With an archive of the app's classes made once and mapped at each start (AppCDS, on a full JDK), the same start takes
+1.5 s. So more than half of a start is the JVM loading and checking classes for the first time. That is the JVM's real cost,
+and the JVM's own remedy halves it while keeping the program exactly as it is. JDK 24 and 25 add an AOT cache that goes
+further (JEP 483, JEP 515). The engine also takes about six seconds to reach full speed (`EngineWarmup`).
+
+A native program starts in a fraction of that. Of everything here, this is where a rewrite would be felt most: perhaps a
+second at each start, after the archive is in place.
 
 ## 3. The benchmark: the engine in Kotlin and in Rust
 
@@ -125,18 +130,37 @@ What it says:
 - **Memory.** The JVM carries hundreds of megabytes of committed heap and runtime for a job that needs 34 MB. That is the
   real, permanent difference: a floor the JVM keeps, not a leak.
 
+### The key built differently, in both languages
+
+The same table hashed field by field, with no text built: the same fields as the text, in the same order, mixed a word at a
+time into 64 bits (`EngineTraceTest.structural`, and the same function in Rust). On this trace it tells apart exactly the
+tables the text tells apart: no two texts share a structural key, and no text has two. Rust computes the same 64 bits as
+Kotlin for every one of the 11,959 tables.
+
+| Key | Kotlin | Rust |
+|---|---|---|
+| The text, as `TableKey` builds it | 95,000 a second, 8,312 bytes each | 83,000 a second |
+| The text, integers written by hand | — | 163,000 a second |
+| **Structural** | **329,000 a second, 1,391 bytes each** | **631,000 a second** |
+
+The same run's physics: Kotlin 992,000 actions a second, Rust 1,628,000.
+
+**In Kotlin the structural key is 3.5 times as fast as the text key and allocates a sixth as much.** Rust with the old
+algorithm is slower than Kotlin. Rust with the new one is 1.9 times Kotlin with the new one.
+
 ### What it would mean for a whole search
 
-On Amdahl's arithmetic, with the physics and the key twice as fast (Rust's best case on its best allocator) and the rest
-unchanged, a 2.1 s turn search becomes about 1.5 s. With the whole engine ported at the same ratio, about 1.1 s.
+On Amdahl's arithmetic, with the key 45 % of the search:
 
-Making the key structural instead of textual in Kotlin is a change to about 100 lines (`TableKey`). The table would be
-hashed field by field into the two 64-bit hashes it already uses, with no strings built and sorted. That removes most of the
-39–45 % and most of the 56 % of allocation that the text key costs, so the same search would take about 1.2–1.3 s. The
-collector would have half as much to do.
+- The structural key in Kotlin, the key 3.5 times as fast: a 2.1 s turn search takes about 1.4 s. The allocation that the
+  collector chases falls by about half.
+- The physics and the key both twice as fast in Rust, with the old algorithm otherwise: about 1.5 s.
+- The whole engine in Rust at its best measured ratio, about twice as fast everywhere: about 1.1 s.
+- The structural key in Rust as well: about 0.7 s.
 
-That is about the same gain as porting the whole engine, without a second engine. The sentence that answers the question:
-**the engine's cost is in what it does, not in the language it is written in.**
+The first line is a change of about a hundred lines in one file (`TableKey`), and the existing tests hold the search's
+answers to it. The last two are a second engine. The sentence that answers the question: **the engine's cost is in what it
+does, not in the language it is written in**, and Rust's real but modest edge on top of a good algorithm is about two times.
 
 ## 4. Pauses: the JVM's own answer
 

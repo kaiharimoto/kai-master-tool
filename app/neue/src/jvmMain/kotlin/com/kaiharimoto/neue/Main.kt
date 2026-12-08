@@ -385,10 +385,15 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // The presenter view (1.0.70): with a second screen, the slides go to a borderless window over
     // it while this window shows the notes, the next slide and the clock.
     LaunchedEffect(Unit) {
+        // not ambient: the screens counted every five seconds, only while Present is open or slides are up
         while (true) {
             // Not while the window is down in the taskbar or the dock, unless slides are up on another
             // screen: nothing else shows the count there, and it is read again the moment the window is back.
-            snapshotFlow { !windowState.isMinimized || h.present.playing != null }.first { it }
+            // Only on Present (docs/PERFORMANCE.md §2): no other page reads the count, and it was a wake-up every five seconds
+            // on every page. Read again the moment Present opens.
+            snapshotFlow {
+                (!windowState.isMinimized && h.neue.page == Page.PRESENT) || (h.presentStarted && h.present.playing != null)
+            }.first { it }
             h.present.screens = runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.size }.getOrDefault(1)
             delay(5_000)
         }

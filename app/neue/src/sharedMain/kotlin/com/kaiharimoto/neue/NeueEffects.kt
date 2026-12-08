@@ -282,13 +282,15 @@ fun NeueEffects(h: NeueHolders) {
             if (!neue.ready) return@LaunchedEffect
             h.sync.followChanges()
         }
-        // The ~2 GB library waits for Wi-Fi on a tablet (touch swarm, rec 27); looked at again each half minute.
+        // The ~2 GB library waits for Wi-Fi on a tablet (touch swarm, rec 27); looked at again each half minute there. The desk's
+        // network is never metered (Platform.onUnmeteredNetwork), so it is looked at once: no wake-up every half minute for ever.
         LaunchedEffect(neue.prefs.hdArt) {
+            // not ambient: a phone's network looked at again each half minute, while the library waits for Wi-Fi
             while (true) {
                 val free = Platform.onUnmeteredNetwork()
                 neue.waitingForWifi = neue.prefs.hdArt && !free
                 h.art.enable(neue.prefs.hdArt && free)
-                if (!neue.prefs.hdArt) break
+                if (!neue.prefs.hdArt || Platform.os != DesktopOs.ANDROID) break
                 kotlinx.coroutines.delay(30_000)
             }
         }

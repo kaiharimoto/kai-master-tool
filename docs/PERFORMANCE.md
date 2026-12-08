@@ -204,6 +204,25 @@ for a frame: 74 of them, most of them work or content that stops by itself):
 
 The first four are ambient motion and do not wait on Ambient. A run's timer is content.
 
+**Wake-ups at rest, the whole process** (the packaged app under Xvfb on Linux, a settled install, the builder open, past
+Ambient's minute; every thread's voluntary context switches over 60 s, read from `/proc`):
+
+| Who | Wake-ups a minute |
+|---|---|
+| The JVM's periodic tasks (`VM Periodic Task`: performance counters every 50 ms) | 1,215 |
+| G1's refinement thread | 1,202 |
+| The JVM's monitor deflation | 244 |
+| AWT's X11 event thread (Linux only) | 121 |
+| The JVM's safepoints, G1's service thread, the compilers | 165 |
+| **Neue's own code on the UI thread** | **18** |
+| Swing's timers, the coroutines' timer, the JVM's service and cleaner threads, the minute line | 40 |
+| **All** | **3,005, using 190 ms of processor time a minute** |
+
+The window drew 0 frames that minute. At rest the app is quiet: 0.3 % of one core, almost all of it the JVM keeping house.
+Of Neue's own 18 wake-ups, 12 were the screen count for Present's second screen (every 5 s, on every page) and 2 the check
+for Wi-Fi before the art library downloads (every 30 s, on the desk, where the answer never changes). Both are fixed below.
+The rest of the 74 loops run only while their work does (a sync, a study, a download, a recording) or wait on Ambient.
+
 ### 2.3 "Cards stutter": the pointer
 
 Measured in the studio in kai's look (Ink, groups Fitted, Chessy, a card selected), 120 real pointer moves a sweep. A
@@ -244,12 +263,61 @@ inherent to showing a new card. The rest can go by making the controls skip, and
   39.6 ms. The window drops two or three frames at a time while a search runs. Generational ZGC removes them (worst
   0.05 ms) for about 5 % of the engine's speed and a larger heap while it runs.
 
-### 2.5 What was fixed in Part 2, and what remains
+### 2.5 "Opening things is slow"
+
+**Cold start** (the packaged app under Xvfb, software drawing, 4 cores; the log's new lines):
+
+| | First frame after the process began | The pool on screen |
+|---|---|---|
+| The very first start (an empty data folder, the pool downloaded) | 3.96 s | 6.24 s |
+| A start after that, three times | 3.29–3.45 s | 3.09–3.14 s |
+| The same with a class-data archive of the app (AppCDS, `-XX:+AutoCreateSharedArchive`, on the full JDK) | **1.48–1.52 s** | 1.36–1.68 s |
+
+More than half of a start is the JVM loading and checking the app's classes for the first time. An archive of them, made
+once and mapped at each start, halves it. The packaged runtime cannot use one yet: jlink left out even the JDK's own base
+archive (`lib/server/classes.jsa`), and a dynamic archive needs it. Shipping this means making the base archive when the
+runtime is built (`java -Xshare:dump` on it), and pointing the launcher at an archive the app may write. On Windows that is
+the install folder, which is the user's own since it is a per-user install. It is proposed, not done: it changes how the
+app starts on kai's machine, and needs proving on Windows first.
+
+**A page's first opening** (studio, software drawing, kai's look). The time beyond a plain repaint (about 150 ms here) is
+Compose building the page and the JVM loading its classes for the first time:
+
+| Page | First opening: first frame, composables | Again |
+|---|---|---|
+| Settings | 371 ms, 6,748 composables | 251 ms |
+| World | 276 ms, 793 | 151 ms |
+| Present | 231 ms, 180 | 136 ms |
+| Prep | 226 ms, 120 | 156 ms |
+| Mapper | 202 ms, 737 | 151 ms |
+| Siding | 188 ms, 116 | 127 ms |
+| Decks | 178 ms, 5,237 | 178 ms |
+| Duel | 178 ms, 409 | 135 ms |
+| Shootout | 154 ms, 1,127 | 143 ms |
+| Format | 167 ms, 252 | 144 ms |
+
+Settings builds all 6,748 of its composables at once, and is the slowest page to open every time. Every page's first
+opening costs 50–125 ms more than its next, which is class loading, the part an archive would take away.
+
+**The pool's search**: the results reach the screen 0.35–0.53 s after a key. 130 ms of that is the debounce, which waits
+for the next key on purpose. The search itself runs off the frame thread, and the studio's frame clock reads it only to
+within one frame.
+
+**The engine's warm-up**: the engine runs at about a third of its speed for its first second and reaches full speed after
+about six (`EngineWarmup`, already played once in the background when Duel or the Mapper first opens).
+
+The three biggest costs of opening, in order: the JVM's first loading of the app's classes (an archive halves a start), the
+Settings page building everything at once, and the first opening of each page paying for its classes.
+
+### 2.6 What was fixed in Part 2, and what remains
 
 | | State |
 |---|---|
 | F1: the deck no longer recomposes whole while a card is carried | Fixed; the same pixels (§2.3) |
 | Start-up lines in the log: "first frame drawn, N ms after the process began", "the pool on screen, N ms after the log began" | Added, so kai's own start can be read |
+| The screen count for Present polled every 5 s on every page; the desk's Wi-Fi check every 30 s | Fixed: counted only while Present is open or slides are up; the desk's network looked at once. Measured again at rest: the UI thread wakes 6 times a minute (was 18), Swing's timer thread 4 (was 24); no change on screen |
+| A class-data archive for starts (halves a start in a measured run) | Proposed (§2.5) |
+| Settings builds 6,748 composables at once | Remains |
 | Zen's float | Measured; a fix proposed, waiting for kai |
 | Ambient loops in Chessy's room, the gift drawer and World's waiting ring | Measured; fixes proposed (Ambient), waiting |
 | The inspector's rebuild on hover (F2) | Measured; remains |

@@ -165,6 +165,16 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
   key 45 % of time and 56 % of allocation, G1 pauses up to 40 ms (ZGC: 0.05 ms). The Rust port of the physics
   (`tools/perf/duel-physics`) reproduces all 11,959 of Kotlin's tables.
 
+- **Item 3, sleeping loops.** 74 loops in shipped code sleep or wait for a frame. At rest the packaged app woke about 3,000
+  times a minute, almost all the JVM's own housekeeping, for 190 ms of processor time and 0 frames. Neue's own code woke the
+  UI thread 18 times a minute; the screen-count poll (12) and the desk's Wi-Fi check (2) are fixed. Ambient loops that still
+  draw at rest: Chessy's room (aura, clock), the gift drawer, World's waiting ring. Fixes and a law test
+  (`AmbientLoopLawTest`, kept out of the tree until agreed, with its 74 loops each needing a `// not ambient: <why>` or an
+  Ambient wait) are proposed.
+- **Item 4, opening.** 3.3–3.5 s to the first frame (packaged, Xvfb), 1.5 s with an AppCDS archive on a full JDK; the
+  packaged runtime has no base CDS archive, so shipping one needs a build step (proposed). Settings builds 6,748 composables
+  at once. Pages' first openings cost 50–125 ms more than later ones.
+
 ### The tools this session added (measuring only, nothing shipped)
 
 | what | where | how |
@@ -173,7 +183,8 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
 | The search's profile | `core/src/jvmTest/…/perf/EngineProfileTest.kt` | `NEUE_PERF_ENGINE=30 java -Xmx4g -cp <cp> com.kaiharimoto.mastertool.core.perf.PerfMain profile` |
 | The physics trace and Kotlin's replay | `core/src/jvmTest/…/perf/EngineTraceTest.kt` | `NEUE_PERF_TRACE=<dir> … PerfMain trace` |
 | The Rust port | `tools/perf/duel-physics` | `cargo build --release && ./target/release/duel-physics <dir>/trace.jsonl 20` |
-| Start-up lines in the log | `WindowFrames` ("first frame drawn, N ms after the process began"), `NeueEffects` ("the pool and the deck on screen") | read `logs/neue.log` |
+| Start-up lines in the log | `WindowFrames` ("first frame drawn, N ms after the process began"), `NeueEffects` ("the pool on screen") | read `logs/neue.log` |
+| Starts and wake-ups of the real app | `tools/perf/starts-linux.sh` (Xvfb; settles a fresh data folder; `/proc` context switches) | `tools/perf/starts-linux.sh <out> 3 60`; `BIN=` another launcher, a fourth argument for JVM options |
 
 The test classpath for `PerfMain` comes from a Groovy init script, since Gradle's test worker has a 512 MB heap:
 

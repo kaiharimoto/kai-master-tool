@@ -221,7 +221,10 @@ fn canon_fast(s: &DuelState) -> String {
 /// `EngineTraceTest.structural`: the same fields hashed as they are read, no text built.
 fn structural(s: &DuelState) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
-    let mut mix = |x: i32| h = (h ^ (x as i64 as u64)).wrapping_mul(0x100000001b3);
+    let mut mix = |x: i32| {
+        h = (h ^ (x as i64 as u64)).wrapping_mul(0x9e3779b97f4a7c15);
+        h ^= h >> 32;
+    };
     fn list(mix: &mut impl FnMut(i32), xs: impl ExactSizeIterator<Item = Option<i32>>) {
         mix(xs.len() as i32);
         for x in xs {
