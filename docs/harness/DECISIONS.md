@@ -173,3 +173,6 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08 18:55Z. kai: a dialog stands on a paper field (opaque, no edge, shadow or radius); NEUE-UI §6.10, §9.2
   and the 04 boards change to say so.
 - 2026-12-08 18:55Z. kai: the Cannons visual shows only the splits the deck's range pays; no faint rows.
+- 2026-12-08 19:55Z. "Changing the count" is written into kai's Cannons chapter by the lead's own hand (kai's notes only);
+  one older sentence in Example 3 reworded to pass the writer's repeated-sentence check, told to kai. Crew 1054d497's 16
+  playbook entries stay kai's own Keep (outside-sourced, no check): the operator's Keep was refused by law, as it should be.

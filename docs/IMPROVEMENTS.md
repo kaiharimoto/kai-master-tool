@@ -622,6 +622,24 @@ word on why, never deleted.
   not a fixed second; keep a fixed ceiling well above an emulator's stall.
 - **Size**: S. **Release**: none (a test).
 
+### 73. A section cannot be added to a written chapter without rewriting it whole
+
+- **Seen**: 2026-12-08, adding "Changing the count" to a 35-block chapter through `reader_guide`. The only way in is
+  `write_chapter` with every old block sent back, and the "said twice in the chapter" check then refused the chapter
+  for a sentence two of its own older examples shared, written before that check existed.
+- **Change**: an `add_section` action (after a named section, no base needed beyond the chapter's stamp), and the
+  repeated-sentence check passing what the replaced chapter already held, as numbers do (#23).
+- **Size**: S. **Release**: both tracks (core).
+
+### 74. A crew writing the person's own words is tainted by the provider's own web search
+
+- **Seen**: 2026-12-08, crew 1054d497: a worker told to use no web wrote 16 playbook entries from kai's dictated notes.
+  The provider's own web search ran on its connection, so the write is outside-sourced and only kai can keep it; the
+  root also looked up rulings against the brief.
+- **Change**: a start option "no outside reads" that leaves the provider's web and the rulings tool off for the whole
+  crew, held in code, so such a write is reviewable as an inside one.
+- **Size**: M. **Release**: both tracks.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
