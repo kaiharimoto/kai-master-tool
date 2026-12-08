@@ -19,9 +19,15 @@ class WritingStyleTest {
     fun theStyleIsInEveryFullPromptOnceAndNotAtTheDuelTable() {
         for (mode in listOf(AiSession.MODE_CHAT, AiSession.MODE_WRITE, AiSession.MODE_REFACTOR, AiSession.MODE_TUNE, AiSession.MODE_STUDY, AiSession.MODE_PRESENT)) {
             val p = prompt(mode)
-            assertTrue(WritingStyle.section() in p, mode)
+            assertTrue(WritingStyle.section(mode) in p, mode)
             assertEquals(1, LabPrompt.sections(p).count { it == WritingStyle.SECTION }, mode)
+            // What only a book needs is in the book's prompts alone.
+            assertEquals(mode in WritingStyle.BOOK_MODES, WritingStyle.BOOK in p, mode)
         }
+        assertEquals(setOf(AiSession.MODE_WRITE, AiSession.MODE_REFACTOR), WritingStyle.BOOK_MODES)
+        // In every full prompt, chat included, so it stays small; the prose pass reads the whole.
+        assertTrue(WritingStyle.TEXT.length < WritingStyle.TEXT_MAX, "${WritingStyle.TEXT.length} characters")
+        assertTrue(WritingStyle.TEXT in WritingStyle.full() && WritingStyle.BOOK in WritingStyle.full())
         // The table's lean prompt: a sentence or two in the log, never long writing.
         assertFalse(WritingStyle.SECTION in prompt(AiSession.MODE_DUEL))
         // Short replies stay short, and Chessy's voice keeps its own rules: the section says both.

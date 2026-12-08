@@ -225,10 +225,11 @@ object PromptBuilder {
         appendLine(s.skillsIndex.trim().ifEmpty { "(none)" })
         // How Ai writes at length (kai, 2026-12-08: "this writing style should probably be a part of the harness as well"): one
         // source, `WritingStyle`, read here, by the harness lab and by the book's prose pass. A `## ` section of its own, so a
-        // lab variant words it otherwise or leaves it out. Short replies stay short: the section says so.
+        // lab variant words it otherwise or leaves it out. Short replies stay short: the section says so. What only a book needs
+        // (`WritingStyle.BOOK`) is in the write and refactor prompts alone.
         if (WritingStyle.inPrompt(s.mode)) {
             appendLine()
-            appendLine(WritingStyle.section())
+            appendLine(WritingStyle.section(s.mode))
         }
         if (s.mode == "tune") {
             appendLine()

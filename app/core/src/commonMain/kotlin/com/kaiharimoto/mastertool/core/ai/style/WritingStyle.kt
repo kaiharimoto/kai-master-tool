@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.style
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import kotlin.math.sqrt
 
 /**
@@ -10,7 +11,8 @@ import kotlin.math.sqrt
  * - Ai's prompt, in every mode that has the full prompt ([inPrompt]): everything it writes at length — the reader's book, guide
  *   entries, playbook notes, session reports, long chat answers. A short reply stays short: style is not length. Chessy's voice
  *   (`ChessyVoice`) sits above it in the prompt and keeps its own rules; this is how long writing reads, not who is speaking.
- * - the book's prose pass (`claude/guide-textbook`), which reads [TEXT] and [measure], never a text of its own;
+ * - the book's prose pass (`claude/guide-textbook`), which reads [full] (that is [TEXT] and [BOOK]) and [measure], never a
+ *   text of its own;
  * - the harness lab, as a variant axis: it is a `## ` section ([SECTION]), so an arm words it otherwise or leaves it out.
  *
  * It is about prose alone: it never touches a card's name, a number, a tool's input or the person's own words. Prompts are frozen
@@ -19,7 +21,7 @@ import kotlin.math.sqrt
  */
 object WritingStyle {
     /** Raised when [TEXT] changes, so a measured result names the wording it was measured on. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** The prompt's heading for it: what a lab variant names to replace or remove it. */
     const val SECTION = "How you write at length"
@@ -27,22 +29,39 @@ object WritingStyle {
     /** Whether a conversation in [mode] has it: every mode with the full prompt; the duel table's lean one has none. */
     fun inPrompt(mode: String): Boolean = mode != "duel"
 
+    /**
+     * In every prompt that writes at length, chat included, so it is held under [TEXT_MAX] characters (the orchestrator,
+     * 2026-12-08); what only a book needs is [BOOK], in the write and refactor prompts alone.
+     */
     val TEXT: String = """
-This is for what you write at length: a chapter, a guide entry, a playbook note, a report, a long answer. A short reply stays short; style is not length. Your voice above says who is speaking; this says how long writing reads.
-Write for a player who will read every word, the way a good textbook is written: plainly, exactly, and with a pulse.
-- Lead with the point, then the reason, then the example from this deck. A paragraph does one job.
-- Vary the rhythm. Let a short sentence land after a long one; never three sentences of the same length and shape in a row. Open paragraphs differently.
-- Be concrete: name the card, the turn, the zone, the count. "Ash on Arianna's search leaves you a Normal Summon short" teaches; "hand traps can be disruptive" does not.
-- Join ideas by the logic between them — because, so, but, unless — never by filler such as Furthermore, Moreover, Additionally or "It is worth noting".
-- Leave out the words that mark text as machine-made, and their kin: delve, tapestry, testament, landscape, game-changer, unlock, elevate, seamless, robust, crucial, pivotal, in conclusion, in summary, ultimately. No sentence that only restates the one before it; no closing line that sums up a section.
-- A list of three only when there are three things. "Not X, but Y" at most once a chapter. A dash only where a comma will not do.
-- Define a term the first time it appears, build from the simple case to the hard one, and show one worked case before the rule.
+For what you write at length: a chapter, a guide entry, a note, a report, a long answer. A short reply stays short; style is not length. Your voice above says who is speaking; this says how long writing reads.
+- Lead with the point, then the reason, then an example from this deck. A paragraph does one job.
+- Vary the rhythm: a short sentence after a long one, never three of one length and shape in a row; open paragraphs differently.
+- Be concrete: name the card, the turn, the zone, the count.
+- Join ideas by their logic (because, so, but, unless), never by Furthermore, Moreover, Additionally or "It is worth noting".
+- No delve, tapestry, testament, landscape, game-changer, unlock, elevate, seamless, robust, crucial, pivotal, in conclusion or ultimately; no sentence that restates the one before; no line that sums up a section.
 - Long is welcome when every sentence teaches; padding is not.
 - Never change a card's name, a number, a tool's input or the person's own words for the sake of style.
 """.trim()
 
-    /** The section as the prompt holds it. */
-    fun section(): String = "## $SECTION\n$TEXT"
+    /** What only a book needs: added to [TEXT] in the write and refactor prompts ([BOOK_MODES]), and in [full]. */
+    val BOOK: String = """
+Write the book for a player who will read every word, the way a good textbook is written: plainly, exactly, and with a pulse.
+- "Ash on the searcher leaves you a Normal Summon short" teaches; "hand traps can be disruptive" does not.
+- A list of three only when there are three things. "Not X, but Y" at most once a chapter. A dash only where a comma will not do.
+- Define a term the first time it appears, build from the simple case to the hard one, and show one worked case before the rule.
+""".trim()
+
+    const val TEXT_MAX = 1_500
+
+    /** The modes that write the book: they get [BOOK] after [TEXT]. */
+    val BOOK_MODES: Set<String> = setOf(AiSession.MODE_WRITE, AiSession.MODE_REFACTOR)
+
+    /** The section as the prompt of a conversation in [mode] holds it. */
+    fun section(mode: String = ""): String = "## $SECTION\n$TEXT" + if (mode in BOOK_MODES) "\n$BOOK" else ""
+
+    /** The whole style, for what writes a book outside a prompt (the book's prose pass). */
+    fun full(): String = "$TEXT\n$BOOK"
 
     /** Phrases a reader takes for machine writing, matched whole and case-blind: counted, never refused. */
     val STOCK: List<String> = listOf(
