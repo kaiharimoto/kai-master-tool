@@ -7,3 +7,8 @@
 - **Zen holds still when you are not looking.** The floating deck stops where it is when you switch to another window,
   minimise Neue, lock the computer, or leave it ten minutes untouched, and floats on from the same place as soon as you
   come back. While you watch it, it floats exactly as before.
+- **Chessy's room, her gift drawer and Ai's waiting ring in World rest too.** Like the faces since 1.2.19, they hold the
+  frame they last drew once nobody has touched the app for a minute (her room: ten minutes) or the window is in the
+  background, and carry on from there when you come back.
+- **Chessy's copies stand still while they stand still.** A copy beside the work Ai is doing redrew the whole window every
+  frame for as long as the tool ran, all night under a crew. It now draws only while she blinks in or out.

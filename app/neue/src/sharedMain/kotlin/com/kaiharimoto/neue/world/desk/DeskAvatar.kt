@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.world.desk
 
+import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -474,11 +475,7 @@ private fun WaitingRing(state: DeskAvatarState, avatar: Dp, pulsing: Boolean) {
     LaunchedEffect(pulsing, state.reduced) {
         state.breath.floatValue = 0f
         if (!pulsing || state.reduced) return@LaunchedEffect
-        val start = System.currentTimeMillis()
-        while (true) {
-            state.breath.floatValue = AvatarStatus.breath(System.currentTimeMillis() - start)
-            delay(BREATH_STEP_MS)
-        }
+        waitingBreath { state.breath.floatValue = AvatarStatus.breath(it) }
     }
     if (!pulsing) return
     val ink = Mu.colors.ink
@@ -579,3 +576,16 @@ private const val RING_OUT = 20f
 
 /** The breath is stepped this often: slow enough to cost nothing, smooth enough to read as breathing. */
 private const val BREATH_STEP_MS = 50L
+
+/**
+ * The waiting ring's breath: the milliseconds it has breathed, to [step], every [BREATH_STEP_MS]. Ambient motion: at rest
+ * the ring holds where it was and writes nothing, and breathes on from there (docs/PERFORMANCE.md §2.2). AmbientLoopsTest.
+ */
+internal suspend fun waitingBreath(step: (elapsedMs: Long) -> Unit) {
+    var start = System.currentTimeMillis()
+    while (true) {
+        start += Ambient.restUntilAwake()
+        step(System.currentTimeMillis() - start)
+        delay(BREATH_STEP_MS)
+    }
+}

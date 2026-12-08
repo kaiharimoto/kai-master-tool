@@ -98,6 +98,18 @@ object Ambient {
         snapshotFlow { awake }.first { it }
     }
 
+    /**
+     * [awaitAwake], saying how long it waited in milliseconds: 0 when motion may move now, at least 1 when it rested. A loop on
+     * a clock of its own adds it to where it started, or starts its clock again, and takes up where it stopped rather than
+     * jumping by the time held (docs/PERFORMANCE.md §2.2).
+     */
+    suspend fun restUntilAwake(): Long {
+        if (awake) return 0L
+        val from = now()
+        snapshotFlow { awake }.first { it }
+        return (now() - from).coerceAtLeast(1L)
+    }
+
     /** Keeps the clock: launched once for the app's lifetime. Never asks for a frame. */
     suspend fun watch() {
         lastInput = now()

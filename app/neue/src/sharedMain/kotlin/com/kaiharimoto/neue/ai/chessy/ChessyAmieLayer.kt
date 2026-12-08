@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.chessy
 
+import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -338,10 +339,7 @@ fun ChessyAmieLayer(ai: AiState) {
     // the aura breathes and tears while she is out: every frame while a toy or a particle moves (the room repaints then
     // anyway), else about thirty steps a second — it asked for every vsync for as long as she was out (the red team, 2026-10)
     LaunchedEffect(amie) {
-        while (true) {
-            withFrameNanos { auraT = (it / 1_000_000L % 1_000_000L) / 1000f }
-            if (!toys.moving && particles.live.isEmpty()) delay(AURA_CALM_MS)
-        }
+        auraClock(calm = { !toys.moving && particles.live.isEmpty() }) { auraT = (it / 1_000_000L % 1_000_000L) / 1000f }
     }
     // left alone she wonders where you went, then dozes; catnip has its own beats; a worn face goes back to listening
     LaunchedEffect(amie) {
@@ -358,7 +356,6 @@ fun ChessyAmieLayer(ai: AiState) {
     // the room's clock: every frame while she or a toy moves, a few times a second while all is still (her mind still
     // runs: she wanders off, goes after a toy); what happens, she answers and it sounds
     LaunchedEffect(toys) {
-        var last = 0L
         fun advance(dt: Float) {
             toys.her.silly = amie.high(now())
             // a hand held still: a press on the floor, or the mouse left resting in the room and off the chrome
@@ -399,19 +396,7 @@ fun ChessyAmieLayer(ai: AiState) {
             box[1] = toys.room.floor - side * SIT - toys.her.hop + toys.her.sink
             toyFrame++
         }
-        while (true) {
-            if (!toys.moving) {
-                delay(100)
-                advance(.1f)
-                last = 0L
-                continue
-            }
-            withFrameNanos { t ->
-                val dt = if (last == 0L) 1f / 60f else ((t - last) / 1e9f)
-                last = t
-                advance(dt)
-            }
-        }
+        roomClock(moving = { toys.moving }, advance = ::advance)
     }
     // the sound: on while she is out, unless it is turned off
     // and quiet while the app is not the one in front (kai: "when I defocus the app in pet mode I still hear chessy")
@@ -1099,3 +1084,39 @@ private const val NEW_FOR = 4.0
 
 /** Between the aura's steps while nothing else in the room moves: with a frame's own wait, about thirty a second. */
 private const val AURA_CALM_MS = 16L
+
+/**
+ * Her aura's clock: a frame's time to [frame] every frame while something in the room moves, else one each [AURA_CALM_MS]
+ * ([calm]). Ambient motion: at rest it holds the frame it last drew and asks for none (docs/PERFORMANCE.md §2.2; her room
+ * keeps Ambient awake for ten minutes after the last input). AmbientLoopsTest.
+ */
+internal suspend fun auraClock(calm: () -> Boolean, frame: (Long) -> Unit) {
+    while (true) {
+        Ambient.awaitAwake()
+        withFrameNanos(frame)
+        if (calm()) delay(AURA_CALM_MS)
+    }
+}
+
+/**
+ * Her room's clock: [advance] by each frame's time while she or a toy moves ([moving]), by a tenth of a second ten times a
+ * second while all is still (her mind still runs: she wanders off, goes after a toy). At rest the room holds still, as her
+ * face does, and takes up from there with no jump (docs/PERFORMANCE.md §2.2). AmbientLoopsTest.
+ */
+internal suspend fun roomClock(moving: () -> Boolean, advance: (Float) -> Unit) {
+    var last = 0L
+    while (true) {
+        if (Ambient.restUntilAwake() > 0L) last = 0L
+        if (!moving()) {
+            delay(100)
+            advance(.1f)
+            last = 0L
+            continue
+        }
+        withFrameNanos { t ->
+            val dt = if (last == 0L) 1f / 60f else ((t - last) / 1e9f)
+            last = t
+            advance(dt)
+        }
+    }
+}

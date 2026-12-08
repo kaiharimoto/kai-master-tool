@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.chessy
 
+import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -89,11 +90,7 @@ internal fun GiftDrawer(
     // the one gift looked at turns: a frame loop while the drawer is open, every other frame or so — a fifth of a turn a
     // second needs no more, and every vsync it asked for repainted the window (the red team, 2026-10)
     LaunchedEffect(Unit) {
-        val start = System.nanoTime()
-        while (true) {
-            withFrameNanos { clock = (it - start) / 1e9f; frame++ }
-            delay(TURN_STEP_MS)
-        }
+        giftTurn { seconds -> clock = seconds; frame++ }
     }
     Box(
         Modifier
@@ -231,3 +228,16 @@ private fun GiftDetail(item: GiftItem, collection: GiftCollection, cards: (Int) 
 
 /** Between the turning gift's steps: with a frame's own wait, about thirty a second. */
 private const val TURN_STEP_MS = 16L
+
+/**
+ * The looked-at gift's turn: the seconds it has turned, to [turn], a frame every [TURN_STEP_MS]. Ambient motion: at rest it
+ * stops where it was and asks for no frame, and turns on from there (docs/PERFORMANCE.md §2.2). AmbientLoopsTest.
+ */
+internal suspend fun giftTurn(turn: (seconds: Float) -> Unit) {
+    var start = System.nanoTime()
+    while (true) {
+        start += Ambient.restUntilAwake() * 1_000_000L
+        withFrameNanos { turn((it - start) / 1e9f) }
+        delay(TURN_STEP_MS)
+    }
+}

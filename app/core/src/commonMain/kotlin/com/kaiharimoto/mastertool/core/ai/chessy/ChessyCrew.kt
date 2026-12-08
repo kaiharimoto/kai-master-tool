@@ -122,6 +122,20 @@ object ChessyCrewPlan {
         return min(inn, out)
     }
 
+    /** Whether a copy is blinking in or out at [now]: what [shown] gives changes from frame to frame. */
+    fun blinking(now: Long, came: Long, goes: Long?): Boolean =
+        now - came < BLINK_MS || (goes != null && now >= goes - BLINK_MS && now < goes)
+
+    /**
+     * How long from [now] until a copy next starts to blink (its leaving's start, or its arrival when [came] is still to
+     * come), or null when nothing is due until its work is done. Only its leaving with [leavingOnly]: the time it goes.
+     */
+    fun nextBlink(now: Long, came: Long, goes: Long?, leavingOnly: Boolean = false): Long? {
+        if (leavingOnly) return goes?.let { (it - now).coerceAtLeast(0L) }
+        if (came > now) return came - now
+        return goes?.let { (it - BLINK_MS - now).coerceAtLeast(0L) }
+    }
+
     /** When a copy whose tool finished at [done] leaves. */
     fun leaves(done: Long): Long = done + LINGER_MS
 }

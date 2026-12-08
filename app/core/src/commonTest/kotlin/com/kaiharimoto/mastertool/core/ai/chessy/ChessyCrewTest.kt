@@ -59,4 +59,27 @@ class ChessyCrewTest {
         assertEquals(1f, ChessyCrewPlan.shown(5000, 1000, goes))
         assertEquals(0f, ChessyCrewPlan.shown(goes, 1000, goes))
     }
+
+    @Test
+    fun aCopyStandingStillAsksForNoFrames() {
+        val b = ChessyCrewPlan.BLINK_MS
+        // Arriving: blinking for its first BLINK_MS, then standing, the same picture whatever the time.
+        assertTrue(ChessyCrewPlan.blinking(1_000, 1_000, null))
+        assertTrue(ChessyCrewPlan.blinking(1_000 + b - 1, 1_000, null))
+        assertFalse(ChessyCrewPlan.blinking(1_000 + b, 1_000, null))
+        assertEquals(1f, ChessyCrewPlan.shown(1_000 + b, 1_000, null))
+        assertEquals(1f, ChessyCrewPlan.shown(60_000, 1_000, null))
+        assertEquals(null, ChessyCrewPlan.nextBlink(5_000, 1_000, null), "standing while her tool works: nothing is due")
+        // Done: she stands until her leaving starts BLINK_MS before she goes, and blinks out.
+        val goes = 10_000L
+        assertEquals(goes - b - 5_000, ChessyCrewPlan.nextBlink(5_000, 1_000, goes))
+        assertFalse(ChessyCrewPlan.blinking(goes - b - 1, 1_000, goes))
+        assertEquals(1f, ChessyCrewPlan.shown(goes - b, 1_000, goes))
+        assertTrue(ChessyCrewPlan.blinking(goes - b, 1_000, goes))
+        assertTrue(ChessyCrewPlan.blinking(goes - 1, 1_000, goes))
+        assertFalse(ChessyCrewPlan.blinking(goes, 1_000, goes))
+        // At rest only her going is due: the time she is let go.
+        assertEquals(goes - 5_000, ChessyCrewPlan.nextBlink(5_000, 1_000, goes, leavingOnly = true))
+        assertEquals(null, ChessyCrewPlan.nextBlink(5_000, 1_000, null, leavingOnly = true))
+    }
 }
