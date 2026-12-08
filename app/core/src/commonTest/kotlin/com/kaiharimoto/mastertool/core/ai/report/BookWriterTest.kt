@@ -234,4 +234,29 @@ class BookWriterTest {
         assertTrue("Arianna the Labrynth Servant" in outline && "cards no \"choice\" explains yet" in outline, outline)
         assertTrue("no \"abstract\" first: Maths" in outline && "no \"objectives\": Maths" in outline, outline)
     }
+
+    @Test
+    fun aCopiesChartOfACardStopsAtWhatADeckMayRun() {
+        // Three of a card at most; four and more only for a role, charted as a group.
+        assertTrue("at most 3 of Ash Blossom & Joyous Spring" in refused("""{"type":"chart","kind":"copies","cards":["Ash Blossom & Joyous Spring"],"to":5}"""))
+        val role = BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"chart","kind":"copies","role":"Starters","to":16}"""), ctx)
+        assertTrue(role.ok, role.message)
+        // A card the list in force limits to one: one copy at most.
+        val limited = BookWriter.Context(ctx.known, ctx.deck, 1000L, stats = { n -> if (n == "Welcome Labrynth") com.kaiharimoto.mastertool.core.ai.report.book.CardStats("trap", limit = 1) else null })
+        val r = BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"chart","kind":"copies","cards":["Welcome Labrynth"],"to":2}"""), limited)
+        assertFalse(r.ok)
+        assertTrue("at most 1 of Welcome Labrynth" in r.message, r.message)
+    }
+
+    @Test
+    fun aBuildThatWouldNotKeepTheNewKindsNeverWritesThem() {
+        listOf("1.2.15", "1.2.20", "1.4.92", "1.4.95", "1.5.0", "2.0.0", "dev").forEach { assertTrue(BookWriter.keepsUnknownBlocks(it), it) }
+        listOf("1.2.14", "1.4.91", "1.3.40", "1.1.99").forEach { assertFalse(BookWriter.keepsUnknownBlocks(it), it) }
+        val old = BookWriter.Context(ctx.known, ctx.deck, 1000L, appVersion = "1.2.14")
+        val r = BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"abstract","text":"What it holds."}""", """{"type":"text","text":"Words."}"""), old)
+        assertFalse(r.ok)
+        assertTrue("older than neue-v1.2.15 / v1.4.92" in r.message, r.message)
+        // The older kinds are still written by it.
+        assertTrue(BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"text","text":"Words."}"""), old).ok)
+    }
 }

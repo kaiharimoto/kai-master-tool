@@ -310,7 +310,7 @@ class BookFlow(
         if (b.why.isNotBlank()) out += Item(listOf(piece { label("Why it is here", c(2), 0f, w(2)) + set(prose(b.why), c(2), L, w(2), T.body) }))
         if (b.count.isNotBlank()) out += Item(listOf(piece { label("Why ${numberWord(n)}", c(2), 0f, w(2)) + set(prose(b.count), c(2), L, w(2), T.body) }))
         if (n > 0 && facts.deckSize > 0) {
-            val five = GuideFacts.sensitivity(n, facts.deckSize, 5).filter { it.first in 1..MAX_COPIES }
+            val five = GuideFacts.sensitivity(n, facts.deckSize, 5).filter { it.first in 1..limitOf(b.card) }
             val words = "At least one in five cards: " + five.joinToString("; ") { (k, c) -> "with $k, ${GuideFacts.percent(c.p)}" } + "."
             out += Item(listOf(piece {
                 var y = label("One copy fewer or more", c(2), 0f, w(2))
@@ -391,6 +391,9 @@ class BookFlow(
         return BookGlossary.terms.filter { t -> t.names.any { n -> "[[${n}]]".lowercase() in words.lowercase() } }
     }
 
+    /** The copies of [card] a deck may run: three, or the list in force's limit when the painter knows it. */
+    fun limitOf(card: String): Int = (marks.statsOf(card)?.limit ?: MAX_COPIES).coerceIn(0, MAX_COPIES)
+
     /** A number of copies in words: "three". */
     private fun numberWord(n: Int): String = listOf("none", "one", "two", "three", "four", "five", "six").getOrElse(n) { n.toString() }
 
@@ -416,8 +419,9 @@ class BookFlow(
     /** A chart (§3.1): drawn by [BookCharts] from the deck's numbers or the writer's; nothing when it has nothing to draw. */
     private fun chart(b: Block.Chart): List<Item> {
         val named = countOf(b.role, b.cards)
-        // A card runs at most three copies (CLAUDE.md, Data Formats): a chart of named cards stops there.
-        val most = if (b.role.isNotBlank()) facts.deckSize else MAX_COPIES * b.cards.distinct().size
+        // A card runs at most three copies, or fewer when the list in force limits it: a chart of named cards stops there.
+        // Only a role, labelled as a group, may chart four and more.
+        val most = if (b.role.isNotBlank()) facts.deckSize else b.cards.distinct().sumOf { limitOf(it) }
         val m = BookCharts.model(b, facts.deckSize, named.count, named.of, most) ?: return emptyList()
         return listOf(Item(listOf(piece { BookCharts.draw(this, m, 0f, width) }), block = b, id = b.id))
     }
@@ -572,7 +576,7 @@ class BookFlow(
         val pos = b.position ?: return emptyList()
         val ed = extra ?: return emptyList()
         return when (b.of) {
-            Lookups.CANNONS -> Lookups.cannonsFrames(Lookups.Cannons.of(ed, marks::statsOf), pos, b.target, marks::statsOf).orEmpty()
+            Lookups.CANNONS -> Lookups.cannonsFrames(Lookups.Cannons.of(ed, marks::statsOf), pos, b.target, marks::statsOf, b.equation).orEmpty()
             else -> emptyList()
         }
     }

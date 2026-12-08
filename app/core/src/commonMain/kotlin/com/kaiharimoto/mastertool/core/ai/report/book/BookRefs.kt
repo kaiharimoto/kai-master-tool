@@ -35,6 +35,10 @@ class BookRefs(val book: GuideBook) {
         val notes = HashMap<String, Int>()
         val terms = mutableListOf<Block.Term>()
         val anchors = HashMap<String, String>()
+        // An equation is numbered only when the words refer to it (the orchestrator, 2026-12-08): what `[[#…]]` names anywhere.
+        val referenced = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.flatMap { b ->
+            REFERENCED.findAll(GuideBook.json.encodeToString(Block.serializer(), b)).map { m -> m.groupValues[1].ifBlank { m.groupValues[2] }.trim() }.toList()
+        }.toSet()
         book.chapters.forEachIndexed { ci, c ->
             val n = ci + 1
             if (c.id.isNotBlank()) {
@@ -57,7 +61,7 @@ class BookRefs(val book: GuideBook) {
                                 anchors[b.ref] = before?.id?.takeIf { it.isNotBlank() } ?: b.id
                             }
                         }
-                        is Block.Formula -> if (b.ref.isNotBlank()) {
+                        is Block.Formula -> if (b.ref.isNotBlank() && b.ref in referenced) {
                             val words = "($n.${++eqs})"
                             equations[b.id] = words
                             labels[b.ref] = words
@@ -116,6 +120,9 @@ class BookRefs(val book: GuideBook) {
 
     companion object {
         private val REF = Regex("""\[\[([#^])([^\]]+)]]""")
+
+        /** What a `[[#ref]]` names, as written into any block's JSON (a stepper's `equation` too, read as `"equation":"…"`). */
+        private val REFERENCED = Regex("""\[\[#([^\]|]+)]]|"equation":"([^"]+)"""")
 
         /** A block a caption after it calls a table: a table, a matrix, a table worked out from the deck. */
         fun isTable(b: Block): Boolean = b is Block.Table || b is Block.Matrix || b is Block.Lookup

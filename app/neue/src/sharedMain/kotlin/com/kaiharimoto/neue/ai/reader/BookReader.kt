@@ -166,7 +166,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         value = withContext(Dispatchers.IO) { AiDocs.deckCovers(h) }
     }
     val marks = remember(cards, covers) {
-        BookMarks(card = { n -> cards(n)?.name }, deck = { n -> covers[n.lowercase()] }, frame = { n -> cards(n)?.frameType }, stats = { n -> AiDocs.stats(cards(n)) })
+        BookMarks(card = { n -> cards(n)?.name }, deck = { n -> covers[n.lowercase()] }, frame = { n -> cards(n)?.frameType }, stats = { n -> AiDocs.stats(cards(n), h.builder.limits) })
     }
     val flow = remember(faces, book, deck, extra, side, marks) {
         val f = faces

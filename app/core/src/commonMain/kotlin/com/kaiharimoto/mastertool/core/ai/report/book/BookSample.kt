@@ -124,7 +124,7 @@ object BookSample {
                 GuideBook.Section(
                     title = "Two sums, so two equations",
                     blocks = listOf(
-                        Block.Formula("F + 2R = N", "N cards in both hands and on the field; F the Fusion's Level; R the Rank the two Xyz share."),
+                        Block.Formula("F + 2R = N", "N cards in both hands and on the field; F the Fusion's Level; R the Rank the two Xyz share.", ref = "eq-cannons"),
                         Block.Formula("F + R = T", "T the Level or Rank of their monster: what the Fusion and one of the Xyz must add up to."),
                         Block.Text("Take the second from the first and the Fusion goes: what is left is the Rank. Put it back into either and the Level follows."),
                         Block.Formula("R = N - T", "The Rank of the two Xyz to banish."),
@@ -145,6 +145,7 @@ object BookSample {
                                 them = Block.Stepper.Side(hand = 4, monsters = listOf("Seven-Star Dragon", "Two-Star Hound"), spells = listOf("Big Welcome Labrynth")),
                             ),
                             target = "Seven-Star Dragon",
+                            equation = "eq-cannons",
                         ),
                     ),
                 ),

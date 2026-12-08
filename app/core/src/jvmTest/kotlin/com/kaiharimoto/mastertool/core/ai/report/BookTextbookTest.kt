@@ -104,6 +104,8 @@ class BookTextbookTest {
         val frames = flow.stepperFrames(st)
         assertEquals(6, frames.size, frames.joinToString("\n") { it.words })
         assertTrue(frames[1].math.endsWith("= 11"), frames[1].math)
+        // The step that reads the table states the form first and names the equation it rests on, so it stands on its own.
+        assertTrue(frames[2].math.startsWith("F + 2R = N") && "[[#eq-cannons]]" in frames[2].words, frames[2].words)
         assertTrue("R = N - T = 11 - 7 = 4" in frames[3].math && "F = 2T - N = 14 - 11 = 3" in frames[3].math, frames[3].math)
         assertEquals(listOf("Four-Star Archer", "Four-Star Archer", "Three-Star Chimera"), frames[4].cards)
         assertTrue(frames.last().them!!.field == 0, "their field banished")
@@ -166,6 +168,11 @@ class BookTextbookTest {
         assertEquals("Figure $maths.1", refs.labels["fig-starters"])
         assertEquals("Figure $maths.2", refs.labels["fig-copies"])
         assertEquals("($maths.1)", refs.labels["eq-none"])
+        // Only equations the words refer to are numbered: "P(at least one)" has no ref, and "P(both)" none either.
+        val numbered = book.chapters.first { it.title == "The mathematics of the deck" }.sections.flatMap { it.blocks }.filterIsInstance<Block.Formula>().count { it.id in refs.equations }
+        assertEquals(1, numbered)
+        val unreferenced = book.copy(chapters = book.chapters.map { c -> c.copy(sections = c.sections.map { s -> s.copy(blocks = s.blocks.map { b -> if (b is Block.Formula && b.ref == "eq-none") b.copy(ref = "eq-unused") else b }) }) })
+        assertTrue(BookFlow.of(faces, unreferenced).refs.equations.values.none { it.startsWith("($maths.") }, "a ref nothing refers to is not numbered")
         assertEquals("Chapter ${book.chapters.indexOfFirst { it.id == "choices" } + 1}", refs.labels["choices"])
         // A reference reads as its number wherever it is written, and a note as its number set small.
         assertEquals("Read Figure $maths.2 now", refs.resolve("Read [[#fig-copies]] now"))
@@ -292,5 +299,18 @@ class BookTextbookTest {
         File("build/report-samples").apply { mkdirs() }.resolve("written-chapters.txt").writeText(log.toString())
         // What a chapter kept through the writer draws: the same blocks the sample has.
         assertEquals(book.chapters.first { it.id == "argument" }.sections.flatMap { s -> s.blocks.map { it::class } }, argument.sections.flatMap { s -> s.blocks.map { it::class } })
+    }
+
+    @Test
+    fun aLimitedCardsChartStopsAtItsLimitAndARolesDoesNot() {
+        val limited = com.kaiharimoto.mastertool.core.ai.report.book.CardStats("effect", limit = 1)
+        val flow = BookFlow.of(faces, book, marks = BookMarks(stats = { n -> if (n == "Mulcharmy Fuwalos") limited else null }))
+        val one = flow.block(Block.Chart(kind = "copies", cards = listOf("Mulcharmy Fuwalos"), id = "c")).single().pieces.single().drawing
+        val categories = one.flat().filterIsInstance<Drawing.Text>().filter { it.size == 12f && it.text.all { c -> c.isDigit() } && it.text.length == 1 }.map { it.text }
+        assertTrue("2" !in categories && "1" in categories, "a card limited to one charts one copy: $categories")
+        // A role is a group: it charts past three, and says so in its title.
+        val role = BookFlow.of(faces, book).block(Block.Chart(kind = "copies", role = "Starters", id = "r")).single().pieces.single().drawing
+        val words = role.flat().filterIsInstance<Drawing.Text>().map { it.text }
+        assertTrue(words.any { it.startsWith("At least one of the starters") } && "16" in words, "$words")
     }
 }

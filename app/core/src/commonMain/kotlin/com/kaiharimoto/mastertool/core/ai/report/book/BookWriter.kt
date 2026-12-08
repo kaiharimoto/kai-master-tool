@@ -29,6 +29,8 @@ object BookWriter {
         /** The deck's Extra Deck by name, every copy, and what each card is: what a lookup or a stepper is worked out from. */
         val extra: List<String>? = null,
         val stats: (String) -> CardStats? = { null },
+        /** The app's own version (`Platform.version`): a build before [keepsUnknownBlocks] is never let write a new kind. */
+        val appVersion: String = "",
     )
 
     /** The book's plan for Ai; with [ctx], each chapter written on an older deck says so, to be written again. */
@@ -120,7 +122,7 @@ object BookWriter {
         val read = runCatching { GuideBook.json.decodeFromJsonElement(GuideBook.Chapter.serializer(), obj) }.getOrElse {
             return Result(book, "The chapter did not read: ${it.message?.take(400)}. Each block needs \"type\": one of ${TYPES.joinToString()}.", false)
         }
-        val problems = check(read, ctx) + repeated(read).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." } +
+        val problems = versionGuard(read, ctx) + check(read, ctx) + repeated(read).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." } +
             dangling(book, read).map { "$it names nothing: a reference is a caption's or a formula's ref, a note's ref, or a chapter's id." }
         if (problems.isNotEmpty()) return Result(book, "Not kept — fix these and write it again:\n" + problems.joinToString("\n") { "- $it" }, false)
         // Written on this deck, from these notes: the app's stamp, whatever the chapter Ai sent says.
@@ -275,6 +277,12 @@ object BookWriter {
         val kinds = Block.Chart.COMPUTED + Block.Chart.WRITTEN
         if (b.kind !in kinds) { add("a chart's kind is one of ${kinds.joinToString()}, not \"${b.kind}\"."); return@buildList }
         if (b.computed && b.role.isBlank() && b.cards.isEmpty()) add("a \"${b.kind}\" chart counts a role or cards: give \"role\" or \"cards\".")
+        // A deck runs at most three of a card, fewer when the list in force limits it: four and more is a role's chart.
+        if (b.kind == "copies" && b.role.isBlank() && b.cards.isNotEmpty()) {
+            val most = b.cards.distinct().sumOf { (ctx?.stats?.invoke(ctx.known(it) ?: it)?.limit ?: 3).coerceIn(0, 3) }
+            val asked = listOfNotNull(b.from, b.to).maxOrNull()
+            if (asked != null && asked > most) add("a deck runs at most $most of ${b.cards.distinct().joinToString(" and ")}: a copies chart of named cards stops there. Chart a role (\"role\") for four and more.")
+        }
         if (b.kind == "bars") {
             if (b.bars.isEmpty()) add("a \"bars\" chart needs bars: [{label, value, low, high}].")
             if (b.bars.size > BookCharts.MAX_BARS) add("a chart holds at most ${BookCharts.MAX_BARS} bars; split it.")
@@ -404,6 +412,42 @@ object BookWriter {
 
     private fun fmt(v: Double): String = if (v == kotlin.math.floor(v)) v.toLong().toString() else v.toString()
 
+    // ---- the textbook's kinds and the builds that keep them (the orchestrator, 2026-12-08) -----------------------------
+
+    /** The kinds this textbook added (TEXTBOOK.md §2): an older build reads each as Unknown, and keeps it from [KEEPS_SINCE]. */
+    val TEXTBOOK_KINDS: Set<String> = setOf(
+        "chart", "formula", "worked", "matrix", "lookup", "stepper", "claim", "choice", "abstract", "objectives", "term", "caption", "note",
+    )
+
+    /** The first releases that keep a block kind they do not know (`BlockList`): the desktop's and the APK's. */
+    const val KEEPS_SINCE = "neue-v1.2.15 / v1.4.92"
+
+    /**
+     * Whether a build of [version] keeps a block it cannot read (`BlockList`, from neue-v1.2.15 on the desktop's 1.2 line and
+     * v1.4.92 on the APK's 1.4 line); a version that does not read as one (a build from source) is taken to be this one.
+     */
+    fun keepsUnknownBlocks(version: String): Boolean {
+        val v = com.kaiharimoto.mastertool.core.update.AppVersion.parse(version)
+        val n = v.numbers
+        if (n.size < 3) return true
+        return when {
+            n[0] > 1 -> true
+            n[1] > 4 -> true
+            n[1] == 4 -> n[2] >= 92
+            n[1] == 2 -> n[2] >= 15
+            else -> false
+        }
+    }
+
+    /** A chapter with a textbook kind refused on a build that would not keep it. Never true of a build carrying this code. */
+    private fun versionGuard(c: GuideBook.Chapter, ctx: Context): List<String> {
+        if (ctx.appVersion.isBlank() || keepsUnknownBlocks(ctx.appVersion)) return emptyList()
+        val kinds = c.sections.flatMap { it.blocks }.map { kind(it) }.filter { it in TEXTBOOK_KINDS }.distinct()
+        return if (kinds.isEmpty()) emptyList() else listOf(
+            "this version (${ctx.appVersion}) is older than $KEEPS_SINCE, which an older device needs to keep ${kinds.joinToString()} blocks: write the chapter with the older blocks.",
+        )
+    }
+
     // ---- the argument (TEXTBOOK.md §7): thin is refused, short never is ----------------------------------------------
 
     /**
@@ -505,6 +549,9 @@ object BookWriter {
             val found = if (m.groupValues[1] == "#") key in refs.labels else key in refs.notes
             if (!found) out += m.value
         }
+        // A stepper's equation is a reference too: the ref of a formula the book has.
+        c.sections.flatMap { it.blocks }.filterIsInstance<Block.Stepper>().filter { it.equation.isNotBlank() && it.equation !in refs.labels }
+            .forEach { out += "a stepper's equation \"${it.equation}\"" }
         return out.distinct()
     }
 

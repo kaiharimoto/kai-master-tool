@@ -12,6 +12,8 @@ data class CardStats(
     val attribute: String? = null,
     val atk: Int? = null,
     val def: Int? = null,
+    /** How many copies the list in force lets a deck run: 3, or 2, 1 or 0 for a card it limits (BanStatus.maxCopies). */
+    val limit: Int = 3,
 ) {
     val fusion: Boolean get() = frame.contains("fusion", ignoreCase = true)
     val xyz: Boolean get() = frame.contains("xyz", ignoreCase = true)
@@ -113,7 +115,8 @@ object Lookups {
             key = ranks.map { r -> Key("Rank $r", c.ranks.getValue(r)) } + c.levels.keys.sorted().map { l -> Key("Level $l", c.levels.getValue(l)) },
             note = "Find the cards in both hands and on the field in the first column, then read across: each Level is a Fusion to banish " +
                 "with the two Xyz of its column's Rank. Under it, the Level or Rank of a face-up monster of theirs the pair can then clear. " +
-                "A row that says no pair is a total this Extra Deck cannot make: the Cannons cannot resolve at it.",
+                "A row that says no pair is a total this Extra Deck cannot make: the Cannons cannot resolve at it. A blank under a Rank in a " +
+                "row with pairs means this Extra Deck has no Fusion of the Level that Rank would need there.",
             none = "No pair makes it.",
         )
     }
@@ -125,7 +128,7 @@ object Lookups {
      * also clears [target] when one does (R = N − T, F = 2T − N); the three banished; the two returned and their field
      * cleared. Every number the app's. Null when the Extra Deck has no pair for the board's total — the writer is told why.
      */
-    fun cannonsFrames(c: Cannons, pos: Block.Stepper.Position, target: String, stats: (String) -> CardStats?): List<Block.Stepper.Frame>? {
+    fun cannonsFrames(c: Cannons, pos: Block.Stepper.Position, target: String, stats: (String) -> CardStats?, equation: String = ""): List<Block.Stepper.Frame>? {
         val you = pos.you
         val them = pos.them
         val n = you.hand + you.field + them.hand + them.field
@@ -137,9 +140,13 @@ object Lookups {
             words = "Count every card in both hands and on the field: their hand ${them.hand}, their field ${them.field}, your hand ${you.hand}, your field ${you.field}.",
             math = "N = ${them.hand} + ${them.field} + ${you.hand} + ${you.field} = $n",
         )
+        // The form first, so the step stands on its own: the Fusion's Level and twice the Rank make the total; and the equation
+        // it rests on by its number when the book names it (the orchestrator, 2026-12-08).
+        val by = if (equation.isNotBlank()) "By [[#$equation]], each" else "Each"
         frames += Block.Stepper.Frame(
-            words = "Read row $n of the table: " + pairs.joinToString(", or ") { (r, f) -> "the two Rank $r Xyz with a Level $f Fusion" } + ".",
-            math = pairs.joinToString("\n") { (r, f) -> "$f + 2 × $r = $n" },
+            words = "$by pair's Fusion Level and twice its Rank make the total. Read row $n of the table: " +
+                pairs.joinToString(", or ") { (r, f) -> "the two Rank $r Xyz with a Level $f Fusion" } + ".",
+            math = "F + 2R = N\n" + pairs.joinToString("\n") { (r, f) -> "$f + 2 × $r = $n" },
         )
         val t = target.takeIf { it.isNotBlank() }?.let { stats(it) }
         val tLevel = t?.level

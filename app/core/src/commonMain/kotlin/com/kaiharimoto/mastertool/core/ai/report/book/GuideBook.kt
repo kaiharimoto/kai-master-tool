@@ -424,6 +424,8 @@ sealed interface Block {
         val position: Position? = null,
         val target: String = "",
         val frames: List<Frame> = emptyList(),
+        /** The ref of the formula the method rests on ("F + 2R = N"): its step names it by number, `[[#ref]]`. */
+        val equation: String = "",
         override val id: String = "",
     ) : Block {
         /** One player's side: cards in hand (a count), the Monster Zones and the Spell & Trap Zones by card. */
