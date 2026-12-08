@@ -4,10 +4,13 @@
 third look (`NEUE-UI.md` §9.2): a ground that is a coloured pixel matrix, subtle, layered and alive, between Light and Dark.
 How it was found is `material/README.md` (five design rounds).
 
-**What is normative.** `tools/neue-ui-material/material.js` is the reference implementation: round five's page engine cut
-down to kai's choice. It is proved to draw exactly the page kai chose from (§9). The port reproduces its pixels, held by the
-goldens in `material/golden/`. The formulas below say what it does so it can be read. **Where this text and `material.js`
-differ, `material.js` is right.**
+**What is normative.**
+- `tools/neue-ui-material/material.js` is the reference implementation: round five's page engine cut down to kai's
+  choice. It is proved to draw exactly the page kai chose from (§9), and the goldens in `material/golden/` hold the CPU
+  path to its pixels.
+- `tools/neue-ui-material/material.sksl` is the same drawing as a runtime shader, **the primary path** (§4). It is held to
+  the CPU path by measurement, not word for word: 99.993 % or more of every golden case's pixels are identical (§9).
+- The formulas below say what both do so they can be read. **Where this text and the code differ, the code is right.**
 
 **Material changes the ground and nothing else.** The kit's type, grid, components and every rule of `NEUE-UI.md` are the
 same on all three looks.
@@ -47,7 +50,7 @@ build (§12).
 
 | Slot | Material fills it with |
 |---|---|
-| `draw` | the three layers baked into one image a step (§3), drawn with one `drawImage` (§4) |
+| `draw` | the three layers, drawn by one runtime shader from a step's small inputs (§4); where there is no shader, baked into one image a step by the CPU and drawn with one `drawImage` |
 | `band` | relative luminance **0.0174 to 0.0669** anywhere, at any moment, with the pointer anywhere (§7); quiet keeps **4.63 : 1** over it |
 | `ink` | **white**, at 8.98 : 1 or more over the band (the rule asks 7) |
 | `quiet` | white at **62 %**, at 4.63 : 1 or more (the rule asks 4.5) |
@@ -55,7 +58,7 @@ build (§12).
 | `recede` | under a dialog, the palette or a drawer: the ground 0.03 darker, every layer at 30 %, time at 0.4×, drawn again over the page at 88 % (§10) |
 | `hold(rect)` | under a menu, a tip or a note: the layers fade to the flat ground inside the rect over 28 dp, drawn again over the page there with a soft edge (§10) |
 | `still` | the last frame presented; at rest (§5), while it yields (§6), with motion off or reduced |
-| `budget` | 15 steps a second awake, 0 at rest; the frame thread's cost at most 2 ms a step at 1920 × 1080 on software Skia (§4) |
+| `budget` | 15 steps a second awake, 0 at rest. The shader path: the CPU at most 3 % of a core awake. The CPU path: at most 2 ms a frame to draw at 1920 × 1080 on software Skia, and 10 % of a core, held by a ladder (§4) |
 | `isDarkish` | **true** (ground L 0.30) |
 
 Non-text strokes of the kit (rules, outlines, the selected card's frame) use Dark's alphas of ink over the ground.
@@ -63,17 +66,26 @@ Words are only ink or quiet.
 
 ## 2. Where it lives
 
-- **`core` (commonMain)**, `core/look/material/`: the port of `material.js`. It holds the tables, the field, the
-  clock, the pointer's state, `nodes`, `rows`, `specks` and the band. It writes the tile into an `IntArray` and is pure
-  Kotlin with no Compose and no platform, so the goldens (§9) and the contrast proof (§7) test it in commonTest. kai's
-  settings are data there (`MaterialSettings.KAI`).
+- **`core` (commonMain)**, `core/look/material/`: everything that is arithmetic, pure Kotlin, tested in commonTest.
+  - The port of `material.js`: the tables, the field, the clock, the pointer's state, `nodes`, `rows`, `specks` and the
+    band. It is the CPU path, and the goldens (§9) and the contrast proof (§7) test it.
+  - `MaterialShaderInputs`: what the shader is handed each step (the port of `Ground.shaderInputs()`).
+  - kai's settings as data (`MaterialSettings.KAI`).
 - **`table` (commonMain)**, `theme/MaterialGround.kt`: the one file allowed motion and colour in chrome (the law's
-  "Material's two exceptions"). It owns the step loop (§4), the two bitmaps and the draw. It fills `Ground` and the tokens
-  through `NuTheme(look = MATERIAL, …)` and compiles for the desktop, Android and the Lounge's wasm page.
-- **One seam, `GroundPixels`** (expect/actual): writes the `IntArray` into one of two bitmaps made once per size. On
-  Skia (desktop, wasm) the bitmap's own pixel memory is written. On Android it is `Bitmap.setPixels`. Compose's common
-  `ImageBitmap` has no write. If a Skiko call allocates native memory per call, it is not used per step:
-  `MaterialAllocTest` holds native allocations per step at 0.
+  "Material's two exceptions").
+  - It owns the step loop (§4), chooses the path, and fills `Ground` and the tokens through `NuTheme(look = MATERIAL, …)`.
+  - The shader's source, `material.sksl`, is a resource beside it. It is compiled once through `:builder`'s
+    `compileStageShader` (desktop `RuntimeEffect`, Android 13+ `RuntimeShader`), which answers null where there is no shader.
+  - It compiles for the desktop, Android and the Lounge's wasm page.
+- **The seam needs two small additions** (`:builder`'s `ShaderUniforms`):
+  - `floats(name, FloatArray)` for the wake's trail (Skiko's `RuntimeShaderBuilder.uniform(name, FloatArray)`,
+    Android's `setFloatUniform(name, float[])`);
+  - `image(name, bitmap, repeat, nearest = true)`: today the seam samples images linearly, and the shader's inputs are
+    numbers packed into bytes that must be read exactly.
+- **One more seam for the CPU path, `GroundPixels`** (expect/actual): writes the `IntArray` into one of two bitmaps made
+  once per size. On Skia (desktop, wasm) the bitmap's own pixel memory is written; on Android it is `Bitmap.setPixels`.
+  If a Skiko call allocates native memory per call, it is not used per step: `MaterialAllocTest` holds native
+  allocations per step at 0.
 
 ## 3. The routine
 
@@ -145,50 +157,135 @@ The units: `W × H` is the window in dp and `k` device pixels a dp. The canvas i
   the chance at the speck's place. Its place in the cell and its strength (by how far the chance is passed, in steps of
   0.008·0.4 and 0.008·0.75) come from the same integer hash.
 
-## 4. A step and its budget
+## 4. A step, two paths, and their budgets
 
-- **The loop.**
-  - It waits on `Ambient.awaitAwake()` (`docs/PERFORMANCE.md` §1).
-  - Awake, it takes **15 steps a second** by awake time: one every 66.7 ms. The remainder carries to the next step, so
-    the cadence is steady, and a late step is never made up twice; `dt` is capped at four steps.
-  - Each step presents one new image: **15 frames a second while awake**, never every vsync, and **0 at rest**.
-  - The pointer's ease (§3) runs each step, by the awake time between steps.
-- **The arithmetic runs off the frame thread**, in `Background.scope("material ground")` on `Dispatchers.Default`.
-  - It fills the back `IntArray` in the order of §3: field, nodes, rows, specks.
-  - The rows may be split into bands on two workers and joined before the specks: rows are independent, so the pixels
-    are the same.
-  - A step not done when the next is due delays it. The cadence stretches and no frame is dropped.
+### 4.1 The loop (both paths)
+
+- It waits on `Ambient.awaitAwake()` (`docs/PERFORMANCE.md` §1).
+- Awake, it takes **15 steps a second** by awake time: one every 66.7 ms. The remainder carries to the next step, so the
+  cadence is steady, and a late step is never made up twice; `dt` is capped at four steps.
+- Each step presents one new picture: **15 a second while awake**, never every vsync, and **0 at rest**.
+- The pointer's ease (§3) runs each step, by the awake time between steps.
+- A step not done when the next is due delays it. The cadence stretches and no frame is dropped.
+
+### 4.2 What is state and what is not
+
+The shader can only compute what is a pure function of the pixel and what it is handed. In kai's Material that is almost
+everything:
+
+| Part | Where it is computed | State? |
+|---|---|---|
+| The clock: ground time, field time, the three layers' offsets | the CPU, each step: a few doubles | **state**: the offsets integrate Weather's wandering, gusting velocities |
+| The wash `N` (the slow octave and the fine) | the CPU, each step, on the 16 dp grid: the field image | a function of field time, kept on the CPU because the noise needs its tables |
+| The fine octave `NF` | the CPU, the rows of the step's parity | **state**: half its rows are one step old, which is part of kai's pixels (the page did it so) |
+| The band, the breath | the shader, from four uniforms and a phase | stateless |
+| Each node's amounts (darkness, cluster area, lean, mix, dot, speck chance) | the shader, per pixel at its node | stateless, given the field image and the uniforms |
+| Light | the shader | stateless, given the pointer and the envelope |
+| The envelope and the parallax (`env`, `snx`, `sny`) | the CPU, each step | **state**: eased |
+| Wake's trail (at most 40 points, each with its weight) | the CPU, each step: a uniform array | **state** |
+| The far screen, the dots' share | the shader | stateless, given the offsets (reduced on the CPU, below) |
+| The specks' hash | the CPU, an image of a window of cells | stateless, but integer arithmetic the shader languages do not have (§4.5) |
+| The colour table | the CPU, an image, made when the settings change | stateless |
+| A menu's hold, a dialog's recede | the shader, from up to two rects and a number | stateless |
+
+### 4.3 The shader path (primary)
+
+Wherever `compileStageShader` answers (the desktop on a GPU, Android 13+), the ground is one rectangle filled by
+`material.sksl`.
+
+- **Each step, the CPU makes** (`MaterialShaderInputs`):
+  - the field image: the fine grid, two texels a point (`N`, then `NF`), each 24-bit fixed point over [−2, 2) in opaque
+    RGB. That is 246 × 71 texels at 1920 × 1080, 70 KB.
+  - 29 uniforms (59 floats) and the trail's 120 floats.
+  - **The offsets reduced on the CPU in doubles**: the far screen's two phases `(fx ∓ fy) mod Q`, the dots' fractions and
+    parities, the specks' cell parity. A 32-bit float would lose the sixteenths of a pixel against `material.js`'s large
+    bias.
+- **Made only when they change:**
+  - the colour table (160 × 48), when the settings or the recede change;
+  - the specks' hash window, the cells in view and 64 more each way. It is made again only when the near layer has drifted
+    past that margin, about every minute and a half in Weather: 10.6 ms each time at 1920 × 1080.
+- **The shader**, per device pixel:
+  - its tile pixel (`floor(p / pp)`) and its node;
+  - the node's amounts from eight texels of the field image;
+  - the far screen, the dots' share, the speck's place and chance;
+  - one texel of the colour table as the colour.
+  The colour is the table's own bytes, so the shader's output is never a colour the CPU path could not draw.
+- **Where its output is kept.**
+  - On Android the ground's node is a hardware layer re-recorded once a step, so the shader runs 15 times a second.
+  - On the desktop Compose replays the ground's recorded drawing on every window frame, so the shader runs once per
+    window frame. Its GPU time is then held per frame (below), and if it is over, its output is drawn once a step into a
+    GPU image and that image is drawn per frame.
+- **Budgets** (in `tools/budgets.json` where the studio can measure them):
+  - **The CPU at most 3 % of one core while awake, 0 at rest.** Measured in V8 (`material.js`): field 0.35 ms and field
+    image 1.23 ms a step at 1920 × 1080, so **2.4 %** of a core at 15 steps a second. The laptop is 1.1 %, the phone 0.4 %.
+    The studio measures the port's figure by running this half alone (`groundShaderCpuPct`); it has no GPU.
+  - **The frame thread at most 0.2 ms a frame** to record one rectangle with a shader brush.
+  - **The GPU at most 1 ms a frame at 1920 × 1080 on kai's PC**, measured there with the palette's *Show frame times*,
+    Material on minus off. Per pixel it is about a dozen texel reads (eight for the node, one colour, one hash), ~150
+    arithmetic operations, and the trail's 40 points while the wake is out.
+
+### 4.4 The CPU path (fallback)
+
+Where there is no shader the ground is drawn as `material.js` draws it: the tile baked by the CPU, one `drawImage` a
+step. That covers Android 12 and older, a driver that refuses, desktops on software rendering (a VM, a remote desktop)
+and the studio, whose software Skia runs the shader at about half a second a frame at 1920 × 1080 (51 ms at 640 × 360,
+measured with skia-python).
+
+- **The arithmetic runs off the frame thread**, in `Background.scope("material ground")` on `Dispatchers.Default`, in the
+  order of §3: field, nodes, rows, specks. The rows may be split into bands on two workers and joined before the specks:
+  rows are independent, so the pixels are the same.
 - **Measured** (`material.js` in V8, median of 20 steps with the pointer in play):
 
-  | Window | Tile | Arithmetic a step |
-  |---|---|---|
-  | desk 1920 × 1080, 1x | 1920 × 1080 | 23.6 ms (rows 19.3, specks 2.4, nodes 1.5, field 0.4) |
-  | desk 1920 × 1080 dp, 2x | 1920 × 1080 | 26.8 ms |
-  | laptop 1366 × 768, 1x | 1366 × 768 | 12.0 ms |
-  | laptop 1440 × 900 dp, 2x | 1440 × 900 | 14.7 ms |
-  | phone 412 × 916 dp, 2.625x | 361 × 802 | 3.5 ms |
-  | tablet 1280 × 800 dp, 2x | 1280 × 800 | 11.5 ms |
+  | Window | Tile | Arithmetic a step | At 15 steps a second |
+  |---|---|---|---|
+  | desk 1920 × 1080, 1x | 1920 × 1080 | 23.6 ms (rows 19.3, specks 2.4, nodes 1.5, field 0.4) | 35 % of a core |
+  | desk 1920 × 1080 dp, 2x | 1920 × 1080 | 26.8 ms | 40 % |
+  | laptop 1366 × 768, 1x | 1366 × 768 | 12.0 ms | 18 % |
+  | laptop 1440 × 900 dp, 2x | 1440 × 900 | 14.7 ms | 22 % |
+  | phone 412 × 916 dp, 2.625x | 361 × 802 | 3.5 ms | 5 % |
+  | tablet 1280 × 800 dp, 2x | 1280 × 800 | 11.5 ms | 17 % |
 
-  kai's pixel 1 makes the tile the window's size in dp, so the rows loop is most of the cost. At 15 steps a second the
-  desk's 1920 × 1080 is about a third of one core while awake in V8. **Budget for the port: at most 16 ms a step at
-  1920 × 1080 on the studio's JVM**, a quarter of a core while awake and nothing at rest. The studio measures it
-  (`groundStepMs` in `tools/budgets.json`). The goldens hold any optimisation to the same pixels.
+- **Budget: at most 10 % of one core while awake, 0 at rest.** It is held by a ladder, chosen from the last 30 steps'
+  measured cost and changed at most every 10 s, so it never flickers between rungs:
+  1. 15 steps a second;
+  2. 7.5 steps a second;
+  3. 5 steps a second;
+  4. 5 steps a second, the tile at twice kai's pixel **while it moves** (a quarter of the work).
+  - The motion stays continuous on every rung, because the offsets integrate time: fewer steps are a coarser cadence,
+    not a slower ground.
+  - **Kai's look at rest is never dropped.** When the ground comes to rest on rung 4, one full-resolution step at the
+    same moment is drawn before it holds, so the still frame is always kai's pixel 1.
+  - Nothing else ever drops: not the colours, the structure, the reactions or the character.
+  - In V8 figures, the desk at 1920 × 1080 lands on rung 4 (about 3 %), the laptop on rung 2 (9 %), and a phone on rung 1
+    or 2 by its CPU.
 - **The frame thread's cost: one `drawImage`** of the presented bitmap.
   - It is opaque (no blending), drawn with `FilterQuality.None` at the integer scale `pp`, in the ground's own
     `graphicsLayer`. A step re-records the ground alone, and the cards are replayed untouched.
-  - Budget: **at most 2 ms a step at 1920 × 1080 on the studio's software Skia**, as the page's median repaint with
-    Material on minus off (`groundMs`).
-  - The page measured 2.63 ms in headless Chromium's software canvas. That figure includes an upload of the pixels the
-    app does not make (Chromium's `putImageData`), so the app's real figure is the studio's.
-  - **If the studio measures over 2 ms, kai is told before it ships.** The pixel stays kai's 1.
-- **Android.**
-  - The same loop, Ambient and arithmetic; the screen off and the activity paused are rest too.
-  - Each step writes one of two bitmaps (`setPixels`), and the hardware canvas uploads it as a texture: 1.2 MB a step on
-    a phone, 4 MB on a tablet.
-  - Budgets, held by the emulator walk (`NeueSmokeTest` with Material on): the step's arithmetic at most 12 ms median on
-    the CI emulator at the phone's size; the ground's draw at most 1 ms; 0 frames at rest.
-- **Memory.** Two `IntArray`s and two bitmaps of the tile, about 33 MB at 1920 × 1080 (8.3 MB each), and small node
-  arrays. All are made once per window size, after a resize settles. **Nothing native is made per step.**
+  - Budget: **at most 2 ms a frame at 1920 × 1080 on the studio's software Skia**, as the page's median repaint with
+    Material on minus off (`groundMs`). The page measured 2.63 ms in headless Chromium, which includes an upload of the
+    pixels the app does not make, so the app's figure is the studio's. **If the studio measures over 2 ms, kai is told
+    before it ships.** The pixel stays kai's 1.
+- **Android on this path**: the same loop and ladder. Each step writes one of two bitmaps (`setPixels`), uploaded as a
+  texture: 1.2 MB a step on a phone. The emulator walk (`NeueSmokeTest` on an image below API 33) holds the rung chosen, the draw
+  at most 1 ms, and 0 frames at rest.
+- **Memory**: two `IntArray`s and two bitmaps of the tile, about 33 MB at 1920 × 1080, made once per window size after a
+  resize settles. **Nothing native is made per step**, on either path.
+
+### 4.5 What the shader path cannot do as the page did, said rather than approximated
+
+- **The specks' hash.** The shader languages the app can use refuse bitwise operators and have no unsigned integers.
+  Skia m144's runtime effects answer "operator '&' is not allowed", and AGSL keeps GLSL ES 1.0's limits. So `ih` cannot
+  run in the shader as written. The CPU makes the hash window instead (§4.3), exactly as `ih` gives it: the specks fall
+  where the CPU path's do. Nothing of kai's is lost.
+- **32-bit floats.** The shader computes in 32-bit floats, the CPU path in doubles, and pixels whose decision lands within
+  a rounding of a threshold go the other way. Measured (§9): 99.993 % or more of every case's pixels identical, the worst
+  single step 99.976 %. The others are a pixel on a cluster's exact edge (at most 10 of 255 apart) or a lightness rounded
+  to the next step of the table (1 or 2 of 255).
+- **Kai's values are all reproduced.** Inks, ground, far 4×, boldness, specks, intensity, pixel 1, speed, the band,
+  Weather, Part, Wake and Light, and character 1 are each a uniform or an input image. No value is changed or rounded
+  beyond the above.
+- **Wide-gamut Android screens**: the colour table must reach the shader as an sRGB-tagged image, so that a Display P3
+  window converts it as it does every other sRGB colour. To be confirmed on a device in the first build.
 
 ## 5. Rest and resume
 
@@ -274,6 +371,23 @@ state still updates (it is plain values), so the first step after takes up where
   - `java.lang.Math.round`, never `kotlin.math.round` (that one rounds ties to even);
   - `toInt()` for `| 0`, `Int` arithmetic for `Math.imul`, `>>`, `>>>` and `&`, and `%` on doubles as Kotlin's `rem`.
 - **Performance work keeps these hashes.** That is the raster comparison CLAUDE.md asks of any change "for speed".
+- **The shader path against the CPU path.** `tools/neue-ui-material/shader-parity.py` renders `material.sksl` on Skia's
+  CPU raster backend (skia-python), which runs runtime effects in 32-bit floats as a GPU does. It uses the inputs
+  `material.js` hands it (`shader-inputs.js`) at seven steps of every golden case, and compares pixel by pixel with
+  `material.js`'s own tile:
+
+  | Case | Identical | Largest difference |
+  |---|---|---|
+  | desk 640 × 360, k 1 (the pointer in play) | 99.9942 % | 10 of 255 |
+  | desk 640 × 360, k 1.5 | 99.9996 % | 8 |
+  | phone 412 × 916, k 2.625 | 99.9957 % | 10 |
+  | a menu held | 99.9926 % | 9 |
+  | a dialog receding | 99.9997 % | 3 |
+
+  The worst single step is 99.976 %. **`MaterialShaderParityTest`** holds the port the same way:
+  - on the desk (jvmTest), the shader on Skiko's raster backend against the CPU path, at every golden case's seven
+    steps: at least 99.95 % identical, and no pixel more than 12 of 255 apart;
+  - on Android, the same test on an emulator image of API 33 or later, through `RuntimeShader`.
 
 ## 10. Over the page
 
@@ -305,4 +419,7 @@ state still updates (it is plain values), so the first step after takes up where
   Lounge's page compiles, so Material there later is a choice, not a port.
 - **Part on a phone** follows the tilt where it is given: on Android the rotation-vector sensor, registered on waking and
   released at rest, sampled at the step's rate. Elsewhere it follows the last touch.
-- If the studio's `groundMs` or `groundStepMs` comes in over budget, kai hears it before anything is changed.
+- If the studio's `groundMs`, `groundShaderCpuPct`, or kai's desk's GPU time comes in over budget, kai hears it before
+  anything is changed.
+- The shader path's GPU time can only be measured where there is a GPU: on kai's PC (the palette's *Show frame times*)
+  and on a device. The studio and CI measure everything else.

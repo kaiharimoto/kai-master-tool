@@ -122,6 +122,7 @@ class Ground {
     L.lv = new Uint8Array(L.cols * L.rows); L.THR = new Float32Array(L.nc); L.LEAN = new Float32Array(L.nc);
     // the hold: a 4 pt grid, 1 inside a held rect, falling to 0 over 28 pt outside it
     L.c4 = Math.ceil(W / 4); L.r4 = Math.ceil(H / 4); L.CH = new Float32Array(L.c4 * L.r4);
+    L.holds = hold.map(r => [r.x, r.y, r.w, r.h]);
     for (const r of hold) for (let j = 0, q = 0; j < L.r4; j++) for (let i = 0; i < L.c4; i++, q++) { const x = (i + 0.5) * 4, y = (j + 0.5) * 4;
       const dx = Math.max(r.x - x, 0, x - r.x - r.w), dy = Math.max(r.y - y, 0, y - r.y - r.h); L.CH[q] = Math.max(L.CH[q], clamp(1 - Math.hypot(dx, dy) / 28, 0, 1)); }
     L.Fd = makeField(W, H);
@@ -176,8 +177,37 @@ class Ground {
     const L = this, Fd = L.Fd;
     if (dt) L.advance(dt);
     stepField(Fd, L.st.band, L.CLK.field, !Fd.warm); Fd.warm = true;   // the first step of a field computes it whole
-    L.nodes(L.params(now)); L.rowsOf(0, L.rows); L.specks();
+    L.lastP = L.params(now); L.nodes(L.lastP); L.rowsOf(0, L.rows); L.specks();
     return L.tile;
+  }
+  /* What the shader (material.sksl) is handed for the step just taken: its uniforms by name, and three small opaque
+     images as RGBA bytes. The shader path calls stepField and params each step and this; it never calls nodes, rows or
+     specks. Taken whole here, the hash window covers exactly the cells in view; the app keeps a wider window and makes
+     it again only when the near layer has moved past its margin (MATERIAL.md §4). */
+  shaderInputs() {
+    const L = this, Fd = L.Fd, P = L.lastP, st = L.st, R = st.react, Q = L.Q;
+    const field = new Uint8Array(Fd.fc * 2 * Fd.fr * 4);
+    const fixed = (o, v) => { const n = Math.round((v + 2) * 4194304); field[o] = (n >>> 16) & 255; field[o + 1] = (n >>> 8) & 255; field[o + 2] = n & 255; field[o + 3] = 255; };
+    for (let j = 0; j < Fd.fr; j++) for (let i = 0; i < Fd.fc; i++) { const k = j * Fd.fc + i, o = (j * Fd.fc * 2 + 2 * i) * 4; fixed(o, Fd.N[k]); fixed(o + 4, Fd.NF[k]); }
+    const lut = new Uint8Array(LUT_L * LUT_M * 4);
+    for (let i = 0; i < LUT_L * LUT_M; i++) { const c = L.LUT[i]; lut[4 * i] = c & 255; lut[4 * i + 1] = (c >>> 8) & 255; lut[4 * i + 2] = (c >>> 16) & 255; lut[4 * i + 3] = 255; }
+    const nbx = (L.cols >> 1) + 2, nby = (L.rows >> 1) + 2, bx0 = L.nx >> 1, by0 = L.ny >> 1, hash = new Uint8Array(nbx * nby * 4);
+    for (let j = 0; j < nby; j++) for (let i = 0; i < nbx; i++) {
+      const n = Math.floor(ih(bx0 + i, by0 + j, 3) * 4194304) * 4 + (ih(bx0 + i, by0 + j, 4) < 0.5 ? 0 : 1) + 2 * (ih(bx0 + i, by0 + j, 5) < 0.5 ? 0 : 1), o = (j * nbx + i) * 4;
+      hash[o] = (n >>> 16) & 255; hash[o + 1] = (n >>> 8) & 255; hash[o + 2] = n & 255; hash[o + 3] = 255; }
+    const mxi = Math.floor(L.mx), myi = Math.floor(L.my), par = n => ((n % 2) + 2) % 2;
+    const trail = []; for (let i = 0; i < 40; i++) { const p = P.trail[i]; trail.push(p ? p.x : 0, p ? p.y : 0, p ? p.w : 0); }
+    const u = {
+      uTile: [L.cols, L.rows], uPP: L.pp, uS: L.k / L.pp, uStep: 1 << L.sh, uHalf: 1 << (L.sh - 1), uWH: [L.W, L.H], uGrid: [Fd.fc, Fd.fr], uC4: [L.c4, L.r4],
+      uBand: [Fd.sx, Fd.sy, Fd.s, Fd.w], uBs: Fd.Bs, uAmb: [WEATHER.grow, WEATHER.breath, WEATHER.bright, WEATHER.shear],
+      uBreath: ((2 * Math.PI * P.t / 11) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI), uLook: [L.A, L.range, L.spark, st.intensity], uQ: Q, uK2: Q * Q / Math.PI,
+      uSc: (LUT_L - 1) / (LUT_HI - LUT_LO), uRecede: L.recede, uHolds: (L.holds || []).length, uHold0: (L.holds || [])[0] || [0, 0, 0, 0], uHold1: (L.holds || [])[1] || [0, 0, 0, 0],
+      uPtr: [P.x, P.y, P.env], uLight: R.light.on ? [R.light.s, R.light.r] : [0, 0], uWake: R.wake.on ? [R.wake.s, R.wake.r] : [0, 0],
+      uTrailN: R.wake.on ? Math.min(40, P.trail.length) : 0, uTrail: trail,
+      uScreen: [((L.fx - L.fy) % Q + Q) % Q, ((L.fx + L.fy) % Q + Q) % Q], uDots: [L.mx - mxi, L.my - myi, par(-mxi), par(-myi)],
+      uSpeck: [L.nx & 1, L.ny & 1, 0, 0], uHashSize: [nbx, nby],
+    };
+    return { uniforms: u, field: { w: Fd.fc * 2, h: Fd.fr, bytes: field }, lut: { w: LUT_L, h: LUT_M, bytes: lut }, hash: { w: nbx, h: nby, bytes: hash } };
   }
   params(now) {
     const L = this, PT = L.PT, part = L.st.react.part, off = L.CLK.off.slice();
