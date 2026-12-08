@@ -319,7 +319,8 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
 
 0. **Now** (2026-12-08): slices 4b and 4c are built (§2); 4c's run of record is in §8. Next, by
    `docs/harness/DECISIONS.md` (on `claude/lucid-franklin-yc4auk`; read it before every push, it outranks any message):
-   Material (`MATERIAL.md`) as its own slice. Slice 5 carries the word controls' 8 dp inset (§7) and `Choice.row`'s caption that
+   Material (`MATERIAL.md`) as its own slice. Its first code push carries one 4c leftover: at 344 dp the Ai composer's
+   `Enter sends` is cut to `Enter…` (shot `slice-4c/laptop-1280-ai-paper`); drop the hint where it does not fit. Slice 5 carries the word controls' 8 dp inset (§7) and `Choice.row`'s caption that
    repeats its option's own words.
 1. Slices 1 and 2 are reported and green (§8). Slice 3 is built (§2); its run of record is in §8.
 2. 3½: the outside mark's files are done (`docs/neue-ui/mark/`, `make_mark.py`); what is left is the app's side — the
@@ -386,6 +387,12 @@ build-app **47965106335** green (its Browser job passed on the coordinator's one
 of `main` 28651ae and `claude/neue-ui-material` 6c42621): build-app **47972884291** and android-smoke **47972884316**,
 **every job green** (soak skipped as on every push). The studio job's budgets: every page within, 0 frames a second at
 rest on all seven. Locally on the merge: `:core` 4,691 tests and `:neue` 417, no failure.
+
+**Slice 4c's runs of record**: `84ddd1a` — build-app **47984377320** and android-smoke **47984377311**, every job green
+(soak skipped); the studio's budgets: builder 102.2 ms median of 530, builder-ai 106.5, builder-chessy 110.8, builder-kai
+104.4, 0 frames a second at rest on all seven pages (4b's run 47972884291 read the builder at 270.0 ms; runners differ, so
+no cause is claimed). The touch fix `045e020` with the shots, head `8fa2422` — build-app **47987347900** and android-smoke
+**47987347910**, every job green. Locally: `:core` 4,689 tests and `:neue` 417 (twice), no failure.
 
 **Slice 2's run of record**: build-app **47945210990** and android-smoke **47945210864** on `d2c0d9b`, **every job green**:
 Core tests, Neue Master Tool, Android APK, Studio shots and budgets, Mapper trainer, Browser (WebAssembly, with the Lounge
