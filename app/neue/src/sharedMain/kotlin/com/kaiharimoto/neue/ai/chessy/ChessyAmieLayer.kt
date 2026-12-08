@@ -751,6 +751,7 @@ fun ChessyAmieLayer(ai: AiState) {
                 ChessyAvatar(
                     if (biting) Expression.FOUND else mood, with(density) { side.toDp() }, talking = speaking,
                     pointer = { toys.focus()?.let { (x, y) -> Offset(origin[0] + x, origin[1] + y) } ?: ai.h.cursor.position },
+                    answersHand = true,
                     rigHook = { rig: ChessyRig ->
                         if (kick[0] != 0) { rig.twitch(kick[0]); kick[0] = 0 }
                         if (kick[1] != 0) { rig.ring(); kick[1] = 0 }

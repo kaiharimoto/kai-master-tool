@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.neue.ai.avatar.AiAvatar
+import com.kaiharimoto.neue.ai.chessy.ChessyAvatar
 import com.kaiharimoto.neue.kit.Ambient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -55,12 +56,12 @@ class FacePointerTest {
         return frames
     }
 
-    private fun measure(size: Dp) = runBlocking(Dispatchers.Swing) {
+    private fun measure(size: Dp, chessy: Boolean = false) = runBlocking(Dispatchers.Swing) {
         Ambient.input()
         val clock = longArrayOf(0L)
         val scene = ImageComposeScene(200, 200, Density(1f), coroutineContext = coroutineContext) {
             Box(Modifier.fillMaxSize().background(Color.White)) {
-                AiAvatar(Expression.IDLE, size, pointer = { pointer })
+                if (chessy) ChessyAvatar(Expression.IDLE, size, pointer = { pointer }) else AiAvatar(Expression.IDLE, size, pointer = { pointer })
             }
         }
         try {
@@ -73,7 +74,7 @@ class FacePointerTest {
             Ambient.input()
             // And the 0.7 s a turn used to keep it lively after the pointer stopped.
             val after = frames(scene, clock, 700) { }
-            println("FACE POINTER ($size): $still frames in 2 s with the pointer still, $swept with it sweeping, $after in the 0.7 s after")
+            println("FACE POINTER (${if (chessy) "Chessy " else ""}$size): $still frames in 2 s with the pointer still, $swept with it sweeping, $after in the 0.7 s after")
             Triple(still, swept, after)
         } finally {
             scene.close()
@@ -94,6 +95,18 @@ class FacePointerTest {
         val (_, swept, after) = measure(64.dp)
         assertTrue(swept <= 70, "sweeping, the panel's face stepped as if lively: $swept frames in 2 s")
         assertTrue(after <= 32, "after the sweep the face stayed lively: $after frames in 0.7 s")
+    }
+
+    /**
+     * Chessy in the chat box (132 dp): a pointer sweeping past her asks for no more frames than her calm steps and her blinks
+     * (the coordinator's ruling: as Ai's face). Before, every turn to the pointer and the hair it swung kept her lively, a
+     * frame every vsync: 118 frames in the 2 s sweep and 42 in the 0.7 s after. Her room and the takeover still answer the
+     * hand at once (`answersHand`).
+     */
+    @Test fun chessysFaceKeepsItsClock() {
+        val (_, swept, after) = measure(132.dp, chessy = true)
+        assertTrue(swept <= 75, "sweeping, Chessy stepped as if lively: $swept frames in 2 s")
+        assertTrue(after <= 32, "after the sweep Chessy stayed lively: $after frames in 0.7 s")
     }
 
     private companion object {
