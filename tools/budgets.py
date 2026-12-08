@@ -5,7 +5,7 @@
 
 Reads every <name>.measure.json the studio wrote with --measure (30 whole repaints
 timed once the page has settled, whether it still asked for frames with nothing
-moving, the frames asked for awake and at rest, and the heap after a collection) and holds each to its page's budget in
+moving, and the heap after a collection) and holds each to its page's budget in
 budgets.json. Prints a Markdown table for the job's summary. Exits 1 when a page
 is over a budget, asks for frames while idle where its budget says it must not, or
 was budgeted and not measured; 2 on a usage error.
@@ -14,7 +14,7 @@ import json
 import pathlib
 import sys
 
-CHECKS = (("medianMs", "median", "ms"), ("p95Ms", "p95", "ms"), ("heapMb", "heap", "MB"), ("awakeFps", "frames awake", "/s"), ("restFps", "frames at rest", "/s"))
+CHECKS = (("medianMs", "median", "ms"), ("p95Ms", "p95", "ms"), ("heapMb", "heap", "MB"), ("restFps", "frames at rest", "/s"))
 
 
 def main(argv):
@@ -29,7 +29,7 @@ def main(argv):
         m = measured.get(name)
         if m is None:
             breaches.append(f"{name}: budgeted, not measured")
-            rows.append(f"| {name} | — | — | — | — | — | — | not measured |")
+            rows.append(f"| {name} | — | — | — | — | — | not measured |")
             continue
         over = []
         budget = dict(budget)
@@ -53,11 +53,11 @@ def main(argv):
         rows.append(f"| {name} | {' | '.join(cells)} | {idle} | {'over: ' + '; '.join(over) if over else 'within'} |")
     for name in measured:
         if name not in pages:
-            rows.append(f"| {name} | {measured[name].get('medianMs')} | {measured[name].get('p95Ms')} | {measured[name].get('heapMb')} | {measured[name].get('awakeFps')} | {measured[name].get('restFps')} | — | no budget |")
+            rows.append(f"| {name} | {measured[name].get('medianMs')} | {measured[name].get('p95Ms')} | {measured[name].get('heapMb')} | {measured[name].get('restFps')} | — | no budget |")
     print("### Frame and memory budgets\n")
     print(f"Measured at {next(iter(measured.values()), {}).get('width', '?')}×{next(iter(measured.values()), {}).get('height', '?')}, software Skia: measured / budget.\n")
-    print("| page | median ms | p95 ms | heap MB | frames/s awake | frames/s at rest | when still | verdict |")
-    print("|---|---|---|---|---|---|---|---|")
+    print("| page | median ms | p95 ms | heap MB | frames/s at rest | when still | verdict |")
+    print("|---|---|---|---|---|---|---|")
     print("\n".join(rows))
     if breaches:
         print("\n**Over budget:** " + "; ".join(breaches))

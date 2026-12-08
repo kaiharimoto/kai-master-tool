@@ -25,14 +25,23 @@ MAIN = '''
     map["persona"]; map["ai"]; map["select"]; map["ai-working"]; map["hover"]
     if (map["measure"] == "true") { Ambient.restNow() }
 '''
-MAIN_FILES = {AMBIENT: "object Ambient {\n    var held by mutableStateOf(false)\n}"}
+BUDGETS = 'CHECKS = (("medianMs", "median", "ms"), ("p95Ms", "p95", "ms"), ("heapMb", "heap", "MB"), ("restFps", "frames at rest", "/s"))\n\n'
+BUDGETS_PARKED = BUDGETS.replace('("restFps", "frames at rest", "/s"))', '("restFps", "frames at rest", "/s"), ("parkedRestFps", "parked", "/s"))')
+MAIN_FILES = {AMBIENT: "object Ambient {\n    var held by mutableStateOf(false)\n}", "tools/budgets.py": BUDGETS}
 # Every need met, as each need's pattern expects to read it.
 ALL = MAIN + '''
     if (map["rest"] == "away") Ambient.gone() else if (map["rest"] == "unfocused") Ambient.rest() else Ambient.restNow()
     map["leave"]?.let { leaveAt(it) }
     map["foil"]?.let { foil(it) }
+    map["park"]?.let { parkAt(it) }
 '''
-ALL_FILES = {AMBIENT: "object Ambient {\n    var awake = true\n}", CURSOR_TEST: "class CursorRestTest {\n    @Test fun leavesMidSnap() {}\n}"}
+ALL_FILES = {
+    AMBIENT: "object Ambient {\n    var awake = true\n}",
+    CURSOR_TEST: "class CursorRestTest {\n    @Test fun leavesMidSnap() {}\n}",
+    "app/neue/src/jvmTest/kotlin/x/OvernightRestTest.kt": "class OvernightRestTest {}",
+    "app/neue/src/jvmTest/kotlin/x/MinimisedStopTest.kt": "class MinimisedStopTest {}",
+    "tools/budgets.py": BUDGETS_PARKED,
+}
 
 
 def sources(studio=MAIN, files=None):
@@ -81,6 +90,10 @@ class CheckTest(unittest.TestCase):
         cfg["configs"][0]["tests"] = {"names": ["NoSuchRestTest"]}
         self.assertTrue(any("no test class NoSuchRestTest" in e for e in errors(cfg)))
 
+    def test_a_budget_key_is_held_once_its_need_is_met(self):
+        files = dict(ALL_FILES, **{"tools/budgets.py": BUDGETS})
+        self.assertTrue(any("kai-desk-parked: budget keys nothing holds: ['parkedRestFps']" in e for e in errors(self.cfg, sources(ALL, files))))
+
     def test_a_named_test_switched_off_fails(self):
         files = dict(ALL_FILES)
         files[CURSOR_TEST] = "@Ignore\nclass CursorRestTest {}"
@@ -102,6 +115,8 @@ class CheckTest(unittest.TestCase):
         self.assertEqual([], rows["kai-pointer-left-card"]["tests"]["waits"])
         self.assertIn("--foil=off", rows["kai-desk-idle"]["studio"]["flags"])
         self.assertIn("--leave=0.3,0.25", rows["kai-pointer-left-card"]["studio"]["flags"])
+        self.assertIn("--park=0.3,0.25", rows["kai-desk-parked"]["studio"]["flags"])
+        self.assertEqual([], rows["kai-overnight"]["tests"]["waits"])
         self.assertIn("--rest=away", rows["kai-overnight"]["studio"]["flags"])
 
     def test_a_removal_is_met_only_while_its_file_is_there(self):

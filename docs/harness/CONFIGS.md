@@ -14,14 +14,22 @@ in hand, no display rate. The Windows soak ran a fresh install with no deck, Ai'
   only a page and a persona: 1.2.20 drew 235 frames a second because the pointer left the window while the cursor was
   snapping to a card (the performance session, 2026-12-08);
 - its forms, at least one:
-  - **studio**: flags added to the list's base, which is kai's window as read on the desk (the Builder maximised at
-    2560×1380 and 125 %, interface scale 1.25, Ink, groups Fitted, a card selected, Chessy docked with an empty chat);
+  - **studio**: flags added to the list's base, which is kai's window as read on the desk (the Builder maximised,
+    interface scale 1.25, Ink, groups Fitted, a card selected, Chessy docked with an empty chat). Its size, 2560×1380 at
+    125 %, is an inference, not a reading: desk_prefs gives the maximised window as 2048×1104 dp, which is the work area of
+    a 2560×1440 display at 125 % above the taskbar. Frame budgets are provisional until the first reading at that size.
+    `groups` stays on although desk_prefs reads `groupsPanel` false, on the 2026-12-07 screenshot's word;
   - **tests**: jvm tests by class name, held by the job that runs their module's tests. A display's rate (60, 144,
     240 Hz) is a test's, on a vsync grid: the studio's frames are bound by its software raster;
   - **soak**: the window (`normal`, `unfocused`, `minimized`) and the soak's own budget (private bytes' growth, frames a
     minute at rest by the median and, where set, at most in any minute, and the faces and page the app's minute line
     must name, so a soak in the wrong state fails);
-- its budget, inline, with the reason for each number (`budgetWhy`).
+- its budget, inline, with the reason for each number (`budgetWhy`). Its keys are whatever `tools/budgets.py` holds (read
+  from its `CHECKS`, so a check perf adds, like `parkedRestFps`, is one an entry may use at once), and `awakeFps`, held
+  by `kai.py` after it.
+
+Where the pointer was maps to the studio as `--park=x,y` (inside, left still: Compose's synthetic moves are not input)
+and `--leave=x,y` (out of the window there, two frames after arriving).
 
 `observed` is kai's desk as last read, with its source. `check` fails when the list stops shooting what kai's desk shows
 (persona, theme, arrangement, interface scale, the panel), and warns when the reading is over 14 days old. A session with the operator

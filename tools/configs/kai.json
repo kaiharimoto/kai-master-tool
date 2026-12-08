@@ -24,8 +24,22 @@
     ]
   },
   "base": {
-    "studio": ["--page=builder", "--width=2560", "--height=1380", "--density=1.25", "--scale=1.25", "--theme=ink", "--groups=true", "--arrange=fitted", "--persona=chessy", "--ai=empty", "--select=main:3"],
-    "needs": ["foil-off"],
+    "studio": [
+      "--page=builder",
+      "--width=2560",
+      "--height=1380",
+      "--density=1.25",
+      "--scale=1.25",
+      "--theme=ink",
+      "--groups=true",
+      "--arrange=fitted",
+      "--persona=chessy",
+      "--ai=empty",
+      "--select=main:3"
+    ],
+    "needs": [
+      "foil-off"
+    ],
     "prefs": {
       "theme": "INK",
       "scale": 1.25,
@@ -38,10 +52,19 @@
         "panelOpen": true,
         "introSeen": true,
         "takeover": "seen",
-        "connections": [{"id": "kai-configs", "provider": "anthropic", "label": "kai's configurations (no key)", "model": "claude-opus-5-5"}],
+        "connections": [
+          {
+            "id": "kai-configs",
+            "provider": "anthropic",
+            "label": "kai's configurations (no key)",
+            "model": "claude-opus-5-5"
+          }
+        ],
         "active": "kai-configs"
       },
-      "start": {"seen": "99.0.0"}
+      "start": {
+        "seen": "99.0.0"
+      }
     },
     "deck": "lab.ydkx"
   },
@@ -49,44 +72,96 @@
     "rest-away": {
       "what": "the studio measures rest as nobody can see the window: Ambient.gone(), minimised or ten minutes away (--rest=away)",
       "who": "claude/perf (on its branch; reaches main with checkpoint 2)",
-      "flags": ["rest"],
+      "flags": [
+        "rest"
+      ],
       "met": "\"away\"[^\\n]*Ambient\\.gone\\(\\)"
     },
     "rest-unfocused": {
       "what": "the studio measures rest as a window that lost focus with input fresh: Ambient.rest(), not restNow() (--rest=unfocused)",
-      "who": "claude/perf (the orchestrator asked for it, 2026-12-08)",
-      "flags": ["rest"],
+      "who": "claude/perf (b789453f; reaches main with checkpoint 2)",
+      "flags": [
+        "rest"
+      ],
       "met": "\"unfocused\"[^\\n]*Ambient\\.rest\\(\\)|Ambient\\.rest\\(\\)[^\\n]*\"unfocused\""
     },
     "pointer-leave": {
       "what": "the studio moves the pointer to a point and out of the window there, as a hand leaving mid-snap (--leave=x,y: a move to x,y, then an Exit)",
-      "who": "claude/perf (asked for through the orchestrator, 2026-12-08)",
-      "flags": ["leave"],
+      "who": "claude/perf (b789453f; reaches main with checkpoint 2)",
+      "flags": [
+        "leave"
+      ],
       "met": "map\\[\"leave\"\\]"
     },
     "held-gone": {
       "what": "work no longer holds faces awake: Ambient.held removed from the app, so the studio's pretended turn at rest is the app's state too, not a pass by omission",
-      "who": "claude/perf (the orchestrator, 2026-12-08)",
-      "met": {"pattern": "var held\\b", "in": "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Ambient.kt", "absent": true}
+      "who": "claude/perf (b789453f removes it; reaches main with checkpoint 2)",
+      "met": {
+        "pattern": "var held\\b",
+        "in": "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Ambient.kt",
+        "absent": true
+      }
     },
     "cursor-rest-test": {
-      "what": "a jvm test that leaves the window mid-snap on a vsync grid at 60, 144 and 240 Hz and holds the cursor's frame clock to rest (the studio's frames are bound by its software raster, so the display's rate is a test's)",
-      "who": "claude/perf",
-      "tests": ["CursorRestTest"],
-      "met": {"pattern": "class\\s+CursorRestTest\\b", "in": "app/*/src/*Test/**/*.kt"}
+      "what": "a jvm test that leaves the window mid-snap on a vsync grid and holds the cursor's frame clock to rest (a display's rate is a test's: the studio's frames are bound by its software raster)",
+      "who": "claude/perf (b789453f)",
+      "tests": [
+        "CursorRestTest"
+      ],
+      "met": {
+        "pattern": "class\\s+CursorRestTest\\b",
+        "in": "app/*/src/*Test/**/*.kt"
+      }
     },
     "foil-off": {
       "what": "the studio draws with the foil off, as kai has it (--foil=off); until then it draws the foil, which costs more than kai's desk",
       "who": "the studio (claude/perf)",
-      "flags": ["foil"],
+      "flags": [
+        "foil"
+      ],
       "met": "map\\[\"foil\"\\]",
-      "adds": ["--foil=off"],
+      "adds": [
+        "--foil=off"
+      ],
       "blocks": false
     },
     "keyless-model": {
       "what": "the packaged app keeps a run in progress with no key and no network (a scripted connection), so a soak can leave Ai working overnight",
       "who": "nobody yet: a candidate for docs/IMPROVEMENTS.md",
       "met": null
+    },
+    "pointer-park": {
+      "what": "the studio rests again with the pointer left still over the window at x,y, Compose's synthetic moves not counted as input (--park=x,y, measured as parkedRestFps)",
+      "who": "claude/perf (b789453f; reaches main with checkpoint 2)",
+      "flags": [
+        "park"
+      ],
+      "met": "map\\[\"park\"\\]",
+      "budgetKeys": [
+        "parkedRestFps"
+      ]
+    },
+    "overnight-rest-test": {
+      "what": "a jvm test that a run in progress overnight keeps only its own drawing awake",
+      "who": "claude/perf (b789453f)",
+      "tests": [
+        "OvernightRestTest"
+      ],
+      "met": {
+        "pattern": "class\\s+OvernightRestTest\\b",
+        "in": "app/*/src/*Test/**/*.kt"
+      }
+    },
+    "minimised-stop-test": {
+      "what": "a jvm test on a real window under Xvfb that a minimised window draws nothing (the Neue job fails if it is skipped)",
+      "who": "claude/perf (b789453f)",
+      "tests": [
+        "MinimisedStopTest"
+      ],
+      "met": {
+        "pattern": "class\\s+MinimisedStopTest\\b",
+        "in": "app/*/src/*Test/**/*.kt"
+      }
     }
   },
   "configs": [
@@ -94,30 +169,115 @@
       "id": "kai-desk-idle",
       "state": "kai's window on the Builder, maximised at kai's raster (2560x1380 at 125%, interface scale 1.25): Ink, groups Fitted, a card selected, Chessy docked with an empty chat. Then nobody for a minute; the window keeps focus and nothing works.",
       "seen": "desk_prefs and desk_status 2026-12-08; docs/PERFORMANCE.md §1 (desk_screenshot at rest, 2026-12-07)",
-      "pointer": {"never": true, "why": "where kai's pointer rests is not read on the desk; the studio's default"},
-      "studio": {"flags": []},
-      "budget": {"medianMs": 1000, "p95Ms": 1100, "heapMb": 160, "awakeFps": 16, "restFps": 0},
+      "pointer": {
+        "never": true,
+        "why": "where kai's pointer rests is not read on the desk; the studio's default"
+      },
+      "studio": {
+        "flags": []
+      },
+      "budget": {
+        "medianMs": 1000,
+        "p95Ms": 1100,
+        "heapMb": 160,
+        "awakeFps": 16,
+        "restFps": 0
+      },
       "budgetWhy": "Provisional frame time and heap: kai's raster is 1.7 times the studio's 1920x1080 (2560x1380), where kai-desk-idle measured 296.8 ms median and 52 MB in run 47970752663; set at about twice the first reading at kai's raster once one exists. awakeFps 16: an idle face steps at most every 66 ms (docs/PERFORMANCE.md §1, rule 2). restFps 0: the rest law.",
       "soak": {
         "window": "normal",
         "minutes": 25,
-        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "faces": "chessy", "page": "Builder"},
+        "budget": {
+          "growthMbPerS": 0.05,
+          "framesPerMinute": 0,
+          "faces": "chessy",
+          "page": "Builder"
+        },
         "budgetWhy": "1.2.18 grew 6.0 MB/s at rest; 0.05 MB/s is 180 MB an hour, a bound that still names a leak inside one soak. framesPerMinute 0: the rest law, held to the median of the minute lines from minute 3."
+      }
+    },
+    {
+      "id": "kai-desk-parked",
+      "state": "As kai-desk-idle, with kai's mouse left still over the window (maximised, so a pointer left on the screen is over it), on a card of the main deck; nobody there.",
+      "seen": "desk_prefs 2026-12-08 (the window maximised); the performance session, 2026-12-08: Compose's synthetic moves while the pointer is inside must not count as input",
+      "pointer": {
+        "inside": [
+          0.3,
+          0.25
+        ],
+        "why": "a card of the main deck; where kai's mouse lies is not read on the desk"
+      },
+      "studio": {
+        "flags": [],
+        "needs": [
+          "pointer-park"
+        ]
+      },
+      "budget": {
+        "medianMs": 1000,
+        "p95Ms": 1100,
+        "heapMb": 160,
+        "awakeFps": 16,
+        "restFps": 0,
+        "parkedRestFps": 0
+      },
+      "budgetWhy": "As kai-desk-idle, and 0 frames at rest with the pointer still over the window (parkedRestFps).",
+      "soak": {
+        "window": "normal",
+        "minutes": 25,
+        "budget": {
+          "growthMbPerS": 0.05,
+          "framesPerMinute": 0,
+          "framesPerMinuteMost": 0,
+          "faces": "chessy",
+          "page": "Builder"
+        },
+        "budgetWhy": "As kai-desk-idle, and every minute from minute 3 at 0: a mouse at rest is not input."
       }
     },
     {
       "id": "kai-pointer-left-card",
       "state": "As kai-desk-idle, but kai's pointer crossed a deck card and left the window while the cursor was snapping to it; then nobody there.",
       "seen": "the performance session, 2026-12-08: the family cursor's frame clock stays on when the pointer leaves mid-snap (FamilyCursor.kt:405-411), the cause of 235 frames a second on 1.2.20",
-      "pointer": {"leftVia": [0.3, 0.25], "why": "a card of the main deck (tools/shoot.sh's own gesture example), left through the nearest edge"},
-      "studio": {"flags": [], "needs": ["pointer-leave"]},
-      "tests": {"names": ["CursorRestTest"], "needs": ["cursor-rest-test"]},
-      "budget": {"medianMs": 1000, "p95Ms": 1100, "heapMb": 160, "awakeFps": 16, "restFps": 0},
+      "pointer": {
+        "leftVia": [
+          0.3,
+          0.25
+        ],
+        "why": "a card of the main deck (tools/shoot.sh's own gesture example), left through the nearest edge"
+      },
+      "studio": {
+        "flags": [],
+        "needs": [
+          "pointer-leave"
+        ]
+      },
+      "tests": {
+        "names": [
+          "CursorRestTest"
+        ],
+        "needs": [
+          "cursor-rest-test"
+        ]
+      },
+      "budget": {
+        "medianMs": 1000,
+        "p95Ms": 1100,
+        "heapMb": 160,
+        "awakeFps": 16,
+        "restFps": 0
+      },
       "budgetWhy": "As kai-desk-idle; a cursor that is not on the window asks for nothing.",
       "soak": {
         "window": "normal",
         "minutes": 25,
-        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "framesPerMinuteMost": 0, "faces": "chessy", "page": "Builder"},
+        "budget": {
+          "growthMbPerS": 0.05,
+          "framesPerMinute": 0,
+          "framesPerMinuteMost": 0,
+          "faces": "chessy",
+          "page": "Builder"
+        },
         "budgetWhy": "As kai-desk-idle, and every minute from minute 3 at 0: this is the state that drew 235 a second."
       }
     },
@@ -125,14 +285,35 @@
       "id": "kai-desk-unfocused",
       "state": "As kai-desk-idle, but kai has switched to another window: the app is on screen without focus.",
       "seen": "DECISIONS.md 2026-12-08",
-      "pointer": {"never": true, "why": "where it left is not read on the desk; kai-pointer-left-card holds the leaving"},
-      "studio": {"flags": ["--rest=unfocused"], "needs": ["rest-unfocused"]},
-      "budget": {"medianMs": 1000, "p95Ms": 1100, "heapMb": 160, "awakeFps": 16, "restFps": 0},
+      "pointer": {
+        "never": true,
+        "why": "where it left is not read on the desk; kai-pointer-left-card holds the leaving"
+      },
+      "studio": {
+        "flags": [
+          "--rest=unfocused"
+        ],
+        "needs": [
+          "rest-unfocused"
+        ]
+      },
+      "budget": {
+        "medianMs": 1000,
+        "p95Ms": 1100,
+        "heapMb": 160,
+        "awakeFps": 16,
+        "restFps": 0
+      },
       "budgetWhy": "As kai-desk-idle: focus lost is rest at once (docs/PERFORMANCE.md §1, the rest rule).",
       "soak": {
         "window": "unfocused",
         "minutes": 25,
-        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "faces": "chessy", "page": "Builder"},
+        "budget": {
+          "growthMbPerS": 0.05,
+          "framesPerMinute": 0,
+          "faces": "chessy",
+          "page": "Builder"
+        },
         "budgetWhy": "As kai-desk-idle."
       }
     },
@@ -140,30 +321,83 @@
       "id": "kai-desk-minimized",
       "state": "As kai-desk-idle, minimised to the taskbar: a hard stop, no frame from anything.",
       "seen": "DECISIONS.md 2026-12-08 (often minimised; 63 frames a second in that state on 1.2.20)",
-      "pointer": {"never": true, "why": "a minimised window has no pointer"},
-      "studio": {"flags": ["--rest=away"], "needs": ["rest-away"]},
-      "budget": {"medianMs": 1000, "p95Ms": 1100, "heapMb": 160, "awakeFps": 16, "restFps": 0},
+      "pointer": {
+        "never": true,
+        "why": "a minimised window has no pointer"
+      },
+      "studio": {
+        "flags": [
+          "--rest=away"
+        ],
+        "needs": [
+          "rest-away"
+        ]
+      },
+      "budget": {
+        "medianMs": 1000,
+        "p95Ms": 1100,
+        "heapMb": 160,
+        "awakeFps": 16,
+        "restFps": 0
+      },
       "budgetWhy": "As kai-desk-idle; restFps counts every frame asked for, not only a face's (the orchestrator, 2026-12-08: minimised is a hard stop).",
       "soak": {
         "window": "minimized",
         "minutes": 25,
-        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "framesPerMinuteMost": 0, "faces": "chessy", "page": "Builder"},
+        "budget": {
+          "growthMbPerS": 0.05,
+          "framesPerMinute": 0,
+          "framesPerMinuteMost": 0,
+          "faces": "chessy",
+          "page": "Builder"
+        },
         "budgetWhy": "As kai-desk-idle, and every minute from minute 3 at 0: nobody can see a minimised window."
+      },
+      "tests": {
+        "names": [
+          "MinimisedStopTest"
+        ],
+        "needs": [
+          "minimised-stop-test"
+        ]
       }
     },
     {
       "id": "kai-ai-working-idle",
       "state": "A crew or a long answer at work; kai left the window focused on the Builder more than a minute ago, under ten.",
       "seen": "DECISIONS.md 2026-12-08 (left while Ai works); the orchestrator, 2026-12-08: work no longer holds faces awake",
-      "pointer": {"never": true, "why": "not read on the desk"},
-      "studio": {"flags": ["--ai-working=Working"], "needs": ["held-gone"]},
-      "budget": {"medianMs": 1000, "p95Ms": 1100, "heapMb": 160, "awakeFps": 16, "restFps": 0},
+      "pointer": {
+        "never": true,
+        "why": "not read on the desk"
+      },
+      "studio": {
+        "flags": [
+          "--ai-working=Working"
+        ],
+        "needs": [
+          "held-gone"
+        ]
+      },
+      "budget": {
+        "medianMs": 1000,
+        "p95Ms": 1100,
+        "heapMb": 160,
+        "awakeFps": 16,
+        "restFps": 0
+      },
       "budgetWhy": "0 ambient frames with a run in progress (the orchestrator, 2026-12-08). The studio's pretended turn streams nothing; if the work's own drawing asks for frames it is allowed by name (restFramesPerMinute with restWhy).",
       "soak": {
         "window": "normal",
         "minutes": 25,
-        "needs": ["keyless-model"],
-        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "faces": "chessy", "page": "Builder"},
+        "needs": [
+          "keyless-model"
+        ],
+        "budget": {
+          "growthMbPerS": 0.05,
+          "framesPerMinute": 0,
+          "faces": "chessy",
+          "page": "Builder"
+        },
         "budgetWhy": "As kai-desk-idle, under the same decision."
       }
     },
@@ -171,15 +405,40 @@
       "id": "kai-ai-working-unfocused",
       "state": "A crew at work while kai uses another window: the app on screen without focus.",
       "seen": "DECISIONS.md 2026-12-08 (faces rest when unfocused, whether or not Ai works)",
-      "pointer": {"never": true, "why": "not read on the desk"},
-      "studio": {"flags": ["--ai-working=Working", "--rest=unfocused"], "needs": ["held-gone", "rest-unfocused"]},
-      "budget": {"medianMs": 1000, "p95Ms": 1100, "heapMb": 160, "awakeFps": 16, "restFps": 0},
+      "pointer": {
+        "never": true,
+        "why": "not read on the desk"
+      },
+      "studio": {
+        "flags": [
+          "--ai-working=Working",
+          "--rest=unfocused"
+        ],
+        "needs": [
+          "held-gone",
+          "rest-unfocused"
+        ]
+      },
+      "budget": {
+        "medianMs": 1000,
+        "p95Ms": 1100,
+        "heapMb": 160,
+        "awakeFps": 16,
+        "restFps": 0
+      },
       "budgetWhy": "As kai-ai-working-idle.",
       "soak": {
         "window": "unfocused",
         "minutes": 25,
-        "needs": ["keyless-model"],
-        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "faces": "chessy", "page": "Builder"},
+        "needs": [
+          "keyless-model"
+        ],
+        "budget": {
+          "growthMbPerS": 0.05,
+          "framesPerMinute": 0,
+          "faces": "chessy",
+          "page": "Builder"
+        },
         "budgetWhy": "As kai-desk-idle."
       }
     },
@@ -187,16 +446,49 @@
       "id": "kai-overnight",
       "state": "A crew left at work overnight: nobody there for more than ten minutes, often minimised.",
       "seen": "DECISIONS.md 2026-12-08 (left overnight while Ai works, often minimised); docs/PERFORMANCE.md §1 (1.2.18 died at 8,829-8,861 s unattended)",
-      "pointer": {"never": true, "why": "not read on the desk"},
-      "studio": {"flags": ["--ai-working=Working", "--rest=away"], "needs": ["rest-away"]},
-      "budget": {"medianMs": 1000, "p95Ms": 1100, "heapMb": 160, "awakeFps": 16, "restFps": 0},
+      "pointer": {
+        "never": true,
+        "why": "not read on the desk"
+      },
+      "studio": {
+        "flags": [
+          "--ai-working=Working",
+          "--rest=away"
+        ],
+        "needs": [
+          "rest-away"
+        ]
+      },
+      "budget": {
+        "medianMs": 1000,
+        "p95Ms": 1100,
+        "heapMb": 160,
+        "awakeFps": 16,
+        "restFps": 0
+      },
       "budgetWhy": "Away is rest whatever works (kit/Ambient.kt: nothing holds past awayAfterMs).",
       "soak": {
         "window": "minimized",
         "minutes": 25,
-        "needs": ["keyless-model"],
-        "budget": {"growthMbPerS": 0.05, "framesPerMinute": 0, "framesPerMinuteMost": 0, "faces": "chessy", "page": "Builder"},
+        "needs": [
+          "keyless-model"
+        ],
+        "budget": {
+          "growthMbPerS": 0.05,
+          "framesPerMinute": 0,
+          "framesPerMinuteMost": 0,
+          "faces": "chessy",
+          "page": "Builder"
+        },
         "budgetWhy": "As kai-desk-minimized."
+      },
+      "tests": {
+        "names": [
+          "OvernightRestTest"
+        ],
+        "needs": [
+          "overnight-rest-test"
+        ]
       }
     }
   ]

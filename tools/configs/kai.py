@@ -29,7 +29,19 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parents[2]
 LIST = REPO / "tools" / "configs" / "kai.json"
 STUDIO = REPO / "app" / "studio" / "src"
-BUDGET_KEYS = {"medianMs", "p95Ms", "heapMb", "awakeFps", "restFps", "restFramesPerMinute", "restWhy"}
+# Budget keys tools/budgets.py holds are read from its CHECKS, so a check it gains (perf's parkedRestFps, carryP90) is
+# one an entry may use at once; awakeFps is held here, after budgets.py, since budgets.py does not hold it.
+BUDGETS_PY = REPO / "tools" / "budgets.py"
+OWN_BUDGET_KEYS = {"awakeFps"}
+RULE_KEYS = {"restFramesPerMinute", "restWhy"}
+
+
+def budget_keys(src=None):
+    """The keys tools/budgets.py holds (its CHECKS), with the ones held here and the rules' own."""
+    files = src.glob("tools/budgets.py") if src is not None else [("tools/budgets.py", BUDGETS_PY.read_text())]
+    text = files[0][1] if files else ""
+    block = text[text.index("CHECKS"):text.index("\n\n", text.index("CHECKS"))] if "CHECKS" in text else ""
+    return set(re.findall(r'\("(\w+)",', block)) | OWN_BUDGET_KEYS | RULE_KEYS
 SOAK_BUDGET_KEYS = {"growthMbPerS", "framesPerMinute", "framesPerMinuteMost", "faces", "page"}
 WINDOWS = {"normal", "unfocused", "minimized"}
 STALE_DAYS = 14
@@ -108,7 +120,7 @@ def waiting(names, needs, src):
 def pointer_flags(pointer):
     """Where the pointer was last, as studio flags: resting inside at x,y, or gone out of the window there."""
     if "inside" in pointer:
-        return ["--hover=%g,%g" % tuple(pointer["inside"])]
+        return ["--park=%g,%g" % tuple(pointer["inside"])]
     if "leftVia" in pointer:
         return ["--leave=%g,%g" % tuple(pointer["leftVia"])]
     return []
@@ -161,8 +173,9 @@ def check(cfg, src):
             b = c.get("budget")
             if not isinstance(b, dict) or "restFps" not in b:
                 errors.append(f"{i}: no budget (each studio entry holds at least restFps)")
-            elif set(b) - BUDGET_KEYS:
-                errors.append(f"{i}: budget keys tools/budgets.py does not hold: {sorted(set(b) - BUDGET_KEYS)}")
+            elif set(b) - budget_keys(src) - {k for n in studio.get("needs", []) for k in needs.get(n, {}).get("budgetKeys", []) if not met(needs.get(n, {}), src)}:
+                # A key a waiting need brings (perf's parkedRestFps with --park) is accepted while its form waits.
+                errors.append(f"{i}: budget keys nothing holds: {sorted(set(b) - budget_keys(src))}")
             elif "restFramesPerMinute" in b and not b.get("restWhy"):
                 errors.append(f"{i}: frames allowed at rest need their reason (restWhy)")
             if not c.get("budgetWhy"):
@@ -319,11 +332,22 @@ def cmd_shoot(cfg, src, argv):
                           capture_output=True, text=True)
     print(held.stdout.replace("### Frame and memory budgets", "### kai's configurations: measured"), file=sink)
     sys.stderr.write(held.stderr)
+    own = []
+    for name, b in budgets["pages"].items():
+        m = outdir / f"{name}.measure.json"
+        if m.exists() and "awakeFps" in b:
+            got = json.loads(m.read_text()).get("awakeFps")
+            if got is None or got > b["awakeFps"]:
+                own.append(f"{name}: frames awake {got} /s over {b['awakeFps']}")
+    if own:
+        print("\n**Over budget (held here):** " + "; ".join(own), file=sink)
+        for o in own:
+            print(f"::error title=Over budget::{o}", file=sys.stderr)
     for f in failed:
         print(f"\n**{f}: the studio did not measure it** (its log is above in the job).", file=sink)
         print(f"::error title=kai's configurations::{f}: the studio did not measure it", file=sys.stderr)
     sink.flush()
-    return 1 if failed or held.returncode else 0
+    return 1 if failed or own or held.returncode else 0
 
 
 def cmd_soaks(cfg, src):
