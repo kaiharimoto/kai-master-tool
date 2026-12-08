@@ -117,6 +117,11 @@ class RemoteTest {
         // The review of eac64757: the budget is signed — minutes changed in transit, refused; none or too many, refused.
         assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 600, sign("start", "study/45/" + Sha256.hex("read the field") + "/" + Sha256.hex(""), nonces.issue("p1", now, random), now))))
         assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 0, sign("start", "study/0/" + Sha256.hex("read the field") + "/" + Sha256.hex(""), nonces.issue("p1", now, random), now))))
+        // Nothing from outside the app (#78): signed when on, so it cannot be dropped or added in transit; off, the id is as before.
+        val inside = "study/45/" + Sha256.hex("read the field") + "/" + Sha256.hex("") + RemoteMessages.INSIDE_ONLY
+        assertNull(refusal(RemoteMessage.Start("study", "read the field", 45, sign("start", inside, nonces.issue("p1", now, random), now), insideOnly = true)))
+        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 45, sign("start", inside, nonces.issue("p1", now, random), now))), "signed on, sent off")
+        assertNotNull(refusal(RemoteMessage.Start("study", "read the field", 45, sign("start", "study/45/" + Sha256.hex("read the field") + "/" + Sha256.hex(""), nonces.issue("p1", now, random), now), insideOnly = true)), "signed off, sent on")
         assertNull(refusal(RemoteMessage.Schedule("a1", "pause", "pr1", sign("schedule", "a1/pause/pr1", nonces.issue("p1", now, random), now))))
         assertNotNull(refusal(RemoteMessage.Schedule("a1", "delete", "pr1", sign("schedule", "a1/delete/pr1", nonces.issue("p1", now, random), now))))
         // The print shown is the print signed: another one in transit, refused.
@@ -136,6 +141,8 @@ class RemoteTest {
         assertEquals(start, RemoteMessages.decode(RemoteMessages.encode(start)))
         assertNull(RemoteMessages.decode("""{"type":"set_tiers","write":"allow"}"""))
         assertEquals(RemoteMessage.Start("study", "x", 30), RemoteMessages.decode("""{"type":"start","profile":"study","brief":"x","minutes":30,"tiers":{"write":"allow"}}"""), "extra keys are read past, never applied")
+        // A phone from before #78 sends no switch: off, as it always was.
+        assertEquals(false, (RemoteMessages.decode("""{"type":"start","profile":"study","brief":"x","minutes":30}""") as RemoteMessage.Start).insideOnly)
         assertNull(RemoteMessages.decode("x".repeat(RemoteMessages.MOST + 1)))
     }
 
@@ -208,6 +215,10 @@ class RemoteTest {
     fun thePromptSaysWhatTheYesIsFor() {
         assertEquals("Allow Ai to write to Labrynth?", RemoteMessages.words(RemoteMessage.Answer("s", "q", RemoteMessages.YES), asked = "Allow Ai to write to Labrynth"))
         assertEquals("Start a crew under 'study' for 45 minutes: read the field?", RemoteMessages.words(RemoteMessage.Start("study", "read the field", 45)))
+        assertEquals(
+            "Start a crew under 'study' for 45 minutes, reading nothing from outside the app: read the field?",
+            RemoteMessages.words(RemoteMessage.Start("study", "read the field", 45, insideOnly = true)),
+        )
         assertNull(RemoteMessages.words(RemoteMessage.Stop("s")))
         assertNull(RemoteMessages.words(RemoteMessage.Answer("s", "q", RemoteMessages.NO)))
     }

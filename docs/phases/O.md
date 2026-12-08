@@ -400,8 +400,8 @@ RunProfile(
   - *Overnight*: as Free hand, asks `assume`, resume on, destructive Off.
 - **No preset decides the engine** (kai: "it's for them to decide"): writing card effects, and its budget, is a line
   every profile shows. It starts at Ask, and the person's last choice is kept.
-- **Nothing from outside the app** (IMPROVEMENTS #74, crew 1054d497): a switch in the start dialog and `desk_crew`'s
-  `inside_only`, off by default, the person's in every preset (`RunProfile.insideOnly`). The root and every agent are
+- **Nothing from outside the app** (IMPROVEMENTS #74, crew 1054d497): a switch in the start dialog, `desk_crew`'s
+  `inside_only` and the phone's start (#78: on the prompt and in the id it signs, so an older desk refuses it), off by default, the person's in every preset (`RunProfile.insideOnly`). The root and every agent are
   offered no tool that brings outside words in (`Taint.readsOutside`: the web, rulings sites, the community's lists, a
   course's kept pages and replays), the host refuses a call to one, the outward tier is Off and the provider's own search
   is off — so a crew writing the person's own words writes an inside write, kept by the review. It only narrows: a

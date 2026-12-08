@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
@@ -27,6 +29,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.kit.MuSwitch
 import com.kaiharimoto.neue.kit.Body
 import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
@@ -180,6 +183,8 @@ private fun StartCrew(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
     var profile by remember { mutableStateOf(feed.profiles.first()) }
     var minutes by remember(profile) { mutableStateOf(profile.minutes.toString()) }
     var brief by remember { mutableStateOf("") }
+    // Nothing from outside the app (#78): the desk dialog's switch, signed with the rest of the start.
+    var insideOnly by remember { mutableStateOf(false) }
     val m = minutes.toIntOrNull()
     val why = when {
         brief.isBlank() -> "Say what to do."
@@ -192,8 +197,12 @@ private fun StartCrew(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
         MuSelect(profile, feed.profiles, { it.name }, { profile = it }, Modifier.fillMaxWidth())
         MuInput(brief, { brief = it.take(RemoteMessages.MOST / 2) }, Modifier.fillMaxWidth(), placeholder = "What to do")
         MuInput(minutes, { minutes = it.filter(Char::isDigit).take(4) }, placeholder = "minutes", mono = true)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MuSwitch(insideOnly, { insideOnly = it }, label = "Nothing from outside the app")
+            Small("Nothing from outside the app")
+        }
         why?.let { Small(it) }
-        MuButton("Start", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0, deck = feed.deck, deckName = feed.deckName), ""); brief = "" }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy && why == null)
+        MuButton("Start", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0, deck = feed.deck, deckName = feed.deckName, insideOnly = insideOnly), ""); brief = "" }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !busy && why == null)
     }
 }
 
