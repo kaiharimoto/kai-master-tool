@@ -472,15 +472,13 @@ class NeueSmokeTest {
             // reach the card before the card is listening for its next press, and be lost.
             (tapped + 180 - SystemClock.uptimeMillis()).takeIf { it > 0 }?.let(Thread::sleep)
             fingers(listOf(772f to 424f), startAt = tapped + 180)
-            assertEquals(
-                // What the deck heard, as the phone's says it (two reds in a row on the tablet, 2026-12-08, the screens pixel-identical
-                // to the green run's): the gestures, whether a field still held the keys, and whether the viewer opened instead.
-                "a drifting double-tap did not remove a copy: " + on {
-                    "focus=${it.neue!!.textFocus.any} viewing=${it.neue!!.neue.viewing != null} " + it.neue!!.neue.viewTrace.joinToString(" | ")
-                },
-                before - 1,
-                countBecomes(before - 1),
-            )
+            val removed = countBecomes(before - 1)
+            // What the deck heard, as the phone's says it (two reds in a row on the tablet, 2026-12-08, the screens pixel-identical
+            // to the green run's): the gestures, the gap's presses (gapTaps), whether a field still held the keys, and whether the
+            // viewer opened instead. Kept in the run's files whether it passed or not, so a green run says what it heard too.
+            val heard = on { "focus=${it.neue!!.textFocus.any} viewing=${it.neue!!.neue.viewing != null} " + it.neue!!.neue.viewTrace.joinToString(" | ") }
+            File(app.getExternalFilesDir(null), "double-tap-trace.txt").writeText("before=$before after=$removed\n$heard\n")
+            assertEquals("a drifting double-tap did not remove a copy: $heard", before - 1, removed)
             // Clear of the double-tap's window, so the next fingers start a gesture of their own.
             Thread.sleep(500)
             fingers(listOf(700f to 400f, 820f to 400f))
