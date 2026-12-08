@@ -25,6 +25,8 @@ decisions are at the top of each section, each with its date (UTC).
   round. It waits on: Chessy resting (frames 0 at rest, minimized 0), the overnight rule (Ai working keeps only the
   work's own drawing awake), the mesh leak test's numbers, the review's findings A to H.
 - Neue UI ships whole, on both tracks, at the end. No slice is released alone.
+- 2026-12-08: checkpoint 2 is `claude/operator-loop` a53320c0 + `claude/perf` b789453f + its minute-line commit (7ba9b419, cherry-picked) + `claude/harness` 8dca845f, merged on the orchestrator's branch. It is released only after build-app, android-smoke and the Windows soak of kai's configurations (soak=kai) are read on that merge.
+- Nothing else rides along: perf's later commits, the lab, the textbook blocks and Neue UI ship at later checkpoints.
 
 ## Operator (`claude/operator-loop`)
 
@@ -33,6 +35,7 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08 · L5 as built: tray answer, resume and open are held with Keep, Start and PERSON_ONLY for five minutes.
 - After checkpoint 2: AUTONOMY step 3 (paired measures, one-tap feedback), R14. The Windows runner job (#36) is the
   harness session's.
+- 2026-12-08: "not begun on this desk" and "arrived from another device" count only where Claude at the desk reads or decides (the envelope of Ai's messages, the turn's hold, OperatorKeep). Crew review and Heavy Swarm read real taint only, as on 1.2.20. Every conversation code creates on this desk is marked before anything can spawn. The two meanings are two values in code.
 
 ## Performance (`claude/perf`)
 
@@ -42,6 +45,8 @@ decisions are at the top of each section, each with its date (UTC).
   a person is present.
 - 2026-12-08 · `ChessyMeshLeakTest`: isolate it, keep its limit, ten runs on main and ten on the branch, numbers.
 - Then: F2, the structural table key, Settings by section, the class archive (with its proofs), `LANGUAGE.md` final.
+- 2026-12-08: the per-crew memory growth on kai's PC (about 70–90 MB a crew, partly released after) comes first in the next round: the Windows soak with crews, dispatch-only, before Chessy's pointer rule and the rest.
+- A hosted Windows runner has no real GPU: every summary of a soak says Direct3D there is WARP.
 
 ## Neue UI (`claude/neue-ui`)
 
@@ -56,10 +61,13 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-07 · Chessy's name is `chessy` in lower case with a Japanese emoticon, terminal style. No logo for her.
 - 2026-12-07 · Captions sit on a paper halo shaped by the glyphs, never a rectangle.
 - 2026-12-07 · Material rests with `Ambient`. The shader path is primary.
+- 2026-12-08: kai's copy-set rule for Fitted stands (sets whole, blocks at most four rows) and outranks LAYOUT.md §6's "never below 90 %". Groups-on is held to "never above the table + 0.5" and "never below the figure in tools/budgets.json"; the share of the plain card is printed, not required.
+- A value that can be typed into must be told apart at rest from one that cannot, in type and spacing only. The model's name in the Ai panel's head is never cut with an ellipsis.
 
 ## Harness (`claude/harness`)
 
 - 2026-12-08 · Scope and order: `docs/harness/PLAN.md`. Nothing here widens a permission (AUTONOMY A5).
+- 2026-12-08: kai-desk-idle's budgets are 350/380 ms and 120 MB after one more reading on main. Item 7 (the orchestrator's state file) starts now; item 6 (CLAUDE.md in two) after checkpoint 2 is on main. The neue CI job uploads its test report.
 
 ## Ai's harness lab (`claude/ai-lab`)
 
@@ -73,6 +81,9 @@ decisions are at the top of each section, each with its date (UTC).
   pick between two unlabelled books. kai's pick outranks every other measure.
 - 2026-12-08 · One trial at a time, never beside a crew, study or campaign; budgets held in code; the daily cap is
   kai's setting and the operator cannot raise it.
+- 2026-12-08: first trials in order: A/A (the noise floor, reported first), tools scoped to the book's, the skill in the prompt, the style section with and without, DeepSeek effort low against high (lab runs only), the outline instead of chapters, rounds left. One axis a trial, ABBA, five an arm, Quick.
+- The style asset is `core/ai/style/WritingStyle`: TEXT (under 1,500 characters) in every full prompt, BOOK in the write and refactor prompts only, `full()` for the book's prose pass.
+- One push per finished CI run. A fact-check that ran out of steps says so, and lists what it did not check as unchecked.
 
 ## The guide as a textbook (`claude/guide-textbook`)
 
@@ -92,3 +103,5 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08 · kai: the writing style is part of Ai's harness, not only the book's. One source in core, owned by
   `claude/ai-lab`, read by Ai's prompt for everything it writes at length, by the lab as a variant, and by the book's
   prose pass (`claude/guide-textbook`). It never touches card names, numbers, tool inputs or the person's own words.
+- 2026-12-08: no Gradle init script pointing at a mirror of Maven Central, in or out of the repository, until kai approves it. A copies chart for one card name stops at 3; a total the Extra Deck cannot hit says so in words. Every report that changes the write skill shows one chapter written through the real BookWriter path.
+
