@@ -120,6 +120,26 @@ class EvidenceTest {
         "  Gets there in 63.1 % of 2,000 hands (95 %: 61.0–65.2 %), seed 7, going first; no line in 30.4 %; undecided in 6.5 %."
 
     @Test
+    fun aWorldScriptsNumberIsATierNeverACheck() {
+        // docs/operator/REDTEAM.md X5: a World script's print("96.0%") vouched as a deck tool's number.
+        val run = tool("r1", "world_run", JsonObject(mapOf("path" to JsonPrimitive("lib/odds.js"))), "96.0%")
+        val bare = assertIs<Evidence.Verdict.Refused>(Evidence.judge("Ash is live 96.0% of the time.", Evidence.sources(run), "deckA", 1))
+        assertTrue(Evidence.PER_SCRIPT in bare.message, bare.message)
+        // Said as the script's, it is kept — as quoted, never checked, and said so wherever the guide is read.
+        val said = assertIs<Evidence.Verdict.Proved>(Evidence.judge("Ash is live 96.0% of the time ${Evidence.PER_SCRIPT}.", Evidence.sources(run), "deckA", 1)).proven
+        assertEquals(Proven.Status.QUOTED, said.status)
+        assertEquals("world_run", said.proofs.single().tool)
+        assertEquals("per a World script, not checked by the app", Ledger.mark(said))
+        // A check's number outranks the script's: the app's own tools and instruments stay proofs.
+        val odds = tool("h1", "hand_odds", JsonObject(mapOf("cards" to JsonPrimitive("Ash"))), "At least 1 of 3 in 5 cards from 40: 96.0%")
+        val checked = assertIs<Evidence.Verdict.Proved>(Evidence.judge("Ash is live 96.0% of the time.", Evidence.sources(run + odds), "deckA", 1)).proven
+        assertEquals(Proven.Status.CHECKED, checked.status)
+        assertEquals("hand_odds", checked.proofs.single().tool)
+        val instrument = tool("i1", "world_tool", JsonObject(mapOf("name" to JsonPrimitive("openings"))), "Ash live: 96.0%")
+        assertEquals(Proven.Status.CHECKED, assertIs<Evidence.Verdict.Proved>(Evidence.judge("Ash is live 96.0% of the time.", Evidence.sources(instrument), "deckA", 1)).proven.status)
+    }
+
+    @Test
     fun onlyTheGoldfishCanVouchForALine() {
         // Phase D step 4: "gets there", "goes off", "makes the board" with a percentage is held to a goldfish source.
         assertTrue(Evidence.lineClaims("The Frog line gets there 63.1% of the time going first."))

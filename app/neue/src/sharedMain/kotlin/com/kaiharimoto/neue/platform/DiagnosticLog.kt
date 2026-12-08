@@ -33,6 +33,12 @@ object DiagnosticLog {
     private val doing = ConcurrentHashMap<String, String>()
     @Volatile private var begun = false
 
+    /** When [started] ran: the first thing the app does (docs/PERFORMANCE.md §2, how long opening takes). */
+    @Volatile private var begunNanos = 0L
+
+    /** Milliseconds since the log began this launch ([started]), or -1 before it has. */
+    fun sinceStartedMs(): Long = if (begunNanos == 0L) -1L else (System.nanoTime() - begunNanos) / 1_000_000L
+
     /** The run before this one as its log told it, read before this launch wrote a line (Phase K, the crash journal). */
     @Volatile var previous: CrashJournal.LastRun? = null
         private set
@@ -49,6 +55,7 @@ object DiagnosticLog {
     fun started() {
         if (begun) return
         begun = true
+        begunNanos = System.nanoTime()
         previous = runCatching {
             val text = file.takeIf { it.isFile }?.readText().orEmpty()
             CrashJournal.lastRun(text) ?: File(file.parentFile, "neue.1.log").takeIf { it.isFile }?.let { CrashJournal.lastRun(it.readText()) }

@@ -71,6 +71,8 @@ data class CrewSnapshot(
     val pausedMs: Long = 0L,
     /** O.2: the crew's run is over: its budget is read no more. */
     val over: Boolean = false,
+    /** Why it is over, when its log says (G1, [CrewEntry.why]). */
+    val overWhy: String? = null,
 ) {
 
     fun task(id: String): TaskView? = tasks.firstOrNull { it.id == id }
@@ -114,6 +116,7 @@ object CrewFold {
         var pausedMs = 0L
         var askedAt = 0L
         var over = false
+        var overWhy: String? = null
         for (e in entries) {
             last = maxOf(last, e.seq)
             when (e.kind) {
@@ -178,6 +181,7 @@ object CrewFold {
                         CrewEntry.OVER -> {
                             asking = null
                             over = true
+                            overWhy = e.why
                         }
                         else -> asking = null
                     }
@@ -186,7 +190,7 @@ object CrewFold {
             }
         }
         val views = tasks.values.map { if (!live && !it.state.ended) it.copy(state = TaskState.STOPPED) else it }
-        return CrewSnapshot(views, spent, last, profile, limit, if (live) asking else null, overrun, begunAt, unpriced, pausedMs, over)
+        return CrewSnapshot(views, spent, last, profile, limit, if (live) asking else null, overrun, begunAt, unpriced, pausedMs, over, overWhy)
     }
 
     private inline fun LinkedHashMap<String, TaskView>.update(id: String, change: (TaskView) -> TaskView) {

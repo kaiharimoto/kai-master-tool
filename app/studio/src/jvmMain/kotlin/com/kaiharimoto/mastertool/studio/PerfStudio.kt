@@ -1,0 +1,433 @@
+package com.kaiharimoto.mastertool.studio
+
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import com.kaiharimoto.mastertool.core.model.DeckSection
+import com.kaiharimoto.mastertool.core.motion.ZenPhase
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Page
+import com.kaiharimoto.neue.kit.Ambient
+import jdk.jfr.Configuration
+import jdk.jfr.Recording
+import kotlinx.coroutines.delay
+import java.io.File
+import java.util.Locale
+
+/**
+ * The studio's performance measures for Part 2 of the performance work (`docs/PERFORMANCE.md` §2): `--perf=zen`, `--perf=pointer`,
+ * `--perf=open`, `--perf=inspector`, `--perf=settings`. Each writes `<name>.perf.txt` (and a JFR recording where it says so) beside the picture. Measuring only: in
+ * nothing shipped, and a run's numbers are software Skia's on the machine it ran on.
+ */
+internal object PerfStudio {
+    /** Counts the composable functions run (recomposed or composed afresh), by name, while [on]. */
+    @OptIn(InternalComposeTracingApi::class)
+    private object Recompositions : CompositionTracer {
+        @Volatile var on = false
+        val byName = HashMap<String, Int>()
+        var total = 0
+        /** Nanoseconds spent inside the outermost composable calls: the composition's own time. */
+        var composingNanos = 0L
+        private var depth = 0
+        private var since = 0L
+
+        override fun isTraceInProgress(): Boolean = on
+
+        override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+            if (depth++ == 0) since = System.nanoTime()
+            total++
+            // "com.kaiharimoto.neue.builder.DeckColumn (DeckColumn.kt:250)" -> the function and its file.
+            byName.merge(info.substringBefore(" (").substringAfterLast('.') + " " + info.substringAfter(" (", "").substringBefore(":"), 1, Int::plus)
+        }
+
+        override fun traceEventEnd() {
+            if (depth > 0 && --depth == 0) composingNanos += System.nanoTime() - since
+        }
+
+        fun install() = Composer.setTracer(this)
+
+        fun reset() { byName.clear(); total = 0; composingNanos = 0L; depth = 0 }
+    }
+
+    private class Lines(val name: String, val out: File) {
+        val lines = ArrayList<String>()
+        fun add(s: String) { lines += s; println("[neue-studio] perf $s") }
+        fun write() = File(out, "$name.perf.txt").writeText(lines.joinToString("\n") + "\n")
+    }
+
+    private fun ms(x: Double) = String.format(Locale.ROOT, "%.1f", x)
+
+    private fun stats(xs: List<Double>): String {
+        if (xs.isEmpty()) return "none"
+        val s = xs.sorted()
+        return "median ${ms(s[s.size / 2])} ms, p95 ${ms(s[(s.size * 95 / 100).coerceAtMost(s.size - 1)])} ms, worst ${ms(s.last())} ms, n ${s.size}"
+    }
+
+    /** Frames the scene asks for over [millis] of real time, drawn only when it asks, as a window would (NeueStudio's rest measure). */
+    private suspend fun asked(scene: ImageComposeScene, clock: FrameClock, millis: Long): Pair<Int, Double> {
+        var frames = 0
+        val started = System.nanoTime()
+        val until = started + millis * 1_000_000
+        while (System.nanoTime() < until) {
+            if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) {
+                clock.timed()
+                frames++
+            } else {
+                delay(2)
+            }
+        }
+        return frames to frames * 1e9 / (System.nanoTime() - started)
+    }
+
+    private fun recording(): Recording = Recording(Configuration.getConfiguration("profile")).apply { start() }
+
+    private fun Recording.save(to: File) {
+        stop()
+        dump(to.toPath())
+        close()
+    }
+
+    suspend fun run(kind: String, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders, width: Int, height: Int, out: File, name: String, rounds: Int = 20) {
+        Recompositions.install()
+        val l = Lines("$name-$kind", out)
+        when (kind) {
+            "zen" -> zen(l, scene, clock, h)
+            "pointer" -> pointer(l, scene, clock, h, width, height, out, name)
+            "open" -> open(l, scene, clock, h)
+            "inspector" -> inspector(l, scene, clock, h, out, name, rounds)
+            "settings" -> settings(l, scene, clock, h)
+            else -> l.add("unknown --perf=$kind")
+        }
+        l.write()
+    }
+
+    // ---- 1. zen -----------------------------------------------------------------------------------------------------------
+
+    private suspend fun zen(l: Lines, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders) {
+        h.neue.immersive = true
+        clock.run(90)
+        Ambient.input()
+        // The builder in immersive mode, before zen: what a repaint costs and whether it asks for frames at rest.
+        val plain = List(40) { clock.timed() / 1e6 }
+        Ambient.restNow()
+        clock.run(30)
+        val (plainFrames, plainFps) = asked(scene, clock, 3_000)
+        l.add("immersive builder, not zen: repaint ${stats(plain)}; at rest $plainFrames frames in 3 s (${ms(plainFps)} a second)")
+
+        Ambient.input()
+        h.neue.zen = ZenPhase.DEEP
+        // The fades: 2.6 s in at most, a frame each 16 ms of the scene's clock.
+        clock.run(200)
+        l.add("zen deep: amount ${h.zen.deep}, quiet ${h.zen.quiet}, floating time ${ms(h.zen.time.toDouble())} s")
+        l.add("zen deep waiters: ${FrameAskers.of(scene).ifEmpty { listOf("none") }}")
+        Recompositions.reset(); Recompositions.on = true
+        val deep = List(60) { clock.timed() / 1e6 }
+        Recompositions.on = false
+        l.add("zen deep: repaint ${stats(deep)}; composables run in 60 frames: ${Recompositions.total}")
+        Recompositions.byName.entries.sortedByDescending { it.value }.take(12).forEach { (n, c) -> l.add("  zen deep recomposed $n ×$c") }
+        val (awakeFrames, awakeFps) = asked(scene, clock, 3_000)
+        l.add("zen deep, awake: $awakeFrames frames in 3 s (${ms(awakeFps)} a second, each one drawn as soon as asked)")
+        Ambient.restNow()
+        val (restFrames, restFps) = asked(scene, clock, 3_000)
+        l.add("zen deep, Ambient at rest (no input for a minute, or the window unfocused): $restFrames frames in 3 s (${ms(restFps)} a second)")
+        Ambient.gone()
+        val (goneFrames, goneFps) = asked(scene, clock, 3_000)
+        l.add("zen deep, Ambient away (minimised): $goneFrames frames in 3 s (${ms(goneFps)} a second); waiters ${FrameAskers.of(scene)}")
+        Ambient.input()
+        // Away (ten minutes idle, minimised, locked), then input: the float holds, then floats on from where it was.
+        Ambient.gone()
+        clock.run(5)
+        val heldAt = h.zen.time
+        clock.run(30)
+        val stillAt = h.zen.time
+        Ambient.input()
+        clock.run(30)
+        l.add("zen deep, the float's clock: ${ms(heldAt.toDouble())} s when away began, ${ms(stillAt.toDouble())} s after 30 frames away, " +
+            "${ms(h.zen.time.toDouble())} s after 30 frames back")
+        // What a frame of zen changes: the float's clock is read in each card's layer and in the shadows' draw.
+        val shadowsOff = h.zen.deep
+        l.add("zen deep: the float's clock advances while deep > 0 ($shadowsOff); nothing in ZenClockwork reads focus, Ambient or time since input")
+    }
+
+    // ---- 2. the pointer ---------------------------------------------------------------------------------------------------
+
+    private class Sweep(val label: String, val from: Offset, val to: Offset)
+
+    private suspend fun pointer(l: Lines, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders, width: Int, height: Int, out: File, name: String) {
+        clock.run(60)
+        val w = width.toFloat()
+        val ht = height.toFloat()
+        // A still frame with nothing changed: what a repaint costs when only Compose is asked to draw again.
+        val still = List(30) { clock.timed() / 1e6 }
+        l.add("builder, a repaint with nothing changed: ${stats(still)}")
+        val deckCard = h.drag.boxOf(DeckSection.MAIN, 3)
+        val deckLast = h.drag.boxOf(DeckSection.MAIN, (h.builder.deck[DeckSection.MAIN].size - 1).coerceAtLeast(0))
+        l.add("deck card 3 at $deckCard; last at $deckLast; window ${width}x$height")
+        val sweeps = buildList {
+            // Across the main deck's first row of cards, left to right.
+            if (deckCard != null) add(Sweep("across the deck", Offset(deckCard.left - deckCard.width * 3, deckCard.center.y), Offset(deckCard.right + deckCard.width * 5, deckCard.center.y)))
+            // Down the pool's results.
+            add(Sweep("down the pool", Offset(w * 0.08f, ht * 0.25f), Offset(w * 0.08f, ht * 0.85f)))
+            // Along the top bar's empty middle.
+            add(Sweep("along the bar", Offset(w * 0.40f, 20f), Offset(w * 0.60f, 20f)))
+            // Over the paper under the deck: no target.
+            if (deckLast != null) add(Sweep("paper under the deck", Offset(deckLast.left, (deckLast.bottom + 12f).coerceAtMost(ht - 4f)), Offset(deckLast.left + deckLast.width * 4, (deckLast.bottom + 12f).coerceAtMost(ht - 4f))))
+        }
+        val rec = recording()
+        for (s in sweeps) {
+            scene.sendPointerEvent(PointerEventType.Move, s.from)
+            clock.run(10)
+            Recompositions.reset(); Recompositions.on = true
+            val times = ArrayList<Double>()
+            val per = ArrayList<Int>()
+            val n = 120
+            for (k in 1..n) {
+                val before = Recompositions.total
+                scene.sendPointerEvent(PointerEventType.Move, s.from + (s.to - s.from) * (k / n.toFloat()))
+                times += clock.timed() / 1e6
+                per += Recompositions.total - before
+            }
+            Recompositions.on = false
+            l.add("move ${s.label}: frame ${stats(times)}; composables run a move: mean ${ms(per.average())}, most ${per.max()}")
+            Recompositions.byName.entries.sortedByDescending { it.value }.take(15).forEach { (nm, c) -> l.add("  ${s.label}: $nm ×$c") }
+            clock.run(20)
+            // The same path back, Compose's own work only (no raster): what a pointer move costs before Skia draws a pixel.
+            composeOnlySweep(l, scene, clock, s.label, s.to, s.from, null)
+        }
+        // A card carried across the deck: pressed, dragged over the other cards, let go where it was taken (undone).
+        if (deckCard != null) {
+            val primary = PointerButtons(isPrimaryPressed = true)
+            val from = deckCard.center
+            val to = Offset(deckCard.center.x + deckCard.width * 4, deckCard.center.y + deckCard.height * 1.2f)
+            scene.sendPointerEvent(PointerEventType.Move, from)
+            clock.run(4)
+            scene.sendPointerEvent(PointerEventType.Press, from, buttons = primary, button = PointerButton.Primary)
+            clock.run(2)
+            Recompositions.reset(); Recompositions.on = true
+            val times = ArrayList<Double>()
+            val per = ArrayList<Int>()
+            val n = 120
+            for (k in 1..n) {
+                val before = Recompositions.total
+                val f = k / n.toFloat()
+                // There and back, so the card passes over its neighbours twice.
+                val g = if (f < 0.5f) f * 2 else (1 - f) * 2
+                scene.sendPointerEvent(PointerEventType.Move, from + (to - from) * g, buttons = primary)
+                times += clock.timed() / 1e6
+                per += Recompositions.total - before
+            }
+            Recompositions.on = false
+            l.add("carry a card: held ${h.drag.held?.card?.name}; frame ${stats(times)}; composables run a move: mean ${ms(per.average())}, most ${per.max()}")
+            Recompositions.byName.entries.sortedByDescending { it.value }.take(15).forEach { (nm, c) -> l.add("  carry: $nm ×$c") }
+            // There and back again, Compose's own work only.
+            composeOnlySweep(l, scene, clock, "carry", from, to, primary, thereAndBack = true)
+            scene.sendPointerEvent(PointerEventType.Release, from, buttons = PointerButtons(), button = PointerButton.Primary)
+            clock.run(30)
+            if (h.builder.dirty) h.builder.undo()
+            h.neue.viewing = null
+            clock.run(10)
+        }
+        rec.save(File(out, "$name-pointer.jfr"))
+    }
+
+    /**
+     * [n] moves from [from] to [to] (there and back when [thereAndBack]), each frame Compose's work alone (FrameClock.composeOnly):
+     * the whole of it, the composition's share, and the frames that recomposed most beside the rest.
+     */
+    private suspend fun composeOnlySweep(l: Lines, scene: ImageComposeScene, clock: FrameClock, label: String, from: Offset, to: Offset, buttons: PointerButtons?, thereAndBack: Boolean = false, n: Int = 120) {
+        val whole = ArrayList<Double>()
+        val composing = ArrayList<Double>()
+        val runs = ArrayList<Int>()
+        // What the heavy moves ran, by name, summed over them.
+        val heavyNames = HashMap<String, Int>()
+        Recompositions.reset(); Recompositions.on = true
+        for (k in 1..n) {
+            val before = HashMap(Recompositions.byName)
+            val f = k / n.toFloat()
+            val g = if (!thereAndBack) f else if (f < 0.5f) f * 2 else (1 - f) * 2
+            val c0 = Recompositions.composingNanos
+            val r0 = Recompositions.total
+            if (buttons != null) scene.sendPointerEvent(PointerEventType.Move, from + (to - from) * g, buttons = buttons)
+            else scene.sendPointerEvent(PointerEventType.Move, from + (to - from) * g)
+            whole += clock.composeOnly() / 1e6
+            composing += (Recompositions.composingNanos - c0) / 1e6
+            runs += Recompositions.total - r0
+            if (Recompositions.total - r0 >= 200) Recompositions.byName.forEach { (nm, c) -> val d = c - (before[nm] ?: 0); if (d > 0) heavyNames.merge(nm, d, Int::plus) }
+        }
+        Recompositions.on = false
+        val heavy = runs.indices.filter { runs[it] >= 200 }
+        val light = runs.indices.filter { runs[it] < 200 }
+        l.add("$label, Compose only: ${stats(whole)}; composition alone ${stats(composing)}")
+        if (heavy.isNotEmpty()) {
+            l.add("$label, Compose only, the ${heavy.size} moves that ran 200+ composables (mean ${heavy.map { runs[it] }.average().toInt()}): ${stats(heavy.map { whole[it] })}; " +
+                "composition ${stats(heavy.map { composing[it] })}; the other ${light.size}: ${stats(light.map { whole[it] })}")
+            heavyNames.entries.sortedByDescending { it.value }.take(25).forEach { (nm, c) -> l.add("  $label heavy: $nm ×${c / heavy.size} a move") }
+        }
+    }
+
+    /**
+     * The carry's guard (F1, `tools/budgets.json`'s `carryMost`): a card pressed and carried across the main deck's cells and
+     * back, Compose's own work only (no raster), the composables run each move counted; let go where it was taken and undone.
+     * Returns the most any one move ran and the mean, or null with no deck to carry across; the pickup is counted apart
+     * ([pickup]). Before F1 a move into a new cell recomposed every card in the deck, up to 2,628 composables.
+     */
+    /** The composables the last [carryComposables]'s pickup ran: the card lifting, once a carry. */
+    var pickup = 0
+        private set
+
+    suspend fun carryComposables(scene: ImageComposeScene, clock: FrameClock, h: NeueHolders): Pair<Int, Double>? {
+        Recompositions.install()
+        val deckCard = h.drag.boxOf(DeckSection.MAIN, 3) ?: return null
+        val primary = PointerButtons(isPrimaryPressed = true)
+        val from = deckCard.center
+        val to = Offset(deckCard.center.x + deckCard.width * 4, deckCard.center.y + deckCard.height * 1.2f)
+        scene.sendPointerEvent(PointerEventType.Move, from)
+        clock.run(4)
+        scene.sendPointerEvent(PointerEventType.Press, from, buttons = primary, button = PointerButton.Primary)
+        clock.run(2)
+        // The pickup apart (the card lifts and the deck learns it is carried: once a carry, not a move's cost): a fifth of a
+        // card's width, past the touch slop, and a few frames for it to settle.
+        Recompositions.reset(); Recompositions.on = true
+        scene.sendPointerEvent(PointerEventType.Move, from + Offset(deckCard.width * .2f, 0f), buttons = primary)
+        clock.composeOnly()
+        Recompositions.on = false
+        pickup = Recompositions.total
+        clock.run(4)
+        val per = ArrayList<Int>()
+        Recompositions.reset(); Recompositions.on = true
+        val n = 80
+        for (k in 1..n) {
+            val f = k / n.toFloat()
+            val g = if (f < 0.5f) f * 2 else (1 - f) * 2
+            val before = Recompositions.total
+            scene.sendPointerEvent(PointerEventType.Move, from + (to - from) * g, buttons = primary)
+            clock.composeOnly()
+            per += Recompositions.total - before
+        }
+        Recompositions.on = false
+        scene.sendPointerEvent(PointerEventType.Release, from, buttons = PointerButtons(), button = PointerButton.Primary)
+        clock.run(30)
+        if (h.builder.dirty) h.builder.undo()
+        h.neue.viewing = null
+        clock.run(10)
+        val sorted = per.sorted()
+        p90 = sorted[(sorted.size * 9) / 10]
+        big = per.count { it > 500 }
+        return per.max() to per.average()
+    }
+
+    /** The last [carryComposables]'s 90th percentile of composables a move, and how many moves ran more than 500. */
+    var p90 = 0
+        private set
+    var big = 0
+        private set
+
+    // ---- 2b. the inspector (F2) --------------------------------------------------------------------------------------------
+
+    /**
+     * The inspector shown a new card again and again, as a hover across the deck shows one (`neue.hovered`): Compose's own work
+     * for each new card (composition, layout, the draw recorded; no raster), the composables it ran and what by name, the same
+     * card again for the floor, and a JFR recording of the whole for where the time goes.
+     */
+    private suspend fun inspector(l: Lines, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders, out: File, name: String, rounds: Int) {
+        val byId = h.builder.index
+        val cards = h.builder.deck.main.distinct().mapNotNull { byId.byId(it) }.take(12)
+        l.add("inspector: ${cards.size} cards of the deck, shown in turn")
+        repeat(3) { cards.forEach { c -> h.neue.hovered = c; clock.composeOnly() } } // warm: every card's text laid out once
+        val whole = ArrayList<Double>()
+        val composing = ArrayList<Double>()
+        val runs = ArrayList<Int>()
+        val names = HashMap<String, Int>()
+        val rec = recording()
+        Recompositions.reset(); Recompositions.on = true
+        repeat(rounds) {
+            for (c in cards) {
+                val c0 = Recompositions.composingNanos
+                val r0 = Recompositions.total
+                val before = HashMap(Recompositions.byName)
+                h.neue.hovered = c
+                whole += clock.composeOnly() / 1e6
+                composing += (Recompositions.composingNanos - c0) / 1e6
+                runs += Recompositions.total - r0
+                Recompositions.byName.forEach { (nm, k) -> val d = k - (before[nm] ?: 0); if (d > 0) names.merge(nm, d, Int::plus) }
+            }
+        }
+        Recompositions.on = false
+        rec.save(File(out, "$name-inspector.jfr"))
+        l.add("a new card in the inspector, Compose only: ${stats(whole)}; composition alone ${stats(composing)}; composables a card: mean ${runs.average().toInt()}, most ${runs.max()}")
+        names.entries.sortedByDescending { it.value }.take(30).forEach { (nm, k) -> l.add("  a new card: $nm ×${k / runs.size} a card") }
+        // The floor: the same card again changes nothing.
+        val same = ArrayList<Double>()
+        repeat(60) { h.neue.hovered = cards.first(); same += clock.composeOnly() / 1e6 }
+        l.add("the same card again, Compose only: ${stats(same)}")
+        h.neue.hovered = null
+        clock.composeOnly()
+    }
+
+    // ---- 4b. Settings, the slowest page to open ---------------------------------------------------------------------------
+
+    /** Settings opened [n] times: its first frame and composables, and what it composes by name (where the 6,748 are). */
+    private suspend fun settings(l: Lines, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders) {
+        Ambient.restNow()
+        clock.run(30)
+        repeat(3) { round ->
+            h.neue.page = Page.SETTINGS
+            Recompositions.reset(); Recompositions.on = true
+            val (first, frames, total) = settle(scene, clock)
+            Recompositions.on = false
+            l.add("open Settings (${if (round == 0) "first" else "again"}): first frame ${ms(first)} ms, composition ${ms(Recompositions.composingNanos / 1e6)} ms, ${Recompositions.total} composables; settled after $frames frames, ${ms(total)} ms")
+            if (round == 0) Recompositions.byName.entries.sortedByDescending { it.value }.take(40).forEach { (nm, k) -> l.add("  Settings composes: $nm ×$k") }
+            h.neue.page = Page.BUILDER
+            settle(scene, clock)
+        }
+    }
+
+    // ---- 4. opening things ------------------------------------------------------------------------------------------------
+
+    /** Frames until the scene stops asking (at most [cap]): the first frame's time, the frames, and the whole time. */
+    private suspend fun settle(scene: ImageComposeScene, clock: FrameClock, cap: Int = 240): Triple<Double, Int, Double> {
+        val t0 = System.nanoTime()
+        val first = clock.timed() / 1e6
+        var frames = 1
+        var quiet = 0
+        while (frames < cap && quiet < 3) {
+            if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) { clock.timed(); frames++; quiet = 0 } else { quiet++; delay(16) }
+        }
+        return Triple(first, frames, (System.nanoTime() - t0) / 1e6)
+    }
+
+    private suspend fun open(l: Lines, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders) {
+        Ambient.restNow()
+        clock.run(30)
+        val pages = listOf(Page.DECKS, Page.SIDING, Page.FORMAT, Page.PREP, Page.PRESENT, Page.DUEL, Page.WORLD, Page.SHOOTOUT, Page.MAPPER, Page.SETTINGS)
+        for (round in listOf("first", "again")) {
+            for (p in pages) {
+                h.neue.page = p
+                Recompositions.reset(); Recompositions.on = true
+                val (first, frames, total) = settle(scene, clock)
+                Recompositions.on = false
+                l.add("open ${p.title} ($round): first frame ${ms(first)} ms, ${Recompositions.total} composables; settled after $frames frames, ${ms(total)} ms")
+                h.neue.page = Page.BUILDER
+                settle(scene, clock)
+            }
+        }
+        // The pool's first search, and a second: from the key to the results on screen.
+        for (q in listOf("dragon", "ash blossom", "light and darkness")) {
+            val before = h.builder.results
+            val t0 = System.nanoTime()
+            h.builder.onQueryChange(q)
+            var frames = 0
+            while (h.builder.results === before && frames < 2_000) { clock.timed(); frames++; delay(1) }
+            val found = (System.nanoTime() - t0) / 1e6
+            val (first, _, _) = settle(scene, clock)
+            l.add("search \"$q\": results after ${ms(found)} ms (the debounce included), ${h.builder.results.size} shown; the next frame ${ms(first)} ms")
+        }
+        h.builder.onQueryChange("")
+        settle(scene, clock)
+    }
+}

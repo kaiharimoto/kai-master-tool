@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
 import com.kaiharimoto.mastertool.core.ai.ToolTier
@@ -263,7 +264,27 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // Something found: the face lights up for a moment.
         if (!answer.isError && spec.name in MoodTracker.finding && !answer.summary.startsWith("No ")) ai.mood.found(ai.clock())
         ai.activity(Part.Activity(spec.name, answer.summary, answer.isError))
+        // What a call the operator made reads (inside desk_ai_tool, a helper it ran) goes to Claude, never into the panel's
+        // conversation: it taints nothing there (the review of S5).
+        if (!answer.isError && currentCoroutineContext()[OperatorRun] == null) ai.session?.id?.let { rootRead(it, spec.name, call.input) }
         return result(call, answer)
+    }
+
+    /**
+     * The root's taint (REDTEAM X2, S5): the panel's conversation is a crew's root, a task like its agents — tainted by what it
+     * read from outside, by the reports of agents it read, and by knowledge a tainted write left waiting. What it starts, the
+     * notes it sends and its word to Claude carry those sources. Kept beside its crew's (`outside.json`, under "root").
+     */
+    private suspend fun rootRead(conversation: String, tool: String, input: JsonObject) {
+        if (!ai.crews.here) return
+        withContext(Dispatchers.IO) {
+            val reviews = ai.crews.reviews
+            if (Taint.readsOutside(tool)) reviews.taint(conversation, CrewEntry.ROOT, listOf(Taint.source(tool, input)))
+            if ((tool == "agent_wait" || tool == "agent_inbox" || tool == "consult") && ai.crews.has(conversation)) {
+                reviews.inherit(conversation, CrewEntry.ROOT, ai.crews.of(conversation).snapshot().children(CrewEntry.ROOT).map { it.id })
+            }
+            if (tool in Taint.KNOWLEDGE_READS) reviews.launder(conversation, CrewEntry.ROOT)
+        }
     }
 
     private fun result(call: Part.ToolUse, a: Answer) = Part.ToolResult(call.id, call.name, a.content, a.isError, a.summary, pictures = a.pictures)
@@ -365,7 +386,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             { n, i, _ -> deckTools.run(n, i) },
             { n, i, s ->
                 // An agent's sources are its own transcript (the review of 7e31419e), never the panel's conversation.
-                val agent = currentCoroutineContext()[CrewRun]?.evidence?.invoke()
+                val agent = ownProofTurns()
                 learn.run(n, i, learningDeck(s), { Evidence.sources(s?.evidence() ?: agent ?: ai.session?.turns.orEmpty()) })
             },
             { n, i, s -> ai.courses.tool(n, i, s) },
@@ -390,8 +411,13 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             { n, i, _ -> codeTools.run(n, i) },
             { n, i, _ -> usageTools.run(n, i) },
             { n, i, _ -> scheduleTools.run(n, i) },
+            // Ai's word to Claude at the desk (S5): the envelope stamped here, judged by the operator's governor.
+            { n, i, _ -> claudeTools.run(n, i) },
         )
     }
+
+    /** Ai's word to Claude (`docs/operator/REDTEAM.md` S5). */
+    private val claudeTools = AiClaudeTools(ai)
 
     /** The deck a Fine Tuning run is about to its end, whatever the builder shows meanwhile ([AiMemoryTools.pinned]). */
     private val pinned: AiSession? get() = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }

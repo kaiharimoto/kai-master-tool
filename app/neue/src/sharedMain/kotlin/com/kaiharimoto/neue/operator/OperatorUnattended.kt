@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.operator
 import com.kaiharimoto.neue.perf.restartBlockers
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.OperatorAlive
 import com.kaiharimoto.mastertool.core.operator.Unattended
 import com.kaiharimoto.mastertool.core.update.AppVersion
 import com.kaiharimoto.mastertool.core.update.NeueUpdateStatus
@@ -12,6 +13,9 @@ import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import com.kaiharimoto.mastertool.core.operator.OperatorInbox
+import com.kaiharimoto.mastertool.core.async.Background
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -35,6 +39,7 @@ class OperatorUnattended(private val h: NeueHolders) {
         val minutes = (ToolArgs.int(input, "wait_minutes") ?: 0).coerceIn(0, MAX_WAIT_MINUTES)
         val until = System.currentTimeMillis() + minutes * 60_000L
         var now = busy()
+        // not ambient: desk_update waits for the app's work to end, at most the minutes Claude asked for
         while (now.isNotEmpty() && System.currentTimeMillis() < until) {
             delay(POLL_MS)
             now = busy()
@@ -77,6 +82,30 @@ class OperatorUnattended(private val h: NeueHolders) {
         if (!DeskLaunch.canInstall) return Operated("$what$schemaWords\nThis run cannot install over itself (it is not an installed Windows or Mac build): install it by hand. $last", confirm)
         if (!confirm) return Operated("$what$schemaWords\nNothing is installed until desk_update is called again with confirm: true. ${busy().takeIf { it.isNotEmpty() }?.let { Unattended.busyWords(it) } ?: "Nothing is running that it would cut."} $last")
         if (schema.isNotEmpty() && !force) return Operated("Not installed.$schemaWords", true)
+        // One update or restart at a time (REDTEAM R3): a retry while one is under way never starts a second.
+        if (!underway.compareAndSet(false, true)) return Operated("An update or a restart is already under way: its end is said in desk_wait.", true)
+        // A job of its own (REDTEAM R3): waiting for the work to settle and downloading take minutes, longer than the tunnel
+        // holds a call. Its end is said in the inbox; nothing about it rides on this answer.
+        jobs.launch {
+            val r = runCatching { install(input, update.versionName, asset, kept, current, ext, force) }
+                .getOrElse { Operated("Not installed: ${it.message ?: it::class.simpleName}", true) }
+            // A build that is installing closes before this line matters; any other end lets the next one start.
+            underway.set(false)
+            h.operator.tell(OperatorInbox.UPDATE, r.text, listOf("update:job:${update.versionName}"))
+        }
+        return Operated("Started installing ${update.versionName} over $current as a job: it waits for running work (wait_minutes), downloads, checks again that nothing new runs, then installs. Its end — installing, or why not — comes in desk_wait; when the new build answers, desk_status says how the update ended.")
+    }
+
+    /** The confirmed update's work, off the call: settle, keep the way back, download, check again, install. */
+    private suspend fun install(
+        input: JsonObject,
+        version: String,
+        asset: com.kaiharimoto.mastertool.core.update.ReleaseAsset,
+        kept: File,
+        current: String,
+        ext: String,
+        force: Boolean,
+    ): Operated {
         settle(input).takeIf { it.isNotEmpty() }?.let { return Operated("Not installed. " + Unattended.busyWords(it), true) }
         return withContext(Dispatchers.IO) {
             updates.mkdirs()
@@ -86,13 +115,18 @@ class OperatorUnattended(private val h: NeueHolders) {
                 runCatching { h.updates.fetch(mine.url, kept, mine.sizeBytes) }
                     .onFailure { return@withContext Operated("Not installed: the installer of $current could not be kept (${it.message}).", true) }
             }
-            val fresh = File(updates, Unattended.keptName(update.versionName, ext))
+            val fresh = File(updates, Unattended.keptName(version, ext))
             runCatching { h.updates.fetch(asset.url, fresh, asset.sizeBytes) }
                 .onFailure { return@withContext Operated("Not installed: ${asset.name} could not be downloaded (${it.message}).", true) }
             prune(listOf(kept, fresh))
-            DiagnosticLog.event("Claude at your desk installs ${update.versionName} over $current")
-            DeskLaunch.install(fresh, kept, update.versionName, current, alive, log).fold(
-                { Operated("Installing ${update.versionName}: this build closes now. The new one has ${Unattended.ALIVE_SECONDS} s to say it is alive, else $current is put back. Read desk_status or operator/update.log when it answers again.") },
+            // Work begun while it downloaded is never cut unasked (REDTEAM R7): the busy check again, just before.
+            if (!force) busy().takeIf { it.isNotEmpty() }?.let { return@withContext Operated("Not installed: work began while it downloaded. " + Unattended.busyWords(it), true) }
+            DiagnosticLog.event("Claude at your desk installs $version over $current")
+            // The operator served before the update: the new build must open it too, or it is put back (the review of G2, F).
+            val server = Unattended.needsServer(h.neue.prefs.operator.on, runCatching { OperatorAlive.decode(alive.readText()) }.getOrNull())
+            val seconds = Unattended.aliveSeconds(server)
+            DeskLaunch.install(fresh, kept, version, current, alive, log, server).fold(
+                { Operated("Installing $version: this build closes now. The new one has $seconds s to say it is alive" + (if (server) " and open this server" else "") + ", else $current is put back. Read desk_status or operator/update.log when it answers again.") },
                 { Operated("Not installed: ${it.message}", true) },
             )
         }
@@ -100,12 +134,17 @@ class OperatorUnattended(private val h: NeueHolders) {
 
     suspend fun restart(input: JsonObject): Operated {
         val launcher = DeskLaunch.launcher ?: return Operated("This run cannot start itself again: close and open it by hand.", true)
-        settle(input).takeIf { it.isNotEmpty() }?.let { return Operated("Not restarted. " + Unattended.busyWords(it), true) }
-        DiagnosticLog.event("Claude at your desk restarts the app")
-        return DeskLaunch.restart().fold(
-            { Operated("Restarting: this build closes now and $launcher opens again. Claude at your desk comes back with it.") },
-            { Operated("Not restarted: ${it.message}", true) },
-        )
+        if (!underway.compareAndSet(false, true)) return Operated("An update or a restart is already under way.", true)
+        try {
+            settle(input).takeIf { it.isNotEmpty() }?.let { return Operated("Not restarted. " + Unattended.busyWords(it), true) }
+            DiagnosticLog.event("Claude at your desk restarts the app")
+            return DeskLaunch.restart().fold(
+                { Operated("Restarting: this build closes now and $launcher opens again. Claude at your desk comes back with it.") },
+                { Operated("Not restarted: ${it.message}", true) },
+            )
+        } finally {
+            underway.set(false)
+        }
     }
 
     /** The installers kept: [keep] and the newest few others, by version. */
@@ -115,7 +154,13 @@ class OperatorUnattended(private val h: NeueHolders) {
         extra.drop((Unattended.KEEP - keep.size).coerceAtLeast(0)).forEach { it.delete() }
     }
 
+    /** A confirmed update's job (REDTEAM R3): off any call, for the app's lifetime. */
+    private val jobs = Background.scope("Claude's update", Dispatchers.IO)
+
     companion object {
+        /** One update or restart at a time, in this process (REDTEAM R3). */
+        val underway = java.util.concurrent.atomic.AtomicBoolean(false)
+
         const val MAX_WAIT_MINUTES = 30
         private const val POLL_MS = 10_000L
 

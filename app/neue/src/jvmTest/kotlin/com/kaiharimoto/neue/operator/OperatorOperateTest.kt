@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.operator
 
+import kotlin.test.BeforeTest
+import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.neue.platform.Platform
+import java.io.File
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
@@ -31,6 +35,12 @@ import kotlin.test.assertTrue
  * action; Ai's own tools as the person; law 5's refusals; and law 7's mark on what Claude's hand did.
  */
 class OperatorOperateTest {
+    /** Each test from a fresh operator folder: another test's unread hold or kept setting is not this one's (the lock reads them). */
+    @BeforeTest
+    fun clean() {
+        File(Platform.dataDir, OperatorLog.FOLDER).listFiles().orEmpty().forEach { it.delete() }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
     private suspend fun NeueHolders.op(name: String, input: String) = OperatorOperate(this).run(name, obj(input), "here 127.0.0.1")
@@ -105,10 +115,15 @@ class OperatorOperateTest {
             h.ai.host.run(Part.ToolUse("operator-outer", "set_setting", input))
         }
         assertFalse(ToolTiers.refused(mine.content), mine.content)
-        // And through desk_ai_tool end to end.
-        h.main { neue.update { it.copy(theme = NeueTheme.PAPER) } }
-        val r = h.op(OperatorTools.AI_TOOL, """{"tool":"set_setting","input":{"key":"theme","value":"INK"}}""")
+        assertEquals(NeueTheme.INK, h.main { neue.prefs.theme })
+        // And through desk_ai_tool end to end: Claude's own setting, unchanged since, so the 30-day law lets it go.
+        val r = h.op(OperatorTools.AI_TOOL, """{"tool":"set_setting","input":{"key":"theme","value":"PAPER"}}""")
         assertFalse(r.error, r.text)
+        assertEquals(NeueTheme.PAPER, h.main { neue.prefs.theme })
+        // Changed since by kai's hand: the same call is the law's to refuse (the review of G2, A3), and nothing moves.
+        h.main { neue.update { it.copy(theme = NeueTheme.INK) } }
+        val again = h.op(OperatorTools.AI_TOOL, """{"tool":"set_setting","input":{"key":"theme","value":"PAPER"}}""")
+        assertTrue("reverse a decision of kai's" in again.text, again.text)
         assertEquals(NeueTheme.INK, h.main { neue.prefs.theme })
     }
 

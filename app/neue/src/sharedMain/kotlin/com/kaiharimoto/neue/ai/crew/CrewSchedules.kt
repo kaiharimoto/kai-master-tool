@@ -70,6 +70,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         if (started || !crews.here) return
         started = true
         scope.launch {
+            // not ambient: off the frame thread: the schedules' minute tick, writing only when a schedule is due
             while (true) {
                 runCatching { tick(System.currentTimeMillis()) }.onFailure { DiagnosticLog.note("schedules", it.message) }
                 delay(TICK_MS)
@@ -161,7 +162,8 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
      */
     private suspend fun runOne(s: Schedule, conversation: String, now: Long) {
         val title = "Scheduled: " + s.brief.take(60)
-        ai.files.saveSession(AiSession(conversation, title = title, createdAt = now, updatedAt = now, turns = listOf(ChatTurn.user(s.brief))))
+        ai.files.saveSession(AiSession(conversation, title = title, createdAt = now, updatedAt = now, turns = listOf(ChatTurn.user(s.brief).copy(by = Schedules.BY))))
+        crews.reviews.begunHere(conversation)
         crews.begin(conversation, s.profile)
         val spawned = crews.spawn(null, conversation, Roles.SCOUT, s.brief, null, mode = AiSession.MODE_CHAT, connection = ai.prefs.connection)
         val task = spawned.task ?: run {

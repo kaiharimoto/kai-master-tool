@@ -186,6 +186,7 @@ class ArtLibrary(
             recount()
             // A few times a second at most, tell the cards what has arrived — and with nothing to
             // tell (nothing arriving, nothing failing, the rate at rest), wait to be told.
+            // not ambient: off the frame thread: arrivals told a few times a second while art downloads, else it waits
             while (isActive) {
                 if (!dirty && arrivals.isEmpty() && perSecond == 0.0 && fault == problem) tick.receive()
                 delay(400)
@@ -359,6 +360,7 @@ class ArtLibrary(
         workers = List(WORKERS) {
             scope.launch(Dispatchers.IO) {
                 while (!scanned) delay(100)
+                // not ambient: off the frame thread: a download worker, waiting on its channel when the queue is empty
                 while (isActive) {
                     val next = take()
                     if (next == null) {

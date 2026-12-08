@@ -1,0 +1,23 @@
+[package]
+name = "duel-physics"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "A faithful port of Neue's duel physics (core/duel/DuelRules) for the language comparison, docs/perf/LANGUAGE.md. Measuring only."
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+mimalloc = { version = "0.1", optional = true }
+rustc-hash = "2"
+
+[features]
+# Count every allocation (bytes and calls): its own build, so the timed build carries no counting.
+count = []
+# Rust's usual answer to an allocation-heavy program: mimalloc in place of the system allocator.
+mimalloc = ["dep:mimalloc"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false

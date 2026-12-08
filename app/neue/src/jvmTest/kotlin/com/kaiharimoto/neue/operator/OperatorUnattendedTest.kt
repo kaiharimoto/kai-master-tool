@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.neue.platform.Platform
+import java.io.File
+import kotlin.test.BeforeTest
 import com.kaiharimoto.mastertool.core.crash.CrashEntry
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.mastertool.core.operator.Unattended
@@ -21,6 +25,12 @@ import kotlin.test.assertTrue
  * The installs, the 120-second check and the scheduled task themselves run only on kai's Windows PC and Mac.
  */
 class OperatorUnattendedTest {
+    /** Each test from a fresh operator folder: another test's unread hold or kept setting is not this one's (the lock reads them). */
+    @BeforeTest
+    fun clean() {
+        File(Platform.dataDir, OperatorLog.FOLDER).listFiles().orEmpty().forEach { it.delete() }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Test

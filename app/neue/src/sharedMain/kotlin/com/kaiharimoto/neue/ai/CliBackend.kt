@@ -126,6 +126,7 @@ class CliBackend(
         val feed = if (inbox != null && wire == Wire.CLAUDE_CLI) Channel<String>(Channel.UNLIMITED) else null
         coroutineScope {
             val watcher = if (feed == null || inbox == null) null else launch {
+                // not ambient: off the frame thread: a Claude Code run's queued messages, sent only when one waits
                 while (isActive && !feed.isClosedForSend) {
                     val taken = inbox()
                     if (taken.isNotEmpty() && feed.trySend(ClaudeCli.userLine(QueuedWords.line(taken), emptyList())).isSuccess) {

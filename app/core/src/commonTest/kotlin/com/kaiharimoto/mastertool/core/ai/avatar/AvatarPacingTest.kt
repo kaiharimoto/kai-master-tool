@@ -44,11 +44,23 @@ class AvatarPacingTest {
         repeat(600) { rig.step(frame); assertTrue(rig.lively) }
     }
 
+    /**
+     * The face's clock is its own (IMPROVEMENTS #41): a pointer moving across a calm face does not make it lively, so its
+     * loop asks for no more frames than its calm steps while the pointer sweeps, and the eyes still turn to it.
+     */
     @Test
-    fun aMovedPointerIsLively() {
+    fun aMovedPointerIsNotLively() {
         val rig = AvatarRig(seed = 9)
-        repeat(300) { rig.step(frame, 400f, 0f, 100f) }
-        rig.step(frame, -400f, 50f, 100f)
-        assertTrue(rig.lively)
+        // A pointer that keeps moving a little: the eyes never go stale and drift (a drift turn is the face's own, lively).
+        repeat(300) { k -> rig.step(frame, 400f + k * .5f, 0f, 100f) }
+        val before = rig.frame.eyeL.copyOf()
+        var lively = 0
+        // A sweep across the face, a move a frame, with no blink near (each blink is lively, as ever).
+        for (k in 0 until 40) {
+            rig.step(frame, -400f + k * 20f, 50f, 100f)
+            if (rig.lively && !rig.blinkNear()) lively++
+        }
+        assertEquals(0, lively, "a pointer move made a calm face lively")
+        assertFalse(rig.frame.eyeL.contentEquals(before), "the eyes still follow the pointer")
     }
 }

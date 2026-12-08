@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
+
 /**
  * Why a crew's work ended, in words for the diagnostic log and a note (kai, 2026-12: an overnight crew "failed part way and I
  * don't know why"). Names and reasons only — the crew's id, the task, its role, the connection's provider, the model, the
@@ -16,8 +18,10 @@ object CrewEnds {
      */
     fun taskLine(crew: String, t: TaskView, provider: String, model: String): String {
         val ran = t.served.ifBlank { t.model.ifBlank { model.ifBlank { "its default" } } }
-        val why = t.why.replace('\n', ' ').trim().take(WHY_MAX)
-        return "crew $crew · task ${t.id} (${t.role}) on ${provider.ifBlank { "?" }} · $ran · ${t.state.word}" + if (why.isNotEmpty()) ": $why" else ""
+        // A task's reason may be a model's words: quoted, one line (the review of G2, 15).
+        val why = t.why.trim()
+        return "crew $crew · task ${t.id} (${t.role}) on ${provider.ifBlank { "?" }} · ${OneLine.of(ran)} · ${t.state.word}" +
+            if (why.isNotEmpty()) ": ${OneLine.quoted(why, WHY_MAX)}" else ""
     }
 
     /**
@@ -29,7 +33,7 @@ object CrewEnds {
         val short = s.tasks.filter { it.state == TaskState.FAILED || it.state == TaskState.CANCELLED || it.state == TaskState.STOPPED }
         if (short.isEmpty()) return null
         val first = short.first()
-        val why = first.why.replace('\n', ' ').trim().take(WHY_MAX).ifBlank { first.state.word }
+        val why = first.why.trim().let { if (it.isEmpty()) first.state.word else OneLine.quoted(it, WHY_MAX) }
         val more = short.size - 1
         return "${first.role} ${first.id} ${first.state.word}: $why" + if (more > 0) " (and $more more)" else ""
     }

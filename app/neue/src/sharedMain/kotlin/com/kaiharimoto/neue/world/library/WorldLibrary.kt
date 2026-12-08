@@ -164,6 +164,7 @@ class WorldLibrary(val data: File, val files: LibraryFiles = DiskLibraryFiles(da
             }
             // Hits stream in as they are found: moved onto the screen a few times a second, never one recomposition a hit.
             val flusher = launch {
+                // not ambient: hits moved onto the screen a few times a second while a library search runs
                 while (true) {
                     delay(FLUSH_MS)
                     drain()

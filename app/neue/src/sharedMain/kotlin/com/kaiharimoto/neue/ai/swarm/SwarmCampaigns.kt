@@ -319,6 +319,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             // failure is caught and logged by [child].
             supervisorScope {
                 var failures = 0
+                // not ambient: off the frame thread: a Heavy Swarm campaign's own work loop, its waits the campaign's
                 while (true) {
                     val c = campaign(id) ?: break
                     val v = view(id)

@@ -76,6 +76,7 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
     val show = pl.show
     val c = Mu.colors
     var tick by remember { mutableLongStateOf(0L) }
+    // not ambient: the presenter's elapsed and slide times, real content, while presenting
     LaunchedEffect(pl) { while (true) { delay(500); tick = System.nanoTime() } }
     var notesSize by remember { androidx.compose.runtime.mutableFloatStateOf(26f) }
     val cursor = pl.cursor

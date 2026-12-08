@@ -117,6 +117,11 @@ object GoldfishHands {
  * A table read without its uids (D.md §5.4): each card by identity and place — two copies in one pile are one — with
  * what the engine keeps of it, and the turn's own state. Equal keys are tables the search treats as one. Deck order is
  * kept only when the scripts read it ([ordered]).
+ *
+ * Two keys tell the same tables apart. [key] is built field by field, no text made (docs/perf/LANGUAGE.md §3: the text was
+ * 45 % of a search's time and 56 % of what it allocated); it is for memory only, a search's own tables, and may change
+ * between versions. [stored] is the hash of the canonical text ([build]), for anything written to a file (the trainer's
+ * positions): it stays as it was. `TableKeyTest` holds them to one partition, on the engine's walks and on whole searches.
  */
 internal class TableKey(private val t: FxTable, private val ordered: Boolean) {
     private val s = t.state
@@ -184,8 +189,8 @@ internal class TableKey(private val t: FxTable, private val ordered: Boolean) {
         return b.toString()
     }
 
-    /** The key: the canonical text's two 64-bit hashes, a collision as good as never. */
-    fun key(): Key {
+    /** The canonical text's two 64-bit hashes ([build]): the key written to files, as every version before wrote it. */
+    fun stored(): Key {
         val text = build()
         var a = -0x340d631b7bdddcdbL
         var h = 1125899906842597L
@@ -196,7 +201,238 @@ internal class TableKey(private val t: FxTable, private val ordered: Boolean) {
         return Key(a, h xor (text.length.toLong() shl 48))
     }
 
+    /**
+     * The key for a search's own tables: the fields [build] writes, in its order, mixed a word at a time into two 64-bit
+     * lanes, no text made. Each list [build] sorts as text is a multiset here: its items hashed alone and the hashes sorted.
+     * For memory only: never written to a file ([stored] is).
+     */
+    fun key(): Key = if (byText) stored() else Structural().key()
+
     data class Key(val a: Long, val b: Long)
+
+    /** Two 64-bit lanes, a word at a time: the golden ratio's multiply folded down, and a second multiplier summed in. */
+    private class Lanes {
+        var a = A0
+        var b = B0
+
+        fun reset() { a = A0; b = B0 }
+
+        fun w(x: Long) {
+            a = (a xor x) * M1
+            a = a xor (a ushr 32)
+            b = (b + x) * M2
+            b = b xor (b ushr 29)
+        }
+
+        fun i(x: Int) = w(x.toLong())
+
+        fun z(x: Boolean) = w(if (x) 1L else 0L)
+
+        /** An Int that may be null, apart from every Int. */
+        fun n(x: Int?) = if (x == null) w(NULL) else { w(1L); w(x.toLong()) }
+
+        fun s(x: String) {
+            w(x.length.toLong())
+            for (ch in x) w(ch.code.toLong())
+        }
+
+        fun pair(pa: Long, pb: Long) { w(pa); w(pb) }
+    }
+
+    /** One key's work: the table's words into [main], a list's items each into [item] and their hashes sorted. */
+    private inner class Structural {
+        private val main = Lanes()
+        private val item = Lanes()
+        private val fx = t.fx
+        private val life = fx.lives
+
+        /** [token]'s words: the card's identity, its place (its host's, under one), face and position. */
+        fun token(into: Lanes, uid: Int) {
+            val c = s.cards[uid]
+            if (c == null) { into.w(GONE); return }
+            if (c.token) {
+                into.w(TOKEN)
+                into.s(c.name ?: "")
+                into.n(t.fx.tokens[uid]?.level)
+            } else {
+                into.w(CARD)
+                into.i(t.book.canonical(c.code))
+            }
+            when (val p = s.placeOf(uid)) {
+                is Place.Zone -> { into.w(ZONE); into.i(p.seat); into.i(p.kind.ordinal); into.i(p.index) }
+                is Place.Pile -> {
+                    into.w(PILE); into.i(p.seat); into.i(p.kind.ordinal)
+                    if (p.kind == PileKind.DECK && ordered) { into.w(AT); into.n(p.at) }
+                }
+                is Place.Under -> { into.w(UNDER); token(into, p.host); into.i(p.index) }
+                Place.Void, null -> into.w(VOID)
+            }
+            into.z(c.faceUp)
+            into.i(c.pos.ordinal)
+        }
+
+        /** A list [build] sorts: each item hashed alone by [each], the pairs sorted, then the count and the pairs mixed in. */
+        private inline fun <T> sorted(tag: Long, items: Collection<T>, each: (Lanes, T) -> Boolean) {
+            main.w(tag)
+            if (items.isEmpty()) { main.i(0); return }
+            val pairs = LongArray(items.size * 2)
+            var n = 0
+            for (x in items) {
+                item.reset()
+                if (!each(item, x)) continue
+                pairs[2 * n] = item.a
+                pairs[2 * n + 1] = item.b
+                n++
+            }
+            sortPairs(pairs, n)
+            main.i(n)
+            for (k in 0 until n) main.pair(pairs[2 * k], pairs[2 * k + 1])
+        }
+
+        fun key(): Key {
+            main.i(s.turn); main.i(s.phase.ordinal); main.i(s.active)
+            main.i(s.seats.size)
+            for (seat in s.seats) main.i(seat.lp)
+            sorted(CARDS, s.cards.values) { l, c ->
+                val u = c.uid
+                token(l, u)
+                l.i(c.counters.size)
+                if (c.counters.isNotEmpty()) for (e in c.counters.entries.sortedBy { it.key }) { l.s(e.key); l.i(e.value) }
+                l.n(if (s.placeOf(u) is Place.Zone) t.level(u) else null)
+                l.z(u in fx.proper)
+                l.n(fx.summoned[u]?.ordinal)
+                l.z(u in fx.sent)
+                l.z(u in fx.setCards)
+                true
+            }
+            // `normals`, sorted by key as text and written whole: a key appears once, so its order is the keys'.
+            main.w(NORMALS)
+            main.i(fx.normals.size)
+            for (k in fx.normals.keys.sorted()) { main.i(k); main.i(fx.normals.getValue(k)) }
+            sorted(GRANTS, fx.grants) { l, g -> l.i(g.seat); token(l, g.source); l.s(g.filter.toString()); l.z(g.used); true }
+            sorted(USES, fx.uses) { l, u ->
+                if (u.key.startsWith("copy:")) {
+                    if ((life[u.uid] ?: 0) != u.life) return@sorted false
+                    l.w(COPY); token(l, u.uid); l.s(u.effect)
+                } else {
+                    l.w(PLAIN); l.s(u.key)
+                }
+                l.i(u.seat); l.z(u.duel); l.n(u.link)
+                true
+            }
+            main.w(SPECIALS)
+            main.i(fx.specials.size)
+            for (k in fx.specials.keys.sorted()) {
+                main.i(k)
+                val v = fx.specials.getValue(k).toIntArray().also { it.sort() }
+                main.i(v.size)
+                for (x in v) main.i(x)
+            }
+            sorted(RESTRICTIONS, fx.restrictions) { l, r -> l.s(r.restriction.toString()); l.i(r.seat); l.n(r.link); true }
+            sorted(DEEDS, fx.deeds) { l, d -> l.i(d.seat); l.n(s.cards[d.uid]?.let { c -> t.book.canonical(c.code) }); l.i(d.ban.ordinal); l.z(d.extra); l.n(d.link); true }
+            sorted(LEVELS, fx.levels) { l, c ->
+                if ((life[c.uid] ?: 0) != c.life) return@sorted false
+                token(l, c.uid); l.n(c.to); l.n(c.by); l.s(c.until)
+                true
+            }
+            // [build] writes the negated section whenever the list holds any, even all of them gone.
+            main.z(fx.negated.isNotEmpty())
+            if (fx.negated.isNotEmpty()) {
+                sorted(NEGATED, fx.negated) { l, n ->
+                    if ((life[n.uid] ?: 0) != n.life) return@sorted false
+                    token(l, n.uid); l.s(n.until)
+                    true
+                }
+            }
+            val chained = s.chain.isNotEmpty() || fx.pending.isNotEmpty()
+            main.z(chained)
+            if (chained) {
+                main.w(CHAIN)
+                main.i(s.chain.size)
+                for (c in s.chain) {
+                    main.i(c.seat)
+                    if (c.uid == null) main.w(NULL) else { main.w(1L); token(main, c.uid) }
+                    main.z(c.negated)
+                    main.i(c.targets.size)
+                    for (x in c.targets) token(main, x)
+                }
+                main.w(LINKS)
+                main.i(fx.links.size)
+                for (l in fx.links) {
+                    main.i(l.link); main.s(l.effect); main.z(l.effectNegated)
+                    main.i(l.bound.size)
+                    for (k in l.bound.keys.sorted()) {
+                        main.s(k)
+                        val v = l.bound.getValue(k)
+                        main.i(v.size)
+                        for (x in v) token(main, x)
+                    }
+                }
+                main.w(RESOLVED)
+                main.i(s.resolved.size)
+                for (x in s.resolved) token(main, x)
+                sorted(PENDING, fx.pending) { l, p -> token(l, p.uid); l.s(p.effect); l.z(p.mandatory); l.z(p.last); true }
+                main.n(fx.priority); main.i(fx.passes); main.z(fx.resolving)
+            }
+            return Key(main.a, main.b)
+        }
+    }
+
+    companion object {
+        /**
+         * Tests only (`TableKeyTest`): [key] as [stored], to run a search on the text's key and hold the structural key's
+         * search to it. Never set in the app.
+         */
+        @kotlin.concurrent.Volatile
+        internal var byText: Boolean = false
+
+        private const val A0 = -0x340d631b7bdddcdbL
+        private const val B0 = 0x2545F4914F6CDD1DL
+        private const val M1 = -0x61c8864680b583ebL
+        private const val M2 = -0x40a7b892e31b1a47L
+        private const val NULL = -0x5a5a5a5a5a5a5a5bL
+
+        // Each part's own word, so two parts never read as one.
+        private const val GONE = 101L
+        private const val TOKEN = 102L
+        private const val CARD = 103L
+        private const val ZONE = 104L
+        private const val PILE = 105L
+        private const val AT = 106L
+        private const val UNDER = 107L
+        private const val VOID = 108L
+        private const val CARDS = 201L
+        private const val NORMALS = 202L
+        private const val GRANTS = 203L
+        private const val USES = 204L
+        private const val COPY = 205L
+        private const val PLAIN = 206L
+        private const val SPECIALS = 207L
+        private const val RESTRICTIONS = 208L
+        private const val DEEDS = 209L
+        private const val LEVELS = 210L
+        private const val NEGATED = 211L
+        private const val CHAIN = 212L
+        private const val LINKS = 213L
+        private const val RESOLVED = 214L
+        private const val PENDING = 215L
+
+        /** The first [n] pairs of [p] (a, b at 2k, 2k + 1) in order of a, then b: an insertion sort, the lists are short. */
+        private fun sortPairs(p: LongArray, n: Int) {
+            for (i in 1 until n) {
+                val a = p[2 * i]
+                val b = p[2 * i + 1]
+                var j = i - 1
+                while (j >= 0 && (p[2 * j] > a || (p[2 * j] == a && p[2 * j + 1] > b))) {
+                    p[2 * j + 2] = p[2 * j]
+                    p[2 * j + 3] = p[2 * j + 1]
+                    j--
+                }
+                p[2 * j + 2] = a
+                p[2 * j + 3] = b
+            }
+        }
+    }
 }
 
 /**

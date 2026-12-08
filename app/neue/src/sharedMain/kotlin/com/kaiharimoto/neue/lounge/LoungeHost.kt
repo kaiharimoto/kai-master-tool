@@ -111,6 +111,7 @@ class LoungeHost(
         if (ticker == null) {
             members = readMembers()
             ticker = scope.launch {
+                // not ambient: off the frame thread: the Lounge's quarter-minute tick to its guests while the door is open
                 while (isActive) {
                     delay(15_000)
                     change(LoungeAsk.Tick(now()))
@@ -488,6 +489,7 @@ class LoungeHost(
     }
 
     private suspend fun aiLoop(roomId: String) {
+        // not ambient: off the frame thread: Ai's seats move in a Lounge room until none is owed a move
         while (true) {
             val room = lounge.room(roomId) ?: return
             val t = tables[roomId] ?: return

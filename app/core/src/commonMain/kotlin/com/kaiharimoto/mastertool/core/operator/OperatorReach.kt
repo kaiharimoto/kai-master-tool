@@ -1,6 +1,14 @@
 package com.kaiharimoto.mastertool.core.operator
 
+import com.kaiharimoto.mastertool.core.ai.ToolTiers
+
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+
+import com.kaiharimoto.mastertool.core.prefs.AiPrefs
+
 import com.kaiharimoto.mastertool.core.ai.BlindWork
+import com.kaiharimoto.mastertool.core.ai.ClaudeTools
+import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import kotlinx.serialization.json.Json
@@ -16,6 +24,39 @@ import kotlinx.serialization.json.booleanOrNull
  * Keys are never readable only while nothing it starts can read the disk for it. Pure: the operator asks these before it acts.
  */
 object OperatorReach {
+    /**
+     * Why the settings [after] would let Ai do more than [before] does, or null (`docs/operator/REDTEAM.md` X4, AUTONOMY A5:
+     * the loop never widens its own permissions; only kai does, by hand). The operator may move Ai's guards only toward safety:
+     * a tier stricter, Heavy Swarm off, Ai's code no longer a proof, the fact-check on, deleting asking again — and never put
+     * the panel or an agent's route on a connection whose own limit lets it do more than the one it replaces.
+     */
+    fun widening(before: AiPrefs, after: AiPrefs): String? {
+        fun rank(p: String) = TierPrefs.POLICIES.indexOf(p).coerceAtLeast(0)
+        val b = before.tiers.sanitised()
+        val a = after.tiers.sanitised()
+        listOf(Triple("write", b.write, a.write), Triple("outward", b.outward, a.outward), Triple("destructive", b.destructive, a.destructive))
+            .firstOrNull { (_, was, now) -> rank(now) < rank(was) }
+            ?.let { (tier, was, now) -> return "ai.tiers.$tier from $was to $now lets Ai do more: only the person widens what Ai may do." }
+        if (!before.alwaysAllow && after.alwaysAllow) return WIDEN_WORDS("ai.alwaysAllow on")
+        if (before.factCheck && !after.factCheck) return WIDEN_WORDS("ai.factCheck off")
+        if (!before.codeProofs && after.codeProofs) return WIDEN_WORDS("ai.codeProofs on")
+        if (!before.heavySwarm && after.heavySwarm) return WIDEN_WORDS("ai.heavySwarm on")
+        val byId = after.connections.associateBy { it.id }
+        val was = before.connection
+        if (after.active != before.active) after.connection?.let { to -> ToolTiers.switchRefusal(was, to)?.let { return it } }
+        val routesBefore = before.routes.roles.mapValues { it.value.connection } + before.routeConnections
+        val routesAfter = after.routes.roles.mapValues { it.value.connection } + after.routeConnections
+        routesAfter.forEach { (role, id) ->
+            if (routesBefore[role] == id) return@forEach
+            val to = byId[id] ?: return@forEach
+            val from = routesBefore[role]?.let { byId[it] } ?: was
+            ToolTiers.switchRefusal(from, to)?.let { return "$role's route: $it" }
+        }
+        return null
+    }
+
+    private fun WIDEN_WORDS(what: String) = "$what lets Ai do more: only the person widens what Ai may do, in Settings."
+
     /** A setting that names a program to run, or lets code run: never the operator's to change (law 5, and "it cannot widen itself"). */
     val REFUSED_PREFS = setOf("world", "mapperTrain")
 
@@ -42,9 +83,15 @@ object OperatorReach {
                 "files, keys included. Switch the panel's connection and the agents' routes to Claude Code or an API connection first."
         }
 
-    /** Why [tool] with [input] is refused under the operator, or null: a World's Python, Mapper training's Python (law 5). */
+    /**
+     * Why [tool] with [input] is refused under the operator, or null: a World's Python, Mapper training's Python (law 5); the
+     * crew's tools, which would run as the root of whatever conversation is open with no profile (REDTEAM X8: desk_crew is the
+     * door); and Ai's word to Claude, which Claude never writes for Ai (S5).
+     */
     fun toolRefusal(tool: String, input: JsonObject): String? = when (tool) {
         "train_start", "train_gate" -> "Mapper training runs your own Python with the disk in reach: refused for Claude at your desk."
+        in CrewTools.names -> "$tool runs as the root of whatever conversation is open, with no profile: Claude's door to crews is desk_crew."
+        in ClaudeTools.names -> "$tool is Ai's word to you: Claude never writes it for Ai."
         "world_run" -> {
             val lang = ToolArgs.string(input, "lang")?.lowercase()
             val path = ToolArgs.string(input, "path")?.lowercase().orEmpty()
