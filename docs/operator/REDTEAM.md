@@ -151,6 +151,21 @@ check-in. Either answers "nothing new" in under 200 characters. Today a check-in
 - **C4. Wake storms.** Outside text can make Ai send "urgent". A message's words never escalate. Only its `kind` and taint
   are read, the rate limits hold, and the digest coalesces.
 
+- **C5. A report read by pull holds nothing: a known, accepted property** (2026-12-08, the lead's decision). The target
+  lock bounds what Ai *sends*: a message of Ai's in the inbox holds Claude's acting calls until 30 minutes after it is read
+  (`OperatorLock`). The same words read by Claude's own pull — a crew's report through `desk_runs`, a task's transcript
+  through `desk_read` — come wrapped in their envelope (`Untrusted.wrap`) and hold nothing. Accepted, because:
+  - a pull is Claude's choice of what to read and when, never Ai's timing; the lock exists against a message arriving
+    unbidden and steering the next call, which a pull cannot do;
+  - taint means Keep bounds the writes either way: a write of a crew that read outside the app waits for kai's Keep, and
+    Claude's Keep takes it only when verified by code (K6, `OperatorKeep`), whatever Claude read and however it read it;
+  - and what Claude may change at all stays bounded by its own laws (`OperatorReach`, the 30-day law, the reach of each
+    operate tool), not by when it last read.
+
+  What it does not bound: Claude's own acting calls straight after pulling a tainted crew's report (a crew's Start, a
+  change as kai). If that is ever wanted, the change is that a pull of a tainted crew's report or transcript counts as a
+  delivery of the crew's latest message (`OperatorDeliveries`), holding as the inbox's would. Not built; kai's word.
+
 ### 3c. AUTONOMY A1–A14 against this design
 
 | | How the channel could break it | What holds it, in code |
