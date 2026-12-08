@@ -253,7 +253,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
             runBlocking {
                 val said = inbox.everything().flatMap { it.about }.toSet()
                 val weekAgo = System.currentTimeMillis() - 7 * 24 * 3_600_000L
-                CrashJournalWriter.entries(Platform.dataDir).filter { it.at > weekAgo && "crash:${it.at}" !in said }.takeLast(5).forEach { c ->
+                CrashJournalWriter.crashes(Platform.dataDir).filter { it.at > weekAgo && "crash:${it.at}" !in said }.takeLast(5).forEach { c ->
                     inbox.post(OperatorInbox.CRASH, "${c.kind} on ${c.version}: ${c.headline.ifBlank { "(no headline)" }}. desk_crashes has it.", listOf("crash:${c.at}"))
                 }
                 val update = runCatching { OperatorUnattended.updateLog(Platform.dataDir).takeIf { it.isFile }?.readText() }.getOrNull()

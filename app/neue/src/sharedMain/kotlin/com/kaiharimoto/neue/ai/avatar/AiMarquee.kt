@@ -40,6 +40,7 @@ import com.kaiharimoto.neue.theme.LocalMuFonts
 import com.kaiharimoto.neue.theme.Mu
 import com.kaiharimoto.neue.theme.MuType
 import kotlinx.coroutines.delay
+import com.kaiharimoto.neue.kit.Ambient
 
 /**
  * Ai's face keeps time here (1.0.52): a few times a second the mood table is read
@@ -51,6 +52,12 @@ import kotlinx.coroutines.delay
 fun AiFaceClock(ai: AiState) {
     LaunchedEffect(ai) {
         while (true) {
+            if (!Ambient.awake) {
+                // At rest (docs/PERFORMANCE.md §1): asleep now, and nothing read again until input; a mood changing at rest
+                // was a crossfade of the face's words and frames for the whole window.
+                ai.tickFace(restNow = true)
+                Ambient.awaitAwake()
+            }
             ai.tickFace()
             delay(120)
         }

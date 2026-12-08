@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.kit.Ambient
+import kotlinx.coroutines.withTimeoutOrNull
+import com.kaiharimoto.neue.perf.showsWork
+import com.kaiharimoto.neue.perf.LiveFaces
+import com.kaiharimoto.neue.perf.guardMemory
 import com.kaiharimoto.neue.remote.RemoteDoor
 import com.kaiharimoto.neue.platform.CrashScene
 import androidx.compose.runtime.getValue
@@ -57,6 +62,27 @@ import kotlinx.coroutines.withContext
 fun NeueEffects(h: NeueHolders) {
     val neue = h.neue
     val state = h.builder
+    // Ambient motion's rest (docs/PERFORMANCE.md §1): idle after a minute without input; Ai's work and shows keep it moving, never past ten.
+    LaunchedEffect(Unit) { Ambient.watch() }
+    LaunchedEffect(Unit) {
+        // Some of the work is not snapshot state (a swarm's units, a study's job): read again every half minute too.
+        while (true) {
+            Ambient.held = h.showsWork()
+            withTimeoutOrNull(30_000L) { snapshotFlow { h.showsWork() }.first { it != Ambient.held } }
+        }
+    }
+    // The memory guard (docs/PERFORMANCE.md §1): the desk only; Android ends an app for memory itself.
+    LaunchedEffect(Unit) {
+        if (Platform.os == DesktopOs.ANDROID) return@LaunchedEffect
+        withContext(Dispatchers.Default) { h.guardMemory() }
+    }
+    // What the window shows, in the minute line beside its frames and memory (docs/PERFORMANCE.md §1).
+    LaunchedEffect(Unit) {
+        snapshotFlow { neue.page.title to LiveFaces.words() }.collect { (page, faces) ->
+            DiagnosticLog.note("page", page)
+            DiagnosticLog.note("live faces", faces)
+        }
+    }
     // Work in the background that fails is written down and said quietly, never the app's end (Phase H, H.1).
     LaunchedEffect(Unit) {
         DiagnosticLog.watchBackground()

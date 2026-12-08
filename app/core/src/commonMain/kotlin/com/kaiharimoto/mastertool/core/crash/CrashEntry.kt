@@ -41,6 +41,9 @@ data class CrashEntry(
         const val CAUGHT = "caught"
         const val UNCLEAN = "unclean"
         const val NATIVE = "native"
+
+        /** The memory guard's word (`docs/PERFORMANCE.md` §1): memory high, rising, or a restart it made. Not a crash. */
+        const val GUARD = "guard"
     }
 }
 
@@ -119,6 +122,13 @@ object CrashJournal {
     fun encode(e: CrashEntry): String = json.encodeToString(CrashEntry.serializer(), e)
 
     fun decode(text: String): CrashEntry? = runCatching { json.decodeFromString(CrashEntry.serializer(), text) }.getOrNull()
+
+    /**
+     * The entries that are crashes: every kind but the memory guard's ([CrashEntry.GUARD], `docs/PERFORMANCE.md` §1),
+     * which says memory was high or the app restarted itself, never that it crashed. Whatever counts crashes (an unclean
+     * end owed, the rollback after an update, a crash loop at start) reads this, never the whole journal.
+     */
+    fun crashes(entries: List<CrashEntry>): List<CrashEntry> = entries.filter { it.kind != CrashEntry.GUARD }
 
     /** `20261204-153012.json`; [taken] says a name is already used, and `-2`, `-3`… follow. */
     fun name(stamp: String, taken: (String) -> Boolean): String {

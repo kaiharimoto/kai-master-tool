@@ -50,7 +50,11 @@ class OperatorDigestTest {
             RunTrace(id = "r2", mode = "", started = now - 6 * hour, usage = Usage(input = 1_000, output = 10)),
         )
         val decisions = listOf(Decision(now - hour, DecisionLog.SWARM, "draft:camp1/a", "a line", "kept", DecidedWho.PERSON, "ai/swarm/camp1/journal.jsonl", "#1"))
-        val crashes = listOf(CrashEntry(CrashEntry.UNCLEAN, now - 7 * hour, "1.2.11", fingerprint = "abcdef0123456789"))
+        // The memory guard's note is kept in the journal and is never a crash (CrashJournal.crashes).
+        val crashes = listOf(
+            CrashEntry(CrashEntry.UNCLEAN, now - 7 * hour, "1.2.11", fingerprint = "abcdef0123456789"),
+            CrashEntry(CrashEntry.GUARD, now - 3 * hour, "1.2.12", fingerprint = "9999999999999999"),
+        )
         val readers = mapOf("claude" to OperatorReader(cursor = 1, at = now - 2 * hour))
         val text = OperatorDigest.of(
             DigestInput(from, now, crews, calls, inbox, decisions, traces, crashes, readers, OperatorAlive("1.2.12", now - 20 * hour, 47700, now - 20 * hour), knocksRefused = 7, lastDigest = now - 26 * hour),

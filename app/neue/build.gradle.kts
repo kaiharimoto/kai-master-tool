@@ -215,7 +215,7 @@ compose.desktop {
             // installed build dies on a class the IDE run always had.
             // jdk.httpserver is Ai's own MCP server (1.0.43), which the Claude Code and
             // Codex CLIs reach the app's tools through, on 127.0.0.1 only.
-            modules("java.sql", "java.naming", "java.desktop", "jdk.unsupported", "java.net.http", "jdk.crypto.ec", "jdk.httpserver")
+            modules("java.sql", "java.naming", "java.desktop", "jdk.unsupported", "java.net.http", "jdk.crypto.ec", "jdk.httpserver", "jdk.management")
 
             windows {
                 // PERMANENT. Windows Installer recognises an upgrade by this

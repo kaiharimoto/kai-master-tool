@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.trace.RunTrace
 import com.kaiharimoto.mastertool.core.crash.CrashEntry
+import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import kotlin.math.round
 
 /** A crew's run as its log folds it, with when the log began and when it last said something. */
@@ -110,7 +111,7 @@ object OperatorDigest {
         }
 
         // The app's health: crashes and ends it could not catch, and this launch's stamps.
-        val crashes = d.crashes.filter { inWindow(it.at) }
+        val crashes = CrashJournal.crashes(d.crashes).filter { inWindow(it.at) }
         append("Health: ")
         if (crashes.isEmpty()) append("no crash") else {
             append("${crashes.size} crash${if (crashes.size == 1) "" else "es"} (" + crashes.groupingBy { it.kind }.eachCount().entries.joinToString { "${it.key} ${it.value}" } + "; ")

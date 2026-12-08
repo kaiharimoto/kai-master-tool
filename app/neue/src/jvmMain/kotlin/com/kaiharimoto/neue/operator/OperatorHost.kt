@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
 import com.kaiharimoto.mastertool.core.ai.web.Untrusted
 import com.kaiharimoto.mastertool.core.crash.CrashJournal
+import com.kaiharimoto.mastertool.core.crash.CrashEntry
 import com.kaiharimoto.mastertool.core.crash.CrashStatus
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
@@ -413,7 +414,8 @@ class OperatorHost(private val desk: OperatorDesk) {
             inbox = desk.inbox?.everything().orEmpty(),
             decisions = OperatorDecisions.read(desk.data),
             traces = traces,
-            crashes = CrashJournalWriter.entries(desk.data),
+            // Crashes only: the memory guard's notes are kept in the journal and never counted as crashes (CrashJournal.crashes).
+            crashes = CrashJournalWriter.crashes(desk.data),
             readers = synchronized(readers) { readers.toMap() },
             alive = runCatching { OperatorAlive.decode(File(folder, "alive.json").readText()) }.getOrNull(),
             knocksRefused = knocks,
@@ -590,7 +592,10 @@ class OperatorHost(private val desk: OperatorDesk) {
         val notes = ReleaseNotesFile.read(desk.data)
         val groups = entries.groupBy { it.id }.values.sortedByDescending { g -> g.maxOf { it.at } }
         val list = buildString {
-            append("${groups.size} fingerprints, ${entries.size} crashes kept (newest ${CrashJournal.KEEP}); running ${desk.version}; ")
+            // The memory guard's entries are kept beside the crashes and are not counted as crashes (docs/PERFORMANCE.md §1).
+            val guard = entries.count { it.kind == CrashEntry.GUARD }
+            val crashed = entries.size - guard
+            append("${groups.size} fingerprints, $crashed crashes kept" + (if (guard > 0) " and $guard memory-guard notes" else "") + " (newest ${CrashJournal.KEEP}); running ${desk.version}; ")
             append(if (notes.isEmpty()) "no release notes read yet (the updater keeps them when it checks).\n\n" else "${notes.size} releases' notes read.\n\n")
             groups.forEach { g ->
                 val newest = g.maxBy { it.at }

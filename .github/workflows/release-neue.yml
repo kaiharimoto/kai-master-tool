@@ -271,7 +271,7 @@ jobs:
             echo
             echo "Once installed, Neue checks here on launch and offers the next version itself."
             echo
-            echo "This is the Neue track (\`neue-v*\`). It is separate from the Android \`v*\` releases and the 3DS \`3ds-v*\` ones."
+            echo "This is the Neue track (\`neue-v*\`). It is separate from the Android \`v*\` releases."
             echo "**It is marked a pre-release on purpose.** GitHub's \`/releases/latest\` returns the newest non-pre-release of any tag, and the Android app's updater reads exactly that; the flag keeps this release from hiding the next APK. Neue reads its own track and is not affected."
             # This release's own notes, when the dispatch names a file: only one under docs/releases/, which must exist.
             if [ -n "$NOTES_FILE" ]; then
